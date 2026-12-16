@@ -1,0 +1,14 @@
+# Dependencies and build output (will apply once the stack exists)
+node_modules/
+dist/
+out/
+build/
+*.log
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Local harness scratch (not part of the project; do not delete)
+.dsh-*
+dsh-window.png
