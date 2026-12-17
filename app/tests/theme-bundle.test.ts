@@ -1,0 +1,53 @@
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { FALLBACK_THEME, validateTheme } from '../src/renderer/src/app/theme';
+
+const bundle = (rel: string) => fileURLToPath(new URL(`../packages/default-bundle/${rel}`, import.meta.url));
+
+describe('theme tokens', () => {
+  it('accepts the fallback theme and bundled themes', () => {
+    expect(validateTheme(FALLBACK_THEME).background).toBe(FALLBACK_THEME.background);
+    for (const name of ['dark', 'light']) {
+      const raw = JSON.parse(fs.readFileSync(bundle(`themes/${name}.json`), 'utf8'));
+      const theme = validateTheme(raw);
+      expect(theme.ansi).toHaveLength(16);
+      expect(theme.background).toMatch(/^#/);
+      expect(typeof theme.selectionBg).toBe('string');
+    }
+  });
+
+  it('rejects missing colors, invalid colors and short ansi palettes', () => {
+    expect(() => validateTheme(null)).toThrow(/JSON object/);
+    expect(() => validateTheme({ ...FALLBACK_THEME, background: 'not-a-color' })).toThrow(/background/);
+    expect(() => validateTheme({ ...FALLBACK_THEME, selectionBg: 'not-a-color' })).toThrow(/selectionBg/);
+    expect(() => validateTheme({ ...FALLBACK_THEME, ansi: ['#000000'] })).toThrow(/ansi/);
+    const missing = { ...FALLBACK_THEME } as Record<string, unknown>;
+    delete missing.accent;
+    expect(() => validateTheme(missing)).toThrow(/accent/);
+  });
+});
+
+describe('bundled default bundle', () => {
+  it('contains valid settings, keys, layouts, plugins and template files', () => {
+    const settings = JSON.parse(fs.readFileSync(bundle('settings.json'), 'utf8'));
+    expect(settings.layout).toBe('default');
+    expect(settings.theme).toBe('dark');
+    expect(settings.terminalCopyOnSelect).toBe(false);
+    const keys = JSON.parse(fs.readFileSync(bundle('keys.json'), 'utf8'));
+    expect(keys.global['ctrl-shift-p']).toBe('app.palette');
+    expect(keys.terminal['ctrl-v']).toBe('terminal.paste_image');
+    expect(keys.terminal['ctrl-shift-c']).toBe('terminal.copy');
+    expect(keys.terminal['ctrl-insert']).toBe('terminal.copy');
+    expect(keys.terminal['ctrl-shift-a']).toBe('terminal.select_all');
+    expect(keys.terminal['ctrl-a']).toBeUndefined();
+    for (const layout of ['layouts/default.js', 'layouts/minimal.js']) {
+      expect(fs.statSync(bundle(layout)).size).toBeGreaterThan(100);
+    }
+    const template = JSON.parse(
+      fs.readFileSync(fileURLToPath(new URL('../packages/mod-template/mod.json', import.meta.url)), 'utf8'),
+    );
+    expect(template.id).toBeTruthy();
+    expect(Array.isArray(template.palette)).toBe(true);
+  });
+});

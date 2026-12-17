@@ -1,6 +1,6 @@
 # Mods
 
-**Status:** the model and kinds are Accepted (D-007); the file formats, API surface and management details are Proposed/open.
+**Status:** The mod model is **Accepted** (D-007). The v1 formats and renderer broker are **Accepted and implemented** (D-029); the full API, layout contract and management behavior remain open.
 
 A **mod** is anything loaded at runtime from files. There are three kinds, and the bundled settings manager groups them that way:
 
@@ -10,33 +10,19 @@ A **mod** is anything loaded at runtime from files. There are three kinds, and t
 | **Plugin** | Builds on top of the active Layout: panels, views, commands, services. | D-007, D-008, D-009 |
 | **Theme** | Applies to the Layout and is inherited by plugins by default. | D-007; OQ-024 |
 
-Bundled defaults and user mods are the same thing in different directories, loaded by the same loader; bundled mods can be disabled/enabled like user mods (D-007). The default Layout is a bundled mod and can be modified, disabled or replaced (D-007).
+Bundled defaults and user mods use the same format and loader; either can be enabled or disabled (D-007). Customize a Layout by creating an editable derivative, not by overwriting its source (D-022). A derivative can become the active Layout like any other.
 
 ## Layout
 
-A Layout defines the app chrome — the shell. Changing it can change everything visible in the app; layouts are switchable at runtime and can come from bundled defaults or user mods (D-007, from the owner: "the entire layout could be switched … Layout: capable of completely changing the layout of the entire application").
+A Layout defines the app shell, not the per-Space pane arrangement. It hosts kernel-owned terminal surfaces and presents the [shared Space tree and app-local view](herdr-core.md#sharing-with-herdr-app-desktop).
 
-- **Not** the per-Space pane arrangement (which panes, splits, ratios, active tab): that is persisted state owned by the bundled Spaces UI and a Layout just displays it.
-- It likely declares **named regions/nodes** that plugins mount into, and a **layout contract** of stable ids and shared keys (herdr-app has this: `sidebar`, `sidebar-lists`, `spaces`, `agents`, `tabs`, `main`, `workspace-view`, …). Plugins couple to those ids and must degrade when a node is absent (research notes). Whether we mirror herdr-app's JSON layout format is OQ-009; the contract is OQ-030.
-- A Layout may reference plugins/views (herdr-app layouts mount mod names with props), bundle its own plugin content, or expect installed plugins. How references resolve and what happens when a referenced plugin is missing is OQ-011.
-- Layout persistence (last used layout, per-Space arrangement) is a bundled feature, stored in kernel storage (D-014; storage open OQ-006); if Spaces/layout state is shared with herdr clients it must come from the shared source (OQ-002).
-- Restoring sessions/terminals must not depend on which Layout is active (proposed; OQ-012).
+- **Accepted (D-022):** derive a Layout without overwriting its source. **Proposed (OQ-007/OQ-011):** start with an independent copy under a new id and record its source id/version. Source updates never rewrite derivatives. If inheritance is added, define base version selection, overrides, missing-base behavior and upgrades first. Neither approach may duplicate or replace Spaces, Tabs or running terminals.
+- **Implemented in v1 (D-029):** the initial panel slots are `sidebar.extra` and `status.right`. Stable named regions/shared keys, plugin references (installed versus carried by a Layout), and missing-plugin behavior remain open (OQ-011, OQ-030). The [reference notes](research/herdr-notes.md) describe herdr-app's layout contract, not Plug's.
+- See [Storage and restore](storage-and-restore.md) for persistence and the proposal to make restoration independent of the active Layout (OQ-012).
 
 ## Plugin
 
-Plugins build on a Layout. **All of these contributions are allowed** (from the owner: "yes, all of those are allowed"):
-
-- full shell — that is a Layout, not a plugin
-- side panel, bottom panel, custom tab view
-- modal / overlay
-- command palette commands
-- keybind actions
-- settings page
-- status-bar item
-- terminal decoration (badge/button/overlay associated with a terminal)
-- in-app notifications / sounds
-- background service with no UI
-- theme — its own kind, separate from Plugin
+Plugins build on a Layout (D-009). Allowed contributions include panels and tab views, modals/overlays, palette commands, key actions, settings pages, status items, terminal decorations, notifications/sounds and background services. The full shell and theme are separate mod kinds. This permission is not a claim that every surface has a v1 API.
 
 Plugins are not limited to display. They may use any code, including (accepted, D-008):
 
@@ -46,58 +32,37 @@ Plugins are not limited to display. They may use any code, including (accepted, 
 - taking annotations and sending them to an agent through herdr-core (plannotator-style)
 - file access, herdr-core access, terminal read/send/status
 
-There is no capability allowlist and no approval prompt (D-008). Plugins may use **detached windows**: a view offered in the Layout must also be able to pop out into its own window (e.g., a file/git explorer as a side panel or a detached window) (D-009). Model is OQ-025.
-
-Open: which kernel/mod API a plugin uses for each capability (OQ-027); whether a plugin may import code from another plugin or only its own folder + bundled dependencies (OQ-028); how a plugin's state survives reloads (OQ-014); how errors are reported (OQ-013).
+The v1 renderer broker does not expose arbitrary filesystem/subprocess APIs, custom key-action registration or detached windows; see [current limits](../app/MODDING.md#current-limits). **Accepted (D-009):** a docked plugin view must be able to pop out into its own OS window. Detachment/state sharing (OQ-025), the full API (OQ-027), imports/dependencies (OQ-028) and reload state (OQ-014) remain open.
 
 ## Theme
 
-A Theme applies to the Layout and is inherited by plugins by default (D-007). Bundled default theme(s) plus user themes, runtime-switchable, managed in the mod manager. herdr-app stores themes as JSON (`themes/<name>.json`). Format, token model, override precedence per plugin, whether themes can change density/structure, and whether the UI follows the Ghostty terminal palette are open (OQ-024). Styling may borrow the semantic-token approach (and some values) from MultiAgent where it fits (D-018, research notes).
+A Theme applies to the Layout and is inherited by plugins by default (D-007). v1 uses JSON tokens and CSS custom properties (D-024, D-029); theme changes also reach live terminals without replacing their emulators (D-037). Override precedence, density/structure changes and whether the UI should optionally follow the terminal palette remain open (OQ-024). See [theme authoring](../app/MODDING.md#theme-mods) for current tokens.
 
-## Package shape — Proposed, open (OQ-009)
+## v1 package formats (D-029)
 
-The `herdr-app` reference uses separate top-level directories in its app home:
+Paths are relative to either the [bundled directory](../app/packages/default-bundle) or the Plug app home:
 
-```text
-layouts/<name>.json (+ .svg)       declarative layout tree
-mods/<name>/mod.json + main.js     plugin (a View class); helper files beside it
-themes/<name>.json                 theme tokens
-settings.json, keys.json           app settings and keymaps
-```
+| Kind | Path | Format |
+|---|---|---|
+| Layout | `layouts/<id>.js` | ESM default `createLayout(api)` export; optional `css`, `title`, `description` exports |
+| Plugin | `mods/<id>/mod.json` + `main.js` | JSON manifest and ESM default contribution object (`commands`, `palette`, `panels`, `settings`) |
+| Theme | `themes/<id>.json` | JSON tokens |
 
-We have not chosen our format. Points that are settled regardless:
-
-- A mod is a **directory** (or a zip of one) dropped into a known mods directory; no install step, no marketplace, no approval (D-008, D-016).
-- Bundled mods live in the app's defaults directory and user mods in the user's app home; the loader treats them the same and a user can disable either (D-007).
-- A mod is self-describing enough for the loader and manager (name, kind, title, entry points, contributions) — format open.
-- Portability: code/assets travel in a zip; user state does not (Proposed; OQ-006).
-- Naming, precedence and collision rules between bundled and user mods are open (OQ-029). herdr-app uses name prefixes (e.g., `multiagent-`) to avoid clashing with shipped files and overwrites shipped files on start/update; we need an explicit rule.
+See [authoring examples](../app/MODDING.md) and the [plugin starter](../app/packages/mod-template). The default bundle ships no plugin (D-031). Mods are portable drop-in files/folders that can be zipped to share (D-008, D-016); the broader archive/state-export and update rules are not settled (OQ-006, OQ-007). In the current loader a user mod with the same id overrides the bundled mod; the full naming, collision and enable-state policy remains open (OQ-029).
 
 ## Loading, live reload and errors
 
-- **Accepted:** mods load at runtime; harness edits appear live; no restart or approval (D-013).
-- The loader is a kernel mechanism; it watches files, validates manifests, loads/reloads mods, records errors, and enforces enable/disable state. Semantics are open (OQ-014).
-- **Proposed:** a mod that throws fails visibly (error captured to the console/log and surfaced in-app) without taking down the kernel, terminals, or unrelated mods. Repeated failures may auto-disable the mod (OQ-013).
-- herdr-app only picks up added/removed/renamed mod folders after a layout switch or restart (research notes); we want true live reload.
+See [Architecture: runtime loading](architecture.md#runtime-loading-and-live-reload) and [recovery](architecture.md#recovery) for accepted reload and error behavior.
 
-## Management UI — Proposed, open (OQ-026)
+## Management UI — Proposed details (OQ-026)
 
-The bundled settings UI has a mods section with categories **Layout / Theme / Plugin** (owner: "similar to herdr it'll have layout, theme, plugin"). It should at least:
+**Accepted:** manage Layouts, Themes and Plugins in the bundled settings UI (D-007). The current categories include **Layouts & Themes** and **Plugins** (D-034). Proposed management details (OQ-026):
 
 - list bundled and user mods per category, with descriptions/titles and source (bundled or user dir);
 - enable/disable any of them, including bundled mods;
 - show load/run errors per mod;
 - reload a mod, open its folder, add/remove user mods (or make "drop a folder" the only add path);
 - switch Layout / select Theme;
-- follow the visual style of the settings UI we reuse from MultiAgent where it fits (D-018).
+- reuse MultiAgent settings styling where it fits (D-019).
 
-## What herdr-app does (reference; details in `research/herdr-notes.md`)
-
-- Layouts are declarative JSON trees; mods are JS classes loaded by the app with an in-process UI API (`gpui-kit`) and a `herdr` API (spaces, agents, theme, timers, storage, shared state, commands). Themes are JSON. Keys are action names in `keys.json` (e.g., `space.select:1`, `pane.split:right`, `layout.switch`, `mod.open:picker`, `app.palette`).
-- Shipped files (default layouts, shipped mods, generated typings) are replaced on start/update; the owner's rule is never edit them, fork under a prefix instead. We require the bundled default to be *editable* (D-007), so bundled edits vs. updates must be designed (OQ-007).
-- Layout ids and shared keys form a contract; mods must not assume a node exists; a mod may import only files in its own folder; no `setTimeout`/`setInterval` (use app timers); polling only while visible; `herdr-app check mods/<name>` validates; tests use an isolated `HERDR_APP_HOME` because the window still shares herdr-core.
-- It has no true live reload, no detached windows for these mods (per its mod docs), and its mod API is constrained to the app's UI engine. Our requirements exceed it in plugin capability, live reload, detached windows.
-
-## Open questions
-
-OQ-008 (default look), OQ-009 (package format), OQ-011 (Layout scope/references), OQ-014 (live reload), OQ-024 (themes), OQ-025 (detached windows), OQ-026 (manager UI), OQ-027 (API), OQ-028 (dependencies), OQ-029 (naming/precedence), OQ-030 (layout contract), OQ-036 (MultiAgent styling reuse).
+See [reference notes](research/herdr-notes.md) for herdr-app's declarative layouts, in-process UI API, shipped-file replacement and reload limitations. These are not Plug format or runtime requirements. Remaining decisions are in [open questions](open-questions.md#mods-and-experience).

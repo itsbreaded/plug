@@ -1,0 +1,1853 @@
+export const title = 'Default';
+export const description = 'Baseline Plug shell: Spaces sidebar, tabs, split panes, palette, settings, machines and recovery-friendly terminal panes.';
+
+export const css = `
+.plug-shell { display:flex; flex:1; min-height:0; min-width:0; background:var(--plug-background); color:var(--plug-foreground); }
+.plug-sidebar { position:relative; display:flex; flex-direction:column; flex:0 0 auto; min-height:0; background:var(--plug-chrome); }
+.plug-sidebar.collapsed { width:44px !important; align-items:center; }
+.plug-rail { display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 0; width:100%; }
+.plug-sidebar-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px 8px; min-height:44px; }
+.plug-brand { display:flex; align-items:center; gap:7px; font-size:14px; font-weight:650; letter-spacing:.01em; white-space:nowrap; }
+.plug-sidebar-actions { display:flex; gap:4px; }
+.plug-icon-btn { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:13px; padding:0; }
+.plug-icon-btn:hover { background:var(--plug-hover); color:var(--plug-foreground); }
+.plug-sidebar-scroll { flex:1 1 auto; min-height:0; overflow:auto; padding:0 8px 10px; display:flex; flex-direction:column; gap:10px; }
+.plug-section-head { display:flex; align-items:center; justify-content:space-between; padding:6px 6px 2px; color:var(--plug-dim); font-size:10px; font-weight:650; text-transform:uppercase; letter-spacing:.09em; }
+.plug-section-actions { display:flex; gap:2px; }
+.plug-space-list, .plug-agent-list { display:flex; flex-direction:column; gap:2px; }
+.plug-space { display:flex; align-items:center; gap:6px; padding:6px 6px 6px 8px; border-radius:6px; border:1px solid transparent; cursor:pointer; min-width:0; }
+.plug-space:hover { background:var(--plug-hover); }
+.plug-space.active { background:var(--plug-selected); border-color:color-mix(in srgb, var(--plug-accent) 45%, transparent); }
+.plug-space-main { display:flex; flex-direction:column; min-width:0; flex:1; gap:1px; }
+.plug-space-name { font-size:12px; font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.plug-space-folder { font-size:10px; color:var(--plug-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.plug-space-badge { font-size:9px; padding:1px 4px; border-radius:4px; background:var(--plug-raised); color:var(--plug-muted); border:1px solid var(--plug-border); max-width:80px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-space-close, .plug-tab-close, .plug-pane-btn { display:inline-flex; align-items:center; justify-content:center; border:none; background:transparent; color:var(--plug-dim); cursor:pointer; border-radius:4px; padding:0; line-height:1; }
+.plug-space-close { width:18px; height:18px; opacity:0; flex:0 0 auto; font-size:13px; }
+.plug-space:hover .plug-space-close, .plug-space.active .plug-space-close { opacity:1; }
+.plug-space-close:hover, .plug-tab-close:hover, .plug-pane-btn:hover { background:var(--plug-hover); color:var(--plug-foreground); }
+.plug-agent { display:flex; align-items:center; gap:7px; padding:5px 7px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--plug-foreground); text-align:left; cursor:pointer; width:100%; min-width:0; }
+.plug-agent:hover { background:var(--plug-hover); }
+.plug-agent-text { min-width:0; flex:1; display:flex; flex-direction:column; gap:1px; }
+.plug-agent-name { font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.plug-agent-sub { font-size:10px; color:var(--plug-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.plug-agents-empty { color:var(--plug-dim); font-size:11px; padding:4px 7px; }
+.plug-sidebar-footer { border-top:1px solid var(--plug-border); padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
+.plug-machine-summary { display:flex; flex-direction:column; gap:3px; font-size:10px; color:var(--plug-dim); }
+.plug-machine-line { display:flex; align-items:center; gap:5px; min-width:0; }
+.plug-machine-line span.name { color:var(--plug-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-sidebar-resize { position:absolute; top:0; right:-4px; width:8px; height:100%; cursor:col-resize; z-index:5; background:transparent; }
+.plug-sidebar-resize::after { content:''; position:absolute; top:0; bottom:0; left:50%; width:1px; transform:translateX(-50%); background:transparent; pointer-events:none; }
+.plug-sidebar-resize:hover::after, .plug-sidebar-resize:active::after { background:var(--plug-resize-hover); }
+.plug-plugin-slot { display:flex; flex-direction:column; gap:6px; }
+.plug-notes { border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-surface); overflow:hidden; }
+.plug-notes.focused { border-color:var(--plug-accent); }
+.plug-notes-head { display:flex; justify-content:space-between; padding:5px 7px; font-size:10px; color:var(--plug-muted); text-transform:uppercase; letter-spacing:.07em; border-bottom:1px solid var(--plug-border); }
+.plug-notes-hint { color:var(--plug-dim); text-transform:none; letter-spacing:0; }
+.plug-notes textarea { display:block; width:100%; resize:vertical; border:none; outline:none; background:var(--plug-surface); color:var(--plug-foreground); padding:7px 8px; font-family:var(--plug-font-ui); font-size:12px; line-height:1.45; }
+.plug-work { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; }
+.plug-topbar { display:flex; align-items:stretch; gap:8px; height:38px; min-height:38px; background:var(--plug-chrome); padding:0 136px 0 8px; -webkit-app-region:no-drag; }
+.plug-topbar .plug-tabs, .plug-topbar button { -webkit-app-region:no-drag; }
+.plug-topbar-drag { flex:1; min-width:8px; align-self:stretch; -webkit-app-region:drag; }
+.plug-tabs { display:flex; align-items:stretch; gap:2px; min-width:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+.plug-tabs::-webkit-scrollbar { display:none; }
+.plug-tab { display:flex; align-items:center; gap:6px; padding:0 8px 0 10px; min-width:86px; max-width:220px; border:none; border-top:2px solid transparent; border-bottom:2px solid transparent; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:12px; white-space:nowrap; user-select:none; }
+.plug-tab:hover { color:var(--plug-foreground); background:var(--plug-hover); }
+.plug-tab.active { color:var(--plug-foreground); background:var(--plug-surface); border-bottom-color:var(--plug-accent); }
+.plug-tab-name { overflow:hidden; text-overflow:ellipsis; }
+.plug-tab-close { width:18px; height:18px; font-size:13px; opacity:0; margin-left:auto; }
+.plug-tab:hover .plug-tab-close, .plug-tab.active .plug-tab-close, .plug-tab:focus-within .plug-tab-close { opacity:1; }
+.plug-tab-add { border:none; background:transparent; color:var(--plug-muted); cursor:pointer; padding:0 8px; border-radius:5px; font-size:16px; }
+.plug-tab-add:hover { background:var(--plug-hover); color:var(--plug-foreground); }
+.plug-topbar-right { margin-left:auto; display:flex; align-items:center; gap:4px; }
+.plug-topbar-title { font-size:11px; color:var(--plug-dim); max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:6px; }
+.plug-work-body { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; background:var(--plug-background); }
+.plug-workspace { flex:1; min-height:0; min-width:0; display:flex; padding:0; gap:0; }
+.plug-split { display:flex; flex:1; min-width:0; min-height:0; }
+.plug-split.row { flex-direction:row; }
+.plug-split.column { flex-direction:column; }
+.plug-split-child { min-width:0; min-height:0; display:flex; flex-basis:0; }
+.plug-splitter { flex:0 0 auto; background:transparent; position:relative; z-index:10; }
+.plug-split.row > .plug-splitter { width:6px; margin:0 -3px; cursor:col-resize; }
+.plug-split.column > .plug-splitter { height:6px; margin:-3px 0; cursor:row-resize; }
+.plug-splitter::after { content:''; position:absolute; background:var(--plug-resize-hover); opacity:0; transition:opacity .12s; }
+.plug-split.row > .plug-splitter::after { left:50%; width:1px; transform:translateX(-50%); top:0; bottom:0; }
+.plug-split.column > .plug-splitter::after { top:50%; height:1px; transform:translateY(-50%); left:0; right:0; }
+.plug-splitter:hover::after, .plug-splitter:active::after, .plug-splitter.dragging::after { opacity:1; }
+.plug-pane { position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; border-radius:0; border:0; background:var(--plug-surface); overflow:hidden; }
+.plug-pane::after { content:''; position:absolute; inset:1px; z-index:40; border:1px solid transparent; border-top-left-radius:var(--plug-focus-tl,0px); border-top-right-radius:var(--plug-focus-tr,0px); border-bottom-right-radius:var(--plug-focus-br,0px); border-bottom-left-radius:var(--plug-focus-bl,0px); pointer-events:none; }
+.plug-pane.dragging-source { opacity:.55; }
+.plug-pane-header { cursor:grab; user-select:none; }
+.plug-pane-header:active { cursor:grabbing; }
+.plug-pane-btn { cursor:pointer; }
+.plug-pane-drop-overlay { position:absolute; inset:0; z-index:30; pointer-events:none; }
+.plug-pane-drop-zone { position:absolute; display:flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--plug-accent) 20%, transparent); border:1px solid color-mix(in srgb, var(--plug-accent) 78%, transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--plug-accent) 24%, transparent); }
+.plug-pane-drop-overlay.up .plug-pane-drop-zone { top:0; left:0; right:0; height:50%; }
+.plug-pane-drop-overlay.down .plug-pane-drop-zone { bottom:0; left:0; right:0; height:50%; }
+.plug-pane-drop-overlay.left .plug-pane-drop-zone { left:0; top:0; bottom:0; width:50%; }
+.plug-pane-drop-overlay.right .plug-pane-drop-zone { right:0; top:0; bottom:0; width:50%; }
+.plug-pane-drop-overlay.center .plug-pane-drop-zone { inset:0; background:color-mix(in srgb, var(--plug-accent) 14%, transparent); border:2px solid var(--plug-accent); }
+.plug-pane-drop-label { padding:5px 10px; border-radius:6px; font-size:11px; font-weight:600; color:var(--plug-foreground); background:color-mix(in srgb, var(--plug-surface) 88%, transparent); border:1px solid var(--plug-border); box-shadow:0 6px 18px rgba(0,0,0,.3); }
+body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important; user-select:none !important; }
+.plug-drag-ghost { position:fixed; z-index:2000; pointer-events:none; padding:4px 8px; border-radius:5px; background:var(--plug-raised); border:1px solid var(--plug-resize-hover); color:var(--plug-foreground); font-size:11px; box-shadow:0 8px 24px rgba(0,0,0,.35); white-space:nowrap; max-width:220px; overflow:hidden; text-overflow:ellipsis; transform:translate(14px,14px); }
+.plug-pane.active::after { border-color:var(--plug-accent); }
+.plug-pane-header { display:flex; align-items:center; gap:7px; height:29px; min-height:29px; padding:0 6px 0 9px; background:var(--plug-surface); border-bottom:1px solid var(--plug-border); color:var(--plug-muted); font-size:11px; min-width:0; }
+.plug-pane-title { color:var(--plug-foreground); font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:42%; flex:0 1 auto; }
+.plug-pane-cwd { color:var(--plug-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; font-size:10px; }
+.plug-pane-actions { display:flex; align-items:center; gap:1px; opacity:.45; flex:0 0 auto; }
+.plug-pane:hover .plug-pane-actions, .plug-pane.active .plug-pane-actions { opacity:1; }
+.plug-pane-btn { width:21px; height:21px; font-size:12px; }
+.plug-pane-body { flex:1; min-height:0; min-width:0; position:relative; display:flex; }
+.plug-pane-body > * { flex:1; min-width:0; }
+.plug-empty-state { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; color:var(--plug-muted); padding:24px; text-align:center; }
+.plug-empty-state h2 { margin:0; font-size:16px; color:var(--plug-foreground); font-weight:600; }
+.plug-empty-state p { margin:0; max-width:480px; line-height:1.55; font-size:12px; }
+.plug-statusbar { display:flex; align-items:center; gap:12px; height:25px; min-height:25px; padding:0 10px; background:var(--plug-chrome); border-top:1px solid var(--plug-border); color:var(--plug-dim); font-size:10px; white-space:nowrap; overflow:hidden; }
+.plug-status-item { display:inline-flex; align-items:center; gap:5px; min-width:0; }
+.plug-status-item strong { color:var(--plug-muted); font-weight:550; }
+.plug-status-right { margin-left:auto; display:flex; align-items:center; gap:8px; flex:0 0 auto; }
+.plug-status-optional { flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; }
+.plug-status-btn { border:none; background:transparent; color:inherit; cursor:pointer; padding:0; font-size:10px; }
+.plug-status-btn:hover { color:var(--plug-foreground); }
+.plug-status-btn.error { color:var(--plug-danger); }
+.plug-overlay { position:fixed; inset:0; z-index:900; display:flex; align-items:flex-start; justify-content:center; background:rgba(0,0,0,.45); padding:8vh 16px 16px; }
+.plug-overlay.center { align-items:center; padding-top:16px; }
+.plug-modal { width:min(780px, 100%); max-height:84vh; display:flex; flex-direction:column; border-radius:10px; border:1px solid var(--plug-border); background:var(--plug-surface); color:var(--plug-foreground); box-shadow:0 24px 60px rgba(0,0,0,.5); overflow:hidden; }
+.plug-modal:focus { outline:none; }
+.plug-modal.wide { width:min(940px, 100%); }
+.plug-modal.narrow { width:min(480px, 100%); }
+.plug-modal.settings-modal { width:85vw; max-width:960px; height:75vh; max-height:75vh; min-height:420px; flex-direction:row; border-radius:8px; }
+.plug-modal-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px 14px; border-bottom:1px solid var(--plug-border); background:var(--plug-raised); }
+.plug-modal-title { font-size:13px; font-weight:600; }
+.plug-modal-close { border:none; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:18px; line-height:1; padding:0 3px; border-radius:5px; }
+.plug-modal-close:hover { background:var(--plug-hover); color:var(--plug-foreground); }
+.plug-modal-body { flex:1; min-height:0; overflow:auto; padding:14px; display:flex; flex-direction:column; gap:14px; }
+.plug-modal-foot { display:flex; justify-content:flex-end; gap:8px; padding:10px 14px; border-top:1px solid var(--plug-border); background:var(--plug-raised); }
+.plug-settings-nav { width:200px; flex:0 0 200px; display:flex; flex-direction:column; padding:10px 0; background:var(--plug-surface); border-right:1px solid var(--plug-border); overflow-y:auto; }
+.plug-settings-nav-label { padding:0 14px 9px; font-size:10px; font-weight:650; letter-spacing:.11em; text-transform:uppercase; color:var(--plug-dim); }
+.plug-settings-tab { width:100%; border:none; background:transparent; color:var(--plug-muted); padding:8px 14px; cursor:pointer; font-size:12px; text-align:left; border-left:2px solid transparent; white-space:nowrap; }
+.plug-settings-tab:hover { color:var(--plug-foreground); background:var(--plug-hover); }
+.plug-settings-tab.active { color:var(--plug-foreground); background:var(--plug-selected); border-left-color:var(--plug-accent); }
+.plug-settings-main { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; }
+.plug-settings-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 18px; border-bottom:1px solid var(--plug-border); flex:0 0 auto; }
+.plug-settings-head-title { font-size:13px; font-weight:600; color:var(--plug-foreground); }
+.plug-settings-esc { border:none; background:transparent; color:var(--plug-dim); font-size:10.5px; padding:2px 4px; cursor:pointer; border-radius:4px; }
+.plug-settings-esc:hover { color:var(--plug-muted); background:var(--plug-hover); }
+.plug-settings-search { display:flex; align-items:center; gap:8px; padding:10px 18px; border-bottom:1px solid var(--plug-border); flex:0 0 auto; color:var(--plug-dim); }
+.plug-settings-search-mark { font-family:var(--plug-font-mono); font-size:13px; color:var(--plug-dim); }
+.plug-settings-search input { flex:1; min-width:0; border:none; outline:none; background:transparent; color:var(--plug-foreground); font-size:13px; padding:2px 0; }
+.plug-settings-search input::placeholder { color:var(--plug-dim); }
+.plug-settings-content { flex:1; min-height:0; overflow-y:auto; padding:8px 18px 18px; display:flex; flex-direction:column; gap:12px; }
+.plug-settings-section-desc { font-size:11px; color:var(--plug-muted); line-height:1.55; margin:0; }
+.plug-settings-section { display:flex; flex-direction:column; gap:9px; }
+.plug-settings-search-results { display:flex; flex-direction:column; gap:3px; padding-top:8px; }
+.plug-settings-result { display:flex; flex-direction:column; gap:2px; width:100%; text-align:left; padding:7px 9px; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--plug-foreground); cursor:pointer; }
+.plug-settings-result:hover { background:var(--plug-hover); border-color:var(--plug-border); }
+.plug-settings-result-title { font-size:12px; }
+.plug-settings-result-sub { font-size:10.5px; color:var(--plug-dim); }
+.plug-settings-content .plug-field { gap:5px; }
+.plug-settings-content .plug-section-title { margin-top:4px; }
+.plug-settings-content .plug-list-row { background:var(--plug-raised); }
+.plug-settings-content .plug-form-grid { gap:12px 14px; }
+.plug-field { display:flex; flex-direction:column; gap:5px; }
+.plug-label { font-size:11px; color:var(--plug-muted); font-weight:550; }
+.plug-hint { font-size:10px; color:var(--plug-dim); line-height:1.45; }
+.plug-input, .plug-select, .plug-textarea { width:100%; padding:7px 9px; border-radius:6px; border:1px solid var(--plug-border); background:var(--plug-background); color:var(--plug-foreground); outline:none; font-size:12px; }
+.plug-input:focus, .plug-select:focus, .plug-textarea:focus { border-color:var(--plug-accent); }
+.plug-textarea { font-family:var(--plug-font-mono); font-size:11px; line-height:1.5; resize:vertical; min-height:120px; }
+.plug-form-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.plug-form-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.plug-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:6px 11px; border-radius:6px; border:1px solid var(--plug-border); background:var(--plug-raised); color:var(--plug-foreground); cursor:pointer; font-size:12px; white-space:nowrap; }
+.plug-btn:hover { background:var(--plug-hover); }
+.plug-btn:disabled { opacity:.55; cursor:not-allowed; filter:none; }
+.plug-btn.primary { background:var(--plug-accent); border-color:var(--plug-accent); color:var(--plug-background); font-weight:600; }
+.plug-btn.primary:hover { filter:brightness(1.08); }
+.plug-btn:focus-visible, .plug-icon-btn:focus-visible, .plug-tab-close:focus-visible, .plug-pane-btn:focus-visible, .plug-tab:focus-visible, .plug-settings-tab:focus-visible, .plug-palette-item:focus-visible { outline:2px solid var(--plug-accent); outline-offset:-2px; }
+.plug-btn.danger { border-color:color-mix(in srgb, var(--plug-danger) 60%, var(--plug-border)); color:var(--plug-danger); }
+.plug-btn.small { padding:3px 8px; font-size:11px; }
+.plug-btn.ghost { background:transparent; border-color:transparent; color:var(--plug-muted); }
+.plug-btn.ghost:hover { background:var(--plug-hover); color:var(--plug-foreground); }
+.plug-list { display:flex; flex-direction:column; gap:5px; }
+.plug-list-row { display:flex; align-items:center; gap:8px; padding:7px 9px; border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-background); min-width:0; }
+.plug-list-row-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.plug-list-row-title { font-size:12px; font-weight:550; display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0; }
+.plug-list-row-sub { font-size:10px; color:var(--plug-dim); overflow-wrap:anywhere; }
+.plug-tag { font-size:9px; padding:1px 5px; border-radius:4px; border:1px solid var(--plug-border); color:var(--plug-muted); background:var(--plug-raised); text-transform:uppercase; letter-spacing:.04em; }
+.plug-tag.active { border-color:var(--plug-accent); color:var(--plug-accent); }
+.plug-tag.error { border-color:var(--plug-danger); color:var(--plug-danger); }
+.plug-section-title { font-size:11px; font-weight:600; color:var(--plug-foreground); margin:0 0 2px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.plug-error-line { padding:7px 9px; border-radius:6px; border:1px solid color-mix(in srgb, var(--plug-danger) 50%, var(--plug-border)); background:color-mix(in srgb, var(--plug-danger) 8%, var(--plug-background)); color:var(--plug-foreground); font-size:11px; overflow-wrap:anywhere; }
+.plug-palette { width:min(620px, 100%); border-radius:10px; border:1px solid var(--plug-border); background:var(--plug-surface); box-shadow:0 24px 60px rgba(0,0,0,.5); overflow:hidden; }
+.plug-palette-input { width:100%; border:none; outline:none; background:var(--plug-surface); color:var(--plug-foreground); padding:13px 15px; font-size:14px; border-bottom:1px solid var(--plug-border); }
+.plug-palette-list { max-height:52vh; overflow:auto; padding:6px; display:flex; flex-direction:column; gap:1px; }
+.plug-palette-group { padding:7px 8px 3px; font-size:9px; text-transform:uppercase; letter-spacing:.09em; color:var(--plug-dim); }
+.plug-palette-item { display:flex; align-items:center; gap:8px; padding:7px 9px; border:none; background:transparent; color:var(--plug-foreground); text-align:left; border-radius:6px; cursor:pointer; font-size:12px; }
+.plug-palette-item:hover, .plug-palette-item.selected { background:var(--plug-selected); }
+.plug-palette-item small { margin-left:auto; color:var(--plug-dim); font-size:10px; }
+.plug-palette-empty { padding:16px; color:var(--plug-dim); text-align:center; font-size:12px; }
+.plug-help-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.plug-kbd-list { display:flex; flex-direction:column; gap:5px; }
+.plug-kbd-row { display:flex; justify-content:space-between; gap:10px; font-size:11px; color:var(--plug-muted); }
+.plug-kbd { font-family:var(--plug-font-mono); font-size:10px; padding:2px 5px; border-radius:4px; border:1px solid var(--plug-border); background:var(--plug-background); color:var(--plug-foreground); white-space:nowrap; }
+.plug-icon { flex:0 0 auto; display:block; }
+.plug-spin { animation:plug-spin .9s linear infinite; transform-origin:50% 50%; }
+@keyframes plug-spin { to { transform:rotate(360deg); } }
+@keyframes plug-pulse { 0%,100% { opacity:.55; } 50% { opacity:1; } }
+.plug-sidebar-top { display:flex; align-items:center; gap:4px; height:38px; min-height:38px; padding:4px 8px; -webkit-app-region:no-drag; }
+.plug-sidebar-top button { -webkit-app-region:no-drag; }
+.plug-search-trigger { flex:1; min-width:0; display:flex; align-items:center; gap:6px; height:30px; padding:0 8px; border-radius:7px; border:1px solid var(--plug-border); background:var(--plug-background); color:var(--plug-dim); cursor:pointer; font-size:11px; text-align:left; }
+.plug-search-logo { width:16px; height:16px; border-radius:4px; display:block; object-fit:cover; flex:0 0 auto; }
+.plug-search-trigger:hover { border-color:color-mix(in srgb, var(--plug-accent) 45%, var(--plug-border)); color:var(--plug-muted); }
+.plug-search-trigger span { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-search-trigger kbd { flex:0 0 auto; font-family:var(--plug-font-ui); font-size:9px; color:var(--plug-dim); border:1px solid var(--plug-border); border-radius:4px; padding:1px 4px; white-space:nowrap; }
+.plug-sidebar-panels { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
+.plug-sidebar-panel { display:flex; flex-direction:column; min-height:0; min-width:0; }
+.plug-sidebar-panel.spaces { flex:0 0 var(--plug-spaces-percent, 56%); min-height:80px; overflow:auto; padding:0 8px 8px; }
+.plug-sidebar-panel.agents { flex:1 1 0; min-height:120px; overflow:auto; padding:0 8px 8px; }
+.plug-sidebar-split { position:relative; flex:0 0 auto; height:7px; margin:0 8px; cursor:row-resize; z-index:6; background:transparent; touch-action:none; }
+.plug-sidebar-split::after { content:''; position:absolute; left:0; right:0; top:50%; height:1px; transform:translateY(-50%); background:var(--plug-border); }
+.plug-sidebar-split:hover::after, .plug-sidebar-split:active::after { background:var(--plug-resize-hover); }
+.plug-panel-head { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:8px 6px 4px; color:var(--plug-dim); font-size:10px; font-weight:650; text-transform:uppercase; letter-spacing:.09em; flex:0 0 auto; }
+.plug-panel-head .plug-panel-count { font-size:10px; font-weight:500; letter-spacing:0; color:var(--plug-dim); }
+.plug-machine { display:flex; flex-direction:column; gap:1px; margin-bottom:4px; }
+.plug-machine-head { display:flex; align-items:center; gap:6px; height:28px; padding:0 6px; border-radius:6px; color:var(--plug-dim); cursor:pointer; font-size:11px; user-select:none; min-width:0; }
+.plug-machine-head:hover { background:var(--plug-hover); color:var(--plug-muted); }
+.plug-machine-main { display:flex; align-items:center; gap:6px; min-width:0; flex:1; }
+.plug-machine-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-machine-count { flex:0 0 auto; font-size:10px; color:var(--plug-dim); min-width:8px; text-align:right; }
+.plug-mini-btn { width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; border:none; border-radius:4px; background:transparent; color:var(--plug-dim); cursor:pointer; padding:0; }
+.plug-mini-btn:hover:not(:disabled) { background:var(--plug-hover); color:var(--plug-foreground); }
+.plug-mini-btn:disabled { opacity:.35; cursor:default; }
+.plug-machine-head .plug-status-dot { width:6px; height:6px; }
+.plug-machine-chevron { display:inline-flex; align-items:center; color:var(--plug-dim); flex:0 0 auto; }
+.plug-space { min-height:30px; padding:5px 6px; gap:7px; }
+.plug-space .plug-space-close { margin-left:auto; }
+.plug-space-name { flex:0 1 auto; font-size:12px; font-weight:500; }
+.plug-space-mark { width:9px; height:9px; border-radius:3px; flex:0 0 auto; }
+.plug-space-mark.working { animation:plug-pulse 1.4s ease-in-out infinite; }
+.plug-space-count { flex:0 0 auto; font-size:10px; color:var(--plug-dim); padding:0 3px; }
+.plug-agent-section-head { display:flex; align-items:center; gap:6px; height:26px; padding:0 6px; margin-top:2px; border-radius:6px; cursor:pointer; font-size:11.5px; color:var(--plug-dim); user-select:none; }
+.plug-agent-section-head:hover { background:var(--plug-hover); }
+.plug-agent-section-head.blocked { color:var(--plug-danger); }
+.plug-agent-section-head.done { color:var(--plug-done); }
+.plug-agent-section-head.working { color:var(--plug-working); }
+.plug-agent-section-head.idle { color:var(--plug-muted); }
+.plug-agent-section-label { font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-agent-section-count { color:var(--plug-dim); font-size:10.5px; }
+.plug-agent-section-chevron { margin-left:auto; display:inline-flex; align-items:center; color:var(--plug-dim); }
+.plug-agent-row { display:flex; align-items:center; gap:6px; min-height:30px; padding:3px 6px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--plug-foreground); cursor:pointer; width:100%; text-align:left; min-width:0; }
+.plug-agent-row:hover { background:var(--plug-hover); }
+.plug-agent-row.active { background:var(--plug-selected); border-color:color-mix(in srgb, var(--plug-accent) 35%, transparent); }
+.plug-agent-icon { width:16px; height:16px; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; background:var(--plug-raised); color:var(--plug-muted); border:1px solid var(--plug-border); }
+.plug-agent-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
+.plug-agent-title { font-size:11.5px; color:var(--plug-foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-agent-detail { font-size:10px; color:var(--plug-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-agent-machine { font-size:9.5px; color:var(--plug-dim); flex:0 0 auto; max-width:62px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-agent-age { font-size:9.5px; color:var(--plug-dim); flex:0 0 auto; }
+.plug-agent-mark { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; min-width:14px; }
+.plug-agent-mark.blocked { padding:1px 4px; border-radius:4px; background:color-mix(in srgb, var(--plug-danger) 16%, transparent); color:var(--plug-danger); font-size:9px; font-weight:600; white-space:nowrap; }
+.plug-agent-mark .plug-ring { width:7px; height:7px; border-radius:50%; border:1.5px solid var(--plug-dim); display:block; }
+.plug-agent-mark .plug-dot-done { width:7px; height:7px; border-radius:50%; background:var(--plug-done); display:block; }
+.plug-agents-empty { color:var(--plug-dim); font-size:11px; padding:4px 7px; }
+.plug-tab-working { display:inline-flex; align-items:center; color:var(--plug-working); flex:0 0 auto; }
+.plug-tab .plug-status-dot { width:6px; height:6px; }
+@media (max-width: 880px) { .plug-form-grid, .plug-help-grid { grid-template-columns:1fr; } .plug-status-optional { display:none; } }
+@media (max-width: 640px) { .plug-topbar-title { display:none; } .plug-sidebar-footer .plug-form-row { gap:4px; } }
+`;
+
+export default function createLayout(api) {
+  const { React, html, TerminalPane } = api;
+  const DragContext = React.createContext(null);
+  const DROP_ZONE_LABELS = { up: 'Split up', down: 'Split down', left: 'Split left', right: 'Split right', center: 'Swap panes' };
+  function computeDropZone(rect, clientX, clientY) {
+    const x = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const y = Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+    if (x >= 0.32 && x <= 0.68 && y >= 0.32 && y <= 0.68) return 'center';
+    const dx = x - 0.5;
+    const dy = y - 0.5;
+    if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? 'left' : 'right';
+    return dy < 0 ? 'up' : 'down';
+  }
+  const { useState, useEffect, useMemo, useRef } = React;
+  const H = api.helpers;
+
+  const ICONS = {
+    monitor: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16v4"/></svg>`,
+    server: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/></svg>`,
+    'chevron-right': html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`,
+    'chevron-down': html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
+    spinner: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.4" stroke-opacity="0.24"/><path d="M12 2.6a9.4 9.4 0 0 1 9.4 9.4"/></svg>`,
+    plus: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>`,
+    settings: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>`,
+    sidebar: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 4v16"/></svg>`,
+    search: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>`,
+    terminal: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></svg>`,
+  };
+
+  function Icon({ name, size = 14, className = '' }) {
+    const base = ICONS[name] || ICONS.terminal;
+    return React.cloneElement(base, {
+      width: size,
+      height: size,
+      className: `plug-icon ${className}`.trim(),
+      'aria-hidden': 'true',
+    });
+  }
+
+  const AGENT_PROGRAM_RE = /(?:^|[\\/])(omp|claude|codex|copilot|cursor-agent|opencode|pi|droid|devin|kimi|kilo|hermes|qoder|qwen|gemini|cline|amp|kiro|maki|crush|prime|muse|command-code)(?:\.exe|\.cmd|\.bat)?$/i;
+  const SPACE_MARKS = ['--plug-ansi-6', '--plug-ansi-3', '--plug-ansi-4', '--plug-ansi-5', '--plug-ansi-2', '--plug-ansi-1'];
+
+  function readLocal(key, fallback) {
+    try {
+      const raw = window.localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  function writeLocal(key, value) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(value));
+    } catch {}
+  }
+  function spaceMarkColor(key) {
+    let hash = 0;
+    for (const ch of String(key)) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    return `var(${SPACE_MARKS[hash % SPACE_MARKS.length]})`;
+  }
+  function isAgentTerminal(terminal) {
+    if (!terminal || terminal.state === 'finished') return false;
+    if (terminal.status && (terminal.status.state || terminal.status.app || terminal.status.kind)) return true;
+    const argv = Array.isArray(terminal.argv) ? terminal.argv : [];
+    return argv.some((arg) => AGENT_PROGRAM_RE.test(String(arg)));
+  }
+  function isWorkingAgent(terminal) {
+    return isAgentTerminal(terminal) && H.statusTone(terminal.status) === 'working';
+  }
+  function agentAge(stamp) {
+    if (typeof stamp !== 'number' || !Number.isFinite(stamp)) return '';
+    const ms = Date.now() - stamp;
+    if (ms < 0) return '<1m';
+    const minutes = Math.floor(ms / 60000);
+    if (minutes < 1) return '<1m';
+    if (minutes < 60) return `${minutes}m`;
+    const hours = Math.floor(minutes / 60);
+    return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+  }
+  function agentState(terminal, seenDone) {
+    let state = String(terminal.status?.state || '').toLowerCase();
+    if (state === 'error') state = 'blocked';
+    if (state === 'done') {
+      const stamp = terminal.status_ms ?? terminal.turn ?? 0;
+      return seenDone && seenDone[terminal.address] === stamp ? 'idle' : 'done';
+    }
+    if (state === 'blocked' || state === 'working' || state === 'idle') return state;
+    return 'idle';
+  }
+
+  const ACTION_LABELS = {
+    'space.new': 'New space',
+    'space.select': 'Switch space',
+    'space.close': 'Close space',
+    'tab.new': 'New tab',
+    'tab.close': 'Close tab',
+    'tab.next': 'Next tab',
+    'tab.prev': 'Previous tab',
+    'tab.select': 'Switch tab',
+    'pane.split': 'Split pane',
+    'pane.close': 'Close pane',
+    'pane.zoom': 'Toggle pane zoom',
+    'pane.go': 'Focus pane',
+    'pane.swap': 'Swap pane',
+    'sidebar.toggle': 'Toggle sidebar',
+    'app.palette': 'Command palette',
+    'app.settings': 'Open settings',
+    'app.help': 'Open key bindings',
+    'app.zoom_in': 'Zoom in',
+    'app.zoom_out': 'Zoom out',
+    'app.zoom_reset': 'Reset zoom',
+    'terminal.copy': 'Copy selection',
+    'terminal.select_all': 'Select all terminal text',
+    'terminal.paste': 'Paste text',
+    'terminal.paste_image': 'Paste image',
+    'terminal.reattach': 'Fresh reattach',
+  };
+  const actionLabel = (action) => {
+    const raw = String(action || '');
+    const colon = raw.indexOf(':');
+    const name = colon >= 0 ? raw.slice(0, colon) : raw;
+    const arg = colon >= 0 ? raw.slice(colon + 1) : '';
+    const base = ACTION_LABELS[name] || name.replace(/^app\./, '').replace(/[._]/g, ' ');
+    const withArg = arg && /^\d+$/.test(arg) ? ` ${arg}` : arg ? `: ${arg.replace(/^pane\./, '')}` : '';
+    const text = base.charAt(0).toUpperCase() + base.slice(1) + withArg;
+    return text;
+  };
+  const formatChord = (chord) => String(chord)
+    .split('-')
+    .map((part) => ({ ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', meta: 'Win', comma: ',', slash: '/', minus: '-', equal: '=', pagedown: 'PgDn', pageup: 'PgUp', left: '←', right: '→', up: '↑', down: '↓', tab: 'Tab', insert: 'Ins' }[part] || (part.length === 1 ? part.toUpperCase() : part.charAt(0).toUpperCase() + part.slice(1))))
+    .join(' + ');
+
+  function StatusDot({ tone }) {
+    return html`<span className=${`plug-status-dot ${tone || 'idle'}`} />`;
+  }
+
+  function aggregateTone(world, machine, panes) {
+    let best = 'idle';
+    const rank = { idle: 0, done: 1, working: 2, blocked: 3, error: 4 };
+    for (const pane of panes) {
+      const address = H.paneAddress(machine, pane);
+      if (!address) continue;
+      const terminal = H.terminalForAddress(world, address);
+      if (!terminal) continue;
+      if (terminal.state === 'finished') {
+        if (rank.idle >= rank.done) best = best === 'idle' ? 'done' : best;
+        continue;
+      }
+      const tone = H.statusTone(terminal.status);
+      if (rank[tone] > rank[best]) best = tone;
+    }
+    return best;
+  }
+
+  function tabTitle(tab, index) {
+    if (tab.name && tab.name.trim()) return tab.name.trim();
+    return `tab ${index + 1}`;
+  }
+
+  function spaceTitle(space) {
+    if (space.name && space.name.trim()) return space.name.trim();
+    const short = H.shortPath(space.folder);
+    return short || 'Empty space';
+  }
+
+  function tabAggregateTone(world, machine, tab) {
+    return aggregateTone(world, machine, H.listPanes(tab.root));
+  }
+
+  function spaceAggregateTone(world, entry) {
+    const panes = [];
+    for (const tab of entry.space.tabs) panes.push(...H.listPanes(tab.root));
+    return aggregateTone(world, entry.machine, panes);
+  }
+
+  function applyLocalSwaps(root, swaps) {
+    if (!Array.isArray(swaps) || swaps.length === 0) return root;
+    let out = root;
+    for (const pair of swaps) {
+      if (Array.isArray(pair) && pair.length === 2) out = applySwapPair(out, pair[0], pair[1]);
+    }
+    return out;
+  }
+
+  function applySwapPair(root, a, b) {
+    if (!root || !a || !b || a === b) return root;
+    const placement = new Map();
+    const walk = (node) => {
+      if (node.type === 'block') {
+        placement.set(node.id, node);
+        return;
+      }
+      for (const child of node.children || []) walk(child);
+    };
+    walk(root);
+    if (!placement.has(a) || !placement.has(b)) return root;
+    const first = placement.get(a);
+    placement.set(a, placement.get(b));
+    placement.set(b, first);
+    const replace = (node) => {
+      if (node.type === 'block') return placement.get(node.id) || node;
+      return { ...node, children: (node.children || []).map(replace) };
+    };
+    return replace(root);
+  }
+
+  function containsPaneId(node, paneId) {
+    if (!node) return false;
+    if (node.type === 'block') return node.id === paneId;
+    return (node.children || []).some((child) => containsPaneId(child, paneId));
+  }
+
+  function findPaneBlock(node, paneId) {
+    if (!node) return null;
+    if (node.type === 'block') return node.id === paneId ? node : null;
+    for (const child of node.children || []) {
+      const hit = findPaneBlock(child, paneId);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  function detachPaneBlock(node, paneId) {
+    if (!node) return { node: null, detached: null, found: false };
+    if (node.type === 'block') {
+      return node.id === paneId
+        ? { node: null, detached: node, found: true }
+        : { node, detached: null, found: false };
+    }
+    let found = false;
+    let detached = null;
+    const children = [];
+    for (const child of node.children || []) {
+      if (found) {
+        children.push(child);
+        continue;
+      }
+      const result = detachPaneBlock(child, paneId);
+      if (result.found) {
+        found = true;
+        detached = result.detached;
+        if (result.node) children.push(result.node);
+      } else {
+        children.push(child);
+      }
+    }
+    if (!found) return { node, detached: null, found: false };
+    if (children.length === 1) return { node: children[0], detached, found: true };
+    return { node: { ...node, children }, detached, found: true };
+  }
+
+  function insertPaneBlock(node, targetId, direction, block, newContainerId) {
+    if (!node) return { node: null, inserted: false };
+    const splitType = direction === 'left' || direction === 'right' ? 'row' : 'column';
+    const before = direction === 'left' || direction === 'up';
+    if (node.type === 'block') {
+      if (node.id !== targetId) return { node, inserted: false };
+      return {
+        node: {
+          id: newContainerId,
+          type: splitType,
+          children: before ? [block, node] : [node, block],
+        },
+        inserted: true,
+      };
+    }
+    if (node.type === splitType) {
+      const idx = (node.children || []).findIndex((child) => child.type === 'block' && child.id === targetId);
+      if (idx >= 0) {
+        const children = [...node.children];
+        children.splice(before ? idx : idx + 1, 0, block);
+        return { node: { ...node, children }, inserted: true };
+      }
+    }
+    for (let i = 0; i < (node.children || []).length; i++) {
+      const child = node.children[i];
+      if (!containsPaneId(child, targetId)) continue;
+      const result = insertPaneBlock(child, targetId, direction, block, newContainerId);
+      if (!result.inserted) continue;
+      const children = [...node.children];
+      children[i] = result.node;
+      return { node: { ...node, children }, inserted: true };
+    }
+    return { node, inserted: false };
+  }
+
+  function applyMoveOp(root, sourceId, targetId, direction, opIndex) {
+    if (!root || !sourceId || !targetId || sourceId === targetId) return root;
+    if (!findPaneBlock(root, sourceId) || !findPaneBlock(root, targetId)) return root;
+    const detached = detachPaneBlock(root, sourceId);
+    if (!detached.found || !detached.node || !detached.detached) return root;
+    const newContainerId = `nlocal-${opIndex}-${direction}-${sourceId}-${targetId}`;
+    const inserted = insertPaneBlock(detached.node, targetId, direction, detached.detached, newContainerId);
+    return inserted.inserted ? inserted.node : root;
+  }
+
+  function applyLocalLayout(root, tabKeyValue, view) {
+    let out = root;
+    const rawOps = view && view.layoutOps && typeof view.layoutOps === 'object' && !Array.isArray(view.layoutOps)
+      ? view.layoutOps
+      : null;
+    const ops = rawOps && Array.isArray(rawOps[tabKeyValue]) ? rawOps[tabKeyValue] : [];
+    ops.forEach((op, index) => {
+      if (!op || typeof op !== 'object') return;
+      if (op.type === 'swap') out = applySwapPair(out, op.a, op.b);
+      else if (op.type === 'move' && ['up', 'down', 'left', 'right'].includes(op.direction)) {
+        out = applyMoveOp(out, op.source, op.target, op.direction, index);
+      }
+    });
+    const legacySwaps = view && view.swaps && typeof view.swaps === 'object' && !Array.isArray(view.swaps)
+      ? view.swaps[tabKeyValue]
+      : null;
+    if (Array.isArray(legacySwaps)) out = applyLocalSwaps(out, legacySwaps);
+    return out;
+  }
+
+  function Pane({ node, machine, spaceEntry, tabEntry, activePaneId }) {
+    const address = H.paneAddress(machine, node);
+    const world = api.useWorld();
+    const dragContext = React.useContext(DragContext);
+    const drag = dragContext?.drag || null;
+    const terminal = H.terminalForAddress(world, address);
+    const isActive = activePaneId === node.id && tabEntry.tabKey === api.getActiveContext().tabEntry?.tabKey;
+    const title = terminal?.title || terminal?.name || (address ? address.split('/').pop() : '') || node.id;
+    const cwd = terminal?.cwd || spaceEntry.space.folder || '';
+    const tone = terminal?.state === 'finished' ? 'done' : H.statusTone(terminal?.status);
+    const focus = () => api.focusPane(spaceEntry.key, tabEntry.tab.id, node.id);
+    const activate = () => api.activatePane(spaceEntry.key, tabEntry.tab.id, node.id);
+    const paneRef = React.useRef(null);
+    React.useEffect(() => {
+      const el = paneRef.current;
+      if (!el) return;
+      let frame = 0;
+      const updateRadii = () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          if (!el.isConnected) return;
+          const rect = el.getBoundingClientRect();
+          const siblings = [...document.querySelectorAll('.plug-workspace .plug-pane')].filter((other) => other !== el);
+          const overlapY = (a, b) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+          const overlapX = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2;
+          const hasLeft = siblings.some((other) => { const r = other.getBoundingClientRect(); return Math.abs(r.right - rect.left) <= 2 && overlapY(r, rect); });
+          const hasRight = siblings.some((other) => { const r = other.getBoundingClientRect(); return Math.abs(r.left - rect.right) <= 2 && overlapY(r, rect); });
+          const hasTop = siblings.some((other) => { const r = other.getBoundingClientRect(); return Math.abs(r.bottom - rect.top) <= 2 && overlapX(r, rect); });
+          const hasBottom = siblings.some((other) => { const r = other.getBoundingClientRect(); return Math.abs(r.top - rect.bottom) <= 2 && overlapX(r, rect); });
+          const atLeft = rect.left <= 1;
+          const atRight = Math.abs(rect.right - window.innerWidth) <= 1;
+          const atTop = rect.top <= 1;
+          const atBottom = Math.abs(rect.bottom - window.innerHeight) <= 1;
+          const radius = (internalA, internalB, edgeA, edgeB) =>
+            !internalA && !internalB && edgeA && edgeB ? 'var(--plug-window-radius, 8px)' : '0px';
+          el.style.setProperty('--plug-focus-tl', radius(hasTop, hasLeft, atTop, atLeft));
+          el.style.setProperty('--plug-focus-tr', radius(hasTop, hasRight, atTop, atRight));
+          el.style.setProperty('--plug-focus-br', radius(hasBottom, hasRight, atBottom, atRight));
+          el.style.setProperty('--plug-focus-bl', radius(hasBottom, hasLeft, atBottom, atLeft));
+        });
+      };
+      updateRadii();
+      const observer = new ResizeObserver(updateRadii);
+      observer.observe(el);
+      const workspace = el.closest('.plug-workspace');
+      if (workspace) observer.observe(workspace);
+      window.addEventListener('resize', updateRadii);
+      return () => {
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+        window.removeEventListener('resize', updateRadii);
+      };
+    });
+    const startPaneDrag = (event) => {
+      if (event.button !== 0) return;
+      if (event.target && typeof event.target.closest === 'function' && event.target.closest('button, input, textarea, select')) return;
+      event.preventDefault();
+      focus();
+      const sourceId = node.id;
+      const tabKey = tabEntry.tabKey;
+      const titleText = String(title);
+      const startX = event.clientX;
+      const startY = event.clientY;
+      let active = false;
+      const last = { targetId: null, zone: null };
+      const onMove = (ev) => {
+        if (!active && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
+        if (!active) {
+          active = true;
+          document.body.classList.add('plug-pane-dragging');
+        }
+        const stack = typeof document.elementsFromPoint === 'function'
+          ? document.elementsFromPoint(ev.clientX, ev.clientY)
+          : [document.elementFromPoint(ev.clientX, ev.clientY)];
+        let paneEl = null;
+        for (const el of stack) {
+          const candidate = el && typeof el.closest === 'function' ? el.closest('.plug-pane') : null;
+          if (candidate) {
+            paneEl = candidate;
+            break;
+          }
+        }
+        const workspaceEl = paneEl ? paneEl.closest('.plug-workspace') : null;
+        const targetId = paneEl && workspaceEl && workspaceEl.dataset.plugTabKey === tabKey ? paneEl.dataset.plugPaneId || null : null;
+        if (targetId && targetId !== sourceId) {
+          const rect = paneEl.getBoundingClientRect();
+          last.targetId = targetId;
+          last.zone = computeDropZone(rect, ev.clientX, ev.clientY);
+        } else {
+          last.targetId = null;
+          last.zone = null;
+        }
+        dragContext?.setDrag({
+          sourceId,
+          title: titleText,
+          x: ev.clientX,
+          y: ev.clientY,
+          targetId: last.targetId,
+          zone: last.zone,
+        });
+      };
+      const finishDrag = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('keydown', onKey);
+        document.body.classList.remove('plug-pane-dragging');
+        dragContext?.setDrag(null);
+      };
+      const onKey = (ev) => {
+        if (ev.key === 'Escape') {
+          active = false;
+          last.targetId = null;
+          last.zone = null;
+          finishDrag();
+        }
+      };
+      const onUp = () => {
+        const targetId = last.targetId;
+        const zone = last.zone;
+        finishDrag();
+        if (active && targetId && zone && targetId !== sourceId) {
+          api.movePane(tabKey, sourceId, targetId, zone);
+          api.focusPane(spaceEntry.key, tabEntry.tab.id, sourceId);
+        }
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('keydown', onKey);
+    };
+    const split = (direction) => {
+      focus();
+      void api.dispatchAction(`pane.split:${direction}`);
+    };
+    const close = () => {
+      focus();
+      void api.dispatchAction('pane.close');
+    };
+    const zoom = () => {
+      focus();
+      api.toggleZoom(spaceEntry.key, tabEntry.tab.id, node.id);
+    };
+    const modPane = !node.content.terminal && node.content.mod
+      ? html`<div className="plug-empty-state"><strong>${node.content.mod}</strong><span>Mod pane</span></div>`
+      : null;
+    const isDropTarget = !!(drag && drag.sourceId !== node.id && drag.targetId === node.id && drag.zone);
+    return html`<div
+      ref=${paneRef}
+      className=${`plug-pane ${isActive ? 'active' : ''} ${drag && drag.sourceId === node.id ? 'dragging-source' : ''} ${isDropTarget ? 'drop-target' : ''}`}
+      data-plug-pane-id=${node.id}
+      onMouseDown=${(event) => {
+        if (event.button !== 0) return;
+        const target = event.target instanceof Element ? event.target : null;
+        if (target && target.closest('.plug-terminal-wrap')) {
+          activate();
+          return;
+        }
+        if (target && target.closest('.plug-pane-header')) return;
+        if (target && target.closest('button, input, textarea, select')) return;
+        focus();
+      }}
+    >
+      <div
+        className="plug-pane-header"
+        title="Drag pane to an edge to split Up/Left/Down/Right, or to the center to swap"
+        onPointerDown=${startPaneDrag}
+      >
+        <${StatusDot} tone=${tone} />
+        <span className="plug-pane-title">${title}</span>
+        <span className="plug-pane-cwd">${H.shortPath(cwd)}</span>
+        <span className="plug-pane-actions">
+          <button type="button" className="plug-pane-btn" title="Split right (Ctrl+Shift+E)" onClick=${(e) => { e.stopPropagation(); split('right'); }}>◫</button>
+          <button type="button" className="plug-pane-btn" title="Split down (Ctrl+Shift+D)" onClick=${(e) => { e.stopPropagation(); split('down'); }}>⬓</button>
+          <button type="button" className="plug-pane-btn" title="Zoom pane (Ctrl+Shift+Z)" onClick=${(e) => { e.stopPropagation(); zoom(); }}>⤢</button>
+          <button type="button" className="plug-pane-btn" title="Close pane (Ctrl+Shift+X)" onClick=${(e) => { e.stopPropagation(); close(); }}>×</button>
+        </span>
+      </div>
+      <div className="plug-pane-body">
+        ${address
+          ? html`<${TerminalPane} address=${address} active=${isActive} />`
+          : modPane || html`<div className="plug-empty-state"><span>No terminal bound to this pane.</span></div>`}
+      </div>
+      ${isDropTarget
+        ? html`<div className=${`plug-pane-drop-overlay ${drag.zone}`} aria-hidden="true">
+            <div className="plug-pane-drop-zone">
+              <span className="plug-pane-drop-label">${DROP_ZONE_LABELS[drag.zone] || 'Move here'}</span>
+            </div>
+          </div>`
+        : null}
+    </div>`;
+  }
+
+  function Splitter({ orientation, tabKeyValue, node, children, index }) {
+    const view = api.useView();
+    const aId = children[index].id;
+    const bId = children[index + 1].id;
+    const weightOf = (id) => view.weights[`${tabKeyValue}:${id}`] ?? 1;
+    const onPointerDown = (event) => {
+      event.preventDefault();
+      const parent = event.currentTarget.parentElement;
+      if (!parent) return;
+      const rect = parent.getBoundingClientRect();
+      const totalPx = orientation === 'row' ? rect.width : rect.height;
+      if (totalPx < 10) return;
+      const start = orientation === 'row' ? event.clientX : event.clientY;
+      const container = event.currentTarget;
+      const wa = weightOf(aId);
+      const wb = weightOf(bId);
+      const totalW = Math.max(0.2, wa + wb);
+      const move = (ev) => {
+        const delta = ((orientation === 'row' ? ev.clientX : ev.clientY) - start) / totalPx * totalW;
+        const nextA = Math.max(0.15, Math.min(totalW - 0.15, wa + delta));
+        api.setWeight(tabKeyValue, aId, nextA);
+        api.setWeight(tabKeyValue, bId, totalW - nextA);
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        container.classList.remove('dragging');
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    };
+    return html`<div className="plug-splitter" onPointerDown=${onPointerDown} />`;
+  }
+
+  function SplitView({ node, machine, spaceEntry, tabEntry, activePaneId }) {
+    const view = api.useView();
+    if (node.type === 'block') {
+      return html`<div className="plug-split-child" style=${{ flexGrow: 1 }}>
+        <${Pane} node=${node} machine=${machine} spaceEntry=${spaceEntry} tabEntry=${tabEntry} activePaneId=${activePaneId} />
+      </div>`;
+    }
+    const children = node.children || [];
+    const weightOf = (child) => view.weights[`${tabEntry.tabKey}:${child.id}`] ?? child.size?.weight ?? 1;
+    const pieces = [];
+    children.forEach((child, idx) => {
+      pieces.push(html`<div key=${child.id} className="plug-split-child" style=${{ flexGrow: weightOf(child) }}>
+        <${SplitView} node=${child} machine=${machine} spaceEntry=${spaceEntry} tabEntry=${tabEntry} activePaneId=${activePaneId} />
+      </div>`);
+      if (idx < children.length - 1) {
+        pieces.push(html`<${Splitter} key=${`split-${child.id}`} orientation=${node.type} tabKeyValue=${tabEntry.tabKey} node=${node} children=${children} index=${idx} />`);
+      }
+    });
+    return html`<div className=${`plug-split ${node.type}`}>${pieces}</div>`;
+  }
+
+  function Workspace({ active }) {
+    const view = api.useView();
+    const [drag, setDrag] = useState(null);
+    const dragContext = useMemo(() => ({ drag, setDrag }), [drag]);
+    const { spaceEntry, tabEntry, pane } = active;
+    if (!spaceEntry || !tabEntry || !pane) return null;
+    const effectiveRoot = applyLocalLayout(tabEntry.tab.root, tabEntry.tabKey, view);
+    const panes = H.listPanes(effectiveRoot);
+    const zoomedId = view.zoomed[tabEntry.tabKey];
+    const zoomedPane = zoomedId ? panes.find((p) => p.id === zoomedId) : null;
+    const activePaneId = pane.id;
+    return html`<${DragContext.Provider} value=${dragContext}>
+      <div className="plug-workspace" data-plug-tab-key=${tabEntry.tabKey}>
+        ${zoomedPane
+          ? html`<div className="plug-split-child" style=${{ flexGrow: 1 }}>
+              <${Pane} node=${zoomedPane} machine=${spaceEntry.machine} spaceEntry=${spaceEntry} tabEntry=${tabEntry} activePaneId=${activePaneId} />
+            </div>`
+          : html`<${SplitView} node=${effectiveRoot} machine=${spaceEntry.machine} spaceEntry=${spaceEntry} tabEntry=${tabEntry} activePaneId=${activePaneId} />`}
+        ${drag
+          ? html`<div className="plug-drag-ghost" style=${{ left: `${drag.x}px`, top: `${drag.y}px` }}>${drag.title}</div>`
+          : null}
+      </div>
+    </${DragContext.Provider}>`;
+  }
+
+  function collectAgentRows(world, seenDone) {
+    const rows = [];
+    for (const entry of H.listSpaces(world)) {
+      const spaceName = spaceTitle(entry.space);
+      for (const tab of H.listTabs(entry)) {
+        for (const pane of H.listPanes(tab.tab.root)) {
+          const address = H.paneAddress(entry.machine, pane);
+          if (!address) continue;
+          const terminal = H.terminalForAddress(world, address);
+          if (!isAgentTerminal(terminal)) continue;
+          const state = agentState(terminal, seenDone);
+          const status = terminal.status || {};
+          const label = status.label || status.title || status.msg || terminal.title || terminal.name || terminal.id;
+          const detail = status.detail || status.msg || terminal.name || terminal.title || terminal.id;
+          rows.push({
+            address,
+            terminal,
+            state,
+            stamp: terminal.status_ms ?? terminal.turn ?? 0,
+            label: String(label || address),
+            detail: detail && String(detail) !== String(label) ? String(detail) : '',
+            spaceKey: entry.key,
+            spaceName,
+            tabKey: tab.tabKey,
+            machine: entry.machine,
+            age: agentAge(terminal.status_ms ?? terminal.created_ms),
+          });
+        }
+      }
+    }
+    rows.sort((a, b) => (b.stamp || 0) - (a.stamp || 0));
+    return rows;
+  }
+
+  function Sidebar({ collapsed, width, active, onNewSpace, onRenameSpace, onResize }) {
+    const world = api.useWorld();
+    const spaces = H.listSpaces(world);
+    const panelsRef = useRef(null);
+    const [spacesPercent, setSpacesPercent] = useState(() => {
+      const saved = Number(readLocal('plug.sidebar.spacesPercent', 56));
+      return Number.isFinite(saved) ? Math.max(10, Math.min(90, saved)) : 56;
+    });
+    const [foldedMachines, setFoldedMachines] = useState(() => new Set(readLocal('plug.sidebar.foldedMachines', [])));
+    const [collapsedSections, setCollapsedSections] = useState(() => ({ blocked: false, done: false, working: false, idle: true, ...readLocal('plug.agents.collapsed', {}) }));
+    const [seenDone, setSeenDone] = useState(() => readLocal('plug.agents.seenDone', {}));
+    if (collapsed) {
+      return html`<aside className="plug-sidebar collapsed" style=${{ width: '44px' }}>
+        <div className="plug-rail">
+          <button type="button" className="plug-icon-btn" title="Expand sidebar (Ctrl+Shift+B)" onClick=${() => void api.dispatchAction('sidebar.toggle')}><${Icon} name="sidebar" size=${15} /></button>
+          <button type="button" className="plug-icon-btn" title="Search or run (Ctrl+Shift+P)" onClick=${() => api.openOverlay('palette')}><${Icon} name="search" size=${15} /></button>
+          <button type="button" className="plug-icon-btn" title="Settings (Ctrl+,)" onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
+        </div>
+      </aside>`;
+    }
+    const agentRows = collectAgentRows(world, seenDone);
+    const countsBySpace = new Map();
+    const workingBySpace = new Set();
+    const countsByMachine = new Map();
+    for (const row of agentRows) {
+      countsBySpace.set(row.spaceKey, (countsBySpace.get(row.spaceKey) || 0) + 1);
+      countsByMachine.set(row.machine ?? null, (countsByMachine.get(row.machine ?? null) || 0) + 1);
+      if (row.state === 'working') workingBySpace.add(row.spaceKey);
+    }
+    const machineList = [
+      { name: null, label: 'This computer', icon: 'monitor', connected: true, state: 'connected' },
+      ...world.machines.map((m) => ({
+        name: m.name,
+        label: m.name,
+        icon: 'server',
+        connected: !!m.connected,
+        state: m.error || m.state || (m.connected ? 'connected' : 'offline'),
+      })),
+    ];
+    const toggleMachine = (name) => {
+      const key = name ?? '__local__';
+      const next = new Set(foldedMachines);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      setFoldedMachines(next);
+      writeLocal('plug.sidebar.foldedMachines', [...next]);
+    };
+    const toggleSection = (id) => {
+      const next = { ...collapsedSections, [id]: !collapsedSections[id] };
+      setCollapsedSections(next);
+      writeLocal('plug.agents.collapsed', next);
+    };
+    const clickAgent = (row) => {
+      if (row.state === 'done') {
+        const next = { ...seenDone, [row.address]: row.stamp };
+        setSeenDone(next);
+        writeLocal('plug.agents.seenDone', next);
+      }
+      api.focusTerminalAddress(row.address);
+    };
+    const startPanelResize = (event) => {
+      event.preventDefault();
+      const panel = panelsRef.current;
+      if (!panel) return;
+      const rect = panel.getBoundingClientRect();
+      if (rect.height < 1) return;
+      const minPercent = Math.min(90, (80 / rect.height) * 100);
+      const maxPercent = Math.max(minPercent, Math.min(90, ((rect.height - 120) / rect.height) * 100));
+      let latest = spacesPercent;
+      const move = (ev) => {
+        const percent = Math.max(minPercent, Math.min(maxPercent, ((ev.clientY - rect.top) / rect.height) * 100));
+        latest = percent;
+        setSpacesPercent(percent);
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        writeLocal('plug.sidebar.spacesPercent', Math.round(latest * 10) / 10);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    };
+    const sections = [
+      { id: 'blocked', label: 'Blocked', items: agentRows.filter((r) => r.state === 'blocked') },
+      { id: 'done', label: 'Done', items: agentRows.filter((r) => r.state === 'done') },
+      { id: 'working', label: 'Working', items: agentRows.filter((r) => r.state === 'working') },
+      { id: 'idle', label: 'Idle', items: agentRows.filter((r) => r.state === 'idle') },
+    ];
+    return html`<aside className="plug-sidebar" style=${{ width: `${width}px` }}>
+      <div className="plug-sidebar-top">
+        <button type="button" className="plug-search-trigger" title="Search or run (Ctrl+Shift+P)" onClick=${() => api.openOverlay('palette')}>
+          <img className="plug-search-logo" src="./icon.png" alt="" />
+          <span>Search or run</span>
+          <kbd>Ctrl P</kbd>
+        </button>
+        <button type="button" className="plug-icon-btn" title="Settings (Ctrl+,)" onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
+        <button type="button" className="plug-icon-btn" title="Collapse sidebar (Ctrl+Shift+B)" onClick=${() => void api.dispatchAction('sidebar.toggle')}><${Icon} name="sidebar" size=${15} /></button>
+      </div>
+      <div className="plug-sidebar-panels" ref=${panelsRef} style=${{ '--plug-spaces-percent': `${spacesPercent}%` }}>
+      <div className="plug-sidebar-panel spaces">
+        <div className="plug-panel-head">
+          <span>Spaces</span>
+          <button type="button" className="plug-mini-btn" title="New space" onClick=${() => onNewSpace(null)}><${Icon} name="plus" size=${12} /></button>
+        </div>
+        ${machineList.map((machine) => {
+          const foldKey = machine.name ?? '__local__';
+          const folded = foldedMachines.has(foldKey);
+          const machineSpaces = spaces.filter((entry) => (entry.machine ?? null) === machine.name);
+          const agentCount = countsByMachine.get(machine.name) || 0;
+          return html`<div className="plug-machine" key=${foldKey}>
+            <div
+              className="plug-machine-head"
+              role="button"
+              tabIndex=${0}
+              title=${machine.name ? `${machine.name} · ${machine.connected ? 'connected' : machine.state}` : 'This computer'}
+              onClick=${() => toggleMachine(machine.name)}
+              onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleMachine(machine.name); } }}
+            >
+              <span className="plug-machine-main">
+                <${Icon} name=${machine.icon} size=${13} />
+                <span className="plug-machine-name">${machine.label}</span>
+              </span>
+              ${agentCount > 0 ? html`<span className="plug-machine-count">${agentCount}</span>` : null}
+              <button
+                type="button"
+                className="plug-mini-btn"
+                title=${machine.connected ? `New space on ${machine.label}` : `${machine.label} is ${machine.state}`}
+                disabled=${!machine.connected}
+                onClick=${(e) => { e.stopPropagation(); onNewSpace(machine.name); }}
+              ><${Icon} name="plus" size=${11} /></button>
+              <span className=${`plug-status-dot ${machine.connected ? 'done' : 'idle'}`} title=${machine.connected ? 'connected' : machine.state} />
+              <span className="plug-machine-chevron"><${Icon} name=${folded ? 'chevron-right' : 'chevron-down'} size=${12} /></span>
+            </div>
+            ${folded ? null : machineSpaces.length === 0
+              ? html`<div className="plug-agents-empty">${machine.connected ? 'No spaces yet.' : 'Not connected.'}</div>`
+              : machineSpaces.map((entry) => {
+                  const isActive = active.spaceEntry?.key === entry.key;
+                  const agentCountForSpace = countsBySpace.get(entry.key) || 0;
+                  const working = workingBySpace.has(entry.key);
+                  return html`<div
+                    key=${entry.key}
+                    className=${`plug-space ${isActive ? 'active' : ''}`}
+                    title=${entry.space.folder || entry.key}
+                    onClick=${() => api.selectSpace(entry.key)}
+                    onDblClick=${() => onRenameSpace(entry)}
+                  >
+                    <span className=${`plug-space-mark ${working ? 'working' : ''}`} style=${{ background: spaceMarkColor(entry.key) }} />
+                    <span className="plug-space-name">${spaceTitle(entry.space)}</span>
+                    ${agentCountForSpace > 0 ? html`<span className="plug-space-count">${agentCountForSpace}</span>` : null}
+                    <button
+                      type="button"
+                      className="plug-space-close"
+                      title="Close space"
+                      onClick=${(e) => { e.stopPropagation(); api.selectSpace(entry.key); void api.dispatchAction('space.close'); }}
+                    >×</button>
+                  </div>`;
+                })}
+          </div>`;
+        })}
+      </div>
+      <div className="plug-sidebar-split" role="separator" aria-orientation="horizontal" title="Resize Spaces and Agents" onPointerDown=${startPanelResize} />
+      <div className="plug-sidebar-panel agents">
+        <div className="plug-panel-head">
+          <span>Agents</span>
+          ${agentRows.length > 0 ? html`<span className="plug-panel-count">${agentRows.length}</span>` : null}
+        </div>
+        ${agentRows.length === 0
+          ? html`<div className="plug-agents-empty">No active agents.</div>`
+          : sections.filter((section) => section.items.length > 0).map((section) => {
+              const closed = !!collapsedSections[section.id];
+              return html`<div key=${section.id} className="plug-agent-section">
+                <div
+                  className=${`plug-agent-section-head ${section.id}`}
+                  role="button"
+                  tabIndex=${0}
+                  onClick=${() => toggleSection(section.id)}
+                  onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSection(section.id); } }}
+                >
+                  <span className="plug-agent-section-label">${section.label}</span>
+                  <span className="plug-agent-section-count">${section.items.length}</span>
+                  <span className="plug-agent-section-chevron"><${Icon} name=${closed ? 'chevron-right' : 'chevron-down'} size=${13} /></span>
+                </div>
+                ${closed ? null : section.items.map((row) => html`<button
+                  key=${row.address}
+                  type="button"
+                  className=${`plug-agent-row ${active.address === row.address ? 'active' : ''}`}
+                  title=${[row.spaceName, row.label, row.detail, row.machine].filter(Boolean).join(' · ')}
+                  onClick=${() => clickAgent(row)}
+                >
+                  <span className="plug-agent-icon"><${Icon} name="terminal" size=${11} /></span>
+                  <span className="plug-agent-main">
+                    <span className="plug-agent-title">${row.label}</span>
+                    <span className="plug-agent-detail">${row.spaceName}${row.detail ? ` · ${row.detail}` : ''}</span>
+                  </span>
+                  ${row.machine ? html`<span className="plug-agent-machine">${row.machine}</span>` : null}
+                  ${row.age ? html`<span className="plug-agent-age">${row.age}</span>` : null}
+                  <span className=${`plug-agent-mark ${row.state}`}>
+                    ${row.state === 'working'
+                      ? html`<${Icon} name="spinner" size=${12} className="plug-spin" />`
+                      : row.state === 'blocked'
+                        ? html`<span>Needs you</span>`
+                        : row.state === 'done'
+                          ? html`<span className="plug-dot-done" />`
+                          : html`<span className="plug-ring" />`}
+                  </span>
+                </button>`)}
+              </div>`;
+            })}
+        ${api.renderPluginPanels('sidebar.extra')}
+      </div>
+      </div>
+      ${onResize ? html`<div className="plug-sidebar-resize" onPointerDown=${onResize} />` : null}
+    </aside>`;
+  }
+
+  function TabBar({ active, onRenameTab }) {
+    const world = api.useWorld();
+    const { spaceEntry, tabEntry } = active;
+    const tabs = spaceEntry ? H.listTabs(spaceEntry) : [];
+    const tabListRef = useRef(null);
+    useEffect(() => {
+      const el = tabListRef.current?.querySelector('.plug-tab.active');
+      if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, [tabEntry?.tab.id, tabs.length]);
+    if (!spaceEntry) {
+      return html`<div className="plug-tabs" role="tablist" />`;
+    }
+    return html`<div className="plug-tabs" role="tablist" ref=${tabListRef}>
+      ${tabs.map((tab, idx) => {
+        const isActive = tab.tab.id === tabEntry?.tab.id;
+        const tone = tabAggregateTone(world, spaceEntry.machine, tab.tab);
+        return html`<div
+          key=${tab.tab.id}
+          className=${`plug-tab ${isActive ? 'active' : ''}`}
+          role="tab"
+          aria-selected=${isActive}
+          tabIndex=${isActive ? 0 : -1}
+          title=${tab.tab.name || `tab ${idx + 1}`}
+          onClick=${() => api.selectTab(spaceEntry.key, tab.tab.id)}
+          onDblClick=${() => onRenameTab(spaceEntry, tab.tab)}
+          onKeyDown=${(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              api.selectTab(spaceEntry.key, tab.tab.id);
+            }
+          }}
+        >
+          ${tone === 'working'
+            ? html`<span className="plug-tab-working"><${Icon} name="spinner" size=${12} className="plug-spin" /></span>`
+            : html`<${StatusDot} tone=${tone} />`}
+          <span className="plug-tab-name">${tabTitle(tab.tab, idx)}</span>
+          <button
+            type="button"
+            className="plug-tab-close"
+            aria-label="Close tab"
+            title="Close tab (Ctrl+Shift+W)"
+            tabIndex=${-1}
+            onClick=${(e) => { e.stopPropagation(); api.selectTab(spaceEntry.key, tab.tab.id); void api.dispatchAction('tab.close'); }}
+          >×</button>
+        </div>`;
+      })}
+      <button type="button" className="plug-tab-add" title="New tab (Ctrl+Shift+T)" onClick=${() => void api.tabNew(spaceEntry.key, spaceEntry.machine)}>＋</button>
+    </div>`;
+  }
+
+  function PaletteModal() {
+    const [query, setQuery] = useState('');
+    const [selected, setSelected] = useState(0);
+    const listRef = useRef(null);
+    const overlay = api.useOverlay();
+    const state = api.useKernelState();
+    const items = useMemo(() => {
+      const layoutItems = [
+        { group: 'Plug', title: 'Open settings', words: 'settings preferences', run: () => api.openOverlay('settings') },
+        { group: 'Plug', title: 'Open key bindings', words: 'help keys shortcuts bindings', run: () => api.openOverlay('settings:keys') },
+        { group: 'Plug', title: 'New space', words: 'space new', run: () => void api.dispatchAction('space.new') },
+        { group: 'Plug', title: 'New tab', words: 'tab new', run: () => void api.dispatchAction('tab.new') },
+      ];
+      return [...layoutItems, ...api.getPaletteItems()];
+    }, [state.mods.revision, state.settings.layout, state.settings.theme, state.pluginRevision, state.settings.disabledMods, state.settings.pluginSettings]);
+    const filtered = useMemo(() => {
+      const q = query.trim().toLowerCase();
+      if (!q) return items;
+      return items.filter((item) => `${item.title} ${item.words || ''} ${item.group}`.toLowerCase().includes(q));
+    }, [items, query]);
+    useEffect(() => {
+      if (selected >= filtered.length) setSelected(filtered.length ? filtered.length - 1 : 0);
+    }, [filtered.length, selected]);
+    useEffect(() => {
+      if (overlay !== 'palette') return;
+      setQuery('');
+      setSelected(0);
+    }, [overlay]);
+    useEffect(() => {
+      if (overlay !== 'palette') return;
+      const row = listRef.current?.querySelector('.plug-palette-item.selected');
+      if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
+    }, [overlay, selected, filtered.length]);
+    const runItem = (item) => {
+      api.openOverlay(null);
+      try {
+        const result = item.run();
+        if (result && typeof result.catch === 'function') result.catch((e) => api.notify({ title: 'Command failed', body: String(e && e.message ? e.message : e), tone: 'error' }));
+      } catch (e) {
+        api.notify({ title: 'Command failed', body: String(e && e.message ? e.message : e), tone: 'error' });
+      }
+    };
+    if (overlay !== 'palette') return null;
+    let lastGroup = '';
+    const rows = [];
+    filtered.forEach((item, idx) => {
+      if (item.group !== lastGroup) {
+        rows.push(html`<div key=${`g-${item.group}`} className="plug-palette-group">${item.group}</div>`);
+        lastGroup = item.group;
+      }
+      rows.push(html`<button
+        key=${`${item.group}:${item.title}:${idx}`}
+        type="button"
+        className=${`plug-palette-item ${idx === selected ? 'selected' : ''}`}
+        onMouseEnter=${() => setSelected(idx)}
+        onClick=${() => runItem(item)}
+      >
+        <span>${item.title}</span>
+        <small>${item.group}</small>
+      </button>`);
+    });
+    return html`<div className="plug-overlay" onMouseDown=${(e) => { if (e.target === e.currentTarget) api.openOverlay(null); }}>
+      <div className="plug-palette" onMouseDown=${(e) => e.stopPropagation()}>
+        <input
+          className="plug-palette-input"
+          autoFocus
+          placeholder="Search commands, spaces, layouts, themes, mods…"
+          value=${query}
+          onInput=${(e) => { setQuery(e.currentTarget.value); setSelected(0); }}
+          onKeyDown=${(e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setSelected((s) => Math.min(filtered.length - 1, s + 1)); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); setSelected((s) => Math.max(0, s - 1)); }
+            else if (e.key === 'Enter') { e.preventDefault(); if (filtered[selected]) runItem(filtered[selected]); }
+            else if (e.key === 'Escape') { e.preventDefault(); api.openOverlay(null); }
+          }}
+        />
+        <div className="plug-palette-list" ref=${listRef}>
+          ${rows.length ? rows : html`<div className="plug-palette-empty">No matching commands.</div>`}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function SettingsModal() {
+    const overlay = api.useOverlay();
+    const overlayName = typeof overlay === 'string' ? overlay : '';
+    const settingsOpen = overlayName === 'settings' || overlayName.startsWith('settings:');
+    const state = api.useKernelState();
+    const { settings, world, mods } = state;
+    const [tab, setTab] = useState('appearance');
+    const [query, setQuery] = useState('');
+    const [fontFamily, setFontFamily] = useState(settings.terminalFontFamily);
+    const [fontSize, setFontSize] = useState(String(settings.terminalFontSize));
+    const [keysText, setKeysText] = useState('');
+    const [keysError, setKeysError] = useState('');
+    const [machineName, setMachineName] = useState('');
+    const [machineTarget, setMachineTarget] = useState('');
+    const [machineSession, setMachineSession] = useState('');
+    const [machineBusy, setMachineBusy] = useState(false);
+    const [machineError, setMachineError] = useState('');
+    const [diagnosticsText, setDiagnosticsText] = useState('');
+    useEffect(() => {
+      if (!settingsOpen) return;
+      const forced = overlayName.includes(':') ? overlayName.slice(overlayName.indexOf(':') + 1) : '';
+      if (['appearance', 'terminal', 'mods', 'plugins', 'machines', 'keys', 'about'].includes(forced)) setTab(forced);
+      setQuery('');
+      setFontFamily(settings.terminalFontFamily);
+      setFontSize(String(settings.terminalFontSize));
+      setKeysText(JSON.stringify(state.keys, null, 2));
+      setKeysError('');
+      setMachineError('');
+    }, [overlayName, settingsOpen]);
+    if (!settingsOpen) return null;
+    const layouts = api.getEnabledLayouts();
+    const themes = api.getEnabledThemes();
+    const errors = api.getDiagnosticsSummary();
+    const pluginSchemas = api.getPluginSettingsSchemas();
+    const info = state.info;
+    const sections = [
+      ['appearance', 'Appearance'],
+      ['terminal', 'Terminal'],
+      ['mods', 'Layouts & Themes'],
+      ['plugins', 'Plugins'],
+      ['machines', 'Machines'],
+      ['keys', 'Key Bindings'],
+      ['about', 'About'],
+    ];
+    const normalizedQuery = query.trim().toLowerCase();
+    const setting = (section, title, sub, keywords = '') => ({
+      section,
+      title,
+      sub,
+      haystack: `${title} ${sub} ${keywords}`.toLowerCase(),
+    });
+    const searchEntries = [
+      setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance'),
+      setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance'),
+      setting('appearance', 'Sidebar visible', 'Show or hide the Spaces/Agents sidebar', 'sidebar collapse appearance'),
+      setting('appearance', 'Notification sounds', 'Enable notification sounds', 'sounds audio appearance'),
+      setting('appearance', 'Zoom', 'Change interface zoom', 'scale size appearance'),
+      setting('terminal', 'Terminal font family', 'Font used by terminal surfaces', 'font mono typography terminal'),
+      setting('terminal', 'Terminal font size', 'Font size for terminals', 'font px typography terminal'),
+      setting('terminal', 'Copy on select', 'Copy a completed mouse selection to the clipboard', 'clipboard copy select mouse terminal'),
+      setting('mods', 'Reload mods', 'Rescan layouts, themes and plugins', 'mods layouts themes files'),
+      ...mods.layouts.map((m) => setting('mods', `Layout: ${m.title}`, m.id, `${m.description || ''} layout`)),
+      ...mods.themes.map((m) => setting('mods', `Theme: ${m.title}`, m.id, `${m.description || ''} theme`)),
+      setting('mods', 'Open user layouts', 'Open the user layouts folder', 'folder mods layouts'),
+      setting('mods', 'Open user themes', 'Open the user themes folder', 'folder mods themes'),
+      setting('plugins', 'Plugin Settings', 'Settings exposed by enabled plugins', 'plugins mods preferences'),
+      ...mods.plugins.map((m) => setting('plugins', `Plugin: ${m.title}`, m.id, `${m.description || ''} mod plugins`)),
+      ...pluginSchemas.map((s) => setting('plugins', `Plugin settings: ${s.title}`, s.pluginId, 'plugin settings preferences')),
+      setting('plugins', 'Open user mods', 'Open the user plugins folder', 'folder plugins mods'),
+      setting('machines', 'Add machine', 'Connect a remote SSH machine', 'ssh remote host machine'),
+      ...world.machines.map((m) => setting('machines', `Machine: ${m.name}`, `${m.target || 'machine'}${m.connected ? ' · connected' : ''}`, 'ssh remote machine')),
+      ...Object.values(state.keys.global || {}).map((action) => setting('keys', actionLabel(action), 'Global key binding', 'hotkeys keys keyboard global')),
+      ...Object.values(state.keys.terminal || {}).map((action) => setting('keys', actionLabel(action), 'Terminal key binding', 'hotkeys keys keyboard terminal')),
+      setting('keys', 'keys.json', 'Edit or reset key bindings', 'keyboard shortcuts hotkeys bindings'),
+      setting('about', 'About Plug', 'Version, app home and platform', 'version app home diagnostics about'),
+      setting('about', 'Diagnostics', 'Copy diagnostics and inspect errors', 'logs errors debug support about'),
+      setting('about', 'Open app home', 'Open the Plug app home folder', 'folder logs mods about'),
+    ];
+    const searchResults = normalizedQuery
+      ? searchEntries.filter((entry) => entry.haystack.includes(normalizedQuery))
+      : [];
+    const saveFonts = async () => {
+      const parsedSize = Math.max(8, Math.min(32, Number(fontSize) || 14));
+      await api.setSettings({ terminalFontFamily: fontFamily.trim() || settings.terminalFontFamily, terminalFontSize: parsedSize });
+      api.notify({ title: 'Terminal typography saved', body: 'New panes use the updated font.', tone: 'success' });
+    };
+    const saveKeys = async () => {
+      try {
+        const parsed = JSON.parse(keysText);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Keys JSON must be an object');
+        setKeysError('');
+        await api.setKeys(parsed);
+      } catch (e) {
+        setKeysError(String(e && e.message ? e.message : e));
+      }
+    };
+    const addMachine = async () => {
+      if (!machineTarget.trim() && !machineName.trim()) {
+        setMachineError('Enter an SSH target or host alias.');
+        return;
+      }
+      setMachineBusy(true);
+      setMachineError('');
+      try {
+        await api.addMachine({
+          name: machineName.trim() || machineTarget.trim(),
+          target: machineTarget.trim() || machineName.trim(),
+          session: machineSession.trim() || undefined,
+        });
+        setMachineName('');
+        setMachineTarget('');
+        setMachineSession('');
+      } catch (e) {
+        setMachineError(String(e && e.message ? e.message : e));
+      } finally {
+        setMachineBusy(false);
+      }
+    };
+    const renderModList = (items, kind, activeId) => html`<div className="plug-list">
+      ${items.length === 0 ? html`<div className="plug-hint">No ${kind} mods discovered.</div>` : items.map((meta) => {
+        const disabled = settings.disabledMods.includes(`${kind}:${meta.id}`) || settings.disabledMods.includes(meta.id);
+        return html`<div key=${`${kind}:${meta.id}`} className="plug-list-row">
+          <div className="plug-list-row-main">
+            <div className="plug-list-row-title">
+              <span>${meta.title}</span>
+              <span className="plug-tag">${meta.source}</span>
+              ${meta.id === activeId ? html`<span className="plug-tag active">active</span>` : null}
+              ${meta.error ? html`<span className="plug-tag error">error</span>` : null}
+            </div>
+            <div className="plug-list-row-sub">${meta.id}${meta.description ? ` — ${meta.description}` : ''}${meta.error ? ` · ${meta.error}` : ''}</div>
+          </div>
+          <button
+            type="button"
+            className=${`plug-btn small ${disabled ? 'primary' : ''}`}
+            onClick=${() => void api.toggleMod(kind, meta.id)}
+          >${disabled ? 'Enable' : 'Disable'}</button>
+        </div>`;
+      })}
+    </div>`;
+    const renderPluginField = (pluginId, field) => {
+      const value = api.getPluginSetting(pluginId, field.key, field.default);
+      if (field.type === 'boolean') {
+        return html`<label key=${`${pluginId}:${field.key}`} className="plug-form-row">
+          <input type="checkbox" checked=${!!value} onChange=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.checked)} />
+          <span className="plug-label">${field.label}</span>
+        </label>`;
+      }
+      if (field.type === 'select') {
+        return html`<div key=${`${pluginId}:${field.key}`} className="plug-field">
+          <label className="plug-label">${field.label}</label>
+          <select className="plug-select" value=${String(value ?? '')} onChange=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.value)}>
+            ${(field.options || []).map((opt) => html`<option key=${opt.value} value=${opt.value}>${opt.label}</option>`)}
+          </select>
+        </div>`;
+      }
+      if (field.type === 'textarea') {
+        return html`<div key=${`${pluginId}:${field.key}`} className="plug-field">
+          <label className="plug-label">${field.label}</label>
+          <textarea className="plug-textarea" value=${String(value ?? '')} onInput=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.value)} />
+        </div>`;
+      }
+      const inputType = field.type === 'number' ? 'number' : 'text';
+      return html`<div key=${`${pluginId}:${field.key}`} className="plug-field">
+        <label className="plug-label">${field.label}</label>
+        <input
+          className="plug-input"
+          type=${inputType}
+          value=${String(value ?? '')}
+          onChange=${(e) => {
+            const raw = e.currentTarget.value;
+            void api.setPluginSetting(pluginId, field.key, field.type === 'number' ? Number(raw) : raw);
+          }}
+        />
+      </div>`;
+    };
+    return html`<div className="plug-overlay center" onMouseDown=${(e) => { if (e.target === e.currentTarget) api.openOverlay(null); }}>
+      <div className="plug-modal settings-modal" role="dialog" aria-label="Settings" onMouseDown=${(e) => e.stopPropagation()}>
+        <aside className="plug-settings-nav">
+          <div className="plug-settings-nav-label">Settings</div>
+          ${sections.map(([id, label]) => html`<button
+            key=${id}
+            type="button"
+            className=${`plug-settings-tab ${tab === id && !normalizedQuery ? 'active' : ''}`}
+            aria-current=${tab === id && !normalizedQuery ? 'page' : undefined}
+            onClick=${() => { setQuery(''); setTab(id); }}
+          >${label}</button>`)}
+        </aside>
+        <main className="plug-settings-main">
+          <div className="plug-settings-head">
+            <span className="plug-settings-head-title">Settings</span>
+            <button type="button" className="plug-settings-esc" title="Close settings (Esc)" onClick=${() => api.openOverlay(null)}>ESC to close</button>
+          </div>
+          <div className="plug-settings-search">
+            <span className="plug-settings-search-mark">›</span>
+            <input
+              className="plug-settings-search-input"
+              autoFocus
+              placeholder="Search settings"
+              value=${query}
+              onInput=${(e) => setQuery(e.currentTarget.value)}
+            />
+          </div>
+          <div className="plug-settings-content">
+            ${normalizedQuery ? html`<div className="plug-settings-search-results">
+              ${searchResults.length === 0
+                ? html`<div className="plug-hint" style=${{ padding: '10px 2px' }}>No settings match “${query.trim()}”.</div>`
+                : searchResults.map((entry, idx) => html`<button
+                    key=${`${entry.section}:${entry.title}:${idx}`}
+                    type="button"
+                    className="plug-settings-result"
+                    onClick=${() => { setQuery(''); setTab(entry.section); }}
+                  >
+                    <span className="plug-settings-result-title">${entry.title}</span>
+                    <span className="plug-settings-result-sub">${sections.find(([id]) => id === entry.section)?.[1] || entry.section} · ${entry.sub}</span>
+                  </button>`)}
+            </div>` : null}
+            ${!normalizedQuery && tab === 'appearance' ? html`<div className="plug-settings-section">
+              <div className="plug-section-title">APPEARANCE</div>
+              <p className="plug-settings-section-desc">Choose the active layout and theme, sidebar visibility, notification sounds and interface zoom. Theme tokens and layout changes apply live to the running app.</p>
+              <div className="plug-form-grid">
+                <div className="plug-field">
+                  <label className="plug-label">Layout</label>
+                  <select className="plug-select" value=${settings.layout} onChange=${(e) => { const layout = e.currentTarget.value; void api.setSettings({ layout }).then(() => api.openOverlay(null)); }}>
+                    ${layouts.map((l) => html`<option key=${l.id} value=${l.id}>${l.title} (${l.source})</option>`)}
+                  </select>
+                  <span className="plug-hint">Layout mods define the whole shell; switching hot-reloads without recreating terminal emulators.</span>
+                </div>
+                <div className="plug-field">
+                  <label className="plug-label">Theme</label>
+                  <select className="plug-select" value=${settings.theme} onChange=${(e) => void api.setSettings({ theme: e.currentTarget.value })}>
+                    ${themes.map((t) => html`<option key=${t.id} value=${t.id}>${t.title} (${t.source})</option>`)}
+                  </select>
+                  <span className="plug-hint">Themes are JSON token mods and update live when edited.</span>
+                </div>
+              </div>
+              <div className="plug-form-row">
+                <label className="plug-form-row">
+                  <input type="checkbox" checked=${!settings.sidebarCollapsed} onChange=${(e) => void api.setSettings({ sidebarCollapsed: !e.currentTarget.checked })} />
+                  <span className="plug-label">Sidebar visible</span>
+                </label>
+                <label className="plug-form-row">
+                  <input type="checkbox" checked=${!!settings.sounds?.enabled} onChange=${(e) => void api.setSettings({ sounds: { enabled: e.currentTarget.checked } })} />
+                  <span className="plug-label">Notification sounds</span>
+                </label>
+              </div>
+              <div className="plug-field">
+                <label className="plug-label">Zoom (${Math.round((typeof settings.zoom === 'number' ? settings.zoom : 1) * 100)}%)</label>
+                <div className="plug-form-row">
+                  <button type="button" className="plug-btn small" onClick=${() => void api.dispatchAction('app.zoom_out')}>−</button>
+                  <button type="button" className="plug-btn small" onClick=${() => void api.dispatchAction('app.zoom_reset')}>100%</button>
+                  <button type="button" className="plug-btn small" onClick=${() => void api.dispatchAction('app.zoom_in')}>＋</button>
+                </div>
+              </div>
+            </div>` : null}
+
+            ${!normalizedQuery && tab === 'terminal' ? html`<div className="plug-settings-section">
+              <div className="plug-section-title">TERMINAL</div>
+              <p className="plug-settings-section-desc">Terminal typography for new terminal panes. Existing live surfaces keep their creation settings until a fresh reattach.</p>
+              <div className="plug-form-grid">
+                <div className="plug-field">
+                  <label className="plug-label">Terminal font family</label>
+                  <input className="plug-input" value=${fontFamily} onInput=${(e) => setFontFamily(e.currentTarget.value)} />
+                </div>
+                <div className="plug-field">
+                  <label className="plug-label">Terminal font size</label>
+                  <input className="plug-input" type="number" min="8" max="32" value=${fontSize} onInput=${(e) => setFontSize(e.currentTarget.value)} />
+                </div>
+              </div>
+              <div className="plug-form-row">
+                <button type="button" className="plug-btn primary" onClick=${() => void saveFonts()}>Save typography</button>
+                <span className="plug-hint">New panes use the updated font family and size.</span>
+              </div>
+              <label className="plug-form-row">
+                <input
+                  type="checkbox"
+                  checked=${settings.terminalCopyOnSelect === true}
+                  onChange=${(e) => void api.setSettings({ terminalCopyOnSelect: e.currentTarget.checked })}
+                />
+                <span className="plug-label">Copy on select</span>
+              </label>
+              <span className="plug-hint">Writes a completed, nonempty mouse selection to the clipboard once. Off by default; explicit Copy always works.</span>
+            </div>` : null}
+
+            ${!normalizedQuery && tab === 'mods' ? html`<div className="plug-settings-section">
+              <div className="plug-section-title">LAYOUTS & THEMES</div>
+              <p className="plug-settings-section-desc">Layout mods define the whole shell; theme mods are JSON token files. Files are watched and applied live, and broken saves keep the last working version.</p>
+              <div className="plug-section-title">
+                <span>Layouts</span>
+                <span className="plug-form-row">
+                  <button type="button" className="plug-btn small" onClick=${() => void api.refreshMods()}>Reload mods</button>
+                  <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('userLayouts')}>Open user layouts</button>
+                </span>
+              </div>
+              ${renderModList(mods.layouts, 'layout', settings.layout)}
+              <div className="plug-section-title" style=${{ marginTop: '10px' }}>
+                <span>Themes</span>
+                <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('userThemes')}>Open user themes</button>
+              </div>
+              ${renderModList(mods.themes, 'theme', settings.theme)}
+              ${mods.errors.length > 0 ? html`<div className="plug-list" style=${{ marginTop: '10px' }}>
+                ${mods.errors.map((err, i) => html`<div key=${`${err.path}:${i}`} className="plug-error-line"><strong>${err.path}</strong>: ${err.message}</div>`)}
+              </div>` : null}
+            </div>` : null}
+
+            ${!normalizedQuery && tab === 'plugins' ? html`<div className="plug-settings-section">
+              <div className="plug-section-title">PLUGINS</div>
+              <p className="plug-settings-section-desc">Plugins are drop-in ESM mods behind the kernel broker. Enable/disable bundled or user plugins, open the folders, and configure plugin settings.</p>
+              <div className="plug-section-title">
+                <span>Installed plugins</span>
+                <span className="plug-form-row">
+                  <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('userMods')}>Open user mods</button>
+                  <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('bundled')}>Open bundled bundle</button>
+                </span>
+              </div>
+              ${renderModList(mods.plugins, 'plugin', null)}
+              <div className="plug-section-title" style=${{ marginTop: '10px' }}>Plugin settings</div>
+              <div className="plug-list">
+                ${pluginSchemas.length === 0 ? html`<div className="plug-hint">No enabled plugins expose settings. Copy packages/mod-template into your user mods folder to add one.</div>` : pluginSchemas.map((schema) => html`<div key=${schema.pluginId} className="plug-list-row" style=${{ alignItems: 'stretch', flexDirection: 'column' }}>
+                  <div className="plug-list-row-title"><span>${schema.title}</span><span className="plug-tag">${schema.pluginId}</span></div>
+                  <div className="plug-form-grid" style=${{ marginTop: '6px' }}>
+                    ${schema.fields.map((field) => renderPluginField(schema.pluginId, field))}
+                  </div>
+                </div>`)}
+              </div>
+            </div>` : null}
+
+            ${!normalizedQuery && tab === 'machines' ? html`<div className="plug-settings-section">
+              <div className="plug-section-title">MACHINES</div>
+              <p className="plug-settings-section-desc">Connect remote SSH machines that run herdr-core. Machines are stored by herdr-core; remote Spaces live in each machine's own herdr-app document.</p>
+              <div className="plug-list">
+            <div className="plug-section-title">Configured machines (via herdr-core)</div>
+            ${world.machines.length === 0 ? html`<div className="plug-hint">No remote machines are configured on this core. Add one below using an SSH host alias (see ~/.ssh/config).</div>` : world.machines.map((m) => html`<div key=${m.name} className="plug-list-row">
+              <span className=${`plug-status-dot ${m.connected ? 'done' : m.state === 'connecting' ? 'working' : 'error'}`} />
+              <div className="plug-list-row-main">
+                <div className="plug-list-row-title"><span>${m.name}</span><span className="plug-tag">${m.state || (m.connected ? 'connected' : 'unknown')}</span>${m.version ? html`<span className="plug-tag">hc ${m.version}</span>` : null}</div>
+                <div className="plug-list-row-sub">target: ${m.target || '—'}${m.session ? ` · session: ${m.session}` : ' · default session'}${m.host ? ` · host ${m.host}` : ''}${m.error ? ` · ${m.error}` : ''}</div>
+              </div>
+              <button type="button" className="plug-btn small danger" onClick=${() => void api.removeMachine(m.name)}>Remove</button>
+            </div>`)}
+            <div className="plug-section-title" style=${{ marginTop: '10px' }}>Add machine</div>
+            <div className="plug-list-row" style=${{ alignItems: 'stretch', flexDirection: 'column', gap: '8px' }}>
+              <div className="plug-form-grid">
+                <div className="plug-field">
+                  <label className="plug-label">Name (shown in address)</label>
+                  <input className="plug-input" placeholder="home-server" value=${machineName} onInput=${(e) => setMachineName(e.currentTarget.value)} />
+                </div>
+                <div className="plug-field">
+                  <label className="plug-label">SSH target / host alias</label>
+                  <input className="plug-input" list="plug-ssh-hosts" placeholder="home-server" value=${machineTarget} onInput=${(e) => setMachineTarget(e.currentTarget.value)} />
+                  <datalist id="plug-ssh-hosts">
+                    ${(info?.sshHosts || []).map((host) => html`<option key=${host} value=${host} />`)}
+                  </datalist>
+                  <span className="plug-hint">Known ~/.ssh/config aliases: ${(info?.sshHosts || []).join(', ') || 'none'}</span>
+                </div>
+                <div className="plug-field">
+                  <label className="plug-label">Remote HC_SESSION (isolation; optional)</label>
+                  <input className="plug-input" placeholder="isolated session name" value=${machineSession} onInput=${(e) => setMachineSession(e.currentTarget.value)} />
+                </div>
+              </div>
+              ${machineError ? html`<div className="plug-error-line">${machineError}</div>` : null}
+              <div className="plug-form-row">
+                <button type="button" className="plug-btn primary" disabled=${machineBusy} onClick=${() => void addMachine()}>${machineBusy ? 'Connecting…' : 'Add machine'}</button>
+                <span className="plug-hint">Machines are stored by herdr-core; remote Spaces live in each machine's own herdr-app document.</span>
+              </div>
+            </div>
+            </div>
+            </div>` : null}
+
+          ${!normalizedQuery && tab === 'keys' ? html`<div className="plug-settings-section">
+            <div className="plug-section-title">KEY BINDINGS</div>
+            <p className="plug-settings-section-desc">Shortcuts live here as key bindings. Global actions work anywhere; terminal bindings apply while a terminal pane has focus. Actions are dispatched by the kernel, so plugin commands work here too.</p>
+            <div className="plug-form-grid">
+              <div>
+                <div className="plug-section-title">Global bindings</div>
+                <div className="plug-kbd-list">
+                  ${Object.entries(state.keys.global || {}).map(([chord, action]) => html`<div key=${`g-${chord}`} className="plug-kbd-row">
+                    <span>${actionLabel(action)}</span><code className="plug-kbd">${formatChord(chord)}</code>
+                  </div>`)}
+                </div>
+              </div>
+              <div>
+                <div className="plug-section-title">Focused terminal</div>
+                <div className="plug-kbd-list">
+                  ${Object.entries(state.keys.terminal || {}).map(([chord, action]) => html`<div key=${`t-${chord}`} className="plug-kbd-row">
+                    <span>${actionLabel(action)}</span><code className="plug-kbd">${formatChord(chord)}</code>
+                  </div>`)}
+                </div>
+              </div>
+            </div>
+            <div className="plug-section-title" style=${{ marginTop: '10px' }}>
+              <span>keys.json (global + terminal sections)</span>
+              <span className="plug-form-row">
+                <button type="button" className="plug-btn small" onClick=${() => { setKeysText(JSON.stringify(api.getState().keys, null, 2)); setKeysError(''); }}>Reload</button>
+                <button type="button" className="plug-btn small" onClick=${() => { void api.setKeys({ global: {}, terminal: {} }).then(() => { setKeysText(JSON.stringify(api.getState().keys, null, 2)); }); }}>Reset to bundled defaults</button>
+              </span>
+            </div>
+            <textarea className="plug-textarea" style=${{ minHeight: '220px' }} value=${keysText} onInput=${(e) => setKeysText(e.currentTarget.value)} spellCheck=${false} />
+            ${keysError ? html`<div className="plug-error-line">${keysError}</div>` : null}
+            <div className="plug-form-row">
+              <button type="button" className="plug-btn primary" onClick=${() => void saveKeys()}>Save key bindings</button>
+              <span className="plug-hint">Chords use lower-case forms such as ctrl-shift-t, alt-1, ctrl-comma. Actions are dispatched by the kernel; plugin commands work here too.</span>
+            </div>
+          </div>` : null}
+
+          ${!normalizedQuery && tab === 'about' ? html`<div className="plug-settings-section">
+            <div className="plug-section-title">ABOUT</div>
+            <p className="plug-settings-section-desc">Application version, paths, core endpoint, diagnostics and recorded mod or layout errors.</p>
+            <div className="plug-list">
+            <div className="plug-list-row"><div className="plug-list-row-main">
+              <div className="plug-list-row-title"><span>Plug ${info?.appVersion || ''}</span><span className="plug-tag">${info?.platform || ''}</span>${info?.isolated ? html`<span className="plug-tag active">isolated</span>` : html`<span className="plug-tag">production home</span>`}${info?.safeMode ? html`<span className="plug-tag">safe mode</span>` : null}</div>
+              <div className="plug-list-row-sub">app home: ${info?.appHome || ''}<br />bundled dir: ${info?.bundledDir || ''}<br />core endpoint: ${info?.coreEndpoint || ''} · core id: ${world.coreId || '—'} · version: ${world.coreVersion || '—'}</div>
+            </div></div>
+            <div className="plug-form-row">
+              <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('appHome')}>Open app home</button>
+              <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('logs')}>Open logs</button>
+              <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('userMods')}>Open user mods</button>
+              <button type="button" className="plug-btn small" onClick=${async () => {
+                try {
+                  const diag = await api.bridge.diagnostics();
+                  const text = JSON.stringify(diag, null, 2);
+                  setDiagnosticsText(text.slice(0, 4000));
+                  await api.writeClipboardText(text);
+                  api.notify({ title: 'Diagnostics copied to clipboard', tone: 'success' });
+                } catch (e) {
+                  api.notify({ title: 'Diagnostics failed', body: String(e && e.message ? e.message : e), tone: 'error' });
+                }
+              }}>Copy diagnostics</button>
+            </div>
+            <div className="plug-section-title">Mod and runtime errors (${errors.length})</div>
+            ${errors.length === 0 ? html`<div className="plug-hint">No mod or layout errors recorded.</div>` : errors.map((err, i) => html`<div key=${`${err.path}:${i}`} className="plug-error-line"><strong>${err.path}</strong>: ${err.message}</div>`)}
+            ${diagnosticsText ? html`<textarea className="plug-textarea" readOnly value=${diagnosticsText} />` : null}
+            <div className="plug-hint">Connectivity: ${world.connected ? 'connected' : `disconnected${world.error ? ` (${world.error})` : ''}`}. The core shared document name is <code>herdr-app</code>; Plug keeps its local view in app home <code>view.json</code>.</div>
+          </div>
+          </div>` : null}
+          </div>
+        </main>
+      </div>
+    </div>`;
+  }
+
+  function NewSpaceModal({ onClose, initialMachine = '' }) {
+    const world = api.useWorld();
+    const [name, setName] = useState('');
+    const [folder, setFolder] = useState('');
+    const [machine, setMachine] = useState(initialMachine || '');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    useEffect(() => {
+      const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
+    }, [onClose]);
+    const submit = async () => {
+      setBusy(true);
+      setError('');
+      try {
+        const active = api.getActiveContext();
+        const focusedTerminal = H.terminalForAddress(world, active.address);
+        const blankFolder = !machine && focusedTerminal?.cwd ? focusedTerminal.cwd : undefined;
+        await api.spaceNew({ name: name.trim(), folder: folder.trim() || blankFolder, machine: machine || null });
+        onClose();
+      } catch (e) {
+        setError(String(e && e.message ? e.message : e));
+      } finally {
+        setBusy(false);
+      }
+    };
+    return html`<div className="plug-overlay center" onMouseDown=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="plug-modal narrow" onMouseDown=${(e) => e.stopPropagation()}>
+        <div className="plug-modal-head">
+          <span className="plug-modal-title">New space</span>
+          <button type="button" className="plug-modal-close" onClick=${onClose}>×</button>
+        </div>
+        <div className="plug-modal-body">
+          <div className="plug-field">
+            <label className="plug-label">Name</label>
+            <input className="plug-input" autoFocus placeholder="e.g. Plug dev" value=${name} onInput=${(e) => setName(e.currentTarget.value)} />
+          </div>
+          <div className="plug-field">
+            <label className="plug-label">Folder</label>
+            <input className="plug-input" placeholder="Blank: focused terminal folder or home" value=${folder} onInput=${(e) => setFolder(e.currentTarget.value)} />
+            <span className="plug-hint">Remote machines use their own home when blank.</span>
+          </div>
+          <div className="plug-field">
+            <label className="plug-label">Machine</label>
+            <select className="plug-select" value=${machine} onChange=${(e) => setMachine(e.currentTarget.value)}>
+              <option value="">This machine (local core)</option>
+              ${world.machines.filter((m) => m.connected).map((m) => html`<option key=${m.name} value=${m.name}>${m.name}</option>`)}
+            </select>
+          </div>
+          ${error ? html`<div className="plug-error-line">${error}</div>` : null}
+        </div>
+        <div className="plug-modal-foot">
+          <button type="button" className="plug-btn" onClick=${onClose}>Cancel</button>
+          <button type="button" className="plug-btn primary" disabled=${busy} onClick=${() => void submit()}>${busy ? 'Creating…' : 'Create space'}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function RenameModal({ target, onClose }) {
+    const [value, setValue] = useState(target.name || '');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    useEffect(() => {
+      const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
+    }, [onClose]);
+    const submit = async () => {
+      setBusy(true);
+      setError('');
+      try {
+        if (target.kind === 'space') {
+          await api.renameSpace(target.machine, target.id, value.trim());
+        } else {
+          await api.renameTab(target.machine, target.spaceId, target.id, value.trim());
+        }
+        onClose();
+      } catch (e) {
+        setError(String(e && e.message ? e.message : e));
+      } finally {
+        setBusy(false);
+      }
+    };
+    return html`<div className="plug-overlay center" onMouseDown=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="plug-modal narrow" onMouseDown=${(e) => e.stopPropagation()}>
+        <div className="plug-modal-head">
+          <span className="plug-modal-title">Rename ${target.kind}</span>
+          <button type="button" className="plug-modal-close" onClick=${onClose}>×</button>
+        </div>
+        <div className="plug-modal-body">
+          <div className="plug-field">
+            <label className="plug-label">Name</label>
+            <input className="plug-input" autoFocus value=${value} onInput=${(e) => setValue(e.currentTarget.value)} onKeyDown=${(e) => { if (e.key === 'Enter') void submit(); }} />
+          </div>
+          ${error ? html`<div className="plug-error-line">${error}</div>` : null}
+        </div>
+        <div className="plug-modal-foot">
+          <button type="button" className="plug-btn" onClick=${onClose}>Cancel</button>
+          <button type="button" className="plug-btn primary" disabled=${busy} onClick=${() => void submit()}>Save</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function DefaultLayout() {
+    const world = api.useWorld();
+    const settings = api.useSettings();
+    const active = api.getActiveContext();
+    const [newSpaceOpen, setNewSpaceOpen] = useState(false);
+    const [newSpaceMachine, setNewSpaceMachine] = useState('');
+    const [renameTarget, setRenameTarget] = useState(null);
+    const [dragWidth, setDragWidth] = useState(null);
+    const width = dragWidth ?? settings.sidebarWidth ?? 264;
+    const collapsed = !!settings.sidebarCollapsed;
+    const startResize = (event) => {
+      event.preventDefault();
+      if (collapsed) return;
+      const startX = event.clientX;
+      const startWidth = settings.sidebarWidth ?? 264;
+      let latest = startWidth;
+      const move = (ev) => {
+        latest = Math.max(190, Math.min(460, startWidth + (ev.clientX - startX)));
+        setDragWidth(latest);
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        setDragWidth(null);
+        void api.setSettings({ sidebarWidth: latest });
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    };
+    const openRenameSpace = (entry) => setRenameTarget({ kind: 'space', machine: entry.machine, id: entry.space.id, name: entry.space.name || '' });
+    const openRenameTab = (entry, tab) => setRenameTarget({ kind: 'tab', machine: entry.machine, spaceId: entry.space.id, id: tab.id, name: tab.name || '' });
+    const openNewSpace = (machine) => {
+      setNewSpaceMachine(machine || '');
+      setNewSpaceOpen(true);
+    };
+    const activeTab = active.tabEntry;
+    const activeSpace = active.spaceEntry;
+    return html`<div className="plug-shell">
+      <${Sidebar}
+        collapsed=${collapsed}
+        width=${width}
+        active=${active}
+        onNewSpace=${openNewSpace}
+        onRenameSpace=${openRenameSpace}
+        onResize=${startResize}
+      />
+      <div className="plug-work">
+        <div className="plug-topbar">
+          <${TabBar} active=${active} onRenameTab=${openRenameTab} />
+          <div className="plug-topbar-drag" aria-hidden="true" />
+        </div>
+        <div className="plug-work-body">
+          ${activeTab
+            ? html`<${Workspace} active=${active} />`
+            : html`<div className="plug-empty-state">
+                <h2>${!world.connected ? 'Connecting to herdr-core…' : activeSpace ? 'No tabs in this space' : 'No spaces open'}</h2>
+                <p>
+                  ${!world.connected
+                    ? `Waiting for the herdr-core endpoint${world.error ? `: ${world.error}` : ''}. Plug keeps retrying automatically.`
+                    : activeSpace
+                    ? 'This space has no tabs yet. Create a tab to start a terminal here.'
+                    : 'Create a Space here, or open herdr-app against the same core to share Spaces and terminals through the herdr-app document.'}
+                </p>
+                ${world.connected
+                  ? activeSpace
+                    ? html`<button type="button" className="plug-btn primary" onClick=${() => void api.tabNew(activeSpace.key, activeSpace.machine)}>New tab</button>`
+                    : html`<button type="button" className="plug-btn primary" onClick=${() => openNewSpace(null)}>New space</button>`
+                  : null}
+                ${!world.connected && world.error ? html`<button type="button" className="plug-btn" onClick=${() => void api.dispatchAction('mod.reload')}>Reload mods</button>` : null}
+              </div>`}
+        </div>
+      </div>
+      <${PaletteModal} />
+      <${SettingsModal} />
+      ${newSpaceOpen ? html`<${NewSpaceModal} initialMachine=${newSpaceMachine} onClose=${() => setNewSpaceOpen(false)} />` : null}
+      ${renameTarget ? html`<${RenameModal} target=${renameTarget} onClose=${() => setRenameTarget(null)} />` : null}
+    </div>`;
+  }
+
+  return DefaultLayout;
+}

@@ -1,49 +1,44 @@
-# Specs
+# Spec index
 
-The app is specified before it is built. This directory is the source of truth for **what** we are building, **how its parts relate**, and **what is still undecided**. No implementation code exists yet.
+These specs define Plug's scope, contracts, and intended behavior. For delivery status and remaining work, see the [roadmap](roadmap.md); for binding choices and unresolved tradeoffs, use the registers below.
 
-## Read order
+## Numbered reading order
 
-1. [glossary.md](glossary.md) — vocabulary.
-2. [product.md](product.md) — what and why.
-3. [architecture.md](architecture.md) — kernel / mod boundary.
-4. The area spec you need.
-5. [decisions.md](decisions.md) (binding) and [open-questions.md](open-questions.md) (undecided).
+Start with 01–03, then read the area you are changing. Numbers order the index by dependency, not delivery status; file paths stay stable.
 
-## Index
+| No. | Spec | Owns |
+|---|---|---|
+| 01 | [Glossary](glossary.md) | Shared vocabulary: Kernel, Mod, Machine, Space, Tab, Pane, Terminal, Harness |
+| 02 | [Product](product.md) | Goals, scope, owner workflow, non-goals |
+| 03 | [Architecture](architecture.md) | Kernel boundary, terminal subsystem, trust, recovery |
+| 04 | [herdr-core integration](herdr-core.md) | Terminal and Space interoperability, machines, SSH, harness integration |
+| 05 | [Mods](mods.md) | Layout, Plugin, and Theme contracts and lifecycle |
+| 06 | [Storage and restore](storage-and-restore.md) | Persistence, layout restore, and harness session restore |
+| 07 | [Default experience](experience.md) | Bundled layout, menus, keybindings, settings, notifications |
+| 08 | [Terminal selection and copy](terminal-selection.md) | Selection, clipboard, scrollback gestures, copy mode |
+| 09 | [Terminal viewport](terminal-viewport.md) | Pane focus, Tab/Space return, cold load, reconnect viewport |
 
-| File | What it holds |
+## Planning and governance
+
+| Document | Use it for |
 |---|---|
-| [glossary.md](glossary.md) | Kernel, Mod, Layout, Plugin, Theme, Space, Machine, Tab, Pane, Terminal, Harness, Agent, … |
-| [product.md](product.md) | Vision, positioning, owner, the loop, principles, day-1 scope, non-goals |
-| [architecture.md](architecture.md) | Kernel / bundled / user boundary; kernel charter (proposed); mechanism vs policy; trust; terminal subsystem; live reload; isolation; recovery; boundary enforcement |
-| [mods.md](mods.md) | Layout / Plugin / Theme; package format; surfaces; detached windows; management UI; herdr-app comparison |
-| [herdr-core.md](herdr-core.md) | Source of truth; shared app identity; harness support; machines/SSH; versions/updates |
-| [experience.md](experience.md) | Default bundled experience: Spaces/Agents sidebars, terminal/multiplexer, keybinds, settings, notifications, themes |
-| [storage-and-restore.md](storage-and-restore.md) | Storage service (proposed); layout/settings persistence; session restoration |
-| [decisions.md](decisions.md) | Accepted decisions, IDs `D-nnn`. Immutable; supersede, never rewrite. |
-| [open-questions.md](open-questions.md) | Undecided questions, IDs `OQ-nnn` (technical deferred: `OQ-Tnn`), with proposed defaults and what they block |
-| [roadmap.md](roadmap.md) | Proposed phase order (draft) |
-| [research/herdr-notes.md](research/herdr-notes.md) | Verified facts about herdr-core, herdr TUI, herdr-app and MultiAgent, with sources |
-| [reviews/](reviews/README.md) | Review passes by another agent: findings and their resolution |
+| [Roadmap](roadmap.md) | Delivery sequence, implemented foundations, remaining gates |
+| [Decisions](decisions.md) | Binding decisions (`D-nnn`); supersede rather than rewrite |
+| [Open questions](open-questions.md) | Unsettled choices (`OQ-nnn`, `OQ-Tnn`), proposed defaults, resolved-question history |
+| [Reviews](reviews/README.md) · [Template](reviews/TEMPLATE.md) | Review workflow and findings |
 
-## Status vocabulary
+## Research and verification, oldest first
 
-- **Accepted** — confirmed by the owner; binding until superseded.
-- **Proposed** — recommendation; not binding. Lives in a spec or an OQ with a proposed default.
-- **Open** — needs a decision; tracked in `open-questions.md`.
-- **Deferred** — deliberately decided later (mostly technical).
+1. [Herdr reference notes](research/herdr-notes.md) — herdr-core, herdr TUI, herdr-app desktop home, and MultiAgent source evidence.
+2. [Windows terminal spike](research/windows-terminal-spike.md) — terminal engine and image workflow experiments.
+3. [Plug app verification](research/plug-app-verification.md) — implementation evidence, test results, and gaps for D-024–D-030.
+
+Research records what was observed at the time; it does not override later accepted decisions.
 
 ## Conventions
 
-- IDs: `D-nnn` for decisions, `OQ-nnn` for open questions, `OQ-Tnn` for deferred technical questions. Never reused or renumbered.
-- When the owner answers an OQ, the answer moves to `decisions.md` and the OQ is marked resolved with a pointer. The OQ text stays for history.
-- RFC 2119 **MUST / SHOULD / MAY**.
-- One normative home per rule: `product.md` owns scope; `architecture.md` owns boundaries; `mods.md` owns the mod model; `herdr-core.md` owns core integration; `experience.md` owns default UX; `storage-and-restore.md` owns persistence and restoration.
-- Spec changes ship with the code they describe; decision-only updates may ship alone.
-- Each open question states the question, why it matters / what it blocks, and a proposed default where possible.
-- Specs never assert an unverified fact about herdr-core / herdr / herdr-app. Evidence belongs in `research/`.
-
-## Source of truth for this repo's own rules
-
-[AGENTS.md](../AGENTS.md) says how work is done here. If a spec and AGENTS.md disagree, stop and raise it rather than picking one.
+- **Accepted** is binding. **Proposed** is a recommendation. **Open** needs a decision. **Deferred** is deliberately postponed. **Implemented** describes delivery, not acceptance or verification.
+- Keep decision and question IDs stable. On resolution, record the decision and link to it from the question; retain the question for history.
+- Use **MUST**, **SHOULD**, and **MAY** for requirements. Give each rule one home and link to it from related specs.
+- Update user-visible behavior specs with the code change; decisions and documentation-only cleanup may ship separately.
+- Record reference facts and verification evidence separately from requirements. See [AGENTS.md](../AGENTS.md) for repository rules.

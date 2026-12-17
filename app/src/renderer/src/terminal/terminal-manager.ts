@@ -1,0 +1,1090 @@
+import type { WorldSnapshot } from '@plug/sdk';
+import type { StreamAttachResult } from '@shared/bridge';
+import {
+  GhosttySurface,
+  type SurfaceScrollAnchor,
+  type SurfaceSelectionState,
+  type SurfaceTheme,
+} from '../../terminal/ghostty-surface';
+
+export interface Appearance {
+  fontFamily: string;
+  fontSize: number;
+  theme: SurfaceTheme;
+}
+
+type HistoryViewport = {
+  scrollTop: number;
+  fromBottom: number;
+  scrollback: number;
+  /** User viewport gestures already applied when this position was captured. */
+  inputSeq: number;
+  anchor: SurfaceScrollAnchor | null;
+};
+type ScrollRestore =
+  | {
+      scrollTop: number;
+      scrollback: number;
+      /** Gesture baseline from the capture that formed this intent. */
+      inputSeq: number;
+      anchor: SurfaceScrollAnchor | null;
+    }
+  | { fromBottom: number; inputSeq: number };
+
+export type CopySelectionReason = 'copied' | 'empty' | 'pending' | 'unavailable' | 'failed';
+
+export interface CopySelectionResult {
+  copied: boolean;
+  reason: CopySelectionReason;
+}
+
+interface SelectionGesture {
+  clickCount: number;
+  startX: number;
+  startY: number;
+  moved: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  mouseTracking: number;
+}
+
+interface SurfaceRecord {
+  address: string;
+  surface: GhosttySurface;
+  initialized: boolean;
+  attached: boolean;
+  attachInFlight: boolean;
+  streamMeta: StreamAttachResult | null;
+  pending: Uint8Array[];
+  writeQueue: Promise<void>;
+  container: HTMLElement | null;
+  resizeObserver: ResizeObserver | null;
+  fitScheduled: boolean;
+  disposed: boolean;
+  error: string | null;
+  onError: ((message: string | null) => void) | null;
+  lastSentCols: number;
+  lastSentRows: number;
+  streamFocused: boolean;
+  /** Channel and value of the last FOCUS frame sent; a new channel must be re-synced. */
+  focusSent: { channel: number; focused: boolean } | null;
+  gesture: SelectionGesture | null;
+  gestureCleanup: (() => void) | null;
+  autoCopyTimer: number | null;
+  retryTimer: number | null;
+  retries: number;
+  receivedPaint: boolean;
+  awaitingFirstPaint: boolean;
+  /** No saved position: the first content frame must commit at the live end. */
+  initialLive: boolean;
+  startupFit: { cols: number; rows: number } | null;
+  viewport: HistoryViewport | null;
+  scrollRestore: ScrollRestore | null;
+  scrollRestoreFrame: number | null;
+  /** Incremented on every mount/unmount so stale frames cannot touch a replacement host. */
+  mountGeneration: number;
+  /** Mount generation whose geometry was last fitted. */
+  fittedMountGeneration: number;
+  cleanup: Array<() => void>;
+}
+
+function asUint8Array(data: Uint8Array | ArrayBuffer | number[] | ArrayLike<number>): Uint8Array {
+  if (data instanceof Uint8Array) return data;
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  if (Array.isArray(data)) return Uint8Array.from(data);
+  if (data && typeof (data as ArrayLike<number>).length === 'number') {
+    return Uint8Array.from(data as ArrayLike<number>);
+  }
+  return new Uint8Array(0);
+}
+
+export class TerminalManager {
+  private readonly records = new Map<string, SurfaceRecord>();
+  /** The only record allowed to own DOM focus and the stream FOCUS frame. */
+  private focusOwner: string | null = null;
+  private readonly globalPending = new Map<string, Uint8Array[]>();
+  private readonly hiddenPool: HTMLDivElement;
+  private readonly appearance: () => Appearance;
+  private readonly copyOnSelect: () => boolean;
+  private readonly writeClipboard: (text: string) => Promise<boolean>;
+  private readonly liveAddresses = new Set<string>();
+  private readonly startupRemoteAddresses = new Set<string>();
+  private readonly allAddresses = new Set<string>();
+  private readonly listeners = new Set<() => void>();
+  private readonly pendingScrollRestore = new Map<string, number>();
+  private connected = false;
+  private disposed = false;
+  private clipboardAttempts = 0;
+  private clipboardSuccesses = 0;
+  private clipboardFailures = 0;
+
+  constructor({
+    appearance,
+    copyOnSelect = () => false,
+    writeClipboard,
+  }: {
+    appearance: () => Appearance;
+    copyOnSelect?: () => boolean;
+    writeClipboard?: (text: string) => Promise<boolean>;
+  }) {
+    this.appearance = appearance;
+    this.copyOnSelect = copyOnSelect;
+    this.writeClipboard =
+      writeClipboard ??
+      (async (text: string) => {
+        const result = await window.plug.writeClipboardText(text);
+        return !!result && result.ok === true;
+      });
+    this.hiddenPool = document.createElement('div');
+    this.hiddenPool.id = 'plug-terminal-pool';
+    this.hiddenPool.setAttribute('aria-hidden', 'true');
+    this.hiddenPool.style.cssText =
+      'position:fixed;left:-10000px;top:0;width:900px;height:600px;overflow:hidden;visibility:hidden;pointer-events:none;';
+    document.body.appendChild(this.hiddenPool);
+    document.addEventListener('focusin', this.onDocumentFocusIn);
+    document.addEventListener('pointerdown', this.onDocumentPointerDown, true);
+    window.addEventListener('blur', this.onWindowBlur);
+    window.plug.onStreamData((event) => {
+      this.handleData(event.address, asUint8Array(event.data));
+    });
+    window.plug.onStreamClosed((event) => {
+      this.handleStreamClosed(event.address, event.reason);
+    });
+  }
+
+  /** Focus moved outside a terminal: drop the owner and release stream focus. */
+  private releaseFocusOutside(target: EventTarget | null, pane: Element | null): void {
+    for (const record of this.records.values()) {
+      if (target instanceof Node && record.surface.element.contains(target)) continue;
+      // A press inside the same pane (for example its header) keeps its terminal focused.
+      if (pane && record.surface.element.closest('.plug-pane') === pane) continue;
+      if (this.focusOwner === record.address) this.focusOwner = null;
+      this.setStreamFocused(record, false);
+    }
+  }
+
+  private readonly onDocumentFocusIn = (event: FocusEvent): void => {
+    const target = event.target;
+    const pane = target instanceof Element ? target.closest('.plug-pane') : null;
+    this.releaseFocusOutside(target, pane);
+  };
+
+  private readonly onDocumentPointerDown = (event: PointerEvent): void => {
+    const target = event.target;
+    const pane = target instanceof Element ? target.closest('.plug-pane') : null;
+    this.releaseFocusOutside(target, pane);
+  };
+
+  private readonly onWindowBlur = (): void => {
+    for (const record of [...this.records.values()]) {
+      if (record.gesture) this.finishGesture(record, false);
+      else this.cancelAutoCopy(record);
+    }
+  };
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private notify(): void {
+    for (const listener of this.listeners) {
+      try {
+        listener();
+      } catch {}
+    }
+  }
+
+  applyTheme(theme: SurfaceTheme): void {
+    for (const record of this.records.values()) {
+      if (!record.disposed) record.surface.setTheme(theme);
+    }
+  }
+
+  updateWorld(snapshot: WorldSnapshot, startup = false): void {
+    const wasConnected = this.connected;
+    this.connected = snapshot.connected;
+    this.liveAddresses.clear();
+    this.allAddresses.clear();
+    for (const terminal of snapshot.terminals) {
+      this.allAddresses.add(terminal.address);
+      if (terminal.state !== 'finished') {
+        this.liveAddresses.add(terminal.address);
+        if (startup && terminal.machine) this.startupRemoteAddresses.add(terminal.address);
+      }
+    }
+    for (const [address, record] of [...this.records]) {
+      if (!this.allAddresses.has(address) && record.initialized) {
+        // Terminal vanished from herdr-core (closed elsewhere); release the emulator.
+        if (this.focusOwner === address) this.focusOwner = null;
+        this.disposeRecord(record, false);
+        continue;
+      }
+      if (
+        record.initialized &&
+        !record.attached &&
+        !record.attachInFlight &&
+        !record.disposed &&
+        this.liveAddresses.has(address) &&
+        (snapshot.connected || record.retries > 0)
+      ) {
+        if (snapshot.connected && (!wasConnected || record.retries > 0)) {
+          this.attachStream(record);
+        }
+      }
+    }
+    this.notify();
+  }
+
+  mount(
+    address: string,
+    container: HTMLElement,
+    opts: { onError?: (message: string | null) => void } = {},
+  ): void {
+    if (this.disposed) return;
+    let record = this.records.get(address);
+    if (!record) {
+      const appearance = this.appearance();
+      const surface = new GhosttySurface({
+        fontFamily: appearance.fontFamily,
+        fontSize: appearance.fontSize,
+        theme: appearance.theme,
+      });
+      container.appendChild(surface.element);
+      const pendingRestore = this.pendingScrollRestore.get(address) ?? null;
+      const created: SurfaceRecord = {
+        address,
+        surface,
+        initialized: false,
+        attached: false,
+        attachInFlight: false,
+        streamMeta: null,
+        pending: [],
+        writeQueue: Promise.resolve(),
+        container,
+        resizeObserver: null,
+        fitScheduled: false,
+        disposed: false,
+        error: null,
+        onError: opts.onError ?? null,
+        lastSentCols: 0,
+        lastSentRows: 0,
+        streamFocused: false,
+        focusSent: null,
+        gesture: null,
+        gestureCleanup: null,
+        autoCopyTimer: null,
+        retryTimer: null,
+        retries: 0,
+        receivedPaint: false,
+        awaitingFirstPaint: true,
+        initialLive: pendingRestore === null,
+        startupFit: null,
+        viewport: null,
+        scrollRestore:
+          pendingRestore === null
+            ? null
+            : {
+                fromBottom: pendingRestore,
+                inputSeq: 0,
+              },
+        scrollRestoreFrame: null,
+        mountGeneration: 0,
+        fittedMountGeneration: -1,
+        cleanup: [],
+      };
+      record = created;
+      this.pendingScrollRestore.delete(address);
+      this.records.set(address, created);
+      this.wireSurface(created);
+      const globalPending = this.globalPending.get(address);
+      if (globalPending) {
+        created.pending.push(...globalPending);
+        this.globalPending.delete(address);
+      }
+      void this.initializeRecord(created);
+    } else {
+      record.onError = opts.onError ?? record.onError;
+      if (record.container !== container) {
+        if (record.container) this.cancelScrollRestore(record);
+        record.mountGeneration += 1;
+        record.fittedMountGeneration = -1;
+        if (!record.scrollRestore && !(record.initialLive && record.awaitingFirstPaint)) {
+          // Keep the position captured before unmount: the hidden host may have re-clamped.
+          record.scrollRestore = record.viewport
+            ? {
+                scrollTop: record.viewport.scrollTop,
+                scrollback: record.viewport.scrollback,
+                inputSeq: record.viewport.inputSeq,
+                anchor: record.viewport.anchor,
+              }
+            : { fromBottom: 0, inputSeq: record.surface.getScrollInputSeq() };
+        }
+        record.container = container;
+        container.appendChild(record.surface.element);
+      }
+      if (record.error && opts.onError) opts.onError(record.error);
+    }
+    this.observeContainer(record, container);
+    this.scheduleFit(record);
+    this.scheduleScrollRestore(record);
+    if (
+      record.attached &&
+      this.focusOwner === address &&
+      !this.hasActiveGesture() &&
+      record.container?.isConnected
+    ) {
+      record.surface.focus();
+      this.setStreamFocused(record, true);
+    }
+    this.notify();
+  }
+
+  unmount(address: string, container: HTMLElement): void {
+    const record = this.records.get(address);
+    if (!record || record.disposed) return;
+    if (record.container !== container) return;
+    this.retireGesture(record);
+    this.cancelAutoCopy(record);
+    if (record.streamFocused) {
+      record.surface.blur();
+      this.setStreamFocused(record, false);
+    }
+    if (this.focusOwner === address) this.focusOwner = null;
+    this.captureViewport(record);
+    this.cancelScrollRestore(record);
+    record.mountGeneration += 1;
+    record.fittedMountGeneration = -1;
+    record.container = null;
+    record.onError = null;
+    record.resizeObserver?.disconnect();
+    record.resizeObserver = null;
+    if (record.surface.element.parentElement === container) {
+      this.hiddenPool.appendChild(record.surface.element);
+    }
+    this.notify();
+  }
+
+  private wireSurface(record: SurfaceRecord): void {
+    const { surface, address } = record;
+    record.cleanup.push(
+      surface.onHumanInput((bytes, meta) => {
+        if (!meta?.preserveScroll) {
+          this.cancelAutoCopy(record);
+          record.surface.clearSelection();
+        }
+        void window.plug.sendInput(address, bytes).catch((e) => {
+          this.setError(record, e instanceof Error ? e.message : String(e));
+        });
+      }),
+    );
+    record.cleanup.push(
+      surface.onAutomaticReply((bytes) => {
+        void window.plug.sendReply(address, bytes).catch((e) => {
+          console.error('[plug] reply failed', e);
+        });
+      }),
+    );
+    const onViewportScroll = () => this.captureViewport(record);
+    surface.element.addEventListener('scroll', onViewportScroll, true);
+    record.cleanup.push(() => surface.element.removeEventListener('scroll', onViewportScroll, true));
+    record.cleanup.push(
+      surface.onResize((cols, rows) => {
+        if (!record.attached || record.disposed) return;
+        if (cols === record.lastSentCols && rows === record.lastSentRows) return;
+        record.lastSentCols = cols;
+        record.lastSentRows = rows;
+        void window.plug.resizeStream(address, cols, rows).catch(() => {});
+      }),
+    );
+    const onFocusIn = () => {
+      if (!record.initialized || record.gesture) return;
+      this.focusOwner = address;
+      this.releaseOtherStreamFocus(address);
+      this.setStreamFocused(record, true);
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      const next = event.relatedTarget;
+      if (next instanceof Node && surface.element.contains(next)) return;
+      if (record.gesture) return;
+      this.setStreamFocused(record, false);
+    };
+    surface.element.addEventListener('focusin', onFocusIn);
+    surface.element.addEventListener('focusout', onFocusOut);
+    record.cleanup.push(() => {
+      surface.element.removeEventListener('focusin', onFocusIn);
+      surface.element.removeEventListener('focusout', onFocusOut);
+    });
+    const onMouseDown = (event: MouseEvent) => {
+      if (event.button !== 0) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (!target.closest('.term-grid')) return;
+      const link = target.closest('.term-link');
+      const platform = event.view?.navigator.platform || navigator.platform || '';
+      const activationModifier = platform.startsWith('Mac') ? event.metaKey : event.ctrlKey;
+      if (link && activationModifier) return;
+      const tracking = surface.getMouseTracking();
+      if (tracking !== 0 && !event.shiftKey && !event.altKey) return;
+      this.beginGesture(record, event, tracking);
+    };
+    surface.element.addEventListener('mousedown', onMouseDown, true);
+    record.cleanup.push(() => surface.element.removeEventListener('mousedown', onMouseDown, true));
+  }
+
+  private setStreamFocused(record: SurfaceRecord, focused: boolean): void {
+    if (record.streamFocused !== focused) record.streamFocused = focused;
+    this.syncStreamFocus(record);
+  }
+
+  /** Send the desired focus when it differs from what the current stream channel knows. */
+  private syncStreamFocus(record: SurfaceRecord): void {
+    if (!record.attached || record.disposed) return;
+    const channel = record.streamMeta?.channel;
+    if (channel === undefined) return;
+    const sent = record.focusSent;
+    if (sent && sent.channel === channel && sent.focused === record.streamFocused) return;
+    record.focusSent = { channel, focused: record.streamFocused };
+    void window.plug.focusStream(record.address, record.streamFocused).catch(() => {});
+  }
+
+  private releaseOtherStreamFocus(address: string): void {
+    for (const record of this.records.values()) {
+      if (record.address === address || !record.streamFocused) continue;
+      this.setStreamFocused(record, false);
+    }
+  }
+
+  private hasActiveGesture(): boolean {
+    for (const record of this.records.values()) {
+      if (record.gesture) return true;
+    }
+    return false;
+  }
+
+  private detachGestureListeners(record: SurfaceRecord): void {
+    const cleanup = record.gestureCleanup;
+    record.gestureCleanup = null;
+    if (!cleanup) return;
+    try {
+      cleanup();
+    } catch {}
+  }
+
+  private retireGesture(record: SurfaceRecord): void {
+    const hadGesture = record.gesture !== null;
+    record.gesture = null;
+    this.detachGestureListeners(record);
+    if (hadGesture) this.cancelAutoCopy(record);
+  }
+
+  private beginGesture(record: SurfaceRecord, event: MouseEvent, mouseTracking: number): void {
+    this.retireGesture(record);
+    this.cancelAutoCopy(record);
+    const gesture: SelectionGesture = {
+      clickCount: Math.max(1, event.detail || 1),
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+      altKey: event.altKey,
+      shiftKey: event.shiftKey,
+      mouseTracking,
+    };
+    record.gesture = gesture;
+    const onMove = (ev: MouseEvent) => {
+      if (!record.gesture) return;
+      if (ev.buttons === 0) {
+        this.finishGesture(record, false);
+        return;
+      }
+      if (Math.hypot(ev.clientX - gesture.startX, ev.clientY - gesture.startY) >= 4) {
+        gesture.moved = true;
+      }
+    };
+    const onUp = (ev: MouseEvent) => {
+      if (ev.button !== 0 || !record.gesture) return;
+      this.finishGesture(record, true);
+    };
+    const onCancel = () => {
+      if (record.gesture) this.finishGesture(record, false);
+    };
+    const onBlur = () => {
+      if (record.gesture) this.finishGesture(record, false);
+    };
+    window.addEventListener('mousemove', onMove, true);
+    window.addEventListener('mouseup', onUp, true);
+    window.addEventListener('pointercancel', onCancel, true);
+    window.addEventListener('blur', onBlur);
+    record.gestureCleanup = () => {
+      window.removeEventListener('mousemove', onMove, true);
+      window.removeEventListener('mouseup', onUp, true);
+      window.removeEventListener('pointercancel', onCancel, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  }
+
+  private finishGesture(record: SurfaceRecord, completed: boolean): void {
+    const gesture = record.gesture;
+    if (!gesture) return;
+    record.gesture = null;
+    this.detachGestureListeners(record);
+    this.cancelAutoCopy(record);
+    if (!completed || record.disposed || !record.container?.isConnected) return;
+    if (!this.copyOnSelect()) return;
+    // A drag is final on release (the click event follows in the same input
+    // turn). Multi-click expansion runs on click, so wait out a click chain
+    // and write once with the final expanded range.
+    const delay = gesture.clickCount >= 2 && !gesture.moved ? 500 : 0;
+    record.autoCopyTimer = window.setTimeout(() => {
+      record.autoCopyTimer = null;
+      if (!this.copyOnSelect() || record.gesture || record.disposed) return;
+      if (!record.container?.isConnected) return;
+      void this.copySelection(record.address, true);
+    }, delay);
+  }
+
+  private cancelAutoCopy(record: SurfaceRecord): void {
+    if (record.autoCopyTimer === null) return;
+    window.clearTimeout(record.autoCopyTimer);
+    record.autoCopyTimer = null;
+  }
+
+  private async initializeRecord(record: SurfaceRecord): Promise<void> {
+    const { surface } = record;
+    try {
+      const container = record.container ?? this.hiddenPool;
+      const rect = container.getBoundingClientRect();
+      const roughCols = Math.max(20, Math.min(300, Math.floor((rect.width || 900) / 9)));
+      const roughRows = Math.max(5, Math.min(120, Math.floor((rect.height || 520) / 17)));
+      await surface.init({ cols: roughCols, rows: roughRows });
+      if (record.disposed) return;
+      record.initialized = true;
+      if (record.initialLive) {
+        // Cold first content: fit the usable host before replay, and keep WTerm's follow-end
+        // pin on until the first content frame lands (or genuine viewport input cancels it).
+        surface.beginInitialLive();
+        this.fit(record);
+      }
+      // Re-parent if the layout moved the terminal while the emulator was loading.
+      const target = record.container;
+      if (target && surface.element.parentElement !== target) target.appendChild(surface.element);
+      // WTerm focuses its input during init; suppress that until the pane asks
+      // for focus and never let late init steal focus during a pointer gesture.
+      if (this.focusOwner !== record.address || this.hasActiveGesture()) surface.blur();
+      this.scheduleFit(record);
+      await this.attachStream(record);
+      this.notify();
+    } catch (e) {
+      this.setError(record, `Terminal initialization failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  private setError(record: SurfaceRecord, message: string | null): void {
+    record.error = message;
+    record.onError?.(message);
+    this.notify();
+  }
+
+  private observeContainer(record: SurfaceRecord, container: HTMLElement): void {
+    record.resizeObserver?.disconnect();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      this.scheduleFit(record);
+    });
+    observer.observe(container);
+    record.resizeObserver = observer;
+  }
+
+  private scheduleFit(record: SurfaceRecord): void {
+    if (record.fitScheduled || record.disposed || !record.initialized) return;
+    record.fitScheduled = true;
+    requestAnimationFrame(() => {
+      record.fitScheduled = false;
+      this.fit(record);
+    });
+  }
+
+  private fit(record: SurfaceRecord): void {
+    if (record.disposed || !record.initialized) return;
+    const container = record.container;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+    const [cellW, cellH] = record.surface.getCellSize();
+    if (!cellW || !cellH) return;
+    const cols = Math.max(10, Math.min(500, Math.floor(rect.width / cellW)));
+    const rows = Math.max(3, Math.min(300, Math.floor(rect.height / cellH)));
+    if (record.startupFit?.cols === cols && record.startupFit.rows === rows) {
+      record.fittedMountGeneration = record.mountGeneration;
+      this.scheduleScrollRestore(record);
+      return;
+    }
+    record.startupFit = null;
+    record.surface.element.classList.remove('plug-preserved-grid');
+    if (cols !== record.surface.cols || rows !== record.surface.rows) {
+      record.surface.resize(cols, rows);
+    }
+    record.fittedMountGeneration = record.mountGeneration;
+    this.scheduleScrollRestore(record);
+  }
+
+  private captureViewport(record: SurfaceRecord): void {
+    // React can remove the host before effect cleanup. Keep the last visible position.
+    if (!record.container?.isConnected || record.scrollRestore) return;
+    const viewport = record.surface.getScrollState();
+    if (!viewport.clientHeight) return;
+    const previousAnchor = record.viewport?.anchor ?? null;
+    record.viewport = viewport.atBottom
+      ? null
+      : {
+          scrollTop: viewport.scrollTop,
+          fromBottom: viewport.fromBottom,
+          scrollback: record.surface.getScrollbackCount(),
+          inputSeq: record.surface.getScrollInputSeq(),
+          anchor: record.surface.createScrollAnchor(),
+        };
+    if (record.viewport) record.initialLive = false;
+    previousAnchor?.dispose();
+  }
+
+  private cancelScrollRestore(record: SurfaceRecord): void {
+    if (record.scrollRestoreFrame !== null) cancelAnimationFrame(record.scrollRestoreFrame);
+    record.scrollRestoreFrame = null;
+  }
+
+  private scheduleScrollRestore(record: SurfaceRecord): void {
+    if (!record.scrollRestore || record.awaitingFirstPaint || !record.container?.isConnected) return;
+    if (record.scrollRestoreFrame !== null || record.disposed) return;
+    if (record.fittedMountGeneration !== record.mountGeneration) {
+      this.scheduleFit(record);
+      return;
+    }
+    const generation = record.mountGeneration;
+    const inputSeq = record.scrollRestore.inputSeq;
+    // Let WTerm's paint after this mount's fit update the scroll range before applying.
+    record.scrollRestoreFrame = requestAnimationFrame(() => {
+      record.scrollRestoreFrame = requestAnimationFrame(() => {
+        record.scrollRestoreFrame = null;
+        const restore = record.scrollRestore;
+        if (!restore || record.disposed || record.awaitingFirstPaint) return;
+        if (generation !== record.mountGeneration || !record.container?.isConnected) {
+          // Unmounted or remounted since this frame was scheduled; the new mount owns it.
+          return;
+        }
+        if (record.fittedMountGeneration !== record.mountGeneration) {
+          this.scheduleFit(record);
+          return;
+        }
+        const rect = record.container.getBoundingClientRect();
+        if (rect.width < 10 || rect.height < 10) {
+          this.scheduleFit(record);
+          return;
+        }
+        if (record.surface.getScrollInputSeq() !== inputSeq) {
+          // A newer user gesture owns the viewport; never let an older intent override it.
+          record.scrollRestore = null;
+          this.captureViewport(record);
+          return;
+        }
+        if ('scrollTop' in restore) record.surface.restoreViewport(restore);
+        else record.surface.setScrollFromBottom(restore.fromBottom);
+        record.scrollRestore = null;
+        this.captureViewport(record);
+      });
+    });
+  }
+
+  private async attachStream(record: SurfaceRecord): Promise<void> {
+    if (record.attachInFlight || record.attached || record.disposed || !record.initialized) return;
+    record.attachInFlight = true;
+    const address = record.address;
+    try {
+      const display = record.surface.getDisplayFacts();
+      const cols = record.surface.cols;
+      const rows = record.surface.rows;
+      const preserveSize = !record.receivedPaint && this.startupRemoteAddresses.has(address);
+      if (preserveSize) record.startupFit = { cols, rows };
+      const meta = await window.plug.attachTerminal({
+        address,
+        cols,
+        rows,
+        display,
+        history: record.receivedPaint ? 0 : 1000,
+        preserveSize,
+      });
+      this.startupRemoteAddresses.delete(address);
+      record.attachInFlight = false;
+      if (record.disposed) {
+        void window.plug.detachTerminal(address).catch(() => {});
+        return;
+      }
+      if (record.receivedPaint && !meta.alreadyAttached && !record.scrollRestore) {
+        // A hidden reconnect has no host to recapture. Keep the retained content anchor
+        // instead of rebuilding a rows-from-bottom position that has already drifted.
+        this.captureViewport(record);
+        const viewport = record.viewport;
+        record.scrollRestore = viewport?.anchor
+          ? {
+              scrollTop: viewport.scrollTop,
+              scrollback: viewport.scrollback,
+              inputSeq: viewport.inputSeq,
+              anchor: viewport.anchor,
+            }
+          : {
+              fromBottom: viewport?.fromBottom ?? 0,
+              inputSeq: viewport?.inputSeq ?? record.surface.getScrollInputSeq(),
+            };
+      }
+      record.awaitingFirstPaint = !meta.alreadyAttached;
+      record.streamMeta = meta;
+      record.attached = true;
+      record.retries = 0;
+      if (record.error) this.setError(record, null);
+      record.lastSentCols = meta.cols || cols;
+      record.lastSentRows = meta.rows || rows;
+      if (record.startupFit) {
+        const preserved = meta.cols !== cols || meta.rows !== rows;
+        if (!preserved) record.startupFit = null;
+        record.surface.element.classList.toggle('plug-preserved-grid', preserved);
+      }
+      if (
+        meta.cols &&
+        meta.rows &&
+        (meta.cols !== record.surface.cols || meta.rows !== record.surface.rows)
+      ) {
+        record.surface.resize(meta.cols, meta.rows);
+      }
+      this.flushPending(record);
+      this.scheduleFit(record);
+      this.scheduleScrollRestore(record);
+      if (
+        record.container &&
+        this.focusOwner === address &&
+        !this.hasActiveGesture() &&
+        record.container.isConnected
+      ) {
+        record.surface.focus();
+        this.setStreamFocused(record, true);
+      }
+      // A replacement channel starts from no FOCUS state; sync the desired one.
+      this.syncStreamFocus(record);
+      this.notify();
+    } catch (e) {
+      record.attachInFlight = false;
+      if (record.disposed) return;
+      const message = e instanceof Error ? e.message : String(e);
+      if (record.retries < 3 && this.liveAddresses.has(address)) {
+        record.retries += 1;
+        this.scheduleRetry(record);
+      } else {
+        this.setError(record, `Terminal attach failed: ${message}`);
+      }
+    }
+  }
+
+  private scheduleRetry(record: SurfaceRecord): void {
+    if (record.retryTimer !== null) window.clearTimeout(record.retryTimer);
+    record.retryTimer = window.setTimeout(() => {
+      record.retryTimer = null;
+      this.attachStream(record);
+    }, 700);
+  }
+
+  private handleData(address: string, data: Uint8Array): void {
+    if (!data.length) return;
+    const record = this.records.get(address);
+    if (!record) {
+      const list = this.globalPending.get(address) ?? [];
+      list.push(data);
+      this.globalPending.set(address, list);
+      return;
+    }
+    if (!record.attached || !record.initialized) {
+      record.pending.push(data);
+      return;
+    }
+    this.queueWrite(record, data);
+  }
+
+  private flushPending(record: SurfaceRecord): void {
+    if (!record.pending.length) return;
+    const chunks = record.pending;
+    record.pending = [];
+    for (const chunk of chunks) this.queueWrite(record, chunk);
+  }
+
+  private traceColdFrames(record: SurfaceRecord): void {
+    const start = performance.now();
+    const surface = record.surface;
+    let lastGeometry = '';
+    let previousRows = '';
+    const frames: { ms: number; top: number; max: number; cols: number; rows: number; contentChanged: boolean }[] = [];
+    const sample = () => {
+      if (record.disposed || !surface.element.isConnected || performance.now() - start >= 2500) {
+        console.info(`plug:viewport-trace ${JSON.stringify({ address: record.address, frames })}`);
+        return;
+      }
+      if (surface.element.style.opacity !== '0' && frames.length < 60) {
+        const viewport = surface.getScrollState();
+        const box = surface.element.getBoundingClientRect();
+        const visible = Array.from(surface.element.querySelectorAll('.term-row'))
+          .filter((row) => {
+            const bounds = row.getBoundingClientRect();
+            return bounds.height > 0 && bounds.bottom > box.top + 2 && bounds.top < box.bottom - 2;
+          })
+          .map((row) => row.textContent)
+          .join('\n');
+        if (visible.trim()) {
+          const max = viewport.scrollHeight - viewport.clientHeight;
+          const geometry = `${viewport.scrollTop}:${max}:${surface.cols}:${surface.rows}`;
+          const contentChanged = visible !== previousRows;
+          if (geometry !== lastGeometry || contentChanged) {
+            frames.push({ ms: Math.round(performance.now() - start), top: viewport.scrollTop, max, cols: surface.cols, rows: surface.rows, contentChanged });
+          }
+          lastGeometry = geometry;
+          previousRows = visible;
+        }
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }
+
+  private queueWrite(record: SurfaceRecord, data: Uint8Array): void {
+    const stream = record.streamMeta;
+    record.writeQueue = record.writeQueue
+      .then(async () => {
+        if (record.disposed || record.streamMeta !== stream) return;
+        const firstPaint = record.awaitingFirstPaint;
+        if (firstPaint && record.initialLive) {
+          record.surface.armColdFirstPaint();
+          if (import.meta.env.DEV && record.address.includes('/')) this.traceColdFrames(record);
+        }
+        await record.surface.write(data);
+        if (firstPaint) {
+          record.receivedPaint = true;
+          if (record.streamMeta === stream) record.awaitingFirstPaint = false;
+          record.initialLive = false;
+        }
+        if (record.disposed || record.streamMeta !== stream) return;
+        this.scheduleScrollRestore(record);
+        try {
+          await window.plug.creditStream(record.address, data.byteLength);
+        } catch (e) {
+          // Stream may have closed between write and credit; dropping credit is safe.
+          if (!/not attached|not connected/i.test(e instanceof Error ? e.message : String(e))) {
+            console.error('[plug] credit failed', e);
+          }
+        }
+      })
+      .catch((e) => {
+        if (!record.disposed) {
+          this.setError(record, `Terminal write failed: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      });
+  }
+
+  private handleStreamClosed(address: string, reason: unknown): void {
+    const record = this.records.get(address);
+    if (!record) return;
+    const wasAttached = record.attached;
+    record.attached = false;
+    record.streamMeta = null;
+    record.focusSent = null;
+    const reasonText = typeof reason === 'string' ? reason : reason ? JSON.stringify(reason) : '';
+    if (reasonText === 'detached' || reasonText === 'terminal-closed') {
+      this.retireGesture(record);
+      this.cancelAutoCopy(record);
+      record.surface.clearSelection();
+      this.setStreamFocused(record, false);
+      this.notify();
+      return;
+    }
+    if (wasAttached && this.liveAddresses.has(address) && !record.disposed && record.retries < 3) {
+      record.retries += 1;
+      this.scheduleRetry(record);
+    }
+    this.notify();
+  }
+
+  focus(address: string): void {
+    const record = this.records.get(address);
+    if (!record || record.disposed || this.hasActiveGesture()) return;
+    this.focusOwner = address;
+    this.releaseOtherStreamFocus(address);
+    if (!record.container?.isConnected) return;
+    if (record.initialized) {
+      const active = document.activeElement;
+      if (!(active instanceof Node) || !record.surface.element.contains(active)) {
+        record.surface.focus();
+      }
+      if (record.attached) this.setStreamFocused(record, true);
+    }
+  }
+
+  blur(address: string): void {
+    const record = this.records.get(address);
+    if (!record) return;
+    if (this.focusOwner === address) this.focusOwner = null;
+    record.surface.blur();
+    this.setStreamFocused(record, false);
+  }
+
+  getSelectedText(address: string): string {
+    return this.records.get(address)?.surface.getSelectedText() ?? '';
+  }
+
+  clearSelection(address: string): void {
+    const record = this.records.get(address);
+    if (!record) return;
+    this.cancelAutoCopy(record);
+    record.surface.clearSelection();
+  }
+
+  getSelectionState(address: string): SurfaceSelectionState {
+    const record = this.records.get(address);
+    if (!record || record.disposed || !record.container?.isConnected) {
+      return { owns: false, pending: false, available: false, text: '' };
+    }
+    return record.surface.getSelectionState();
+  }
+
+  getSelectionOwner(): string | null {
+    for (const record of this.records.values()) {
+      if (record.disposed || !record.container?.isConnected) continue;
+      if (record.surface.getSelectionState().owns) return record.address;
+    }
+    return null;
+  }
+
+  hasSelection(address: string): boolean {
+    return this.getSelectionState(address).owns;
+  }
+
+  async selectAll(address: string): Promise<boolean> {
+    const record = this.records.get(address);
+    if (!record || record.disposed || !record.container?.isConnected) return false;
+    this.cancelAutoCopy(record);
+    return record.surface.selectAll();
+  }
+
+  async copySelection(address: string, automatic = false): Promise<CopySelectionResult> {
+    const record = this.records.get(address);
+    if (!record || record.disposed || !record.container?.isConnected) {
+      return { copied: false, reason: 'unavailable' };
+    }
+    const state = record.surface.getSelectionState();
+    if (state.pending) return { copied: false, reason: 'pending' };
+    if (!state.owns || !state.available) return { copied: false, reason: 'unavailable' };
+    if (state.text.length === 0) return { copied: false, reason: 'empty' };
+    if (automatic && !this.copyOnSelect()) return { copied: false, reason: 'unavailable' };
+    this.clipboardAttempts += 1;
+    try {
+      const ok = await this.writeClipboard(state.text);
+      if (ok) {
+        this.clipboardSuccesses += 1;
+        return { copied: true, reason: 'copied' };
+      }
+    } catch {}
+    this.clipboardFailures += 1;
+    return { copied: false, reason: 'failed' };
+  }
+
+  restoreInputAndHandleKey(address: string, event: KeyboardEvent): boolean {
+    const record = this.records.get(address);
+    if (!record || record.disposed || record.gesture) return false;
+    if (!record.container?.isConnected || !record.initialized) return false;
+    return record.surface.focusAndHandleKeyDown(event);
+  }
+
+  getClipboardDebug(): { attempts: number; successes: number; failures: number } {
+    return {
+      attempts: this.clipboardAttempts,
+      successes: this.clipboardSuccesses,
+      failures: this.clipboardFailures,
+    };
+  }
+
+  async freshReattach(address: string): Promise<boolean> {
+    const record = this.records.get(address);
+    if (!record || record.disposed) return false;
+    if (!record.container?.isConnected) return false;
+    this.captureViewport(record);
+    const fromBottom =
+      record.scrollRestore && 'fromBottom' in record.scrollRestore
+        ? record.scrollRestore.fromBottom
+        : (record.viewport?.fromBottom ?? 0);
+    try {
+      await window.plug.detachTerminal(address);
+    } catch {}
+    if (record.disposed) return false;
+    const { container, onError } = record;
+    onError?.(null);
+    if (fromBottom > 0) this.pendingScrollRestore.set(address, fromBottom);
+    this.disposeRecord(record, false);
+    if (container?.isConnected) this.mount(address, container, onError ? { onError } : {});
+    return true;
+  }
+
+  private disposeRecord(record: SurfaceRecord, detach: boolean): void {
+    if (record.disposed) return;
+    record.disposed = true;
+    this.retireGesture(record);
+    this.cancelAutoCopy(record);
+    record.surface.clearSelection();
+    this.setStreamFocused(record, false);
+    if (record.retryTimer !== null) window.clearTimeout(record.retryTimer);
+    record.retryTimer = null;
+    this.cancelScrollRestore(record);
+    if (record.scrollRestore && 'anchor' in record.scrollRestore) {
+      record.scrollRestore.anchor?.dispose();
+      record.scrollRestore.anchor = null;
+    }
+    record.viewport?.anchor?.dispose();
+    if (record.viewport) record.viewport.anchor = null;
+    record.resizeObserver?.disconnect();
+    record.resizeObserver = null;
+    for (const fn of record.cleanup) {
+      try {
+        fn();
+      } catch {}
+    }
+    record.cleanup = [];
+    this.records.delete(record.address);
+    if (detach) void window.plug.detachTerminal(record.address).catch(() => {});
+    try {
+      record.surface.dispose();
+    } catch {}
+    this.notify();
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.focusOwner = null;
+    document.removeEventListener('focusin', this.onDocumentFocusIn);
+    document.removeEventListener('pointerdown', this.onDocumentPointerDown, true);
+    window.removeEventListener('blur', this.onWindowBlur);
+    for (const record of [...this.records.values()]) {
+      this.disposeRecord(record, true);
+    }
+    this.hiddenPool.remove();
+  }
+
+  debugState(): Record<string, unknown> {
+    const surfaces: Record<string, unknown> = {};
+    for (const [address, record] of this.records) {
+      surfaces[address] = {
+        instanceId: record.surface.instanceId,
+        attached: record.attached,
+        initialized: record.initialized,
+        error: record.error,
+        pending: record.pending.length,
+        hasContainer: !!record.container,
+        parentId: record.surface.element.parentElement?.id || null,
+        state: record.surface.getState(),
+      };
+    }
+    return { surfaces, connected: this.connected };
+  }
+}

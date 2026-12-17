@@ -1,0 +1,82 @@
+// Creates a portable Windows launch folder (dist/Plug-win32-x64/Plug.exe).
+// No installer: Electron runtime + built out/ + bundled mods + runtime node_modules.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { rcedit } from 'rcedit';
+
+const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const electronDir = path.join(appDir, 'node_modules', 'electron', 'dist');
+const outDir = path.join(appDir, 'dist', 'Plug-win32-x64');
+const appRoot = path.join(outDir, 'resources', 'app');
+
+if (process.platform !== 'win32') {
+  console.error('build-portable currently targets Windows only');
+  process.exit(1);
+}
+if (!fs.existsSync(path.join(appDir, 'out', 'main', 'index.js'))) {
+  console.error('Run npm run build first');
+  process.exit(1);
+}
+
+fs.rmSync(outDir, { recursive: true, force: true });
+fs.mkdirSync(outDir, { recursive: true });
+fs.cpSync(electronDir, outDir, { recursive: true });
+
+const electronExe = path.join(outDir, 'electron.exe');
+const plugExe = path.join(outDir, 'Plug.exe');
+if (fs.existsSync(electronExe)) fs.renameSync(electronExe, plugExe);
+
+fs.mkdirSync(appRoot, { recursive: true });
+fs.writeFileSync(
+  path.join(appRoot, 'package.json'),
+  JSON.stringify(
+    {
+      name: 'plug-desktop',
+      version: JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8')).version,
+      private: true,
+      main: 'out/main/index.js',
+    },
+    null,
+    2,
+  ),
+);
+fs.cpSync(path.join(appDir, 'out'), path.join(appRoot, 'out'), { recursive: true });
+fs.cpSync(path.join(appDir, 'resources'), path.join(appRoot, 'resources'), { recursive: true });
+fs.cpSync(path.join(appDir, 'packages', 'default-bundle'), path.join(appRoot, 'packages', 'default-bundle'), {
+  recursive: true,
+});
+const version = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8')).version;
+if (!fs.existsSync(path.join(appDir, 'resources', 'icon.ico'))) {
+  console.error('Missing resources/icon.ico; run npm run icons first');
+  process.exit(1);
+}
+await rcedit(plugExe, {
+  icon: path.join(appDir, 'resources', 'icon.ico'),
+  'file-version': version,
+  'product-version': version,
+  'version-string': {
+    ProductName: 'Plug',
+    FileDescription: 'Plug',
+    OriginalFilename: 'Plug.exe',
+    InternalFilename: 'Plug',
+    CompanyName: 'Plug',
+  },
+});
+const runtimeModules = ['chokidar', 'readdirp'];
+for (const mod of runtimeModules) {
+  fs.cpSync(path.join(appDir, 'node_modules', mod), path.join(appRoot, 'node_modules', mod), { recursive: true });
+}
+
+const verifyEnv = { ...process.env };
+for (const key of Object.keys(verifyEnv)) {
+  if (key.toUpperCase() === 'NODE_OPTIONS' || key.toUpperCase() === 'ELECTRON_RUN_AS_NODE') delete verifyEnv[key];
+}
+const verify = spawnSync(plugExe, ['--version'], { cwd: outDir, env: verifyEnv, encoding: 'utf8', timeout: 15000, windowsHide: true });
+console.log(`Portable Plug built at ${plugExe}`);
+console.log(`  app payload: ${appRoot}`);
+console.log(`  launch: ${plugExe}`);
+if (verify.status !== 0) {
+  console.warn('Note: Electron --version probe exit:', verify.status, (verify.stderr || '').slice(0, 200));
+}

@@ -4,15 +4,15 @@ Review passes by another agent (or a human) after the initial specs and after ma
 
 ## Ground rules
 
-- Reviews do **not** silently change accepted decisions (`decisions.md`). If a review disagrees with an accepted decision, raise a new OQ or propose a superseding decision to the owner.
-- Factual claims about herdr-core / herdr / herdr-app / MultiAgent must be verified against the sources (`specs/research/herdr-notes.md`) or corrected with evidence added there. Never modify the reference repositories.
+- Reviews do **not** silently change [accepted decisions](../decisions.md). If a review disagrees with an accepted decision, raise a new OQ or propose a superseding decision to the owner.
+- Verify factual claims about herdr-core / herdr / herdr-app / MultiAgent against the sources recorded in [research notes](../research/herdr-notes.md), or correct them with evidence there. Never modify the reference repositories.
 - Review findings are written down, not just discussed. Findings are worked out in small changes, each referencing its finding ID.
-- If a finding needs a product answer, it goes to the owner via `specs/open-questions.md` with a proposed default; do not pick one.
+- If a finding needs a product answer, it goes to the owner via [open questions](../open-questions.md) with a proposed default; do not pick one.
 - Keep IDs stable: `F-nn` for findings (within a review file), `OQ-nnn` / `D-nnn` for the global registers.
 
 ## How to review
 
-1. Read `AGENTS.md`, then every file under `specs/` (index, glossary, product, architecture, mods, herdr-core, experience, storage-and-restore, decisions, open-questions, roadmap, research).
+1. Read [AGENTS.md](../../AGENTS.md), then every file under [specs/](../README.md).
 2. Check, at minimum:
    - **Accuracy:** every accepted decision is captured faithfully in `decisions.md` and in the specs that depend on it; no owner statement was dropped or changed.
    - **Consistency:** specs do not contradict each other or AGENTS.md; IDs referenced (`D-…`, `OQ-…`) exist and are used consistently; no duplicated normative rule with a second home.

@@ -12,3 +12,6 @@ Thumbs.db
 # Local harness scratch (not part of the project; do not delete)
 .dsh-*
 dsh-window.png
+
+# Spike isolated runs and generated results
+spike/windows-terminal-engine/.runs/

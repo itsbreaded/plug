@@ -4,20 +4,15 @@ Canonical instructions for every agent (and human) working in this repository. R
 
 ## What we are building
 
-An Electron desktop client of **herdr-core** (the terminal runtime): terminal-first (Ghostty / libghostty, kitty images), cross-machine (SSH), where every piece of UI is a runtime-loaded mod — **Layout** (whole-app shell), **Plugin** (builds on a layout), **Theme** (applies to layout, inherited by plugins). herdr-core is the source of truth for terminals and shared state. The coding harness runs in an ordinary terminal, is not part of the app, and edits mod files with normal file access; the app loads the changes live.
+A Windows-first Electron client of **herdr-core**, targeting **herdr-app desktop** interoperability. Ghostty/libghostty, kitty images and cross-machine SSH; normal UI is runtime-loaded. The external harness edits mod files, and the app loads changes live. Consider cross-OS portability without imposing a non-Windows release gate.
 
-The repo is currently **specs-only**: no application code, no chosen stack.
+The Electron implementation lives in `app/`. See the [roadmap](specs/roadmap.md) for delivery status.
 
 ## Read order
 
-1. [specs/README.md](specs/README.md) — how the spec system works.
-2. [specs/glossary.md](specs/glossary.md) — vocabulary (Space, Machine, Mod, Layout, …).
-3. [specs/product.md](specs/product.md) — what we are building and why.
-4. [specs/architecture.md](specs/architecture.md) — the kernel / mod boundary.
-5. The spec for your area: `mods.md`, `herdr-core.md`, `experience.md`, `storage-and-restore.md`, `roadmap.md`.
-6. [specs/open-questions.md](specs/open-questions.md) — if your task depends on an open question, stop and ask; do not assume an answer.
-7. [specs/decisions.md](specs/decisions.md) — accepted decisions are binding.
-8. [specs/research/herdr-notes.md](specs/research/herdr-notes.md) — verified facts about the references. Reuse; do not re-research.
+1. Follow the [numbered spec index](specs/README.md): read 01–03, then the affected area.
+2. Check [accepted decisions](specs/decisions.md) and [open questions](specs/open-questions.md). If the work depends on an open answer, stop and ask; do not assume it.
+3. Reuse the [verified reference notes](specs/research/herdr-notes.md) before re-researching a reference.
 
 ## Non-negotiable rules
 
@@ -34,9 +29,9 @@ The repo is currently **specs-only**: no application code, no chosen stack.
 
 These come from decisions the owner has made (see `decisions.md`). They are binding; the detailed kernel charter is still open (OQ-010).
 
-- **herdr-core is the source of truth** for terminals and shared state. The app and the existing herdr clients use the same app identity so they show the same spaces, terminals and layouts. A terminal closed elsewhere disappears here. Never keep a private authoritative copy of core state.
+- **herdr-core owns terminals.** Share terminals, Spaces and pane arrangements with **herdr-app desktop**, not the TUI (D-026). A terminal closed elsewhere disappears here; never keep a private authoritative copy of core state.
 - **The terminal subsystem is in the kernel** and is the stable seed: a mod failure must never take terminals down. How the terminal is *displayed and arranged* is up to the Layout.
-- **Everything else is a mod**, file-based and loaded/reloaded at runtime. Layout, Plugin, Theme. Bundled defaults and user mods use the same format and loader from different directories; bundled mods can be disabled/enabled like user mods.
+- **Normal product UI is a mod**: Layout, Plugin, Theme. Minimal recovery UI is kernel-owned. Bundled and user mods share a format and loader and can be disabled/enabled. Customize Layouts by deriving a copy or extension, not by overwriting the source.
 - **Mods are trusted code**: no approval prompts, no sandbox requirement, no marketplace in the bundled app. Plugins may use subprocesses, HTTP, files and HTML with no artificial capability limits. The boundary is about stability and organization, not security.
 - **The harness is external**; "the app builds itself" means the harness edits files the app loads. Do not add a built-in agent, model, or special self-modification API.
 - **Spaces follow herdr's structure and logic**: Machines → Spaces → Tabs → Panes (terminals), horizontal/vertical splits, a directory per Space.
@@ -48,8 +43,7 @@ These come from decisions the owner has made (see `decisions.md`). They are bind
 - Read, never modify: `C:\Code\herdr`, `C:\Code\.herdr-src`, `C:\Code\herdr-app` (bare clone of the owner's herdr-app home — inspect with `git --git-dir=C:\Code\herdr-app show HEAD:<path>`). Do not check out, commit, or "fix" anything there.
 - `C:\Code\multiagent` — the owner's earlier Electron app (React / Tailwind / electron-vite). Reference for settings UI, command palette, theme tokens/styling and detached windows; reuse styling where it makes sense. It is not extensible from the ground up. Read-only; never modify.
 - `hc` is installed; confirm API facts with `hc --help`, `hc schema` and record them in `specs/research/`.
-- **Never drive, type into, or close the owner's live herdr terminals, spaces or layouts.** Testing that needs herdr-core must use an isolated environment (to be documented once the stack is chosen). Isolated test windows still share herdr-core: never type into or close real terminals/panes/tabs/spaces from them.
-- Use `specs/research/herdr-notes.md` before re-deriving anything about the references.
+- **Never drive, type into, or close the owner's live herdr terminals, spaces or layouts.** For tests that need herdr-core, use a disposable app home and verify the core endpoint is separate. A separate app home or window alone does not isolate core state.
 
 ### Verification and Done
 
@@ -69,23 +63,3 @@ Another agent may review the specs. Reviewers follow [specs/reviews/README.md](s
 - Prefer editing existing docs over adding near-duplicates. Add a spec only for a real new area and link it from `specs/README.md`.
 - Keep `specs/open-questions.md` and `specs/decisions.md` exhaustive for anything decided or raised in conversation.
 
-## Current phase
-
-1. Finish the product specs, run a review pass with another agent and work out its findings (`specs/reviews/README.md`), then close the blocking OQs (shared app identity/spaces in herdr-core, kernel charter, storage, restore semantics, bundled update semantics, mod formats, default look).
-2. Choose the technical foundation (Electron stack, Ghostty embedding, process model) — tracked as deferred technical OQs; do not choose silently.
-3. Kernel seed: herdr-core connection + real terminal surface + mod loading/live reload + fallback boot.
-4. Default bundled experience to herdr parity.
-
-## Placement guide
-
-| Topic | File |
-|---|---|
-| Product behavior, defaults, day-1 scope, non-goals | `specs/product.md`, `specs/experience.md` |
-| Kernel/mod boundary, kernel charter, recovery, trust | `specs/architecture.md` |
-| Layout/Plugin/Theme format, surfaces, detached windows, management | `specs/mods.md` |
-| herdr-core integration, app identity, machines, versions | `specs/herdr-core.md` |
-| Persistence, storage service, session restore | `specs/storage-and-restore.md` |
-| Verified reference facts | `specs/research/herdr-notes.md` |
-| Spec review passes and their findings | `specs/reviews/README.md` |
-| Undecided / accepted | `specs/open-questions.md` / `specs/decisions.md` |
-| Phase order | `specs/roadmap.md` |

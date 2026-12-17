@@ -1,64 +1,29 @@
 # Storage and restoration
 
-**Status:** Accepted: layout persistence and harness session restoration are bundled features (D-014); the kernel may provide storage (owner tentative). Everything about the storage service and restore semantics below is **Proposed** until the open questions are answered.
+**Accepted (D-014):** layout persistence and harness session restoration are bundled policy. **Implemented:** shared and local state have separate stores (D-026, D-036); the kernel provides local JSON storage in v1 (OQ-006/OQ-T05). The full harness restore policy remains **Proposed** (OQ-012).
 
-## Two kinds of state
+## State ownership
 
-1. **Shared, authoritative state** — terminals, machines, agent status, shared Spaces/Tabs/layouts. This belongs to herdr-core (or wherever OQ-002 establishes that clients share it) and is mirrored from events. The app MUST NOT keep a private authoritative copy (D-002).
-2. **App/mod state** — settings, keybindings, the persisted Layout/arrangement, per-mod data, notification seen-state, harness resume bookkeeping. This is stored by the app's storage mechanism, with policy owned by bundled mods.
+| Data | Source of truth |
+|---|---|
+| Terminals, runtime machine state and reported terminal status | herdr-core. Plug mirrors runtime state; it MUST NOT keep a private authoritative copy (D-002). See [Machines](herdr-core.md#machines) for the separate SSH configuration requirement. |
+| Shared Spaces, Tabs and structural Pane tree | herdr-core's `herdr-app` document, resolved against the live terminal list. Structural creation/close updates the shared source (D-026). |
+| Active Space/Tab/Pane, focus, zoom, splitter weights, local pane moves/swaps | Plug's `view.json`. Resizing, moving or swapping locally does not modify the shared tree or herdr-app's home (D-026/D-036). |
+| Active Layout and Theme, settings, keybindings, plugin data | Plug's app home; not shared with herdr-app. See the [app-home file map](../app/README.md#app-home-layout). |
+| Selection and viewport | Transient terminal-surface state, not shared or saved across app restart. See [selection](terminal-selection.md) and [viewport](terminal-viewport.md). |
 
-## Kernel storage service — Proposed (OQ-006)
+## Kernel storage
 
-The owner's instinct ("the kernel may even ship some kind of native storage that plugins can utilize") is recorded and recommended. Proposed shape, product-level:
+The kernel writes local settings, keys, view and per-plugin JSON data atomically. Plugin data is scoped by plugin ID in the API and survives disable/reload; this is not a security boundary. Plugins own their data format and migrations. The kernel stores data without interpreting plugin layout or session policy.
 
-- The kernel gives each mod a **private durable data area** keyed by mod id: a small key/value store plus a folder for files.
-- The mod owns its format and migrations; the kernel never interprets the contents.
-- It survives app restarts and app updates. Same mechanism serves the kernel's own settings/keybinds namespace and the bundled mods (layout persistence, session bookkeeping, settings).
-- It is **not shipped in a zip**: code is portable, personal state is not (Proposed). A zip can carry static defaults/assets, not user state.
-- Disabling a mod keeps its data. Removing a mod keeps it by default (or offers keep/delete — open). A reset/wipe action exists so a broken state can be cleared when an agent corrupts it.
-- Mods cannot read each other's data (shared state goes through an explicit mod-to-mod mechanism, if any). A plugin that needs a database (e.g. SQLite) puts the file in its own folder.
-- The kernel is not a general database; no schema knowledge of layout/session/etc.
+**Proposed beyond current storage:** a durable per-mod key/value API plus a file area (including for a plugin-owned database), explicit cross-mod sharing if needed (OQ-030), and a user-facing data reset. Keep data when disabling a mod; removal retention or a keep/delete choice is open. The proposal is for zips to carry code/assets/static defaults, not personal state; zip export of plugin state is not implemented. Data is intended to survive app updates; bundled update and derivation rules are tracked in OQ-007/OQ-011. Corrupted-state recovery is tracked in OQ-013/OQ-032.
 
-Open (OQ-006): whether this exists in v1, the exact API, whether anything is shared with herdr clients, and whether kernel storage is local files or herdr-core `doc.*` documents (OQ-002 may force a shared mechanism for the Spaces/Layout data).
+**Proposed owners for additional state:** the harness/session layer owns session identity and resume bookkeeping (OQ-005/OQ-012); notifications own per-client seen/done state (OQ-021); the kernel hosts window geometry and detached-window state if persisted (OQ-022/OQ-025).
 
-## What is persisted (proposed owners)
+## Session restoration
 
-| Data | Owner (bundled mod unless noted) | Notes |
-|---|---|---|
-| App settings, kernel settings | Kernel store / settings plugin | Schema in kernel; UI in settings plugin |
-| Keybindings | Kernel keymap store | Defaults from bundled files |
-| Current Layout, Spaces/Tabs, pane arrangement, pane sizes, names, active tab | Spaces/Layout plugin | If shared with herdr clients, comes from the shared source (OQ-002), not a copy |
-| Session bookkeeping (harness session identity, resume info, which terminal belongs to which pane) | Harness/session plugin | Works with herdr-core `keep` / OSC 7577 resume info |
-| Mod state (UI state, caches, plugin data) | Each mod | Via storage service |
-| Notification seen/done state | Notifications plugin | herdr keeps per-client "seen" state; to be matched |
-| Window geometry / detached windows | Kernel | Implementation detail |
+1. **Plug closes while herdr-core keeps running.** Terminals continue running. On reopen, Plug reads the shared tree and reattaches to existing terminals; nothing is relaunched.
+2. **A process is lost after a machine or core restart.** herdr-core can recover a `keep` terminal in place using an OSC 7577 resume command or a fresh shell; this does not imply that every core restart kills processes. Plug requests `keep` on terminal creation. Harness integrations are responsible for providing resume information; `keep` alone is not full harness parity. See [herdr-core recovery capabilities](herdr-core.md#what-herdr-core-actually-provides-verified-hc-0123).
+3. **A terminal exits normally or is explicitly killed/closed in either client.** herdr-core treats ordinary exits and kills as final; Plug MUST NOT resurrect a closed terminal or treat it as a lost session to resume.
 
-## Session restoration — cases and open semantics
-
-Three distinct events must not be conflated:
-
-1. **App closes / reopens while herdr-core still runs.** Terminals never stopped. The app restores the persisted arrangement and reattaches. Nothing is relaunched. (Terminals are owned by herdr-core, not the app.)
-2. **Computer or herdr-core restarts.** Processes are gone. herdr-core `keep` terminals recover using their **OSC 7577 resume command** where a program reported one, otherwise a fresh shell; ordinary exits and kills are final and not resurrected. Harness integrations provide session identity and resume commands. The app's bundled behavior relaunches/attaches harness sessions in their former places.
-3. **A terminal is closed by the user (here or elsewhere).** It is gone; never resurrected. herdr-core is the source of truth.
-
-Principles (proposed):
-
-- Restoration is **independent of the Layout**: swapping the shell must not lose session restoration; the new Layout displays the restored terminals.
-- Remote machines: if the remote herdr-core is still running, its terminals are alive and simply reattach; only dead remote sessions would be resumed. (Verify against OQ-001/OQ-002 mechanism.)
-- Non-harness programs are not auto-rerun with guessed commands; they come back as empty shells in their old spots (proposed).
-- Auto and silent, no prompt (proposed); depends on handling partially restored layouts.
-
-Open (OQ-012, blocking for the restore feature):
-
-- Confirm the proposed after-restart behavior: auto-resume harness sessions with resume info in their old panes; other terminals as empty shells in place; closed terminals stay closed.
-- What happens with no resume information; whether `keep` is always used for harness terminals; how herdr TUI's resume behavior maps onto herdr-core's `keep`/OSC 7577.
-- Whether restoration is independent of the active Layout (recommended yes).
-- Remote machine behavior after local reboot vs remote core restart.
-
-## Layering
-
-Kernel: storage mechanism and herdr-core connection/terminal creation. Bundled mods: what to store, when to restore, what to relaunch. The kernel never knows what a Space, Layout or Session is (see architecture.md).
-
-## Open questions
-
-OQ-002 (shared state location), OQ-006 (storage service), OQ-007 (bundled edits vs updates and where state lives), OQ-012 (restore semantics), OQ-013 (recovery from corrupted state).
+**Proposed (OQ-012):** restore independently of the active Layout. Reattach to remote cores that stayed alive; for lost local or remote processes, auto-resume harnesses with resume information in their former panes and use fresh shells for the rest instead of guessing commands. Restore without prompting, with behavior for partial restore, missing resume information and failed remote connections still to settle. Confirm how the herdr TUI's resume behavior maps to `keep`/OSC 7577 and what `keep` policy the bundled restore feature needs.

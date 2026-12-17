@@ -1,0 +1,33 @@
+{
+  "pngSha256Note": "fixture-quadrants.png shared by kitty fixtures",
+  "fixtures": [
+    {
+      "name": "ordinary-kitty",
+      "file": "ordinary-kitty.bin"
+    },
+    {
+      "name": "placeholder-u1",
+      "file": "placeholder-u1.bin"
+    },
+    {
+      "name": "delete-before",
+      "file": "delete-before.bin"
+    },
+    {
+      "name": "delete-after",
+      "file": "delete-after.bin"
+    },
+    {
+      "name": "text-cursor",
+      "file": "text-cursor.bin"
+    },
+    {
+      "name": "replies",
+      "file": "replies.bin"
+    },
+    {
+      "name": "workload",
+      "file": "workload.bin"
+    }
+  ]
+}

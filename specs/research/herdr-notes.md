@@ -4,6 +4,8 @@ Facts here were checked by reading the sources on 2026-12-15 (owner's machine, W
 
 References are **read-only** — never modify them.
 
+The next day, [isolated desktop verification](plug-app-verification.md#shared-app-name-semantics-implemented-d-026) established how herdr-app shares terminals and the Spaces tree through the `herdr-app` document (D-026). The observations below record what was known from the December 15 reference inspection alone.
+
 ## 1. herdr-core (`hc`) — installed 0.1.23
 
 - `hc --version` → `hc 0.1.23`. Homepage/repo: herdrdev/herdr-core. `hc schema` prints an OpenRPC 1.3.2 document for **herdr-core** version 0.1.23: JSON-RPC 2.0, one message per line on the hc socket (or framed after `hello`), **protocol generation 1**. Errors carry `data.kind`.
@@ -43,7 +45,7 @@ References are **read-only** — never modify them.
 - **Loading/reload**: a skill doc says a pull alone does not reload mods; added/removed/renamed mod folders load after switching layouts away and back or restarting the app. There is a `herdr-app check mods/<name>` validation command.
 - **Testing/isolation**: `HERDR_APP_HOME` isolates config and window but the isolated window **shares the same herdr-core** (same spaces, tabs, terminals) — never type into/close real terminals from it; never drive the owner's live window; screenshots of the live window are not evidence; use full and narrow widths.
 - **Interface/settings**: the owner refers to herdr's management with Layout / Theme / Plugin categories. The config repo contains layouts, themes, mods and their rules; it does not itself show the in-app settings code.
-- Not found in this home repo: the literal "app name" value used with herdr-core, or how spaces/layouts are shared with other clients. Those require the herdr-app binary source/behavior (OQ-001, OQ-002).
+- The home repo inspection did not establish the desktop sharing mechanism. The later isolated runtime verification, not the home repo, resolved OQ-001/OQ-002 (D-026).
 
 ## 4. MultiAgent (`C:\Code\multiagent`)
 
@@ -53,9 +55,11 @@ References are **read-only** — never modify them.
 - **Relevant components**: `src/renderer/src/components/SettingsPanel/` (`index.tsx`, `SettingsPanelParts.tsx`, `settingsSearch.ts`, sections `AgentProvidersSection.tsx`, `HotkeyRow.tsx`, `McpSection.tsx`, `TerminalBindingsSection.tsx`, `UpdatesSection.tsx`), `CommandPalette/`, `AppChrome/`, `PaneGrid/`, `PaneHeader/`, `TabBar/`, `Sidebar/`, `SnapOverlay/`, `SessionBrowser/`, `ScheduledTasks/`, `common/`. Docs: `docs/ui-styling.md`, `docs/multi-window-and-layout.md`, `docs/testing.md`, `docs/writing-specs.md`, `docs/writing-plans.md`.
 - Tests/guards: Vitest unit tests, Playwright e2e, `scripts/check-test-desktop-safety.mjs` run before tests. Full source is large; reuse ideas/design tokens rather than wholesale code unless matched to our stack (D-019, OQ-036).
 
-## 5. Pending research (do before answering the linked OQs)
+## 5. Follow-ups identified on 2026-12-15
 
-- **OQ-001/OQ-002:** determine how herdr clients scope terminals ("app name") and where spaces/tabs/layout state is shared. Read herdr TUI source (`C:\Code\herdr`) and the herdr-app source/behavior; inspect installed `hc` behavior. herdr-core 0.1.23 has labels/identity/docs but no workspace API.
+- **OQ-001/OQ-002:** the initial schema and home repo inspection did not establish desktop terminal scoping or shared Spaces/Tabs/pane state. Later isolated desktop verification resolved both (D-026).
 - **OQ-005:** enumerate herdr's detection manifests and integration install targets to scope the port; check whether integration hooks can report to herdr-core/our app without fighting herdr TUI installs.
 - **OQ-012:** map herdr's TUI session restoration onto herdr-core `keep`/OSC 7577 and the new app's bundled behavior.
-- **OQ-009:** inspect a herdr-app theme JSON and layout `content` nodes for format details before choosing our format.
+- **OQ-009:** inspecting a herdr-app theme JSON and layout `content` nodes was proposed before choosing a format. Plug's v1 format was subsequently accepted in D-029.
+
+See [open questions](../open-questions.md) for current status.

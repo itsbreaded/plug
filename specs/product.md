@@ -2,7 +2,7 @@
 
 ## One line
 
-A desktop command center for coding agents: an Electron client of herdr-core with a stable, kernel-owned Ghostty terminal and **every piece of UI loaded at runtime as a mod**, so its developer can shape it around their work without waiting for upstream features.
+A customizable alternative to **herdr-app desktop**: an Electron client of herdr-core with a stable Ghostty terminal and a normal UI loaded at runtime as mods. The kernel owns the minimal recovery UI (D-021).
 
 ## Why this exists
 
@@ -14,16 +14,13 @@ This is the owner's own environment first. It is not a marketplace play: a good 
 
 ## References
 
-| Reference | What we take from it |
-|---|---|
-| herdr TUI (`C:\Code\herdr`) | Terminal, multiplexer, Spaces/Tabs/Panes, harness support, status, notifications, session restore behavior. Behavior parity target. |
-| herdr-core (installed `hc`) | The runtime and source of truth: terminals, machines, events, status reports, files, documents. |
-| herdr-app (`C:\Code\herdr-app`, bare clone of the owner's app home) | Runtime-loaded Layouts, Plugins, Themes; layout contract; mod rules; settings/keys files; shipped-vs-user file discipline. Not forked. |
-| MultiAgent (`C:\Code\multiagent`) | The owner's earlier Electron app: similar idea, but not extensible from the ground up. Reuse styling and patterns for the settings menu, command palette, theme tokens and detached windows where it makes sense. |
+Match **herdr-app desktop** for interoperability and runtime-loaded UI, and use **herdr TUI** as the behavior and harness parity reference. Reuse **MultiAgent** styling and patterns where they fit (D-019). See [reference evidence](research/herdr-notes.md).
 
 ## The owner and the loop
 
-Primary user: the owner, a single developer using this as their daily cross-machine command center for agents and terminals. They mostly work on the **bundled** experience (the default bundle), but bundled mods are edited, disabled and swapped exactly like user mods.
+Primary user: the owner, a single developer using this as their daily cross-machine command center for agents and terminals. Windows is the first release and the owner's only intended platform. Consider portability from the start without making macOS/Linux builds a release gate (D-023).
+
+The owner mostly works on the bundled experience. A Layout is customized by deriving it, leaving the source intact (D-022).
 
 The loop (D-013, D-017):
 
@@ -38,36 +35,20 @@ The harness is **not part of the app**. It is a program launched inside a termin
 
 All are **Accepted** unless marked otherwise.
 
-1. **herdr-core is the source of truth** for terminals and shared state. The app and existing herdr clients share the same app identity, so both show the same terminals, spaces and layouts. If a terminal is closed from another client, it disappears here (D-002).
-2. **Terminal-first, and the terminal is the stable seed.** The terminal subsystem lives in the kernel and must keep working no matter what a mod does; how terminals are displayed and arranged is up to the Layout (D-003).
-3. **Everything else is a mod.** Layout, Plugin, Theme; file-based; loaded and reloaded at runtime; bundled and user mods are the same thing in different directories (D-007).
-4. **A reliable default, not a feature pile.** Ship herdr-parity behavior as the default bundle; let the developer add what they want, when they want. The kernel never absorbs a feature just because it is common (D-018).
-5. **Trusted local code, no approval flow.** Mods can use subprocesses, HTTP/auth, files, HTML, herdr-core. The boundary is stability and organization, not security (D-008).
-6. **Files are the interface.** Mods are plain files in known directories; changes load live; errors are visible to the developer and the harness. The harness's own file and PC-control tools are the authoring environment (D-013, D-017).
-7. **Personal first, portable second.** Mods are drop-in directories; zip them to share. No marketplace ships in the bundled app (D-016).
-8. **Spaces follow herdr's structure and logic**: Machines → Spaces → Tabs → Panes; horizontal/vertical splits; a directory per Space (D-005; OQ-023).
-9. **Harness parity is day one**: all herdr-supported harnesses, detection, status, integrations, notifications and session restoration (D-010).
-10. **Reuse what already works.** Follow herdr behavior for terminal/multiplexer/agent details and herdr-app's loading model where it fits; reuse MultiAgent's styling for settings/palette. Improve where our requirements clearly exceed them: real live reload, arbitrary plugin capability, detached windows, structured errors (D-019; proposals in `mods.md`, `architecture.md`).
+- **The terminal is the stable seed.** The Layout controls placement and presentation; the terminal subsystem stays in the kernel and works without mods. See [architecture](architecture.md) for this boundary, recovery, and trusted-code policy.
+- **Files are the authoring interface.** Changes load live and failures are visible to the developer and harness. See [mods](mods.md) for the model, supported surfaces, detached windows, and packaging.
+- **A reliable default, not a feature pile.** Match herdr for the default experience; do not move a feature into the kernel just because it is common (D-018).
 
 ## Day-one scope (Accepted)
 
-**Terminal and multiplexer** — herdr-level parity: Ghostty/libghostty with kitty image support; splits horizontally and vertically; tabs; spaces with directories; zoom, rename, copy/paste, selection, search/copy mode, mouse and keyboard, configurable keybindings, persistent settings. Section detail in [experience.md](experience.md).
+This is release scope, not a claim of complete implementation. See the [runnable app](../app/README.md) and [recorded verification](research/plug-app-verification.md) for shipped paths and observed limits.
 
-**Runtime-loaded UI** — swappable Layouts; Plugins; Themes; the default bundle shipped as mods; drop-in user mods; live reload.
-
-**Bundled default experience** — a default Layout resembling herdr's, a **Spaces** sidebar (Machines → Spaces → Tabs → Panes) and an **Agents** sidebar, settings UI, keybind handling, themes, command palette.
-
-**Harness support** — every harness herdr supports, same integrations: detection, status (idle/working/done/blocked), sidebar rollups, notifications, session resume. Day one.
-
-**Notifications** — in-app and OS notifications; clicking one focuses the pane that triggered it; settings for this. Day one.
-
-**Machines** — SSH including ProxyJump; suggestions from the system's `~/.ssh/config`; the actual list lives in an app-owned config file in the same format; add/remove; dedupe by address when an alias changes; show the herdr-core version installed on each machine and update it remotely; a Machines section in settings/menu. Day one.
-
-**Persistence** — layout/spaces arrangement persistence and session restoration; bundled features, with kernel storage likely (D-014). Details in [storage-and-restore.md](storage-and-restore.md).
-
-**Mod management** — the bundled settings UI lists and manages mods with Layout / Theme / Plugin categories, enable/disable including bundled mods.
-
-**herdr-core sharing** — this app and herdr share the same terminals, spaces and layouts via the same app identity; terminals from other app names are not shown; herdr-core remains the source of truth (D-002). Mechanism to verify: OQ-001, OQ-002.
+- **Terminal and multiplexer:** herdr parity and Ghostty/libghostty with Kitty images; see [terminal behavior and settings](experience.md#terminal-and-multiplexer-behavior-herdr-parity-target).
+- **Runtime-loaded UI:** swappable Layouts, Plugins and Themes; drop-in user mods, live reload, and management of bundled and user mods. See [mods](mods.md).
+- **Bundled experience:** default Layout, Spaces and Agents sidebars, settings and keys, themes, command palette, and in-app and OS notifications. See [default experience](experience.md).
+- **Harnesses and machines:** all herdr-supported harnesses and integrations; cross-machine SSH including ProxyJump and remote core version/update management. See [herdr-core integration](herdr-core.md).
+- **Persistence:** bundled arrangement persistence and harness session restoration; see [storage and restoration](storage-and-restore.md).
+- **Desktop interoperability:** share terminals and the structural Spaces/Tabs/Panes tree with **herdr-app desktop**, not the TUI (D-002, D-020, D-026). The shared document and live terminal list are verified; app-local view and mod choices are not synced.
 
 ## Non-goals
 
@@ -80,9 +61,6 @@ All are **Accepted** unless marked otherwise.
 
 ## Success
 
-The demo that says this is real: terminal + harness running; the owner asks for a panel; the harness writes the mod; the panel appears in the running app; owner and harness iterate; no restart, no approval step. Plus: app and herdr show the same terminals/spaces, a terminal closed in one closes in the other, and the default bundle gives herdr-parity terminal/agent behavior on day one.
+The owner asks a running harness for a panel and can use and iterate on it without restarting or approving a reload. Shared terminals can be created or closed from either desktop client, and the default bundle meets herdr terminal and harness parity.
 
-## Open product input
-
-- The owner's reference screenshot did not arrive (OQ-035); the visual target for the default Layout is open (OQ-008).
-- All undecided product questions are in [open-questions.md](open-questions.md).
+Remaining product decisions are tracked in [open-questions.md](open-questions.md).

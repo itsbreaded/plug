@@ -1,0 +1,6 @@
+{
+  "name": "@plug/default-bundle",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bundled default layout, example plugin and themes for Plug."
+}

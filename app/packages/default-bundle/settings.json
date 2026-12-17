@@ -1,0 +1,11 @@
+{
+  "layout": "default",
+  "theme": "dark",
+  "terminalFontSize": 14,
+  "terminalFontFamily": "\"Cascadia Mono\", \"Consolas\", \"Courier New\", monospace",
+  "sidebarWidth": 264,
+  "sidebarCollapsed": false,
+  "terminalCopyOnSelect": false,
+  "sounds": { "enabled": true },
+  "disabledMods": []
+}

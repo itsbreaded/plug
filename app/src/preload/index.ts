@@ -1,0 +1,124 @@
+import type {
+  BootstrapInfo,
+  KeyMap,
+  LocalView,
+  ModSnapshot,
+  Settings,
+  ToastMessage,
+  WorldSnapshot,
+} from '@plug/sdk';
+import { contextBridge, ipcRenderer } from 'electron';
+import type {
+  DiagnosticsSnapshot,
+  PlugBridge,
+  PlugTestBridge,
+  StreamAttachResult,
+  StreamClosedEvent,
+  StreamDataEvent,
+} from '../shared/bridge';
+
+const MAX_INPUT_BYTES = 1024 * 1024;
+
+function toByteArray(bytes: Uint8Array | ArrayBuffer | ArrayLike<number>, label: string): number[] {
+  let arr: number[];
+  if (bytes instanceof Uint8Array) {
+    if (bytes.byteLength > MAX_INPUT_BYTES) throw new RangeError(`${label} too large`);
+    arr = Array.from(bytes);
+  } else if (bytes instanceof ArrayBuffer) {
+    if (bytes.byteLength > MAX_INPUT_BYTES) throw new RangeError(`${label} too large`);
+    arr = Array.from(new Uint8Array(bytes));
+  } else if (bytes && typeof bytes.length === 'number') {
+    if (bytes.length > MAX_INPUT_BYTES) throw new RangeError(`${label} too large`);
+    arr = [];
+    for (let i = 0; i < bytes.length; i++) {
+      const b = Number(bytes[i]);
+      if (!Number.isInteger(b) || b < 0 || b > 255) throw new TypeError(`${label} must contain bytes`);
+      arr.push(b);
+    }
+  } else {
+    throw new TypeError(`${label} must be bytes`);
+  }
+  return arr;
+}
+
+function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
+  if (typeof callback !== 'function') throw new TypeError('callback must be a function');
+  const listener = (_event: unknown, payload: T) => callback(payload);
+  ipcRenderer.on(channel, listener);
+  return () => {
+    ipcRenderer.removeListener(channel, listener);
+  };
+}
+
+const api: PlugBridge = {
+  info: () => ipcRenderer.invoke('plug:info') as Promise<BootstrapInfo>,
+  windowMinimize: () => ipcRenderer.invoke('plug:window:minimize') as Promise<{ ok: boolean }>,
+  windowToggleMaximize: () =>
+    ipcRenderer.invoke('plug:window:toggle-maximize') as Promise<{ ok: boolean; maximized: boolean }>,
+  windowClose: () => ipcRenderer.invoke('plug:window:close') as Promise<{ ok: boolean }>,
+  isWindowMaximized: () => ipcRenderer.invoke('plug:window:is-maximized') as Promise<{ maximized: boolean }>,
+  onWindowMaximized: (callback) => subscribe<boolean>('plug:window:maximized', callback),
+  getWorld: () => ipcRenderer.invoke('plug:world:get') as Promise<WorldSnapshot>,
+  diagnostics: () => ipcRenderer.invoke('plug:diagnostics') as Promise<DiagnosticsSnapshot>,
+  openFolder: (kind) => ipcRenderer.invoke('plug:open-folder', kind) as Promise<string>,
+  getSettings: () => ipcRenderer.invoke('plug:settings:get') as Promise<Settings>,
+  setSettings: (patch) => ipcRenderer.invoke('plug:settings:set', patch) as Promise<Settings>,
+  getKeys: () => ipcRenderer.invoke('plug:keys:get') as Promise<KeyMap>,
+  setKeys: (keys) => ipcRenderer.invoke('plug:keys:set', keys) as Promise<KeyMap>,
+  getView: () => ipcRenderer.invoke('plug:view:get') as Promise<LocalView>,
+  setView: (view) => ipcRenderer.invoke('plug:view:set', view) as Promise<LocalView>,
+  getPluginData: (id) => ipcRenderer.invoke('plug:plugin-data:get', id) as Promise<unknown>,
+  setPluginData: (id, value) => ipcRenderer.invoke('plug:plugin-data:set', id, value) as Promise<unknown>,
+  action: (name, args) => ipcRenderer.invoke('plug:action', name, args ?? {}) as Promise<unknown>,
+  getMods: () => ipcRenderer.invoke('plug:mods:get') as Promise<ModSnapshot>,
+  reloadMods: () => ipcRenderer.invoke('plug:mods:reload') as Promise<ModSnapshot>,
+  attachTerminal: (opts) => ipcRenderer.invoke('plug:terminal:attach', opts) as Promise<StreamAttachResult>,
+  detachTerminal: (address) =>
+    ipcRenderer.invoke('plug:terminal:detach', address) as Promise<{ ok: boolean }>,
+  sendInput: (address, bytes) =>
+    ipcRenderer.invoke('plug:terminal:input', { address, bytes: toByteArray(bytes, 'input') }) as Promise<{
+      ok: boolean;
+    }>,
+  sendReply: (address, bytes) =>
+    ipcRenderer.invoke('plug:terminal:reply', { address, bytes: toByteArray(bytes, 'reply') }) as Promise<{
+      ok: boolean;
+    }>,
+  resizeStream: (address, cols, rows) =>
+    ipcRenderer.invoke('plug:terminal:resize', { address, cols, rows }) as Promise<{ ok: boolean }>,
+  focusStream: (address, focused) =>
+    ipcRenderer.invoke('plug:terminal:focus', { address, focused }) as Promise<{ ok: boolean }>,
+  sendFacts: (address, facts) =>
+    ipcRenderer.invoke('plug:terminal:facts', { address, facts }) as Promise<{ ok: boolean }>,
+  creditStream: (address, bytes) =>
+    ipcRenderer.invoke('plug:terminal:credit', { address, bytes }) as Promise<{ ok: boolean }>,
+  writeClipboardText: (text) =>
+    ipcRenderer.invoke('plug:clipboard:write-text', text) as Promise<{ ok: boolean }>,
+  onWorld: (callback) => subscribe<WorldSnapshot>('plug:world', callback),
+  onMods: (callback) => subscribe<ModSnapshot>('plug:mods', callback),
+  onStreamData: (callback) => subscribe<StreamDataEvent>('plug:stream-data', callback),
+  onStreamClosed: (callback) => subscribe<StreamClosedEvent>('plug:stream-closed', callback),
+  onStreamResize: (callback) =>
+    subscribe<{ address: string; cols: number; rows: number }>('plug:stream-resize', callback),
+  onNote: (callback) => subscribe<ToastMessage>('plug:note', callback),
+  onLog: (callback) => subscribe<Record<string, unknown>>('plug:log', callback),
+};
+
+contextBridge.exposeInMainWorld('plug', api);
+
+if (process.argv.includes('--plug-test-mode')) {
+  const testApi: PlugTestBridge = {
+    saveClipboard: () => ipcRenderer.invoke('plug:test:clipboard-save') as Promise<{ ok: boolean }>,
+    restoreClipboard: () => ipcRenderer.invoke('plug:test:clipboard-restore') as Promise<{ ok: boolean }>,
+    setClipboardText: (text) =>
+      ipcRenderer.invoke('plug:test:clipboard-set-text', text) as Promise<{ ok: boolean }>,
+    setClipboardImagePng: (base64Png) =>
+      ipcRenderer.invoke('plug:test:clipboard-set-image', base64Png) as Promise<{ ok: boolean }>,
+    readClipboard: () =>
+      ipcRenderer.invoke('plug:test:clipboard-read') as Promise<{
+        hasText: boolean;
+        text: string;
+        hasImage: boolean;
+      }>,
+  };
+  contextBridge.exposeInMainWorld('plugTest', testApi);
+}

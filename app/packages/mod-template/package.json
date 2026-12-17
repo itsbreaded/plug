@@ -1,0 +1,6 @@
+{
+  "name": "@plug/mod-template",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Starter template for additional bundled or user Plug plugin mods."
+}

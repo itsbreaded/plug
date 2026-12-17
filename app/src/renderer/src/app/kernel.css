@@ -1,0 +1,568 @@
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+body {
+  background: #0b0f14;
+  color: #e6edf3;
+  font-family: var(--plug-font-ui);
+  font-size: 13px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* One themed overlay scrollbar treatment for every scrollable child surface. */
+*::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+  background: transparent;
+}
+
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+  min-height: 32px;
+  transition: background-color 0.16s ease;
+}
+
+*:hover::-webkit-scrollbar-thumb,
+*.plug-scrolling::-webkit-scrollbar-thumb {
+  background-color: var(--plug-scrollbar);
+}
+
+*::-webkit-scrollbar-thumb:hover,
+*::-webkit-scrollbar-thumb:active {
+  background-color: var(--plug-scrollbar-hover);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.plug-root {
+  --plug-window-radius: 8px;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: var(--plug-background);
+  color: var(--plug-foreground);
+  overflow: hidden;
+}
+
+.plug-titlebar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  background: transparent;
+  color: var(--plug-muted);
+  -webkit-app-region: no-drag;
+  user-select: none;
+  z-index: 1000;
+}
+
+.plug-brand-logo {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  margin-right: 7px;
+  vertical-align: middle;
+  display: inline-block;
+  object-fit: cover;
+}
+
+.plug-titlebar-controls {
+  display: flex;
+  height: 38px;
+  -webkit-app-region: no-drag;
+}
+
+.plug-titlebar-btn {
+  width: 44px;
+  height: 38px;
+  border: none;
+  background: transparent;
+  color: var(--plug-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.plug-titlebar-btn:hover {
+  background: var(--plug-hover);
+  color: var(--plug-foreground);
+}
+
+.plug-titlebar-btn:focus-visible {
+  outline: 2px solid var(--plug-accent);
+  outline-offset: -2px;
+}
+
+.plug-titlebar-btn.close:hover {
+  background: #c53b3b;
+  color: #ffffff;
+}
+
+.plug-brand-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--plug-accent);
+  box-shadow: 0 0 12px var(--plug-accent);
+  margin-right: 7px;
+  vertical-align: middle;
+}
+
+.plug-loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--plug-muted);
+  font-size: 14px;
+}
+
+.plug-terminal-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #0b0f14;
+}
+
+.plug-terminal-host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.plug-terminal-host .terminal-surface {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  overflow: hidden;
+}
+
+.terminal-surface::selection,
+.terminal-surface *::selection {
+  background: var(--term-selection-bg, rgb(80 140 255 / 30%));
+}
+
+.plug-terminal-host .terminal-surface .wterm,
+.plug-terminal-host .terminal-surface.wterm {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 4px 6px !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.plug-terminal-host .plug-preserved-grid .wterm,
+.plug-terminal-host .plug-preserved-grid.wterm {
+  overflow-x: auto;
+}
+
+.plug-terminal-overlay {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--plug-border);
+  background: color-mix(in srgb, var(--plug-raised) 92%, transparent);
+  color: var(--plug-foreground);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.plug-terminal-error {
+  border-color: var(--plug-danger);
+}
+
+.plug-terminal-finished strong {
+  color: var(--plug-warning);
+}
+
+.plug-terminal-missing {
+  border-color: var(--plug-warning);
+}
+
+.plug-plugin-error {
+  margin: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--plug-danger);
+  border-radius: 6px;
+  color: var(--plug-danger);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.plug-status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--plug-dim);
+  flex: 0 0 auto;
+}
+
+.plug-status-dot.working {
+  background: var(--plug-working);
+  box-shadow: 0 0 6px var(--plug-working);
+}
+
+.plug-status-dot.blocked {
+  background: var(--plug-blocked);
+  box-shadow: 0 0 6px var(--plug-blocked);
+}
+
+.plug-status-dot.done {
+  background: var(--plug-done);
+}
+
+.plug-status-dot.error {
+  background: var(--plug-danger);
+}
+
+.plug-toasts {
+  position: fixed;
+  right: 14px;
+  bottom: 42px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(380px, calc(100vw - 28px));
+  pointer-events: none;
+}
+
+.plug-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--plug-border);
+  background: var(--plug-raised);
+  color: var(--plug-foreground);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  cursor: default;
+}
+
+.plug-toast[style*="pointer"],
+.plug-toast:has(button) {
+  cursor: default;
+}
+
+.plug-toast.error {
+  border-color: var(--plug-danger);
+}
+
+.plug-toast.warning {
+  border-color: var(--plug-warning);
+}
+
+.plug-toast.success {
+  border-color: var(--plug-done);
+}
+
+.plug-toast-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.plug-toast-action {
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+}
+
+.plug-toast-text span {
+  color: var(--plug-muted);
+  overflow-wrap: anywhere;
+}
+
+.plug-toast-close {
+  border: none;
+  background: transparent;
+  color: var(--plug-muted);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.plug-toast-close:hover {
+  color: var(--plug-foreground);
+}
+
+.plug-layout-banner {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1200;
+  max-width: min(900px, calc(100vw - 32px));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--plug-danger);
+  background: var(--plug-raised);
+  color: var(--plug-foreground);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  font-size: 12px;
+}
+
+.plug-layout-banner-actions {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.plug-layout-banner button {
+  background: var(--plug-surface);
+  border: 1px solid var(--plug-border);
+  border-radius: 5px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
+/* Recovery shell: kernel-owned, always available even with zero working mods. */
+.plug-recovery {
+  flex: 1;
+  min-height: 0;
+  padding: 24px;
+  overflow: auto;
+  background: var(--plug-background);
+  color: var(--plug-foreground);
+}
+
+.plug-recovery-panel {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.plug-recovery-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.plug-recovery-brand {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.plug-recovery-sub {
+  color: var(--plug-muted);
+  font-size: 12px;
+}
+
+.plug-recovery-error {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--plug-danger);
+  background: color-mix(in srgb, var(--plug-danger) 10%, var(--plug-surface));
+  color: var(--plug-foreground);
+  font-family: var(--plug-font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.plug-recovery-list {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--plug-muted);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.plug-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plug-recovery-actions button {
+  padding: 6px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--plug-border);
+  background: var(--plug-raised);
+  color: var(--plug-foreground);
+  cursor: pointer;
+}
+
+.plug-recovery-actions button:hover {
+  background: var(--plug-hover);
+}
+
+.plug-recovery-main {
+  display: grid;
+  grid-template-columns: minmax(260px, 360px) 1fr;
+  gap: 14px;
+  min-height: 320px;
+  height: min(62vh, 640px);
+}
+
+.plug-recovery-terminal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--plug-border);
+  background: var(--plug-surface);
+}
+
+.plug-recovery-section {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--plug-dim);
+  margin-top: 4px;
+}
+
+.plug-recovery-term {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  color: var(--plug-foreground);
+}
+
+.plug-recovery-term:hover {
+  background: var(--plug-hover);
+}
+
+.plug-recovery-term.active {
+  background: var(--plug-selected);
+  border-color: var(--plug-accent);
+}
+
+.plug-recovery-term-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.plug-recovery-term code {
+  color: var(--plug-muted);
+  font-size: 10px;
+}
+
+.plug-recovery-empty {
+  color: var(--plug-muted);
+  font-size: 12px;
+  padding: 8px 0;
+}
+
+.plug-recovery-path {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--plug-border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--plug-muted);
+  overflow-wrap: anywhere;
+}
+
+.plug-recovery-path code {
+  font-size: 10px;
+}
+
+.plug-recovery-toast {
+  font-size: 11px;
+  color: var(--plug-muted);
+  border-left: 2px solid var(--plug-border);
+  padding-left: 7px;
+  overflow-wrap: anywhere;
+}
+
+.plug-recovery-toast.error {
+  border-color: var(--plug-danger);
+}
+
+.plug-recovery-terminal {
+  min-width: 0;
+  border-radius: 8px;
+  border: 1px solid var(--plug-border);
+  overflow: hidden;
+  background: #0b0f14;
+  display: flex;
+}
+
+.plug-recovery-terminal > * {
+  flex: 1;
+  min-width: 0;
+}

@@ -1,0 +1,920 @@
+// Phase 1 terminal selection/copy QA: real pointer/key input, real OS clipboard,
+// isolated app home + dedicated herdr-core endpoint. Never touches the owner's core.
+import fs from 'node:fs';
+import { join } from 'node:path';
+import {
+  launchApp,
+  prepareRun,
+  sleep,
+  startIsolatedCore,
+  stopIsolatedCore,
+  writeReport,
+} from './lib-run.mjs';
+
+const checks = {};
+function check(name, pass, detail) {
+  checks[name] = pass ? true : { pass: false, detail: detail ?? null };
+  if (!pass) console.error('FAIL', name, detail ?? '');
+}
+
+const FIXTURE_LINES = [
+  ...Array.from({ length: 80 }, (_, i) => `HIST ${String(i).padStart(3, '0')} filler row`),
+  'ALPHA bravo CHARLIE delta',
+  'SECOND explicit line',
+  `WRAP_START ${'abcdefghij '.repeat(20)}WRAP_END`,
+  'WIDE 漢字😀 end',
+  'FIFTH tail words',
+];
+const FIXTURE_CONTENT = `${FIXTURE_LINES.join('\r\n')}\r\n`;
+const FIXTURE_PROGRAM = `let started = false;
+process.stdin.setRawMode(true);
+process.stdin.resume();
+process.stdout.write('READY_TO_PRINT\\r\\n');
+process.stdin.on('data', (bytes) => {
+  if (!started) {
+    started = true;
+    process.stdout.write(${JSON.stringify(FIXTURE_CONTENT)});
+    return;
+  }
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  process.stdout.write('INPUT ' + hex + '\\r\\n');
+});`;
+
+const MOD = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
+const KEY = {
+  C: { key: 'C', code: 'KeyC', vk: 67 },
+  A: { key: 'A', code: 'KeyA', vk: 65 },
+  a: { key: 'a', code: 'KeyA', vk: 65 },
+  Insert: { key: 'Insert', code: 'Insert', vk: 45 },
+  Escape: { key: 'Escape', code: 'Escape', vk: 27 },
+  x: { key: 'x', code: 'KeyX', vk: 88 },
+  y: { key: 'y', code: 'KeyY', vk: 89 },
+  z: { key: 'z', code: 'KeyZ', vk: 90 },
+};
+
+async function keyEvent(cdp, spec, modifiers = 0) {
+  const base = {
+    key: spec.key,
+    code: spec.code,
+    windowsVirtualKeyCode: spec.vk,
+    nativeVirtualKeyCode: spec.vk,
+    modifiers,
+  };
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...base });
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+}
+
+async function setClipboard(cdp, text) {
+  await cdp.evaluate(`window.plugTest.setClipboardText(${JSON.stringify(text)})`);
+}
+
+async function readClipboard(cdp) {
+  return cdp.evaluate('window.plugTest.readClipboard()');
+}
+
+async function clipboardDebug(cdp) {
+  return cdp.evaluate('window.__plug.kernel.manager.getClipboardDebug()');
+}
+
+async function rowInfo(cdp, address, needle, occurrence = 0) {
+  return cdp.evaluate(`(() => {
+    const addr = ${JSON.stringify(address)};
+    const needle = ${JSON.stringify(needle)};
+    const occurrence = ${occurrence};
+    const wrap = document.querySelector('.plug-terminal-wrap[data-plug-terminal-address="' + addr + '"]');
+    const surface = window.__plug.terminalStates().surfaces[addr];
+    if (!wrap || !surface) return null;
+    const wr = wrap.getBoundingClientRect();
+    const rows = [...wrap.querySelectorAll('.term-row')].filter((r) => {
+      const b = r.getBoundingClientRect();
+      return b.height > 0 && b.bottom > wr.top + 2 && b.top < wr.bottom - 2;
+    });
+    const hits = rows.filter((r) => r.textContent.includes(needle));
+    const row = hits[occurrence];
+    if (!row) return { error: 'row not found', visible: rows.map((r) => r.textContent.trim()).filter(Boolean), needle };
+    const b = row.getBoundingClientRect();
+    return {
+      x: b.x,
+      y: b.y,
+      width: b.width,
+      height: b.height,
+      text: row.textContent.trim(),
+      cellW: surface.state.cell[0],
+      rowH: surface.state.cell[1],
+    };
+  })()`);
+}
+
+async function dragCells(cdp, fromRow, fromCol, toRow, toCol, opts = {}) {
+  const startFrac = opts.startFrac ?? 0.25;
+  const endFrac = opts.endFrac ?? 0.8;
+  const x0 = fromRow.x + (fromCol + startFrac) * fromRow.cellW;
+  const y0 = fromRow.y + fromRow.height / 2;
+  const x1 = toRow.x + (toCol + endFrac) * toRow.cellW;
+  const y1 = toRow.y + toRow.height / 2;
+  const release = opts.release || { x: x1, y: y1 };
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', buttons: 1, clickCount: 1 });
+  const steps = 8;
+  for (let i = 1; i <= steps; i++) {
+    const x = x0 + ((opts.endX ?? x1) - x0) * (i / steps);
+    const y = y0 + ((opts.endY ?? y1) - y0) * (i / steps);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 });
+    await sleep(18);
+    if (i === 4 && opts.onMid) await opts.onMid();
+  }
+  await cdp.send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: release.x,
+    y: release.y,
+    button: 'left',
+    buttons: 0,
+    clickCount: 1,
+  });
+  await sleep(opts.settleMs ?? 120);
+}
+
+async function multiClick(cdp, x, y, count) {
+  for (let i = 1; i <= count; i++) {
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: i });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: i });
+    await sleep(40);
+  }
+}
+
+async function clickAt(cdp, x, y) {
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+  await sleep(120);
+}
+
+async function selectionState(cdp, address) {
+  return cdp.evaluate(`window.__plug.kernel.manager.getSelectionState(${JSON.stringify(address)})`);
+}
+
+async function clearSelection(cdp, address) {
+  await cdp.evaluate(`window.__plug.kernel.manager.clearSelection(${JSON.stringify(address)})`);
+  await sleep(60);
+}
+
+async function focusTerminal(cdp, address) {
+  await cdp.evaluate(`window.__plug.kernel.manager.focus(${JSON.stringify(address)})`);
+  await sleep(80);
+}
+
+async function inputCount(cdp, hex) {
+  return cdp.evaluate(`(window.__plug.terminalStates().surfaces[window.__plug.kernel.getActiveAddress()]?.state?.joinedText.match(new RegExp('INPUT ${hex}', 'g')) || []).length`);
+}
+
+async function toastTitles(cdp) {
+  return cdp.evaluate('window.__plug.getState().toasts.map((t) => t.title)');
+}
+
+async function waitClipboard(cdp, expected, label) {
+  await cdp.waitFor(`window.plugTest.readClipboard().then((r) => r.text === ${JSON.stringify(expected)})`, {
+    timeoutMs: 3000,
+    label: label || `clipboard ${JSON.stringify(expected)}`,
+  });
+}
+
+async function main() {
+  const run = prepareRun({ prefix: 'plug-selection' });
+  let iso = null;
+  let host = null;
+  let clipboardSaved = false;
+  const screenshots = [];
+  try {
+    iso = await startIsolatedCore(run);
+    host = await launchApp(run, { testMode: true });
+    const cdp = host.cdp;
+    await cdp.evaluate('window.plugTest.saveClipboard()');
+    clipboardSaved = true;
+    await cdp.waitFor(`!!document.querySelector('.plug-titlebar')`, { timeoutMs: 15000, label: 'shell' });
+
+    const argv = JSON.stringify(['node', '-e', FIXTURE_PROGRAM]);
+    const created = await cdp.evaluate(
+      `window.plug.action('space.new', { name: 'Selection QA', folder: ${JSON.stringify(run.workDir)}, argv: ${argv} })`,
+    );
+    const primary = created.terminal.address;
+    await cdp.waitFor(
+      `window.__plug.terminalStates().surfaces[${JSON.stringify(primary)}]?.attached === true`,
+      { timeoutMs: 15000, label: 'primary fixture attached' },
+    );
+    // Print only after the app has attached/resized so Ghostty records soft wraps.
+    await cdp.evaluate(`window.plug.sendInput(${JSON.stringify(primary)}, [112])`);
+    await cdp.waitFor(
+      `window.__plug.terminalStates().surfaces[${JSON.stringify(primary)}]?.state?.joinedText?.includes('FIFTH tail words')`,
+      { timeoutMs: 15000, label: 'primary fixture output' },
+    );
+    await sleep(500);
+
+    // ---- Inactive split pane selection + explicit copy while input is blurred ----
+    await cdp.evaluate('window.__plug.dispatchAction("pane.split:right")');
+    await cdp.waitFor(
+      `window.__plug.getState().world.terminals.length >= 2 && window.__plug.kernel.getActiveAddress() !== ${JSON.stringify(primary)}`,
+      { timeoutMs: 10000, label: 'split pane active' },
+    );
+    const secondary = await cdp.evaluate(`window.__plug.getState().world.terminals.find((t) => t.address !== ${JSON.stringify(primary)})?.address`);
+    await cdp.waitFor(
+      `!!document.querySelector('.plug-terminal-wrap[data-plug-terminal-address="' + ${JSON.stringify(secondary)} + '"]')`,
+      { timeoutMs: 10000, label: 'secondary pane mounted' },
+    );
+    // Select in the still-mounted primary pane while the new pane's init/attach is
+    // in flight; late attach / deferred active-pane focus must not steal focus.
+    const attachRow = await rowInfo(cdp, primary, 'ALPHA bravo');
+    const attachedAtGestureStart = await cdp.evaluate(
+      `!!window.__plug.terminalStates().surfaces[${JSON.stringify(secondary)}]?.attached`,
+    );
+    await dragCells(cdp, attachRow, 0, attachRow, 8, { settleMs: 80 });
+    await cdp.waitFor(
+      `window.__plug.terminalStates().surfaces[${JSON.stringify(secondary)}]?.attached`,
+      { timeoutMs: 10000, label: 'secondary pane attached' },
+    );
+    await sleep(250);
+    const lateAttachState = await cdp.evaluate(`({
+      selection: window.__plug.kernel.manager.getSelectionState(${JSON.stringify(primary)}),
+      activeAddress: window.__plug.kernel.getActiveAddress(),
+      activeTag: document.activeElement?.tagName,
+      activeInSecondary: !!document.activeElement?.closest?.('.plug-terminal-wrap[data-plug-terminal-address="' + ${JSON.stringify(secondary)} + '"]')
+    })`);
+    check(
+      'lateAttachDoesNotStealSelectionFocus',
+      attachRow !== null &&
+        !attachRow.error &&
+        lateAttachState.selection.owns &&
+        lateAttachState.activeAddress === primary &&
+        lateAttachState.activeTag !== 'TEXTAREA' &&
+        !lateAttachState.activeInSecondary,
+      { attachedAtGestureStart, lateAttachState },
+    );
+    await cdp.evaluate(`window.__plug.kernel.focusTerminalAddress(${JSON.stringify(secondary)})`);
+    await sleep(150);
+    await clearSelection(cdp, primary);
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const bytes = [...new TextEncoder().encode('node -e "console.log(\'SPLITB_MARKER\')"\r')];
+      await cdp.evaluate(`window.plug.sendInput(${JSON.stringify(secondary)}, ${JSON.stringify(bytes)})`);
+      const seen = await cdp
+        .evaluate(`window.__plug.terminalStates().surfaces[${JSON.stringify(secondary)}]?.state?.joinedText?.includes('SPLITB_MARKER')`)
+        .catch(() => false);
+      if (seen) break;
+      await sleep(400);
+    }
+    await cdp.waitFor(
+      `window.__plug.terminalStates().surfaces[${JSON.stringify(secondary)}]?.state?.joinedText?.includes('SPLITB_MARKER')`,
+      { timeoutMs: 6000, label: 'secondary fixture output' },
+    );
+
+    const alphaRow = await rowInfo(cdp, primary, 'ALPHA bravo');
+    check('fixtureRowVisible', !!alphaRow && !alphaRow.error, alphaRow);
+    await setClipboard(cdp, 'SENTINEL');
+    const debug0 = await clipboardDebug(cdp);
+    let midState = null;
+    await dragCells(cdp, alphaRow, 0, alphaRow, 24, {
+      onMid: async () => {
+        midState = await cdp.evaluate(`({
+          active: document.activeElement?.tagName,
+          activeInTerminal: !!document.activeElement?.closest?.('.terminal-surface'),
+          owner: window.__plug.kernel.manager.getSelectionOwner(),
+          sel: window.__plug.kernel.manager.getSelectionState(${JSON.stringify(primary)})
+        })`);
+      },
+    });
+    const afterInactiveDrag = await cdp.evaluate(`({
+      activeAddress: window.__plug.kernel.getActiveAddress(),
+      activeTag: document.activeElement?.tagName,
+      activeInTerminal: !!document.activeElement?.closest?.('.terminal-surface'),
+      owner: window.__plug.kernel.manager.getSelectionOwner(),
+      sel: window.__plug.kernel.manager.getSelectionState(${JSON.stringify(primary)})
+    })`);
+    check(
+      'inactivePaneDragSelectsWithoutFocus',
+      midState?.owner === primary &&
+        midState?.activeInTerminal === false &&
+        afterInactiveDrag.owner === primary &&
+        afterInactiveDrag.activeAddress === primary &&
+        afterInactiveDrag.activeTag !== 'TEXTAREA' &&
+        afterInactiveDrag.sel.text === 'ALPHA bravo CHARLIE delta',
+      { midState, afterInactiveDrag },
+    );
+    const clipAfterDefaultDrag = await readClipboard(cdp);
+    const debugAfterDefaultDrag = await clipboardDebug(cdp);
+    check(
+      'copyOnSelectOffByDefault',
+      clipAfterDefaultDrag.text === 'SENTINEL' &&
+        debugAfterDefaultDrag.attempts === debug0.attempts &&
+        (await cdp.evaluate(`window.__plug.getState().settings.terminalCopyOnSelect`) === false),
+      { clipAfterDefaultDrag, debug0, debugAfterDefaultDrag },
+    );
+
+    await keyEvent(cdp, KEY.C, MOD.ctrl | MOD.shift);
+    await waitClipboard(cdp, 'ALPHA bravo CHARLIE delta', 'Ctrl+Shift+C clipboard');
+    const afterCtrlShiftC = {
+      clip: await readClipboard(cdp),
+      debug: await clipboardDebug(cdp),
+      toasts: await toastTitles(cdp),
+      sel: await selectionState(cdp, primary),
+      activeInTerminal: await cdp.evaluate(`!!document.activeElement?.closest?.('.terminal-surface')`),
+    };
+    check(
+      'ctrlShiftCCopyFromBlurredSelection',
+      afterCtrlShiftC.clip.text === 'ALPHA bravo CHARLIE delta' &&
+        afterCtrlShiftC.debug.attempts === debug0.attempts + 1 &&
+        afterCtrlShiftC.toasts.filter((t) => t === 'Copied to clipboard').length === 1 &&
+        afterCtrlShiftC.sel.owns &&
+        afterCtrlShiftC.activeInTerminal === false,
+      afterCtrlShiftC,
+    );
+
+    await setClipboard(cdp, 'SENTINEL');
+    await keyEvent(cdp, KEY.Insert, MOD.ctrl);
+    await waitClipboard(cdp, 'ALPHA bravo CHARLIE delta', 'Ctrl+Insert clipboard');
+    const debugAfterInsert = await clipboardDebug(cdp);
+    check(
+      'ctrlInsertCopyMatchesTerminalExtraction',
+      (await readClipboard(cdp)).text === 'ALPHA bravo CHARLIE delta' &&
+        debugAfterInsert.attempts === afterCtrlShiftC.debug.attempts + 1,
+      debugAfterInsert,
+    );
+
+    // ---- Select All including unmounted history, focused input, pending never partial ----
+    await focusTerminal(cdp, primary);
+    await setClipboard(cdp, 'PENDING_SENTINEL');
+    const pendingResult = await cdp.evaluate(`(async () => {
+      const address = ${JSON.stringify(primary)};
+      const pending = window.__plug.kernel.manager.selectAll(address);
+      const attempted = await window.__plug.kernel.manager.copySelection(address, false);
+      const ok = await pending;
+      const clip = await window.plugTest.readClipboard();
+      return { attempted, ok, clip: clip.text, state: window.__plug.kernel.manager.getSelectionState(address) };
+    })()`);
+    check(
+      'selectAllPendingNeverCopiesPartial',
+      pendingResult.attempted.copied === false &&
+        pendingResult.attempted.reason === 'pending' &&
+        pendingResult.clip === 'PENDING_SENTINEL' &&
+        pendingResult.ok === true &&
+        pendingResult.state.available === true,
+      pendingResult,
+    );
+    await setClipboard(cdp, 'SENTINEL');
+    const debugBeforeFocusedCopy = await clipboardDebug(cdp);
+    await keyEvent(cdp, KEY.C, MOD.ctrl | MOD.shift);
+    await cdp.waitFor(`window.plugTest.readClipboard().then((r) => r.text.includes('HIST 000') && r.text.includes('FIFTH tail words'))`, {
+      timeoutMs: 3000,
+      label: 'Select All copied',
+    });
+    const selectAllClip = (await readClipboard(cdp)).text;
+    const selectAllChecks = {
+      hasOldestHistory: selectAllClip.includes('HIST 000 filler row'),
+      hasLastLine: selectAllClip.includes('FIFTH tail words'),
+      explicitNewline: selectAllClip.includes('ALPHA bravo CHARLIE delta\nSECOND explicit line'),
+      softWrapJoined: /WRAP_START[^\r\n]*WRAP_END/.test(selectAllClip),
+      wideGraphemes: selectAllClip.includes('WIDE 漢字😀 end'),
+      textareaFocused: await cdp.evaluate(`!!document.activeElement?.closest?.('.terminal-surface') && document.activeElement.tagName === 'TEXTAREA'`),
+      debug: await clipboardDebug(cdp),
+    };
+    check(
+      'selectAllIncludesUnmountedHistoryAndSoftWrapRules',
+      selectAllChecks.hasOldestHistory &&
+        selectAllChecks.hasLastLine &&
+        selectAllChecks.explicitNewline &&
+        selectAllChecks.softWrapJoined &&
+        selectAllChecks.wideGraphemes &&
+        selectAllChecks.textareaFocused &&
+        selectAllChecks.debug.attempts === debugBeforeFocusedCopy.attempts + 1,
+      selectAllChecks,
+    );
+
+    // ---- Escape lifecycle: consumed only when it clears a selection ----
+    await focusTerminal(cdp, primary);
+    await clearSelection(cdp, primary);
+    const alphaRow2 = await rowInfo(cdp, primary, 'ALPHA bravo');
+    await dragCells(cdp, alphaRow2, 0, alphaRow2, 10);
+    const beforeSelEscape = await selectionState(cdp, primary);
+    const escapeInputBefore = await inputCount(cdp, '1b');
+    await keyEvent(cdp, KEY.Escape, 0);
+    await sleep(150);
+    const afterSelEscape = await selectionState(cdp, primary);
+    const escapeInputAfterSelection = await inputCount(cdp, '1b');
+    check(
+      'escapeClearsTerminalSelectionWithoutSendingKey',
+      beforeSelEscape.owns &&
+        !afterSelEscape.owns &&
+        escapeInputAfterSelection === escapeInputBefore &&
+        (await cdp.evaluate(`!!document.activeElement?.closest?.('.terminal-surface')`)),
+      { beforeSelEscape, afterSelEscape, escapeInputBefore, escapeInputAfterSelection },
+    );
+    await focusTerminal(cdp, primary);
+    await keyEvent(cdp, KEY.Escape, 0);
+    await sleep(200);
+    const escapeNoSelection = await inputCount(cdp, '1b');
+    check('escapeWithNoSelectionReachesChildOnce', escapeNoSelection === escapeInputAfterSelection + 1, {
+      escapeInputAfterSelection,
+      escapeNoSelection,
+    });
+
+    // ---- First typed key after blurred selection goes through once ----
+    const alphaRow3 = await rowInfo(cdp, primary, 'ALPHA bravo');
+    await dragCells(cdp, alphaRow3, 0, alphaRow3, 10);
+    const preKeySelection = await selectionState(cdp, primary);
+    const xBefore = await inputCount(cdp, '78');
+    await keyEvent(cdp, KEY.x, 0);
+    await sleep(250);
+    const afterFirstKey = {
+      selection: await selectionState(cdp, primary),
+      xCount: await inputCount(cdp, '78'),
+      textareaFocused: await cdp.evaluate(`document.activeElement?.tagName === 'TEXTAREA' && !!document.activeElement?.closest?.('.terminal-surface')`),
+    };
+    check(
+      'firstTypedKeyRestoresInputAndDeliversOnce',
+      preKeySelection.owns &&
+        !afterFirstKey.selection.owns &&
+        afterFirstKey.xCount === xBefore + 1 &&
+        afterFirstKey.textareaFocused,
+      { preKeySelection, xBefore, afterFirstKey },
+    );
+
+    // ---- IME composition after a blurred selection restores input once ----
+    const alphaRowIme = await rowInfo(cdp, primary, 'ALPHA bravo');
+    await dragCells(cdp, alphaRowIme, 0, alphaRowIme, 10);
+    const beforeIme = {
+      selection: await selectionState(cdp, primary),
+      activeTag: await cdp.evaluate('document.activeElement?.tagName'),
+    };
+    await cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Process',
+      code: 'Process',
+      windowsVirtualKeyCode: 229,
+      nativeVirtualKeyCode: 229,
+      isSystemKey: true,
+    });
+    await cdp.send('Input.imeSetComposition', { text: '漢', selectionStart: 1, selectionEnd: 1 });
+    await sleep(100);
+    const duringIme = await cdp.evaluate(`({
+      activeTag: document.activeElement?.tagName,
+      activeInTerminal: !!document.activeElement?.closest?.('.terminal-surface'),
+      selection: window.__plug.kernel.manager.getSelectionState(${JSON.stringify(primary)})
+    })`);
+    await cdp.send('Input.insertText', { text: '漢' });
+    await cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'Process',
+      code: 'Process',
+      windowsVirtualKeyCode: 229,
+      nativeVirtualKeyCode: 229,
+    });
+    await sleep(300);
+    const imeInputCount = await cdp.evaluate(
+      `(window.__plug.terminalStates().surfaces[${JSON.stringify(primary)}]?.state?.joinedText.match(/INPUT e6bca2/g) || []).length`,
+    );
+    check(
+      'imeAfterSelectionRestoresInputAndCommitsOnce',
+      beforeIme.selection.owns &&
+        beforeIme.activeTag !== 'TEXTAREA' &&
+        duringIme.activeTag === 'TEXTAREA' &&
+        duringIme.activeInTerminal &&
+        !duringIme.selection.owns &&
+        imeInputCount === 1,
+      { beforeIme, duringIme, imeInputCount },
+    );
+
+    // ---- Simple click focuses, then typing works ----
+    const alphaRow3b = await rowInfo(cdp, primary, 'ALPHA bravo');
+    const secondRow = await rowInfo(cdp, primary, 'SECOND explicit');
+    await dragCells(cdp, alphaRow3b, 0, alphaRow3b, 8);
+    await clickAt(cdp, secondRow.x + 6 * secondRow.cellW, secondRow.y + secondRow.height / 2);
+    const afterSimpleClick = {
+      textareaFocused: await cdp.evaluate(`document.activeElement?.tagName === 'TEXTAREA' && !!document.activeElement?.closest?.('.terminal-surface')`),
+      selection: await selectionState(cdp, primary),
+    };
+    const zBefore = await inputCount(cdp, '7a');
+    await keyEvent(cdp, KEY.z, 0);
+    await sleep(220);
+    const zAfter = await inputCount(cdp, '7a');
+    check(
+      'simpleClickFocusesAndNextKeyWorks',
+      afterSimpleClick.textareaFocused && !afterSimpleClick.selection.owns && zAfter === zBefore + 1,
+      { afterSimpleClick, zBefore, zAfter },
+    );
+
+    // ---- Backward multi-row drag vs soft wrap / wide graphemes ----
+    const secondRow2 = await rowInfo(cdp, primary, 'SECOND explicit');
+    const alphaRow4 = await rowInfo(cdp, primary, 'ALPHA bravo');
+    await dragCells(cdp, secondRow2, 19, alphaRow4, 0, { startFrac: 0.8, endFrac: 0.2 });
+    await setClipboard(cdp, 'SENTINEL');
+    await keyEvent(cdp, KEY.Insert, MOD.ctrl);
+    await waitClipboard(cdp, 'ALPHA bravo CHARLIE delta\nSECOND explicit line', 'backward multi-row copy');
+    check('backwardDragExplicitNewlineExact', (await readClipboard(cdp)).text === 'ALPHA bravo CHARLIE delta\nSECOND explicit line');
+
+    const wrapRow = await rowInfo(cdp, primary, 'WRAP_START');
+    await clearSelection(cdp, primary);
+    await multiClick(cdp, wrapRow.x + 12, wrapRow.y + wrapRow.height / 2, 3);
+    await sleep(150);
+    await setClipboard(cdp, 'SENTINEL');
+    await keyEvent(cdp, KEY.C, MOD.ctrl | MOD.shift);
+    const expectedWrap = `WRAP_START ${'abcdefghij '.repeat(20)}WRAP_END`;
+    await waitClipboard(cdp, expectedWrap, 'triple click wrapped logical line');
+    check('tripleClickLogicalLineJoinsSoftWrap', (await readClipboard(cdp)).text === expectedWrap);
+
+    const wideRow = await rowInfo(cdp, primary, 'WIDE 漢字');
+    await clearSelection(cdp, primary);
+    await multiClick(cdp, wideRow.x + wideRow.cellW * 6, wideRow.y + wideRow.height / 2, 3);
+    await sleep(150);
+    await setClipboard(cdp, 'SENTINEL');
+    await keyEvent(cdp, KEY.Insert, MOD.ctrl);
+    await waitClipboard(cdp, 'WIDE 漢字😀 end', 'wide grapheme line copy');
+    check('wideGraphemesCopyIntact', (await readClipboard(cdp)).text === 'WIDE 漢字😀 end');
+
+    // ---- Shell Ctrl+A reaches the child ----
+    await focusTerminal(cdp, primary);
+    await clearSelection(cdp, primary);
+    const ctrlABefore = await inputCount(cdp, '01');
+    await keyEvent(cdp, KEY.a, MOD.ctrl);
+    await sleep(220);
+    const ctrlAAfter = await inputCount(cdp, '01');
+    const ctrlASelection = await selectionState(cdp, primary);
+    check('shellCtrlAPreserved', ctrlAAfter === ctrlABefore + 1 && !ctrlASelection.owns, { ctrlABefore, ctrlAAfter, ctrlASelection });
+
+    // ---- Unrelated editable control is not intercepted ----
+    await cdp.evaluate('window.__plug.dispatchAction("app.settings")');
+    await cdp.waitFor(`!!document.querySelector('.plug-settings-search-input')`, { timeoutMs: 4000, label: 'settings overlay input' });
+    await setClipboard(cdp, 'SENTINEL');
+    const attemptsBeforeEditable = (await clipboardDebug(cdp)).attempts;
+    await cdp.evaluate(`document.querySelector('.plug-settings-search-input')?.focus()`);
+    await keyEvent(cdp, KEY.C, MOD.ctrl | MOD.shift);
+    await sleep(200);
+    const editableResult = {
+      clip: (await readClipboard(cdp)).text,
+      attempts: (await clipboardDebug(cdp)).attempts - attemptsBeforeEditable,
+    };
+    await keyEvent(cdp, KEY.Escape, 0);
+    await sleep(150);
+    check('unrelatedEditableControlUnaffected', editableResult.clip === 'SENTINEL' && editableResult.attempts === 0, editableResult);
+
+    // ---- Copy-on-select opt-in, exact once per completed gesture ----
+    await cdp.evaluate('window.__plug.setSettings({ terminalCopyOnSelect: true })');
+    await cdp.waitFor(`window.__plug.getState().settings.terminalCopyOnSelect === true`, { timeoutMs: 3000, label: 'copy on select on' });
+    await clearSelection(cdp, primary);
+    await setClipboard(cdp, 'SENTINEL');
+    const autoStart = await clipboardDebug(cdp);
+    const alphaRow5 = await rowInfo(cdp, primary, 'ALPHA bravo');
+    await dragCells(cdp, alphaRow5, 0, alphaRow5, 24, { settleMs: 300 });
+    await waitClipboard(cdp, 'ALPHA bravo CHARLIE delta', 'auto copy drag');
+    await sleep(150);
+    const autoAfterDrag = await clipboardDebug(cdp);
+    check('copyOnSelectDragWritesOnce', autoAfterDrag.attempts === autoStart.attempts + 1 && (await readClipboard(cdp)).text === 'ALPHA bravo CHARLIE delta', {
+      autoStart,
+      autoAfterDrag,
+    });
+
+    const secondRow3 = await rowInfo(cdp, primary, 'SECOND explicit');
+    await setClipboard(cdp, 'SENTINEL');
+    const beforeDouble = await clipboardDebug(cdp);
+    await multiClick(cdp, secondRow3.x + 9 * secondRow3.cellW, secondRow3.y + secondRow3.height / 2, 2);
+    await sleep(750);
+    const doubleResult = { clip: (await readClipboard(cdp)).text, debug: await clipboardDebug(cdp), sel: await selectionState(cdp, primary) };
+    check('copyOnSelectDoubleClickWritesWordOnce', doubleResult.clip === 'explicit' && doubleResult.debug.attempts === beforeDouble.attempts + 1, {
+      beforeDouble,
+      doubleResult,
+    });
+
+    const wrapRow2 = await rowInfo(cdp, primary, 'WRAP_START');
+    await setClipboard(cdp, 'SENTINEL');
+    const beforeTriple = await clipboardDebug(cdp);
+    await multiClick(cdp, wrapRow2.x + 12, wrapRow2.y + wrapRow2.height / 2, 3);
+    await sleep(800);
+    const tripleResult = { clip: (await readClipboard(cdp)).text, debug: await clipboardDebug(cdp) };
+    check('copyOnSelectTripleClickWritesFinalLineOnce', tripleResult.clip === expectedWrap && tripleResult.debug.attempts === beforeTriple.attempts + 1, {
+      beforeTriple,
+      tripleResult,
+    });
+
+    // Canceled multi-click: Escape before the coalesced write.
+    const secondRow4 = await rowInfo(cdp, primary, 'SECOND explicit');
+    await setClipboard(cdp, 'SENTINEL');
+    const beforeCancel = await clipboardDebug(cdp);
+    await multiClick(cdp, secondRow4.x + 9 * secondRow4.cellW, secondRow4.y + secondRow4.height / 2, 2);
+    await keyEvent(cdp, KEY.Escape, 0);
+    await sleep(750);
+    const cancelResult = { clip: (await readClipboard(cdp)).text, debug: await clipboardDebug(cdp), sel: await selectionState(cdp, primary) };
+    check('copyOnSelectCanceledMultiClickNoWrite', cancelResult.clip === 'SENTINEL' && cancelResult.debug.attempts === beforeCancel.attempts && !cancelResult.sel.owns, {
+      beforeCancel,
+      cancelResult,
+    });
+
+    // Turning the setting off prevents pending automatic writes.
+    const wideRow2 = await rowInfo(cdp, primary, 'WIDE 漢字');
+    await setClipboard(cdp, 'SENTINEL');
+    const beforeToggleOff = await clipboardDebug(cdp);
+    await multiClick(cdp, wideRow2.x + wideRow2.cellW * 6, wideRow2.y + wideRow2.height / 2, 2);
+    await cdp.evaluate('window.__plug.setSettings({ terminalCopyOnSelect: false })');
+    await sleep(750);
+    const toggleOffResult = { clip: (await readClipboard(cdp)).text, debug: await clipboardDebug(cdp) };
+    check('turningCopyOnSelectOffCancelsPendingWrite', toggleOffResult.clip === 'SENTINEL' && toggleOffResult.debug.attempts === beforeToggleOff.attempts, {
+      beforeToggleOff,
+      toggleOffResult,
+    });
+
+    // Keyboard Select All does not auto-copy.
+    await cdp.evaluate('window.__plug.setSettings({ terminalCopyOnSelect: true })');
+    await focusTerminal(cdp, primary);
+    await clearSelection(cdp, primary);
+    await setClipboard(cdp, 'SENTINEL');
+    const beforeSelectAllAuto = await clipboardDebug(cdp);
+    await keyEvent(cdp, KEY.A, MOD.ctrl | MOD.shift);
+    await cdp.waitFor(`window.__plug.kernel.manager.hasSelection(${JSON.stringify(primary)})`, { timeoutMs: 4000, label: 'select all ready' });
+    await sleep(800);
+    const selectAllAuto = { clip: (await readClipboard(cdp)).text, debug: await clipboardDebug(cdp) };
+    check('keyboardSelectAllNoAutoCopy', selectAllAuto.clip === 'SENTINEL' && selectAllAuto.debug.attempts === beforeSelectAllAuto.attempts, {
+      beforeSelectAllAuto,
+      selectAllAuto,
+    });
+    await cdp.evaluate('window.__plug.setSettings({ terminalCopyOnSelect: false })');
+
+    // ---- Clipboard failure feedback ----
+    await clearSelection(cdp, primary);
+    await cdp.evaluate('window.__plug.getState().toasts.forEach((t) => window.__plug.kernel.dismissToast(t.id))');
+    const alphaRow6 = await rowInfo(cdp, primary, 'ALPHA bravo');
+    await dragCells(cdp, alphaRow6, 0, alphaRow6, 12);
+    await setClipboard(cdp, 'SENTINEL');
+    const beforeFailure = {
+      debug: await clipboardDebug(cdp),
+      successes: (await toastTitles(cdp)).filter((t) => t === 'Copied to clipboard').length,
+    };
+    await cdp.evaluate(`(() => {
+      const kernel = window.__plug.kernel;
+      window.__qaOriginalBridge = kernel.bridge;
+      kernel.bridge = { writeClipboardText: async () => ({ ok: false }) };
+    })()`);
+    await keyEvent(cdp, KEY.C, MOD.ctrl | MOD.shift);
+    await sleep(400);
+    const failure = {
+      clip: (await readClipboard(cdp)).text,
+      debug: await clipboardDebug(cdp),
+      toasts: await toastTitles(cdp),
+      selection: await selectionState(cdp, primary),
+      bridgeReplaced: await cdp.evaluate(`window.__qaOriginalBridge && window.__plug.kernel.bridge !== window.__qaOriginalBridge`),
+      bridgeDirect: await cdp.evaluate(`window.__plug.kernel.bridge.writeClipboardText('DIRECT').then((r) => r)`),
+    };
+    await cdp.evaluate(`(() => { window.__plug.kernel.bridge = window.__qaOriginalBridge; delete window.__qaOriginalBridge; })()`);
+    await sleep(100);
+    check(
+      'clipboardFailureShowsErrorNoSuccess',
+      failure.clip === 'SENTINEL' &&
+        failure.debug.failures === beforeFailure.debug.failures + 1 &&
+        failure.toasts.includes('Copy failed') &&
+        failure.toasts.filter((t) => t === 'Copied to clipboard').length === beforeFailure.successes,
+      { beforeFailure, failure },
+    );
+
+    // ---- Cross-pane / tab / space transitions clear outgoing selection ----
+    await clearSelection(cdp, primary);
+    const alphaRow7 = await rowInfo(cdp, primary, 'ALPHA bravo');
+    await dragCells(cdp, alphaRow7, 0, alphaRow7, 8);
+    const beforePaneSwitch = await selectionState(cdp, primary);
+    await cdp.evaluate(`window.__plug.kernel.focusTerminalAddress(${JSON.stringify(secondary)})`);
+    await sleep(200);
+    const afterPaneSwitch = await selectionState(cdp, primary);
+    check('paneSwitchClearsOutgoingSelection', beforePaneSwitch.owns && !afterPaneSwitch.owns, { beforePaneSwitch, afterPaneSwitch });
+
+    // Switch back to primary by clicking its row header (real header pointer path).
+    const primaryHeader = await cdp.evaluate(`(() => {
+      const wrap = document.querySelector('.plug-terminal-wrap[data-plug-terminal-address="' + ${JSON.stringify(primary)} + '"]');
+      const pane = wrap?.closest('.plug-pane');
+      const header = pane?.querySelector('.plug-pane-header');
+      const r = header?.getBoundingClientRect();
+      return r ? { x: r.x + 50, y: r.y + r.height / 2 } : null;
+    })()`);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: primaryHeader.x, y: primaryHeader.y, button: 'left', buttons: 1, clickCount: 1 });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: primaryHeader.x + 2, y: primaryHeader.y, button: 'left', buttons: 1 });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: primaryHeader.x + 2, y: primaryHeader.y, button: 'left', buttons: 0, clickCount: 1 });
+    await sleep(250);
+    const headerResult = await cdp.evaluate(`({
+      activeAddress: window.__plug.kernel.getActiveAddress(),
+      textareaFocused: document.activeElement?.tagName === 'TEXTAREA' && !!document.activeElement?.closest?.('.terminal-surface')
+    })`);
+    check('paneHeaderClickFocusesPaneTerminal', headerResult.activeAddress === primary && headerResult.textareaFocused, headerResult);
+
+    // Tab transition clears outgoing selection.
+    const alphaRow8 = await rowInfo(cdp, primary, 'ALPHA bravo');
+    await dragCells(cdp, alphaRow8, 0, alphaRow8, 8);
+    const beforeTab = await selectionState(cdp, primary);
+    await cdp.evaluate('window.__plug.dispatchAction("tab.new")');
+    await sleep(500);
+    const afterTab = await selectionState(cdp, primary);
+    check('tabSwitchClearsOutgoingSelection', beforeTab.owns && !afterTab.owns, { beforeTab, afterTab });
+    await cdp.evaluate('window.__plug.dispatchAction("tab.prev")');
+    await sleep(400);
+
+    // Space transition clears outgoing selection.
+    await cdp.waitFor(`window.__plug.kernel.getActiveAddress() === ${JSON.stringify(primary)}`, { timeoutMs: 4000, label: 'primary tab active' });
+    await focusTerminal(cdp, primary);
+    await clearSelection(cdp, primary);
+    const alphaRow9 = await rowInfo(cdp, primary, 'ALPHA bravo');
+    await dragCells(cdp, alphaRow9, 0, alphaRow9, 8);
+    const beforeSpace = await selectionState(cdp, primary);
+    const firstSpaceKey = await cdp.evaluate('window.__plug.kernel.getActiveContext().spaceEntry.key');
+    await cdp.evaluate(`window.__plug.kernel.getApi().spaceNew({ name: 'Other QA Space' })`);
+    await sleep(400);
+    const afterSpace = await selectionState(cdp, primary);
+    check('spaceSwitchClearsOutgoingSelection', beforeSpace.owns && !afterSpace.owns, { beforeSpace, afterSpace });
+    await cdp.evaluate(`window.__plug.kernel.selectSpace(${JSON.stringify(firstSpaceKey)})`);
+    await sleep(400);
+    await cdp.waitFor(`window.__plug.kernel.getActiveAddress() === ${JSON.stringify(primary)}`, { timeoutMs: 4000, label: 'primary space restored' });
+
+    // ---- Live theme change preserves selection, instance and viewport; screenshots ----
+    await focusTerminal(cdp, primary);
+    await clearSelection(cdp, primary);
+    const alphaRow10 = await rowInfo(cdp, primary, 'ALPHA bravo');
+    await dragCells(cdp, alphaRow10, 0, alphaRow10, 18);
+    await sleep(150);
+    const beforeTheme = await cdp.evaluate(`(() => {
+      const addr = ${JSON.stringify(primary)};
+      const wrap = document.querySelector('.plug-terminal-wrap[data-plug-terminal-address="' + addr + '"]');
+      const w = wrap?.querySelector('.wterm');
+      const surface = window.__plug.terminalStates().surfaces[addr];
+      const el = wrap?.querySelector('.terminal-surface');
+      return {
+        instance: surface?.instanceId,
+        scrollTop: w?.scrollTop,
+        selection: surface?.state?.selectedText,
+        owns: window.__plug.kernel.manager.hasSelection(addr),
+        selectionBg: el ? getComputedStyle(el).getPropertyValue('--term-selection-bg').trim() : '',
+        theme: window.__plug.getState().themeId
+      };
+    })()`);
+    const darkFull = join(run.screensDir, 'selection-dark-full.png');
+    await cdp.screenshot(darkFull);
+    screenshots.push(darkFull);
+    await cdp.evaluate('window.__plug.setSettings({ theme: "light" })');
+    await cdp.waitFor(`window.__plug.getState().themeId === 'light'`, { timeoutMs: 4000, label: 'light theme' });
+    await sleep(250);
+    const afterLight = await cdp.evaluate(`(() => {
+      const addr = ${JSON.stringify(primary)};
+      const wrap = document.querySelector('.plug-terminal-wrap[data-plug-terminal-address="' + addr + '"]');
+      const w = wrap?.querySelector('.wterm');
+      const surface = window.__plug.terminalStates().surfaces[addr];
+      const el = wrap?.querySelector('.terminal-surface');
+      return {
+        instance: surface?.instanceId,
+        scrollTop: w?.scrollTop,
+        selection: surface?.state?.selectedText,
+        owns: window.__plug.kernel.manager.hasSelection(addr),
+        selectionBg: el ? getComputedStyle(el).getPropertyValue('--term-selection-bg').trim() : '',
+        theme: window.__plug.getState().themeId
+      };
+    })()`);
+    const lightFull = join(run.screensDir, 'selection-light-full.png');
+    await cdp.screenshot(lightFull);
+    screenshots.push(lightFull);
+    check(
+      'liveThemePreservesSelectionInstanceViewport',
+      beforeTheme.owns &&
+        afterLight.owns &&
+        beforeTheme.selection === afterLight.selection &&
+        beforeTheme.instance === afterLight.instance &&
+        beforeTheme.scrollTop === afterLight.scrollTop &&
+        beforeTheme.selectionBg !== afterLight.selectionBg &&
+        beforeTheme.selectionBg !== '' &&
+        afterLight.selectionBg !== '',
+      { beforeTheme, afterLight },
+    );
+
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 760, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(450);
+    const lightNarrow = join(run.screensDir, 'selection-light-narrow.png');
+    await cdp.screenshot(lightNarrow);
+    screenshots.push(lightNarrow);
+    const narrowState = await cdp.evaluate(`(() => {
+      const addr = ${JSON.stringify(primary)};
+      const wrap = document.querySelector('.plug-terminal-wrap[data-plug-terminal-address="' + addr + '"]');
+      const surface = window.__plug.terminalStates().surfaces[addr];
+      return {
+        instance: surface?.instanceId,
+        owns: window.__plug.kernel.manager.hasSelection(addr),
+        selection: surface?.state?.selectedText,
+        wrapWidth: wrap?.getBoundingClientRect().width
+      };
+    })()`);
+    await cdp.evaluate('window.__plug.setSettings({ theme: "dark" })');
+    await cdp.waitFor(`window.__plug.getState().themeId === 'dark'`, { timeoutMs: 4000, label: 'dark theme narrow' });
+    await sleep(250);
+    const darkNarrow = join(run.screensDir, 'selection-dark-narrow.png');
+    await cdp.screenshot(darkNarrow);
+    screenshots.push(darkNarrow);
+    const darkNarrowState = await cdp.evaluate(`(() => {
+      const addr = ${JSON.stringify(primary)};
+      const wrap = document.querySelector('.plug-terminal-wrap[data-plug-terminal-address="' + addr + '"]');
+      const surface = window.__plug.terminalStates().surfaces[addr];
+      const el = wrap?.querySelector('.terminal-surface');
+      return {
+        instance: surface?.instanceId,
+        owns: window.__plug.kernel.manager.hasSelection(addr),
+        selection: surface?.state?.selectedText,
+        selectionBg: el ? getComputedStyle(el).getPropertyValue('--term-selection-bg').trim() : '',
+        theme: window.__plug.getState().themeId
+      };
+    })()`);
+    await cdp.send('Emulation.clearDeviceMetricsOverride');
+    await sleep(350);
+    check(
+      'narrowBoundsKeepSelectionAndThemeLive',
+      narrowState.owns &&
+        narrowState.instance === beforeTheme.instance &&
+        narrowState.wrapWidth < beforeThemeWidthFallback() &&
+        darkNarrowState.owns &&
+        darkNarrowState.selection === beforeTheme.selection &&
+        darkNarrowState.instance === beforeTheme.instance &&
+        darkNarrowState.selectionBg !== afterLight.selectionBg,
+      { narrowState, darkNarrowState, beforeTheme, afterLight },
+    );
+
+    // ---- Release outside the pane retires gesture; next interaction still works ----
+    await cdp.evaluate('window.__plug.setSettings({ terminalCopyOnSelect: true })');
+    await clearSelection(cdp, primary);
+    const alphaRow11 = await rowInfo(cdp, primary, 'ALPHA bravo');
+    await setClipboard(cdp, 'SENTINEL');
+    await dragCells(cdp, alphaRow11, 0, alphaRow11, 12, {
+      endX: 100,
+      endY: alphaRow11.y + alphaRow11.height / 2,
+      release: { x: 100, y: alphaRow11.y + alphaRow11.height / 2 },
+      settleMs: 350,
+    });
+    const releaseOutsideClip = (await readClipboard(cdp)).text;
+    // A fresh simple click + key must still work (no stuck gesture/focus suppression).
+    const outsideClickX = alphaRow11.x + 6 * alphaRow11.cellW;
+    const outsideClickY = alphaRow11.y + alphaRow11.height / 2;
+    const outsideClickTarget = await cdp.evaluate(`(() => { const e = document.elementFromPoint(${outsideClickX}, ${outsideClickY}); return e ? (e.className || e.tagName) : null; })()`);
+    await clickAt(cdp, outsideClickX, outsideClickY);
+    await sleep(150);
+    const afterOutsideClick = await cdp.evaluate(`({
+      activeAddress: window.__plug.kernel.getActiveAddress(),
+      activeTag: document.activeElement?.tagName,
+      activeInTerminal: !!document.activeElement?.closest?.('.terminal-surface'),
+      selectionOwner: window.__plug.kernel.manager.getSelectionOwner(),
+      domSelection: getSelection().toString().slice(0, 80),
+      domCollapsed: getSelection().isCollapsed
+    })`);
+    const yBefore = await inputCount(cdp, '79');
+    await keyEvent(cdp, KEY.y, 0);
+    await sleep(300);
+    const yAfter = await inputCount(cdp, '79');
+    const afterOutsideKey = await cdp.evaluate(`({
+      activeAddress: window.__plug.kernel.getActiveAddress(),
+      activeTag: document.activeElement?.tagName,
+      owner: window.__plug.kernel.manager.getSelectionOwner(),
+      tail: window.__plug.terminalStates().surfaces[${JSON.stringify(primary)}]?.state?.joinedText.split('\\n').slice(-4)
+    })`);
+    check(
+      'releaseOutsideRetiresGesture',
+      releaseOutsideClip === 'SENTINEL' && yAfter === yBefore + 1,
+      { releaseOutsideClip, outsideClickTarget, yBefore, yAfter, afterOutsideClick, afterOutsideKey },
+    );
+    await cdp.evaluate('window.__plug.setSettings({ terminalCopyOnSelect: false })');
+
+    const debugFinal = await clipboardDebug(cdp);
+    check('clipboardStatsConsistent', debugFinal.attempts === debugFinal.successes + debugFinal.failures, debugFinal);
+
+    const pass = Object.values(checks).every((v) => v === true);
+    const report = {
+      pass,
+      checks,
+      screenshots: screenshots.map((f) => f.split(/[\\/]/).slice(-2).join('/')),
+      clipboardDebug: debugFinal,
+      versions: iso.versions,
+      runId: run.runId,
+    };
+    writeReport('terminal-selection.json', report);
+    console.log(JSON.stringify(report, null, 2));
+    if (!pass) process.exitCode = 1;
+  } catch (e) {
+    const report = { pass: false, error: e instanceof Error ? e.stack || e.message : String(e), checks };
+    writeReport('terminal-selection.json', report);
+    console.error(report.error);
+    console.log(JSON.stringify(report, null, 2));
+    process.exitCode = 1;
+  } finally {
+    if (host) {
+      if (clipboardSaved) {
+        try {
+          await host.cdp.evaluate('window.plugTest.restoreClipboard()');
+        } catch {}
+      }
+      await host.close();
+    }
+    if (iso) {
+      try {
+        stopIsolatedCore(run);
+      } catch (e) {
+        console.error('isolated core stop failed:', e);
+      }
+    }
+  }
+}
+
+// Width reference for the narrow-bounds check: the full default window is wider than this.
+function beforeThemeWidthFallback() {
+  return 900;
+}
+
+void main();

@@ -1,0 +1,13 @@
+{
+  "name": "@plug/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Type definitions and contracts shared by Plug kernel and runtime mods.",
+  "types": "src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  }
+}

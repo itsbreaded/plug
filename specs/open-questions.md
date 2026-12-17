@@ -1,28 +1,23 @@
 # Open questions
 
-What the owner has not decided yet. When an OQ is answered: record the answer as a new `D-nnn` in [decisions.md](decisions.md), and mark the OQ **Resolved — see D-nnn**. Do not delete the OQ text.
+Track undecided questions and preserve resolved questions as history. When an accepted decision answers an OQ, cite its `D-nnn` in [decisions.md](decisions.md) and mark the OQ **Resolved**; use **Resolved in part** only for the portion the decision settles. Implementation and verification are evidence, not decisions. Do not delete or renumber OQs.
 
-A question's **Proposed default** is a recommendation for the owner to react to, not a decision. Agents must not implement a proposed default until it is accepted.
-
-## Blocking list
-
-- **Kernel seed (do not commit kernel/mod-loader architecture until answered):** OQ-001, OQ-002, OQ-006, OQ-010, OQ-014, OQ-031, OQ-T01, OQ-T02.
-- **Default bundle (needed before building that part):** OQ-003, OQ-004, OQ-005, OQ-007, OQ-008, OQ-009, OQ-011, OQ-012, OQ-013, OQ-019, OQ-020, OQ-021, OQ-022, OQ-023, OQ-024, OQ-025, OQ-026, OQ-027, OQ-035.
+A **Proposed default** is not authorization to implement it. Under resolved entries, proposals and original dependencies are historical.
 
 ---
 
 ## herdr-core and sharing
 
 ### OQ-001 — App identity and shared terminals in herdr-core
-**Status:** Open · blocks kernel seed and shared terminals
-**Question:** What is the "app name" in herdr-core, and exactly how do this app and herdr create/list the same terminals so both show the same spaces, terminals and layouts? Which terminals count as "from herdr" (this app, herdr TUI, herdr-app, `hc` CLI)?
+**Status:** Resolved — see D-026 and the [desktop sharing mechanism](herdr-core.md#sharing-with-herdr-app-desktop). Raw CLI label adoption and finished-terminal visibility remain under OQ-017.
+**Question:** How does herdr-app desktop scope terminals, and how can plug match that visibility rule (D-020)? Which `hc` CLI terminals, if any, are visible in that scope?
 **Why it matters:** D-002 requires interchangeable clients and filters out terminals with a different app name. The 0.1.23 API has no `app name`/workspace concept — it has terminal `labels`, terminal `identity` (TERM_PROGRAM, fixed at start), opaque `doc.*` documents and client `hello`. Guessing wrong means not sharing terminals at all.
-**Proposed default:** Reuse exactly the mechanism the herdr clients already use; adopt their identity value and visibility rule rather than inventing a new one. Research herdr TUI source and herdr-app source/behavior before designing.
-**Evidence:** `research/herdr-notes.md` — herdr-core §, herdr TUI §, herdr-app §.
+**Proposed default:** Verify and reuse the desktop visibility mechanism where possible. Use an isolated herdr-app desktop instance and core for the proof.
+**Evidence:** [Reference research](research/herdr-notes.md) and [isolated desktop parity](research/plug-app-verification.md#shared-app-name-semantics-implemented-d-026).
 
 ### OQ-002 — Where shared Spaces / Tabs / arrangement / active Layout live
-**Status:** Open · blocks kernel seed and persistence
-**Question:** herdr-app, herdr TUI and this app must show the same spaces, tabs, terminals and layouts. Where is that state stored and how is it synced? herdr-core has no workspace API. Candidates: herdr-core `doc.*` documents, a shared file/app-home convention, or another herdr service.
+**Status:** Resolved — see D-026 and the [shared/local state split](herdr-core.md#sharing-with-herdr-app-desktop). D-036 adds app-local directional moves.
+**Question:** Where does herdr-app desktop store and synchronize Spaces, Tabs and pane arrangements (D-020)? Verify what is shared separately from the selection of an app-specific Layout mod.
 **Why it matters:** Determines what the kernel needs (a client for a shared state store?) and what bundled mods own. The app must not create a second authoritative store (D-002). Layout persistence (D-014) must land in the same place as the shared arrangement or conflict with herdr.
 **Proposed default:** Same source herdr clients use; expose it to mods as kernel/harness state; persist only Layout selection and app-local preferences locally if they are not part of the shared state.
 
@@ -31,7 +26,7 @@ A question's **Proposed default** is a recommendation for the owner to react to,
 **Question:** herdr-core has its own machine registry (`machine.add/list/connect/rename/rm`, targets, sessions, `via`). D-012 says actual machines live in an app-owned SSH-config-format file, with suggestions from the system SSH config. Which is authoritative, and how do add/remove/edit/rename/dedupe sync between the file, the UI and herdr-core?
 **Why it matters:** Machines drive Spaces, SSH/ProxyJump, terminal addresses and remote core updates. Two registries would drift.
 **Proposed default:** The app-owned file is the editable source of truth for the Machines section; it syncs into herdr-core's registry (which owns live connection state). System `~/.ssh/config` hosts are read-only suggestions. Dedupe on resolved host:port/user target, so renaming an alias keeps one machine.
-**Evidence:** herdr-core `machine.*` facts in research notes.
+**Evidence:** herdr-core `machine.*` facts in the [reference research](research/herdr-notes.md).
 
 ### OQ-004 — Can a Space span machines?
 **Status:** Open · blocks the Spaces data model
@@ -70,7 +65,8 @@ A question's **Proposed default** is a recommendation for the owner to react to,
 ## Kernel and boundaries
 
 ### OQ-006 — Kernel storage service
-**Status:** Open · blocks persistence/restore design and the mod API
+**Status:** Open beyond the shared/local split set by D-026. D-028/D-029 do not settle the durable per-mod storage contract.
+**Implementation evidence:** JSON settings/keys/view/log files and per-plugin storage (`data/<plugin>.json`) exist under the Plug app home; data survives disable/reload. See [app-home layout](../app/README.md#app-home-layout) and [storage proposal](storage-and-restore.md). Export/reset/remove semantics remain undecided.
 **Question:** Should the kernel ship a durable per-mod storage service (key/value + files), and with what semantics (disable/remove keeps data, zip excludes state, reset, kernel's own settings namespace)? Or do mods own their files? Where do data and settings live?
 **Why it matters:** D-014 says the kernel *may* provide native storage (owner tentative). Layout persistence, session bookkeeping, settings, keybinds and plugin state all need somewhere to live; ad-hoc per-mod files make portability and recovery harder. If shared Spaces state must live in herdr-core documents (OQ-002), this service may wrap that.
 **Proposed default:** Yes — private durable per-mod store (key/value + folder) with the semantics in `storage-and-restore.md`; kernel never interprets contents; kernel settings use the same mechanism.
@@ -78,28 +74,29 @@ A question's **Proposed default** is a recommendation for the owner to react to,
 ### OQ-007 — Bundled edits vs. app updates
 **Status:** Open · blocks update design and "which folder is mine"
 **Question:** The owner will mostly work on the bundled part, and bundled mods are editable/disableable like user mods (D-007, D-016). But shipped files in herdr-app are replaced on start/update, and a user edit to the bundled folder would be lost on an app update. Where do the owner's/harness's edits to bundled content live, and what is the update/override rule?
-**Why it matters:** Determines the folder layout, update process, and whether "editing bundled defaults" is safe. Affects confflict-free upgrades and session/layout persistence.
-**Proposed default:** App repo is the source of the bundled defaults for development; in a released app, bundled defaults are versioned files replaced on update, and any user modification is copied to/loaded from a user overlay directory that wins over bundled; updates never overwrite user overrides. Owner can confirm or choose "edit bundled in place, updates overwrite".
+**Why it matters:** Determines the folder layout, update process, and whether "editing bundled defaults" is safe. Affects conflict-free upgrades and session/layout persistence.
+**Direction accepted — D-022:** Layout customization derives a new Layout; it does not overwrite the source. Non-Layout mod update rules remain open.
+**Proposed default:** Independent copy with source provenance first; see [mods.md](mods.md#layout) for the inheritance decisions still needed.
 
 ### OQ-008 — Default look and visual target
-**Status:** Open · blocks default Layout/Theme
-**Question:** What should the default bundled Layout look like? The owner's reference screenshot has not arrived. Candidate: herdr-app's default (sheet chrome with Spaces + Agents sidebars, sheets/tabs/pane headers) restyled with our tokens; or herdr TUI's look; or MultiAgent's look.
-**Proposed default:** Start from herdr-app's default layout structure (Spaces/Agents/sheet) because the owner wants the same spaces/terminal model and it is a proven mod layout; apply our token-based Theme and reuse MultiAgent settings/palette styling where fitting. Confirm with the missing screenshot (OQ-035).
+**Status:** Open for any broader visual target beyond the accepted v1 shell/sidebar and settings choices (D-032, D-034, D-037, D-039, D-040).
+**Original question:** What should the default bundled Layout look like? The owner's reference screenshot had not arrived. Candidate: herdr-app's default (sheet chrome with Spaces + Agents sidebars, sheets/tabs/pane headers) restyled with our tokens; or herdr TUI's look; or MultiAgent's look.
+**Original proposed default:** Start from herdr-app's default layout structure (Spaces/Agents/sheet) because the owner wants the same spaces/terminal model and it is a proven mod layout; apply our token-based Theme and reuse MultiAgent settings/palette styling where fitting. Confirm with the reference screenshot (OQ-035).
 
 ### OQ-009 — Mod package format
-**Status:** Open · blocks loader and mod manager
+**Status:** Resolved for v1 — see D-029 and the [v1 package formats](mods.md#v1-package-formats-d-029). The full dependency and layout contract remains open (OQ-028, OQ-030).
 **Question:** What is the on-disk format of a mod? Mirror herdr-app's conventions (`layouts/<name>.json`, `mods/<name>/mod.json` + JS entry, `themes/<name>.json`, `settings.json`, `keys.json`) or design a new unified format? What does a manifest contain (id, kind, title, entry, contributions, settings schema, view/detachable declarations, dependencies)?
 **Why it matters:** Everything else hangs off it: loader, live reload, management UI, portability, authoring by the harness.
 **Proposed default:** Keep herdr-app's concepts and folder familiar (layout JSON + mod JS + theme JSON) but make a real manifest; unify app settings/keys under the app home; allow full plugin capabilities and detached-window declarations. Decide before writing the loader.
 
 ### OQ-010 — Ratify the kernel charter
-**Status:** Open · blocks kernel implementation
-**Question:** `architecture.md` proposes the kernel-owned list and the "kernel must not own" list, plus the mechanism-vs-policy split. Confirm, remove, or add items. Grey areas: harness layer (OQ-005), machine management, default keymap, whether the kernel draws terminal content vs hosting a surface, event/status ownership.
+**Status:** Open · full charter not ratified; the accepted terminal, runtime and recovery boundaries apply to v1.
+**Question:** [Architecture](architecture.md#kernel-charter--proposed-oq-010) proposes the kernel-owned list and the "kernel must not own" list, plus the mechanism-vs-policy split. Confirm, remove, or add items. Grey areas: harness layer (OQ-005), machine management, default keymap, event/status ownership. The original terminal drawing/hosting question is covered by D-003/D-025.
 **Why it matters:** This is the boundary the owner wants strict from the beginning. The exact list determines what a mod can replace and what is stable.
-**Proposed default:** As written in `architecture.md`: kernel = app lifecycle/windows, herdr-core connection, terminal subsystem, mod loader/live reload, event/status bus, key dispatch, storage, settings/keybind store, public API broker, recovery/fallback, observability, updater. Everything visible is bundled mods.
+**Proposed default:** As written in `architecture.md`. Normal product UI is mod-owned; minimal kernel recovery UI is the accepted exception (D-021).
 
 ### OQ-011 — Layout scope and references to plugins
-**Status:** Open · blocks Layout/Plugin format
+**Status:** Open · v1 format and initial slots are set by D-029; the Layout/Plugin relationship is not.
 **Question:** What can a Layout reference and bundle? Does a Layout declare named regions that plugins mount into? Does it reference installed plugins by name, carry its own plugin files, or both? What happens when a referenced plugin is missing or disabled? Can the same plugin appear in multiple Layouts?
 **Proposed default:** Layout declares regions (stable ids) and mounts installed plugins/views by name with props; a layout may also come with bundled plugin files; a missing plugin renders an empty/placeholder region rather than failing the layout; plugins are installed independently and reusable across layouts.
 
@@ -110,39 +107,37 @@ A question's **Proposed default** is a recommendation for the owner to react to,
 **Proposed default:** As `storage-and-restore.md`: reattach when core is alive; after core/machine restart auto-resume harnesses with resume info in their old spots; other terminals come back as empty shells in place; ordinary exits never resurrect; closed terminals stay closed; remote live cores reattach; independent of Layout; auto, no prompt.
 
 ### OQ-013 — Recovery: safe mode, error surfacing, auto-disable
-**Status:** Open · blocks loader/recovery design
+**Status:** Resolved in part — see D-021/D-028 and [recovery behavior](architecture.md#recovery). Auto-disable after repeated crashes is not implemented or decided.
 **Question:** When a mod breaks the shell or keeps crashing, what should happen? Always boot a fallback UI with a working terminal? Auto-disable after N crashes? Show errors where the harness can read them? A `--safe-mode` flag? What does "reset" do?
 **Proposed default:** Kernel boots regardless; fallback boot surface = one working terminal + error summary + disable/reset actions; errors also written to readable logs; repeated failures auto-disable the mod (state visible); `--safe-mode` loads kernel + fallback only. Details in `architecture.md` Recovery.
 
 ### OQ-014 — Live reload semantics
-**Status:** Open · blocks loader
+**Status:** Resolved in part — D-028 settles watched directories, live reload and failure handling for v1; see [runtime loading](architecture.md#runtime-loading-and-live-reload). Plugin state preservation and ordering across multiple edits are not settled.
 **Question:** What reloads when files change — a file, a whole mod, a layout? Does state survive (UI state in storage, not memory)? How are errors in the changed code handled? Watch directories continuously? Debounce? Is a restart ever needed (e.g., loader change)?
 **Proposed default:** Watch mod directories; on save reload the affected mod/layout; preserve stored state, not in-memory; capture errors and keep the previous working version if the new code fails to load; no approval, no restart for mod files.
 
 ### OQ-031 — Terminal engine swap boundary
-**Status:** Open · architecture detail
+**Status:** Resolved in part — D-003/D-025 settle kernel ownership of the surface and v1 engine choice. Whether and how to support future engine swaps remains open.
 **Question:** D-004 allows swapping Ghostty for xterm later. Is that an ordinary plugin, a kernel-level configurable engine, or an official alternate build? Who owns the "terminal surface" contract?
 **Proposed default:** Kernel-level engine swap behind a versioned terminal-surface contract (configured, not a user-dropped plugin); Ghostty is the only engine in v1. Keeps the stable seed stable.
 
 ### OQ-032 — Fallback / safe-mode UI content
-**Status:** Open · blocks recovery UI
-**Question:** What exactly does the fallback boot show? One terminal + error list + "disable mod" actions? Is it a bundled Layout or kernel-drawn?
-**Proposed default:** Kernel-drawn minimal surface (not a mod) with a working herdr terminal and the error summary/actions, so it survives all mod failures.
+**Status:** Resolved in part — D-021/D-028 settle the kernel fallback with a terminal, diagnostics and disable/reset actions.
+**Still open:** Which terminal to attach, what to show when core is unavailable, and the scope of any additional reset actions (OQ-013).
 
 ### OQ-033 — Working name, app id, package ids
-**Status:** Open · low priority
+**Status:** Open for final naming/package policy. D-033 sets the Plug branding and Windows AppUserModelId; D-038 specifies separate dev and packaged ids.
 **Question:** Keep `plug`? Final product name, Electron app id, package names, repo name.
 **Proposed default:** Use `plug` internally until a name is chosen; do not bake identifiers into user-visible content yet.
 
 ### OQ-034 — Platform targets and priority
-**Status:** Open
-**Question:** Windows first (owner's host), then macOS/Linux? Anything platform-specific in scope day one (WSL, Windows Terminal quirks)?
-**Proposed default:** Build Windows-first; keep architecture cross-platform (herdr-core and Ghostty are); macOS/Linux follow without blocking design.
+**Status:** Resolved — see D-023.
+**Original question:** Which OS targets the first release, and how should the project handle cross-OS support?
 
 ### OQ-035 — Missing reference screenshot and visual assets
-**Status:** Open · input needed
-**Question:** The owner referred to an attached screenshot of the vision; it did not arrive (the only image in the workspace is a DSH window capture). Resend it and any other visual references.
-**Why it matters:** Needed to specify the default Layout/Theme (with OQ-008).
+**Status:** Open for any additional visual references; no accepted decision closes the original request. D-032/D-033 record the accepted sidebar and branding work; the [UI polish evidence](research/plug-app-verification.md#ui-qa-and-polish-follow-up-2026-12-16-morning) records use of an owner reference image.
+**Original question:** The owner referred to an attached screenshot of the vision; it did not arrive at the time (the only image then identified was a DSH window capture). Resend it and any other visual references.
+**Why it matters:** The wider default Layout/Theme target is tracked in OQ-008.
 
 ---
 
@@ -174,7 +169,7 @@ A question's **Proposed default** is a recommendation for the owner to react to,
 **Proposed default:** Mirror herdr's `new_cwd` policy and defaults exactly; a Space has a default directory used by new panes/tabs; explicit cwd overrides; missing directory handling follows herdr's behavior (to verify in research).
 
 ### OQ-024 — Theme format, inheritance, terminal palette
-**Status:** Open · blocks theme mod
+**Status:** Resolved in part — D-007 sets default inheritance; D-024/D-029 set v1 JSON tokens and CSS custom properties; D-037 covers live terminal retheming. Overrides, density/layout changes and whether UI colors should follow the terminal palette remain open.
 **Question:** Token-based themes (herdr-app JSON themes, MultiAgent's semantic token model) or arbitrary CSS? Are themes inherited by plugins by default with per-plugin overrides? Can themes change density/layout, or style only? Should the UI palette optionally follow the Ghostty terminal theme?
 **Proposed default:** Token-based semantic themes (colors, radius, shadows, typography, density scales) applied to Layout and inherited by plugins; plugins may consume tokens but not hardcode; an option to follow the terminal palette; no structural changes.
 
@@ -184,12 +179,12 @@ A question's **Proposed default** is a recommendation for the owner to react to,
 **Proposed default:** Any plugin view can be hosted docked or in a detached window through the kernel window host; state lives in the plugin/kernel store, not in the window; the user can detach a plugin panel via its chrome or a command; closing the main window closes all; plugin reload updates all instances.
 
 ### OQ-026 — Mod manager UI
-**Status:** Open · blocks default bundle
+**Status:** Resolved in part — D-007 sets the manager categories and enable/disable requirement; D-034 sets v1 settings navigation. The full management feature set remains open.
 **Question:** What does the Layout / Theme / Plugin manager show and allow (list, enable/disable, errors, reload, open folder, add/remove, bundled vs user, switching layout/theme)? How closely to follow herdr-app's management/settings?
 **Proposed default:** In the settings Mods section, grouped by Layout / Theme / Plugin: source badge (bundled/user), title/description, enable toggle (bundled too), error indicator with details, reload button, open-folder button, add (or drop-in instructions) and remove for user mods; switch Layout and select Theme from the same area.
 
 ### OQ-027 — Plugin API surface
-**Status:** Open · blocks plugin SDK and mod loader API
+**Status:** Open for the full SDK. D-029 sets the v1 broker and contribution shape; see [current authoring API](../app/MODDING.md).
 **Question:** What exactly can a plugin call? Confirm the grouped surface: terminals (host surface, read/send/status), spaces/tabs/panes (read/act), agents/status, machines, notifications, commands/palette, keybindings, settings, storage, theme, windows/detached, events, direct process/HTTP/files/herdr-core access.
 **Proposed default:** Broad public API covering those groups; no capability gates; direct Node-like capabilities allowed (D-008); typed SDK generated from one schema; everything goes through the kernel broker for stability/lifecycle, not for permission checks.
 
@@ -199,12 +194,12 @@ A question's **Proposed default** is a recommendation for the owner to react to,
 **Proposed default:** Each mod is self-contained in its folder; bundled dependencies allowed; no imports from other mods; shared code is copied or published as a package the mod bundles. (Review with whatever runtime is chosen — OQ-T10.)
 
 ### OQ-029 — Naming, precedence, collisions, enable state
-**Status:** Open · blocks loader
+**Status:** Open for the full naming/precedence policy; the current loader behavior is described in [Mods](mods.md#v1-package-formats-d-029).
 **Question:** How are mod ids/names determined (directory name?), what happens when user and bundled mods share an id (user overrides? both loaded?), are prefixes required (herdr-app requires custom mods to be prefixed), and where does enable/disable state live?
 **Proposed default:** Id = directory name; user mod with the same id overrides bundled (with a visible indicator); enable state stored in kernel settings keyed by id; no required prefix, but docs recommend a namespace prefix.
 
 ### OQ-030 — Layout contract and plugin coupling
-**Status:** Open · blocks Layout/Plugin integration
+**Status:** Open for the stable Layout/Plugin contract; D-029 documents the initial panel slots.
 **Question:** What is the stable contract between Layouts and plugins (region/node ids, shared state keys)? Can plugins read/modify other plugins' state? How do layout changes avoid breaking plugins (herdr-app requires handling absent nodes and treats ids/shared keys as stable)?
 **Proposed default:** Layouts expose named regions with stable ids; plugins mount into regions and must degrade when absent; cross-mod shared state via an explicit kernel API with namespaced keys; changing a contract id is a breaking change with a check.
 
@@ -213,44 +208,63 @@ A question's **Proposed default** is a recommendation for the owner to react to,
 **Question:** Which MultiAgent UI should be reused/adapted: theme token model and values (`src/renderer/src/styles/theme.ts`), SettingsPanel components/patterns, CommandPalette, shared overlay/menu styles, `.ui-control` form styling, detached-window chrome?
 **Proposed default:** Reuse the token approach and settings/palette patterns as the visual base for the default bundle where the stack allows; port, don't fork-and-drag code blindly; no runtime dependency on MultiAgent. D-019.
 
+### OQ-037 — Terminal clipboard defaults
+**Status:** Open · blocks enabling automatic clipboard behavior by default, not repair of manual selection/copy.
+**Question:** Should Plug write to the OS clipboard on mouse selection or terminal OSC 52 requests, or paste on a middle click without opt-in?
+**Proposed default:** Separate opt-in settings, all off by default; preserve existing explicit copy/paste. Herdr defaults copy-on-select on, but desktop selection need not overwrite the existing clipboard. See [terminal selection](terminal-selection.md) for gesture, stream and clipboard constraints.
+
 ---
 
-## Technical (deferred until product boundaries settle)
+## Technical questions
 
-These are recorded so they are not lost. Do not choose silently; each becomes a decision when made.
+Some v1 choices are accepted below; any remaining choices are open or deferred. Do not choose silently.
 
 ### OQ-T01 — Electron stack and tooling
+**Status:** Resolved — see D-024 (pinned stack).
 **Question:** Electron version, TypeScript, React vs other UI layer, Tailwind/design tokens, bundler (electron-vite candidate), package manager, tests (Vitest + Playwright?), packaging (electron-builder), auto-update (electron-updater).
 **Candidate from MultiAgent (reference, not a decision):** Electron 42, electron-vite 5, React 19, Tailwind 4, TypeScript 7, Zustand, Vitest + Playwright, electron-builder, electron-updater, Node 24, better-sqlite3.
 **Depends on:** OQ-T02.
 
-### OQ-T02 — Ghostty embedding in Electron (highest risk)
-**Question:** How does libghostty enter Electron — a native surface over/inside the window, a VT engine in a native addon with our own renderer, or another bridge? How are input/IME, accessibility, selection/clipboard, resize, kitty images, fonts/ligatures and performance handled? Does it meet the herdr-level terminal expectation?
-**Why it matters:** D-003/D-004 make the terminal the stable seed; if this is slow or wrong, the architecture is wrong. Spike before building.
-**Proposed approach:** Time-boxed spike comparing native Ghostty surface embedding vs libghostty-vt + web renderer; pick by measured input latency, image support, IME/accessibility.
+### OQ-T02 — Windows terminal engine selection
+**Status:** Resolved — see D-025 (Ghostty/libghostty + U=1 resolver; herdr-core patch out of scope).
+**Question:** Which adapter reliably displays images pasted into OMP locally and over SSH while meeting Windows terminal input and performance requirements?
+**Why it matters:** A direct Kitty demo does not prove OMP attachment thumbnails, remote clipboard delivery or correct placement through ConPTY.
+**Historical proposed approach:** Use the [Windows terminal spike](research/windows-terminal-spike.md). Compare swappable adapters on one isolated host and record results before choosing. D-004 remains binding unless superseded.
+**Evidence:** The [2026-12-15 spike](research/windows-terminal-spike.md) found that direct Kitty worked in both pinned candidates, but both initially failed OMP `U=1`. The Ghostty-backed adapter with the `U=1` / `U+10EEEE` resolver passed stock-OMP thumbnails and sent transcript pixels, scroll, live resize/move, IME, selection, mouse and DPI checks; xterm.js still failed transcript rendering. The Phase 1 foundation passed isolated tests including `U=1` fixture pixels. The [app continuation](research/plug-app-verification.md) verified the remote workflow with an isolated core and disposable stock OMP 19.7. The experimental OSC 5522 core patch is historical evidence only; D-025 rejects it and D-027 specifies the supported clipboard path.
 
 ### OQ-T03 — Process model and isolation
+**Status:** Resolved in part — D-029 puts runtime JS in the renderer behind the broker, never in Electron main. Dedicated process isolation, detached windows and hang containment remain open; see [architecture](architecture.md#trust-and-isolation).
 **Question:** Where does kernel code run (main process, utility processes)? Where do mods run so a broken mod cannot crash the kernel/terminal? How are renderers, detached windows, terminal surfaces and the IPC broker arranged? Is mod code in the main process ever allowed (proposed: never)?
 **Depends on:** OQ-010, OQ-T02.
 
 ### OQ-T04 — herdr-core client strategy
+**Status:** Open for transport and client policy beyond the shared-document mechanism (D-026).
+**Implementation evidence:** Direct framed Windows named pipe, protocol generation 1, hello/core-id, reconnect and credit after consumption are in v1; see [implemented kernel](../app/README.md#what-is-implemented) and [verification](research/plug-app-verification.md).
 **Question:** Transport (Unix socket / Windows named pipe / `hc connect`), framed vs plain mode, protocol generation negotiation, reconnect/backpressure, subscription fan-out to multiple windows, terminal stream multiplexing, terminal identity/labels for OQ-001.
 
 ### OQ-T05 — Storage implementation
+**Status:** Resolved in part — D-026 settles the shared document versus app-local view split. The general storage implementation and lifecycle contract are not settled by D-028/D-029; see implementation evidence under OQ-006.
 **Question:** Local files vs herdr-core `doc.*` documents (or both); atomic writes; watching; per-mod directories; settings/keymap files; how shared Spaces state (OQ-002) is read/written. Depends on OQ-002, OQ-006.
 
 ### OQ-T06 — Live reload implementation
+**Status:** Resolved in part — D-028/D-029 settle watched/debounced reload, v1 ESM runtime and failure handling. Unloading and plugin state lifecycle remain open; see [implemented workflow](../app/MODDING.md#live-edit-workflow).
 **Question:** File watching, module unloading/reloading (JS module caches are sticky), view lifecycle across reloads, error isolation, debouncing, preserving plugin state. Depends on OQ-014, OQ-T01, OQ-T03.
 
 ### OQ-T07 — Testing, CI, boundary enforcement and isolated environments
+**Status:** Open for the full CI, boundary enforcement and end-to-end test design. D-024 selects Vitest.
+**Implementation evidence:** See [app commands](../app/README.md#commands-and-checks) and [verification](research/plug-app-verification.md) for isolated core refusal, boundary checks, CUA/CDP flows, live reload/recovery, OMP local/remote, desktop parity and portable launch.
 **Question:** Unit/contract tests, kernel import allowlist, generated API contract checks, zero-mod boot test, mod-crash test, Electron e2e (Playwright), visual checks at full/narrow widths, and an isolated herdr-core/app-home test environment that never touches the owner's live terminals/spaces.
 **Reference:** herdr-app uses an isolated `HERDR_APP_HOME` and still shares herdr-core; MultiAgent has `scripts/check-test-desktop-safety.mjs` and Playwright e2e — read for patterns.
 
 ### OQ-T08 — Observability and error reporting for the owner and harness
+**Status:** Resolved in part — D-021/D-028 require diagnostics and surfaced mod failures; the full observability contract remains open.
+**Implementation evidence:** v1 writes JSON lines to `<appHome>/logs/plug.log` and surfaces diagnostics in Settings → About and `window.__plug.diagnostics()`; there is no crash-report service. See [app verification](research/plug-app-verification.md).
 **Question:** What logs/error records exist, where they are written, and how the harness can read them (file location/format) to diagnose a mod it just wrote. Kernel log vs per-mod log; crash reports; reload results.
 
 ### OQ-T09 — Packaging, distribution, auto-update
+**Status:** Resolved in part — see D-030 (unsigned portable folder + build/start; no installer/signing/auto-update).
 **Question:** How the app is built and shipped (Windows first), code signing, auto-update mechanism, how herdr-core is expected to be installed/updated alongside it (OQ-016), and how the app's bundled defaults update without clobbering user edits (OQ-007).
 
 ### OQ-T10 — Plugin runtime, language and SDK
+**Status:** Resolved for v1 — see D-029 and [mod authoring](../app/MODDING.md) for the renderer ESM broker, `@plug/sdk` types and current contributions. Broader APIs, dependencies and process isolation remain under OQ-027, OQ-028 and OQ-T03.
 **Question:** Plugin language/runtime (JS/TS modules in a utility process? renderer? Node-compatible APIs?), module format, how subprocesses/HTTP/files are exposed, how the public API typings and docs are generated and shipped, and how the harness discovers the plugin API (files in the app home/repo — the harness reads files, not web docs). Depends on OQ-009, OQ-027, OQ-028, OQ-T03.

@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** Accepted shape and principles (from `decisions.md`); the kernel charter and several boundaries are **Proposed** pending the open questions named.
+**Status:** The boundary rules below are **Accepted**. The v1 implementation is described where decisions settle it; the full kernel charter and mechanism/policy split remain **Proposed** ([OQ-010](open-questions.md#oq-010--ratify-the-kernel-charter)). See [decisions](decisions.md) for binding decisions and [implementation verification](research/plug-app-verification.md) for evidence.
 
 ## Shape
 
@@ -21,7 +21,7 @@ herdr-core (external)                        harness (external)
    (bundled defaults + user mods, same format)
 ```
 
-The harness is not inside the app. The app does not host a model or agent; "the app builds itself" means the harness edits files the loader watches (D-001, D-013, D-017).
+This diagram shows the intended boundary, not a checklist of implemented services. For the external harness authoring loop, see [Product](product.md#the-owner-and-the-loop).
 
 ## Layers
 
@@ -35,14 +35,12 @@ The harness is not inside the app. The app does not host a model or agent; "the 
 
 ## Accepted boundary rules (binding)
 
-- **herdr-core is the source of truth** for terminals and shared state. The app shares the herdr app identity so both show the same terminals, spaces and layouts; terminals created under a different app name are not shown; closing a terminal elsewhere removes it here (D-002). Mechanism to verify: OQ-001, OQ-002.
+- **herdr-core owns terminals and shared state.** See the [shared/local split](herdr-core.md#sharing-with-herdr-app-desktop) (D-002, D-020, D-026, D-036).
 - **The terminal subsystem is in the kernel and is the stable seed.** Mods must not be required for terminals to work, and a mod failure must not take the terminal subsystem down (D-003).
 - **How the terminal is displayed is up to the Layout**; the terminal is not owned or drawn by mods (D-003, D-004).
-- **Everything else is a mod**: Layout (whole-app shell), Plugin (builds on the Layout), Theme (applies to Layout, inherited by plugins). Bundled and user mods use the same format and loader from different directories; bundled mods can be disabled/enabled like user mods (D-007).
-- **Mods are trusted code** with no capability limits: no approval prompts, no sandbox product requirement, no marketplace in the bundled app. The boundary is stability and organization, not security (D-008).
-- **Live reload** is expected: a harness edit appears in the running app (D-013).
+- **Normal product UI is mod-owned.** Bundled and user mods share a loader; see [Mods](mods.md) for the model and formats (D-007, D-029). The minimal [recovery UI](#recovery) is kernel-owned (D-021).
 - **Layout persistence and session restoration are bundled policy**, not kernel policy; the kernel may provide the storage mechanism (D-014, tentative).
-- **Harness parity is day one**: all supported harnesses, detection, status, integrations, notifications, session restoration (D-010).
+- **Harness parity is day one**; its ownership remains open. See [Harness support](herdr-core.md#harness-support-day-one-d-010) (D-010, OQ-005).
 
 ## Kernel charter — Proposed (OQ-010)
 
@@ -73,7 +71,7 @@ Grey areas still to settle in OQ-010: where the harness support layer lives (ker
 |---|---|---|---|
 | Terminal stream, drawing, images | herdr-core client + terminal subsystem | — (kernel) | D-003/OQ-031 |
 | Where/how a terminal appears | Surface hosting | Layout / space arrangement | D-003 |
-| Spaces, Tabs, pane arrangement | None; state comes from the shared source | Bundled Spaces/Layout mod | OQ-002 |
+| Spaces, Tabs, pane arrangement | Core document access; the [shared/local state split](herdr-core.md#sharing-with-herdr-app-desktop) is accepted, but v1 kernel actions currently handle Spaces/Tabs/Panes | Bundled Spaces/Layout mod | OQ-010; D-026, D-036 |
 | Harness state | Raw OSC 7501/events from core | Detection, integrations, resume, Agents UI | OQ-005 |
 | Notifications | Event delivery + OS notification primitive | When/what to notify, click target, sounds, settings | OQ-021 |
 | Storage | Per-mod durable store | What to store: layout persistence, settings, session restore | OQ-006, D-014 |
@@ -81,63 +79,55 @@ Grey areas still to settle in OQ-010: where the harness support layer lives (ker
 | Machines | herdr-core machine APIs | SSH config file, suggestions, dedupe, UI, version/update flow | OQ-003, OQ-015 |
 | Settings | Schema registry + store | Settings UI, defaults | OQ-020 |
 | Mods | Loader/live reload/errors | Manager UI | OQ-026 |
-| App shell, chrome, look | Windows, surface hosting | Layout mod + theme | OQ-008, OQ-009 |
+| App shell, chrome, look | Windows, surface hosting | Layout mod + theme | OQ-008; D-029 |
 
-**The rule:** *mechanism in the kernel, policy in bundled mods.* The kernel never learns what a Space, Layout, Session or agent UI is. If a kernel change needs to know one of those, it belongs in a mod.
+**Proposed boundary test:** *mechanism in the kernel, policy in bundled mods.* This is a placement rule for the proposed charter, not a description of v1; the current broker exposes kernel actions for Space/tab/pane mutations.
 
 ## Trust and isolation
 
 - **Accepted:** mods are trusted local code with no approvals and no artificial capability limits (D-008). Subprocesses, HTTP/auth, files, HTML, herdr-core access are all fair game for plugins.
-- **Proposed (OQ-T03):** no runtime-loaded code executes in the Electron main process. Mod code runs in renderers/utility processes and reaches the kernel through the broker. This is **crash containment, not a security sandbox** — a trusted plugin can still do anything the user can. It exists so a broken/hanging mod cannot take down the kernel, the herdr connection, or the terminal subsystem.
-- **Proposed:** a broken or slow mod is quarantined; terminals and other mods keep working. Exact behavior in OQ-013.
-- **Accepted:** the terminal subsystem survives mod failures; the app must always be able to show a working terminal (see Recovery).
+- **Accepted and implemented for v1 (D-029):** runtime JS executes in the renderer behind the kernel API broker, never in Electron main. The v1 broker does not yet expose all desired plugin capabilities; see [current limits](../app/MODDING.md#current-limits). The boundary is for stability, not a sandbox requirement.
+- **Open (OQ-T03, OQ-013):** stronger isolation for hangs or process crashes, and repeat-failure quarantine. The implemented import/render containment is described under [Recovery](#recovery); it does not prove protection from a hung renderer.
 
 ## Terminal subsystem
 
-- **Accepted:** in the kernel; Ghostty/libghostty with kitty image support (D-003, D-004). The terminal is the seed that exists before any mod loads.
-- The Layout decides placement, size, focus, visibility and framing; the kernel owns the emulator/renderer state and draws the terminal contents. Layouts do not instantiate their own emulators.
-- **Proposed (OQ-031):** swapping the engine (e.g., xterm) later is a kernel-level engine replacement behind a versioned terminal-surface contract, configured rather than dropped in as an ordinary plugin. The boundary should make it possible; v1 ships Ghostty.
-- **Risk:** embedding a Ghostty-quality terminal in Electron (native rendering surface vs. web rendering, IME, accessibility, images, performance) is the highest technical unknown in the project. Prove it in a spike before building on it (OQ-T02).
+- **Accepted and implemented:** the kernel owns the Ghostty/libghostty terminal surface, including Kitty virtual placements (`U=1` / `U+10EEEE`). xterm.js was rejected for v1; herdr-core is not patched, forked or modified (D-003, D-004, D-025; OQ-T02 resolved).
+- The Layout decides placement, size, focus, visibility and framing through a surface handle. The kernel owns the live emulator and its scrollback and images. Switching or reloading a Layout must not dispose of the emulator or disconnect the terminal.
+- **Open (OQ-031):** the future engine-swapping and surface-versioning contract. The spike's fresh-emulator test adapter switch was a comparison tool, not a production feature.
+
+### Windows terminal spike (OQ-T02)
+
+The historical comparison used one isolated host, identical byte fixtures and stock OMP to test Kitty placement, local/SSH image workflows, reattach, input and performance. See [spike methods and results](research/windows-terminal-spike.md) and [app continuation verification](research/plug-app-verification.md). The experimental OSC 5522 core patch is historical evidence only, not the production paste path (D-025, D-027).
 
 ## Runtime loading and live reload
 
-- **Accepted:** mods are files loaded at runtime; the harness's edits show up live without approval or restart (D-013). Bundled and user mods share one loader (D-007).
-- **Proposed (OQ-014):** the loader watches mod directories, validates changed manifests, swaps a mod in place (or reloads its views), preserves unrelated state, surfaces failures, and never requires a restart to pick up a file change. herdr-app currently needs a layout switch or restart to see added/renamed mod folders — we intend to do better (research notes).
-- Open details: reload granularity (file vs mod vs layout), preserving plugin state across reloads, partial failures, ordering when several files change at once.
+**Accepted and implemented (D-013, D-028):** one loader watches bundled and user directories with debounce. Active layouts, themes and plugins reload without restart or approval; active Layout reloads preserve live terminal surfaces. See [Recovery](#recovery) for failure handling, [mod authoring](../app/MODDING.md#live-edit-workflow) for the workflow and [OQ-014](open-questions.md#oq-014--live-reload-semantics) for unsettled state/order semantics.
 
 ## Persistence and restoration
 
-See [storage-and-restore.md](storage-and-restore.md). Kernel mechanism (proposed), bundled policy: Layout persistence (arrangement, tabs, pane sizes, names) and session restoration (re-attaching to live herdr-core terminals after app close; relaunching harnesses with resume commands after a machine/core restart). Restoration must be independent of which Layout is active.
-
-Shared Spaces/Layout state with herdr clients is subject to OQ-002 — the app must not create a second authoritative store.
+See [Storage and restore](storage-and-restore.md) for app-local persistence and bundled session policy, and [herdr-core integration](herdr-core.md#sharing-with-herdr-app-desktop) for the authoritative shared tree.
 
 ## Windows
 
-- **Accepted:** the app has a main window; plugin views can also detach into their own OS windows (e.g., a file/git explorer shown docked *or* popped out) (D-009).
+- **Accepted requirement (D-009):** the app has a main window and must support docked and detached plugin views. The latter is not implemented in v1; see [Plugin](mods.md#plugin).
 - **Proposed (OQ-025, OQ-022):** one main window with any number of detached windows, all under one kernel process model with shared state; whether multiple main windows/instances are allowed is open.
 
-## Recovery — Proposed (OQ-013, OQ-032)
+## Recovery
 
-- The app always starts the kernel, even if every mod is broken.
-- A fallback/safe surface offers at least one usable terminal, a summary of mod errors, and a way to disable or reset a mod (and the saved Layout) without editing files.
-- Errors are recorded where the owner and the harness can read them; repeated crash loops can auto-disable the offending mod (to confirm).
-- `--safe-mode` (or equivalent) loads the kernel and fallback only. Exact UI open.
+- **Accepted and implemented (D-021, D-028):** the kernel can boot without mods. Its fallback UI provides a terminal, diagnostics and disable/reset actions without depending on the active Layout.
+- `--safe-mode` skips all mods. `--no-bundled-mods` skips bundled mods only; it can be used for zero-mod boot if no user mods are present.
+- Invalid theme or Layout saves keep the last working theme/Layout; a Layout render crash falls back to recovery. Plugin import and panel failures are contained and reported.
+- **Open (OQ-013, OQ-032):** repeated-crash auto-disable, terminal selection and behavior when the core is unavailable. See [runnable checks and evidence](research/plug-app-verification.md#initial-continuation-passfail-matrix-observed).
 
-## Enforcing the boundary once code exists
+## Enforcing the boundary
 
-Prose will not hold the line. When code lands, the boundary MUST be machine-checked:
+The boundary MUST be machine-checked. [Current checks](../app/README.md#commands-and-checks) cover renderer broker exposure, zero-mod boot, mod failure containment and shared terminal create/close propagation. The following is the full enforcement design, not a claim that all CI and schema tooling exists:
 
 - The kernel package cannot import mod/SDK code; mods cannot import kernel internals — only the public API types.
 - The public API/broker surface is generated from one schema and versioned.
 - CI: import allowlist; kernel build with mods deleted; boot-with-zero-mods test; mod crash/error test proving the terminal survives; contract tests for herdr-core events (a terminal closed elsewhere disappears).
 - Mod-touching PRs state which spec/decision they implement and whether the kernel changed; kernel changes need a justification against the membership test.
 
-## Relationship to the references
+## References and open work
 
-- From **herdr-app**: the file-based model (layouts, mods, themes in an app home), a layout contract with stable ids/shared keys, shipped files that are replaced on update, self-contained mods, an isolated test home. We keep those ideas; we exceed herdr-app with real live reload, full plugin capabilities (subprocesses, HTTP), detached windows, and structured error reporting (see `mods.md`).
-- From **MultiAgent**: settings/palette styling and theme tokens to reuse where sensible (D-018, OQ-036); its architecture is not the model to copy because it is not extensible from the ground up.
-- From **herdr**: terminal/multiplexer/agent/notification behavior; not its plugin format (herdr plugins are executable workflow packages with terminal panes only — see research notes).
-
-## Open questions
-
-See [open-questions.md](open-questions.md). Boundary-critical: OQ-001, OQ-002, OQ-005, OQ-006, OQ-010, OQ-011, OQ-013, OQ-014, OQ-031, OQ-T02, OQ-T03.
+See [Product references](product.md#references) for what each reference contributes and [open questions](open-questions.md#kernel-and-boundaries) for the unratified charter and boundary details.

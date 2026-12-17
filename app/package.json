@@ -1,0 +1,61 @@
+{
+  "name": "plug-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plug desktop:Electron + Ghostty/libghostty terminal surface with a moddable shell over herdr-core.",
+  "main": "out/main/index.js",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron .",
+    "icons": "node scripts/generate-icons.mjs",
+    "portable": "node scripts/build-portable.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:unit": "vitest run",
+    "test:ui": "node scripts/mods-live.mjs live",
+    "test:contract": "node runner.mjs contract",
+    "test:refusal": "node runner.mjs refusal",
+    "test:live": "node scripts/mods-live.mjs live",
+    "test:zero": "node scripts/mods-live.mjs zero",
+    "test:omp-local": "node scripts/omp-local.mjs",
+    "test:omp-remote": "node scripts/omp-remote.mjs",
+    "test:qa": "node scripts/qa-ui.mjs",
+    "test:selection": "node scripts/terminal-selection.mjs",
+    "test:parity": "node scripts/parity.mjs",
+    "test:prod": "node scripts/prod-path.mjs",
+    "test:all": "npm run build && npm run typecheck && npm run test:unit && npm run test:refusal && npm run test:contract && npm run test:qa && npm run test:selection && npm run test:live && npm run test:zero && npm run test:omp-local && npm run test:omp-remote && npm run test:parity && npm run test:prod && npm run test:portable",
+    "verify:isolation": "node runner.mjs verify",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "prepare:wasm": "node scripts/copy-wasm.mjs",
+    "test:portable": "node scripts/portable-check.mjs"
+  },
+  "dependencies": {
+    "@plug/sdk": "*",
+    "@wterm/core": "0.6.1",
+    "@wterm/dom": "0.6.1",
+    "@wterm/ghostty": "0.6.1",
+    "chokidar": "6.0.1",
+    "htm": "3.1.1",
+    "pngjs": "7.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "electron": "45.7.0",
+    "electron-vite": "6.0.0",
+    "rcedit": "5.0.2",
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}
