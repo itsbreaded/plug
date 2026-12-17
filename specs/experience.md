@@ -47,6 +47,14 @@ The current `keys.json` merges user `global` and `terminal` overrides with bundl
 - **Implementation status:** the app has in-app and native notification primitives; those do not establish full bundled agent-event delivery or click-to-focus parity. Configurable sound alerts remain part of the target.
 - **Proposed/open (OQ-021/OQ-022):** notification history, per-event sounds, per-client seen/done semantics, OS permission prompts, and minimized/tray/background behavior. The proposal is to require the app to be running.
 
+## Pane focus animation
+
+**Accepted (D-085).** Settings → Appearance → Pane focus animation offers None, Border Pulse, Glow (default), Flash, Trace and Spotlight. The default Layout previews the choice on two small sample panes and saves paneFocusAnimation in app settings. None disables the effect. Spotlight dims the other visible panes and uses Glow when only one pane is visible.
+
+Animate the destination for 500 ms using the active Theme's accent or background. Agents, notification activation, directional navigation, tab and Space navigation, palette actions and explicit mod focus requests all qualify. Repeating a jump restarts the effect. Clicking the terminal or header cancels the effect without starting another. Leave passive refresh, restoration, typing and resizing quiet.
+
+The renderer identifies navigation and pointer requests separately from stored view state. The Layout draws pointer-transparent overlays without changing terminal geometry or input. See [isolated checks](research/plug-app-verification.md#pane-focus-animation).
+
 ## Themes and look
 
 Plug uses JSON theme tokens (D-029); themes update existing terminal surfaces without recreating them (D-037), and supported terminal applications receive color-scheme reports (D-041). Overlay scrollbars reveal their thumb on hover or scroll; terminal scrollbars derive colors from the terminal foreground (D-034/D-035). Whether UI colors can follow the terminal palette, how far Themes may affect structure, and plugin override rules remain open (OQ-024). The visual-target proposal is to use herdr-app's sidebar/tab/pane structure with Plug's semantic tokens and MultiAgent styling where it fits (OQ-008/OQ-036).

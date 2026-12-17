@@ -90,6 +90,14 @@ export const css = `
 .plug-pane-drop-label { padding:5px 10px; border-radius:6px; font-size:11px; font-weight:600; color:var(--plug-foreground); background:color-mix(in srgb, var(--plug-surface) 88%, transparent); border:1px solid var(--plug-border); box-shadow:0 6px 18px rgba(0,0,0,.3); }
 body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important; user-select:none !important; }
 .plug-drag-ghost { position:fixed; z-index:2000; pointer-events:none; padding:4px 8px; border-radius:5px; background:var(--plug-raised); border:1px solid var(--plug-resize-hover); color:var(--plug-foreground); font-size:11px; box-shadow:0 8px 24px rgba(0,0,0,.35); white-space:nowrap; max-width:220px; overflow:hidden; text-overflow:ellipsis; transform:translate(14px,14px); }
+.plug-focus-layer { position:absolute; inset:2px; pointer-events:none; z-index:41; border-radius:var(--plug-focus-tl,0px) var(--plug-focus-tr,0px) var(--plug-focus-br,0px) var(--plug-focus-bl,0px); }
+.plug-focus-layer svg { position:absolute; width:100%; height:100%; inset:0; overflow:visible; opacity:0; }
+.plug-focus-choice { display:flex; align-items:center; gap:12px; }
+.plug-focus-choice select { flex:1; min-width:0; }
+.plug-focus-preview { display:flex; gap:3px; width:112px; height:42px; }
+.plug-focus-sample { flex:1; position:relative; background:var(--plug-background); border:1px solid var(--plug-border); border-radius:4px; overflow:hidden; }
+.plug-focus-sample.active { border-color:var(--plug-accent); }
+.plug-focus-sample::before { content:''; position:absolute; inset:8px 9px; background:linear-gradient(var(--plug-muted) 2px,transparent 0) 0 0/100% 7px; opacity:.5; clip-path:polygon(0 0,65% 0,65% 25%,100% 25%,100% 55%,42% 55%,42% 100%,0 100%); }
 .plug-pane.active::after { border-color:var(--plug-accent); }
 .plug-pane-header { display:flex; align-items:center; gap:7px; height:29px; min-height:29px; padding:0 6px 0 9px; background:var(--plug-surface); border-bottom:1px solid var(--plug-border); color:var(--plug-muted); font-size:11px; min-width:0; }
 .plug-pane-title { color:var(--plug-foreground); font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:42%; flex:0 1 auto; }
@@ -577,6 +585,66 @@ export default function createLayout(api) {
     return out;
   }
 
+  const focusEffects = { none: 'None', pulse: 'Border Pulse', glow: 'Glow', flash: 'Flash', trace: 'Trace', spotlight: 'Spotlight' };
+  const focusEffect = value => Object.hasOwn(focusEffects, value) ? value : 'glow';
+
+  function FocusLayer() {
+    return html`<div className="plug-focus-layer" aria-hidden="true">
+      <svg><rect width="100%" height="100%" pathLength="100" stroke="var(--plug-accent)" strokeWidth="3"
+        strokeLinecap="round" strokeDasharray="24 76" fill="none" /></svg>
+    </div>`;
+  }
+
+  // Only animate the decorative layers. Terminal geometry and input stay untouched.
+  function playFocus(root, effect) {
+    if (!root || effect === 'none') return;
+    const layers = [...root.querySelectorAll('.plug-focus-layer')];
+    const target = layers.find(layer => layer.parentElement.classList.contains('active'));
+    if (!target) return;
+    const running = [];
+    const animate = (element, frames) => running.push(element.animate(frames, {
+      id: 'plug-focus-' + effect, duration: 500, easing: 'ease-out',
+    }));
+    const accent = 'var(--plug-accent)';
+    const fade = [0, 1, 0];
+    if (effect === 'spotlight' && layers.length > 1) {
+      for (const layer of layers) {
+        if (layer !== target) animate(layer, { backgroundColor: ['var(--plug-background)', 'var(--plug-background)'], opacity: [0, 0.65, 0] });
+      }
+    } else if (effect === 'trace') {
+      animate(target.querySelector('svg'), { strokeDashoffset: ['24', '-76'], opacity: [0, 1, 1, 0] });
+    } else if (effect === 'flash') {
+      animate(target, { backgroundColor: [accent, accent], opacity: [0, 0.18, 0] });
+    } else if (effect === 'pulse') {
+      animate(target, { boxShadow: ['inset 0 0 0 0 ' + accent, 'inset 0 0 0 3px ' + accent, 'inset 0 0 0 0 ' + accent], opacity: fade });
+    } else {
+      // A single pane has no neighbors to dim for Spotlight.
+      const glow = 'inset 0 0 22px 2px ' + accent;
+      animate(target, { boxShadow: [glow, glow], opacity: [0, 0.6, 0] });
+    }
+    return () => running.forEach(animation => animation.cancel());
+  }
+
+  function FocusChoice({ value }) {
+    const preview = useRef(null);
+    const effect = focusEffect(value);
+    React.useLayoutEffect(() => playFocus(preview.current, effect), [effect]);
+    return html`<div className="plug-field">
+      <label className="plug-label" htmlFor="plug-focus-choice">Pane focus animation</label>
+      <div className="plug-focus-choice">
+        <select id="plug-focus-choice" className="plug-select" value=${effect}
+          onChange=${e => void api.setSettings({ paneFocusAnimation: e.currentTarget.value })}>
+          ${Object.entries(focusEffects).map(([id, title]) => html`<option key=${id} value=${id}>${title}</option>`)}
+        </select>
+        <div className="plug-focus-preview" ref=${preview} aria-hidden="true">
+          <div className="plug-focus-sample"><${FocusLayer} /></div>
+          <div className="plug-focus-sample active"><${FocusLayer} /></div>
+        </div>
+      </div>
+      <span className="plug-hint">Highlights the destination when you navigate without clicking the pane.</span>
+    </div>`;
+  }
+
   function Pane({ node, machine, spaceEntry, tabEntry, activePaneId }) {
     const address = H.paneAddress(machine, node);
     const world = api.useWorld();
@@ -587,7 +655,7 @@ export default function createLayout(api) {
     const title = terminal?.title || terminal?.name || (address ? address.split('/').pop() : '') || node.id;
     const cwd = terminal?.cwd || spaceEntry.space.folder || '';
     const tone = terminal?.state === 'finished' ? 'done' : H.statusTone(terminal?.status);
-    const focus = () => api.focusPane(spaceEntry.key, tabEntry.tab.id, node.id);
+    const focus = () => api.focusPane(spaceEntry.key, tabEntry.tab.id, node.id, 'pointer');
     const activate = () => api.activatePane(spaceEntry.key, tabEntry.tab.id, node.id);
     const paneRef = React.useRef(null);
     React.useEffect(() => {
@@ -699,7 +767,7 @@ export default function createLayout(api) {
         finishDrag();
         if (active && targetId && zone && targetId !== sourceId) {
           api.movePane(tabKey, sourceId, targetId, zone);
-          api.focusPane(spaceEntry.key, tabEntry.tab.id, sourceId);
+          api.focusPane(spaceEntry.key, tabEntry.tab.id, sourceId, 'pointer');
         }
       };
       window.addEventListener('pointermove', onMove);
@@ -708,7 +776,7 @@ export default function createLayout(api) {
     };
     const split = (direction) => {
       focus();
-      void api.dispatchAction(`pane.split:${direction}`);
+      void api.dispatchAction(`pane.split:${direction}`, { source: 'pointer' });
     };
     const close = () => {
       focus();
@@ -758,6 +826,7 @@ export default function createLayout(api) {
           ? html`<${TerminalPane} address=${address} active=${isActive} />`
           : modPane || html`<div className="plug-empty-state"><span>No terminal bound to this pane.</span></div>`}
       </div>
+      <${FocusLayer} />
       ${isDropTarget
         ? html`<div className=${`plug-pane-drop-overlay ${drag.zone}`} aria-hidden="true">
             <div className="plug-pane-drop-zone">
@@ -1404,6 +1473,7 @@ export default function createLayout(api) {
     });
     const searchEntries = [
       setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance'),
+      setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight'),
       setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance'),
       setting('appearance', 'Sidebar visible', 'Show or hide the Spaces/Agents sidebar', 'sidebar collapse appearance'),
       setting('appearance', 'Notification sounds', 'Enable notification sounds', 'sounds audio appearance'),
@@ -1563,6 +1633,7 @@ export default function createLayout(api) {
                   <span className="plug-hint">Themes are JSON token mods and update live when edited.</span>
                 </div>
               </div>
+              <${FocusChoice} value=${settings.paneFocusAnimation} />
               <div className="plug-form-row">
                 <label className="plug-form-row">
                   <input type="checkbox" checked=${!settings.sidebarCollapsed} onChange=${(e) => void api.setSettings({ sidebarCollapsed: !e.currentTarget.checked })} />
@@ -1828,6 +1899,15 @@ export default function createLayout(api) {
   function DefaultLayout() {
     const world = api.useWorld();
     const settings = api.useSettings();
+    const { paneFocusRequest } = api.useKernelState();
+    const previousRequest = useRef(paneFocusRequest);
+    const shell = useRef(null);
+    React.useLayoutEffect(() => {
+      if (previousRequest.current === paneFocusRequest) return;
+      previousRequest.current = paneFocusRequest;
+      if (paneFocusRequest?.source !== 'navigation') return;
+      return playFocus(shell.current?.querySelector('.plug-workspace'), focusEffect(settings.paneFocusAnimation));
+    }, [paneFocusRequest, settings.paneFocusAnimation]);
     const active = api.getActiveContext();
     const [newSpaceOpen, setNewSpaceOpen] = useState(false);
     const [newSpaceMachine, setNewSpaceMachine] = useState('');
@@ -1862,7 +1942,7 @@ export default function createLayout(api) {
     };
     const activeTab = active.tabEntry;
     const activeSpace = active.spaceEntry;
-    return html`<div className="plug-shell">
+    return html`<div className="plug-shell" ref=${shell}>
       <${Sidebar}
         collapsed=${collapsed}
         width=${width}

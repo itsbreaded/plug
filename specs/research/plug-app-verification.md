@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Pane focus animation
+
+2026-12-17, D-085. Run node app/scripts/pane-focus.mjs with the built app. Isolated Electron run plug-focus-mxs7j12o-ana3w verified the default, all settings and previews, persisted choice, no effect for None, direct terminal/header presses, directional focus, Agents across tabs, renderer notification activation, a new tab from the palette, repeated address focus, cancellation and Paper Light accent use. Screenshots under app/.runs/plug-focus-mxs7j12o-ana3w/screens cover 680 and 1280 px. An earlier run also checked Cyberpunk. The native Windows notification-center click remains separate. Build, renderer contract and zero-mod recovery passed.
+
 ## Worktree plugin boundary
 
 2026-12-17, D-084, Windows working tree. Isolated sidebar run `plug-sidebar-mxs75a97-05jhq` verified the three built-in actions with Git disabled, live re-enable on an open menu, dialog retirement on disable, stable focus during discovery and local and peer checkout flows. Inspected full and 560 px screenshots. Packaged automation run `plug-automation-mxs750gn-9u3ba` checked unavailable live methods and refused list while disabled, re-enable, local and remote worktree operations and zero-mod structural commands. The peer runs on the same Windows host. Cross-host SSH remains open. Build, typecheck, portable packaging, kernel contract, plugin lifecycle, 109 unit tests and seven spec checks passed.

@@ -50,6 +50,8 @@ export interface UiToast extends ToastMessage {
 }
 
 export interface KernelState {
+  /** Transient request identity also distinguishes repeated jumps to the same pane. */
+  paneFocusRequest?: { source: 'navigation' | 'pointer' };
   ready: boolean;
   fatalError: string | null;
   info: BootstrapInfo | null;
@@ -965,10 +967,10 @@ export class Kernel {
     }, 150);
   }
 
-  updateView(mutator: (view: LocalView) => LocalView): void {
+  updateView(mutator: (view: LocalView) => LocalView, source?: 'navigation' | 'pointer'): void {
     const previousAddress = this.getActiveAddress();
     const next = mutator(clone(this.state.view));
-    this.state = { ...this.state, view: next };
+    this.state = { ...this.state, view: next, paneFocusRequest: source ? { source } : this.state.paneFocusRequest };
     const nextAddress = this.getActiveAddress();
     if (previousAddress && previousAddress !== nextAddress) {
       this.manager.clearSelection(previousAddress);
@@ -997,7 +999,7 @@ export class Kernel {
         if (first) view.spaces[key] = first.tab.id;
       }
       return view;
-    });
+    }, 'navigation');
     this.focusActiveTerminal();
   }
 
@@ -1006,18 +1008,20 @@ export class Kernel {
       view.activeSpace = spaceKeyValue;
       view.spaces[spaceKeyValue] = tabId;
       return view;
-    });
+    }, 'navigation');
     this.setOverlay(null);
     this.focusActiveTerminal();
   }
 
-  focusPane(spaceKeyValue: string, tabId: string, paneId: string, focusTerminal = true): void {
+  focusPane(spaceKeyValue: string, tabId: string, paneId: string, focusTerminal = true, source: 'navigation' | 'pointer' = 'navigation'): void {
     this.updateView((view) => {
       view.activeSpace = spaceKeyValue;
       view.spaces[spaceKeyValue] = tabId;
       view.focused[tabKeyOf(spaceKeyValue, tabId)] = paneId;
+      const zoomKey = tabKeyOf(spaceKeyValue, tabId);
+      if (view.zoomed[zoomKey] && view.zoomed[zoomKey] !== paneId) view.zoomed[zoomKey] = null;
       return view;
-    });
+    }, source);
     if (focusTerminal) {
       const entry = findSpaceEntry(this.state.world, spaceKeyValue);
       const tab = entry?.space.tabs.find((t) => t.id === tabId);
@@ -1358,7 +1362,7 @@ export class Kernel {
               view.focused[tabEntry.tabKey] = result.paneId!;
               view.zoomed[tabEntry.tabKey] = null;
               return view;
-            });
+            }, args && typeof args === 'object' && 'source' in args && args.source === 'pointer' ? 'pointer' : 'navigation');
             this.focusActiveTerminal();
           }
           break;

@@ -108,7 +108,7 @@ export interface LayoutApi {
   selectSpace(key: string): void;
   selectTab(spaceKeyValue: string, tabId: string): void;
   activatePane(spaceKeyValue: string, tabId: string, paneId: string): void;
-  focusPane(spaceKeyValue: string, tabId: string, paneId: string): void;
+  focusPane(spaceKeyValue: string, tabId: string, paneId: string, source?: 'navigation' | 'pointer'): void;
   toggleZoom(spaceKeyValue: string, tabId: string, paneId: string): void;
   setWeight(tabKeyValue: string, nodeId: string, weight: number): void;
   movePane(
@@ -205,7 +205,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
           if (result.tabId && result.paneId) view.focused[tabKeyOf(skey, result.tabId)] = result.paneId;
           if (result.tabId) view.zoomed[tabKeyOf(skey, result.tabId)] = null;
           return view;
-        });
+        }, 'navigation');
         kernel.focusActiveTerminal();
       }
       return result;
@@ -226,7 +226,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
           if (result.paneId) view.focused[tkey] = result.paneId;
           view.zoomed[tkey] = null;
           return view;
-        });
+        }, 'navigation');
         kernel.focusActiveTerminal();
       }
       return result;
@@ -254,8 +254,8 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     selectSpace: (key) => kernel.selectSpace(key),
     selectTab: (spaceKeyValue, tabId) => kernel.selectTab(spaceKeyValue, tabId),
     activatePane: (spaceKeyValue, tabId, paneId) =>
-      kernel.focusPane(spaceKeyValue, tabId, paneId, false),
-    focusPane: (spaceKeyValue, tabId, paneId) => kernel.focusPane(spaceKeyValue, tabId, paneId, true),
+      kernel.focusPane(spaceKeyValue, tabId, paneId, false, 'pointer'),
+    focusPane: (spaceKeyValue, tabId, paneId, source) => kernel.focusPane(spaceKeyValue, tabId, paneId, true, source),
     toggleZoom: (spaceKeyValue, tabId, paneId) => kernel.toggleZoom(spaceKeyValue, tabId, paneId),
     setWeight: (tabKeyValue, nodeId, weight) => kernel.setWeight(tabKeyValue, nodeId, weight),
     movePane: (tabKeyValue, sourcePaneId, targetPaneId, direction) =>

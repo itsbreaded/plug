@@ -14,6 +14,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
+- **D-085** [Pane focus animation](research/plug-app-verification.md#pane-focus-animation) passed isolated checks. Native notification activation still needs a Windows notification-center click.
+
 - **Partial (D-083)** [Machines settings and post-error version checks](research/plug-app-verification.md#machines-settings) passed isolated checks. Verify a real remote update through ProxyJump.
 
 - Use the [default experience spec](experience.md) as the scope checklist. Compare each affected contract with verified evidence; basic terminal use does not establish parity for harnesses, notifications, settings or session restore.
