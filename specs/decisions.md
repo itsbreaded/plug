@@ -58,3 +58,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-084 | 2026-12-17 | The [Git Worktrees plugin](mods.md#space-menu-contributions) owns its Space actions, dialogs and checkout workflow. Disabling it removes those contributions. Layouts and runtime services stay feature-neutral. | Owner |
 | D-085 | 2026-12-17 | [Pane focus animation](experience.md#pane-focus-animation) highlights indirect navigation in Theme colors. Offer one Appearance dropdown with an off option, live preview and Glow by default. Direct pane clicks stay quiet. | Owner |
 | D-086 | 2026-12-17 | Add an off-by-default [direct pane click toggle](experience.md#pane-focus-animation). Supersedes the unconditional direct-click exclusion in D-085. | Owner |
+| D-087 | 2026-12-17 | Organize [Appearance](experience.md#settings) into clearly separated groups so pane animation controls stay together and unrelated controls have their own rows. | Owner |

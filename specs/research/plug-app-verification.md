@@ -2,6 +2,8 @@
 
 ## Pane focus animation
 
+2026-12-17, D-087. Isolated run plug-focus-mxs7sbys-ia7kz verified three Appearance groups, live theme selection, sidebar and sound toggles, zoom increase and reset, and the focus checks below. Inspected Cyberpunk with Trace at 1280 and 680 px in the run’s screens directory. Both widths kept the preview and selector together without horizontal scrolling.
+
 2026-12-17, D-086. Isolated run plug-focus-mxs7pqrj-bj0o2 of app/scripts/pane-focus.mjs checked the unchecked default, saved opt-in, terminal and header clicks with both settings, and suppression under None with the preference retained. Appearance screenshots at 680 and 1280 px are in the run’s screens directory. Build and renderer contract passed.
 
 2026-12-17, D-085. Run node app/scripts/pane-focus.mjs with the built app. Isolated Electron run plug-focus-mxs7j12o-ana3w verified the default, all settings and previews, persisted choice, no effect for None, direct terminal/header presses, directional focus, Agents across tabs, renderer notification activation, a new tab from the palette, repeated address focus, cancellation and Paper Light accent use. Screenshots under app/.runs/plug-focus-mxs7j12o-ana3w/screens cover 680 and 1280 px. An earlier run also checked Cyberpunk. The native Windows notification-center click remains separate. Build, renderer contract and zero-mod recovery passed.

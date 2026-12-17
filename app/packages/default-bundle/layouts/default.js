@@ -92,9 +92,31 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-drag-ghost { position:fixed; z-index:2000; pointer-events:none; padding:4px 8px; border-radius:5px; background:var(--plug-raised); border:1px solid var(--plug-resize-hover); color:var(--plug-foreground); font-size:11px; box-shadow:0 8px 24px rgba(0,0,0,.35); white-space:nowrap; max-width:220px; overflow:hidden; text-overflow:ellipsis; transform:translate(14px,14px); }
 .plug-focus-layer { position:absolute; inset:2px; pointer-events:none; z-index:41; border-radius:var(--plug-focus-tl,0px) var(--plug-focus-tr,0px) var(--plug-focus-br,0px) var(--plug-focus-bl,0px); }
 .plug-focus-layer svg { position:absolute; width:100%; height:100%; inset:0; overflow:visible; opacity:0; }
-.plug-focus-choice { display:flex; align-items:center; gap:12px; }
-.plug-focus-choice select { flex:1; min-width:0; }
-.plug-focus-preview { display:flex; gap:3px; width:112px; height:42px; }
+.plug-appearance { container-type:inline-size; display:grid; gap:16px; padding-top:6px; }
+.plug-appearance h3 { margin:0 0 7px 2px; color:var(--plug-muted); font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+.plug-appearance-group { border:1px solid var(--plug-border); border-radius:9px; background:var(--plug-raised); }
+.plug-appearance-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:7px 13px; min-height:41px; color:var(--plug-foreground); font-size:12px; }
+.plug-appearance-row + .plug-appearance-row { border-top:1px solid var(--plug-border); }
+.plug-appearance-row .plug-select { max-width:240px; width:65%; min-width:0; padding-block:6px; }
+.plug-appearance-row:has(input:disabled) { opacity:.55; }
+.plug-appearance-row:has(input:enabled) { cursor:pointer; }
+.plug-appearance-row input[type=checkbox] { appearance:none; flex:none; box-sizing:border-box; width:30px; height:17px; border-radius:12px; background:var(--plug-border); padding:3px; margin:0; cursor:inherit; }
+.plug-appearance-row input[type=checkbox]::before { content:''; display:block; width:11px; height:11px; border-radius:50%; background:var(--plug-foreground); }
+.plug-appearance-row input[type=checkbox]:checked { background:var(--plug-accent); }
+.plug-appearance-row input[type=checkbox]:checked::before { transform:translateX(13px); background:var(--plug-background); }
+.plug-appearance-row input:focus-visible { outline:2px solid var(--plug-accent); outline-offset:3px; }
+.plug-appearance-zoom { display:flex; align-items:center; gap:4px; font-variant-numeric:tabular-nums; }
+.plug-appearance-zoom .plug-btn { background:var(--plug-background); min-width:28px; height:27px; padding:0 7px; }
+.plug-appearance-zoom .plug-btn:hover { background:var(--plug-hover); }
+.plug-appearance-zoom .plug-btn:nth-child(2) { min-width:58px; }
+.plug-focus-choice { display:flex; align-items:center; justify-content:flex-end; gap:10px; flex:1; min-width:0; }
+.plug-focus-choice .plug-select { width:100%; }
+.plug-focus-preview { display:flex; gap:3px; flex:none; width:90px; height:34px; }
+@container (max-width:420px) {
+  .plug-appearance-row:has(.plug-focus-choice) { flex-wrap:wrap; gap:6px; }
+  .plug-focus-choice { flex-basis:100%; }
+  .plug-focus-choice .plug-select { max-width:none; }
+}
 .plug-focus-sample { flex:1; position:relative; background:var(--plug-background); border:1px solid var(--plug-border); border-radius:4px; overflow:hidden; }
 .plug-focus-sample.active { border-color:var(--plug-accent); }
 .plug-focus-sample::before { content:''; position:absolute; inset:8px 9px; background:linear-gradient(var(--plug-muted) 2px,transparent 0) 0 0/100% 7px; opacity:.5; clip-path:polygon(0 0,65% 0,65% 25%,100% 25%,100% 55%,42% 55%,42% 100%,0 100%); }
@@ -629,24 +651,29 @@ export default function createLayout(api) {
     const preview = useRef(null);
     const effect = focusEffect(value);
     React.useLayoutEffect(() => playFocus(preview.current, effect), [effect]);
-    return html`<div className="plug-field">
-      <label className="plug-label" htmlFor="plug-focus-choice">Pane focus animation</label>
-      <div className="plug-focus-choice">
-        <select id="plug-focus-choice" className="plug-select" value=${effect}
-          onChange=${e => void api.setSettings({ paneFocusAnimation: e.currentTarget.value })}>
-          ${Object.entries(focusEffects).map(([id, title]) => html`<option key=${id} value=${id}>${title}</option>`)}
-        </select>
-        <div className="plug-focus-preview" ref=${preview} aria-hidden="true">
-          <div className="plug-focus-sample"><${FocusLayer} /></div>
-          <div className="plug-focus-sample active"><${FocusLayer} /></div>
+    return html`<section>
+      <h3>Pane focus</h3>
+      <div className="plug-appearance-group">
+        <div className="plug-appearance-row">
+          <label htmlFor="plug-focus-choice">Animation</label>
+          <div className="plug-focus-choice">
+            <div className="plug-focus-preview" ref=${preview} aria-hidden="true">
+              <div className="plug-focus-sample"><${FocusLayer} /></div>
+              <div className="plug-focus-sample active"><${FocusLayer} /></div>
+            </div>
+            <select id="plug-focus-choice" className="plug-select" value=${effect}
+              onChange=${e => void api.setSettings({ paneFocusAnimation: e.currentTarget.value })}>
+              ${Object.entries(focusEffects).map(([id, title]) => html`<option key=${id} value=${id}>${title}</option>`)}
+            </select>
+          </div>
         </div>
+        <label className="plug-appearance-row">
+          Also animate direct pane clicks
+          <input id="plug-focus-clicks" type="checkbox" checked=${onClicks === true} disabled=${effect === 'none'}
+            onChange=${e => void api.setSettings({ animatePaneClicks: e.currentTarget.checked })} />
+        </label>
       </div>
-      <label className="plug-form-row">
-        <input id="plug-focus-clicks" type="checkbox" checked=${onClicks === true} disabled=${effect === 'none'}
-          onChange=${e => void api.setSettings({ animatePaneClicks: e.currentTarget.checked })} />
-        <span className="plug-label">Also animate direct pane clicks</span>
-      </label>
-    </div>`;
+    </section>`;
   }
 
   function Pane({ node, machine, spaceEntry, tabEntry, activePaneId }) {
@@ -1479,7 +1506,7 @@ export default function createLayout(api) {
       setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance'),
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight direct pane clicks'),
       setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance'),
-      setting('appearance', 'Sidebar visible', 'Show or hide the Spaces/Agents sidebar', 'sidebar collapse appearance'),
+      setting('appearance', 'Show sidebar', 'Show or hide the Spaces/Agents sidebar', 'sidebar collapse appearance'),
       setting('appearance', 'Notification sounds', 'Enable notification sounds', 'sounds audio appearance'),
       setting('appearance', 'Zoom', 'Change interface zoom', 'scale size appearance'),
       setting('terminal', 'Terminal font family', 'Font used by terminal surfaces', 'font mono typography terminal'),
@@ -1618,44 +1645,46 @@ export default function createLayout(api) {
                     <span className="plug-settings-result-sub">${sections.find(([id]) => id === entry.section)?.[1] || entry.section} · ${entry.sub}</span>
                   </button>`)}
             </div>` : null}
-            ${!normalizedQuery && tab === 'appearance' ? html`<div className="plug-settings-section">
-              <div className="plug-section-title">APPEARANCE</div>
-              <p className="plug-settings-section-desc">Choose the active layout and theme, sidebar visibility, notification sounds and interface zoom. Theme tokens and layout changes apply live to the running app.</p>
-              <div className="plug-form-grid">
-                <div className="plug-field">
-                  <label className="plug-label">Layout</label>
-                  <select className="plug-select" value=${settings.layout} onChange=${(e) => { const layout = e.currentTarget.value; void api.setSettings({ layout }).then(() => api.openOverlay(null)); }}>
-                    ${layouts.map((l) => html`<option key=${l.id} value=${l.id}>${l.title} (${l.source})</option>`)}
-                  </select>
-                  <span className="plug-hint">Layout mods define the whole shell; switching hot-reloads without recreating terminal emulators.</span>
+            ${!normalizedQuery && tab === 'appearance' ? html`<div className="plug-appearance">
+              <section>
+                <h3>Layout and theme</h3>
+                <div className="plug-appearance-group">
+                  <label className="plug-appearance-row">
+                    Layout
+                    <select className="plug-select" value=${settings.layout} onChange=${(e) => { const layout = e.currentTarget.value; void api.setSettings({ layout }).then(() => api.openOverlay(null)); }}>
+                      ${layouts.map((l) => html`<option key=${l.id} value=${l.id}>${l.title} (${l.source})</option>`)}
+                    </select>
+                  </label>
+                  <label className="plug-appearance-row">
+                    Theme
+                    <select className="plug-select" value=${settings.theme} onChange=${(e) => void api.setSettings({ theme: e.currentTarget.value })}>
+                      ${themes.map((t) => html`<option key=${t.id} value=${t.id}>${t.title} (${t.source})</option>`)}
+                    </select>
+                  </label>
                 </div>
-                <div className="plug-field">
-                  <label className="plug-label">Theme</label>
-                  <select className="plug-select" value=${settings.theme} onChange=${(e) => void api.setSettings({ theme: e.currentTarget.value })}>
-                    ${themes.map((t) => html`<option key=${t.id} value=${t.id}>${t.title} (${t.source})</option>`)}
-                  </select>
-                  <span className="plug-hint">Themes are JSON token mods and update live when edited.</span>
-                </div>
-              </div>
+              </section>
               <${FocusChoice} value=${settings.paneFocusAnimation} onClicks=${settings.animatePaneClicks} />
-              <div className="plug-form-row">
-                <label className="plug-form-row">
-                  <input type="checkbox" checked=${!settings.sidebarCollapsed} onChange=${(e) => void api.setSettings({ sidebarCollapsed: !e.currentTarget.checked })} />
-                  <span className="plug-label">Sidebar visible</span>
-                </label>
-                <label className="plug-form-row">
-                  <input type="checkbox" checked=${!!settings.sounds?.enabled} onChange=${(e) => void api.setSettings({ sounds: { enabled: e.currentTarget.checked } })} />
-                  <span className="plug-label">Notification sounds</span>
-                </label>
-              </div>
-              <div className="plug-field">
-                <label className="plug-label">Zoom (${Math.round((typeof settings.zoom === 'number' ? settings.zoom : 1) * 100)}%)</label>
-                <div className="plug-form-row">
-                  <button type="button" className="plug-btn small" onClick=${() => void api.dispatchAction('app.zoom_out')}>−</button>
-                  <button type="button" className="plug-btn small" onClick=${() => void api.dispatchAction('app.zoom_reset')}>100%</button>
-                  <button type="button" className="plug-btn small" onClick=${() => void api.dispatchAction('app.zoom_in')}>＋</button>
+              <section>
+                <h3>General</h3>
+                <div className="plug-appearance-group">
+                  <label className="plug-appearance-row">
+                    Show sidebar
+                    <input type="checkbox" checked=${!settings.sidebarCollapsed} onChange=${(e) => void api.setSettings({ sidebarCollapsed: !e.currentTarget.checked })} />
+                  </label>
+                  <label className="plug-appearance-row">
+                    Notification sounds
+                    <input type="checkbox" checked=${!!settings.sounds?.enabled} onChange=${(e) => void api.setSettings({ sounds: { enabled: e.currentTarget.checked } })} />
+                  </label>
+                  <div className="plug-appearance-row">
+                    Interface zoom
+                    <div className="plug-appearance-zoom">
+                      <button type="button" className="plug-btn" aria-label="Zoom out" onClick=${() => void api.dispatchAction('app.zoom_out')}>−</button>
+                      <button type="button" className="plug-btn" title="Reset zoom to 100%" onClick=${() => void api.dispatchAction('app.zoom_reset')}>${Math.round((settings.zoom ?? 1) * 100)}%</button>
+                      <button type="button" className="plug-btn" aria-label="Zoom in" onClick=${() => void api.dispatchAction('app.zoom_in')}>+</button>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              </section>
             </div>` : null}
 
             ${!normalizedQuery && tab === 'terminal' ? html`<div className="plug-settings-section">

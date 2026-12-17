@@ -47,12 +47,34 @@ try {
   await wait("!!choice()");
   assert.equal(await ev('choice().value'), 'glow');
   assert.equal(await ev('clickToggle().checked'), false);
+  assert.deepEqual(await ev("[...document.querySelectorAll('.plug-appearance h3')].map(h=>h.textContent)"), ['Layout and theme','Pane focus','General']);
+  const themeSelect = "document.querySelectorAll('.plug-appearance select')[1]";
+  if (await ev("[..." + themeSelect + ".options].some(o=>o.value==='cyberpunk')")) {
+    await ev(themeSelect + ".value='cyberpunk';" + themeSelect + ".dispatchEvent(new Event('change',{bubbles:true}))");
+    await wait("k.getState().themeId==='cyberpunk'");
+  }
+  await ev("choice().value='trace'; choice().dispatchEvent(new Event('change',{bubbles:true}))");
+  await wait("k.getState().settings.paneFocusAnimation==='trace'");
   for (const width of [1280, 680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', {width,height:800,deviceScaleFactor:1,mobile:false});
     await sleep(150);
     assert(await ev("choice().getBoundingClientRect().width>80"));
+    assert(await ev("document.querySelector('.plug-settings-content').scrollWidth <= document.querySelector('.plug-settings-content').clientWidth"));
     await cdp.screenshot(join(run.screensDir, 'appearance-' + width + '.png'));
   }
+  for (const [index,key] of [[0,'sidebarCollapsed'],[1,'sounds.enabled']]) {
+    const check = 'k.getState().settings.' + key;
+    const initial = await ev(check);
+    const toggle = "document.querySelectorAll('.plug-appearance section:last-child input')[" + index + "].click()";
+    await ev(toggle);
+    await wait(check + '!==' + initial);
+    await ev(toggle);
+    await wait(check + '===' + initial);
+  }
+  await ev("document.querySelector('.plug-appearance-zoom button:last-child').click()");
+  await wait("k.getState().settings.zoom>1");
+  await ev("document.querySelector('.plug-appearance-zoom button:nth-child(2)').click()");
+  await wait("k.getState().settings.zoom===1");
   for (const effect of ['pulse', 'flash', 'trace', 'spotlight', 'none', 'glow']) {
     await ev(`choice().value='${effect}'; choice().dispatchEvent(new Event('change',{bubbles:true})); true`);
     await wait(`k.getState().settings.paneFocusAnimation==='${effect}'`);
