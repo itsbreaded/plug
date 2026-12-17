@@ -625,7 +625,7 @@ export default function createLayout(api) {
     return () => running.forEach(animation => animation.cancel());
   }
 
-  function FocusChoice({ value }) {
+  function FocusChoice({ value, onClicks }) {
     const preview = useRef(null);
     const effect = focusEffect(value);
     React.useLayoutEffect(() => playFocus(preview.current, effect), [effect]);
@@ -641,7 +641,11 @@ export default function createLayout(api) {
           <div className="plug-focus-sample active"><${FocusLayer} /></div>
         </div>
       </div>
-      <span className="plug-hint">Highlights the destination when you navigate without clicking the pane.</span>
+      <label className="plug-form-row">
+        <input id="plug-focus-clicks" type="checkbox" checked=${onClicks === true} disabled=${effect === 'none'}
+          onChange=${e => void api.setSettings({ animatePaneClicks: e.currentTarget.checked })} />
+        <span className="plug-label">Also animate direct pane clicks</span>
+      </label>
     </div>`;
   }
 
@@ -1473,7 +1477,7 @@ export default function createLayout(api) {
     });
     const searchEntries = [
       setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance'),
-      setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight'),
+      setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight direct pane clicks'),
       setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance'),
       setting('appearance', 'Sidebar visible', 'Show or hide the Spaces/Agents sidebar', 'sidebar collapse appearance'),
       setting('appearance', 'Notification sounds', 'Enable notification sounds', 'sounds audio appearance'),
@@ -1633,7 +1637,7 @@ export default function createLayout(api) {
                   <span className="plug-hint">Themes are JSON token mods and update live when edited.</span>
                 </div>
               </div>
-              <${FocusChoice} value=${settings.paneFocusAnimation} />
+              <${FocusChoice} value=${settings.paneFocusAnimation} onClicks=${settings.animatePaneClicks} />
               <div className="plug-form-row">
                 <label className="plug-form-row">
                   <input type="checkbox" checked=${!settings.sidebarCollapsed} onChange=${(e) => void api.setSettings({ sidebarCollapsed: !e.currentTarget.checked })} />
@@ -1905,9 +1909,9 @@ export default function createLayout(api) {
     React.useLayoutEffect(() => {
       if (previousRequest.current === paneFocusRequest) return;
       previousRequest.current = paneFocusRequest;
-      if (paneFocusRequest?.source !== 'navigation') return;
+      if (paneFocusRequest?.source === 'pointer' && settings.animatePaneClicks !== true) return;
       return playFocus(shell.current?.querySelector('.plug-workspace'), focusEffect(settings.paneFocusAnimation));
-    }, [paneFocusRequest, settings.paneFocusAnimation]);
+    }, [paneFocusRequest, settings.paneFocusAnimation, settings.animatePaneClicks]);
     const active = api.getActiveContext();
     const [newSpaceOpen, setNewSpaceOpen] = useState(false);
     const [newSpaceMachine, setNewSpaceMachine] = useState('');

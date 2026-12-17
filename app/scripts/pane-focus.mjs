@@ -18,6 +18,7 @@ try {
     window.effects=()=>document.getAnimations().filter(a=>a.id.startsWith('plug-focus-'));
     window.playing=()=>effects().map(a=>a.id.slice(11));
     window.active=()=>k.getActiveContext().address;
+    window.clickToggle=()=>document.querySelector('#plug-focus-clicks');
     window.choice=()=>document.querySelector('#plug-focus-choice');
     api.spaceNew({name:'Pane focus'})`);
   await wait("!!active()");
@@ -45,6 +46,7 @@ try {
   await ev("k.dispatchAction('app.settings')");
   await wait("!!choice()");
   assert.equal(await ev('choice().value'), 'glow');
+  assert.equal(await ev('clickToggle().checked'), false);
   for (const width of [1280, 680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', {width,height:800,deviceScaleFactor:1,mobile:false});
     await sleep(150);
@@ -54,6 +56,7 @@ try {
   for (const effect of ['pulse', 'flash', 'trace', 'spotlight', 'none', 'glow']) {
     await ev(`choice().value='${effect}'; choice().dispatchEvent(new Event('change',{bubbles:true})); true`);
     await wait(`k.getState().settings.paneFocusAnimation==='${effect}'`);
+    assert.equal(await ev('clickToggle().disabled'), effect === 'none');
     if (effect !== 'none') await wait(`playing().includes('${effect}')`);
     await ev('api.openOverlay(null); true');
     await wait('!choice()');
@@ -107,6 +110,31 @@ try {
   await wait("active()===first");
   await sleep(90);
   assert.deepEqual(await ev("playing()"), []);
+  await ev("api.openOverlay('settings'); true");
+  await wait('!!clickToggle()');
+  await ev('clickToggle().click()');
+  await wait('clickToggle().checked && k.getState().settings.animatePaneClicks===true');
+  assert.equal(JSON.parse(readFileSync(join(run.appHome,'settings.json'),'utf8')).animatePaneClicks, true);
+  await ev('api.openOverlay(null); true');
+  await wait('!choice()');
+  const pressTerminal = "document.querySelector('.plug-pane:not(.active) .plug-terminal-wrap').dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}))";
+  await ev(pressTerminal);
+  await wait("active()===second && playing().includes('glow')");
+  await sleep(550);
+  await ev(`const other=document.querySelector('.plug-pane:not(.active) .plug-pane-header');
+    other.dispatchEvent(new PointerEvent('pointerdown',{button:0,bubbles:true,pointerId:8}));
+    window.dispatchEvent(new PointerEvent('pointerup',{button:0,bubbles:true,pointerId:8})); true`);
+  await wait("active()===first && playing().includes('glow')");
+  await ev("api.openOverlay('settings'); true");
+  await wait('clickToggle()?.checked');
+  await ev("choice().value='none'; choice().dispatchEvent(new Event('change',{bubbles:true})); true");
+  await wait('clickToggle().disabled && clickToggle().checked');
+  await ev('api.openOverlay(null); true');
+  await wait('!choice()');
+  await ev(pressTerminal);
+  await wait('active()===second');
+  await sleep(90);
+  assert.deepEqual(await ev('playing()'), []);
   console.log('Pane navigation, clicks, preview and saved effects passed');
 } finally {
   try { await host?.close(); } finally { stopIsolatedCore(run); }
