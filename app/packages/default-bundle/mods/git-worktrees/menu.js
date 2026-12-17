@@ -1,0 +1,160 @@
+const targets = new WeakMap();
+
+async function invoke(ctx, id, args, signal) {
+  const result = await ctx.api.invokeCommand('worktree.' + id, args, signal);
+  if (result?.error) throw new Error(result.error);
+  return result;
+}
+
+function source(entry) {
+  for (const terminal of entry.terminals) {
+    const cwd = terminal.raw?.foreground?.cwd || terminal.cwd;
+    if (terminal.state === 'live' && cwd) return cwd;
+  }
+  return entry.space.folder;
+}
+
+export async function provideMenu(ctx, target, placement, signal) {
+  if (target !== 'space' || !ctx.views.slots().includes('workspace.overlay')) return [];
+  const entry = ctx.api.listSpaces().find((item) => item.key === placement.spaceKey && item.machine === placement.machine);
+  if (!entry) return [];
+  const repo = source(entry);
+  if (!repo) return [{ title: 'Space directory unavailable' }];
+  try {
+    const { worktrees } = await invoke(ctx, 'list', { repo, ...(entry.machine ? { machine: entry.machine } : {}) }, signal);
+    return ['new', 'open'].map((mode) => ({
+      title: mode === 'new' ? 'New worktree' : 'Open worktree',
+      run() {
+        if (!ctx.api.listSpaces().some((item) => item.key === entry.key)) return;
+        targets.set(ctx, { entry: { key: entry.key, machine: entry.machine }, mode, repo, worktrees });
+        ctx.views.openOverlay('checkout');
+      },
+    }));
+  } catch (error) {
+    if (signal.aborted || error.message === 'not_repository') return [];
+    return [{ title: error.message === 'git_unavailable' ? 'Git unavailable on this machine' : 'Could not inspect Git worktrees' }];
+  }
+}
+
+export const checkout = {
+  slot: 'workspace.overlay', unframed: true,
+  render(ctx) {
+    const target = targets.get(ctx);
+    if (target) return ctx.React.createElement(SpaceWorktree, { ctx, target });
+    return ctx.html`<div className="plug-overlay center"><section className="plug-modal narrow" role="dialog">
+      <p>Choose a worktree action from a Space menu.</p>
+      <button className="plug-btn" data-plug-overlay-focus onClick=${ctx.views.closeOverlay}>Close</button>
+    </section></div>`;
+  },
+};
+
+function SpaceWorktree({ ctx, target }) {
+  const { html, api } = ctx;
+  const { useState, useEffect } = ctx.React;
+  useEffect(() => () => {
+    if (targets.get(ctx) === target) targets.delete(ctx);
+  }, [ctx, target]);
+  const close = ctx.views.closeOverlay;
+  const currentSpace = (key) => api.listSpaces().find((entry) => entry.key === key);
+  const worktreeCommand = (id, args) => invoke(ctx, id, args);
+  const [query, setQuery] = useState('');
+  const [preview, setPreview] = useState(null);
+  const [created, setCreated] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [mode, setMode] = useState(target.mode);
+  const machine = target.entry.machine;
+  const machineArgs = machine ? { machine } : {};
+  const canonical = (path) => {
+    const value = String(path || '');
+    const windows = /^(?:[a-z]:[\\/]|\\\\|\/\/)/i.test(target.worktrees[0]?.path);
+    return (windows ? value.replaceAll('\\', '/').toLowerCase() : value).replace(/\/+$/, '');
+  };
+  const checkoutFor = (folder, worktrees) => {
+    const path = canonical(folder);
+    return worktrees
+      .filter((tree) => {
+        const root = canonical(tree.path);
+        return path === root || path.startsWith(root + '/');
+      }).sort((a, b) => b.path.length - a.path.length)[0];
+  };
+  const verify = () => {
+    if (!currentSpace(target.entry.key)) throw new Error('The source Space is no longer available.');
+  };
+  const open = async (tree) => {
+    verify();
+    const { worktree, worktrees } = await worktreeCommand('resolve', {
+      ...machineArgs, repo: target.repo, path: tree.path,
+    });
+    if ((tree.branch && tree.branch !== worktree.branch) ||
+      (!tree.verificationPending && !tree.branch && (worktree.branch || tree.head !== worktree.head))) {
+      throw new Error('The selected worktree changed. Reopen the chooser.');
+    }
+    verify();
+    const match = api.listSpaces().find((space) => space.machine === target.entry.machine &&
+      [space.space.folder, source(space)]
+        .some((folder) => canonical(checkoutFor(folder, worktrees)?.path) === canonical(worktree.path)));
+    if (match) api.selectSpace(match.key);
+    else await api.spaceNew({ machine: target.entry.machine, folder: worktree.path });
+    close();
+  };
+  const run = async (operation) => {
+    setBusy(true);
+    setError('');
+    try { await operation(); }
+    catch (failure) { setError(String(failure?.message || failure)); }
+    finally { setBusy(false); }
+  };
+  return html`<div className="plug-overlay center" onMouseDown=${(event) => {
+    if (!busy && event.target === event.currentTarget) close();
+  }} onKeyDown=${(event) => {
+    if (event.key === 'Escape' && !busy) { event.stopPropagation(); close(); }
+  }}>
+    <section className="plug-modal narrow" role="dialog" aria-modal="true" aria-label=${mode === 'new' ? 'New worktree' : 'Open worktree'}>
+      <div className="plug-modal-head"><span className="plug-modal-title">${mode === 'new' ? 'New worktree' : 'Open worktree'}</span></div>
+      <div className="plug-modal-body">
+        <input className="plug-input" autoFocus data-plug-overlay-focus aria-label=${mode === 'new' ? 'Branch' : 'Search worktrees'}
+          value=${query} disabled=${busy || Boolean(created)} onChange=${(event) => {
+            setQuery(event.target.value); setPreview(null);
+          }} />
+        ${preview ? html`<p>${preview.path}</p>` : null}
+        ${mode === 'open' ? (created ? [created] : target.worktrees)
+          .filter((tree) => created || `${tree.branch || tree.head} ${tree.path}`.toLowerCase().includes(query.toLowerCase()))
+          .map((tree) => html`<p key=${tree.path}><button type="button" className="plug-btn" disabled=${busy}
+            onClick=${() => void run(() => open(tree))}>${tree.branch || tree.head} · ${tree.path}</button></p>`) : null}
+        ${error ? html`<p role="alert">${error}</p>` : null}
+      </div>
+      <div className="plug-modal-foot">
+        <button type="button" className="plug-btn" disabled=${busy} onClick=${close}>Cancel</button>
+        ${mode === 'new' ? html`<button type="button" className="plug-btn primary" disabled=${busy || !query.trim()}
+          onClick=${() => void run(async () => {
+            verify();
+            if (!preview) {
+              const home = machine ? null : api.userHome();
+              if (!machine && !home) throw new Error('Home directory unavailable');
+              setPreview(await worktreeCommand('prepare', {
+                ...machineArgs, repo: target.repo, branch: query.trim(), ...(home ? { root: `${home}/.plug/worktrees` } : {}),
+              }));
+              return;
+            }
+            const tree = await worktreeCommand('create', {
+              ...machineArgs, repo: target.repo, path: preview.path, ...(preview.branch ? { branch: preview.branch } : {}),
+              ref: preview.ref, expectedBranch: preview.expectedBranch,
+            }).catch((failure) => {
+              if (failure.message !== 'worktree_outcome_unknown') throw failure;
+              return { path: preview.path, branch: preview.expectedBranch, verificationPending: true };
+            });
+            setCreated(tree);
+            setMode('open');
+            if (tree.verificationPending) {
+              setError(tree.verificationError === 'branch_changed'
+                ? 'Git created a checkout on a different branch or in detached HEAD. Check the destination below.'
+                : 'Verify and open the checkout at the path below.');
+              return;
+            }
+            await open(tree);
+          })}>${preview ? 'Create worktree' : 'Preview destination'}</button>` : null}
+      </div>
+    </section>
+  </div>`;
+}

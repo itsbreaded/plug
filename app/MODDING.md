@@ -153,3 +153,21 @@ This first bundle exposes the common extension points above. Detached plugin win
 filesystem/subprocess APIs from plugin code, custom key-action registration and auto-disable after
 repeated crashes are not implemented yet; kernel recovery with terminal/diagnostics/disable actions,
 safe mode, error containment and live reload are implemented.
+
+### Space menu actions
+
+For a static action use `menus` with target `space`. For conditional actions export
+`provideMenu(ctx, target, placement, signal)` on the default plugin object. Return an
+array of { title, run } entries or a promise. A title without a callback is disabled.
+Check the target and slots before querying. Use placement.machine and placement.spaceKey
+to find the clicked Space in ctx.api.listSpaces(). Each entry includes its terminals in
+Tab and Pane order. Pass the discovery signal to ctx.api.invokeCommand(id, args, signal)
+for your own advertised command. The signal ends with the menu, so subsequent actions
+use their own lifetime. Recheck the Space before acting.
+
+Use ctx.views.openOverlay(id) for a workspace.overlay panel. Set unframed to true
+when the plugin supplies its own dialog, focus target, dismissal and accessible label.
+The [worktree example](packages/default-bundle/mods/git-worktrees/menu.js) uses
+ctx.api.userHome(), selectSpace(key) and spaceNew({ machine, folder }).
+A bundled provider may bind a named offline contract through automation.method and
+optionally select an output field with automation.resultKey. Duplicate bindings are unavailable.

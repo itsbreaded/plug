@@ -66,3 +66,9 @@ See [Architecture: runtime loading](architecture.md#runtime-loading-and-live-rel
 - reuse MultiAgent settings styling where it fits (D-019).
 
 See [reference notes](research/herdr-notes.md) for herdr-app's declarative layouts, in-process UI API, shipped-file replacement and reload limitations. These are not Plug format or runtime requirements. Remaining decisions are in [open questions](open-questions.md#mods-and-experience).
+
+### Space menu contributions
+
+**Accepted (D-084).** The Layout owns the popup, anchor, focus and built-in actions. Plugins own their optional actions, discovery, dialogs and effects. The default Layout supports static menus and asynchronous contributions on `menu.space`. Pass the clicked machine and Space key. Show the built-in items immediately and append results from each enabled provider independently. Ignore late results after dismissal, retargeting or retirement. An absent or disabled provider contributes nothing, including no error row. Disabling the owner also retires its open dialog.
+
+The [Git Worktrees plugin](../app/packages/default-bundle/mods/git-worktrees/menu.js) owns repository discovery, checkout selection, creation, recovery and Space reuse or launch. The Layout and runtime services must not name the provider or implement its workflow. See the [plugin guide](../app/MODDING.md#space-menu-actions) and [verification](research/plug-app-verification.md#worktree-plugin-boundary).

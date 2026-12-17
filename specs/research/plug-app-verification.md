@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Worktree plugin boundary
+
+2026-12-17, D-084, Windows working tree. Isolated sidebar run `plug-sidebar-mxs75a97-05jhq` verified the three built-in actions with Git disabled, live re-enable on an open menu, dialog retirement on disable, stable focus during discovery and local and peer checkout flows. Inspected full and 560 px screenshots. Packaged automation run `plug-automation-mxs750gn-9u3ba` checked unavailable live methods and refused list while disabled, re-enable, local and remote worktree operations and zero-mod structural commands. The peer runs on the same Windows host. Cross-host SSH remains open. Build, typecheck, portable packaging, kernel contract, plugin lifecycle, 109 unit tests and seven spec checks passed.
+
 ## Machines settings
 
 2026-12-17 follow-up. After an owner-initiated update reported install_failed, read-only hc machine ls showed the affected remote connected on 0.1.23, matching local hc. The underlying exit cause remains unknown. No reinstall was attempted. Tests simulated a transient list error, reconnection, stale version, disconnected target and changed identity. Isolated run plug-app-mxs6ss8j-cmmkj checked the verified message and removal of Update with a simulated reconnect at 1280 px, plus the machine list at 650 px. A disposable real-host test remains open.
