@@ -53,3 +53,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-079 | 2026-12-17 | Agents group completed features and fixes into focused local commits before handoff. Follow the [commit rules](../AGENTS.md#changes). | Owner |
 | D-080 | 2026-12-17 | Follow Herdr for [mouse selection and clipboard forwarding](terminal-selection.md#fullscreen-copy) across harnesses. | Owner |
 | D-081 | 2026-12-17 | [Selection and copy](terminal-selection.md#fullscreen-copy) work by default with no clipboard switches. Copy local selections on release and accept the focused application's clipboard response to a drag. | Owner |
+| D-082 | 2026-12-17 | Open the Space context menu immediately and add Git actions when discovery completes. Preserve the menu anchor and existing action positions and focus during the update. Supersedes D-077. | Owner |
