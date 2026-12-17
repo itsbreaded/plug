@@ -37,10 +37,6 @@ try {
   await emit();
   await cdp.waitFor('document.body.textContent.includes("DONE")');
   assert.deepEqual(await ev('copies'), []);
-  await ev('window.__plug.setSettings({terminalClipboardWrites:true})');
-  await emit();
-  await sleep(350);
-  assert.deepEqual(await ev('copies'), ['Test']);
   assert.equal(await ev('s.getMouseTracking()'), 1003);
   const {x,y,w} = await ev(`(()=>{
     const row=[...s.element.querySelectorAll('.term-row')].find(el=>el.textContent.includes('Fullscreen copy'));
@@ -57,32 +53,36 @@ try {
     for (const type of ['rawKeyDown','keyUp']) await cdp.send('Input.dispatchKeyEvent',{type,key:'c',code:'KeyC',windowsVirtualKeyCode:67,modifiers:2});
     await sleep(100);
   };
-  await ev('window.__plug.setSettings({terminalCopyOnSelect:true})');
   await ev(`window.inputs=[];s.onHumanInput(bytes=>inputs.push(String.fromCharCode(...bytes)));true`);
   const hover = n => cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:x+w*n,y,buttons:0,button:'none'});
   // An all-motion report immediately after release must not clear the local range.
   await drag(8);
   await hover(12);
-  await cdp.waitFor('copies.length===2');
+  await cdp.waitFor('copies.length===1');
   assert.equal(await ev('s.getSelectionState().text'), 'Fullscreen');
   assert.deepEqual(await ev('inputs'), ['\x1b[<35;13;1M']);
   await copy();
-  assert.deepEqual(await ev('copies'), ['Test','Fullscreen','Fullscreen']);
+  assert.deepEqual(await ev('copies'), ['Fullscreen','Fullscreen']);
   await ev('k.manager.clearSelection(addr);k.manager.focus(addr);inputs.length=0');
   // Unmodified mouse reporting is owned by the child. Its selection may
   // differ from the grid, so assert the application's own OSC 52 text.
   await drag(0);
   await hover(14);
-  await cdp.waitFor('copies.length===4');
+  await cdp.waitFor('copies.length===3');
   assert.deepEqual(await ev('inputs'), ['\x1b[<0;1;1M','\x1b[<32;5;1M','\x1b[<32;11;1M','\x1b[<0;11;1m','\x1b[<35;15;1M']);
-  assert.deepEqual(await ev('copies'), ['Test','Fullscreen','Fullscreen','Child']);
+  assert.deepEqual(await ev('copies'), ['Fullscreen','Fullscreen','Child']);
+  // A second, unsolicited write cannot reuse the drag.
+  await emit();
+  await cdp.waitFor('document.body.textContent.includes("DONEDONE")');
+  assert.equal(await ev('copies.length'), 3);
   await ev('k.dispatchAction("app.settings")');
   await cdp.waitFor('!!document.querySelector(".plug-settings-tab")');
   await ev(`[...document.querySelectorAll('.plug-settings-tab')].find(t=>t.textContent.trim()==='Terminal').click()`);
-  await cdp.waitFor('document.body.textContent.includes("Allow terminal clipboard writes")');
+  await cdp.waitFor('document.body.textContent.includes("Terminal font family")');
+  assert.equal(await ev('document.body.textContent.includes("Copy on select") || document.body.textContent.includes("Allow terminal clipboard writes")'), false);
   await emit();
   await cdp.waitFor('document.body.textContent.includes("DONEDONEDONE")');
-  assert.deepEqual(await ev('copies'), ['Test','Fullscreen','Fullscreen','Child']);
+  assert.deepEqual(await ev('copies'), ['Fullscreen','Fullscreen','Child']);
   for (const width of [1400,760]) {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
     await sleep(300);

@@ -151,8 +151,6 @@ export interface Settings {
   terminalFontFamily: string;
   sidebarWidth: number;
   sidebarCollapsed: boolean;
-  terminalCopyOnSelect?: boolean;
-  terminalClipboardWrites?: boolean;
   sounds: { enabled: boolean };
   disabledMods: string[];
   [key: string]: unknown;

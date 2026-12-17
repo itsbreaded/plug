@@ -295,13 +295,13 @@ async function main() {
         afterInactiveDrag.sel.text === 'ALPHA bravo CHARLIE delta',
       { midState, afterInactiveDrag },
     );
+    await waitClipboard(cdp, 'ALPHA bravo CHARLIE delta', 'default drag');
     const clipAfterDefaultDrag = await readClipboard(cdp);
     const debugAfterDefaultDrag = await clipboardDebug(cdp);
     check(
-      'copyOnSelectOffByDefault',
-      clipAfterDefaultDrag.text === 'SENTINEL' &&
-        debugAfterDefaultDrag.attempts === debug0.attempts &&
-        (await cdp.evaluate(`window.__plug.getState().settings.terminalCopyOnSelect`) === false),
+      'copyOnSelectByDefault',
+      clipAfterDefaultDrag.text === 'ALPHA bravo CHARLIE delta' &&
+        debugAfterDefaultDrag.attempts === debug0.attempts + 1,
       { clipAfterDefaultDrag, debug0, debugAfterDefaultDrag },
     );
 
@@ -317,7 +317,7 @@ async function main() {
     check(
       'ctrlShiftCCopyFromBlurredSelection',
       afterCtrlShiftC.clip.text === 'ALPHA bravo CHARLIE delta' &&
-        afterCtrlShiftC.debug.attempts === debug0.attempts + 1 &&
+        afterCtrlShiftC.debug.attempts === debugAfterDefaultDrag.attempts + 1 &&
         afterCtrlShiftC.toasts.filter((t) => t === 'Copied to clipboard').length === 1 &&
         afterCtrlShiftC.sel.owns &&
         afterCtrlShiftC.activeInTerminal === false,
@@ -341,7 +341,7 @@ async function main() {
     const pendingResult = await cdp.evaluate(`(async () => {
       const address = ${JSON.stringify(primary)};
       const pending = window.__plug.kernel.manager.selectAll(address);
-      const attempted = await window.__plug.kernel.manager.copySelection(address, false);
+      const attempted = await window.__plug.kernel.manager.copySelection(address);
       const ok = await pending;
       const clip = await window.plugTest.readClipboard();
       return { attempted, ok, clip: clip.text, state: window.__plug.kernel.manager.getSelectionState(address) };
@@ -551,9 +551,7 @@ async function main() {
     await sleep(150);
     check('unrelatedEditableControlUnaffected', editableResult.clip === 'SENTINEL' && editableResult.attempts === 0, editableResult);
 
-    // ---- Copy-on-select opt-in, exact once per completed gesture ----
-    await cdp.evaluate('window.__plug.setSettings({ terminalCopyOnSelect: true })');
-    await cdp.waitFor(`window.__plug.getState().settings.terminalCopyOnSelect === true`, { timeoutMs: 3000, label: 'copy on select on' });
+    // ---- Copy-on-select, exact once per completed gesture ----
     await clearSelection(cdp, primary);
     await setClipboard(cdp, 'SENTINEL');
     const autoStart = await clipboardDebug(cdp);
@@ -602,21 +600,7 @@ async function main() {
       cancelResult,
     });
 
-    // Turning the setting off prevents pending automatic writes.
-    const wideRow2 = await rowInfo(cdp, primary, 'WIDE 漢字');
-    await setClipboard(cdp, 'SENTINEL');
-    const beforeToggleOff = await clipboardDebug(cdp);
-    await multiClick(cdp, wideRow2.x + wideRow2.cellW * 6, wideRow2.y + wideRow2.height / 2, 2);
-    await cdp.evaluate('window.__plug.setSettings({ terminalCopyOnSelect: false })');
-    await sleep(750);
-    const toggleOffResult = { clip: (await readClipboard(cdp)).text, debug: await clipboardDebug(cdp) };
-    check('turningCopyOnSelectOffCancelsPendingWrite', toggleOffResult.clip === 'SENTINEL' && toggleOffResult.debug.attempts === beforeToggleOff.attempts, {
-      beforeToggleOff,
-      toggleOffResult,
-    });
-
     // Keyboard Select All does not auto-copy.
-    await cdp.evaluate('window.__plug.setSettings({ terminalCopyOnSelect: true })');
     await focusTerminal(cdp, primary);
     await clearSelection(cdp, primary);
     await setClipboard(cdp, 'SENTINEL');
@@ -629,7 +613,6 @@ async function main() {
       beforeSelectAllAuto,
       selectAllAuto,
     });
-    await cdp.evaluate('window.__plug.setSettings({ terminalCopyOnSelect: false })');
 
     // ---- Clipboard failure feedback ----
     await clearSelection(cdp, primary);
@@ -830,7 +813,6 @@ async function main() {
     );
 
     // ---- Release outside the pane retires gesture; next interaction still works ----
-    await cdp.evaluate('window.__plug.setSettings({ terminalCopyOnSelect: true })');
     await clearSelection(cdp, primary);
     const alphaRow11 = await rowInfo(cdp, primary, 'ALPHA bravo');
     await setClipboard(cdp, 'SENTINEL');
@@ -870,7 +852,6 @@ async function main() {
       releaseOutsideClip === 'SENTINEL' && yAfter === yBefore + 1,
       { releaseOutsideClip, outsideClickTarget, yBefore, yAfter, afterOutsideClick, afterOutsideKey },
     );
-    await cdp.evaluate('window.__plug.setSettings({ terminalCopyOnSelect: false })');
 
     const debugFinal = await clipboardDebug(cdp);
     check('clipboardStatsConsistent', debugFinal.attempts === debugFinal.successes + debugFinal.failures, debugFinal);

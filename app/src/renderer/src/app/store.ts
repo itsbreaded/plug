@@ -285,9 +285,7 @@ export class Kernel {
           palette: Array.isArray(this.state.theme.ansi) ? [...this.state.theme.ansi] : undefined,
         },
       }),
-      allowClipboardWrite: (address) =>
-        this.state.settings.terminalClipboardWrites === true && this.getActiveAddress() === address,
-      copyOnSelect: () => this.state.settings.terminalCopyOnSelect === true,
+      isActiveTerminal: (address) => this.getActiveAddress() === address,
       writeClipboard: async (text) => {
         const result = await this.bridge.writeClipboardText(text);
         return !!result && result.ok === true;
@@ -1425,7 +1423,7 @@ export class Kernel {
           const owner = this.manager.getSelectionOwner();
           const target = owner ?? activeAddress;
           if (!target) return;
-          const result = await this.manager.copySelection(target, false);
+          const result = await this.manager.copySelection(target);
           if (result.copied) {
             this.addToast({ title: 'Copied to clipboard', tone: 'success' });
           } else if (result.reason === 'failed') {

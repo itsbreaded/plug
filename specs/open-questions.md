@@ -209,9 +209,9 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Reuse the token approach and settings/palette patterns as the visual base for the default bundle where the stack allows; port, don't fork-and-drag code blindly; no runtime dependency on MultiAgent. D-019.
 
 ### OQ-037 — Terminal clipboard defaults
-**Status:** Open · blocks enabling automatic clipboard behavior by default, not repair of manual selection/copy.
-**Question:** Should Plug write to the OS clipboard on mouse selection or terminal OSC 52 requests, or paste on a middle click without opt-in?
-**Proposed default:** Separate opt-in settings, all off by default; preserve existing explicit copy/paste. Herdr defaults copy-on-select on, but desktop selection need not overwrite the existing clipboard. See [terminal selection](terminal-selection.md) for gesture, stream and clipboard constraints.
+**Status:** D-081 resolves local and fullscreen drag copying. Only middle-click paste remains open.
+**Question:** Should Plug paste on a middle click without opt-in?
+**Proposed default:** Keep middle paste off. See [terminal selection](terminal-selection.md) for clipboard constraints.
 
 ---
 

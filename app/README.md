@@ -104,10 +104,10 @@ that remote session afterwards. The owner's home-server default core is never to
   selection only when one exists; the first typed key or IME composition after a blurred selection
   restores input without replay. Outgoing selections clear on pane/tab/Space changes, detach,
   dispose, or child input; a same-pane activation or theme reload preserves them. Themes may define
-  `selectionBg` (`--term-selection-bg`) for native and custom highlights, applied live. Settings →
-  Terminal has an opt-in **Copy on select** setting, off by default; when enabled it writes once
-  after a completed nonempty mouse selection (coalescing word/line multi-clicks) with no toast.
-  Scrollback drag extensions, copy mode, context menus/links, middle paste and OSC 52 remain
+  `selectionBg` (`--term-selection-bg`) for native and custom highlights, applied live.
+  A completed mouse selection copies once on release. Fullscreen applications can send one
+  clipboard write after a drag. Hold Shift while dragging to select locally.
+  Scrollback drag extensions, copy mode, context menus/links and middle paste remain
   proposed Phase 2/3 work in `specs/terminal-selection.md`.
 - **Clipboard/image path**: text copy uses the selection + OS clipboard; local Windows image paste
   sends an empty bracketed paste so stock OMP reads the OS clipboard; remote image paste copies the

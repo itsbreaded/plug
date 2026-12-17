@@ -33,7 +33,8 @@ describe('bundled default bundle', () => {
     const settings = JSON.parse(fs.readFileSync(bundle('settings.json'), 'utf8'));
     expect(settings.layout).toBe('default');
     expect(settings.theme).toBe('dark');
-    expect(settings.terminalCopyOnSelect).toBe(false);
+    expect(settings).not.toHaveProperty('terminalCopyOnSelect');
+    expect(settings).not.toHaveProperty('terminalClipboardWrites');
     const keys = JSON.parse(fs.readFileSync(bundle('keys.json'), 'utf8'));
     expect(keys.global['ctrl-shift-p']).toBe('app.palette');
     expect(keys.terminal['ctrl-v']).toBe('terminal.paste_image');

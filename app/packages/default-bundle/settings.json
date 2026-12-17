@@ -5,8 +5,6 @@
   "terminalFontFamily": "\"Cascadia Mono\", \"Consolas\", \"Courier New\", monospace",
   "sidebarWidth": 264,
   "sidebarCollapsed": false,
-  "terminalCopyOnSelect": false,
-  "terminalClipboardWrites": false,
   "sounds": { "enabled": true },
   "disabledMods": []
 }

@@ -105,8 +105,14 @@ export class TerminalManager {
   private readonly globalPending = new Map<string, Uint8Array[]>();
   private readonly hiddenPool: HTMLDivElement;
   private readonly appearance: () => Appearance;
-  private readonly allowClipboardWrite: (address: string) => boolean;
-  private readonly copyOnSelect: () => boolean;
+  private readonly isActiveTerminal: (address: string) => boolean;
+  private childDrag: {
+    stream: StreamAttachResult;
+    mount: number;
+    x: number;
+    y: number;
+    expires: number;
+  } | null = null;
   private readonly writeClipboard: (text: string) => Promise<boolean>;
   private readonly liveAddresses = new Set<string>();
   private readonly startupRemoteAddresses = new Set<string>();
@@ -121,18 +127,15 @@ export class TerminalManager {
 
   constructor({
     appearance,
-    allowClipboardWrite = () => false,
-    copyOnSelect = () => false,
+    isActiveTerminal = () => false,
     writeClipboard,
   }: {
     appearance: () => Appearance;
-    allowClipboardWrite?: (address: string) => boolean;
-    copyOnSelect?: () => boolean;
+    isActiveTerminal?: (address: string) => boolean;
     writeClipboard?: (text: string) => Promise<boolean>;
   }) {
     this.appearance = appearance;
-    this.allowClipboardWrite = allowClipboardWrite;
-    this.copyOnSelect = copyOnSelect;
+    this.isActiveTerminal = isActiveTerminal;
     this.writeClipboard =
       writeClipboard ??
       (async (text: string) => {
@@ -147,6 +150,7 @@ export class TerminalManager {
     document.body.appendChild(this.hiddenPool);
     document.addEventListener('focusin', this.onDocumentFocusIn);
     document.addEventListener('pointerdown', this.onDocumentPointerDown, true);
+    window.addEventListener('mouseup', this.onChildRelease, true);
     window.addEventListener('blur', this.onWindowBlur);
     window.plug.onStreamData((event) => {
       this.handleData(event.address, asUint8Array(event.data));
@@ -174,12 +178,26 @@ export class TerminalManager {
   };
 
   private readonly onDocumentPointerDown = (event: PointerEvent): void => {
+    this.childDrag = null;
     const target = event.target;
     const pane = target instanceof Element ? target.closest('.plug-pane') : null;
     this.releaseFocusOutside(target, pane);
   };
 
+  private readonly onChildRelease = (event: MouseEvent): void => {
+    const drag = this.childDrag;
+    if (!drag || drag.expires || !event.isTrusted || event.button !== 0) return;
+    // Applications can send their selection via OSC 52 on release. Allow one
+    // response over the same stream, leaving mouse reporting entirely to WTerm.
+    if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) {
+      this.childDrag = null;
+      return;
+    }
+    drag.expires = performance.now() + 1500;
+  };
+
   private readonly onWindowBlur = (): void => {
+    this.childDrag = null;
     for (const record of [...this.records.values()]) {
       if (record.gesture) this.finishGesture(record, false);
       else this.cancelAutoCopy(record);
@@ -429,7 +447,15 @@ export class TerminalManager {
       const activationModifier = platform.startsWith('Mac') ? event.metaKey : event.ctrlKey;
       if (link && activationModifier) return;
       const tracking = surface.getMouseTracking();
-      if (tracking !== 0 && !event.shiftKey && !event.altKey) return;
+      if (tracking !== 0 && !event.shiftKey && !event.altKey) {
+        if (event.isTrusted && record.attached && record.streamMeta && !event.ctrlKey && !event.metaKey) {
+          this.childDrag = {
+            stream: record.streamMeta, mount: record.mountGeneration,
+            x: event.clientX, y: event.clientY, expires: 0,
+          };
+        }
+        return;
+      }
       this.beginGesture(record, event, tracking);
       // Chromium treats Shift+press as extending the hidden textarea's caret.
       // Release it after registering the gesture so focus recovery stays suspended.
@@ -443,6 +469,7 @@ export class TerminalManager {
   }
 
   private setStreamFocused(record: SurfaceRecord, focused: boolean): void {
+    if (!focused && this.childDrag?.stream === record.streamMeta) this.childDrag = null;
     if (record.streamFocused !== focused) record.streamFocused = focused;
     this.syncStreamFocus(record);
   }
@@ -540,16 +567,15 @@ export class TerminalManager {
     this.detachGestureListeners(record);
     this.cancelAutoCopy(record);
     if (!completed || record.disposed || !record.container?.isConnected) return;
-    if (!this.copyOnSelect()) return;
     // A drag is final on release (the click event follows in the same input
     // turn). Multi-click expansion runs on click, so wait out a click chain
     // and write once with the final expanded range.
     const delay = gesture.clickCount >= 2 && !gesture.moved ? 500 : 0;
     record.autoCopyTimer = window.setTimeout(() => {
       record.autoCopyTimer = null;
-      if (!this.copyOnSelect() || record.gesture || record.disposed) return;
+      if (record.gesture || record.disposed) return;
       if (!record.container?.isConnected) return;
-      void this.copySelection(record.address, true);
+      void this.copySelection(record.address);
     }, delay);
   }
 
@@ -863,15 +889,19 @@ export class TerminalManager {
   private queueWrite(record: SurfaceRecord, data: Uint8Array, live = false): void {
     const stream = record.streamMeta;
     const mount = record.mountGeneration;
+    const drag = this.childDrag;
+    const userDrag = () => drag !== null && drag === this.childDrag && drag.stream === stream &&
+      drag.mount === mount && drag.expires > performance.now();
     const eligible = () =>
       record.streamMeta === stream && record.attached && !record.disposed &&
       record.mountGeneration === mount && record.streamFocused &&
-      this.allowClipboardWrite(record.address) && document.hasFocus() &&
+      userDrag() && this.isActiveTerminal(record.address) && document.hasFocus() &&
       record.surface.element.contains(document.activeElement) &&
       record.container?.isConnected && record.container.getClientRects().length > 0;
     const clipboard = live && !record.awaitingFirstPaint && eligible()
       ? (text: string) => {
           if (!text || text.length > 1_048_576 || /[\x00\ufffd]/.test(text) || !eligible()) return;
+          this.childDrag = null;
           void this.writeClipboard(text).catch(() => {});
         }
       : undefined;
@@ -991,7 +1021,7 @@ export class TerminalManager {
     return record.surface.selectAll();
   }
 
-  async copySelection(address: string, automatic = false): Promise<CopySelectionResult> {
+  async copySelection(address: string): Promise<CopySelectionResult> {
     const record = this.records.get(address);
     if (!record || record.disposed || !record.container?.isConnected) {
       return { copied: false, reason: 'unavailable' };
@@ -1000,7 +1030,6 @@ export class TerminalManager {
     if (state.pending) return { copied: false, reason: 'pending' };
     if (!state.owns || !state.available) return { copied: false, reason: 'unavailable' };
     if (state.text.length === 0) return { copied: false, reason: 'empty' };
-    if (automatic && !this.copyOnSelect()) return { copied: false, reason: 'unavailable' };
     this.clipboardAttempts += 1;
     try {
       const ok = await this.writeClipboard(state.text);
@@ -1087,6 +1116,7 @@ export class TerminalManager {
     this.focusOwner = null;
     document.removeEventListener('focusin', this.onDocumentFocusIn);
     document.removeEventListener('pointerdown', this.onDocumentPointerDown, true);
+    window.removeEventListener('mouseup', this.onChildRelease, true);
     window.removeEventListener('blur', this.onWindowBlur);
     for (const record of [...this.records.values()]) {
       this.disposeRecord(record, true);

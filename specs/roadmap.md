@@ -15,7 +15,7 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 ## 3. Default experience and parity
 
 - Use the [default experience spec](experience.md) as the scope checklist. Compare each affected contract with verified evidence; basic terminal use does not establish parity for harnesses, notifications, settings or session restore.
-- [Terminal selection and copy](terminal-selection.md): Phase 1 and [fullscreen copy](terminal-selection.md#fullscreen-copy) verified with post-release motion and remote Claude Code, reconnect pending; drag-through-history and copy-mode work remain proposed.
+- [Terminal selection and copy](terminal-selection.md): Phase 1 and [fullscreen copy](terminal-selection.md#fullscreen-copy) verified on the Windows clipboard with remote Claude Code and no copy switches (D-081), reconnect pending; drag-through-history and copy-mode work remain proposed.
 - [Terminal viewport](terminal-viewport.md): click, header and focus behavior implemented and verified, including mouse-reporting delivery, history anchors across eviction, rapid Tab/Space return and width reflow.
 
 ## 4. Proposals beyond baseline parity
