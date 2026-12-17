@@ -10,6 +10,7 @@
 | Shared Spaces, Tabs and structural Pane tree | herdr-core's `herdr-app` document, resolved against the live terminal list. Structural creation/close updates the shared source (D-026). |
 | Active Space/Tab/Pane, focus, zoom, splitter weights, local pane moves/swaps | Plug's `view.json`. Resizing, moving or swapping locally does not modify the shared tree or herdr-app's home (D-026/D-036). |
 | Active Layout and Theme, settings, keybindings, plugin data | Plug's app home; not shared with herdr-app. See the [app-home file map](../app/README.md#app-home-layout). |
+| Main window bounds and maximized state | Plug's app home `window-state.json`; isolated test launches share `app/.runs/window-state.json` so the window reopens where it was last dragged (D-045). |
 | Selection and viewport | Transient terminal-surface state, not shared or saved across app restart. See [selection](terminal-selection.md) and [viewport](terminal-viewport.md). |
 
 ## Kernel storage
@@ -18,7 +19,7 @@ The kernel writes local settings, keys, view and per-plugin JSON data atomically
 
 **Proposed beyond current storage:** a durable per-mod key/value API plus a file area (including for a plugin-owned database), explicit cross-mod sharing if needed (OQ-030), and a user-facing data reset. Keep data when disabling a mod; removal retention or a keep/delete choice is open. The proposal is for zips to carry code/assets/static defaults, not personal state; zip export of plugin state is not implemented. Data is intended to survive app updates; bundled update and derivation rules are tracked in OQ-007/OQ-011. Corrupted-state recovery is tracked in OQ-013/OQ-032.
 
-**Proposed owners for additional state:** the harness/session layer owns session identity and resume bookkeeping (OQ-005/OQ-012); notifications own per-client seen/done state (OQ-021); the kernel hosts window geometry and detached-window state if persisted (OQ-022/OQ-025).
+**Proposed owners for additional state:** the harness/session layer owns session identity and resume bookkeeping (OQ-005/OQ-012); notifications own per-client seen/done state (OQ-021). The kernel owns persisted main-window geometry (D-045); detached-window state remains proposed (OQ-022/OQ-025).
 
 ## Session restoration
 

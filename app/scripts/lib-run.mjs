@@ -14,6 +14,7 @@ const { PNG } = require('pngjs');
 
 export const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const runsDir = join(appDir, '.runs');
+export const testWindowStatePath = join(runsDir, 'window-state.json');
 export const fixturesDir = join(appDir, 'fixtures');
 export const resultsDir = join(appDir, 'results');
 
@@ -295,6 +296,7 @@ export async function launchApp(run, options = {}) {
   const electronPath = run.versions?.electronPath || require('electron');
   const cdpPort = await freePort();
   const args = ['.', `--app-home=${run.appHome}`, `--remote-debugging-port=${cdpPort}`];
+  args.push(`--window-state=${options.windowState || testWindowStatePath}`);
   if (options.testMode !== false) args.push('--plug-test-mode');
   if (options.safeMode) args.push('--safe-mode');
   if (options.noBundledMods) args.push('--no-bundled-mods');

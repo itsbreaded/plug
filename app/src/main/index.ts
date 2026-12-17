@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { BootstrapInfo, ModSnapshot, Settings, ToastMessage } from '@plug/sdk';
+import type { BootstrapInfo, ModSnapshot, ToastMessage } from '@plug/sdk';
 import {
   app,
   BrowserWindow,
@@ -10,12 +10,20 @@ import {
   ipcMain,
   Notification,
   nativeImage,
+  screen,
   shell,
 } from 'electron';
 import type { DiagnosticsSnapshot } from '../shared/bridge';
 import { getEnv, type IsolationManifest, verifyIsolation } from './isolation';
 import { ModsService } from './mods-service';
 import { AppStorage } from './storage';
+import {
+  MIN_WINDOW_HEIGHT,
+  MIN_WINDOW_WIDTH,
+  readWindowState,
+  resolveWindowPlacement,
+  writeWindowState,
+} from './window-state';
 import { WorldService } from './world-service';
 
 interface HostClipboardApi {
@@ -30,6 +38,7 @@ const electronClipboard = clipboard as unknown as HostClipboardApi;
 
 interface ParsedArgs {
   appHome: string | null;
+  windowState: string | null;
   safeMode: boolean;
   noBundledMods: boolean;
   testMode: boolean;
@@ -43,6 +52,7 @@ function parseArgs(argv: string[]): ParsedArgs {
   };
   return {
     appHome: get('app-home'),
+    windowState: get('window-state'),
     safeMode: argv.includes('--safe-mode'),
     noBundledMods: argv.includes('--no-bundled-mods'),
     testMode: argv.includes('--plug-test-mode'),
@@ -77,6 +87,9 @@ const appHome = manifest
   : process.env.PLUG_HOME
     ? path.resolve(process.env.PLUG_HOME)
     : path.join(os.homedir(), '.config', 'plug');
+const windowStatePath = args.windowState
+  ? path.resolve(args.windowState)
+  : path.join(appHome, 'window-state.json');
 
 if (isolationFailure) {
   console.error('[plug] isolation refusal:', isolationFailure);
@@ -345,11 +358,14 @@ async function bootstrap(): Promise<void> {
         ? path.join(appRoot, 'resources', 'icon.ico')
         : path.join(appRoot, 'resources', 'icon.png');
     const windowIcon = nativeImage.createFromPath(iconPath);
+    const placement = resolveWindowPlacement(
+      readWindowState(windowStatePath),
+      screen.getAllDisplays().map((display) => display.workArea),
+    );
     mainWindow = new BrowserWindow({
-      width: 1440,
-      height: 920,
-      minWidth: 940,
-      minHeight: 600,
+      ...placement.bounds,
+      minWidth: MIN_WINDOW_WIDTH,
+      minHeight: MIN_WINDOW_HEIGHT,
       backgroundColor: '#0b0f14',
       icon: windowIcon.isEmpty() ? iconPath : windowIcon,
       title: 'Plug',
@@ -367,16 +383,54 @@ async function bootstrap(): Promise<void> {
         additionalArguments: args.testMode ? ['--plug-test-mode'] : [],
       },
     });
+    let windowStateReady = false;
+    let windowStateTimer: NodeJS.Timeout | null = null;
+    const persistWindowState = () => {
+      if (!mainWindow || mainWindow.isDestroyed() || !windowStateReady) return;
+      const bounds = mainWindow.getNormalBounds();
+      writeWindowState(windowStatePath, {
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+        maximized: mainWindow.isMaximized(),
+      });
+    };
+    const scheduleWindowState = () => {
+      if (!windowStateReady) return;
+      clearTimeout(windowStateTimer ?? undefined);
+      windowStateTimer = setTimeout(() => {
+        windowStateTimer = null;
+        persistWindowState();
+      }, 150);
+    };
     mainWindow.once('ready-to-show', () => {
+      windowStateReady = true;
+      if (placement.maximized) mainWindow?.maximize();
       mainWindow?.show();
     });
     mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     mainWindow.webContents.on('will-navigate', (event, url) => {
       if (!windowAllowed(url)) event.preventDefault();
     });
-    mainWindow.on('maximize', () => send('plug:window:maximized', true));
-    mainWindow.on('unmaximize', () => send('plug:window:maximized', false));
+    mainWindow.on('move', scheduleWindowState);
+    mainWindow.on('resize', scheduleWindowState);
+    mainWindow.on('maximize', () => {
+      scheduleWindowState();
+      send('plug:window:maximized', true);
+    });
+    mainWindow.on('unmaximize', () => {
+      scheduleWindowState();
+      send('plug:window:maximized', false);
+    });
+    mainWindow.on('close', () => {
+      clearTimeout(windowStateTimer ?? undefined);
+      windowStateTimer = null;
+      persistWindowState();
+    });
     mainWindow.on('closed', () => {
+      clearTimeout(windowStateTimer ?? undefined);
+      windowStateTimer = null;
       mainWindow = null;
     });
     const devUrl = process.env.ELECTRON_RENDERER_URL;

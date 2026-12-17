@@ -15,6 +15,7 @@ import {
   collectVersions,
   writeReport,
   appDir,
+  testWindowStatePath,
 } from './lib-run.mjs';
 
 const require = createRequire(import.meta.url);
@@ -30,12 +31,21 @@ export async function runProdPath() {
     const prodHome = join(run.runDir, 'plug-home');
     const port = await freePort();
     const electronPath = require('electron');
-    child = spawn(electronPath, ['.', `--remote-debugging-port=${port}`, '--plug-test-mode'], {
-      cwd: appDir,
-      env: { ...run.env, PLUG_HOME: prodHome, ELECTRON_ENABLE_LOGGING: '1' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: false,
-    });
+    child = spawn(
+      electronPath,
+      [
+        '.',
+        `--remote-debugging-port=${port}`,
+        `--window-state=${testWindowStatePath}`,
+        '--plug-test-mode',
+      ],
+      {
+        cwd: appDir,
+        env: { ...run.env, PLUG_HOME: prodHome, ELECTRON_ENABLE_LOGGING: '1' },
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: false,
+      },
+    );
     let stderr = '';
     child.stderr.on('data', (d) => {
       stderr += d.toString();

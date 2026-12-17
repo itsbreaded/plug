@@ -50,7 +50,9 @@ Every live test and `runner.mjs` launch creates a fresh `app/.runs/<run-id>/` wi
 The main process verifies the isolation manifest and core id before connecting, and refuses default
 or unverified endpoints (`ISOLATION_REFUSED`, exit 2). Tests never attach to, type into or close the
 owner's default core, terminals, Spaces or layouts. The runner stops only the isolated core it
-started. Reference repos (`C:/Code/herdr-app`, `C:/Code/herdr`) remain read-only.
+started. Reference repos (`C:/Code/herdr-app`, `C:/Code/herdr`) remain read-only. Every isolated
+launch passes `--window-state=<app/.runs/window-state.json>`, so test windows reopen where they were
+last dragged even though each run gets a fresh app home (D-045).
 
 ```sh
 node runner.mjs verify       # start isolated core, verify hello/core-id, stop it
@@ -155,6 +157,7 @@ Production: `~/.config/plug` (override with `PLUG_HOME`). Isolated: `<run>/app-h
 settings.json          layout, theme, terminal typography, sidebar, zoom, sounds, disabledMods, pluginSettings
 keys.json              user key overrides (global + terminal sections; bundled defaults are merged)
 view.json              app-local active Space/tab/pane, focus, zoom, splitter weights, pane swaps
+window-state.json      last main-window bounds and maximized state
 layouts/<name>.js      user Layout mods (ESM: export default createLayout(api); optional css/title/description)
 mods/<id>/mod.json     user Plugin mods + main.js
 themes/<name>.json     user Theme mods (token JSON)

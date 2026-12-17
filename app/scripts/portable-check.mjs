@@ -12,6 +12,7 @@ import {
   Cdp,
   writeReport,
   appDir,
+  testWindowStatePath,
 } from './lib-run.mjs';
 
 export async function runPortableCheck() {
@@ -26,12 +27,20 @@ export async function runPortableCheck() {
     iso = await startIsolatedCore(run);
     const prodHome = join(run.runDir, 'plug-home');
     const port = await freePort();
-    child = spawn(exe, [`--remote-debugging-port=${port}`, '--plug-test-mode'], {
-      cwd: join(appDir, 'dist', 'Plug-win32-x64'),
-      env: { ...run.env, PLUG_HOME: prodHome },
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: false,
-    });
+    child = spawn(
+      exe,
+      [
+        `--remote-debugging-port=${port}`,
+        `--window-state=${testWindowStatePath}`,
+        '--plug-test-mode',
+      ],
+      {
+        cwd: join(appDir, 'dist', 'Plug-win32-x64'),
+        env: { ...run.env, PLUG_HOME: prodHome },
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: false,
+      },
+    );
     let stderr = '';
     child.stderr.on('data', (d) => {
       stderr += d.toString();
