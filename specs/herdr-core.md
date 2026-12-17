@@ -35,6 +35,8 @@ Offer each unsaved address once. Match saved SSH targets and literal Host aliase
 
 Show the local and last reported remote hc versions. Offer Update only for a known remote version older than the running local version. On click, use [Herdr desktop's command](research/herdr-notes.md#desktop-machine-updates), report progress and failure, then refresh from core. Refuse a mismatched local CLI. Never force a downgrade or initiate a background install.
 
+After an installer error, briefly poll machine.list without repeating the installation. Report a verified version only when the same saved name and core ID are connected at the requested version. Otherwise show an unconfirmed result with the diagnostic and advise checking the version before retrying. A later dashboard refresh failure must not override a known installer result.
+
 See [verification](research/plug-app-verification.md#machines-settings). Cross-machine Spaces (OQ-004) and compatibility policy (OQ-016) remain open.
 
 ## Harness support (day one, D-010)

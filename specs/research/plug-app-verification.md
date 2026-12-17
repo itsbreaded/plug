@@ -2,6 +2,8 @@
 
 ## Machines settings
 
+2026-12-17 follow-up. After an owner-initiated update reported install_failed, read-only hc machine ls showed the affected remote connected on 0.1.23, matching local hc. The underlying exit cause remains unknown. No reinstall was attempted. Tests simulated a transient list error, reconnection, stale version, disconnected target and changed identity. Isolated run plug-app-mxs6ss8j-cmmkj checked the verified message and removal of Update with a simulated reconnect at 1280 px, plus the machine list at 650 px. A disposable real-host test remains open.
+
 2026-12-17, D-083. The [isolated Electron check](../../app/scripts/machines-check.mjs) verified a dedicated pipe and core ID, duplicate aliases, Refresh after changing a disposable config, empty target validation and 1280/650 px screenshots. The simulated remote rows showed Update only for the older build and reported success on click. Run plug-app-mxs6hmjj-3nmqn stored the screenshots under app/.runs. [Unit tests](../../app/tests/machines.test.ts) cover address filtering, version comparison, command selection, failures and registry RPCs with doubles. Build, typecheck and renderer contract passed. No live machines were changed. Next use a disposable older SSH host through ProxyJump, update it, and verify version convergence and terminal survival.
 
 Continuation of the [Windows terminal-engine spike](windows-terminal-spike.md) into the production `app/`: migration to the

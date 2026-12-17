@@ -686,8 +686,23 @@ export class WorldService extends EventEmitter {
         this.updatingMachines.add(machine);
         try {
           const entry = this.snapshot.machines.find(m => m.name === machine);
-          const result = await updateMachine(entry, this.snapshot.coreVersion, this.pipePath);
-          await this.refresh();
+          const version = this.snapshot.coreVersion;
+          const id = isRecord(entry?.raw) ? entry.raw.id : null;
+          const client = this.client;
+          const result = await updateMachine(entry, version, this.pipePath, async () => {
+            if (!id) return false;
+            for (const delay of [0, 500, 1000, 2000, 3000, 4000]) {
+              if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+              if (!client.isConnected) return false;
+              const list = await client.request<{ machines: RawMachineView[] }>('machine.list', {}, 2000)
+                .catch(() => null);
+              const current = list?.machines.find(m => m.name === machine);
+              if (current && current.id !== id) return false;
+              if (current?.state === 'connected' && current.version === version) return true;
+            }
+            return false;
+          });
+          await this.refresh().catch(e => this.log('machine-update-refresh-failed', { machine, error: errorMessage(e) }));
           return result;
         } finally {
           this.updatingMachines.delete(machine);

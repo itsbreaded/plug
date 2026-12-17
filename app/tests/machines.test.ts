@@ -86,3 +86,43 @@ it('uses registry methods for rename and removal', async () => {
     ['machine.rm', {machine:'desk'}],
   ]);
 });
+
+it.each(['reconnected', 'offline', 'old version', 'replaced'] as const)(
+  'checks the same connected core after an installer error (%s)', async outcome => {
+    const service = new WorldService({
+      pipePath: 'test',
+      clipboardReader: async () => ({ hasText: false, text: '', hasImage: false, imagePng: null }),
+    });
+    const before = {name: 'vm', version: '0.1.22', raw: {id: 'original'}};
+    const now = {
+      name: 'vm', id: outcome === 'replaced' ? 'other' : 'original',
+      state: outcome === 'offline' ? 'unreachable' : 'connected',
+      version: outcome === 'old version' ? '0.1.22' : '0.1.23',
+    };
+    const request = vi.fn().mockRejectedValueOnce(new Error('restarting')).mockResolvedValue({machines: [now]});
+    Object.assign(service, {
+      client: {isConnected: true, request},
+      snapshot: {coreVersion: '0.1.23', machines: [before]},
+    });
+    vi.spyOn(service, 'refresh').mockRejectedValue(new Error('unrelated refresh error'));
+    const stderr = JSON.stringify({error: {
+      kind: 'install_failed', hint: 'nothing was changed there', message: 'on vm: failed (see above)',
+    }});
+    cli.mockClear().mockResolvedValueOnce({stdout: 'hc 0.1.23'})
+      .mockRejectedValueOnce(Object.assign(new Error('Command failed'), {stderr}));
+    vi.useFakeTimers();
+    try {
+      const result = service.action('machine.update', {name: 'vm'});
+      const check = outcome === 'reconnected'
+        ? expect(result).resolves.toEqual({version:'0.1.23', verifiedAfterError:true})
+        : expect(result).rejects.toThrow(/^Could not confirm hc 0.1.23 on vm. The remote installer reported an error. Check the version before retrying.$/);
+      await vi.runAllTimersAsync();
+      await check;
+      expect(cli).toHaveBeenCalledTimes(2);
+      expect(request).toHaveBeenCalledWith('machine.list', {}, 2000);
+      expect(request).toHaveBeenCalledTimes(['reconnected','replaced'].includes(outcome) ? 2 : 6);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

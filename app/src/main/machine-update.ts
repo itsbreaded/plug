@@ -25,7 +25,25 @@ export function olderCore(remote?: string | null, local?: string | null) {
   return left.length < right.length;
 }
 
-export async function updateMachine(machine: MachineInfo | undefined, local: string | null, pipe: string) {
+function updateFailure(error: unknown) {
+  const failure = error as { stderr?: string; stdout?: string; message?: string };
+  for (const output of [failure?.stderr, failure?.stdout]) {
+    if (!output) continue;
+    try {
+      const detail = JSON.parse(output).error;
+      if (detail?.kind === 'install_failed' && detail.message?.includes('failed (see above)')) {
+        return 'The remote installer reported an error.';
+      }
+      if (typeof detail?.message === 'string') return detail.message;
+    } catch { /* Non-JSON diagnostic. */ }
+  }
+  return failure?.stderr?.trim() || failure?.message || 'The updater exited unexpectedly.';
+}
+
+export async function updateMachine(
+  machine: MachineInfo | undefined, local: string | null, pipe: string,
+  verify?: () => Promise<boolean>,
+) {
   if (!machine || machine.name.startsWith('-') || !olderCore(machine.version, local)) {
     throw new Error('No update available for this machine.');
   }
@@ -34,8 +52,14 @@ export async function updateMachine(machine: MachineInfo | undefined, local: str
   if (cli.stdout.trim() !== 'hc ' + local) {
     throw new Error('The hc on PATH differs from the running local core. Check the local installation before updating.');
   }
-  const { stdout } = await run('hc', ['machine', 'update', machine.name], { ...options, timeout: 180000 });
-  const result = JSON.parse(stdout);
-  if (typeof result?.version !== 'string') throw new Error('No version returned by hc. Check the machine status.');
-  return { version: result.version };
+  try {
+    const { stdout } = await run('hc', ['machine', 'update', machine.name], { ...options, timeout: 180000 });
+    const result = JSON.parse(stdout);
+    if (typeof result?.version !== 'string') throw new Error('No version returned by hc.');
+    return { version: result.version };
+  } catch (error) {
+    // A nonzero installer exit can follow a successful binary swap. Never retry the install.
+    if (await verify?.()) return { version: local, verifiedAfterError: true };
+    throw new Error(`Could not confirm hc ${local} on ${machine.name}. ${updateFailure(error)} Check the version before retrying.`);
+  }
 }

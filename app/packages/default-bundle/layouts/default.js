@@ -1270,7 +1270,7 @@ export default function createLayout(api) {
         setEdit(null);
         refresh(n => n + 1);
       } catch (e) {
-        setError(e.message || String(e));
+        setError((e.message || String(e)).replace(/^Error invoking remote method 'plug:action': (?:Error: )?/, ''));
       } finally {
         setBusy('');
       }
@@ -1309,6 +1309,9 @@ export default function createLayout(api) {
             ${!current && !editing && html`<div className="plug-form-row">
               ${updates.includes(m.name) && button('Update', () => perform('Updating ' + m.name, async () => {
                 const result = await api.action('machine.update', { name: m.name });
+                if (result.verifiedAfterError) {
+                  return m.name + ' is connected on hc ' + result.version + '. The installer reported an error, but the version was verified.';
+                }
                 return 'Updated ' + m.name + ' to hc ' + result.version;
               }), 'primary')}
               ${button('Rename', () => setEdit({ name: m.name, value: m.name }))}

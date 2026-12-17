@@ -35,13 +35,17 @@ try {
   // Simulate the remote rows in a disposable Layout. Never contact an SSH host.
   const layout = readFileSync(join(appDir, 'packages/default-bundle/layouts/default.js'), 'utf8');
   const fixture = layout.replace('function Machines({ world }) {', `function Machines({ world }) {
+    const [updated, setUpdated] = useState(false);
     world = { ...world, coreVersion: '0.1.23', machines: [
       { name: 'desk', host: 'desktop', connected: true, version: '0.1.23' },
-      { name: 'builder', host: 'linux', connected: true, version: '0.1.22' },
+      { name: 'builder', host: 'linux', connected: true, version: updated ? '0.1.23' : '0.1.22' },
     ] };
     const fixtureAction = async (action, args) => {
-      if (action === 'machine.updates') return ['builder'];
-      if (action === 'machine.update' && args.name === 'builder') return { version: '0.1.23' };
+      if (action === 'machine.updates') return updated ? [] : ['builder'];
+      if (action === 'machine.update' && args.name === 'builder') {
+        setUpdated(true);
+        return { version: '0.1.23', verifiedAfterError: true };
+      }
       throw Error('Unexpected action ' + action);
     };
   `).replaceAll("api.action('machine.update", "fixtureAction('machine.update");
@@ -64,7 +68,12 @@ try {
     await cdp.screenshot(join(run.screensDir, 'remote-' + width + '.png'));
   }
   await click('Update');
-  await cdp.waitFor(panel + "?.innerText.includes('Updated builder to hc 0.1.23')");
+  await cdp.waitFor(panel + "?.innerText.includes('builder is connected on hc 0.1.23')");
+  await cdp.waitFor(panel + "?.innerText.includes('the version was verified')");
+  assert.equal(await cdp.evaluate(panel + ".innerText.includes('Error invoking remote method')"), false);
+  await cdp.waitFor("![...document.querySelectorAll('.plug-machine-row button')].some(b => b.textContent.trim() === 'Update')");
+  assert.equal(await cdp.evaluate(panel + ".innerText.includes('0.1.22')"), false);
+  await cdp.screenshot(join(run.screensDir, 'verified.png'));
   console.log(run.screensDir);
 } finally {
   await host?.close();
