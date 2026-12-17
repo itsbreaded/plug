@@ -23,6 +23,8 @@ The kernel writes local settings, keys, view and per-plugin JSON data atomically
 
 ## Session restoration
 
+The [Windows direct-launch fixture](research/windows-session-recovery.md) covers native core recovery and the terminal lifecycle. Run it with `node app/scripts/session-recovery.mjs` from the repository root. Continue with shared-tree placement across two Plug Spaces, then the shell-child and abrupt-loss cases.
+
 1. **Plug closes while herdr-core keeps running.** Terminals continue running. On reopen, Plug reads the shared tree and reattaches to existing terminals; nothing is relaunched.
 2. **A process is lost after a machine or core restart.** herdr-core can recover a `keep` terminal in place using an OSC 7577 resume command or a fresh shell; this does not imply that every core restart kills processes. Plug requests `keep` on terminal creation. Harness integrations are responsible for providing resume information; `keep` alone is not full harness parity. See [herdr-core recovery capabilities](herdr-core.md#what-herdr-core-actually-provides-verified-hc-0123).
 3. **A terminal exits normally or is explicitly killed/closed in either client.** herdr-core treats ordinary exits and kills as final; Plug MUST NOT resurrect a closed terminal or treat it as a lost session to resume.

@@ -32,6 +32,7 @@ Start with 01–03, then read the area you are changing. Numbers order the index
 1. [Herdr reference notes](research/herdr-notes.md) — herdr-core, herdr TUI, herdr-app desktop home, and MultiAgent source evidence.
 2. [Windows terminal spike](research/windows-terminal-spike.md) — terminal engine and image workflow experiments.
 3. [Plug app verification](research/plug-app-verification.md) — implementation evidence, test results, and gaps for D-024–D-030.
+4. [Windows session recovery fixture](research/windows-session-recovery.md) — native OSC 7577 coverage and remaining placement checks.
 
 Research records what was observed at the time; it does not override later accepted decisions.
 
