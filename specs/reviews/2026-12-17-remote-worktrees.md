@@ -52,4 +52,13 @@ None. The original verification note identifies the same-host and CLI coverage l
 
 ## Resolution log
 
-F-01 through F-04 open for the implementing agent.
+F-01 through F-04 are resolved in the working tree. The Windows sidebar run `plug-sidebar-mxs1cjdn-ydjpt`, packaged automation with `remoteWorktreeLifecycle: true`, and 94 unit tests passed. Both integration runs used separate cores on the same host. Cross-host SSH remains unverified.
+
+| Finding | Fix and regression evidence |
+|---|---|
+| F-01 | The target path helper normalizes Windows roots, and the provider keeps an acknowledged destination available for read-only recovery. Real Windows Git passed the plain, trailing-backslash and parent-component roots. An injected post-add lookup failure returned the destination with exactly one add. |
+| F-02 | The chooser resolves the live checkout root and common Git directory against a fresh list before selecting or launching a Space. Replacing a listed checkout with a plain directory produced `target_gone` and preserved the active Pane and terminal count. |
+| F-03 | The peer fixture rejects local provider Git and checks logged `machine.exec` destinations and argument arrays for discovery, preview, add and reopen. It observed one add. |
+| F-04 | The packaged CLI passed named remote list, create and open. It rejected remote remove and refused list, create and open after peer removal, with no local checkout created. |
+
+The base checkout does not contain the earlier Git provider, automation dispatcher, affected sidebar UI or their lifecycle specs. The Windows path helper and its standalone tests can be committed independently with this review record. The integration edits share those pre-existing uncommitted files.
