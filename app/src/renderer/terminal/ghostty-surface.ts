@@ -231,6 +231,7 @@ export class GhosttySurface {
   private inHuman = false;
   private deliverPreserveScroll = false;
   private mouseProtocol = false;
+  private mouseHover = false;
   private scrollInputSeq = 0;
   /** One-shot cold presentation intent; owned here, never restarted by the manager. */
   private coldState: 'idle' | 'pending' | 'gated' | 'cancelled' = 'idle';
@@ -468,11 +469,11 @@ export class GhosttySurface {
       debug: false,
       onData: (data: string) => {
         if (this.disposed) return;
-        if (this.inHuman) this.emitHuman(data, { preserveScroll: this.deliverPreserveScroll });
+        if (this.inHuman) this.emitHuman(data, { preserveScroll: this.deliverPreserveScroll || this.mouseHover });
         else this.emitReply(data);
       },
       onBinary: (data: Uint8Array) => {
-        if (!this.disposed) this.emitHuman(data);
+        if (!this.disposed) this.emitHuman(data, { preserveScroll: this.mouseHover });
       },
       onResize: (c: number, r: number) => {
         this.cols = c;
@@ -557,6 +558,9 @@ export class GhosttySurface {
     const original = input.handleMouse.bind(input);
     input.handleMouse = (event: MouseEvent, kind: string) => {
       this.mouseProtocol = true;
+      // DECSET 1003 sends passive motion after a drag. Like key-up reports,
+      // it must reach the child without clearing selection or cancelling copy.
+      this.mouseHover = kind === 'move' && event.buttons === 0;
       const scrollToBottom = internal._scrollToBottom;
       internal._scrollToBottom = () => {};
       try {
@@ -564,6 +568,7 @@ export class GhosttySurface {
       } finally {
         if (scrollToBottom) internal._scrollToBottom = scrollToBottom;
         else delete internal._scrollToBottom;
+        this.mouseHover = false;
         this.mouseProtocol = false;
       }
     };

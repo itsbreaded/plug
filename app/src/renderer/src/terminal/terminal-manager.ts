@@ -105,7 +105,6 @@ export class TerminalManager {
   private readonly globalPending = new Map<string, Uint8Array[]>();
   private readonly hiddenPool: HTMLDivElement;
   private readonly appearance: () => Appearance;
-  private readonly preferLocalDrag: (address: string) => boolean;
   private readonly allowClipboardWrite: (address: string) => boolean;
   private readonly copyOnSelect: () => boolean;
   private readonly writeClipboard: (text: string) => Promise<boolean>;
@@ -122,19 +121,16 @@ export class TerminalManager {
 
   constructor({
     appearance,
-    preferLocalDrag = () => false,
     allowClipboardWrite = () => false,
     copyOnSelect = () => false,
     writeClipboard,
   }: {
     appearance: () => Appearance;
-    preferLocalDrag?: (address: string) => boolean;
     allowClipboardWrite?: (address: string) => boolean;
     copyOnSelect?: () => boolean;
     writeClipboard?: (text: string) => Promise<boolean>;
   }) {
     this.appearance = appearance;
-    this.preferLocalDrag = preferLocalDrag;
     this.allowClipboardWrite = allowClipboardWrite;
     this.copyOnSelect = copyOnSelect;
     this.writeClipboard =
@@ -433,14 +429,7 @@ export class TerminalManager {
       const activationModifier = platform.startsWith('Mac') ? event.metaKey : event.ctrlKey;
       if (link && activationModifier) return;
       const tracking = surface.getMouseTracking();
-      if (tracking !== 0 && !event.shiftKey && !event.altKey) {
-        if (event.ctrlKey || event.metaKey || !this.preferLocalDrag(address)) return;
-        // Claude copies a reported drag on its own machine. Let Chromium select
-        // locally instead, deferring the child press until we know it's a click.
-        event.stopPropagation();
-        this.beginGesture(record, event, tracking, true);
-        return;
-      }
+      if (tracking !== 0 && !event.shiftKey && !event.altKey) return;
       this.beginGesture(record, event, tracking);
       // Chromium treats Shift+press as extending the hidden textarea's caret.
       // Release it after registering the gesture so focus recovery stays suspended.
@@ -499,7 +488,7 @@ export class TerminalManager {
     if (hadGesture) this.cancelAutoCopy(record);
   }
 
-  private beginGesture(record: SurfaceRecord, event: MouseEvent, mouseTracking: number, deferClick = false): void {
+  private beginGesture(record: SurfaceRecord, event: MouseEvent, mouseTracking: number): void {
     this.retireGesture(record);
     this.cancelAutoCopy(record);
     const gesture: SelectionGesture = {
@@ -525,12 +514,6 @@ export class TerminalManager {
     const onUp = (ev: MouseEvent) => {
       if (ev.button !== 0 || !record.gesture) return;
       this.finishGesture(record, true);
-      if (deferClick && !gesture.moved && !record.disposed && record.container?.isConnected &&
-          record.surface.getMouseTracking() === mouseTracking) {
-        // Target the surface outside .term-grid to skip our gesture handler.
-        // WTerm captures the original mouseup on window in the bubble phase.
-        record.surface.element.dispatchEvent(new MouseEvent('mousedown', event));
-      }
     };
     const onCancel = () => {
       if (record.gesture) this.finishGesture(record, false);
