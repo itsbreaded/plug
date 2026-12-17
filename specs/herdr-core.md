@@ -29,14 +29,13 @@ Each client keeps its own app home. Plug records active Space/tab/pane focus, zo
 
 ## Machines
 
-Accepted (D-012):
+**Accepted (D-012, D-083).** herdr-core owns saved machines and connections. Plug reads the current user's OpenSSH config (~/.ssh/config in the platform home) for suggestions only. Add by alias so SSH keeps its login, keys and ProxyJump. Keep manual targets and optional sessions available. Rename and remove through core.
 
-- SSH including ProxyJump; local and remote machines in one app.
-- **Suggestions** are prepopulated from the system's `~/.ssh/config`; **actual machines** live in the app's own config file in the same format as `~/.ssh/config`, owned by the app. The two are interchangeable; machines from the system config appear as suggestions until added; add/remove and edit.
-- Deduplication by address: if the hostname/alias changes when the user adds it, the address should dedupe (one machine per resolved target, not per alias).
-- Show the herdr-core version installed on each machine and update it remotely from the app; a Machines section in the settings/menu.
+Offer each unsaved address once. Match saved SSH targets and literal Host aliases by case-insensitive HostName and effective port (default 22), independent of display name and login. Exclude command connectors from SSH matching. Keep all saved rows visible. Refresh discovery when opening Machines, on registry changes and on request. Static discovery supports Include, Host patterns and %h. It skips Match sections and performs no DNS lookup or shell execution.
 
-Direct SSH was verified against an isolated core. ProxyJump and remote core update UX were not exercised in the [app verification](research/plug-app-verification.md). Open: SSH-config/core registry sync (OQ-003), whether a Space may span machines (OQ-004), remote update UX (OQ-015) and version/compatibility policy (OQ-016).
+Show the local and last reported remote hc versions. Offer Update only for a known remote version older than the running local version. On click, use [Herdr desktop's command](research/herdr-notes.md#desktop-machine-updates), report progress and failure, then refresh from core. Refuse a mismatched local CLI. Never force a downgrade or initiate a background install.
+
+See [verification](research/plug-app-verification.md#machines-settings). Cross-machine Spaces (OQ-004) and compatibility policy (OQ-016) remain open.
 
 ## Harness support (day one, D-010)
 

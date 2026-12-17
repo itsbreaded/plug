@@ -22,11 +22,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Same source herdr clients use; expose it to mods as kernel/harness state; persist only Layout selection and app-local preferences locally if they are not part of the shared state.
 
 ### OQ-003 — Machines: app-owned SSH config vs herdr-core machine registry
-**Status:** Open · blocks machines feature
-**Question:** herdr-core has its own machine registry (`machine.add/list/connect/rename/rm`, targets, sessions, `via`). D-012 says actual machines live in an app-owned SSH-config-format file, with suggestions from the system SSH config. Which is authoritative, and how do add/remove/edit/rename/dedupe sync between the file, the UI and herdr-core?
-**Why it matters:** Machines drive Spaces, SSH/ProxyJump, terminal addresses and remote core updates. Two registries would drift.
-**Proposed default:** The app-owned file is the editable source of truth for the Machines section; it syncs into herdr-core's registry (which owns live connection state). System `~/.ssh/config` hosts are read-only suggestions. Dedupe on resolved host:port/user target, so renaming an alias keeps one machine.
-**Evidence:** herdr-core `machine.*` facts in the [reference research](research/herdr-notes.md).
+**Status:** Resolved by D-083. See [machine ownership and discovery](herdr-core.md#machines).
 
 ### OQ-004 — Can a Space span machines?
 **Status:** Open · blocks the Spaces data model
@@ -40,10 +36,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** A bundled **harness support** plugin using kernel events/storage and herdr-core reports; port herdr's detection rules and integration installer behavior, sharing integration files where safe. Kernel only carries raw OSC 7501/status and events.
 
 ### OQ-015 — Remote herdr-core version display and update UX
-**Status:** Open · blocks machines UI
-**Question:** How should the app show the herdr-core version on each machine and update it remotely (D-012)? When is an update offered/required, what does it do to running terminals, and what happens on failure/incompatibility?
-**Why it matters:** Remote cores may be older than the app's protocol expectations; updating a core can affect the owner's running work.
-**Proposed default:** Machines section shows each machine's core version (from core `server.status` via the machine); explicit "Update core" action runs the machine's `hc update` (via core's machine execution) after explaining that terminals keep running; never silent auto-update; show failures.
+**Status:** Resolved by D-083. Follow the [desktop update route](herdr-core.md#machines). OQ-016 still covers protocol support and local installation.
 
 ### OQ-016 — herdr-core version / protocol support policy
 **Status:** Open · blocks connection design

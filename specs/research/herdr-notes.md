@@ -1,5 +1,9 @@
 # Research notes — verified facts about the references
 
+## Desktop machine updates
+
+2026-12-17. The installed herdr-app.exe embeds the Settings code. machineRow gates Update with olderCore(remote, local), then machineAction runs hc machine update NAME. The TUI source in C:/Code/herdr/src/update.rs updates Herdr itself. Local hc 0.1.23 help confirms the remote command restarts the remote core while terminals keep running. The CLI in C:/Code/herdr-core/crates/herdr-core/src/cli/machine.rs looks up the saved name and installs through the saved target and session. Piped success returns machine and version. The hc schema exposes machine.rename(machine, new_name) and machine.rm(machine), with no update RPC.
+
 Facts here were checked by reading the sources on 2026-12-15 (owner's machine, Windows). They are evidence, not requirements. Re-verify only when a reference changes. Commands used: `hc --version`, `hc schema`, reading `C:\Code\herdr` docs/source, `git --git-dir=C:\Code\herdr-app show HEAD:<path>`, reading `C:\Code\multiagent`.
 
 References are **read-only** — never modify them.

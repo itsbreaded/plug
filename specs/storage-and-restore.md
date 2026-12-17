@@ -6,7 +6,7 @@
 
 | Data | Source of truth |
 |---|---|
-| Terminals, runtime machine state and reported terminal status | herdr-core. Plug mirrors runtime state; it MUST NOT keep a private authoritative copy (D-002). See [Machines](herdr-core.md#machines) for the separate SSH configuration requirement. |
+| Terminals, runtime machine state and reported terminal status | herdr-core. Plug mirrors runtime state; it MUST NOT keep a private authoritative copy (D-002). See [Machines](herdr-core.md#machines) for saved machine ownership and read-only discovery. |
 | Shared Spaces, Tabs and structural Pane tree | herdr-core's `herdr-app` document, resolved against the live terminal list. Structural creation/close updates the shared source (D-026). |
 | Active Space/Tab/Pane, focus, zoom, splitter weights, local pane moves/swaps | Plug's `view.json`. Resizing, moving or swapping locally does not modify the shared tree or herdr-app's home (D-026/D-036). |
 | Active Layout and Theme, settings, keybindings, plugin data | Plug's app home; not shared with herdr-app. See the [app-home file map](../app/README.md#app-home-layout). |

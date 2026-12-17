@@ -21,6 +21,8 @@ herdr is the behavioral reference. Expected at the terminal level:
 
 ## Settings
 
+**Machines (D-083).** List this computer first, then saved machines with connection state, version and applicable actions. Group [SSH suggestions](herdr-core.md#machines) separately with Add and Refresh. Keep manual entry available below them.
+
 **Implemented (D-034):** a two-pane dialog with Appearance, Terminal, Layouts & Themes, Plugins, Machines, Key Bindings, and About; cross-category search and Escape to close. See [storage](storage-and-restore.md) for the persisted settings and keys.
 
 **Proposed (OQ-020):** the full settings scope below. These are subject areas, not a competing navigation design:
@@ -29,7 +31,6 @@ herdr is the behavioral reference. Expected at the terminal level:
 - **Terminal** — Ghostty-related options, font, ligatures, cursor, scrollback, images, copy/paste behavior.
 - **Keybinds** — edit bindings per context; reset to default.
 - **Notifications** — in-app, OS, sounds, per-event (done, blocked, error), click behavior.
-- **Machines** — SSH machines list, suggestions from system config, proxyjump, core version/update, connection state.
 - **Integrations** — harness integrations installed/available per harness (herdr parity).
 - **Mods** — Layout / Theme / Plugin manager (OQ-026).
 - **About / Updates** — app version, herdr-core version, update actions.

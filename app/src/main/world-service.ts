@@ -1,4 +1,6 @@
 import { EventEmitter } from 'node:events';
+import { olderCore, updateMachine } from './machine-update';
+import { sshSuggestions } from './ssh-config';
 import os from 'node:os';
 import type {
   LayoutNode,
@@ -187,6 +189,7 @@ function stripTrailingSlashes(folder: string): string {
 }
 
 export class WorldService extends EventEmitter {
+  private readonly updatingMachines = new Set<string>();
   private readonly pipePath: string;
   private readonly expectedCoreId: string | null;
   private readonly clipboardReader: ClipboardReader;
@@ -672,6 +675,32 @@ export class WorldService extends EventEmitter {
         return this.pasteInto(args, 'text');
       case 'terminal.paste_image':
         return this.pasteInto(args, 'image');
+      case 'machine.suggestions':
+        return sshSuggestions(this.snapshot.machines);
+      case 'machine.updates':
+        return this.snapshot.machines.filter(m => olderCore(m.version, this.snapshot.coreVersion)).map(m => m.name);
+      case 'machine.update': {
+        const machine = argString(args, 'name');
+        if (!this.client?.isConnected) throw new Error('core not connected');
+        if (this.updatingMachines.has(machine)) throw new Error('Update already in progress');
+        this.updatingMachines.add(machine);
+        try {
+          const entry = this.snapshot.machines.find(m => m.name === machine);
+          const result = await updateMachine(entry, this.snapshot.coreVersion, this.pipePath);
+          await this.refresh();
+          return result;
+        } finally {
+          this.updatingMachines.delete(machine);
+        }
+      }
+      case 'machine.rename': {
+        if (!this.client?.isConnected) throw new Error('core not connected');
+        const machine = argString(args, 'name');
+        const new_name = argString(args, 'newName').trim();
+        await this.client.request('machine.rename', { machine, new_name });
+        await this.refresh();
+        return { ok: true };
+      }
       case 'machine.add':
         return this.actionMachineAdd(args);
       case 'machine.remove':
@@ -1017,7 +1046,7 @@ export class WorldService extends EventEmitter {
     if (!client?.isConnected) throw new Error('core not connected');
     const name = argString(args, 'name');
     if (!name) throw new Error('machine.remove requires a name');
-    await client.request('machine.remove', { name });
+    await client.request('machine.rm', { machine: name });
     await this.refresh();
     return { ok: true };
   }

@@ -167,6 +167,12 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-btn.small { padding:3px 8px; font-size:11px; }
 .plug-btn.ghost { background:transparent; border-color:transparent; color:var(--plug-muted); }
 .plug-btn.ghost:hover { background:var(--plug-hover); color:var(--plug-foreground); }
+.plug-machine-list { border:1px solid var(--plug-border); border-radius:9px; background:var(--plug-raised); }
+.plug-machine-row { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:12px 14px; overflow-wrap:anywhere; }
+.plug-machine-row + .plug-machine-row { border-top:1px solid var(--plug-border); }
+.plug-machine-row .plug-list-row-main { flex:1 1 145px; gap:4px; }
+.plug-machine-row .plug-list-row-sub { font-size:11px; color:var(--plug-muted); }
+.plug-machines .plug-form-grid { grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr)); }
 .plug-list { display:flex; flex-direction:column; gap:5px; }
 .plug-list-row { display:flex; align-items:center; gap:8px; padding:7px 9px; border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-background); min-width:0; }
 .plug-list-row-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
@@ -1224,6 +1230,130 @@ export default function createLayout(api) {
     </div>`;
   }
 
+  function Machines({ world }) {
+    const [suggestions, setSuggestions] = useState(null);
+    const [scanError, setScanError] = useState('');
+    const [updates, setUpdates] = useState([]);
+    const [revision, refresh] = useState(0);
+    const [busy, setBusy] = useState('');
+    const [error, setError] = useState('');
+    const [message, setMessage] = useState('');
+    const [edit, setEdit] = useState(null);
+    const [name, setName] = useState('');
+    const [target, setTarget] = useState('');
+    const [session, setSession] = useState('');
+    const targets = JSON.stringify(world.machines.map(m => [m.name, m.target, m.via]));
+    const versions = JSON.stringify(world.machines.map(m => [m.name, m.version]));
+    useEffect(() => {
+      let active = true;
+      setScanError('');
+      setSuggestions(null);
+      api.action('machine.suggestions').then(items => {
+        if (active) setSuggestions(items);
+      }, e => { if (active) setScanError(e.message); });
+      return () => { active = false; };
+    }, [targets, revision]);
+    useEffect(() => {
+      let active = true;
+      api.action('machine.updates').then(items => {
+        if (active) setUpdates(items);
+      }, e => { if (active) setError(e.message); });
+      return () => { active = false; };
+    }, [versions, world.coreVersion, revision]);
+
+    async function perform(label, action) {
+      setBusy(label);
+      setError('');
+      setMessage('');
+      try {
+        setMessage(await action());
+        setEdit(null);
+        refresh(n => n + 1);
+      } catch (e) {
+        setError(e.message || String(e));
+      } finally {
+        setBusy('');
+      }
+    }
+    function add(alias) {
+      const ssh = alias || target.trim() || name.trim();
+      if (!ssh) {
+        setMessage('');
+        return setError('Enter an SSH target or host alias.');
+      }
+      return perform('Connecting to ' + ssh, async () => {
+        await api.addMachine(alias ? { name: alias, target: alias } : {
+          name: name.trim() || undefined, target: ssh, session: session.trim() || undefined,
+        });
+        if (!alias) { setName(''); setTarget(''); setSession(''); }
+        return 'Added ' + ssh;
+      });
+    }
+    const button = (label, click, style = '') => html`<button type="button" className=${'plug-btn small ' + style}
+      disabled=${!!busy} onClick=${click}>${label}</button>`;
+    const local = { name: 'This computer', connected: world.connected, version: world.coreVersion };
+    return html`<div className="plug-settings-section plug-machines">
+      <div className="plug-section-title">Machines</div>
+      <div className="plug-machine-list">
+        ${[local, ...world.machines].map(m => {
+          const current = m === local;
+          const state = m.connected ? 'Connected' : (m.state || 'Disconnected').replaceAll('_', ' ');
+          const editing = !current && edit?.name === m.name;
+          return html`<div key=${current ? 'local' : 'remote-' + m.name} className="plug-machine-row">
+            <span className=${'plug-status-dot ' + (m.connected ? 'done' : m.state === 'connecting' ? 'working' : 'error')} />
+            <div className="plug-list-row-main">
+              <div className="plug-list-row-title">${m.name}</div>
+              <div className="plug-list-row-sub">${[m.host || m.target, state, m.version && 'hc ' + m.version, m.session].filter(Boolean).join(' · ')}</div>
+              ${m.error && html`<div className="plug-error-line">${m.error}</div>`}
+            </div>
+            ${!current && !editing && html`<div className="plug-form-row">
+              ${updates.includes(m.name) && button('Update', () => perform('Updating ' + m.name, async () => {
+                const result = await api.action('machine.update', { name: m.name });
+                return 'Updated ' + m.name + ' to hc ' + result.version;
+              }), 'primary')}
+              ${button('Rename', () => setEdit({ name: m.name, value: m.name }))}
+              ${button('Remove', () => setEdit({ name: m.name, remove: true }))}
+            </div>`}
+            ${editing && html`<div className="plug-form-row" style=${{ width: '100%' }}>
+              ${edit.remove ? html`<span className="plug-hint">Remove this machine? Its terminals keep running.</span>`
+                : html`<input className="plug-input" aria-label="New machine name" value=${edit.value}
+                    onInput=${e => setEdit({ ...edit, value: e.currentTarget.value })} />`}
+              ${button(edit.remove ? 'Confirm removal' : 'Save', () => perform(edit.remove ? 'Removing' : 'Renaming', async () => {
+                if (edit.remove) await api.removeMachine(m.name);
+                else await api.action('machine.rename', { name: m.name, newName: edit.value });
+                return edit.remove ? 'Removed ' + m.name : 'Renamed ' + m.name + ' to ' + edit.value.trim();
+              }), edit.remove ? 'danger' : 'primary')}
+              ${button('Cancel', () => setEdit(null))}
+            </div>`}
+          </div>`;
+        })}
+      </div>
+      ${updates.length > 0 && html`<div className="plug-hint">Update installs hc ${world.coreVersion} on the remote machine. Terminals keep running.</div>`}
+      ${error && html`<div role="alert" className="plug-error-line">${error}</div>`}
+      ${(busy || message) && html`<div role="status" className="plug-hint">${busy ? busy + '…' : message}</div>`}
+      <div className="plug-section-title">From SSH config ${button('Refresh', () => refresh(n => n + 1))}</div>
+      ${scanError ? html`<div className="plug-error-line">${scanError}</div>`
+        : suggestions?.length ? html`<div className="plug-machine-list">
+          ${suggestions.map(s => html`<div key=${s.address} className="plug-machine-row">
+            <div className="plug-list-row-main">
+              <div className="plug-list-row-title">${s.alias}</div>
+              <div className="plug-list-row-sub">${s.address}</div>
+            </div>
+            ${button('Add', () => add(s.alias))}
+          </div>`)}
+        </div>` : html`<div className="plug-hint">${suggestions ? 'No new hosts in ~/.ssh/config.' : 'Reading SSH config…'}</div>`}
+      <div className="plug-section-title">Add manually</div>
+      <div className="plug-form-grid">
+        ${[['SSH target', 'user@host:port or alias', target, setTarget], ['Name', 'Optional', name, setName],
+          ['Remote session', 'Default', session, setSession]].map(([label, placeholder, value, set]) =>
+            html`<label key=${label} className="plug-field"><span className="plug-label">${label}</span>
+              <input className="plug-input" placeholder=${placeholder} value=${value} onInput=${e => set(e.currentTarget.value)} />
+            </label>`)}
+      </div>
+      <div className="plug-form-row">${button('Add machine', () => add(), 'primary')}</div>
+    </div>`;
+  }
+
   function SettingsModal() {
     const overlay = api.useOverlay();
     const overlayName = typeof overlay === 'string' ? overlay : '';
@@ -1236,11 +1366,6 @@ export default function createLayout(api) {
     const [fontSize, setFontSize] = useState(String(settings.terminalFontSize));
     const [keysText, setKeysText] = useState('');
     const [keysError, setKeysError] = useState('');
-    const [machineName, setMachineName] = useState('');
-    const [machineTarget, setMachineTarget] = useState('');
-    const [machineSession, setMachineSession] = useState('');
-    const [machineBusy, setMachineBusy] = useState(false);
-    const [machineError, setMachineError] = useState('');
     const [diagnosticsText, setDiagnosticsText] = useState('');
     useEffect(() => {
       if (!settingsOpen) return;
@@ -1251,7 +1376,6 @@ export default function createLayout(api) {
       setFontSize(String(settings.terminalFontSize));
       setKeysText(JSON.stringify(state.keys, null, 2));
       setKeysError('');
-      setMachineError('');
     }, [overlayName, settingsOpen]);
     if (!settingsOpen) return null;
     const layouts = api.getEnabledLayouts();
@@ -1292,7 +1416,7 @@ export default function createLayout(api) {
       ...mods.plugins.map((m) => setting('plugins', `Plugin: ${m.title}`, m.id, `${m.description || ''} mod plugins`)),
       ...pluginSchemas.map((s) => setting('plugins', `Plugin settings: ${s.title}`, s.pluginId, 'plugin settings preferences')),
       setting('plugins', 'Open user mods', 'Open the user plugins folder', 'folder plugins mods'),
-      setting('machines', 'Add machine', 'Connect a remote SSH machine', 'ssh remote host machine'),
+      setting('machines', 'Add machine', 'Connect a remote SSH machine', 'ssh remote host machine update hc rename remove'),
       ...world.machines.map((m) => setting('machines', `Machine: ${m.name}`, `${m.target || 'machine'}${m.connected ? ' · connected' : ''}`, 'ssh remote machine')),
       ...Object.values(state.keys.global || {}).map((action) => setting('keys', actionLabel(action), 'Global key binding', 'hotkeys keys keyboard global')),
       ...Object.values(state.keys.terminal || {}).map((action) => setting('keys', actionLabel(action), 'Terminal key binding', 'hotkeys keys keyboard terminal')),
@@ -1317,28 +1441,6 @@ export default function createLayout(api) {
         await api.setKeys(parsed);
       } catch (e) {
         setKeysError(String(e && e.message ? e.message : e));
-      }
-    };
-    const addMachine = async () => {
-      if (!machineTarget.trim() && !machineName.trim()) {
-        setMachineError('Enter an SSH target or host alias.');
-        return;
-      }
-      setMachineBusy(true);
-      setMachineError('');
-      try {
-        await api.addMachine({
-          name: machineName.trim() || machineTarget.trim(),
-          target: machineTarget.trim() || machineName.trim(),
-          session: machineSession.trim() || undefined,
-        });
-        setMachineName('');
-        setMachineTarget('');
-        setMachineSession('');
-      } catch (e) {
-        setMachineError(String(e && e.message ? e.message : e));
-      } finally {
-        setMachineBusy(false);
       }
     };
     const renderModList = (items, kind, activeId) => html`<div className="plug-list">
@@ -1540,47 +1642,7 @@ export default function createLayout(api) {
               </div>
             </div>` : null}
 
-            ${!normalizedQuery && tab === 'machines' ? html`<div className="plug-settings-section">
-              <div className="plug-section-title">MACHINES</div>
-              <p className="plug-settings-section-desc">Connect remote SSH machines that run herdr-core. Machines are stored by herdr-core; remote Spaces live in each machine's own herdr-app document.</p>
-              <div className="plug-list">
-            <div className="plug-section-title">Configured machines (via herdr-core)</div>
-            ${world.machines.length === 0 ? html`<div className="plug-hint">No remote machines are configured on this core. Add one below using an SSH host alias (see ~/.ssh/config).</div>` : world.machines.map((m) => html`<div key=${m.name} className="plug-list-row">
-              <span className=${`plug-status-dot ${m.connected ? 'done' : m.state === 'connecting' ? 'working' : 'error'}`} />
-              <div className="plug-list-row-main">
-                <div className="plug-list-row-title"><span>${m.name}</span><span className="plug-tag">${m.state || (m.connected ? 'connected' : 'unknown')}</span>${m.version ? html`<span className="plug-tag">hc ${m.version}</span>` : null}</div>
-                <div className="plug-list-row-sub">target: ${m.target || '—'}${m.session ? ` · session: ${m.session}` : ' · default session'}${m.host ? ` · host ${m.host}` : ''}${m.error ? ` · ${m.error}` : ''}</div>
-              </div>
-              <button type="button" className="plug-btn small danger" onClick=${() => void api.removeMachine(m.name)}>Remove</button>
-            </div>`)}
-            <div className="plug-section-title" style=${{ marginTop: '10px' }}>Add machine</div>
-            <div className="plug-list-row" style=${{ alignItems: 'stretch', flexDirection: 'column', gap: '8px' }}>
-              <div className="plug-form-grid">
-                <div className="plug-field">
-                  <label className="plug-label">Name (shown in address)</label>
-                  <input className="plug-input" placeholder="home-server" value=${machineName} onInput=${(e) => setMachineName(e.currentTarget.value)} />
-                </div>
-                <div className="plug-field">
-                  <label className="plug-label">SSH target / host alias</label>
-                  <input className="plug-input" list="plug-ssh-hosts" placeholder="home-server" value=${machineTarget} onInput=${(e) => setMachineTarget(e.currentTarget.value)} />
-                  <datalist id="plug-ssh-hosts">
-                    ${(info?.sshHosts || []).map((host) => html`<option key=${host} value=${host} />`)}
-                  </datalist>
-                  <span className="plug-hint">Known ~/.ssh/config aliases: ${(info?.sshHosts || []).join(', ') || 'none'}</span>
-                </div>
-                <div className="plug-field">
-                  <label className="plug-label">Remote HC_SESSION (isolation; optional)</label>
-                  <input className="plug-input" placeholder="isolated session name" value=${machineSession} onInput=${(e) => setMachineSession(e.currentTarget.value)} />
-                </div>
-              </div>
-              ${machineError ? html`<div className="plug-error-line">${machineError}</div>` : null}
-              <div className="plug-form-row">
-                <button type="button" className="plug-btn primary" disabled=${machineBusy} onClick=${() => void addMachine()}>${machineBusy ? 'Connecting…' : 'Add machine'}</button>
-                <span className="plug-hint">Machines are stored by herdr-core; remote Spaces live in each machine's own herdr-app document.</span>
-              </div>
-            </div>
-            </div>
-            </div>` : null}
+            ${!normalizedQuery && tab === 'machines' ? html`<${Machines} world=${world} />` : null}
 
           ${!normalizedQuery && tab === 'keys' ? html`<div className="plug-settings-section">
             <div className="plug-section-title">KEY BINDINGS</div>

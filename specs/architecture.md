@@ -76,7 +76,7 @@ Grey areas still to settle in OQ-010: where the harness support layer lives (ker
 | Notifications | Event delivery + OS notification primitive | When/what to notify, click target, sounds, settings | OQ-021 |
 | Storage | Per-mod durable store | What to store: layout persistence, settings, session restore | OQ-006, D-014 |
 | Keys | Capture + dispatch + action registry | Default keymap, keybind editor | OQ-019 |
-| Machines | herdr-core machine APIs | SSH config file, suggestions, dedupe, UI, version/update flow | OQ-003, OQ-015 |
+| Machines | herdr-core registry and brokered SSH discovery and hc actions | Machine list, suggestions and update controls | [D-083](herdr-core.md#machines), OQ-010 |
 | Settings | Schema registry + store | Settings UI, defaults | OQ-020 |
 | Mods | Loader/live reload/errors | Manager UI | OQ-026 |
 | App shell, chrome, look | Windows, surface hosting | Layout mod + theme | OQ-008; D-029 |

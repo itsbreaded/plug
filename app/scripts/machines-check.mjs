@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
+
+const run = prepareRun();
+run.env.PLUG_BACKGROUND_TEST = '1';
+const ssh = join(run.env.USERPROFILE, '.ssh');
+mkdirSync(ssh);
+const config = join(ssh, 'config');
+writeFileSync(config, 'Host build build-old\n HostName 192.0.2.1\nHost studio\n HostName studio.example.org\n Port 2222\n');
+await startIsolatedCore(run);
+let host;
+try {
+  host = await launchApp(run);
+  const { cdp } = host;
+  const click = label => cdp.evaluate(`[...document.querySelectorAll('.settings-modal button')].find(b => b.textContent.trim() === ${JSON.stringify(label)}).click()`);
+  const panel = "document.querySelector('.plug-settings-content')";
+  await cdp.evaluate("window.__plug.dispatchAction('app.settings')");
+  await cdp.waitFor("!!document.querySelector('.plug-settings-tab')");
+  await click('Machines');
+  await cdp.waitFor(panel + "?.innerText.includes('studio.example.org:2222')");
+  assert.equal(await cdp.evaluate(panel + ".innerText.includes('build-old')"), false);
+  for (const width of [1280, 650]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {width, height:760, deviceScaleFactor:1, mobile:false});
+    await sleep(200);
+    assert(await cdp.evaluate(panel + '.scrollWidth <= ' + panel + '.clientWidth'));
+    await cdp.screenshot(join(run.screensDir, width + '.png'));
+  }
+  writeFileSync(config, 'Host fresh\n HostName 192.0.2.2\n');
+  await click('Refresh');
+  await cdp.waitFor(panel + "?.innerText.includes('192.0.2.2:22')");
+  await click('Add machine');
+  await cdp.waitFor(panel + "?.innerText.includes('Enter an SSH target')");
+  // Simulate the remote rows in a disposable Layout. Never contact an SSH host.
+  const layout = readFileSync(join(appDir, 'packages/default-bundle/layouts/default.js'), 'utf8');
+  const fixture = layout.replace('function Machines({ world }) {', `function Machines({ world }) {
+    world = { ...world, coreVersion: '0.1.23', machines: [
+      { name: 'desk', host: 'desktop', connected: true, version: '0.1.23' },
+      { name: 'builder', host: 'linux', connected: true, version: '0.1.22' },
+    ] };
+    const fixtureAction = async (action, args) => {
+      if (action === 'machine.updates') return ['builder'];
+      if (action === 'machine.update' && args.name === 'builder') return { version: '0.1.23' };
+      throw Error('Unexpected action ' + action);
+    };
+  `).replaceAll("api.action('machine.update", "fixtureAction('machine.update");
+  assert(fixture.includes('const fixtureAction'));
+  writeFileSync(join(run.appHome, 'layouts', 'machines-test.js'), fixture);
+  await cdp.waitFor("window.__plug.getState().mods.layouts.some(l => l.id === 'machines-test')");
+  await cdp.evaluate("window.__plug.setSettings({ layout: 'machines-test' })");
+  await cdp.waitFor("window.__plug.getState().layout?.id === 'machines-test'");
+  if (!await cdp.evaluate("!!document.querySelector('.plug-settings-tab')")) {
+    await cdp.evaluate("window.__plug.dispatchAction('app.settings')");
+    await cdp.waitFor("!!document.querySelector('.plug-settings-tab')");
+  }
+  await click('Machines');
+  await cdp.waitFor(panel + "?.innerText.includes('Update')");
+  assert.deepEqual(await cdp.evaluate("[...document.querySelectorAll('.plug-machine-row')].filter(x=>x.innerText.includes('Update')).map(x=>x.querySelector('.plug-list-row-title').textContent)"), ['builder']);
+  for (const width of [650, 1280]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {width, height:760, deviceScaleFactor:1, mobile:false});
+    await sleep(200);
+    assert(await cdp.evaluate(panel + '.scrollWidth <= ' + panel + '.clientWidth'));
+    await cdp.screenshot(join(run.screensDir, 'remote-' + width + '.png'));
+  }
+  await click('Update');
+  await cdp.waitFor(panel + "?.innerText.includes('Updated builder to hc 0.1.23')");
+  console.log(run.screensDir);
+} finally {
+  await host?.close();
+  stopIsolatedCore(run);
+}

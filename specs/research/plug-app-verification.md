@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Machines settings
+
+2026-12-17, D-083. The [isolated Electron check](../../app/scripts/machines-check.mjs) verified a dedicated pipe and core ID, duplicate aliases, Refresh after changing a disposable config, empty target validation and 1280/650 px screenshots. The simulated remote rows showed Update only for the older build and reported success on click. Run plug-app-mxs6hmjj-3nmqn stored the screenshots under app/.runs. [Unit tests](../../app/tests/machines.test.ts) cover address filtering, version comparison, command selection, failures and registry RPCs with doubles. Build, typecheck and renderer contract passed. No live machines were changed. Next use a disposable older SSH host through ProxyJump, update it, and verify version convergence and terminal survival.
+
 Continuation of the [Windows terminal-engine spike](windows-terminal-spike.md) into the production `app/`: migration to the
 chosen stack, default bundle, mod runtime/live edit, local + remote OMP image workflows,
 shared-app-name parity with isolated herdr-app, recovery/safe mode, and portable build.
