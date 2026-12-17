@@ -7,6 +7,32 @@
 - Explicit clear and an invalid-only report both led to a replacement shell without a reporter relaunch. The normally exited and explicitly killed terminals remained finished.
 - A previous run with state under `C:\Code\plug\app\.runs` received no OSC 7577 credential. Core logged that the state directory must be inside the account profile. The fixture now places its disposable state under `~/.cache/plug-session-runs`.
 
-The fixture exercises native core recovery with Plug closed. The next acceptance check is to create the two sessions in separate Plug Spaces, reopen Plug against the surviving core, and compare pane IDs and placement after a park/start cycle with one Space left in the background. PowerShell child ownership and abrupt VM loss still require separate runs.
+## Plug Spaces and PowerShell child
+
+2026-12-17. Re-ran `node app/scripts/session-recovery.mjs` with two same-directory sessions created in separate Plug Spaces. Closing and reopening Plug left both launch counts at one. After the core was parked and started, both reporters recovered before Plug reopened. The shared Space order, tab IDs, pane IDs, terminal addresses and split weights matched the original tree. The foreground Space stayed selected and attached to its recovered terminal.
+
+A third reporter registered from inside Windows PowerShell 5.1. It recovered in its original terminal. The reporter then cleared its own registration and exited. The retained PowerShell process accepted a test command. A second park/start recovered that shell's terminal without launching the reporter again.
+
+A second isolated core connected over the machine protocol using a dedicated local connector. Dropping the link preserved the peer process and produced no local substitute. Parking the peer while the link was down recovered its exact session before reconnection. Plug then resolved the original peer Space, tab, pane and terminal creation identity. This run used two cores on one Windows host.
+
+The fixture also uses spaces, Unicode and a PowerShell metacharacter in the working directory. A stale authenticated report could not replace the newer target. A removed resume directory and a missing executable each left a replacement shell without a reporter relaunch.
+
+Abrupt VM loss remains open. VirtualBox listed only Ubuntu guests, and Hyper-V denied local enumeration. The owner declined to use `work-vm` for testing. The Windows fixture verifies deliberate park/start and a process-preserving restart.
+
+## Native Pi and OMP recovery
+
+2026-12-17. On the same Windows and core versions, `node app/scripts/native-session-recovery.mjs pi` passed with Pi 1.10.0 through the npm `pi.cmd` launcher. The corresponding `omp` command passed with OMP 19.7.0 through its standalone Windows executable. Each harness used an isolated profile, explicit session directory, a working directory containing spaces, and a loopback model with tools and extension discovery disabled. Both sessions recovered under the same core terminal creation identity. In each case the resumed harness sent the original conversation history to the local model, kept the same durable session ID, and used the same transcript. OMP can prepend a title record to its version-3 session header.
+
+[Pi's terminal documentation](https://docs.earendil.com/pi/latest/terminal-setup) describes the resume flags and clear lifecycle. [OMP's restore documentation](https://github.com/can1357/oh-my-pi/blob/main/docs/session-operations-export-share-fork-resume.md) says native restore can also continue unfinished turns. The fixture used completed turns.
+
+### Codex and Claude Code evidence
+
+The [Codex Hooks reference](https://developers.openai.com/docs/hooks) supplies an exact session ID to hooks, but hook stdout is captured. Windows Codex 0.178.0 is still affected by the [native Windows program-resume gap](https://github.com/openai/codex/issues/68099). Its npm launcher strips the resume credential in the Windows spawn path. No verified Codex hook currently has both the owning PTY and credential.
+
+[Claude Code's Hooks reference](https://code.claude.com/docs/en/hooks) provides session IDs and startup reasons for resume, clear and fork. SessionStart stdout is captured for agent context. [Rex's Claude integration](https://www.superlogical.com/rex/docs/features/session-restore) shows a terminal-specific registration route, but does not establish that route for core on Windows. The Claude CLI was not available on the local PATH or in the standard user binary directory, so runtime feasibility remains open.
+
+## In-place hibernate and Wake constraints
+
+The local hc 0.1.23 schema exposes terminal input, keep, kill and new terminal creation. It exposes neither an atomic foreground-owner check plus process stop nor an exact-argv launch into a retained shell. The PowerShell fixture proves that a cooperating child can clear and return to its shell. It does not provide a way to ask an arbitrary agent to do so under an exclusive claim. That work needs a cooperating harness transport or a core primitive with terminal-incarnation and lease checks before the actions can be offered.
 
 The working-tree regression checks also passed. These were `check:specs`, `typecheck`, `test:unit` (106 tests), `test:contract`, `test:zero` and `test:plugins`.
