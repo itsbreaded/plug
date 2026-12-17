@@ -220,7 +220,7 @@ export class GhosttySurface {
   rows = 24;
   initialized = false;
   disposed = false;
-  lastClipboardWrite: string | null = null;
+  private clipboardSink?: (text: string) => void;
   lastVirtualError: string | null = null;
   private wt: WTerm | null = null;
   private core: GhosttyCore | null = null;
@@ -480,7 +480,7 @@ export class GhosttySurface {
         this.emitResize(c, r);
       },
       onClipboardWrite: (text: string) => {
-        this.lastClipboardWrite = text;
+        this.clipboardSink?.(text);
       },
     });
 
@@ -920,7 +920,7 @@ export class GhosttySurface {
     if (!this.initialized || !this.wt) throw new TerminalSurfaceError('surface not initialized');
   }
 
-  async write(bytes: Uint8Array | number[] | ArrayBuffer | string): Promise<void> {
+  async write(bytes: Uint8Array | number[] | ArrayBuffer | string, clipboardSink?: (text: string) => void): Promise<void> {
     this.assertAlive();
     const data = normalizeBytes(bytes);
     if (!data.length) return;
@@ -928,7 +928,13 @@ export class GhosttySurface {
     this.scanColorSchemeQuery(data);
     this.virtualTracker.feed(data);
     this.keepInitialLive();
-    this.wt!.write(data);
+    // WTerm drains OSC effects synchronously inside write. Never retain a payload for diagnostics.
+    this.clipboardSink = clipboardSink;
+    try {
+      this.wt!.write(data);
+    } finally {
+      this.clipboardSink = undefined;
+    }
     this.scheduleVirtualRender();
   }
 
@@ -1280,7 +1286,6 @@ export class GhosttySurface {
       imageElementCount: this.element.querySelectorAll('.term-image').length,
       canvasCount: this.element.querySelectorAll('canvas').length,
       placeholderGlyphCount: (lines.join('').match(/\u{10EEEE}/gu) || []).length,
-      lastClipboardWrite: this.lastClipboardWrite,
     };
   }
 

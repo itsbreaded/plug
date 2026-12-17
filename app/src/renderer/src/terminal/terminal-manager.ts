@@ -105,6 +105,7 @@ export class TerminalManager {
   private readonly globalPending = new Map<string, Uint8Array[]>();
   private readonly hiddenPool: HTMLDivElement;
   private readonly appearance: () => Appearance;
+  private readonly allowClipboardWrite: (address: string) => boolean;
   private readonly copyOnSelect: () => boolean;
   private readonly writeClipboard: (text: string) => Promise<boolean>;
   private readonly liveAddresses = new Set<string>();
@@ -120,14 +121,17 @@ export class TerminalManager {
 
   constructor({
     appearance,
+    allowClipboardWrite = () => false,
     copyOnSelect = () => false,
     writeClipboard,
   }: {
     appearance: () => Appearance;
+    allowClipboardWrite?: (address: string) => boolean;
     copyOnSelect?: () => boolean;
     writeClipboard?: (text: string) => Promise<boolean>;
   }) {
     this.appearance = appearance;
+    this.allowClipboardWrite = allowClipboardWrite;
     this.copyOnSelect = copyOnSelect;
     this.writeClipboard =
       writeClipboard ??
@@ -427,6 +431,12 @@ export class TerminalManager {
       const tracking = surface.getMouseTracking();
       if (tracking !== 0 && !event.shiftKey && !event.altKey) return;
       this.beginGesture(record, event, tracking);
+      // Chromium treats Shift+press as extending the hidden textarea's caret.
+      // Release it after registering the gesture so focus recovery stays suspended.
+      if (tracking && event.shiftKey && !event.altKey && !surface.getSelectionState().owns) {
+        surface.blur();
+        document.getSelection()?.removeAllRanges();
+      }
     };
     surface.element.addEventListener('mousedown', onMouseDown, true);
     record.cleanup.push(() => surface.element.removeEventListener('mousedown', onMouseDown, true));
@@ -803,7 +813,7 @@ export class TerminalManager {
       record.pending.push(data);
       return;
     }
-    this.queueWrite(record, data);
+    this.queueWrite(record, data, true);
   }
 
   private flushPending(record: SurfaceRecord): void {
@@ -850,8 +860,21 @@ export class TerminalManager {
     requestAnimationFrame(sample);
   }
 
-  private queueWrite(record: SurfaceRecord, data: Uint8Array): void {
+  private queueWrite(record: SurfaceRecord, data: Uint8Array, live = false): void {
     const stream = record.streamMeta;
+    const mount = record.mountGeneration;
+    const eligible = () =>
+      record.streamMeta === stream && record.attached && !record.disposed &&
+      record.mountGeneration === mount && record.streamFocused &&
+      this.allowClipboardWrite(record.address) && document.hasFocus() &&
+      record.surface.element.contains(document.activeElement) &&
+      record.container?.isConnected && record.container.getClientRects().length > 0;
+    const clipboard = live && !record.awaitingFirstPaint && eligible()
+      ? (text: string) => {
+          if (!text || text.length > 1_048_576 || /[\x00\ufffd]/.test(text) || !eligible()) return;
+          void this.writeClipboard(text).catch(() => {});
+        }
+      : undefined;
     record.writeQueue = record.writeQueue
       .then(async () => {
         if (record.disposed || record.streamMeta !== stream) return;
@@ -860,7 +883,7 @@ export class TerminalManager {
           record.surface.armColdFirstPaint();
           if (import.meta.env.DEV && record.address.includes('/')) this.traceColdFrames(record);
         }
-        await record.surface.write(data);
+        await record.surface.write(data, clipboard);
         if (firstPaint) {
           record.receivedPaint = true;
           if (record.streamMeta === stream) record.awaitingFirstPaint = false;

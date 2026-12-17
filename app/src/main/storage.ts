@@ -10,6 +10,7 @@ const DEFAULT_SETTINGS: Settings = {
   sidebarWidth: 264,
   sidebarCollapsed: false,
   terminalCopyOnSelect: false,
+  terminalClipboardWrites: false,
   sounds: { enabled: true },
   disabledMods: [],
 };
@@ -185,8 +186,8 @@ export class AppStorage {
       } else if (key === 'terminalFontSize') {
         const n = Number(value);
         if (Number.isFinite(n)) next.terminalFontSize = Math.min(32, Math.max(8, Math.round(n)));
-      } else if (key === 'terminalCopyOnSelect') {
-        if (typeof value === 'boolean') next.terminalCopyOnSelect = value;
+      } else if (key === 'terminalCopyOnSelect' || key === 'terminalClipboardWrites') {
+        if (typeof value === 'boolean') next[key] = value;
       } else if (value !== undefined) {
         next[key] = value;
       }

@@ -285,6 +285,8 @@ export class Kernel {
           palette: Array.isArray(this.state.theme.ansi) ? [...this.state.theme.ansi] : undefined,
         },
       }),
+      allowClipboardWrite: (address) =>
+        this.state.settings.terminalClipboardWrites === true && this.getActiveAddress() === address,
       copyOnSelect: () => this.state.settings.terminalCopyOnSelect === true,
       writeClipboard: async (text) => {
         const result = await this.bridge.writeClipboardText(text);

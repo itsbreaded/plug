@@ -1282,6 +1282,7 @@ export default function createLayout(api) {
       setting('appearance', 'Notification sounds', 'Enable notification sounds', 'sounds audio appearance'),
       setting('appearance', 'Zoom', 'Change interface zoom', 'scale size appearance'),
       setting('terminal', 'Terminal font family', 'Font used by terminal surfaces', 'font mono typography terminal'),
+      setting('terminal', 'Allow terminal clipboard writes (OSC 52)', 'Let focused programs copy text', 'copy remote fullscreen'),
       setting('terminal', 'Terminal font size', 'Font size for terminals', 'font px typography terminal'),
       setting('terminal', 'Copy on select', 'Copy a completed mouse selection to the clipboard', 'clipboard copy select mouse terminal'),
       setting('mods', 'Reload mods', 'Rescan layouts, themes and plugins', 'mods layouts themes files'),
@@ -1504,7 +1505,16 @@ export default function createLayout(api) {
                 />
                 <span className="plug-label">Copy on select</span>
               </label>
-              <span className="plug-hint">Writes a completed, nonempty mouse selection to the clipboard once. Off by default; explicit Copy always works.</span>
+              <span className="plug-hint">Writes a completed, nonempty mouse selection to the clipboard once. Hold Shift while dragging to select text in mouse-aware apps, then press Ctrl+C.</span>
+              <label className="plug-form-row">
+                <input
+                  type="checkbox"
+                  checked=${settings.terminalClipboardWrites === true}
+                  onChange=${(e) => void api.setSettings({ terminalClipboardWrites: e.currentTarget.checked })}
+                />
+                <span className="plug-label">Allow terminal clipboard writes (OSC 52)</span>
+              </label>
+              <span className="plug-hint">Allows the focused terminal, including remote programs, to replace your clipboard without asking. Enable only for trusted sessions.</span>
             </div>` : null}
 
             ${!normalizedQuery && tab === 'mods' ? html`<div className="plug-settings-section">

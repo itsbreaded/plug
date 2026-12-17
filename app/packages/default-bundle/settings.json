@@ -6,6 +6,7 @@
   "sidebarWidth": 264,
   "sidebarCollapsed": false,
   "terminalCopyOnSelect": false,
+  "terminalClipboardWrites": false,
   "sounds": { "enabled": true },
   "disabledMods": []
 }

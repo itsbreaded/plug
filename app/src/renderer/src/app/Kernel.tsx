@@ -417,6 +417,8 @@ function useGlobalKeys(kernel: Kernel): void {
           ? (state.keys.terminal?.[chord] ?? state.keys.global?.[chord])
           : state.keys.global?.[chord]
         : undefined;
+      // Refocusing the hidden input first would collapse a native drag selection.
+      if (!action && selectionOwner && chord === 'ctrl-c') action = 'terminal.copy';
       if (!action && macSelectAll) action = 'terminal.select_all';
       if (action) {
         event.preventDefault();
