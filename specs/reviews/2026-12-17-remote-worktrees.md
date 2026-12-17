@@ -6,7 +6,7 @@
 
 ## Summary
 
-Both specs remain Partial. No blocker or owner decision. The recorded same-host run covers the happy path. Fix F-01 and F-02 before repeating the sidebar checks on a separate SSH host. F-04 concerns the separate automation surface.
+Both specs remain Partial. F-01 through F-04 are resolved in the shared working tree. Follow-up findings F-05 and F-06 remain open. No owner decision is needed.
 
 ## Checks performed
 
@@ -46,11 +46,29 @@ Checked the accepted behavior, provider boundary, hc schema, test assertions and
 - **Proposed resolution:** Forward explicit remote machine arguments for supported methods, preserve the local-only remove guard and distinguish provider checks from CLI checks in the tracker. Test each named command against a disposable peer, including disconnected refusal without local fallback.
 - **Needs owner decision:** No
 
+### F-05 — Existing branch can silently become a detached checkout
+
+- **Severity:** Major
+- **Where:** Git provider main.js worktree.prepare and worktree.create, default.js SpaceWorktree Create handler
+- **Finding and evidence:** In disposable Windows Git via a machine.exec stand-in, create a branch and tag both named stale. Preview stale, delete just the branch, then confirm. Prepare returned ref stale and branch null. Git accepted the remaining tag and create returned a detached checkout. The UI compares against the returned checkout, losing the requested branch. The tag could point to different code.
+- **Proposed resolution:** Preserve the intended local branch across preview and confirmation. Verify the exact local ref immediately before add and compare the result against the intended branch before opening. On a post-add mismatch show the path for recovery without retrying. Retain arbitrary ref support for explicit CLI calls. Test a same-name tag at a different commit and branch deletion during preview.
+- **Needs owner decision:** No
+
+### F-06 — Local removal misses active Spaces reached through a junction
+
+- **Severity:** Major
+- **Where:** Git provider main.js resolveCheckout and worktree.remove
+- **Finding and evidence:** Created a disposable clean linked checkout and a Windows directory junction to it. With a simulated local Space and live terminal both using the junction as cwd, remove reached git worktree remove for the real path whether invoked with the junction or real path. The test intercepted the destructive command. Using the real path throughout returned conflict. Git resolves the checkout while the active-use guard compares only path strings.
+- **Proposed resolution:** Compare filesystem-resolved local identities for the target and active folders, including descendants and both launch and foreground cwd. Preserve lexical checks and refuse ambiguous removal. Test both target spellings and assert no remove command. Keep remote removal disabled.
+- **Needs owner decision:** No
+
 ## Questions and fact corrections
 
 None. The original verification note identifies the same-host and CLI coverage limits.
 
 ## Resolution log
+
+Follow-up review of the working tree at 8cbc6f8 on 2026-12-17 confirmed the four fixes in source and regression fixtures. The targeted worktree-provider, worktree-paths and automation-dispatch suites passed all 16 tests. The two additional provider probes above reproduced F-05 and F-06. No Electron or cross-host run in this pass.
 
 F-01 through F-04 are resolved in the working tree. The Windows sidebar run `plug-sidebar-mxs1cjdn-ydjpt`, packaged automation with `remoteWorktreeLifecycle: true`, and 94 unit tests passed. Both integration runs used separate cores on the same host. Cross-host SSH remains unverified.
 
