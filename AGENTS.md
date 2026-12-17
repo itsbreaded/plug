@@ -58,7 +58,9 @@ Another agent may review the specs. Reviewers follow [specs/reviews/README.md](s
 
 ### Changes
 
-- Small, focused commits; one concern per change. Do not mix spec moves, refactors and features.
+- **Commit completed work before handoff** unless the owner explicitly asks to leave it uncommitted. Group by feature or fix. Include its tests, spec, delivery status and evidence together. Separate independent changes, mechanical moves and unrelated refactors. Give each commit a descriptive subject.
+- Compare against the starting worktree and index. Stage only your paths or hunks, including new files. Inspect the staged diff and run the relevant checks before committing. Preserve other agents' staged and unstaged work. Never sweep the checkout into a commit, discard others' edits or push without authorization.
+- Verify each commit with `git show --stat` and recheck `git status --short`. Report commit IDs and any work of yours left uncommitted. If overlapping edits prevent safe isolation, commit the independent parts and identify the exact remaining overlap.
 - Do not commit local harness scratch (`.dsh-*`, `dsh-window.png` are ignored). Do not delete them either.
 - Prefer editing existing docs over adding near-duplicates. Add a spec only for a real new area and link it from `specs/README.md`.
 - Keep `specs/open-questions.md` and `specs/decisions.md` exhaustive for anything decided or raised in conversation.
