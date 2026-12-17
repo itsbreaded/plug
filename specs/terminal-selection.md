@@ -35,11 +35,11 @@ Recorded Phase 1 run: `cd app && npm run test:selection`, isolated Windows Elect
 
 ## Fullscreen copy
 
-With mouse reporting enabled, plain drags belong to the application. Shift+drag starts a local selection. Chromium can extend the hidden input caret instead of selecting cells, so release the input and clear its stale range on a new Shift gesture. Ctrl+C copies an owned selection unless rebound. Without a selection it remains terminal input.
+When Claude Code reports its identity or runs directly and requests mouse tracking, Plug owns plain left drags. This keeps automatic copy and Ctrl+C local. For a click, defer the press until release and deliver one pair to Claude. Other mouse-reporting apps retain plain drags. Shift+drag starts a local selection. Chromium can extend the hidden input caret instead of selecting cells, so release the input and clear its stale range on a new Shift gesture. Ctrl+C copies an owned selection unless rebound. Without a selection it remains terminal input.
 
 Settings ? Terminal ? Allow terminal clipboard writes (OSC 52) is independently opt-in. WTerm delivers decoded requests synchronously. Only accept live output for the current attached, focused, visible pane with document and input focus at enqueue and dispatch. Skip pending and initial paint, empty text, NUL, replacement characters and more than 1,048,576 UTF-16 units. Never log payloads or answer reads. OQ-037 remains open for defaults.
 
-From app, run `node scripts/fullscreen-copy.mjs` with PLUG_BACKGROUND_TEST=1 after building. The isolated Windows run used an alternate screen with mouse mode 1002, real Shift-drag and Ctrl+C, and a clipboard spy. Local core passed OSC 52 through. Disabled and settings-overlay writes were rejected. Full and narrow settings screenshots were captured. Live remote Claude and reconnect coverage remain outstanding.
+From app, run `node scripts/fullscreen-copy.mjs` with PLUG_BACKGROUND_TEST=1 after building. The isolated Windows run used an alternate screen with mouse mode 1002, real Shift-drag and Ctrl+C, and a clipboard spy. Local core passed OSC 52 through. Disabled and settings-overlay writes were rejected. Full and narrow settings screenshots were captured. The fixture also checks plain Claude drags, automatic copy and click forwarding. An isolated remote Windows core over SSH running Claude Code 2.1.352 reported claude-code and SGR mode 1003. Before the fix Claude emitted OSC 52 on release and Ctrl+C reached the child. Afterward the clipboard spy received the selected text on release with Copy on select enabled and on Ctrl+C with either setting. A click delivered one press and release. Reconnect coverage remains outstanding.
 
 ## Implementation verification
 

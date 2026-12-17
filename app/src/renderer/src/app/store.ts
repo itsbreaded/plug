@@ -285,6 +285,12 @@ export class Kernel {
           palette: Array.isArray(this.state.theme.ansi) ? [...this.state.theme.ansi] : undefined,
         },
       }),
+      preferLocalDrag: (address) => {
+        const terminal = terminalForAddress(this.state.world, address);
+        const app = String(terminal?.status?.app ?? '').trim().toLowerCase().replace(/^herdr:/, '');
+        const command = terminal?.argv?.[0]?.split(/[\\/]/).pop()?.toLowerCase().replace(/\.exe$/, '');
+        return /^(claude|claude-code|claude code)$/.test(app || command || '');
+      },
       allowClipboardWrite: (address) =>
         this.state.settings.terminalClipboardWrites === true && this.getActiveAddress() === address,
       copyOnSelect: () => this.state.settings.terminalCopyOnSelect === true,

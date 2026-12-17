@@ -41,21 +41,37 @@ try {
     const b=row.getBoundingClientRect();
     return {x:b.left+1,y:b.top+b.height/2,w:s.getCellSize()[0]};
   })()`);
-  for (const [type,n] of [['mousePressed',0],['mouseMoved',4],['mouseMoved',10],['mouseReleased',10]]) {
-    await cdp.send('Input.dispatchMouseEvent',{type,x:x+w*n,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,modifiers:8});
-    await sleep(50);
-  }
+  const drag = async modifiers => {
+    for (const [type,n] of [['mousePressed',0],['mouseMoved',4],['mouseMoved',10],['mouseReleased',10]]) {
+      await cdp.send('Input.dispatchMouseEvent',{type,x:x+w*n,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,modifiers});
+      await sleep(50);
+    }
+  };
+  await drag(8);
   for (const type of ['rawKeyDown','keyUp']) await cdp.send('Input.dispatchKeyEvent',{type,key:'c',code:'KeyC',windowsVirtualKeyCode:67,modifiers:2});
   await sleep(100);
   assert.equal(await ev('s.getSelectionState().text'), 'Fullscreen');
   assert.deepEqual(await ev('copies'), ['Test','Fullscreen']);
+  await ev('window.__plug.setSettings({terminalCopyOnSelect:true})');
+  await ev(`k.manager.clearSelection(addr);k.manager.focus(addr);window.inputs=[];
+    s.onHumanInput(bytes=>inputs.push(String.fromCharCode(...bytes)));
+    k.state.world.terminals.find(t=>t.address===addr).status={app:'claude-code'};true`);
+  await drag(0);
+  await cdp.waitFor('copies.length===3');
+  assert.deepEqual(await ev('copies'), ['Test','Fullscreen','Fullscreen']);
+  assert.deepEqual(await ev('inputs'), []);
+  for (const type of ['mousePressed','mouseReleased']) {
+    await cdp.send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
+  }
+  await sleep(100);
+  assert.deepEqual(await ev('inputs'), ['\x1b[<0;1;1M','\x1b[<0;1;1m']);
   await ev('k.dispatchAction("app.settings")');
   await cdp.waitFor('!!document.querySelector(".plug-settings-tab")');
   await ev(`[...document.querySelectorAll('.plug-settings-tab')].find(t=>t.textContent.trim()==='Terminal').click()`);
   await cdp.waitFor('document.body.textContent.includes("Allow terminal clipboard writes")');
   await emit();
   await cdp.waitFor('document.body.textContent.includes("DONEDONEDONE")');
-  assert.deepEqual(await ev('copies'), ['Test','Fullscreen']);
+  assert.deepEqual(await ev('copies'), ['Test','Fullscreen','Fullscreen']);
   for (const width of [1400,760]) {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
     await sleep(300);
