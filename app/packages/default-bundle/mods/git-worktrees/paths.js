@@ -19,3 +19,14 @@ export function worktreePathKey(path) {
   const normalized = normalizeWorktreePath(path);
   return isWindowsPath(path) ? normalized.replace(/\/$/, '').toLowerCase() : normalized;
 }
+
+export async function hasActiveWorktreeFolder(checkout, folders, realpath) {
+  const inside = (root, folder) => folder === root || folder.startsWith(root.endsWith('/') ? root : root + '/');
+  const checkoutKey = worktreePathKey(checkout);
+  if (folders.some((folder) => inside(checkoutKey, worktreePathKey(folder)))) return true;
+  const resolvedRoot = worktreePathKey(await realpath(checkout));
+  for (const folder of new Set(folders)) {
+    if (inside(resolvedRoot, worktreePathKey(await realpath(folder)))) return true;
+  }
+  return false;
+}

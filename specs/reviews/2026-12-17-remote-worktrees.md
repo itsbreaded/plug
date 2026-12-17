@@ -6,7 +6,7 @@
 
 ## Summary
 
-Both specs remain Partial. F-01 through F-04 are resolved in the shared working tree. Follow-up findings F-05 and F-06 remain open. No owner decision is needed.
+Both specs remain Partial. F-01 through F-06 are resolved in the shared working tree. Cross-host SSH remains unverified.
 
 ## Checks performed
 
@@ -80,3 +80,10 @@ F-01 through F-04 are resolved in the working tree. The Windows sidebar run `plu
 | F-04 | The packaged CLI passed named remote list, create and open. It rejected remote remove and refused list, create and open after peer removal, with no local checkout created. |
 
 The base checkout does not contain the earlier Git provider, automation dispatcher, affected sidebar UI or their lifecycle specs. The Windows path helper and its standalone tests can be committed independently with this review record. The integration edits share those pre-existing uncommitted files.
+
+### F-05 and F-06 implementation
+
+- **F-05 resolved.** The preview carries the intended branch into creation. An existing branch requires an exact local ref check, and a checkout on a different branch or detached HEAD preserves its path for recovery without opening. The real-Git unit test used a tag at a different commit, observed no add after branch deletion, and verified an explicit CLI-style tag ref still works. The isolated Windows sidebar run `plug-sidebar-mxs3xx38-3ka88` refused creation after deletion while the preview was open.
+- **F-06 resolved.** The removal guard compares lexical and filesystem-resolved directory identities. Junction tests cover checkout and junction target spellings and use a saved Space folder, launch cwd and foreground cwd independently. No Git remove ran. The packaged CLI fixture also recorded `worktreeJunctionRemovalRefused: true`. Remote removal still returns unavailable.
+
+Build, typecheck, 98 unit tests, isolated sidebar, kernel-boundary contract, portable packaging and packaged automation passed. The F-06 path helper and its independent tests can be committed here. The provider, host API, sidebar, packaged test fixtures and delivery records overlap the pre-existing unpublished implementation.
