@@ -1,0 +1,23 @@
+{
+  "name": "plug-windows-terminal-engine-spike",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Isolated Windows terminal-engine spike for Plug (xterm.js vs Ghostty-backed renderer).",
+  "main": "src/main.cjs",
+  "type": "commonjs",
+  "scripts": {
+    "host": "node runner.mjs start",
+    "verify-isolation": "node runner.mjs verify",
+    "replay": "node runner.mjs replay",
+    "omp": "node runner.mjs omp",
+    "measure": "node runner.mjs measure"
+  },
+  "dependencies": {
+    "@wterm/dom": "0.6.1",
+    "@wterm/ghostty": "0.6.1",
+    "@xterm/addon-image": "0.10.0-beta.335",
+    "@xterm/xterm": "6.1.0-beta.340",
+    "electron": "45.7.0",
+    "pngjs": "^7.0.0"
+  }
+}

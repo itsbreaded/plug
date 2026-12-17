@@ -1,0 +1,911 @@
+{
+  "xterm": {
+    "engine": "xterm",
+    "runId": "plug-spike-mxppi8cj-ndmj0",
+    "checks": {
+      "pasteThumbnailVisible": true,
+      "transcriptImageVisible": false,
+      "liveSurfaceResizeAndMoveWithoutRecreate": true,
+      "scrollWorks": true,
+      "freshReattachNewEmulator": true,
+      "freshReattachTextOnly": true,
+      "remoteOsc5522Unverified": "no disposable SSH target configured; local only"
+    },
+    "layers": {
+      "capabilityDetection": {
+        "mode5522EnabledByOmp": true,
+        "terminalIdentityGhostty": true
+      },
+      "clipboardDelivery": {
+        "focused": true,
+        "mode5522AtPaste": true,
+        "servedBeforeExplicitPaste": 0,
+        "servedOnBlurredPaste": 0,
+        "blurPasteResult": {
+          "ok": false,
+          "reason": "terminal not focused"
+        },
+        "pasteChordOk": true,
+        "servedAfterExplicitPaste": 1,
+        "servedEvents": [
+          {
+            "t": 1797399925238,
+            "event": "osc5522-served",
+            "mime": "image/png",
+            "rawBytes": 1479,
+            "packets": 3
+          }
+        ],
+        "pasteInitEvents": [
+          {
+            "t": 1797399925236,
+            "event": "paste-init",
+            "path": "osc5522",
+            "mimes": [
+              "image/png"
+            ],
+            "bytes": 103
+          },
+          {
+            "t": 1797399926878,
+            "event": "paste-init",
+            "path": "native-empty-bracketed-paste",
+            "bytes": 12
+          }
+        ],
+        "pastePath": "native-empty-bracketed-paste (local Windows); osc5522 tested separately as diagnostic"
+      },
+      "rendering": {
+        "beforePasteImagePixels": 0,
+        "composerImagePixelsAll": 3883,
+        "composerImagePixelsBottom": 3883,
+        "composerVirtualBox": null,
+        "composerVirtualBoxPixels": null,
+        "composerScreenshot": "omp-xterm-composer.png",
+        "composerText": "\n                                      ████████████\n                                         ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄\n                                         ██  ██       ▀▄▄▀ █ █ █ █▄▄▀\n                                         ▒▒  ██                  █\n                                             ██       v19.7.0\n\n                 Tip: Turn on `/advisor` to attach a second model that reviews every turn\n                                        and quietly injects advice\n\n Warning: Built-in ollama provider: model discovery at http://0.0.0.0:11434/ (from OLLAMA_HOST) failed.\n Fix or unset OLLAMA_HOST, or add \"ollama\" to disabledProviders. Error: ECONNREFUSED: Unable to connect.\n Is the computer able to access the url?\n\n Enhanced paste failed: EPERM\n\n╭── 📷 #1 ───╮\n│            │\n│     📷     │\n│            │\n│􎻮̅̅􎻮̅̍􎻮̅̎􎻮̅̐􎻮̅̒􎻮̅̽􎻮̅̾􎻮̅̿􎻮̅͆􎻮̅͊􎻮̅͋􎻮̅͌│\n│􎻮̍̅􎻮̍̍􎻮̍̎􎻮̍̐􎻮̍̒􎻮̍̽􎻮̍̾􎻮̍̿􎻮̍͆􎻮̍͊􎻮̍͋􎻮̍͌│\n│􎻮̎̅􎻮̎̍􎻮̎̎􎻮̎̐􎻮̎̒􎻮̎̽􎻮̎̾􎻮̎̿􎻮̎͆􎻮̎͊􎻮̎͋􎻮̎͌│\n│􎻮̐̅􎻮̐̍􎻮̐̎􎻮̐̐􎻮̐̒􎻮̐̽􎻮̐̾􎻮̐̿􎻮̐͆􎻮̐͊􎻮̐͋􎻮̐͌│\n╰─ 📷 #1 \n\n\n\n\n\n",
+        "adapterState": {
+          "graphics": null,
+          "placeholderGlyphCount": null,
+          "imageElementCount": null,
+          "domCanvasCount": 1
+        },
+        "transcriptImagePixelsTop": 0,
+        "transcriptImagePixelsAll": 0,
+        "transcriptVirtualBox": null,
+        "transcriptVirtualBoxPixels": null,
+        "transcriptText": "                                        and quietly injects advice\n\n\n│     📷     │\n│            │\n│􎻮̅̅􎻮̅̍􎻮̅̎􎻮̅̐􎻮̅̒􎻮̅̽􎻮̅̾􎻮̅̿􎻮̅͆􎻮̅͊􎻮̅͋􎻮̅͌│\n│􎻮̍̅􎻮̍̍􎻮̍̎􎻮̍̐􎻮̍̒􎻮̍̽􎻮̍̾􎻮̍̿􎻮̍͆􎻮̍͊􎻮̍͋􎻮̍͌│\n│􎻮̎̅􎻮̎̍􎻮̎̎􎻮̎̐􎻮̎̒􎻮̎̽􎻮̎̾􎻮̎̿􎻮̎͆􎻮̎͊􎻮̎͋􎻮̎͌│\n│􎻮̐̅􎻮̐̍􎻮̐̎􎻮̐̐􎻮̐̒􎻮̐̽􎻮̐̾􎻮̐̿􎻮̐͆􎻮̐͊􎻮̐͋􎻮̐͌│\n                                                                                                           \n 📷 #1                                                                                                     \n                                                                                                           \n\n􎻮̅̅􎻮̅̍􎻮̅̎􎻮̅̐􎻮̅̒􎻮̅̽􎻮̅̾􎻮̅̿􎻮̅͆􎻮̅͊􎻮̅͋􎻮̅͌􎻮̅͐􎻮̅͑􎻮̅͒􎻮̅͗􎻮̅͛􎻮̅ͣ􎻮̅ͤ􎻮̅ͥ􎻮̅ͦ􎻮̅ͧ􎻮̅ͨ􎻮̅ͩ􎻮̅ͪ􎻮̅ͫ􎻮̅ͬ􎻮̅ͭ􎻮̅ͮ􎻮̅ͯ􎻮̅҃􎻮̅҄􎻮̅҅􎻮̅҆􎻮̅҇􎻮̅֒􎻮̅֓􎻮̅֔􎻮̅֕􎻮̅֗\n􎻮̍̅􎻮̍̍􎻮̍̎􎻮̍̐􎻮̍̒􎻮̍̽􎻮̍̾􎻮̍̿􎻮̍͆􎻮̍͊􎻮̍͋􎻮̍͌􎻮̍͐􎻮̍͑􎻮̍͒􎻮̍͗􎻮̍͛􎻮̍ͣ􎻮̍ͤ􎻮̍ͥ􎻮̍ͦ􎻮̍ͧ􎻮̍ͨ􎻮̍ͩ􎻮̍ͪ􎻮̍ͫ􎻮̍ͬ􎻮̍ͭ􎻮̍ͮ􎻮̍ͯ􎻮̍҃􎻮̍҄􎻮̍҅􎻮̍҆􎻮̍҇􎻮̍֒􎻮̍֓􎻮̍֔􎻮̍֕􎻮̍֗\n􎻮̎̅􎻮̎̍􎻮̎̎􎻮̎̐􎻮̎̒􎻮̎̽􎻮̎̾􎻮̎̿􎻮̎͆􎻮̎͊􎻮̎͋􎻮̎͌􎻮̎͐􎻮̎͑􎻮̎͒􎻮̎͗􎻮̎͛􎻮̎ͣ􎻮̎ͤ􎻮̎ͥ􎻮̎ͦ􎻮̎ͧ􎻮̎ͨ􎻮̎ͩ􎻮̎ͪ􎻮̎ͫ􎻮̎ͬ􎻮̎ͭ􎻮̎ͮ􎻮̎ͯ􎻮̎҃􎻮̎҄􎻮̎҅􎻮̎҆􎻮̎҇􎻮̎֒􎻮̎֓􎻮̎֔􎻮̎֕􎻮̎֗\n􎻮̐̅􎻮̐̍􎻮̐̎􎻮̐̐􎻮̐̒􎻮̐̽􎻮̐̾􎻮̐̿􎻮̐͆􎻮̐͊􎻮̐͋􎻮̐͌􎻮̐͐􎻮̐͑􎻮̐͒􎻮̐͗􎻮̐͛􎻮̐ͣ􎻮̐ͤ􎻮̐ͥ􎻮̐ͦ􎻮̐ͧ􎻮̐ͨ􎻮̐ͩ􎻮̐ͪ􎻮̐ͫ􎻮̐ͬ􎻮̐ͭ􎻮̐ͮ􎻮̐ͯ􎻮̐҃􎻮̐҄􎻮̐҅􎻮̐҆􎻮̐҇􎻮̐֒􎻮̐֓􎻮̐֔􎻮̐֕􎻮̐֗\n􎻮̒̅􎻮̒̍􎻮̒̎􎻮̒̐􎻮̒̒􎻮̒̽􎻮̒̾􎻮̒̿􎻮̒͆􎻮̒͊􎻮̒͋􎻮̒͌􎻮̒͐􎻮̒͑􎻮̒͒􎻮̒͗􎻮̒͛􎻮̒ͣ􎻮̒ͤ􎻮̒ͥ􎻮̒ͦ􎻮̒ͧ􎻮̒ͨ􎻮̒ͩ􎻮̒ͪ􎻮̒ͫ􎻮̒ͬ􎻮̒ͭ􎻮̒ͮ􎻮̒ͯ􎻮̒҃􎻮̒҄􎻮̒҅􎻮̒҆􎻮̒҇􎻮̒֒􎻮̒֓􎻮̒֔􎻮̒֕􎻮̒֗\n􎻮̽̅􎻮̽̍􎻮̽̎􎻮̽̐􎻮̽̒􎻮̽̽􎻮̽̾􎻮̽̿􎻮̽͆􎻮̽͊􎻮̽͋􎻮̽͌􎻮̽͐􎻮̽͑􎻮̽͒􎻮̽͗􎻮̽͛􎻮̽ͣ􎻮̽ͤ􎻮̽ͥ􎻮̽ͦ􎻮̽ͧ􎻮̽ͨ􎻮̽ͩ􎻮̽ͪ􎻮̽ͫ􎻮̽ͬ􎻮̽ͭ􎻮̽ͮ􎻮̽ͯ􎻮̽҃􎻮̽҄􎻮̽҅􎻮̽҆􎻮̽҇􎻮̽֒􎻮̽֓􎻮̽֔􎻮̽֕􎻮̽֗\n􎻮̾̅􎻮̾̍􎻮̾̎􎻮̾̐􎻮̾̒􎻮̾̽􎻮̾̾􎻮̾̿􎻮̾͆􎻮̾͊􎻮̾͋􎻮̾͌􎻮̾͐􎻮̾͑􎻮̾͒􎻮̾͗􎻮̾͛􎻮̾ͣ􎻮̾ͤ􎻮̾ͥ􎻮̾ͦ􎻮̾ͧ􎻮̾ͨ􎻮̾ͩ􎻮̾ͪ􎻮̾ͫ􎻮̾ͬ􎻮̾ͭ􎻮̾ͮ􎻮̾ͯ􎻮̾҃􎻮̾҄􎻮̾҅􎻮̾҆􎻮̾҇􎻮̾֒􎻮̾֓􎻮̾֔􎻮̾֕􎻮̾֗\n􎻮̿̅􎻮̿̍􎻮̿̎􎻮̿̐􎻮̿̒􎻮̿̽􎻮̿̾􎻮̿̿􎻮̿͆􎻮̿͊􎻮̿͋\udbfb",
+        "transcriptScreenshot": "omp-xterm-transcript.png",
+        "mockRequests": [
+          {
+            "path": "/",
+            "hasImage": false,
+            "bytes": 0,
+            "stream": false
+          },
+          {
+            "path": "/.well-known/serviceinfo",
+            "hasImage": false,
+            "bytes": 0,
+            "stream": false
+          },
+          {
+            "path": "/live",
+            "hasImage": false,
+            "bytes": 0,
+            "stream": false
+          },
+          {
+            "path": "/v1/cluster/auth",
+            "hasImage": false,
+            "bytes": 0,
+            "stream": false
+          },
+          {
+            "path": "/v1/system/info",
+            "hasImage": false,
+            "bytes": 0,
+            "stream": false
+          },
+          {
+            "path": "/version",
+            "hasImage": false,
+            "bytes": 0,
+            "stream": false
+          },
+          {
+            "path": "/v1/chat/completions",
+            "hasImage": true,
+            "bytes": 54307,
+            "stream": true
+          },
+          {
+            "path": "/v1/chat/completions",
+            "hasImage": true,
+            "bytes": 55645,
+            "stream": true
+          }
+        ],
+        "modelSawImage": true
+      },
+      "coreTransport": {
+        "address": "t1",
+        "sameEmulatorOnResize": true,
+        "sameEmulatorOnMove": true,
+        "cols": {
+          "before": [
+            107,
+            31
+          ],
+          "afterResize": [
+            90,
+            27
+          ],
+          "afterMove": [
+            80,
+            27
+          ]
+        },
+        "resizeResult": {
+          "cols": 90,
+          "rows": 27
+        },
+        "moveResult": {
+          "slot": "b",
+          "adapterInstanceId": "xterm-y7xo061c",
+          "sameInstance": true,
+          "cols": 80,
+          "rows": 27
+        },
+        "textAfterResize": "                             ████████████\n                                ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄\n                                ██  ██       ▀▄▄▀ █ █ █ █▄▄▀\n                                ▒▒  ██                  █\n                                    ██       v19.7.0\n\n         Tip: Turn on `/advisor` to attach a second model that reviews every turn\n                                and quietly injects advice\n\n\n Warning: Built-in ollama provider: model discovery at http://0.0.0.0:11434/ (fro",
+        "textAfterMove": "                           ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄\n                           ██  ██       ▀▄▄▀ █ █ █ █▄▄▀\n                           ▒▒  ██                  █\n                               ██       v19.7.0\n\n    Tip: Turn on `/advisor` to attach a second model that reviews every turn\n                           and quietly injects advice\n\n\n Warning: Built-in ollama provider: model discovery at http://0.0.0.0:11434/\n (from OLLAMA_HOST) failed. Fix or unset OLLAMA_HOST, or add \"ollama\" to\n di",
+        "movedScreenshot": "omp-xterm-moved.png"
+      }
+    },
+    "isolation": {
+      "coreId": "775a50018edf13f202544e0b24d59e0a",
+      "socketPath": "\\\\.\\pipe\\plug-spike-mxppi8cj-ndmj0",
+      "stateDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppi8cj-ndmj0\\state\\herdr-core\\plug-spike-mxppi8cj-ndmj0",
+      "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppi8cj-ndmj0\\app-home"
+    },
+    "versions": {
+      "hc": "hc 0.1.23",
+      "omp": "omp/19.7.0",
+      "electron": "45.7.0",
+      "node": "v26.13.1",
+      "os": "Windows_NT 10.0.26300 x64",
+      "adapters": {
+        "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
+        "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
+      },
+      "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+      "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+    },
+    "mockModel": {
+      "baseUrl": "http://127.0.0.1:64030/v1"
+    },
+    "fixture": {
+      "image": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppi8cj-ndmj0\\generated-screenshot.png"
+    },
+    "ompStartup": {
+      "terminalAddress": "t1",
+      "identity": "ghostty 1.3.2-dev",
+      "automaticInput": true,
+      "mode5522": true,
+      "screenText": "\n                                      ████████████\n                                         ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄\n                                         ██  ██       ▀▄▄▀ █ █ █ █▄▄▀\n                                         ▒▒  ██                  █\n                                             ██       v19.7.0\n\n                 Tip: Turn on `/advisor` to attach a second model that reviews every turn\n                                        and quietly injects advice\n\n\n π > ⬢ Plug Mock Vision > 📁 …ne\\.runs\\plug-spike-mxppi8cj-ndmj0\\work > ⑂ main *11 ?3 ▶───────────66%┃─16K─\n╰─                                                                             ⇧⇥ to change thinking effort\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+      "screenRows": 31,
+      "cols": 107
+    },
+    "osc5522Diagnostic": {
+      "note": "herdr-core 0.1.23 libghostty-vt screen answers OSC 5522 read with EPERM; host serves only after explicit paste",
+      "servedBeforePaste": 0,
+      "served": 1,
+      "epermShown": true,
+      "events": [
+        {
+          "t": 1797399923716,
+          "event": "mode5522",
+          "enabled": true
+        },
+        {
+          "t": 1797399925236,
+          "event": "paste-init",
+          "path": "osc5522",
+          "mimes": [
+            "image/png"
+          ],
+          "bytes": 103
+        },
+        {
+          "t": 1797399925238,
+          "event": "osc5522-served",
+          "mime": "image/png",
+          "rawBytes": 1479,
+          "packets": 3
+        },
+        {
+          "t": 1797399925239,
+          "event": "osc5522-ignored",
+          "reason": "no active paste or not focused"
+        }
+      ],
+      "screenTail": "r unset OLLAMA_HOST, or add \"ollama\" to disabledProviders. Error: ECONNREFUSED: Unable to connect.\n Is the computer able to access the url?\n\n Enhanced paste failed: EPERM\n\n π > ⬢ Plug Mock Vision > 📁 …ne\\.runs\\plug-spike-mxppi8cj-ndmj0\\work > ⑂ main *11 ?3 ▶───────────66%┃─16K─\n╰─                                                                             ⇧⇥ to change thinking effort\n\n\n\n\n\n\n\n\n\n\n\n\n"
+    },
+    "scroll": {
+      "wheelChanged": true,
+      "pageUpChanged": false,
+      "beforeLen": 2823,
+      "afterWheelLen": 2771,
+      "afterPageUpLen": 2771,
+      "domScroll": {
+        "before": null,
+        "afterWheel": null,
+        "afterPageUp": null
+      },
+      "scrollback": null,
+      "mouseTracking": "none",
+      "mouseEncoding": null
+    },
+    "reattach": {
+      "result": {
+        "ok": true,
+        "oldInstance": "xterm-y7xo061c",
+        "newInstance": "xterm-a9k2x20e",
+        "sameInstance": false,
+        "address": "t1",
+        "channel": 2
+      },
+      "immediate": {
+        "imagePixels": 0,
+        "imageVisibleAtFirstPaint": false,
+        "virtualBoxes": null,
+        "graphicsImages": null,
+        "placeholderGlyphCount": null
+      },
+      "screenText": "                           ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄\n                           ██  ██       ▀▄▄▀ █ █ █ █▄▄▀\n                           ▒▒  ██                  █\n                               ██       v19.7.0\n\n    Tip: Turn on `/advisor` to attach a second model that reviews every turn\n                           and quietly injects advice\n\n\n Warning: Built-in ollama provider: model discovery at http://0.0.0.0:11434/\n (from OLLAMA_HOST) failed. Fix or unset OLLAMA_HOST, or add \"ollama\" to\n disabledProviders. Error: ECONNREFUSED: Unable to connect. Is the computer\n able to access the url?\n􎻮̒̅􎻮̒̍􎻮̒̎􎻮̒̐􎻮̒̒􎻮̒̽􎻮̒̾􎻮̒̿􎻮̒͆􎻮̒͊􎻮̒͋􎻮̒͌􎻮̒͐􎻮̒͑􎻮̒͒􎻮̒͗􎻮̒͛􎻮̒ͣ􎻮̒ͤ􎻮̒ͥ􎻮̒ͦ􎻮̒ͧ􎻮̒ͨ􎻮̒ͩ􎻮̒ͪ􎻮̒ͫ􎻮̒ͬ􎻮̒ͭ􎻮̒ͮ􎻮̒ͯ􎻮̒҃􎻮̒҄􎻮̒҅􎻮̒҆􎻮̒҇􎻮̒֒􎻮̒֓􎻮̒֔􎻮̒֕􎻮̒֗\n􎻮̽̅􎻮̽̍􎻮̽̎􎻮̽̐􎻮̽̒􎻮̽̽􎻮̽̾􎻮̽̿􎻮̽͆􎻮̽͊􎻮̽͋􎻮̽͌􎻮̽͐􎻮̽͑􎻮̽͒􎻮̽͗􎻮̽͛􎻮̽ͣ􎻮̽ͤ􎻮̽ͥ􎻮̽ͦ􎻮̽ͧ􎻮̽ͨ􎻮̽ͩ􎻮̽ͪ􎻮̽ͫ􎻮̽ͬ􎻮̽ͭ􎻮̽ͮ􎻮̽ͯ􎻮̽҃􎻮̽҄􎻮̽҅􎻮̽҆􎻮̽҇􎻮̽֒􎻮̽֓􎻮̽֔􎻮̽֕􎻮̽֗\n􎻮̾̅􎻮̾̍􎻮̾̎􎻮̾̐􎻮̾̒􎻮̾̽􎻮̾̾􎻮̾̿􎻮̾͆􎻮̾͊􎻮̾͋􎻮̾͌􎻮̾͐􎻮̾͑􎻮̾͒􎻮̾͗􎻮̾͛􎻮̾ͣ􎻮̾ͤ􎻮̾ͥ􎻮̾ͦ􎻮̾ͧ􎻮̾ͨ􎻮̾ͩ􎻮̾ͪ􎻮̾ͫ􎻮̾ͬ􎻮̾ͭ􎻮̾ͮ􎻮̾ͯ􎻮̾҃􎻮̾҄􎻮̾҅􎻮̾҆􎻮̾҇􎻮̾֒􎻮̾֓􎻮̾֔􎻮̾֕􎻮̾֗\n􎻮̿̅􎻮̿̍􎻮̿̎􎻮̿̐􎻮̿̒􎻮̿̽􎻮̿̾􎻮̿̿􎻮̿͆􎻮̿͊􎻮̿͋􎻮̿͌􎻮̿͐􎻮̿͑􎻮̿͒􎻮̿͗􎻮̿͛􎻮̿ͣ􎻮̿ͤ􎻮̿ͥ􎻮̿ͦ􎻮̿ͧ􎻮̿ͨ􎻮̿ͩ􎻮̿ͪ􎻮̿ͫ􎻮̿ͬ􎻮̿ͭ􎻮̿ͮ􎻮̿",
+      "imagePixels": 0,
+      "imageReconstructed": false,
+      "adapterState": {
+        "graphics": null,
+        "placeholderGlyphCount": null,
+        "imageElementCount": null
+      }
+    },
+    "failureLayer": "rendering",
+    "summary": {
+      "clipboardDelivery": true,
+      "capabilityDetection": true,
+      "coreTransport": true,
+      "renderingComposer": true,
+      "renderingTranscript": false,
+      "freshReattachNewEmulator": true,
+      "freshReattachImageReconstructed": false,
+      "remoteOsc5522": "unverified"
+    },
+    "diagnosticForcedDirectKitty": {
+      "engine": "xterm",
+      "note": "diagnostic only: PI_NO_KITTY_PLACEHOLDERS=1 (forced, not acceptance)",
+      "isolation": {
+        "coreId": "84c0e6c40e168bf35bed9ac5ca67b059",
+        "socketPath": "\\\\.\\pipe\\plug-spike-mxppiih1-bupu4"
+      },
+      "startupText": "\n                                      ████████████\n                                         ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄\n                                         ██  ██       ▀▄▄▀ █ █ █ █▄▄▀\n                                         ▒▒  ██                  █\n                                             ██       v19.7.0\n\n                              Tip: Try task isolation to create CoW worktrees\n\n\n π > ⬢ Plug Mock Vision > 📁 …ne\\.runs\\plug-spike-mxppiih1-bupu4\\work > ⑂ main *11 ?3 ▶───────────",
+      "composerImagePixels": 0,
+      "transcriptImagePixelsTop": 29988,
+      "transcriptImagePixelsAll": 38124,
+      "transcriptText": "                                             ██       v19.7.0\n\n                              Tip: Try task isolation to create CoW worktrees\n\n\n Warning: Built-in ollama provider: model discovery at http://0.0.0.0:11434/ (from OLLAMA_HOST) failed.\n Fix or unset OLLAMA_HOST, or add \"ollama\" to disabledProviders. Error: ECONNREFUSED: Unable to connect.\n Is the computer able to access the url?\n\n                                                                                                           \n 📷 #1                                                                                                      \n                                                                                         ",
+      "adapterState": {
+        "graphics": null,
+        "placeholderGlyphCount": null,
+        "imageElementCount": null,
+        "domCanvasCount": 1,
+        "mouseTracking": "none"
+      },
+      "mockRequests": [
+        {
+          "path": "/v1/chat/completions",
+          "hasImage": true,
+          "bytes": 54307,
+          "stream": true
+        },
+        {
+          "path": "/v1/chat/completions",
+          "hasImage": true,
+          "bytes": 55645,
+          "stream": true
+        }
+      ],
+      "modelSawImage": true,
+      "composerImageVisible": false,
+      "transcriptImageVisible": true,
+      "coreStopped": {
+        "stopped": true
+      },
+      "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppiih1-bupu4"
+    },
+    "coreStopped": {
+      "stopped": true
+    },
+    "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppi8cj-ndmj0"
+  },
+  "ghostty": {
+    "engine": "ghostty",
+    "runId": "plug-spike-mxppinjm-q26te",
+    "checks": {
+      "pasteThumbnailVisible": true,
+      "transcriptImageVisible": true,
+      "liveSurfaceResizeAndMoveWithoutRecreate": true,
+      "scrollWorks": true,
+      "freshReattachNewEmulator": true,
+      "freshReattachTextOnly": true,
+      "remoteOsc5522Unverified": "no disposable SSH target configured; local only"
+    },
+    "layers": {
+      "capabilityDetection": {
+        "mode5522EnabledByOmp": true,
+        "terminalIdentityGhostty": true
+      },
+      "clipboardDelivery": {
+        "focused": true,
+        "mode5522AtPaste": true,
+        "servedBeforeExplicitPaste": 0,
+        "servedOnBlurredPaste": 0,
+        "blurPasteResult": {
+          "ok": false,
+          "reason": "terminal not focused"
+        },
+        "pasteChordOk": true,
+        "servedAfterExplicitPaste": 1,
+        "servedEvents": [
+          {
+            "t": 1797399945152,
+            "event": "osc5522-served",
+            "mime": "image/png",
+            "rawBytes": 1479,
+            "packets": 3
+          }
+        ],
+        "pasteInitEvents": [
+          {
+            "t": 1797399945150,
+            "event": "paste-init",
+            "path": "osc5522",
+            "mimes": [
+              "image/png"
+            ],
+            "bytes": 103
+          },
+          {
+            "t": 1797399946798,
+            "event": "paste-init",
+            "path": "native-empty-bracketed-paste",
+            "bytes": 12
+          }
+        ],
+        "pastePath": "native-empty-bracketed-paste (local Windows); osc5522 tested separately as diagnostic"
+      },
+      "rendering": {
+        "beforePasteImagePixels": 0,
+        "composerImagePixelsAll": 3277,
+        "composerImagePixelsBottom": 359,
+        "composerVirtualBox": {
+          "x": 148.2,
+          "y": 379,
+          "width": 98.39999999999999,
+          "height": 72
+        },
+        "composerVirtualBoxPixels": 3277,
+        "composerScreenshot": "omp-ghostty-composer.png",
+        "composerText": "\n                                      ████████████\n                                         ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄\n                                         ██  ██       ▀▄▄▀ █ █ █ █▄▄▀\n                                         ▒▒  ██                  █\n                                             ██       v19.7.0\n\n                  Tip: Lint/type errors piling up? `omp cleanse` (or /cleanse right here)\n                   hunts project diagnostics and fixes them with parallel subagents — ⎋\n                                                  cancels\n\n Warning: Built-in ollama provider: model discovery at http://0.0.0.0:11434/ (from OLLAMA_HOST) failed.\n Fix or unset OLLAMA_HOST, or add \"ollama\" to disabledProviders. Error: ECONNREFUSED: Unable to connect.\n Is the computer able to access the url?\n\n Enhanced paste failed: EPERM\n\n╭── 📷 #1 ───╮\n│􎻮̅̅􎻮̅̍􎻮̅̎􎻮̅̐􎻮̅̒􎻮̅̽􎻮̅̾􎻮̅̿􎻮̅͆􎻮̅͊􎻮̅͋􎻮̅͌│\n│􎻮̍̅􎻮̍̍􎻮̍̎􎻮̍̐􎻮̍̒􎻮̍̽􎻮̍̾􎻮̍̿􎻮̍͆􎻮̍͊􎻮̍͋􎻮̍͌│\n│􎻮̎̅􎻮̎̍􎻮̎̎􎻮̎̐􎻮̎̒􎻮̎̽􎻮̎̾􎻮̎̿􎻮̎͆􎻮̎͊􎻮̎͋􎻮̎͌│\n│􎻮̐̅􎻮̐̍􎻮̐̎􎻮̐̐􎻮̐̒􎻮̐̽􎻮̐̾􎻮̐̿􎻮̐͆􎻮̐͊􎻮̐͋􎻮̐͌│\n╰─ 320x200 ──╯\n\n π > ⬢ Plug Mock Vision > 📁 …ne\\.runs\\plug-spike-mxppinjm-q26te\\work > ⑂ main *11 ?3 ▶───────────66%┃─16K─\n╰─ 📷 #1\n\n\n\n\n",
+        "adapterState": {
+          "graphics": {
+            "generation": 1,
+            "images": [
+              {
+                "imageId": 8349474,
+                "version": 1,
+                "width": 320,
+                "height": 200
+              }
+            ],
+            "placements": []
+          },
+          "placeholderGlyphCount": 48,
+          "imageElementCount": 0,
+          "domCanvasCount": null
+        },
+        "transcriptImagePixelsTop": 29757,
+        "transcriptImagePixelsAll": 36238,
+        "transcriptVirtualBox": {
+          "x": 140,
+          "y": 451,
+          "width": 328,
+          "height": 216
+        },
+        "transcriptVirtualBoxPixels": 6481,
+        "transcriptText": "                                                  cancels\n\n\n Warning: Built-in ollama provider: model discovery at http://0.0.0.0:11434/ (from OLLAMA_HOST) failed.\n Fix or unset OLLAMA_HOST, or add \"ollama\" to disabledProviders. Error: ECONNREFUSED: Unable to connect.\n Is the computer able to access the url?\n\n Enhanced paste failed: EPERM\n\n\n 📷 #1\n\n\n􎻮̅̅􎻮̅̍􎻮̅̎􎻮̅̐􎻮̅̒􎻮̅̽􎻮̅̾􎻮̅̿􎻮̅͆􎻮̅͊􎻮̅͋􎻮̅͌􎻮̅͐􎻮̅͑􎻮̅͒􎻮̅͗􎻮̅͛􎻮̅ͣ􎻮̅ͤ􎻮̅ͥ􎻮̅ͦ􎻮̅ͧ􎻮̅ͨ􎻮̅ͩ􎻮̅ͪ􎻮̅ͫ􎻮̅ͬ􎻮̅ͭ􎻮̅ͮ􎻮̅ͯ􎻮̅҃􎻮̅҄􎻮̅҅􎻮̅҆􎻮̅҇􎻮̅֒􎻮̅֓􎻮̅֔􎻮̅֕􎻮̅֗\n􎻮̍̅􎻮̍̍􎻮̍̎􎻮̍̐􎻮̍̒􎻮̍̽􎻮̍̾􎻮̍̿􎻮̍͆􎻮̍͊􎻮̍͋􎻮̍͌􎻮̍͐􎻮̍͑􎻮̍͒􎻮̍͗􎻮̍͛􎻮̍ͣ􎻮̍ͤ􎻮̍ͥ􎻮̍ͦ􎻮̍ͧ􎻮̍ͨ􎻮̍ͩ􎻮̍ͪ􎻮̍ͫ􎻮̍ͬ􎻮̍ͭ􎻮̍ͮ􎻮̍ͯ􎻮̍҃􎻮̍҄􎻮̍҅􎻮̍҆􎻮̍҇􎻮̍֒􎻮̍֓􎻮̍֔􎻮̍֕􎻮̍֗\n􎻮̎̅􎻮̎̍􎻮̎̎􎻮̎̐􎻮̎̒􎻮̎̽􎻮̎̾􎻮̎̿􎻮̎͆􎻮̎͊􎻮̎͋􎻮̎͌􎻮̎͐􎻮̎͑􎻮̎͒􎻮̎͗􎻮̎͛􎻮̎ͣ􎻮̎ͤ􎻮̎ͥ􎻮̎ͦ􎻮̎ͧ􎻮̎ͨ􎻮̎ͩ􎻮̎ͪ􎻮̎ͫ􎻮̎ͬ􎻮̎ͭ􎻮̎ͮ􎻮̎ͯ􎻮̎҃􎻮̎҄􎻮̎҅􎻮̎҆􎻮̎҇􎻮̎֒􎻮̎֓􎻮̎֔􎻮̎֕􎻮̎֗\n􎻮̐̅􎻮̐̍􎻮̐̎􎻮̐̐􎻮̐̒􎻮̐̽􎻮̐̾􎻮̐̿􎻮̐͆􎻮̐͊􎻮̐͋􎻮̐͌􎻮̐͐􎻮̐͑􎻮̐͒􎻮̐͗􎻮̐͛􎻮̐ͣ􎻮̐ͤ􎻮̐ͥ􎻮̐ͦ􎻮̐ͧ􎻮̐ͨ􎻮̐ͩ􎻮̐ͪ􎻮̐ͫ􎻮̐ͬ􎻮̐ͭ􎻮̐ͮ􎻮̐ͯ􎻮̐҃􎻮̐҄􎻮̐҅􎻮̐҆􎻮̐҇􎻮̐֒􎻮̐֓􎻮̐֔􎻮̐֕􎻮̐֗\n􎻮̒̅􎻮̒̍􎻮̒̎􎻮̒̐􎻮̒̒􎻮̒̽􎻮̒̾􎻮̒̿􎻮̒͆􎻮̒͊􎻮̒͋􎻮̒͌􎻮̒͐􎻮̒͑􎻮̒͒􎻮̒͗􎻮̒͛􎻮̒ͣ􎻮̒ͤ􎻮̒ͥ􎻮̒ͦ􎻮̒ͧ􎻮̒ͨ􎻮̒ͩ􎻮̒ͪ􎻮̒ͫ􎻮̒ͬ􎻮̒ͭ􎻮̒ͮ􎻮̒ͯ􎻮̒҃􎻮̒҄􎻮̒҅􎻮̒҆􎻮̒҇􎻮̒֒􎻮̒֓􎻮̒֔􎻮̒֕􎻮̒֗\n􎻮̽̅􎻮̽̍􎻮̽̎􎻮̽̐􎻮̽̒􎻮̽̽􎻮̽̾􎻮̽̿􎻮̽͆􎻮̽͊􎻮̽͋􎻮̽͌􎻮̽͐􎻮̽͑􎻮̽͒􎻮̽͗􎻮̽͛􎻮̽ͣ􎻮̽ͤ􎻮̽ͥ􎻮̽ͦ􎻮̽ͧ􎻮̽ͨ􎻮̽ͩ􎻮̽ͪ􎻮̽ͫ􎻮̽ͬ􎻮̽ͭ􎻮̽ͮ􎻮̽ͯ􎻮̽҃􎻮̽҄􎻮̽҅􎻮̽҆􎻮̽҇􎻮̽֒􎻮̽֓􎻮̽֔􎻮̽֕􎻮̽֗\n􎻮̾̅􎻮̾̍􎻮̾̎􎻮̾̐􎻮̾̒􎻮̾̽􎻮̾̾􎻮̾̿􎻮̾͆􎻮̾͊􎻮̾͋􎻮̾͌􎻮̾͐􎻮̾͑􎻮̾͒􎻮̾͗􎻮̾͛􎻮̾ͣ􎻮̾ͤ􎻮̾ͥ􎻮̾ͦ􎻮̾ͧ􎻮̾ͨ􎻮̾ͩ􎻮̾ͪ􎻮̾ͫ􎻮̾ͬ􎻮̾ͭ􎻮̾ͮ􎻮̾ͯ􎻮̾҃􎻮̾҄􎻮̾҅􎻮̾҆􎻮̾҇􎻮̾֒􎻮̾֓􎻮̾֔􎻮̾֕􎻮̾֗\n􎻮̿̅􎻮̿̍􎻮̿̎􎻮̿̐􎻮̿̒􎻮̿̽􎻮̿̾􎻮̿̿􎻮̿͆􎻮̿͊􎻮̿͋􎻮̿͌􎻮̿͐􎻮̿͑􎻮̿͒􎻮̿͗􎻮̿͛􎻮̿ͣ􎻮̿ͤ􎻮̿ͥ􎻮̿ͦ􎻮̿ͧ􎻮̿ͨ􎻮̿ͩ􎻮̿ͪ􎻮̿ͫ􎻮̿ͬ􎻮̿ͭ􎻮̿ͮ􎻮̿ͯ􎻮̿҃􎻮̿҄􎻮̿҅􎻮̿҆􎻮̿҇􎻮̿֒􎻮̿֓􎻮̿֔􎻮̿֕􎻮̿֗\n􎻮͆̅􎻮͆̍􎻮͆̎􎻮͆̐􎻮͆̒􎻮͆̽􎻮͆̾􎻮͆̿􎻮͆͆􎻮͆͊􎻮͆͋􎻮͆͌􎻮͆͐􎻮͆͑􎻮͆͒􎻮͆͗􎻮͆͛􎻮͆ͣ􎻮͆ͤ􎻮͆ͥ􎻮͆ͦ􎻮͆ͧ􎻮͆ͨ􎻮͆ͩ􎻮͆ͪ􎻮͆ͫ􎻮͆ͬ􎻮͆ͭ􎻮͆ͮ􎻮͆ͯ􎻮͆҃􎻮͆҄􎻮͆҅􎻮͆҆􎻮͆҇􎻮͆֒􎻮͆֓􎻮͆֔􎻮͆֕􎻮͆֗",
+        "transcriptScreenshot": "omp-ghostty-transcript.png",
+        "mockRequests": [
+          {
+            "path": "/",
+            "hasImage": false,
+            "bytes": 0,
+            "stream": false
+          },
+          {
+            "path": "/.well-known/serviceinfo",
+            "hasImage": false,
+            "bytes": 0,
+            "stream": false
+          },
+          {
+            "path": "/live",
+            "hasImage": false,
+            "bytes": 0,
+            "stream": false
+          },
+          {
+            "path": "/v1/cluster/auth",
+            "hasImage": false,
+            "bytes": 0,
+            "stream": false
+          },
+          {
+            "path": "/v1/system/info",
+            "hasImage": false,
+            "bytes": 0,
+            "stream": false
+          },
+          {
+            "path": "/version",
+            "hasImage": false,
+            "bytes": 0,
+            "stream": false
+          },
+          {
+            "path": "/v1/chat/completions",
+            "hasImage": true,
+            "bytes": 54307,
+            "stream": true
+          },
+          {
+            "path": "/v1/chat/completions",
+            "hasImage": true,
+            "bytes": 55645,
+            "stream": true
+          }
+        ],
+        "modelSawImage": true
+      },
+      "coreTransport": {
+        "address": "t1",
+        "sameEmulatorOnResize": true,
+        "sameEmulatorOnMove": true,
+        "cols": {
+          "before": [
+            107,
+            31
+          ],
+          "afterResize": [
+            90,
+            27
+          ],
+          "afterMove": [
+            80,
+            27
+          ]
+        },
+        "resizeResult": {
+          "cols": 90,
+          "rows": 27
+        },
+        "moveResult": {
+          "slot": "b",
+          "adapterInstanceId": "ghostty-2w4pma4t",
+          "sameInstance": true,
+          "cols": 80,
+          "rows": 27
+        },
+        "textAfterResize": " OLLAMA_HOST) failed. Fix or unset OLLAMA_HOST, or add \"ollama\" to disabledProviders.\n Error: ECONNREFUSED: Unable to connect. Is the computer able to access the url?\n\n Enhanced paste failed: EPERM\n\n\n 📷 #1\n\n\n􎻮̅̅􎻮̅̍􎻮̅̎􎻮̅̐􎻮̅̒􎻮̅̽􎻮̅̾􎻮̅̿􎻮̅͆􎻮̅͊􎻮̅͋􎻮̅͌􎻮̅͐􎻮̅͑􎻮̅͒􎻮̅͗􎻮̅͛􎻮̅ͣ􎻮̅ͤ􎻮̅ͥ􎻮̅ͦ􎻮̅ͧ􎻮̅ͨ􎻮̅ͩ􎻮̅ͪ􎻮̅ͫ􎻮̅ͬ􎻮̅ͭ􎻮̅ͮ􎻮̅ͯ􎻮̅҃􎻮̅҄􎻮̅҅􎻮̅҆􎻮̅҇􎻮̅֒􎻮̅֓􎻮̅֔􎻮̅֕􎻮̅֗\n􎻮̍̅􎻮̍̍􎻮̍̎􎻮̍̐􎻮̍̒􎻮̍̽􎻮̍̾􎻮̍̿􎻮̍͆􎻮̍͊􎻮̍͋􎻮̍͌􎻮̍͐􎻮̍͑􎻮̍͒􎻮̍͗􎻮̍͛􎻮̍ͣ􎻮̍ͤ􎻮̍ͥ􎻮̍ͦ􎻮̍ͧ􎻮̍ͨ􎻮̍ͩ􎻮̍ͪ􎻮̍ͫ􎻮̍ͬ􎻮̍ͭ􎻮̍ͮ􎻮̍ͯ􎻮̍҃􎻮̍҄􎻮",
+        "textAfterMove": " disabledProviders. Error: ECONNREFUSED: Unable to connect. Is the computer\n able to access the url?\n\n Enhanced paste failed: EPERM\n\n\n 📷 #1\n\n\n􎻮̅̅􎻮̅̍􎻮̅̎􎻮̅̐􎻮̅̒􎻮̅̽􎻮̅̾􎻮̅̿􎻮̅͆􎻮̅͊􎻮̅͋􎻮̅͌􎻮̅͐􎻮̅͑􎻮̅͒􎻮̅͗􎻮̅͛􎻮̅ͣ􎻮̅ͤ􎻮̅ͥ􎻮̅ͦ􎻮̅ͧ􎻮̅ͨ􎻮̅ͩ􎻮̅ͪ􎻮̅ͫ􎻮̅ͬ􎻮̅ͭ􎻮̅ͮ􎻮̅ͯ􎻮̅҃􎻮̅҄􎻮̅҅􎻮̅҆􎻮̅҇􎻮̅֒􎻮̅֓􎻮̅֔􎻮̅֕􎻮̅֗\n􎻮̍̅􎻮̍̍􎻮̍̎􎻮̍̐􎻮̍̒􎻮̍̽􎻮̍̾􎻮̍̿􎻮̍͆􎻮̍͊􎻮̍͋􎻮̍͌􎻮̍͐􎻮̍͑􎻮̍͒􎻮̍͗􎻮̍͛􎻮̍ͣ􎻮̍ͤ􎻮̍ͥ􎻮̍ͦ􎻮̍ͧ􎻮̍ͨ􎻮̍ͩ􎻮̍ͪ􎻮̍ͫ􎻮̍ͬ􎻮̍ͭ􎻮̍ͮ􎻮̍ͯ􎻮̍҃􎻮̍҄􎻮̍҅􎻮̍҆􎻮̍҇􎻮̍֒􎻮̍֓􎻮̍֔􎻮̍֕􎻮̍֗\n􎻮̎̅􎻮̎̍􎻮̎̎􎻮̎̐􎻮̎̒􎻮̎̽􎻮̎̾􎻮̎̿􎻮̎",
+        "movedScreenshot": "omp-ghostty-moved.png"
+      }
+    },
+    "isolation": {
+      "coreId": "5e875d4d09c7717bc098691fa681f874",
+      "socketPath": "\\\\.\\pipe\\plug-spike-mxppinjm-q26te",
+      "stateDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppinjm-q26te\\state\\herdr-core\\plug-spike-mxppinjm-q26te",
+      "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppinjm-q26te\\app-home"
+    },
+    "versions": {
+      "hc": "hc 0.1.23",
+      "omp": "omp/19.7.0",
+      "electron": "45.7.0",
+      "node": "v26.13.1",
+      "os": "Windows_NT 10.0.26300 x64",
+      "adapters": {
+        "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
+        "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
+      },
+      "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+      "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+    },
+    "mockModel": {
+      "baseUrl": "http://127.0.0.1:51996/v1"
+    },
+    "fixture": {
+      "image": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppinjm-q26te\\generated-screenshot.png"
+    },
+    "ompStartup": {
+      "terminalAddress": "t1",
+      "identity": "ghostty 1.3.2-dev",
+      "automaticInput": true,
+      "mode5522": true,
+      "screenText": "\n                                      ████████████\n                                         ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄\n                                         ██  ██       ▀▄▄▀ █ █ █ █▄▄▀\n                                         ▒▒  ██                  █\n                                             ██       v19.7.0\n\n                  Tip: Lint/type errors piling up? `omp cleanse` (or /cleanse right here)\n                   hunts project diagnostics and fixes them with parallel subagents — ⎋\n                                                  cancels\n\n Warning: Built-in ollama provider: model discovery at http://0.0.0.0:11434/ (from OLLAMA_HOST) failed.\n Fix or unset OLLAMA_HOST, or add \"ollama\" to disabledProviders. Error: ECONNREFUSED: Unable to connect.\n Is the computer able to access the url?\n\n π > ⬢ Plug Mock Vision > 📁 …ne\\.runs\\plug-spike-mxppinjm-q26te\\work > ⑂ main *11 ?3 ▶───────────66%┃─16K─\n╰─                                                                             ⇧⇥ to change thinking effort\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+      "screenRows": 31,
+      "cols": 107
+    },
+    "osc5522Diagnostic": {
+      "note": "herdr-core 0.1.23 libghostty-vt screen answers OSC 5522 read with EPERM; host serves only after explicit paste",
+      "servedBeforePaste": 0,
+      "served": 1,
+      "epermShown": true,
+      "events": [
+        {
+          "t": 1797399943523,
+          "event": "mode5522",
+          "enabled": true
+        },
+        {
+          "t": 1797399945150,
+          "event": "paste-init",
+          "path": "osc5522",
+          "mimes": [
+            "image/png"
+          ],
+          "bytes": 103
+        },
+        {
+          "t": 1797399945152,
+          "event": "osc5522-served",
+          "mime": "image/png",
+          "rawBytes": 1479,
+          "packets": 3
+        },
+        {
+          "t": 1797399945152,
+          "event": "osc5522-ignored",
+          "reason": "no active paste or not focused"
+        }
+      ],
+      "screenTail": "or unset OLLAMA_HOST, or add \"ollama\" to disabledProviders. Error: ECONNREFUSED: Unable to connect.\n Is the computer able to access the url?\n\n Enhanced paste failed: EPERM\n\n π > ⬢ Plug Mock Vision > 📁 …ne\\.runs\\plug-spike-mxppinjm-q26te\\work > ⑂ main *11 ?3 ▶───────────66%┃─16K─\n╰─                                                                             ⇧⇥ to change thinking effort\n\n\n\n\n\n\n\n\n\n\n\n"
+    },
+    "scroll": {
+      "wheelChanged": true,
+      "pageUpChanged": true,
+      "beforeLen": 2547,
+      "afterWheelLen": 2547,
+      "afterPageUpLen": 2547,
+      "domScroll": {
+        "before": {
+          "scrollHeight": 720,
+          "clientHeight": 558,
+          "scrollTop": 162,
+          "className": "wterm focused has-scrollback"
+        },
+        "afterWheel": {
+          "scrollHeight": 720,
+          "clientHeight": 558,
+          "scrollTop": 0,
+          "className": "wterm focused has-scrollback"
+        },
+        "afterPageUp": {
+          "scrollHeight": 720,
+          "clientHeight": 558,
+          "scrollTop": 162,
+          "className": "wterm focused has-scrollback"
+        }
+      },
+      "scrollback": 9,
+      "mouseTracking": 0,
+      "mouseEncoding": "x10"
+    },
+    "reattach": {
+      "result": {
+        "ok": true,
+        "oldInstance": "ghostty-2w4pma4t",
+        "newInstance": "ghostty-x6fayxs2",
+        "sameInstance": false,
+        "address": "t1",
+        "channel": 2
+      },
+      "immediate": {
+        "imagePixels": 0,
+        "imageVisibleAtFirstPaint": false,
+        "virtualBoxes": [
+          {
+            "imageId": 8349474,
+            "placementId": 2,
+            "originRow": 9,
+            "originCol": 0,
+            "rows": 12,
+            "cols": 40
+          }
+        ],
+        "graphicsImages": 0,
+        "placeholderGlyphCount": 480
+      },
+      "screenText": " disabledProviders. Error: ECONNREFUSED: Unable to connect. Is the computer\n able to access the url?\n\n Enhanced paste failed: EPERM\n\n\n 📷 #1\n\n\n􎻮̅̅􎻮̅̍􎻮̅̎􎻮̅̐􎻮̅̒􎻮̅̽􎻮̅̾􎻮̅̿􎻮̅͆􎻮̅͊􎻮̅͋􎻮̅͌􎻮̅͐􎻮̅͑􎻮̅͒􎻮̅͗􎻮̅͛􎻮̅ͣ􎻮̅ͤ􎻮̅ͥ􎻮̅ͦ􎻮̅ͧ􎻮̅ͨ􎻮̅ͩ􎻮̅ͪ􎻮̅ͫ􎻮̅ͬ􎻮̅ͭ􎻮̅ͮ􎻮̅ͯ􎻮̅҃􎻮̅҄􎻮̅҅􎻮̅҆􎻮̅҇􎻮̅֒􎻮̅֓􎻮̅֔􎻮̅֕􎻮̅֗\n􎻮̍̅􎻮̍̍􎻮̍̎􎻮̍̐􎻮̍̒􎻮̍̽􎻮̍̾􎻮̍̿􎻮̍͆􎻮̍͊􎻮̍͋􎻮̍͌􎻮̍͐􎻮̍͑􎻮̍͒􎻮̍͗􎻮̍͛􎻮̍ͣ􎻮̍ͤ􎻮̍ͥ􎻮̍ͦ􎻮̍ͧ􎻮̍ͨ􎻮̍ͩ􎻮̍ͪ􎻮̍ͫ􎻮̍ͬ􎻮̍ͭ􎻮̍ͮ􎻮̍ͯ􎻮̍҃􎻮̍҄􎻮̍҅􎻮̍҆􎻮̍҇􎻮̍֒􎻮̍֓􎻮̍֔􎻮̍֕􎻮̍֗\n􎻮̎̅􎻮̎̍􎻮̎̎􎻮̎̐􎻮̎̒􎻮̎̽􎻮̎̾􎻮̎̿􎻮̎͆􎻮̎͊􎻮̎͋􎻮̎͌􎻮̎͐􎻮̎͑􎻮̎͒􎻮̎͗􎻮̎͛􎻮̎ͣ􎻮̎ͤ􎻮̎ͥ􎻮̎ͦ􎻮̎ͧ􎻮̎ͨ􎻮̎ͩ􎻮̎ͪ􎻮̎ͫ􎻮̎ͬ􎻮̎ͭ􎻮̎ͮ􎻮̎ͯ􎻮̎҃􎻮̎҄􎻮̎҅􎻮̎҆􎻮̎҇􎻮̎֒􎻮̎֓􎻮̎֔􎻮̎֕􎻮̎֗\n􎻮̐̅􎻮̐̍􎻮̐̎􎻮̐̐􎻮̐̒􎻮̐̽􎻮̐̾􎻮̐̿􎻮̐͆􎻮̐͊􎻮̐͋􎻮̐͌􎻮̐͐􎻮̐͑􎻮̐͒􎻮̐͗􎻮̐͛􎻮̐ͣ􎻮̐ͤ􎻮̐ͥ􎻮̐ͦ􎻮̐ͧ􎻮̐ͨ􎻮̐ͩ􎻮̐ͪ􎻮̐ͫ􎻮̐ͬ􎻮̐ͭ􎻮̐ͮ􎻮̐ͯ􎻮̐҃􎻮̐҄􎻮̐҅􎻮̐҆􎻮̐҇􎻮̐֒􎻮̐֓􎻮̐֔􎻮̐֕􎻮̐֗\n􎻮̒̅􎻮̒̍􎻮̒̎􎻮̒̐􎻮̒̒􎻮̒̽􎻮̒̾􎻮̒̿􎻮̒͆􎻮̒͊􎻮̒͋􎻮̒͌􎻮̒͐􎻮̒͑􎻮̒͒􎻮̒͗􎻮̒͛􎻮̒ͣ􎻮̒ͤ􎻮̒ͥ􎻮̒ͦ􎻮̒ͧ􎻮̒ͨ􎻮̒ͩ􎻮̒ͪ􎻮̒ͫ􎻮̒ͬ􎻮̒ͭ􎻮̒ͮ􎻮̒ͯ􎻮̒҃􎻮̒҄􎻮̒҅􎻮̒҆􎻮̒҇􎻮̒֒􎻮̒֓􎻮̒֔􎻮̒֕􎻮̒֗\n􎻮̽̅􎻮̽̍􎻮̽̎􎻮̽̐􎻮̽̒􎻮̽̽􎻮̽̾􎻮̽̿􎻮̽͆􎻮̽͊􎻮̽͋􎻮̽͌􎻮̽͐􎻮̽͑􎻮̽͒􎻮̽͗􎻮̽͛􎻮̽ͣ􎻮̽ͤ􎻮̽ͥ􎻮̽ͦ􎻮̽ͧ􎻮̽ͨ􎻮̽ͩ􎻮̽ͪ􎻮̽ͫ􎻮̽ͬ􎻮̽ͭ􎻮̽ͮ􎻮̽ͯ􎻮̽҃􎻮̽҄􎻮̽҅􎻮̽҆􎻮̽҇􎻮̽֒􎻮̽֓􎻮̽֔􎻮̽֕􎻮̽֗\n􎻮̾̅􎻮̾̍􎻮̾̎􎻮̾̐􎻮̾̒􎻮̾̽􎻮̾̾􎻮̾̿􎻮̾͆􎻮̾͊􎻮̾͋􎻮̾͌􎻮̾͐􎻮̾͑􎻮̾͒􎻮̾͗􎻮̾͛􎻮̾ͣ􎻮̾ͤ􎻮̾ͥ􎻮̾ͦ􎻮̾ͧ􎻮̾",
+      "imagePixels": 0,
+      "imageReconstructed": false,
+      "adapterState": {
+        "graphics": {
+          "generation": 0,
+          "images": [],
+          "placements": []
+        },
+        "placeholderGlyphCount": 480,
+        "imageElementCount": 0
+      }
+    },
+    "failureLayer": null,
+    "summary": {
+      "clipboardDelivery": true,
+      "capabilityDetection": true,
+      "coreTransport": true,
+      "renderingComposer": true,
+      "renderingTranscript": true,
+      "freshReattachNewEmulator": true,
+      "freshReattachImageReconstructed": false,
+      "remoteOsc5522": "unverified"
+    },
+    "diagnosticForcedDirectKitty": {
+      "engine": "ghostty",
+      "note": "diagnostic only: PI_NO_KITTY_PLACEHOLDERS=1 (forced, not acceptance)",
+      "isolation": {
+        "coreId": "f809e84095456a4c158f7236fa773b9c",
+        "socketPath": "\\\\.\\pipe\\plug-spike-mxppixvb-1ew2j"
+      },
+      "startupText": "\n                                      ████████████\n                                         ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄\n                                         ██  ██       ▀▄▄▀ █ █ █ █▄▄▀\n                                         ▒▒  ██                  █\n                                             ██       v19.7.0\n\n                                       Tip: Please use nerdfont 😭.\n\n\n π > ⬢ Plug Mock Vision > 📁 …ne\\.runs\\plug-spike-mxppixvb-1ew2j\\work > ⑂ main *11 ?3 ▶───────────66%┃─16K─\n",
+      "composerImagePixels": 0,
+      "transcriptImagePixelsTop": 29840,
+      "transcriptImagePixelsAll": 37964,
+      "transcriptText": "                                             ██       v19.7.0\n\n                                       Tip: Please use nerdfont 😭.\n\n\n Warning: Built-in ollama provider: model discovery at http://0.0.0.0:11434/ (from OLLAMA_HOST) failed.\n Fix or unset OLLAMA_HOST, or add \"ollama\" to disabledProviders. Error: ECONNREFUSED: Unable to connect.\n Is the computer able to access the url?\n\n\n 📷 #1\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n I can see the pasted screenshot. It has strong color blocks.\n ⏱️ 24ms · 22 tok this turn\n\n π > ⬢ Plug Mock Vision > 📁 …ne\\.runs\\plug-spike-mxppixvb-1ew2j\\work > ⑂ main *11 ?3 ▶─0.1%─────────┃─16K─\n╰─ I can see the pasted screenshot. It has strong color blocks.",
+      "adapterState": {
+        "graphics": {
+          "generation": 4,
+          "images": [
+            {
+              "imageId": 2341563,
+              "version": 1,
+              "width": 320,
+              "height": 200
+            }
+          ],
+          "placements": [
+            {
+              "placementKey": "2341563:11:1",
+              "imageId": 2341563,
+              "imageVersion": 1,
+              "row": 28,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 166,
+              "sourceWidth": 320,
+              "sourceHeight": 17,
+              "columns": 40,
+              "rows": 1,
+              "z": 0
+            },
+            {
+              "placementKey": "2341563:5:1",
+              "imageId": 2341563,
+              "imageVersion": 1,
+              "row": 22,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 66,
+              "sourceWidth": 320,
+              "sourceHeight": 17,
+              "columns": 40,
+              "rows": 1,
+              "z": 0
+            },
+            {
+              "placementKey": "2341563:2:1",
+              "imageId": 2341563,
+              "imageVersion": 1,
+              "row": 19,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 16,
+              "sourceWidth": 320,
+              "sourceHeight": 17,
+              "columns": 40,
+              "rows": 1,
+              "z": 0
+            },
+            {
+              "placementKey": "2341563:7:1",
+              "imageId": 2341563,
+              "imageVersion": 1,
+              "row": 24,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 100,
+              "sourceWidth": 320,
+              "sourceHeight": 16,
+              "columns": 40,
+              "rows": 1,
+              "z": 0
+            },
+            {
+              "placementKey": "2341563:12:1",
+              "imageId": 2341563,
+              "imageVersion": 1,
+              "row": 29,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 183,
+              "sourceWidth": 320,
+              "sourceHeight": 17,
+              "columns": 40,
+              "rows": 1,
+              "z": 0
+            },
+            {
+              "placementKey": "2341563:10:1",
+              "imageId": 2341563,
+              "imageVersion": 1,
+              "row": 27,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 150,
+              "sourceWidth": 320,
+              "sourceHeight": 16,
+              "columns": 40,
+              "rows": 1,
+              "z": 0
+            },
+            {
+              "placementKey": "2341563:3:1",
+              "imageId": 2341563,
+              "imageVersion": 1,
+              "row": 20,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 33,
+              "sourceWidth": 320,
+              "sourceHeight": 17,
+              "columns": 40,
+              "rows": 1,
+              "z": 0
+            },
+            {
+              "placementKey": "2341563:9:1",
+              "imageId": 2341563,
+              "imageVersion": 1,
+              "row": 26,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 133,
+              "sourceWidth": 320,
+              "sourceHeight": 17,
+              "columns": 40,
+              "rows": 1,
+              "z": 0
+            },
+            {
+              "placementKey": "2341563:1:1",
+              "imageId": 2341563,
+              "imageVersion": 1,
+              "row": 18,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 0,
+              "sourceWidth": 320,
+              "sourceHeight": 16,
+              "columns": 40,
+              "rows": 1,
+              "z": 0
+            },
+            {
+              "placementKey": "2341563:8:1",
+              "imageId": 2341563,
+              "imageVersion": 1,
+              "row": 25,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 116,
+              "sourceWidth": 320,
+              "sourceHeight": 17,
+              "columns": 40,
+              "rows": 1,
+              "z": 0
+            },
+            {
+              "placementKey": "2341563:6:1",
+              "imageId": 2341563,
+              "imageVersion": 1,
+              "row": 23,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 83,
+              "sourceWidth": 320,
+              "sourceHeight": 17,
+              "columns": 40,
+              "rows": 1,
+              "z": 0
+            },
+            {
+              "placementKey": "2341563:4:1",
+              "imageId": 2341563,
+              "imageVersion": 1,
+              "row": 21,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 50,
+              "sourceWidth": 320,
+              "sourceHeight": 16,
+              "columns": 40,
+              "rows": 1,
+              "z": 0
+            }
+          ]
+        },
+        "placeholderGlyphCount": 0,
+        "imageElementCount": 12,
+        "domCanvasCount": null,
+        "mouseTracking": 0
+      },
+      "mockRequests": [
+        {
+          "path": "/v1/chat/completions",
+          "hasImage": true,
+          "bytes": 54307,
+          "stream": true
+        },
+        {
+          "path": "/v1/chat/completions",
+          "hasImage": true,
+          "bytes": 55645,
+          "stream": true
+        }
+      ],
+      "modelSawImage": true,
+      "composerImageVisible": false,
+      "transcriptImageVisible": true,
+      "coreStopped": {
+        "stopped": true
+      },
+      "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppixvb-1ew2j"
+    },
+    "coreStopped": {
+      "stopped": true
+    },
+    "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppinjm-q26te"
+  }
+}

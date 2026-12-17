@@ -1,0 +1,48 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Plug terminal engine spike</title>
+  <link rel="stylesheet" href="/node_modules/@xterm/xterm/css/xterm.css">
+  <link rel="stylesheet" href="/node_modules/@wterm/dom/src/terminal.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "@wterm/core": "/node_modules/@wterm/core/dist/index.js",
+        "@wterm/core/worker": "/node_modules/@wterm/core/dist/worker-core.js"
+      }
+    }
+  </script>
+  <style>
+    html, body { margin: 0; padding: 0; background: #0b0f14; color: #e6edf3; font-family: 'Cascadia Mono', Consolas, monospace; font-size: 12px; }
+    #bar { display: flex; gap: 10px; align-items: center; padding: 8px 10px; background: #11161d; border-bottom: 1px solid #26303b; flex-wrap: wrap; }
+    #bar button { background: #1c2632; color: #e6edf3; border: 1px solid #334155; border-radius: 4px; padding: 4px 8px; font: inherit; cursor: pointer; }
+    #bar button:hover { background: #263545; }
+    #status { color: #9fb3c8; }
+    #stage { display: flex; justify-content: center; padding: 14px; min-height: 650px; background: #070a0e; }
+    .slot { display: none; background: #0b0f14; box-sizing: content-box; overflow: hidden; }
+    .slot.active { display: block; }
+    #slot-a { width: 900px; height: 560px; }
+    #slot-b { width: 680px; height: 500px; }
+    #term-host { width: 100%; height: 100%; box-sizing: border-box; background: #0b0f14; }
+    #xterm-host { width: 100%; height: 100%; }
+    #diag { padding: 6px 10px; color: #8b9bb0; border-top: 1px solid #26303b; white-space: pre-wrap; max-height: 90px; overflow: auto; }
+  </style>
+</head>
+<body>
+  <div id="bar">
+    <strong id="engine-label">engine</strong>
+    <span id="status">initializing…</span>
+    <button id="paste-btn" title="Paste clipboard into focused terminal">Paste image/clipboard</button>
+    <button id="focus-btn">Focus terminal</button>
+    <button id="move-btn">Move surface B</button>
+    <span id="isolation"></span>
+  </div>
+  <div id="stage">
+    <div id="slot-a" class="slot active"><div id="term-host"></div></div>
+    <div id="slot-b" class="slot"></div>
+  </div>
+  <div id="diag">booting…</div>
+  <script type="module" src="/src/renderer.js"></script>
+</body>
+</html>

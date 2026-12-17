@@ -1,0 +1,432 @@
+{
+  "xterm": {
+    "engine": "xterm",
+    "runId": "plug-spike-mxppj5da-vjxvo",
+    "isolation": {
+      "coreId": "92a197c69c23c82f422400b0eb19f4d5",
+      "socketPath": "\\\\.\\pipe\\plug-spike-mxppj5da-vjxvo"
+    },
+    "versions": {
+      "hc": "hc 0.1.23",
+      "omp": "omp/19.7.0",
+      "electron": "45.7.0",
+      "node": "v26.13.1",
+      "os": "Windows_NT 10.0.26300 x64",
+      "adapters": {
+        "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
+        "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
+      },
+      "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+      "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+    },
+    "terminal": {
+      "address": "t1",
+      "identity": "ghostty 1.3.2-dev",
+      "automaticInput": true
+    },
+    "workload": {
+      "fixture": "workload.bin",
+      "repeats": 12,
+      "dataFrames": 15,
+      "dataBytes": 18105,
+      "writeP95Ms": 32.91500000655651,
+      "pendingDataBytes": 0,
+      "backlog": {
+        "pending": 0,
+        "maxPending": 17808,
+        "bytes": 18105,
+        "frames": 15,
+        "credits": 18105
+      },
+      "adapterTextHasEnd": true,
+      "adapterState": {
+        "graphics": null,
+        "placeholderGlyphCount": null,
+        "imageElementCount": null,
+        "domCanvasCount": 1
+      }
+    },
+    "memory": {
+      "appProcesses": [
+        {
+          "pid": 66796,
+          "type": "Browser",
+          "creationTime": 1797399965618.552,
+          "workingSetSize": 104572,
+          "peakWorkingSetSize": 104572,
+          "privateBytes": 72972
+        },
+        {
+          "pid": 51332,
+          "type": "GPU",
+          "creationTime": 1797399965692.514,
+          "workingSetSize": 97364,
+          "peakWorkingSetSize": 98708,
+          "privateBytes": 105412
+        },
+        {
+          "pid": 58456,
+          "type": "Utility",
+          "creationTime": 1797399965696.121,
+          "workingSetSize": 51208,
+          "peakWorkingSetSize": 51548,
+          "privateBytes": 13188
+        },
+        {
+          "pid": 46284,
+          "type": "Tab",
+          "creationTime": 1797399965837.041,
+          "workingSetSize": 109628,
+          "peakWorkingSetSize": 109628,
+          "privateBytes": 70908
+        }
+      ],
+      "totalWorkingSetKb": 362772,
+      "totalPrivateBytesKb": 262480,
+      "rendererWorkingSetKb": 109628,
+      "rendererJsHeap": {
+        "usedJSHeapSize": 8949937,
+        "totalJSHeapSize": 13876201
+      },
+      "mainRssBytes": 107057152
+    },
+    "inputLatency": {
+      "samples": 30,
+      "p95Ms": 6.700000002980232,
+      "samplesMs": [
+        6.700000002980232,
+        5.03999999165535,
+        5.010000005364418,
+        2.655000001192093,
+        2.990000009536743,
+        2.760000005364418,
+        3.8999999910593033,
+        3.8499999940395355,
+        2.3499999940395355,
+        4.879999995231628,
+        4.144999995827675,
+        4.644999995827675,
+        3.855000004172325,
+        2.8400000035762787,
+        4.75500001013279,
+        3.0550000071525574,
+        2.8900000005960464,
+        18.804999992251396,
+        3.114999994635582,
+        3.7999999970197678,
+        2.4500000029802322,
+        2.5049999952316284,
+        2.1749999970197678,
+        4.260000005364418,
+        4.459999993443489,
+        3.0299999862909317,
+        1.9099999964237213,
+        2.0350000113248825,
+        3.894999995827675,
+        2.75
+      ],
+      "humanEventsDelta": 60,
+      "cdpKeyDispatchP95Ms": 3,
+      "note": "keydown timestamp in renderer -> rAF after echoed output is written"
+    },
+    "memoryAfterInput": {
+      "appProcesses": [
+        {
+          "pid": 66796,
+          "type": "Browser",
+          "creationTime": 1797399965618.552,
+          "workingSetSize": 104704,
+          "peakWorkingSetSize": 104992,
+          "privateBytes": 72592
+        },
+        {
+          "pid": 51332,
+          "type": "GPU",
+          "creationTime": 1797399965692.514,
+          "workingSetSize": 100296,
+          "peakWorkingSetSize": 102128,
+          "privateBytes": 113548
+        },
+        {
+          "pid": 58456,
+          "type": "Utility",
+          "creationTime": 1797399965696.121,
+          "workingSetSize": 51216,
+          "peakWorkingSetSize": 51548,
+          "privateBytes": 13188
+        },
+        {
+          "pid": 46284,
+          "type": "Tab",
+          "creationTime": 1797399965837.041,
+          "workingSetSize": 121372,
+          "peakWorkingSetSize": 121400,
+          "privateBytes": 80876
+        }
+      ],
+      "totalWorkingSetKb": 377588,
+      "totalPrivateBytesKb": 280204,
+      "rendererWorkingSetKb": 121372,
+      "rendererJsHeap": {
+        "usedJSHeapSize": 17189605,
+        "totalJSHeapSize": 21216397
+      },
+      "mainRssBytes": 107216896
+    },
+    "coreStopped": {
+      "stopped": true
+    },
+    "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppj5da-vjxvo"
+  },
+  "ghostty": {
+    "engine": "ghostty",
+    "runId": "plug-spike-mxppjaxt-jqk9a",
+    "isolation": {
+      "coreId": "d8229a46c2327903cc9b15c8b48d5d17",
+      "socketPath": "\\\\.\\pipe\\plug-spike-mxppjaxt-jqk9a"
+    },
+    "versions": {
+      "hc": "hc 0.1.23",
+      "omp": "omp/19.7.0",
+      "electron": "45.7.0",
+      "node": "v26.13.1",
+      "os": "Windows_NT 10.0.26300 x64",
+      "adapters": {
+        "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
+        "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
+      },
+      "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+      "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+    },
+    "terminal": {
+      "address": "t1",
+      "identity": "ghostty 1.3.2-dev",
+      "automaticInput": true
+    },
+    "workload": {
+      "fixture": "workload.bin",
+      "repeats": 12,
+      "dataFrames": 11,
+      "dataBytes": 18105,
+      "writeP95Ms": 2.480000004172325,
+      "pendingDataBytes": 0,
+      "backlog": {
+        "pending": 277,
+        "maxPending": 18085,
+        "bytes": 18105,
+        "frames": 11,
+        "credits": 17828
+      },
+      "adapterTextHasEnd": true,
+      "adapterState": {
+        "graphics": {
+          "generation": 8,
+          "images": [
+            {
+              "imageId": 404,
+              "version": 35,
+              "width": 64,
+              "height": 32
+            },
+            {
+              "imageId": 408,
+              "version": 36,
+              "width": 64,
+              "height": 32
+            },
+            {
+              "imageId": 400,
+              "version": 34,
+              "width": 64,
+              "height": 32
+            }
+          ],
+          "placements": [
+            {
+              "placementKey": "404:1:1",
+              "imageId": 404,
+              "imageVersion": 35,
+              "row": 5,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 0,
+              "sourceWidth": 64,
+              "sourceHeight": 32,
+              "columns": 6,
+              "rows": 3,
+              "z": 0
+            },
+            {
+              "placementKey": "400:1:1",
+              "imageId": 400,
+              "imageVersion": 34,
+              "row": 1,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 0,
+              "sourceWidth": 64,
+              "sourceHeight": 32,
+              "columns": 6,
+              "rows": 3,
+              "z": 0
+            },
+            {
+              "placementKey": "408:1:1",
+              "imageId": 408,
+              "imageVersion": 36,
+              "row": 9,
+              "col": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "sourceX": 0,
+              "sourceY": 0,
+              "sourceWidth": 64,
+              "sourceHeight": 32,
+              "columns": 6,
+              "rows": 3,
+              "z": 0
+            }
+          ]
+        },
+        "placeholderGlyphCount": 0,
+        "imageElementCount": 3,
+        "domCanvasCount": null
+      }
+    },
+    "memory": {
+      "appProcesses": [
+        {
+          "pid": 67956,
+          "type": "Browser",
+          "creationTime": 1797399972827.282,
+          "workingSetSize": 109812,
+          "peakWorkingSetSize": 109812,
+          "privateBytes": 77404
+        },
+        {
+          "pid": 36108,
+          "type": "GPU",
+          "creationTime": 1797399972903.241,
+          "workingSetSize": 99564,
+          "peakWorkingSetSize": 102772,
+          "privateBytes": 95828
+        },
+        {
+          "pid": 31620,
+          "type": "Utility",
+          "creationTime": 1797399972906.173,
+          "workingSetSize": 52004,
+          "peakWorkingSetSize": 52592,
+          "privateBytes": 13856
+        },
+        {
+          "pid": 54384,
+          "type": "Tab",
+          "creationTime": 1797399973025.853,
+          "workingSetSize": 119328,
+          "peakWorkingSetSize": 119328,
+          "privateBytes": 61756
+        }
+      ],
+      "totalWorkingSetKb": 380708,
+      "totalPrivateBytesKb": 248844,
+      "rendererWorkingSetKb": 119328,
+      "rendererJsHeap": {
+        "usedJSHeapSize": 9726839,
+        "totalJSHeapSize": 15153383
+      },
+      "mainRssBytes": 112422912
+    },
+    "inputLatency": {
+      "samples": 30,
+      "p95Ms": 5.674999997019768,
+      "samplesMs": [
+        4.2349999994039536,
+        4.870000004768372,
+        4.719999998807907,
+        7.399999991059303,
+        3.8800000101327896,
+        3.939999997615814,
+        2.7550000101327896,
+        4.625,
+        4.060000002384186,
+        4.424999997019768,
+        4.13000001013279,
+        4.375,
+        5.075000002980232,
+        4.780000001192093,
+        4.969999998807907,
+        4.069999992847443,
+        5.155000001192093,
+        4.439999997615814,
+        2.905000001192093,
+        2.679999992251396,
+        2.435000002384186,
+        3.7549999952316284,
+        4.760000005364418,
+        2.7049999982118607,
+        2.2349999994039536,
+        2.9449999928474426,
+        5.674999997019768,
+        2.7049999982118607,
+        4.439999997615814,
+        3.030000001192093
+      ],
+      "humanEventsDelta": 60,
+      "cdpKeyDispatchP95Ms": 11,
+      "note": "keydown timestamp in renderer -> rAF after echoed output is written"
+    },
+    "memoryAfterInput": {
+      "appProcesses": [
+        {
+          "pid": 67956,
+          "type": "Browser",
+          "creationTime": 1797399972827.282,
+          "workingSetSize": 110316,
+          "peakWorkingSetSize": 110384,
+          "privateBytes": 77508
+        },
+        {
+          "pid": 36108,
+          "type": "GPU",
+          "creationTime": 1797399972903.241,
+          "workingSetSize": 100532,
+          "peakWorkingSetSize": 102772,
+          "privateBytes": 96856
+        },
+        {
+          "pid": 31620,
+          "type": "Utility",
+          "creationTime": 1797399972906.173,
+          "workingSetSize": 52012,
+          "peakWorkingSetSize": 52592,
+          "privateBytes": 13856
+        },
+        {
+          "pid": 54384,
+          "type": "Tab",
+          "creationTime": 1797399973025.853,
+          "workingSetSize": 122524,
+          "peakWorkingSetSize": 123452,
+          "privateBytes": 63060
+        }
+      ],
+      "totalWorkingSetKb": 385384,
+      "totalPrivateBytesKb": 251280,
+      "rendererWorkingSetKb": 122524,
+      "rendererJsHeap": {
+        "usedJSHeapSize": 10378947,
+        "totalJSHeapSize": 15725747
+      },
+      "mainRssBytes": 112963584
+    },
+    "coreStopped": {
+      "stopped": true
+    },
+    "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppjaxt-jqk9a"
+  }
+}

@@ -1,0 +1,1221 @@
+{
+  "xterm": {
+    "engine": "xterm",
+    "runId": "plug-spike-mxpphpeq-qltjo",
+    "fixtures": {
+      "ordinary-kitty": {
+        "pass": {
+          "imageVisible": true,
+          "textBefore": true,
+          "cursorText": true,
+          "cursorPos": true
+        },
+        "allPass": true,
+        "cursor": {
+          "x": 14,
+          "y": 11,
+          "viewportY": 0
+        },
+        "pixels": {
+          "image": 864,
+          "red": 18,
+          "green": 0,
+          "samples": [
+            [
+              213,
+              169,
+              240,
+              40,
+              120
+            ],
+            [
+              214,
+              169,
+              240,
+              40,
+              120
+            ],
+            [
+              215,
+              169,
+              240,
+              40,
+              120
+            ],
+            [
+              216,
+              169,
+              240,
+              40,
+              120
+            ],
+            [
+              217,
+              169,
+              240,
+              40,
+              120
+            ]
+          ]
+        },
+        "screenshot": "fixture-xterm-ordinary-kitty.png",
+        "grid": {
+          "cols": 100,
+          "rows": 28,
+          "cell": [
+            8,
+            18
+          ],
+          "origin": {
+            "x": 140,
+            "y": 79,
+            "width": 820,
+            "height": 504
+          }
+        },
+        "stats": {
+          "replyEvents": 0,
+          "humanEvents": 0
+        }
+      },
+      "delete-before": {
+        "pass": {
+          "imageVisible": true
+        },
+        "allPass": true,
+        "cursor": {
+          "x": 11,
+          "y": 9,
+          "viewportY": 0
+        },
+        "pixels": {
+          "image": 2592,
+          "red": 20,
+          "green": 0,
+          "samples": [
+            [
+              172,
+              151,
+              240,
+              40,
+              230
+            ],
+            [
+              173,
+              151,
+              240,
+              40,
+              230
+            ],
+            [
+              174,
+              151,
+              240,
+              40,
+              230
+            ],
+            [
+              175,
+              151,
+              240,
+              40,
+              230
+            ],
+            [
+              176,
+              151,
+              240,
+              40,
+              230
+            ]
+          ]
+        },
+        "screenshot": "fixture-xterm-delete-before.png",
+        "grid": {
+          "cols": 100,
+          "rows": 28,
+          "cell": [
+            8,
+            18
+          ],
+          "origin": {
+            "x": 140,
+            "y": 79,
+            "width": 820,
+            "height": 504
+          }
+        },
+        "stats": {
+          "replyEvents": 0,
+          "humanEvents": 0
+        }
+      },
+      "delete-after": {
+        "pass": {
+          "imageRemoved": true,
+          "textKept": true,
+          "textNew": true
+        },
+        "allPass": true,
+        "cursor": {
+          "x": 13,
+          "y": 11,
+          "viewportY": 0
+        },
+        "pixels": {
+          "image": 0,
+          "red": 34,
+          "green": 0,
+          "samples": []
+        },
+        "screenshot": "fixture-xterm-delete-after.png",
+        "grid": {
+          "cols": 100,
+          "rows": 28,
+          "cell": [
+            8,
+            18
+          ],
+          "origin": {
+            "x": 140,
+            "y": 79,
+            "width": 820,
+            "height": 504
+          }
+        },
+        "stats": {
+          "replyEvents": 0,
+          "humanEvents": 0
+        }
+      },
+      "placeholder-u1": {
+        "pass": {
+          "placeholderTextPresent": true,
+          "imageInPlaceholderCells": false,
+          "noImageAtVirtualPlacementCursor": false,
+          "textAfter": true
+        },
+        "allPass": false,
+        "cursor": {
+          "x": 25,
+          "y": 7,
+          "viewportY": 0
+        },
+        "pixels": {
+          "image": 2592,
+          "red": 35,
+          "green": 0,
+          "samples": [
+            [
+              623,
+              349,
+              240,
+              40,
+              230
+            ],
+            [
+              624,
+              349,
+              240,
+              40,
+              230
+            ],
+            [
+              625,
+              349,
+              240,
+              40,
+              230
+            ],
+            [
+              626,
+              349,
+              240,
+              40,
+              230
+            ],
+            [
+              627,
+              349,
+              240,
+              40,
+              230
+            ]
+          ]
+        },
+        "screenshot": "fixture-xterm-placeholder-u1.png",
+        "grid": {
+          "cols": 100,
+          "rows": 28,
+          "cell": [
+            8,
+            18
+          ],
+          "origin": {
+            "x": 140,
+            "y": 79,
+            "width": 820,
+            "height": 504
+          }
+        },
+        "stats": {
+          "replyEvents": 0,
+          "humanEvents": 0
+        },
+        "placeholderBoxPixels": 0,
+        "totalImagePixels": 2592,
+        "outsidePlaceholderBoxPixels": 2592,
+        "placeholderBox": {
+          "x": 164,
+          "y": 115,
+          "width": 48,
+          "height": 54
+        },
+        "domCanvasCount": 1
+      },
+      "text-cursor": {
+        "pass": {
+          "redText": true,
+          "greenText": true,
+          "colorsText": true,
+          "unicodeText": true,
+          "lastLine": true,
+          "cursorPos": true
+        },
+        "allPass": true,
+        "cursor": {
+          "x": 9,
+          "y": 8,
+          "viewportY": 0
+        },
+        "pixels": {
+          "image": 62,
+          "red": 108,
+          "green": 119,
+          "samples": [
+            [
+              142,
+              83,
+              204,
+              0,
+              0
+            ],
+            [
+              143,
+              83,
+              204,
+              0,
+              0
+            ],
+            [
+              144,
+              83,
+              204,
+              0,
+              0
+            ],
+            [
+              145,
+              83,
+              204,
+              2,
+              5
+            ],
+            [
+              150,
+              83,
+              204,
+              0,
+              0
+            ]
+          ]
+        },
+        "screenshot": "fixture-xterm-text-cursor.png",
+        "grid": {
+          "cols": 100,
+          "rows": 28,
+          "cell": [
+            8,
+            18
+          ],
+          "origin": {
+            "x": 140,
+            "y": 79,
+            "width": 820,
+            "height": 504
+          }
+        },
+        "stats": {
+          "replyEvents": 0,
+          "humanEvents": 0
+        }
+      },
+      "replies": {
+        "replies": 4,
+        "replyBytes": [
+          7,
+          6,
+          12,
+          30
+        ],
+        "replyHex": [
+          "1b 5b 3f 31 3b 32 63",
+          "1b 5b 31 3b 31 52",
+          "1b 5f 47 69 3d 37 37 3b 4f 4b 1b 5c",
+          "1b 50 3e 7c 78 74 65 72 6d 2e 6a 73 28 36 2e 31 2e 30 2d 62 65 74 61 2e 33 34 30 29 1b 5c"
+        ],
+        "humanBefore": 0,
+        "humanAfter": 2,
+        "lastHuman": "a",
+        "hooked": true,
+        "pass": {
+          "automaticRepliesSeen": true,
+          "humanKeySeparate": true
+        }
+      }
+    },
+    "live": {
+      "attach": {
+        "address": "t1",
+        "channel": 1,
+        "automaticInput": true,
+        "resizeNotifications": false,
+        "identity": "ghostty 1.3.2-dev",
+        "cols": 107,
+        "rows": 31
+      },
+      "realTerminalAddress": "t1",
+      "identity": "ghostty 1.3.2-dev",
+      "automaticInput": true,
+      "textVisible": true,
+      "cols": {
+        "before": [
+          107,
+          31
+        ],
+        "afterResize": [
+          85,
+          23
+        ],
+        "afterMove": [
+          80,
+          27
+        ],
+        "afterReattach": [
+          80,
+          27
+        ]
+      },
+      "sameEmulatorOnResize": true,
+      "sameEmulatorOnMove": true,
+      "movedSlot": "b",
+      "freshReattach": {
+        "result": {
+          "ok": true,
+          "oldInstance": "xterm-8j9jugbr",
+          "newInstance": "xterm-csrk15k7",
+          "sameInstance": false,
+          "address": "t1",
+          "channel": 2
+        },
+        "newEmulator": true,
+        "textAfterReattach": true,
+        "textPixelsAfterReattach": 62
+      },
+      "coreEvents": [
+        {
+          "t": 1797399905696,
+          "event": "core-hello",
+          "coreId": "510cdfdaf186f7bef3ff16894c01da9a",
+          "version": "0.1.23",
+          "generation": 1
+        },
+        {
+          "t": 1797399905977,
+          "event": "terminal-run",
+          "address": "t1",
+          "name": "plug-spike-plug-spike-mxpphpeq-q",
+          "argv": [
+            "C:\\Program Files\\nodejs\\node.exe",
+            "-e",
+            "process.stdout.write(require('fs').readFileSync(\"C:\\\\Code\\\\plug\\\\spike\\\\windows-terminal-engine\\\\fixtures\\\\text-cursor.bin\")); setTimeout(()=>{process.stdout.write(require('fs').readFileSync(\"C:\\\\Code\\\\plug\\\\spike\\\\windows-terminal-engine\\\\fixtures\\\\osc52.bin\"));}, 300); setInterval(()=>{}, 60000);"
+          ]
+        },
+        {
+          "t": 1797399905977,
+          "event": "terminal-attach",
+          "address": "t1",
+          "channel": 1,
+          "automatic_input": true,
+          "identity": "ghostty 1.3.2-dev"
+        },
+        {
+          "t": 1797399905980,
+          "event": "reply",
+          "bytes": 3,
+          "automatic": true
+        },
+        {
+          "t": 1797399908115,
+          "event": "stream-close",
+          "channel": 1,
+          "reason": null
+        },
+        {
+          "t": 1797399908116,
+          "event": "terminal-attach",
+          "address": "t1",
+          "channel": 2,
+          "automatic_input": true,
+          "identity": "ghostty 1.3.2-dev"
+        },
+        {
+          "t": 1797399908116,
+          "event": "reply",
+          "bytes": 3,
+          "automatic": true
+        }
+      ],
+      "nested": {
+        "reattachCalls": 2
+      }
+    },
+    "checks": {
+      "live": {
+        "attachedRealCoreTerminal": true,
+        "coreIdentityGhostty": true,
+        "textRendered": true,
+        "surfaceMovedWithoutRecreate": true,
+        "freshReattachNewEmulator": true,
+        "freshReattachFirstPaintText": true
+      }
+    },
+    "isolation": {
+      "coreId": "510cdfdaf186f7bef3ff16894c01da9a",
+      "socketPath": "\\\\.\\pipe\\plug-spike-mxpphpeq-qltjo",
+      "stateDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\state\\herdr-core\\plug-spike-mxpphpeq-qltjo",
+      "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\app-home"
+    },
+    "versions": {
+      "hc": "hc 0.1.23",
+      "omp": "omp/19.7.0",
+      "electron": "45.7.0",
+      "node": "v26.13.1",
+      "os": "Windows_NT 10.0.26300 x64",
+      "adapters": {
+        "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
+        "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
+      },
+      "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+      "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+    },
+    "info": {
+      "engine": "xterm",
+      "mode": "fixture",
+      "fixtureName": null,
+      "workload": "fixed",
+      "omp": null,
+      "runId": "plug-spike-mxpphpeq-qltjo",
+      "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\app-home",
+      "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo",
+      "socketPath": "\\\\.\\pipe\\plug-spike-mxpphpeq-qltjo",
+      "coreId": "510cdfdaf186f7bef3ff16894c01da9a",
+      "versions": {
+        "hc": "hc 0.1.23",
+        "omp": "omp/19.7.0",
+        "electron": "45.7.0",
+        "node": "v26.13.1",
+        "os": "Windows_NT 10.0.26300 x64",
+        "adapters": {
+          "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
+          "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
+        },
+        "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+        "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+      },
+      "pastePath": "native",
+      "isolation": {
+        "verified": true,
+        "coreId": "510cdfdaf186f7bef3ff16894c01da9a",
+        "socketPath": "\\\\.\\pipe\\plug-spike-mxpphpeq-qltjo",
+        "stateDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\state\\herdr-core\\plug-spike-mxpphpeq-qltjo",
+        "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\app-home"
+      }
+    },
+    "selectionClipboard": {
+      "selectedText": "RED GREEN",
+      "selectedLength": 9,
+      "clipboardTextLength": 9,
+      "osClipboardLogs": 1,
+      "pass": true
+    },
+    "mouse": {
+      "humanEventsDelta": 4,
+      "lastHuman": "\u001b[<64;51;15M",
+      "mouseTracking": "drag",
+      "mouseEncoding": null,
+      "pass": true
+    },
+    "ime": {
+      "error": null,
+      "humanEventsDelta": 1,
+      "humanBytesDelta": 6,
+      "lastHuman": "你好",
+      "pass": true
+    },
+    "dpi": {
+      "devicePixelRatio": 1.5,
+      "screenshot": {
+        "width": 1770,
+        "height": 1295
+      },
+      "cell": [
+        8,
+        18
+      ],
+      "grid": {
+        "cols": 100,
+        "rows": 28
+      },
+      "redPixels": 254,
+      "greenPixels": 348,
+      "text": true,
+      "pass": true
+    },
+    "osc52": {
+      "logs": [
+        {
+          "t": 1797399906304,
+          "event": "osc52-write",
+          "textLength": 13,
+          "bytes": 20
+        }
+      ],
+      "clipboardTextLength": 13,
+      "pass": true
+    },
+    "unverified": {
+      "imeComposition": "not exercised by this spike",
+      "selectionCopy": "not exercised; host handles paste/clipboard image input only",
+      "sshRemote": "no disposable SSH target available; remote acceptance unverified"
+    },
+    "coreStopped": {
+      "stopped": true
+    },
+    "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo"
+  },
+  "ghostty": {
+    "engine": "ghostty",
+    "runId": "plug-spike-mxpphxpn-4vsa9",
+    "fixtures": {
+      "ordinary-kitty": {
+        "pass": {
+          "imageVisible": true,
+          "textBefore": true,
+          "cursorText": true,
+          "cursorPos": true
+        },
+        "allPass": true,
+        "cursor": {
+          "x": 14,
+          "y": 11,
+          "visible": true,
+          "shape": "block",
+          "blinking": false
+        },
+        "pixels": {
+          "image": 864,
+          "red": 49,
+          "green": 0,
+          "samples": [
+            [
+              214,
+              169,
+              240,
+              40,
+              230
+            ],
+            [
+              215,
+              169,
+              240,
+              40,
+              230
+            ],
+            [
+              216,
+              169,
+              240,
+              40,
+              230
+            ],
+            [
+              217,
+              169,
+              240,
+              40,
+              230
+            ],
+            [
+              218,
+              169,
+              240,
+              40,
+              230
+            ]
+          ]
+        },
+        "screenshot": "fixture-ghostty-ordinary-kitty.png",
+        "grid": {
+          "cols": 100,
+          "rows": 28,
+          "cell": [
+            8.2,
+            18
+          ],
+          "origin": {
+            "x": 140,
+            "y": 79,
+            "width": 900,
+            "height": 504
+          }
+        },
+        "stats": {
+          "replyEvents": 0,
+          "humanEvents": 0
+        }
+      },
+      "delete-before": {
+        "pass": {
+          "imageVisible": true
+        },
+        "allPass": true,
+        "cursor": {
+          "x": 11,
+          "y": 9,
+          "visible": true,
+          "shape": "block",
+          "blinking": false
+        },
+        "pixels": {
+          "image": 2592,
+          "red": 24,
+          "green": 0,
+          "samples": [
+            [
+              173,
+              151,
+              240,
+              40,
+              230
+            ],
+            [
+              174,
+              151,
+              240,
+              40,
+              230
+            ],
+            [
+              175,
+              151,
+              240,
+              40,
+              230
+            ],
+            [
+              176,
+              151,
+              240,
+              40,
+              230
+            ],
+            [
+              177,
+              151,
+              240,
+              40,
+              230
+            ]
+          ]
+        },
+        "screenshot": "fixture-ghostty-delete-before.png",
+        "grid": {
+          "cols": 100,
+          "rows": 28,
+          "cell": [
+            8.2,
+            18
+          ],
+          "origin": {
+            "x": 140,
+            "y": 79,
+            "width": 900,
+            "height": 504
+          }
+        },
+        "stats": {
+          "replyEvents": 0,
+          "humanEvents": 0
+        }
+      },
+      "delete-after": {
+        "pass": {
+          "imageRemoved": true,
+          "textKept": true,
+          "textNew": true
+        },
+        "allPass": true,
+        "cursor": {
+          "x": 13,
+          "y": 11,
+          "visible": true,
+          "shape": "block",
+          "blinking": false
+        },
+        "pixels": {
+          "image": 0,
+          "red": 49,
+          "green": 0,
+          "samples": []
+        },
+        "screenshot": "fixture-ghostty-delete-after.png",
+        "grid": {
+          "cols": 100,
+          "rows": 28,
+          "cell": [
+            8.2,
+            18
+          ],
+          "origin": {
+            "x": 140,
+            "y": 79,
+            "width": 900,
+            "height": 504
+          }
+        },
+        "stats": {
+          "replyEvents": 0,
+          "humanEvents": 0
+        }
+      },
+      "placeholder-u1": {
+        "pass": {
+          "placeholderTextPresent": true,
+          "imageInPlaceholderCells": true,
+          "noImageAtVirtualPlacementCursor": true,
+          "textAfter": true
+        },
+        "allPass": true,
+        "cursor": {
+          "x": 25,
+          "y": 7,
+          "visible": true,
+          "shape": "block",
+          "blinking": false
+        },
+        "pixels": {
+          "image": 1200,
+          "red": 59,
+          "green": 0,
+          "samples": [
+            [
+              165,
+              115,
+              240,
+              40,
+              230
+            ],
+            [
+              166,
+              115,
+              240,
+              40,
+              230
+            ],
+            [
+              167,
+              115,
+              240,
+              40,
+              230
+            ],
+            [
+              168,
+              115,
+              240,
+              40,
+              230
+            ],
+            [
+              169,
+              115,
+              240,
+              40,
+              230
+            ]
+          ]
+        },
+        "screenshot": "fixture-ghostty-placeholder-u1.png",
+        "grid": {
+          "cols": 100,
+          "rows": 28,
+          "cell": [
+            8.2,
+            18
+          ],
+          "origin": {
+            "x": 140,
+            "y": 79,
+            "width": 900,
+            "height": 504
+          }
+        },
+        "stats": {
+          "replyEvents": 0,
+          "humanEvents": 0
+        },
+        "placeholderBoxPixels": 1200,
+        "totalImagePixels": 1200,
+        "outsidePlaceholderBoxPixels": 0,
+        "placeholderBox": {
+          "x": 164.6,
+          "y": 115,
+          "width": 49.199999999999996,
+          "height": 54
+        },
+        "graphics": {
+          "generation": 1,
+          "images": [
+            {
+              "imageId": 202,
+              "version": 1,
+              "width": 64,
+              "height": 32
+            }
+          ],
+          "placements": []
+        },
+        "placeholderGlyphCount": 18,
+        "imageElementCount": 0
+      },
+      "text-cursor": {
+        "pass": {
+          "redText": true,
+          "greenText": true,
+          "colorsText": true,
+          "unicodeText": true,
+          "lastLine": true,
+          "cursorPos": true
+        },
+        "allPass": true,
+        "cursor": {
+          "x": 9,
+          "y": 8,
+          "visible": true,
+          "shape": "block",
+          "blinking": false
+        },
+        "pixels": {
+          "image": 90,
+          "red": 136,
+          "green": 121,
+          "samples": [
+            [
+              141,
+              83,
+              207,
+              71,
+              71
+            ],
+            [
+              142,
+              83,
+              244,
+              71,
+              71
+            ],
+            [
+              143,
+              83,
+              244,
+              71,
+              71
+            ],
+            [
+              144,
+              83,
+              244,
+              71,
+              71
+            ],
+            [
+              145,
+              83,
+              244,
+              64,
+              59
+            ]
+          ]
+        },
+        "screenshot": "fixture-ghostty-text-cursor.png",
+        "grid": {
+          "cols": 100,
+          "rows": 28,
+          "cell": [
+            8.2,
+            18
+          ],
+          "origin": {
+            "x": 140,
+            "y": 79,
+            "width": 900,
+            "height": 504
+          }
+        },
+        "stats": {
+          "replyEvents": 0,
+          "humanEvents": 0
+        }
+      },
+      "replies": {
+        "replies": 3,
+        "replyBytes": [
+          7,
+          6,
+          12
+        ],
+        "replyHex": [
+          "1b 5b 3f 31 3b 32 63",
+          "1b 5b 31 3b 31 52",
+          "1b 5f 47 69 3d 37 37 3b 4f 4b 1b 5c"
+        ],
+        "humanBefore": 0,
+        "humanAfter": 2,
+        "lastHuman": "a",
+        "hooked": null,
+        "pass": {
+          "automaticRepliesSeen": true,
+          "humanKeySeparate": true
+        }
+      }
+    },
+    "live": {
+      "attach": {
+        "address": "t1",
+        "channel": 1,
+        "automaticInput": true,
+        "resizeNotifications": false,
+        "identity": "ghostty 1.3.2-dev",
+        "cols": 107,
+        "rows": 31
+      },
+      "realTerminalAddress": "t1",
+      "identity": "ghostty 1.3.2-dev",
+      "automaticInput": true,
+      "textVisible": true,
+      "cols": {
+        "before": [
+          107,
+          31
+        ],
+        "afterResize": [
+          85,
+          23
+        ],
+        "afterMove": [
+          80,
+          27
+        ],
+        "afterReattach": [
+          80,
+          27
+        ]
+      },
+      "sameEmulatorOnResize": true,
+      "sameEmulatorOnMove": true,
+      "movedSlot": "b",
+      "freshReattach": {
+        "result": {
+          "ok": true,
+          "oldInstance": "ghostty-c282i7ac",
+          "newInstance": "ghostty-fj923wj8",
+          "sameInstance": false,
+          "address": "t1",
+          "channel": 2
+        },
+        "newEmulator": true,
+        "textAfterReattach": true,
+        "textPixelsAfterReattach": 94
+      },
+      "coreEvents": [
+        {
+          "t": 1797399916395,
+          "event": "core-hello",
+          "coreId": "479abbbd5c5a933f60be19719b41bec4",
+          "version": "0.1.23",
+          "generation": 1
+        },
+        {
+          "t": 1797399916659,
+          "event": "terminal-run",
+          "address": "t1",
+          "name": "plug-spike-plug-spike-mxpphxpn-4",
+          "argv": [
+            "C:\\Program Files\\nodejs\\node.exe",
+            "-e",
+            "process.stdout.write(require('fs').readFileSync(\"C:\\\\Code\\\\plug\\\\spike\\\\windows-terminal-engine\\\\fixtures\\\\text-cursor.bin\")); setTimeout(()=>{process.stdout.write(require('fs').readFileSync(\"C:\\\\Code\\\\plug\\\\spike\\\\windows-terminal-engine\\\\fixtures\\\\osc52.bin\"));}, 300); setInterval(()=>{}, 60000);"
+          ]
+        },
+        {
+          "t": 1797399916660,
+          "event": "terminal-attach",
+          "address": "t1",
+          "channel": 1,
+          "automatic_input": true,
+          "identity": "ghostty 1.3.2-dev"
+        },
+        {
+          "t": 1797399918832,
+          "event": "stream-close",
+          "channel": 1,
+          "reason": null
+        },
+        {
+          "t": 1797399918832,
+          "event": "terminal-attach",
+          "address": "t1",
+          "channel": 2,
+          "automatic_input": true,
+          "identity": "ghostty 1.3.2-dev"
+        }
+      ],
+      "nested": {
+        "reattachCalls": 2
+      }
+    },
+    "checks": {
+      "live": {
+        "attachedRealCoreTerminal": true,
+        "coreIdentityGhostty": true,
+        "textRendered": true,
+        "surfaceMovedWithoutRecreate": true,
+        "freshReattachNewEmulator": true,
+        "freshReattachFirstPaintText": true
+      }
+    },
+    "isolation": {
+      "coreId": "479abbbd5c5a933f60be19719b41bec4",
+      "socketPath": "\\\\.\\pipe\\plug-spike-mxpphxpn-4vsa9",
+      "stateDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\state\\herdr-core\\plug-spike-mxpphxpn-4vsa9",
+      "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\app-home"
+    },
+    "versions": {
+      "hc": "hc 0.1.23",
+      "omp": "omp/19.7.0",
+      "electron": "45.7.0",
+      "node": "v26.13.1",
+      "os": "Windows_NT 10.0.26300 x64",
+      "adapters": {
+        "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
+        "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
+      },
+      "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+      "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+    },
+    "info": {
+      "engine": "ghostty",
+      "mode": "fixture",
+      "fixtureName": null,
+      "workload": "fixed",
+      "omp": null,
+      "runId": "plug-spike-mxpphxpn-4vsa9",
+      "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\app-home",
+      "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9",
+      "socketPath": "\\\\.\\pipe\\plug-spike-mxpphxpn-4vsa9",
+      "coreId": "479abbbd5c5a933f60be19719b41bec4",
+      "versions": {
+        "hc": "hc 0.1.23",
+        "omp": "omp/19.7.0",
+        "electron": "45.7.0",
+        "node": "v26.13.1",
+        "os": "Windows_NT 10.0.26300 x64",
+        "adapters": {
+          "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
+          "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
+        },
+        "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+        "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+      },
+      "pastePath": "native",
+      "isolation": {
+        "verified": true,
+        "coreId": "479abbbd5c5a933f60be19719b41bec4",
+        "socketPath": "\\\\.\\pipe\\plug-spike-mxpphxpn-4vsa9",
+        "stateDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\state\\herdr-core\\plug-spike-mxpphxpn-4vsa9",
+        "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\app-home"
+      }
+    },
+    "selectionClipboard": {
+      "selectedText": "RED GREEN   ",
+      "selectedLength": 12,
+      "clipboardTextLength": 12,
+      "osClipboardLogs": 1,
+      "pass": true
+    },
+    "mouse": {
+      "humanEventsDelta": 3,
+      "lastHuman": "\u001b[<0;60;16m",
+      "mouseTracking": 1002,
+      "mouseEncoding": "sgr",
+      "pass": true
+    },
+    "ime": {
+      "error": null,
+      "humanEventsDelta": 1,
+      "humanBytesDelta": 6,
+      "lastHuman": "你好",
+      "pass": true
+    },
+    "dpi": {
+      "devicePixelRatio": 1.5,
+      "screenshot": {
+        "width": 1770,
+        "height": 1295
+      },
+      "cell": [
+        8.21,
+        18
+      ],
+      "grid": {
+        "cols": 100,
+        "rows": 28
+      },
+      "redPixels": 364,
+      "greenPixels": 350,
+      "text": true,
+      "pass": true
+    },
+    "osc52": {
+      "logs": [
+        {
+          "t": 1797399916992,
+          "event": "osc52-write",
+          "textLength": 13,
+          "bytes": 20
+        }
+      ],
+      "clipboardTextLength": 13,
+      "pass": true
+    },
+    "unverified": {
+      "imeComposition": "not exercised by this spike",
+      "selectionCopy": "not exercised; host handles paste/clipboard image input only",
+      "sshRemote": "no disposable SSH target available; remote acceptance unverified"
+    },
+    "coreStopped": {
+      "stopped": true
+    },
+    "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9"
+  }
+}

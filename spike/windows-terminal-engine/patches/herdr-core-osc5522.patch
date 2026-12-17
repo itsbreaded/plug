@@ -1,0 +1,97 @@
+diff --git a/crates/ghostty-vt/src/lib.rs b/crates/ghostty-vt/src/lib.rs
+index 337500c..f2a5c2e 100644
+--- a/crates/ghostty-vt/src/lib.rs
++++ b/crates/ghostty-vt/src/lib.rs
+@@ -461,6 +461,11 @@ impl Terminal {
+         self.hooks.responses.truncate(keep);
+     }
+ 
++    /// Splits off replies made after the first `keep` bytes, preserving earlier ones.
++    pub fn split_responses_after(&mut self, keep: usize) -> Vec<u8> {
++        self.hooks.responses.split_off(keep.min(self.hooks.responses.len()))
++    }
++
+     /// OSC 7501 reports received since the last call, in order.
+     pub fn take_status_reports(&mut self) -> Vec<StatusReport> {
+         std::mem::take(&mut self.hooks.statuses)
+diff --git a/crates/herdr-core/src/relay.rs b/crates/herdr-core/src/relay.rs
+index ba572c7..b18dcb2 100644
+--- a/crates/herdr-core/src/relay.rs
++++ b/crates/herdr-core/src/relay.rs
+@@ -44,6 +44,10 @@ pub struct Relay {
+     /// Counts waits, so a deadline only ends the wait it was set for.
+     wait: u64,
+     wait_started: bool,
++    /// Screen replies produced for program OSC 5522 reads. With a viewer attached the
++    /// viewer owns clipboard reads, so the screen's EPERM is dropped; with no viewer the
++    /// original screen reply is returned to the program.
++    osc5522_replies: Vec<u8>,
+     graphics: graphics::Parser,
+     query: u64,
+     queries: Vec<(graphics::Key, std::sync::Arc<graphics::Query>)>,
+@@ -71,7 +75,16 @@ impl Relay {
+         answering: bool,
+         report_geometry: bool,
+     ) -> (Vec<u8>, Option<u64>) {
+-        let replies = screen.take_responses();
++        let mut replies = screen.take_responses();
++        let held_5522 = std::mem::take(&mut self.osc5522_replies);
++        if answering {
++            // A viewer handles OSC 5522 clipboard reads itself; the screen's EPERM must
++            // not race ahead of the viewer's reply.
++        } else if !held_5522.is_empty() {
++            let mut merged = held_5522;
++            merged.extend_from_slice(&replies);
++            replies = merged;
++        }
+         if self.geometry_owed
+             && (!screen.dec_mode(2048) || (report_geometry && without_resize_reports(&replies).len() != replies.len()))
+         {
+@@ -162,10 +175,23 @@ impl Relay {
+                     if let Some(on) = win32_input(&seq) {
+                         self.win32_input = Some(on);
+                     }
++                    // OSC 5522 clipboard reads are a viewer capability. The local screen
++                    // has no clipboard and answers EPERM; hold that answer so an attached
++                    // viewer can serve the explicit paste request instead.
++                    let is_osc5522_read = seq.len() > 7
++                        && seq[0] == ESC
++                        && seq[1] == b']'
++                        && seq[2..].starts_with(b"5522;")
++                        && seq.windows(9).any(|w| w == b"type=read");
++                    let before_5522 = if is_osc5522_read { Some(screen.pending_responses()) } else { None };
+                     if seq == b"\x1b_" {
+                         self.apc = Some(screen.pending_responses());
+                     }
+                     pass(screen, &mut out, &seq);
++                    if let Some(keep) = before_5522 {
++                        let extra = screen.split_responses_after(keep);
++                        self.osc5522_replies.extend_from_slice(&extra);
++                    }
+                     // An APC ends with ST; whatever the screen answered to it goes,
+                     // and an answer means a viewer that shows images answers too.
+                     if seq == b"\x1b\\"
+@@ -308,6 +334,23 @@ mod tests {
+         input.iter().flat_map(|b| relay.feed(screen, std::slice::from_ref(b))).collect()
+     }
+ 
++    #[test]
++    fn osc5522_clipboard_read_is_left_to_viewers_when_present() {
++        let mut screen = Screen::new(80, 24, 1 << 20);
++        let mut relay = Relay::default();
++        let req = b"\x1b]5522;type=read:mime=aW1hZ2UvcG5n\x07";
++        let out = relay.feed(&mut screen, req);
++        assert_eq!(out, req, "the program request reaches the viewer unchanged");
++        let (now, wait) = relay.take_replies(&mut screen, true, false);
++        assert!(now.is_empty(), "viewer owns the answer; core EPERM must not race it: {:?}", String::from_utf8_lossy(&now));
++        assert!(wait.is_none());
++        // With no viewer attached the existing screen EPERM fallback still reaches the program.
++        let out = relay.feed(&mut screen, req);
++        assert_eq!(out, req);
++        let (now, _) = relay.take_replies(&mut screen, false, false);
++        assert!(now.windows(5).any(|w| w == b"EPERM"), "no-viewer fallback keeps EPERM: {:?}", String::from_utf8_lossy(&now));
++    }
++
+     #[test]
+     fn strips_only_the_queries_the_screen_answered() {
+         for split in [false, true] {

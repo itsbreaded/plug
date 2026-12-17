@@ -1,0 +1,103 @@
+{
+  "ghostty": {
+    "engine": "ghostty",
+    "runId": "plug-spike-mxppn2v4-yqkm9",
+    "hcBin": "C:/tmp/herdr-core-src/target/release/herdr-core.exe",
+    "isolation": {
+      "coreId": "d72546d82e1e4d23fd8ee4bc50457bda",
+      "socketPath": "\\\\.\\pipe\\plug-spike-mxppn2v4-yqkm9",
+      "stateDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppn2v4-yqkm9\\state\\herdr-core\\plug-spike-mxppn2v4-yqkm9",
+      "hcBin": "C:/tmp/herdr-core-src/target/release/herdr-core.exe"
+    },
+    "versions": {
+      "hc": "hc 0.1.23",
+      "omp": "omp/19.7.0",
+      "electron": "45.7.0",
+      "node": "v26.13.1",
+      "os": "Windows_NT 10.0.26300 x64",
+      "adapters": {
+        "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
+        "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
+      },
+      "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+      "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+    },
+    "ompStartup": {
+      "mode5522": true,
+      "screenText": "\n                                      ████████████\n                                         ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄\n                                         ██  ██       ▀▄▄▀ █ █ █ █▄▄▀\n                                         ▒▒  ██                  █\n                                             ██       v19.7.0\n\n                   Tip: Drop the word `ultrathink` in your message for harder multi-step\n                               reasoning — watch it glow rainbow as you type\n\n\n π > ⬢ Plu"
+    },
+    "composer": {
+      "pasteLogs": [
+        {
+          "t": 1797400150060,
+          "event": "mode5522",
+          "enabled": true
+        },
+        {
+          "t": 1797400151438,
+          "event": "paste-init",
+          "path": "osc5522",
+          "mimes": [
+            "image/png"
+          ],
+          "bytes": 103
+        },
+        {
+          "t": 1797400151445,
+          "event": "osc5522-request",
+          "body": "type=read:mime=aW1hZ2UvcG5n"
+        },
+        {
+          "t": 1797400151445,
+          "event": "osc5522-served",
+          "mime": "image/png",
+          "rawBytes": 1479,
+          "packets": 3
+        }
+      ],
+      "servedBefore": 0,
+      "servedOnBlurredPaste": 0,
+      "blurPaste": {
+        "ok": false,
+        "reason": "terminal not focused"
+      },
+      "servedAfterExplicitPaste": 1,
+      "epermShown": false,
+      "virtualBox": {
+        "x": 148.2,
+        "y": 325,
+        "width": 98.39999999999999,
+        "height": 72
+      },
+      "imagePixels": 3277,
+      "text": "\n                                      ████████████\n                                         ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄\n                                         ██  ██       ▀▄▄▀ █ █ █ █▄▄▀\n                                         ▒▒  ██                  █\n                                             ██       v19.7.0\n\n                   Tip: Drop the word `ultrathink` in your message for harder multi-step\n                               reasoning — watch it glow rainbow as you type\n\n Warning: Built-in ollama provider: model discovery at http://0.0.0.0:11434/ (from OLLAMA_HOST) failed.\n Fix or unset OLLAMA_HOST, or add \"ollama\" to disabledProviders. Error: ECONNREFUSED: Unable to connect.\n Is the computer able to access the url?\n\n╭── 📷 #1 ───╮\n│􎻮̅̅􎻮̅̍􎻮̅̎􎻮̅̐􎻮̅̒􎻮̅̽􎻮̅̾􎻮̅̿􎻮̅͆􎻮̅͊􎻮̅͋􎻮̅͌│\n│􎻮̍̅􎻮̍̍􎻮̍̎􎻮̍̐􎻮̍̒􎻮̍̽􎻮̍̾􎻮̍̿􎻮̍͆􎻮̍͊􎻮̍͋􎻮̍͌│\n│􎻮̎̅􎻮̎̍􎻮̎̎􎻮̎̐􎻮̎̒􎻮̎̽􎻮̎̾􎻮̎̿􎻮̎͆􎻮̎͊􎻮̎͋􎻮̎͌│\n│􎻮̐̅􎻮̐̍􎻮̐̎􎻮̐̐􎻮̐̒􎻮̐̽􎻮̐̾􎻮̐̿􎻮̐͆􎻮̐͊􎻮̐͋􎻮̐͌│\n╰─ 320x200 ──╯\n\n π > ⬢ Plug Mock Vision > 📁 …ne\\.runs\\plug-spike-mxppn2v4-yqkm9\\work > ⑂ main *11 ?3 ▶───────────66%┃─16K─\n╰─ 📷 #1\n\n\n\n\n\n\n\n",
+      "screenshot": "osc5522-ghostty-composer.png"
+    },
+    "checks": {
+      "noClipboardBeforePaste": true,
+      "noClipboardOnBlurredPaste": true,
+      "explicitPasteServed": true,
+      "coreDoesNotInjectEperm": true,
+      "composerThumbnailVisible": true,
+      "transcriptImageVisible": true,
+      "modelSawImage": true
+    },
+    "transcript": {
+      "virtualBox": {
+        "x": 140,
+        "y": 397,
+        "width": 328,
+        "height": 216
+      },
+      "imagePixels": 14621,
+      "modelSawImage": true,
+      "text": "\n                   Tip: Drop the word `ultrathink` in your message for harder multi-step\n                               reasoning — watch it glow rainbow as you type\n\n\n Warning: Built-in ollama provider: model discovery at http://0.0.0.0:11434/ (from OLLAMA_HOST) failed.\n Fix or unset OLLAMA_HOST, or add \"ollama\" to disabledProviders. Error: ECONNREFUSED: Unable to connect.\n Is the computer able to access the url?\n\n\n 📷 #1\n\n\n􎻮̅̅􎻮̅̍􎻮̅̎􎻮̅̐􎻮̅̒􎻮̅̽􎻮̅̾􎻮̅̿􎻮̅͆􎻮̅͊􎻮̅͋􎻮̅͌􎻮̅͐􎻮̅͑􎻮̅͒􎻮̅͗􎻮̅͛􎻮̅ͣ􎻮̅ͤ􎻮̅ͥ􎻮̅ͦ􎻮̅ͧ􎻮̅ͨ􎻮̅ͩ􎻮̅ͪ􎻮̅ͫ􎻮̅ͬ􎻮̅ͭ􎻮̅ͮ􎻮̅ͯ􎻮̅҃􎻮̅҄􎻮̅҅􎻮̅҆􎻮̅҇􎻮̅֒􎻮̅֓􎻮̅֔􎻮̅֕􎻮̅֗\n􎻮̍̅􎻮̍̍􎻮̍̎􎻮̍̐􎻮̍̒􎻮̍̽􎻮̍̾􎻮̍̿􎻮̍͆􎻮̍͊􎻮̍͋􎻮̍͌􎻮̍͐􎻮̍͑􎻮̍͒􎻮̍͗􎻮̍͛􎻮̍ͣ􎻮̍ͤ􎻮̍ͥ􎻮̍ͦ􎻮̍ͧ􎻮̍ͨ􎻮̍ͩ􎻮̍ͪ􎻮̍ͫ􎻮̍ͬ􎻮̍ͭ􎻮̍ͮ􎻮̍ͯ􎻮̍҃􎻮̍҄􎻮̍҅􎻮̍҆􎻮̍҇􎻮̍֒􎻮̍֓􎻮̍֔􎻮̍֕􎻮̍֗\n􎻮̎̅􎻮̎̍􎻮̎̎􎻮̎̐􎻮̎̒􎻮̎̽􎻮̎̾􎻮̎̿􎻮̎͆􎻮̎͊􎻮̎͋􎻮̎͌􎻮̎͐􎻮̎͑􎻮̎͒􎻮̎͗􎻮̎͛􎻮̎ͣ􎻮̎ͤ􎻮̎ͥ􎻮̎ͦ􎻮̎ͧ􎻮̎ͨ􎻮̎ͩ􎻮̎ͪ􎻮̎ͫ􎻮̎ͬ􎻮̎ͭ􎻮̎ͮ􎻮̎ͯ􎻮̎҃􎻮̎҄􎻮̎҅􎻮̎҆􎻮̎҇􎻮̎֒􎻮̎֓􎻮̎֔􎻮̎֕􎻮̎֗\n􎻮̐̅􎻮̐̍􎻮̐̎􎻮̐̐􎻮̐̒􎻮̐̽􎻮̐̾􎻮̐̿􎻮̐͆􎻮̐͊􎻮̐͋􎻮̐͌􎻮̐͐􎻮̐͑􎻮̐͒􎻮̐͗􎻮̐͛􎻮̐ͣ􎻮̐ͤ􎻮̐ͥ􎻮̐ͦ􎻮̐",
+      "screenshot": "osc5522-ghostty-transcript.png"
+    },
+    "allPass": true,
+    "coreStopped": {
+      "stopped": true
+    },
+    "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppn2v4-yqkm9"
+  }
+}
