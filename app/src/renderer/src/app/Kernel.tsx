@@ -293,7 +293,7 @@ function useGlobalKeys(kernel: Kernel): void {
       const state = kernel.getState();
       if (!state.ready) return;
       if (state.overlay) {
-        if (event.target instanceof Element && event.target.closest('[data-plug-record-shortcut]')) return;
+        if (event.target instanceof Element && event.target.closest('[data-plug-record-shortcut], [data-plug-escape-local]')) return;
         if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();

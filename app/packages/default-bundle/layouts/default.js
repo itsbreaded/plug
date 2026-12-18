@@ -121,6 +121,20 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-settings-page summary { cursor:pointer; }
 .plug-settings-page details[open] summary { margin-bottom:8px; }
 .plug-settings-path { display:grid; gap:4px; min-width:0; flex:1; }
+.plug-font-controls { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; }
+.plug-font-picker { position:relative; }
+.plug-font-trigger, .plug-font-menu [role=option] { display:flex; align-items:center; justify-content:space-between; gap:6px; cursor:pointer; }
+.plug-font-trigger span:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.plug-font-menu { position:absolute; top:calc(100% + 4px); z-index:5; left:0; right:0; border:1px solid var(--plug-border); border-radius:7px; padding:7px; background:var(--plug-surface); box-shadow:0 6px 18px #0004; }
+.plug-font-menu [role=listbox] { max-height:154px; overflow-y:auto; margin-top:5px; }
+.plug-font-menu [role=option] { padding:7px; border-radius:4px; font-size:12px; overflow-wrap:anywhere; }
+.plug-font-menu [role=option].active, .plug-font-menu [role=option]:hover { background:var(--plug-hover); }
+.plug-font-menu [aria-selected=true] { color:var(--plug-accent); }
+.plug-font-size { display:flex; gap:4px; }
+.plug-font-size .plug-input { width:52px; text-align:center; }
+.plug-font-size input::-webkit-inner-spin-button { appearance:none; }
+.plug-font-size .plug-btn { width:32px; padding:0; }
+@container (max-width:360px) { .plug-font-controls { grid-template-columns:minmax(0,1fr); } }
 .plug-font-sample { padding:16px; border-radius:6px; background:var(--plug-background); overflow-wrap:anywhere; line-height:1.6; }
 .plug-plugin-row { display:flex; gap:10px; padding:12px 13px; flex-wrap:wrap; align-items:center; }
 .plug-plugin-row + .plug-plugin-row { border-top:1px solid var(--plug-border); }
@@ -1703,6 +1717,86 @@ export default function createLayout(api) {
   }
 
 
+  const fontSizePx = value => Math.min(32, Math.max(8, Math.round(Number(value) || 14)));
+  const fontStack = name => JSON.stringify(name) + ', monospace';
+
+  async function terminalFonts() {
+    let families;
+    try {
+      families = (await window.queryLocalFonts()).map(face => face.family);
+    } catch {
+      // Some systems restrict local font enumeration. Probe common terminal fonts.
+      families = ['Cascadia Mono','Cascadia Code','Consolas','Courier New','Lucida Console',
+        'Menlo','Monaco','DejaVu Sans Mono','Liberation Mono','Ubuntu Mono','Fira Code',
+        'JetBrains Mono','Source Code Pro','Hack','IBM Plex Mono'];
+    }
+    const ctx = document.createElement('canvas').getContext('2d');
+    // A missing family falls through to a proportional font and fails this test.
+    return [...new Set(families)].filter(name => {
+      ctx.font = '32px ' + JSON.stringify(name) + ', sans-serif';
+      const width = char => ctx.measureText(char).width;
+      return ['i','0',' '].every(char => width(char) === width('W'));
+    }).sort((a,b) => a.localeCompare(b));
+  }
+
+  function FontPicker({ value, onChange, defaults }) {
+    const [fonts, setFonts] = useState(null);
+    const [open, setOpen] = useState(false);
+    const [search, setSearch] = useState('');
+    const [index, setIndex] = useState(0);
+    const trigger = useRef(null);
+    const input = useRef(null);
+    const list = useRef(null);
+    useEffect(() => { terminalFonts().then(setFonts); }, []);
+    useEffect(() => { if (open) input.current?.focus(); }, [open]);
+    useEffect(() => {
+      list.current?.children[index]?.scrollIntoView({ block:'nearest' });
+    }, [index, open, search]);
+    const selected = value.split(',')[0].trim().replace(/^['"]|['"]$/g,'');
+    const bundledFont = defaults?.terminalFontFamily.split(',').map(part=>part.trim().replace(/^['"]|['"]$/g,''))
+      .find(name=>fonts?.includes(name));
+    const defaultLabel = bundledFont ? 'Default (' + bundledFont + ')' : 'Default';
+    const label = value === defaults?.terminalFontFamily ? defaultLabel :
+      value === 'monospace' ? 'System monospace' : selected;
+    const options = [
+      { name:defaultLabel, stack:defaults?.terminalFontFamily },
+      { name:'System monospace', stack:'monospace' },
+      ...(fonts || []).map(name => ({ name, stack:fontStack(name) })),
+    ].filter(item => item.stack && (item.name === defaultLabel ? 'default' : item.name.toLowerCase()).includes(search.trim().toLowerCase()));
+    const close = () => { setOpen(false); trigger.current?.focus(); };
+    const choose = item => { if (item) { onChange(item.stack); close(); } };
+    const keyDown = e => {
+      if (e.key === 'Escape') close();
+      else if (e.key === 'Enter') choose(options[index]);
+      else if (e.key === 'ArrowDown') setIndex(Math.min(index+1, Math.max(0,options.length-1)));
+      else if (e.key === 'ArrowUp') setIndex(Math.max(0,index-1));
+      else return;
+      e.preventDefault();
+    };
+    return html`<div className="plug-field plug-font-picker"
+      onBlur=${e=>{ if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
+      <span className="plug-label">Font</span>
+      <button type="button" ref=${trigger} className="plug-select plug-font-trigger" aria-label=${'Font, '+label}
+        aria-expanded=${open} onClick=${()=>{ setSearch(''); setIndex(0); setOpen(!open); }}>
+        <span>${label}</span><span aria-hidden="true">⌄</span>
+      </button>
+      ${open && html`<div className="plug-font-menu">
+        <input ref=${input} className="plug-input" role="combobox" aria-expanded="true" aria-controls="plug-font-list"
+          aria-activedescendant=${options.length ? 'plug-font-'+index : undefined} aria-label="Search fonts"
+          data-plug-escape-local="" placeholder="Search monospace fonts" value=${search} onKeyDown=${keyDown}
+          onInput=${e=>{ setSearch(e.currentTarget.value); setIndex(0); }} />
+        <div ref=${list} id="plug-font-list" role="listbox" aria-label="Terminal fonts">
+          ${options.map((item,i)=>html`<div key=${item.name} role="option" id=${'plug-font-'+i}
+            aria-selected=${item.stack===value} className=${i===index ? 'active' : ''}
+            onMouseDown=${e=>e.preventDefault()} onClick=${()=>choose(item)}>
+            <span style=${{fontFamily:item.stack}}>${item.name}</span>${item.stack===value ? '✓' : ''}
+          </div>`)}
+        </div>
+        ${!options.length && html`<span className="plug-hint">${fonts ? 'No matching fonts' : 'Finding fonts…'}</span>`}
+      </div>`}
+    </div>`;
+  }
+
   function SettingsModal() {
     const overlay = api.useOverlay();
     const overlayName = typeof overlay === 'string' ? overlay : '';
@@ -1711,6 +1805,10 @@ export default function createLayout(api) {
     const { settings, world, mods } = state;
     const [tab, setTab] = useState('appearance');
     const [query, setQuery] = useState('');
+    const [fontDefaults, setFontDefaults] = useState(null);
+    useEffect(() => {
+      if (tab === 'terminal' && settingsOpen && !fontDefaults) api.bridge.getSettings(true).then(setFontDefaults);
+    }, [tab, settingsOpen, fontDefaults]);
     const [fontFamily, setFontFamily] = useState(settings.terminalFontFamily);
     const [fontSize, setFontSize] = useState(String(settings.terminalFontSize));
     useEffect(() => {
@@ -1774,7 +1872,7 @@ export default function createLayout(api) {
       ? searchEntries.filter((entry) => entry.haystack.includes(normalizedQuery))
       : [];
     const saveFonts = async () => {
-      const parsedSize = Math.max(8, Math.min(32, Number(fontSize) || 14));
+      const parsedSize = fontSizePx(fontSize);
       await api.setSettings({ terminalFontFamily: fontFamily.trim() || settings.terminalFontFamily, terminalFontSize: parsedSize });
       api.notify({ title: 'Terminal typography saved', body: 'New panes use the updated font.', tone: 'success' });
     };
@@ -1913,22 +2011,30 @@ export default function createLayout(api) {
               <section>
                 <h3>Typography</h3>
                 <div className="plug-appearance-group plug-settings-pad">
-                  <label className="plug-field">
-                    <span className="plug-label">Font family</span>
-                    <input className="plug-input" value=${fontFamily} onInput=${e => setFontFamily(e.currentTarget.value)} />
-                  </label>
-                  <label className="plug-field">
-                    <span className="plug-label">Font size (px)</span>
-                    <input className="plug-input" type="number" min="8" max="32" value=${fontSize} onInput=${e => setFontSize(e.currentTarget.value)} />
-                  </label>
+                  <div className="plug-font-controls">
+                    <${FontPicker} value=${fontFamily} defaults=${fontDefaults} onChange=${setFontFamily} />
+                    <div className="plug-field">
+                      <label className="plug-label" htmlFor="plug-font-size">Size (px)</label>
+                      <div className="plug-font-size">
+                        <button className="plug-btn" aria-label="Decrease font size" disabled=${fontSizePx(fontSize)<=8}
+                          onClick=${()=>setFontSize(String(fontSizePx(fontSize)-1))}>−</button>
+                        <input id="plug-font-size" className="plug-input" type="number" min="8" max="32" value=${fontSize}
+                          onInput=${e=>setFontSize(e.currentTarget.value)} onBlur=${()=>setFontSize(String(fontSizePx(fontSize)))} />
+                        <button className="plug-btn" aria-label="Increase font size" disabled=${fontSizePx(fontSize)>=32}
+                          onClick=${()=>setFontSize(String(fontSizePx(fontSize)+1))}>+</button>
+                      </div>
+                    </div>
+                  </div>
                   <div className="plug-font-sample" aria-label="Font preview"
-                    style=${{ fontFamily: fontFamily.trim() || settings.terminalFontFamily, fontSize: Math.min(32,Math.max(8,Number(fontSize)||14)) }}>
+                    style=${{ fontFamily: fontFamily.trim() || settings.terminalFontFamily, fontSize: fontSizePx(fontSize) }}>
                     <span style=${{ color:'var(--plug-accent)' }}>~/project › </span>git status<br />
                     On branch main<br />Aa Bb Zz · 0O 1Il · {} [] () =>
                   </div>
                   <div className="plug-settings-actions">
-                    <span className="plug-hint">Applies to new panes and fresh reattachments.</span>
-                    <button type="button" className="plug-btn primary" onClick=${() => void saveFonts()}>Save typography</button>
+                    <span className="plug-hint">Applies to new or reconnected panes.</span>
+                    <button type="button" className="plug-btn plug-font-reset" disabled=${!fontDefaults}
+                      onClick=${()=>{ setFontFamily(fontDefaults.terminalFontFamily); setFontSize(String(fontDefaults.terminalFontSize)); }}>Restore defaults</button>
+                    <button type="button" className="plug-btn primary" onClick=${() => void saveFonts()}>Save font</button>
                   </div>
                 </div>
               </section>

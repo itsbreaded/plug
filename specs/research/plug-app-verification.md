@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Terminal font picker
+
+2026-12-17, D-093. The isolated Windows run plug-settings-mxs91asy-ojbp9 (app/scripts/settings-check.mjs) captured Terminal and the open picker at 1280 and 680 px. Local font enumeration and matching character advances produced 15 fixed-width families. Verified search, Escape, Consolas, preview size, saved settings after reopening, and restoring Cascadia Mono at 14 px. If enumeration fails the picker checks common font names and offers system monospace. Isolated run plug-font-query-mxs926y5-f6l1m disabled local enumeration and verified five available families plus the system choice.
+
 ## Shortcut editor
 
 2026-12-17, D-091. Isolated run plug-settings-mxs8kryg-s1joe (app/scripts/settings-check.mjs) captured six pages at 1280 and 680 px plus the narrow conflict warning. Verified no horizontal overflow or JSON editor, Escape cancellation, explicit reassignment, chord search, removal, adding a second shortcut, live sidebar dispatch and confirmed reset. app/tests/key-bindings.test.ts covers storage reopen and recorder normalization. Renderer contract plug-contract-mxs8klgh-lbi7e passed.

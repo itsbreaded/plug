@@ -28,6 +28,48 @@ try {
       assert.equal(info[0],0,name);
     }
   }
+  await ev("clickTab('Terminal')");
+  await wait("!!$('.plug-font-reset') && !$('.plug-font-reset').disabled");
+  const defaults = await ev("api.bridge.getSettings(true)");
+  assert.match(await ev("$('.plug-font-trigger span').textContent"),/^Default/);
+  await ev("$('.plug-font-trigger').click()");
+  await wait("document.querySelectorAll('#plug-font-list [role=option]').length>2");
+  const fonts = await ev("[...document.querySelectorAll('#plug-font-list span')].map(s=>s.textContent)");
+  console.log('Font choices',fonts);
+  assert(!fonts.includes('Arial'));
+  for (const width of [1280,680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+    await sleep(150);
+    await cdp.screenshot(join(run.screensDir,'font-picker-'+width+'.png'));
+    assert.equal(await ev("$('.plug-settings-content').scrollWidth-$('.plug-settings-content').clientWidth"),0);
+  }
+  await ev("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
+  await wait("!$('.plug-font-menu') && !!$('.plug-font-trigger')");
+  await ev("$('.plug-font-trigger').click()");
+  await wait("!!$('.plug-font-menu input')");
+  const choice = fonts.includes('Consolas') ? 'Consolas' : fonts[2];
+  await ev(`const searchFont=$('.plug-font-menu input');searchFont.value=${JSON.stringify(choice)};
+    searchFont.dispatchEvent(new Event('input',{bubbles:true}))`);
+  await wait("$('#plug-font-list span')?.textContent==="+JSON.stringify(choice));
+  await ev("$('#plug-font-list [role=option]').click()");
+  await ev(`$('[aria-label="Increase font size"]').click()`);
+  await wait("$('.plug-font-sample').style.fontSize==='"+(defaults.terminalFontSize+1)+"px'");
+  assert((await ev("$('.plug-font-sample').style.fontFamily")).includes(choice));
+  await ev("$('.plug-settings-actions .primary').click()");
+  await wait("api.getState().settings.terminalFontSize==="+(defaults.terminalFontSize+1));
+  assert((await ev("api.bridge.getSettings()")).terminalFontFamily.includes(choice));
+  await ev("api.openOverlay(null)");
+  await wait("!$('.plug-settings-tab')");
+  await ev("api.openOverlay('settings:terminal')");
+  await wait("$('.plug-font-trigger span')?.textContent==="+JSON.stringify(choice));
+  await ev("$('.plug-font-reset').click()");
+  await wait("$('.plug-font-trigger span').textContent.startsWith('Default')");
+  await ev("$('.plug-settings-actions .primary').click()");
+  await wait("api.getState().settings.terminalFontSize==="+defaults.terminalFontSize);
+  assert.equal((await ev("api.bridge.getSettings()")).terminalFontFamily,defaults.terminalFontFamily);
+  console.log('Font picker passed');
+  await ev("clickTab('Key Bindings')");
+  await wait("!!$('.plug-key-cap')");
   await wait("!$('.plug-key-cap').disabled");
   assert.equal(await ev("!!$('.plug-settings-content textarea') || $('.plug-settings-content').textContent.includes('keys.json')"),false);
   await ev(`window.keyRow=id=>$('[data-action="'+id+'"]');

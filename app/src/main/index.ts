@@ -490,7 +490,7 @@ async function bootstrap(): Promise<void> {
       fs.mkdirSync(target, { recursive: true });
       return shell.openPath(target);
     });
-    ipcMain.handle('plug:settings:get', () => storage.getSettings());
+    ipcMain.handle('plug:settings:get', (_event, defaultsOnly) => storage.getSettings(defaultsOnly === true));
     ipcMain.handle('plug:settings:set', (_event, patch: unknown) => {
       if (!patch || typeof patch !== 'object' || Array.isArray(patch))
         throw new TypeError('settings patch must be an object');

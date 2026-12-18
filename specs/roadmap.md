@@ -16,7 +16,7 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
-- **D-093** [Bundled settings rule](architecture.md#bundled-settings) accepted for 03, 05 and 07. Replace the raw font-family field and verify font selection without CSS.
+- **D-093** [Bundled settings rule](architecture.md#bundled-settings) accepted for 03, 05 and 07. [Terminal font picker](research/plug-app-verification.md#terminal-font-picker) verified on Windows.
 
 - **D-091** [Shortcut editor](research/plug-app-verification.md#shortcut-editor) covers visual editing, persistence and live dispatch (06/07). Additional contexts remain open under OQ-019.
 

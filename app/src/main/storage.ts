@@ -150,9 +150,9 @@ export class AppStorage {
     return this.logs.slice(-limit);
   }
 
-  getSettings(): Settings {
+  getSettings(defaultsOnly = false): Settings {
     const bundled = readJsonFile(path.join(this.bundledDir, 'settings.json'));
-    const user = readJsonFile(path.join(this.appHome, 'settings.json'));
+    const user = defaultsOnly ? null : readJsonFile(path.join(this.appHome, 'settings.json'));
     const merged: Settings = cloneJson(DEFAULT_SETTINGS);
     for (const layer of [bundled, user]) {
       if (!isPlainObject(layer)) continue;

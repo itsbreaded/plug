@@ -48,7 +48,7 @@ export interface PlugBridge {
   openFolder(
     kind: 'appHome' | 'userMods' | 'userLayouts' | 'userThemes' | 'logs' | 'bundled',
   ): Promise<string>;
-  getSettings(): Promise<Settings>;
+  getSettings(defaultsOnly?: boolean): Promise<Settings>;
   setSettings(patch: Record<string, unknown>): Promise<Settings>;
   getKeys(defaultsOnly?: boolean): Promise<KeyMap>;
   setKeys(keys: unknown): Promise<KeyMap>;
