@@ -2,5 +2,5 @@
   "id": "mod-compat",
   "title": "Mod Compatibility",
   "enabledByDefault": false,
-  "description": "Run a trusted herdr desktop mod in a workspace tab. Experimental.\nAdd directories, enable trusted mods and switch between them in the Mod Compatibility tab. Loaded code can run local commands, including Git operations. Saving and image previews use Node.js on PATH. Save drafts before leaving the tab or reloading. Remote folders require hc on the same core as Plug."
+  "description": "Open trusted herdr desktop mods from the top right. Experimental.\nAdd directories and enable the mods you trust. Open each from its toolbar button or More tools. Loaded code can run local commands, including Git operations. Saving and image previews use Node.js on PATH. Save drafts before disabling the plugin or exiting Plug. Remote folders require hc on the same core as Plug."
 }

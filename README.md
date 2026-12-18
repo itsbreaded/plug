@@ -104,9 +104,9 @@ Check which terminals have recovery enabled before you restart. The information 
 
 ### Mod Compatibility
 
-Enable this experimental plugin and choose **Add directory**. Select a folder containing herdr desktop mods. Plug lists the mods it finds so you can enable the ones you trust. Add more folders as needed. Use **Refresh** to find newly installed mods and switch between enabled mods in the Mod Compatibility tab.
+Enable this experimental plugin and choose **Add directory**. Select a folder containing herdr desktop mods. Plug lists the mods it finds so you can enable the ones you trust. Add more folders as needed. Use **Refresh** to find newly installed mods. Each enabled mod gets a button at the top right or in **More tools** (•••). Open a tool beside your terminal, drag the divider to resize it or choose **Expand**.
 
-Install Node.js for discovery. To use **Files & Git**, install Git too and select the parent folder of `multiagent-git`. The mod is supplied separately and runs with your permissions. Other discovered mods may need additional compatibility support.
+Install Node.js for discovery. To use **Files & Git**, install Git too and select the parent folder of `multiagent-git`. Enable **Explorer, Source Control and Obsidian**, then click **Files & Git** at the top right. The mod is supplied separately and runs with your permissions. Other discovered mods may need additional compatibility support.
 
 <img src="docs/screenshots/compat.png" width="722" alt="Mod Compatibility settings with Add directory, working folder selection and automatic reload">
 

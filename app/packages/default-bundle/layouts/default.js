@@ -1,7 +1,7 @@
 export const title = 'Default';
 export const description = 'Baseline Plug shell: Spaces sidebar, tabs, split panes, palette, settings, machines and recovery-friendly terminal panes.';
 export const pluginSlots = [
-  'pane.header', 'space.inline', 'sidebar.extra', 'status.right', 'workspace.bottom', 'workspace.tab',
+  'pane.header', 'space.inline', 'sidebar.extra', 'status.right', 'workspace.bottom', 'workspace.tab', 'workspace.right',
   'workspace.overlay', 'settings.plugin', 'plugin.info', 'terminal.decoration', 'menu.pane', 'menu.tab', 'menu.space',
 ];
 
@@ -57,7 +57,7 @@ export const css = `
 .plug-shell:has(.plug-context-menu, .plug-agent-sort-menu:popover-open) .plug-topbar-drag { -webkit-app-region:no-drag; }
 .plug-tabs { display:flex; align-items:stretch; gap:2px; min-width:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
 .plug-tabs::-webkit-scrollbar { display:none; }
-.plug-tab { display:flex; align-items:center; gap:6px; padding:0 8px 0 10px; min-width:86px; max-width:220px; border:none; border-top:2px solid transparent; border-bottom:2px solid transparent; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:12px; white-space:nowrap; user-select:none; }
+.plug-tab { display:flex; align-items:center; gap:6px; padding:0 8px 0 10px; min-width:120px; max-width:220px; border:none; border-top:2px solid transparent; border-bottom:2px solid transparent; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:12px; white-space:nowrap; user-select:none; }
 .plug-tab:hover { color:var(--plug-foreground); background:var(--plug-hover); }
 .plug-tab.active { color:var(--plug-foreground); background:var(--plug-surface); border-bottom-color:var(--plug-accent); }
 .plug-tab-name { overflow:hidden; text-overflow:ellipsis; }
@@ -65,6 +65,32 @@ export const css = `
 .plug-tab:hover .plug-tab-close, .plug-tab.active .plug-tab-close, .plug-tab:focus-within .plug-tab-close { opacity:1; }
 .plug-tab-add { border:none; background:transparent; color:var(--plug-muted); cursor:pointer; padding:0 8px; border-radius:5px; font-size:16px; }
 .plug-tab-add:hover { background:var(--plug-hover); color:var(--plug-foreground); }
+.plug-tab-strip, .plug-tools { display:flex; min-width:0; }
+.plug-tab-strip { overflow:hidden; }
+.plug-tab-strip > .plug-tabs { flex:1 1 auto; }
+.plug-tab-strip .plug-tab-add { flex:none; width:30px; }
+.plug-tools { align-items:center; flex:none; gap:4px; }
+.plug-tools:empty { display:none; }
+.plug-tools[data-has-selection=true] > .plug-tab-add { color:var(--plug-accent); background:var(--plug-selected); }
+.plug-tools .plug-overflow .plug-btn { display:grid; min-width:170px; }
+.plug-tools > .plug-btn { width:108px; }
+.plug-tools .plug-btn span, .plug-dock-bar strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.plug-tools [aria-pressed=true], .plug-overflow [aria-pressed=true] { background:var(--plug-selected); color:var(--plug-foreground); }
+.plug-overflow { max-height:70vh; max-width:min(380px,90vw); overflow:auto; -webkit-app-region:no-drag; }
+.plug-overflow > button { overflow-wrap:anywhere; }
+.plug-work-row { position:relative; flex:1; min-height:0; display:flex; container:work / inline-size; }
+.plug-dock { position:relative; display:flex; flex-direction:column; flex:none; background:var(--plug-background); border-left:1px solid var(--plug-border); max-width:calc(100% - 260px); }
+.plug-dock-grip { position:absolute; left:-4px; width:8px; top:0; bottom:0; z-index:8; cursor:ew-resize; touch-action:none; }
+.plug-dock-grip:hover,.plug-dock-grip:focus-visible { background:var(--plug-accent); opacity:.7; }
+.plug-dock-bar { display:flex; align-items:center; gap:6px; padding:5px 8px 5px 12px; background:var(--plug-chrome); border-bottom:1px solid var(--plug-border); }
+.plug-dock-bar strong { flex:1; font-size:12px; }
+.plug-dock-body { flex:1; min-height:0; overflow:auto; position:relative; }
+.plug-dock.expanded { position:absolute; inset:0; width:100% !important; max-width:none; z-index:7; }
+.plug-dock.expanded .plug-dock-grip { display:none; }
+@container work (max-width: 639px) {
+  .plug-dock { position:absolute; inset:0; width:100% !important; max-width:none; z-index:7; }
+  .plug-dock-grip { display:none; }
+}
 .plug-topbar-right { margin-left:auto; display:flex; align-items:center; gap:4px; }
 .plug-topbar-title { font-size:11px; color:var(--plug-dim); max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:6px; }
 .plug-work-body { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; background:var(--plug-background); }
@@ -915,7 +941,7 @@ export default function createLayout(api) {
 
   const PluginMenu = React.createContext(null);
   const AgentActivity = React.createContext(null);
-  const sameView = (first, second) => first?.pluginId === second?.pluginId && first?.contributionId === second?.contributionId;
+  const sameView = (first, second) => first?.pluginId === second?.pluginId && first?.contributionId === second?.contributionId && first?.itemId === second?.itemId;
   const activePlacement = (active) => ({
     machine: active.machine, spaceKey: active.spaceEntry?.key, tabKey: active.tabEntry?.tabKey,
     paneId: active.pane?.id, address: active.address ?? undefined, active: true,
@@ -2026,18 +2052,122 @@ export default function createLayout(api) {
     </${React.Fragment}>`;
   }
 
-  function TabBar({ active, onRenameTab, pluginTabs, selectedPlugin, selectPlugin }) {
+  function Overflow({ label, icon, children }) {
+    const popup = useRef(null);
+    const trigger = useRef(null);
+    function toggle(event) {
+      const menu = popup.current;
+      if (menu.matches(':popover-open')) return menu.hidePopover();
+      const rect = event.currentTarget.getBoundingClientRect();
+      menu.style.top = rect.bottom + 3 + 'px';
+      menu.style.right = Math.max(6, window.innerWidth - rect.right) + 'px';
+      menu.showPopover();
+      const item = menu.querySelector('[aria-pressed=true]') || menu.querySelector('button');
+      item?.focus();
+    }
+    return html`<button type="button" className="plug-tab-add" ref=${trigger} aria-label=${label} title=${label}
+      onClick=${toggle}>${icon}</button>
+      <div popover="auto" className="plug-agent-sort-menu plug-overflow" ref=${popup}
+        onClick=${event => { if (event.target.closest('button')) popup.current?.hidePopover(); }}
+        onKeyDown=${event => {
+          if (event.key === 'Escape') { event.stopPropagation(); popup.current.hidePopover(); trigger.current?.focus(); }
+          if (!['ArrowDown','ArrowUp'].includes(event.key)) return;
+          event.preventDefault();
+          const buttons = [...popup.current.querySelectorAll('button')];
+          buttons[(buttons.indexOf(document.activeElement) + (event.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+        }}>${children}</div>`;
+  }
+
+  function WorkspaceTools({ views, selected, open }) {
+    const bar = useRef(null);
+    const [budget, setBudget] = useState(0);
+    React.useLayoutEffect(() => {
+      const parent = bar.current.parentElement;
+      const status = parent.querySelector('.plug-status-right');
+      const measure = () => {
+        const style = getComputedStyle(parent);
+        const room = parent.clientWidth - parseFloat(style.paddingRight) - parseFloat(style.paddingLeft) - status.offsetWidth;
+        setBudget(Math.max(0, Math.min(room - 190, room * .45)));
+      };
+      const observer = new ResizeObserver(measure);
+      observer.observe(parent);
+      observer.observe(status);
+      measure();
+      return () => observer.disconnect();
+    }, []);
+    // Reserve 108px plus the gap per tool and 34px for the overflow button.
+    const count = views.length * 112 <= budget ? views.length : Math.max(0, Math.floor((budget - 34) / 112));
+    const button = view => html`<button type="button" className="plug-btn small"
+      key=${JSON.stringify([view.pluginId, view.contributionId, view.itemId])}
+      title=${view.detail ? view.title + ' · ' + view.detail : view.title} aria-pressed=${sameView(view, selected)}
+      onClick=${() => open(view)}><span>${view.title}</span></button>`;
+    return html`<div className="plug-tools" ref=${bar} data-has-selection=${views.slice(count).some(view => sameView(view, selected))}>
+      ${views.slice(0, count).map(button)}
+      ${count < views.length && html`<${Overflow} label="More tools" icon="•••">
+        ${views.slice(count).map(button)}
+      </${Overflow}>`}
+    </div>`;
+  }
+
+  function RightDock({ view, active, expanded, expand, close, narrow }) {
+    const [width, saveWidth] = useSavedState('plug.workspace.dockWidth', 520);
+    const [preview, setPreview] = useState(null);
+    const clamp = (value, parent) => Math.max(320, Math.min(value, parent.clientWidth - 260));
+    const move = event => {
+      const el = event.currentTarget;
+      if (!el.hasPointerCapture(event.pointerId)) return;
+      const parent = el.parentElement.parentElement;
+      setPreview(clamp(Math.round(parent.getBoundingClientRect().right - event.clientX), parent));
+    };
+    const header = extra => html`<div className="plug-dock-bar">
+      <strong title=${view.detail}>${view.title}</strong>
+      ${extra}
+      ${!narrow && html`<button className="plug-btn small" aria-label="Toggle expanded tool" onClick=${() => expand(!expanded)}>${expanded ? 'Dock' : 'Expand'}</button>`}
+      <button className="plug-btn small" aria-label="Close tool" title="Close tool" onClick=${close}>×</button>
+    </div>`;
+    return html`<aside className=${'plug-dock' + (expanded ? ' expanded' : '')} aria-label=${view.title}
+      style=${{ width: (preview ?? width) + 'px' }}>
+      <div className="plug-dock-grip" role="separator" aria-orientation="vertical" aria-label="Resize tool" tabIndex="0"
+        onPointerDown=${e => { if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId); }}
+        onPointerMove=${move} onPointerUp=${() => { if (preview != null) saveWidth(preview); setPreview(null); }}
+        onLostPointerCapture=${() => setPreview(null)}
+        onKeyDown=${e => {
+          if (!['ArrowLeft','ArrowRight'].includes(e.key)) return;
+          e.preventDefault();
+          const dock = e.currentTarget.parentElement;
+          saveWidth(clamp(dock.offsetWidth + (e.key === 'ArrowLeft' ? 24 : -24), dock.parentElement));
+        }} />
+      ${!view.unframed && header(null)}
+      <div className="plug-dock-body">${api.renderPluginPanels('workspace.right',
+        { ...activePlacement(active), dock: { expanded, expand, close, header } }, view)}</div>
+    </aside>`;
+  }
+
+  function TabBar({ active, onRenameTab, selectedPlugin, revealTab }) {
     const world = api.useWorld();
     const { seenDone } = React.useContext(AgentActivity);
     const { spaceEntry, tabEntry } = active;
     const tabs = spaceEntry ? H.listTabs(spaceEntry) : [];
     const tabListRef = useRef(null);
+    const [overflow, setOverflow] = useState(false);
+    React.useLayoutEffect(() => {
+      const el = tabListRef.current;
+      const update = () => {
+        // Compare the minimum strip width to the space excluding only the + button.
+        // Reserving space for the overflow trigger itself would make it stick on resize.
+        const room = el.parentElement.clientWidth - (spaceEntry ? 30 : 0);
+        setOverflow(el.scrollWidth > room);
+        el.querySelector('.plug-tab.active')?.scrollIntoView({ block:'nearest', inline:'nearest' });
+      };
+      const observer = new ResizeObserver(update);
+      observer.observe(el);
+      observer.observe(el.parentElement);
+      Array.from(el.children).forEach(child => observer.observe(child));
+      update();
+      return () => observer.disconnect();
+    }, [tabs.length, spaceEntry?.key, tabEntry?.tab.id, selectedPlugin?.contributionId]);
     const showMenu = React.useContext(PluginMenu);
-    useEffect(() => {
-      const el = tabListRef.current?.querySelector('.plug-tab.active');
-      if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }, [tabEntry?.tab.id, tabs.length]);
-    return html`<div className="plug-tabs" role="tablist" ref=${tabListRef}>
+    return html`<div className="plug-tab-strip"><div className="plug-tabs" role="tablist" ref=${tabListRef} onWheel=${e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
       ${tabs.map((tab, idx) => {
         const isActive = !selectedPlugin && tab.tab.id === tabEntry?.tab.id;
         const panes = H.listPanes(tab.tab.root);
@@ -2057,7 +2187,7 @@ export default function createLayout(api) {
           aria-selected=${isActive}
           tabIndex=${isActive ? 0 : -1}
           title=${tab.tab.name || `tab ${idx + 1}`}
-          onClick=${() => { selectPlugin(null); api.selectTab(spaceEntry.key, tab.tab.id); }}
+          onClick=${() => { revealTab(); api.selectTab(spaceEntry.key, tab.tab.id); }}
           onContextMenu=${contextMenu}
           onDblClick=${() => onRenameTab(spaceEntry, tab.tab)}
           onKeyDown=${(e) => {
@@ -2065,7 +2195,7 @@ export default function createLayout(api) {
               contextMenu(e);
             } else if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              selectPlugin(null);
+              revealTab();
               api.selectTab(spaceEntry.key, tab.tab.id);
             }
           }}
@@ -2090,11 +2220,13 @@ export default function createLayout(api) {
           >×</button>
         </div>`;
       })}
-      ${pluginTabs.map((view) => html`<button type="button" role="tab"
-        key=${JSON.stringify([view.pluginId, view.contributionId])}
-        className=${`plug-tab ${sameView(view, selectedPlugin) ? 'active' : ''}`}
-        aria-selected=${sameView(view, selectedPlugin)}
-        onClick=${() => selectPlugin(view)}>${view.title}</button>`)}
+      </div>
+      ${overflow && html`<${Overflow} label="All tabs" icon="⌄">
+        ${tabs.map((tab, idx) => html`<button type="button" className="plug-btn small" key=${tab.tab.id}
+          aria-pressed=${tab.tab.id === tabEntry?.tab.id}
+          onClick=${() => { revealTab(); api.selectTab(spaceEntry.key, tab.tab.id); }}>
+          ${idx+1}. ${tabTitle(tab.tab,idx)}</button>`)}
+      </${Overflow}>`}
       ${spaceEntry ? html`<button type="button" className="plug-tab-add" title=${shortcutHint('New tab', 'tab.new')} onClick=${() => void api.tabNew(spaceEntry.key, spaceEntry.machine)}>＋</button>` : null}
     </div>`;
   }
@@ -3351,12 +3483,26 @@ export default function createLayout(api) {
       if (lastNotificationFocus.current === notificationFocus) return;
       lastNotificationFocus.current = notificationFocus;
       setSelectedView(null);
+      closeDock();
       setMenu(null);
       setRenameTarget(null);
       setCloseTarget(null);
     }, [notificationFocus]);
     const activeTabKey = active.tabEntry?.tabKey;
     const pluginTabs = api.getPluginViews('workspace.tab');
+    const tools = api.getPluginViews('workspace.right');
+    const [dockRef, setDock] = useState(null);
+    const [expanded, expand] = useState(false);
+    const workRow = useRef(null);
+    const [narrow, setNarrow] = useState(false);
+    React.useLayoutEffect(() => {
+      const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 640));
+      observer.observe(workRow.current);
+      return () => observer.disconnect();
+    }, []);
+    const dock = dockRef && tools.find(view => sameView(view, dockRef));
+    const closeDock = () => { setDock(null); expand(false); };
+    useEffect(() => { if (dockRef && !dock) closeDock(); }, [dockRef, !!dock]);
     const selectedPlugin = selectedView?.tabKey === activeTabKey
       ? pluginTabs.find((view) => sameView(view, selectedView?.view)) : undefined;
     const overlay = api.getPluginOverlay();
@@ -3524,15 +3670,24 @@ export default function createLayout(api) {
       <div className="plug-work">
         <div className="plug-topbar">
           <${TabBar} active=${active} onRenameTab=${openRenameTab}
-            pluginTabs=${pluginTabs} selectedPlugin=${selectedPlugin}
-            selectPlugin=${(view) => setSelectedView(view ? {
-              view: { pluginId: view.pluginId, contributionId: view.contributionId }, tabKey: activeTabKey,
-            } : null)} />
+            selectedPlugin=${selectedPlugin}
+            revealTab=${() => { setSelectedView(null); if (expanded || narrow) closeDock(); }} />
           <div className="plug-topbar-drag" aria-hidden="true" />
+          <${WorkspaceTools} views=${[...tools, ...pluginTabs]} selected=${dock || selectedPlugin}
+            open=${view => {
+              setSelectedView(null);
+              if (tools.includes(view)) {
+                if (sameView(view, dock)) closeDock();
+                else { setDock(view); expand(false); }
+              } else {
+                closeDock();
+                if (!sameView(view, selectedPlugin)) setSelectedView({view, tabKey:activeTabKey});
+              }
+            }} />
           <div className="plug-status-right">${api.renderPluginPanels('status.right')}</div>
         </div>
         <div className="plug-work-body">
-          <div className="plug-work-content">
+          <div className="plug-work-row" ref=${workRow}><div className="plug-work-content" inert=${!!dock && (expanded || narrow)}>
           <div className="plug-terminal-workspace" inert=${!!selectedPlugin}
             style=${selectedPlugin ? { visibility: 'hidden' } : undefined}>
           ${activeTab
@@ -3558,12 +3713,14 @@ export default function createLayout(api) {
             ${api.renderPluginPanels('workspace.tab', activePlacement(active), selectedPlugin)}
           </div>` : null}
           </div>
+          ${dock && html`<${RightDock} view=${dock} narrow=${narrow} active=${active} expanded=${expanded} expand=${expand} close=${closeDock} />`}
+          </div>
           ${bottom.length ? html`<details className="plug-plugin-bottom" open><summary>Plugin panels</summary>
             <div className="plug-plugin-bottom-content">${bottom}</div>
           </details>` : null}
         </div>
       </div>
-      <${SearchOverlays} revealWorkspace=${() => setSelectedView(null)} />
+      <${SearchOverlays} revealWorkspace=${() => { setSelectedView(null); closeDock(); }} />
       ${overlayView?.unframed ? overlayViews : overlayViews.length ? html`<div className="plug-overlay" onKeyDown=${(event) => {
         if (event.key !== 'Tab') return;
         const items = [...event.currentTarget.querySelectorAll('button, input, textarea, select, a[href], [tabindex="0"]')]

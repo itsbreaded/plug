@@ -66,10 +66,10 @@ try {
       '})',
   );
   await wait(
-    "!![...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.includes('Mod Compatibility'))",
+    "!![...document.querySelectorAll('.plug-tools .plug-btn')].find(t=>t.textContent.includes('Files & Git'))",
   );
   await ev(
-    "[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.includes('Mod Compatibility')).click()",
+    "[...document.querySelectorAll('.plug-tools .plug-btn')].find(t=>t.textContent.includes('Files & Git')).click()",
   );
   const click = async (id) => {
     const expr = 'box(' + JSON.stringify(id) + ')';
@@ -93,6 +93,11 @@ try {
     }
   };
   if (!process.argv.includes('--peer-only')) {
+    await wait("!!box('workspace-source-control')");
+    await ev('$(\'.plug-dock-bar [aria-label="Toggle expanded tool"]\').click()');
+    await wait("!!$('.plug-dock.expanded')");
+    await ev('$(\'.plug-dock-bar [aria-label="Toggle expanded tool"]\').click()');
+    await wait("!$('.plug-dock.expanded')");
     await click('source-changes-sample.txt');
     await wait("document.body.innerText.includes('before') && document.body.innerText.includes('after')");
     await capture('diff');
@@ -125,7 +130,9 @@ try {
     await click('mode-History');
     await wait("document.body.innerText.includes('Initial')");
     await click('mode-Working Tree');
-    await click('workspace-explorer');
+    await ev(
+      "const mode=$('[data-compat] select'); mode.value='Explorer';mode.dispatchEvent(new Event('change',{bubbles:true}))",
+    );
     await click('explorer-sample.txt');
     await wait("box('git-file-source')?.value?.trim()==='after edit'");
     await capture('explorer');
@@ -155,11 +162,11 @@ try {
     await wait("!!box('file-save')");
     await ev("$('[data-compat] button').click()");
     await wait("document.body.innerText.includes('Save drafts before reloading')");
-    await ev("[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.includes('tab 1')).click()");
+    await ev('$(\'.plug-dock-bar [aria-label="Close tool"]\').click()');
     await wait("!$('[data-compat]')");
     writeFileSync(join(folder, 'sample.txt'), 'while away');
     await ev(
-      "[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.includes('Mod Compatibility')).click()",
+      "[...document.querySelectorAll('.plug-tools .plug-btn')].find(t=>t.textContent.includes('Files & Git')).click()",
     );
     await wait("!!box('workspace-explorer')");
     await click('workspace-explorer');
@@ -168,7 +175,7 @@ try {
     await click('reload-disk');
     await click('confirm-reload');
     await wait("box('git-file-source')?.value==='while away'");
-    console.log('Draft restored after tab switch');
+    console.log('Draft restored after closing the dock');
     await click('explorer-list-back');
     await click('explorer-open');
     await wait("!!box('quick-open-query')");
@@ -282,9 +289,7 @@ try {
   await wait("[...document.querySelectorAll('.plug-space')].some(el=>el.innerText.includes('Peer'))");
   await ev("[...document.querySelectorAll('.plug-space')].find(el=>el.innerText.includes('Peer')).click()");
   await wait("__plug.kernel.getActiveContext().machine==='peer'");
-  await ev(
-    "[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.includes('Mod Compatibility')).click()",
-  );
+  await ev("if(!$('.plug-dock')) $('.plug-tools .plug-btn').click();true");
   await wait("!!box('workspace-source-control')");
   await click('workspace-source-control');
   await click('stage-changes-peer.txt');
@@ -300,14 +305,14 @@ try {
   await capture('peer');
   console.log('Peer Files & Git passed');
   await ev("__plug.setSettings({disabledMods:['plugin:mod-compat'],enabledPlugins:[]})");
-  await wait("!$('[data-compat]') && !document.body.innerText.includes('Mod Compatibility')");
+  await wait("!$('[data-compat]') && !document.body.innerText.includes('Files & Git')");
   await wait('Object.values(__plug.terminalStates().surfaces).some(s=>s.attached)');
   await ev("__plug.setSettings({disabledMods:[],enabledPlugins:['mod-compat']})");
   await wait(
-    "[...document.querySelectorAll('[role=tab]')].some(t=>t.textContent.includes('Mod Compatibility'))",
+    "[...document.querySelectorAll('.plug-tools .plug-btn')].some(t=>t.textContent.includes('Files & Git'))",
   );
   await ev(
-    "[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.includes('Mod Compatibility')).click()",
+    "[...document.querySelectorAll('.plug-tools .plug-btn')].find(t=>t.textContent.includes('Files & Git')).click()",
   );
   await wait("!!box('workspace-explorer')");
   assert.deepEqual(await ev('__plug.kernel.getState().pluginErrors'), {});

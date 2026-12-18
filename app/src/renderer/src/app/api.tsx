@@ -399,8 +399,8 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     dismissToast: (id) => kernel.dismissToast(id),
     getPaletteItems: () => kernel.getPaletteItems(),
     getPluginPalette: () => kernel.getPluginPalette(),
-    getPluginViews: (slot) => kernel.getPluginPanels(slot).map(({ pluginId, contributionId, title, unframed }) => ({
-      pluginId, contributionId, title, unframed,
+    getPluginViews: (slot) => kernel.getPluginPanels(slot).map(({ pluginId, contributionId, itemId, detail, title, unframed }) => ({
+      pluginId, contributionId, itemId, detail, title, unframed,
     })),
     getPluginOverlay: () => kernel.getPluginOverlay(),
     loadPluginMenu: (target, placement, signal, append) => kernel.loadPluginMenu(target, placement, signal, append),
@@ -410,7 +410,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
         React.createElement(
           PluginErrorBoundary,
           {
-            key: JSON.stringify([panel.pluginId, panel.contributionId, placement?.placementId, panel.url]),
+            key: JSON.stringify([panel.pluginId, panel.contributionId, panel.itemId, placement?.placementId, panel.url]),
             kernel,
             pluginId: panel.pluginId,
             url: panel.url,

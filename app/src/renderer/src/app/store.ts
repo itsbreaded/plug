@@ -275,6 +275,7 @@ function normalizePluginModule(raw: unknown): PluginModule {
         slot: typeof panel.slot === 'string' ? panel.slot : id,
         title: typeof panel.title === 'string' ? panel.title : undefined,
         unframed: panel.unframed === true,
+        items: typeof panel.items === 'function' ? panel.items as PluginPanel['items'] : undefined,
         render: panel.render as PluginPanel['render'],
       };
     }
@@ -1411,19 +1412,38 @@ export class Kernel {
   }
 
   getPluginPanels(slot: string, placement: PluginPlacement = {}, ref?: PluginViewRef) {
-    const out = [];
+    const out: Array<PluginViewRef & { title: string; detail?: string; unframed?: boolean; url: string; render(): unknown }> = [];
     for (const plugin of this.plugins.values()) {
       if (plugin.ctx.signal.aborted || (ref && ref.pluginId !== plugin.id)) continue;
       for (const [id, panel] of Object.entries(plugin.module.panels ?? {})) {
         if (panel.slot !== slot || (ref && ref.contributionId !== id)) continue;
-        out.push({
-          pluginId: plugin.id,
-          contributionId: id,
-          title: panel.title ?? plugin.module.title ?? plugin.meta.title,
-          unframed: panel.unframed,
-          url: plugin.url,
-          render: () => plugin.ctx.signal.aborted ? null : panel.render(plugin.ctx, { ...placement }),
-        });
+        const title = panel.title ?? plugin.module.title ?? plugin.meta.title;
+        const add = (item?: { id: string; title: string; detail?: string }) => {
+          if (ref && ref.itemId !== item?.id) return;
+          out.push({
+            pluginId: plugin.id,
+            contributionId: id,
+            itemId: item?.id,
+            detail: typeof item?.detail === 'string' ? item.detail : undefined,
+            title: item?.title ?? title,
+            unframed: panel.unframed,
+            url: plugin.url,
+            render: () => plugin.ctx.signal.aborted ? null : panel.render(plugin.ctx, { ...placement, itemId: item?.id }),
+          });
+        };
+        if (!panel.items || slot !== 'workspace.right') add();
+        else {
+          try {
+            const seen = new Set<string>();
+            for (const item of panel.items(plugin.ctx)) {
+              if (typeof item?.id !== 'string' || !item.id || seen.has(item.id) || typeof item.title !== 'string') continue;
+              seen.add(item.id);
+              add(item);
+            }
+          } catch (error) {
+            queueMicrotask(() => this.reportPluginError(plugin.id, messageOf(error), 'render', plugin.url));
+          }
+        }
       }
     }
     return out;

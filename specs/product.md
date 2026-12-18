@@ -4,7 +4,7 @@
 
 **Accepted (D-160).** The [README](../README.md) shows shipped features, installation and the actual UI. Use the [README refresh skill](../.agents/skills/plug-readme/SKILL.md) after visible changes. Capture an isolated workspace with fictional activity and review every image and link before publication. Keep reference notes portable and exclude personal paths, hosts, credentials and session identifiers from tracked examples.
 
-**Plugin gallery (2026-12-18).** Run `plug-showcase-mxt4hn3j-4qw7f` captured the five bundled plugins and the empty Mod Compatibility settings in the v0.1.9 portable build. Run `plug-showcase-mxt5038h-y05kt` refreshed the Mod Compatibility settings image with the D-172 folder picker. The [Files & Git exercise](mods.md#experimental-mod-compatibility) separately verified a supplied package.
+**Plugin gallery (2026-12-18).** Run `plug-showcase-mxt4hn3j-4qw7f` captured the five bundled plugins and the empty Mod Compatibility settings in the v0.1.9 portable build. Run `plug-showcase-mxt5038h-y05kt` refreshed the Mod Compatibility settings image with the D-172 folder picker. Run `plug-showcase-mxt7mhkh-2cr52` updated the directory guidance for D-174. The [Files & Git exercise](mods.md#experimental-mod-compatibility) separately verified a supplied package.
 
 **Tour coverage (D-160).** Show local and connected machines together in Spaces. Follow a remote agent into its pane and include screenshots of each bundled plugin in context. Explain which demo inputs are simulated.
 

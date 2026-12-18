@@ -93,7 +93,7 @@ try {
   assert.match(selected?.text ?? '', /PLUG_MOD_CONTENT/);
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.fixture-decoration')).pointerEvents"), 'none');
 
-  await evaluate("Array.from(document.querySelectorAll('[role=tab]')).find(el => el.textContent === 'Fixture files').click()");
+  await evaluate("Array.from(document.querySelectorAll('.plug-tools .plug-btn')).find(el => el.textContent === 'Fixture files').click()");
   await wait("!!document.querySelector('#plugin-tab-input')");
   assert.equal((await terminal()).instanceId, original);
   const editorFocus = await evaluate(`(() => {

@@ -386,6 +386,13 @@ export interface PluginCommand {
 }
 
 export interface PluginPlacement {
+  itemId?: string;
+  dock?: {
+    expanded: boolean;
+    expand(value: boolean): void;
+    close(): void;
+    header(extra: import('react').ReactNode): import('react').ReactNode;
+  };
   cwd?: string;
   spaceLabel?: string;
   terminals?: TerminalInfo[];
@@ -406,6 +413,8 @@ export interface PluginPlacement {
 }
 
 export interface PluginPanel {
+  /** Pure, synchronous list of independently addressable workspace.right tools. */
+  items?(ctx: PluginContext): Array<{ id: string; title: string; detail?: string }>;
   unframed?: boolean;
   slot?: string;
   title?: string;
@@ -420,6 +429,7 @@ export interface PluginMenuItem {
 }
 
 export interface PluginViewRef {
+  itemId?: string;
   pluginId: string;
   contributionId: string;
 }
@@ -445,7 +455,7 @@ export interface LayoutPluginApi {
   isPluginDisabled(id: string): boolean;
   loadPluginMenu(target: string, placement: PluginPlacement, signal: AbortSignal,
     append: (items: ResolvedMenuAction[]) => void): void;
-  getPluginViews(slot: string): Array<PluginViewRef & { title: string; unframed?: boolean }>;
+  getPluginViews(slot: string): Array<PluginViewRef & { title: string; detail?: string; unframed?: boolean }>;
   getPluginOverlay(): PluginViewRef | null;
   getPluginMenu(target: string, placement: PluginPlacement): Array<{ key: string; title: string; run(): Promise<void> }>;
   renderPluginPanels(slot: string, placement?: PluginPlacement, view?: PluginViewRef): import('react').ReactNode[];

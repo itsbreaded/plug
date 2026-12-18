@@ -3,7 +3,7 @@ import { imageCache, writeText } from './files.js';
 import { controls } from './gpui.js';
 import { loadGraph } from './modules.js';
 
-// A Plug workspace tab unmounts when the user returns to a terminal. Keep only
+// Tools unmount on close or context changes. Keep only
 // draft text and its original comparison basis, never the previous view or host.
 const suspended = new Map();
 export function preserveDrafts(view, key, cx) {
@@ -156,7 +156,13 @@ export async function herdr(ctx, cx, root, folder, placement) {
   const cache = await imageCache(ctx, cx);
   cx.check();
   let dialog, resolveCommand;
-  const layout = { id: 'main', children: [{ id: 'multiagent-git-panel', hidden: false }] };
+  const layout = {
+    id: 'main',
+    get hidden() {
+      return !!placement.dock?.current?.expanded;
+    },
+    children: [{ id: 'multiagent-git-panel', hidden: false }],
+  };
   const h = ctx.React.createElement;
   function show(prompt, content) {
     if (dialog) throw Error('Close the current dialog first');
@@ -266,7 +272,8 @@ export async function herdr(ctx, cx, root, folder, placement) {
       if (!node || !['layout.resize', 'layout.show', 'layout.hide'].includes(cmd))
         return cx.error(Error('Unsupported action: ' + cmd));
       if (cmd === 'layout.resize') node.size = size;
-      else node.hidden = cmd === 'layout.hide';
+      else if (node === layout) placement.dock?.current?.expand(cmd === 'layout.hide');
+      else if (cmd === 'layout.hide') placement.dock?.current?.close();
       cx.notify();
     },
     openOverlay: ({ mod, props }) => {
@@ -397,6 +404,11 @@ export async function herdr(ctx, cx, root, folder, placement) {
     dirty: () =>
       view.drafts instanceof Map &&
       [...view.drafts.values()].some((doc) => doc.saving || view.editor?.dirty?.(doc)),
+    openMode(mode) {
+      cx.check();
+      api.setShared('multiagent-git.modeRequest', { mode, at: Date.now() });
+      cx.notify();
+    },
     command(name) {
       cx.check();
       if (!resolveCommand) throw Error('Mod is not waiting for a command');
@@ -404,12 +416,6 @@ export async function herdr(ctx, cx, root, folder, placement) {
       resolveCommand = null;
     },
     render: () => {
-      if (layout.children[0].hidden)
-        return h(
-          'button',
-          { className: 'plug-btn', onClick: () => api.run('layout.show', { id: 'multiagent-git-panel' }) },
-          'Reopen Files & Git',
-        );
       return h(ctx.React.Fragment, null, ui.render(view.render(cx)), dialog);
     },
   };

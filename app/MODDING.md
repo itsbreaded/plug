@@ -215,15 +215,23 @@ turns off and retire the whole suite on unload. See [Jira](packages/default-bund
 | `space.inline` | Beside each Space name, with a badge helper and custom rendering |
 | `sidebar.extra` / `status.right` | Sidebar and status row |
 | `workspace.bottom` | Collapsible region below the workspace |
-| `workspace.tab` | Local tab labeled with the contribution title |
+| `workspace.right` | Top-right button opening a resizable dock beside the active terminal |
+| `workspace.tab` | Top-right button opening a full-workspace local view |
 | `workspace.overlay` | Dialog opened by `ctx.views.openOverlay(contributionId)` and closed by Escape or `ctx.views.closeOverlay()` |
 | `settings.plugin` | Editable plugin preferences |
 | `plugin.info` | Additional information below the plugin description |
 | `terminal.decoration` | Pointer-transparent layer next to each terminal; placement carries the address and pane ID |
 
+A `workspace.right` panel can supply a pure synchronous `items(ctx)` function returning
+`{id, title, detail?}` entries for separate buttons. Use stable IDs unique within the panel.
+During render, `placement.itemId` identifies the selected entry. Omit `items` for a single tool.
+The default Layout supplies `placement.dock` with `expanded`, `expand(boolean)` and `close()`.
+An unframed panel can call `placement.dock.header(extraControls)` to include the standard
+header with its own controls. Switching tools or closing the dock unmounts the panel.
+
 `ctx.views.slots()` lists what the active Layout advertises. Use a different slot or offer a
 command when a Layout lacks a region. The Layout owns tab selection, region sizing, docking
-and dialog presentation. Plugin tabs do not change the shared terminal document. Cell-anchored
+and dialog presentation. Plugin views do not change the shared terminal document. Cell-anchored
 geometry is a separate contract.
 
 ### Pane headers

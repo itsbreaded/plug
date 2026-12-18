@@ -93,7 +93,7 @@ try {
   })()`);
   await ev(`q('.plug-sidebar-panel.agents').scrollTop = 32`);
   await wait(`k.getState().view.layoutState.default['plug.sidebar.scroll']?.agents === 32`);
-  await ev(`[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent==='Files fixture').click()`);
+  await ev(`[...document.querySelectorAll('.plug-tools .plug-btn')].find(t=>t.textContent==='Files fixture').click()`);
   await wait('!!q("#files-fixture")');
   await close();
   await open();

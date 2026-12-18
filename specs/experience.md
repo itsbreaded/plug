@@ -8,7 +8,7 @@ The Mac bundle layers Command shortcuts for terminal copy, paste, select all, ta
 
 **Accepted (D-155).** Pane headers, Agents rows and visible pane results in the command palette display [terminal title changes](herdr-core.md#harness-support-day-one-d-010) as they arrive. Keep explicit agent status labels ahead of the title and use normal name fallbacks when a title clears. An animated title must not change pane identity, reorder Agents or reset the selected palette result.
 
-**Accepted (D-141).** [Workspace restore](storage-and-restore.md#workspace-restore) includes sidebar width and collapse, the Spaces/Agents divider, each machine fold including This computer, grouping and every Agents section, including Pinned and groups by Space. Idle starts folded only until changed. Remember Space colors, acknowledged Done reports, sidebar panel scroll positions and the selected plugin tab when available. Keep preferences in the [Layout's local view](mods.md#layout) with a fallback to existing browser preferences.
+**Accepted (D-141).** [Workspace restore](storage-and-restore.md#workspace-restore) includes sidebar width and collapse, the Spaces/Agents divider, each machine fold including This computer, grouping and every Agents section, including Pinned and groups by Space. Idle starts folded only until changed. Remember Space colors, acknowledged Done reports, sidebar panel scroll positions and the selected full-workspace plugin view when available. Keep preferences in the [Layout's local view](mods.md#layout) with a fallback to existing browser preferences.
 
 The tested Layout derives the program icon and tooltip from the same terminal classification. Pane headers render for shells and agents.
 
@@ -55,6 +55,14 @@ Give Git separate Space and pane settings, on by default and independent of Work
 
 **Acceptance.** Exercise two panes in different checkouts, branch changes, linked worktrees, missing Git, detached HEAD, absent and synced upstream, ahead, behind and diverged histories. Check feature and plugin switches, Jira coexistence, narrow and wide layouts, header drag and actions.
 
+## Workspace tools
+
+**Accepted (D-174).** Reserve the left tab strip for terminal Tabs. Place Plugin buttons on the right before window controls. Give tabs and tools independent overflow controls. The active Tab and new-tab action stay reachable when plugins compete for space.
+
+**Implemented.** Scroll the tab strip with the wheel or use **All tabs**. Tools that do not fit move to **More tools**. Both lists support arrow keys and Escape. [Hosted views](../app/MODDING.md#hosted-views) can open full-workspace views or a single right dock. Resize the dock with its divider or left/right keys. Remember width locally. Expand covers the workspace and Dock restores the split. Below 640 px of workspace width the panel covers the workspace automatically. Keep the terminal mounted. Use the tool button again or close the panel to return.
+
+**Verification (2026-12-18).** [Isolated settings and toolbar exercise](../app/scripts/mod-compat-settings.mjs) `mxt7mawo-lz6ox` tested ten tabs with fourteen tools at 1280 and 680 px, selecting through both overflow menus, dock resizing by keyboard, removal and duplicate names. Runs `mxt7mh5z-8w61q` and `mxt7mrsk-8f5l9` verified hosted views, terminal identity and full-workspace view restore.
+
 ## Agents pinning and grouping
 
 See [subagents](subagents.md#agents-list) for nested helpers, family urgency and the interaction with pinning and grouping (D-156).
@@ -90,7 +98,7 @@ herdr is the behavioral reference. Expected at the terminal level:
 
 **Accepted (D-153).** The default Layout supports direct navigation to Settings entries, Spaces and panes from the command palette. Include Tabs as the intermediate destination. Keep commands available without a query. Use the same index and destination handling as Settings search, including plugin settings, machine rows and shortcuts. Focus and reveal the requested control where available. Opening a setting must not change its value, run a command or activate a plugin. Custom plugin views own their internal controls. Index plugin field labels without reading their saved values.
 
-Search names, terminal titles and IDs, agent labels and parent context. Show machine and parent names to distinguish destinations. Match normalized words in any order and rank exact names ahead of incidental matches. Use the existing navigation APIs and current machine-qualified identities. Reveal the terminal workspace when leaving a plugin tab. Escape dismisses, arrows select and Enter or click opens one result. Keep navigation separate from similarly named commands and leave the current view unchanged on a miss.
+Search names, terminal titles and IDs, agent labels and parent context. Show machine and parent names to distinguish destinations. Match normalized words in any order and rank exact names ahead of incidental matches. Use the existing navigation APIs and current machine-qualified identities. Reveal the terminal workspace when leaving a plugin view. Escape dismisses, arrows select and Enter or click opens one result. Keep navigation separate from similarly named commands and leave the current view unchanged on a miss.
 
 **[Verified in isolated Electron](research/plug-app-verification.md#command-palette).** Check direct control focus and unchanged values, shortcuts, plugin fields, duplicate names, cross-Space Tab and pane selection, empty results, command and plugin compatibility, keyboard and pointer input, and narrow and wide layouts.
 

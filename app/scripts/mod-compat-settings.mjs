@@ -37,7 +37,7 @@ try {
   await ev(`window.picks=${JSON.stringify([null, first, first, second, first])};
   window.compat=__plug.kernel.plugins.get('mod-compat').ctx;
   compat.host.pickDirectory=async()=>picks.shift();
-  window.tab=()=>[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.includes('Mod Compatibility'));
+  window.tools=()=>[...document.querySelectorAll('.plug-tools .plug-btn')];
   window.panel=()=>q('[data-compat-settings]');
   window.button=name=>[...panel().querySelectorAll('button')].find(b=>b.textContent===name);
   window.toggles=()=>[...panel().querySelectorAll('[data-compat-package=example] input')];
@@ -82,11 +82,42 @@ try {
     assert.ok(await ev('panel().scrollWidth<=panel().clientWidth+1'));
     await cdp.screenshot(join(run.screensDir, 'settings' + width + '.png'));
   }
-  await ev('api.openOverlay(null);tab().click()');
+  await ev('api.openOverlay(null)');
+  await wait("!!q('.plug-tools .plug-tab-add')");
+  assert.equal(await ev("document.querySelectorAll('[role=tab]').length"), 1);
+  await ev("q('.plug-tools .plug-tab-add').click()");
+  await wait("!!q('.plug-tools :popover-open')");
+  await ev('tools()[0].click()');
   await wait("document.body.innerText.includes('First package')");
-  await ev(
-    "const s=q('select[aria-label=\"Enabled mod\"]');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))",
+  await ev("q('.plug-tools .plug-tab-add').click(); tools()[1].click()");
+  await wait("document.body.innerText.includes('Second package')");
+  await ev('q(\'.plug-dock-bar [aria-label="Close tool"]\').click()');
+  for (let i = 0; i < 9; i++) await ev('api.tabNew(__plug.kernel.getActiveContext().spaceEntry.key,null)');
+  await wait(
+    "document.querySelectorAll('[role=tab]').length===10 && !!q('.plug-tab-strip [aria-label=\"All tabs\"]')",
   );
+  for (const width of [680, 1280]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await sleep(300);
+    assert.ok(await ev("q('.plug-topbar').scrollWidth<=q('.plug-topbar').clientWidth+1"));
+    assert.ok(
+      await ev(
+        "q('.plug-tab.active').getBoundingClientRect().right<=q('.plug-tabs').getBoundingClientRect().right+1",
+      ),
+    );
+    await cdp.screenshot(join(run.screensDir, 'tools' + width + '.png'));
+    await ev('q(\'.plug-tab-strip [aria-label="All tabs"]\').click()');
+    await wait("!!q('.plug-tab-strip :popover-open')");
+    await cdp.screenshot(join(run.screensDir, 'tabs' + width + '.png'));
+    await ev("q('.plug-tab-strip :popover-open button').click()");
+    await wait("q('.plug-tab').classList.contains('active')");
+  }
+  await ev('tools()[1].click()');
   await wait("document.body.innerText.includes('Second package')");
   await ev("api.openOverlay('settings:plugins')");
   await settings();
@@ -99,14 +130,45 @@ try {
   await action('Refresh');
   await wait("!!q('[data-compat-package=new]')");
   await ev('api.openOverlay(null)');
-  await wait("document.body.innerText.includes('No mods enabled')");
+  await wait("!tools().length && !q('.plug-dock')");
   assert.equal(await ev("loaded.includes('Not enabled')"), false);
   const saved = JSON.parse(readFileSync(join(run.appHome, 'settings.json'), 'utf8')).pluginSettings[
     'mod-compat'
   ];
   assert.deepEqual(saved.sources, [{ directory: second, enabled: [] }]);
   assert.equal(saved.folder, '');
-  console.log('Discovery and switching passed');
+  // Stress the same dock with more tools than the title bar can hold.
+  const enabled = Array.from({ length: 14 }, (_, i) => ({ name: 'fixture-' + i, title: 'Tool ' + (i + 1) }));
+  for (const item of enabled) fixture(second, item.name, item.title, 'Loaded ' + item.title);
+  await ev("compat.setSetting('sources'," + JSON.stringify([{ directory: second, enabled }]) + ')');
+  await wait("tools().length===14 && !!q('.plug-tools .plug-tab-add')");
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await sleep(300);
+    assert.ok(await ev("q('.plug-topbar').scrollWidth<=q('.plug-topbar').clientWidth+1"));
+    await ev("q('.plug-tools .plug-tab-add').click()");
+    await wait("!!q('.plug-tools :popover-open')");
+    await cdp.screenshot(join(run.screensDir, 'overflow' + width + '.png'));
+    await ev("tools()[13].scrollIntoView({block:'nearest'})");
+    assert.ok(await ev('tools()[13].getBoundingClientRect().bottom <= innerHeight'));
+    await ev('tools()[13].click()');
+    await wait("document.body.innerText.includes('Loaded Tool 14')");
+    if (width === 1280) {
+      const before = await ev("q('.plug-dock').offsetWidth");
+      await ev(
+        "q('.plug-dock-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))",
+      );
+      await wait("q('.plug-dock').offsetWidth===" + (before + 24));
+    }
+    await ev("q('.plug-dock-bar button:last-child').click()");
+    await wait("!q('.plug-dock')");
+  }
+  console.log('Discovery, switching, dock resize and toolbar overflow passed');
 } catch (error) {
   console.error(
     await host?.cdp.evaluate(

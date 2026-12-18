@@ -104,12 +104,12 @@ export function settings(ctx) {
       ${!!list.length && html`<button type="button" className="plug-btn small" disabled=${busy} onClick=${() => refresh()}>Refresh</button>`}
       <button type="button" className="plug-btn primary" disabled=${busy} onClick=${() => choose()}>Add directory</button>
     </div>
-    <div className="plug-hint">Choose a folder containing herdr desktop mods. Enable only mods you trust. They can run commands and change files.</div>
+    <div className="plug-hint">Use Add directory to find herdr desktop mods. Enable only mods you trust. They can run commands and change files.</div>
     ${message && html`<div role="status">${message}</div>`}
     ${list.map(directoryCard)}
-    ${!!total && html`<div className="plug-hint">Open Mod Compatibility in the workspace to use your enabled mods.</div>`}
+    ${!!total && html`<div className="plug-hint">Open enabled mods from the top right, under More tools when space is limited.</div>`}
     <div className="plug-form-row">
-      <div style=${{ flex: '1 1 150px', minWidth: 0, overflowWrap: 'anywhere' }}><strong>Working directory</strong>
+      <div style=${{ flex: '1 1 150px', minWidth: 0, overflowWrap: 'anywhere' }}><strong>Working directory</strong><div className="plug-hint">Where mods work on files. Use Add directory above to find mods.</div>
       <div className="plug-hint">${folder || 'Follow the active workspace'}</div></div>
       ${folder && html`<button type="button" className="plug-btn small" disabled=${busy} onClick=${() => update(() => ctx.setSetting('folder', ''))}>Follow workspace</button>`}
       <button type="button" className="plug-btn small" disabled=${busy} onClick=${() => choose(true)}>Choose folder</button>

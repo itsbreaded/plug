@@ -9,6 +9,7 @@ import {
 } from '../packages/default-bundle/mods/mod-compat/catalog.js';
 import { saveFile, writeText } from '../packages/default-bundle/mods/mod-compat/files.js';
 import { session } from '../packages/default-bundle/mods/mod-compat/herdr.js';
+import compatibility from '../packages/default-bundle/mods/mod-compat/main.js';
 import { loadGraph } from '../packages/default-bundle/mods/mod-compat/modules.js';
 import { workspace } from '../packages/default-bundle/mods/mod-compat/workspace.js';
 
@@ -145,6 +146,22 @@ it('discovery isolates broken packages and skips unrelated folders', ({ onTestFi
     { name: 'missing', error: 'Missing main.js' },
     { name: 'valid', title: 'Files' },
   ]);
+});
+
+it('contributes separate right-hand tools and no launcher for disabled packages', () => {
+  const panel = compatibility.panels.compat;
+  expect(panel.slot).toBe('workspace.right');
+  const sources = ['Team', 'Personal'].map((directory) => ({
+    directory: 'C:/' + directory,
+    enabled: [{ name: 'multiagent-git', title: 'Explorer, Source Control and Obsidian' }],
+  }));
+  const ctx = { getSetting: () => sources };
+  const tools = panel.items(ctx);
+  expect(new Set(tools.map((tool) => tool.title)).size).toBe(2);
+  sources.pop();
+  expect(panel.items(ctx)[0]).toMatchObject({ id: tools[0].id, title: 'Files & Git' });
+  sources.pop();
+  expect(panel.items(ctx)).toEqual([]);
 });
 
 it('legacy selection survives upgrade until explicitly removed', () => {

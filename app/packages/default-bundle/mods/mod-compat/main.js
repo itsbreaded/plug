@@ -3,7 +3,7 @@ import { settings } from './settings.js';
 import { herdr, session } from './herdr.js';
 
 let active;
-// Each adapter mounts a package and returns {title, render, files} for this tab.
+// Each adapter mounts a package and returns {title, render, files} for this tool.
 function Panel({ ctx, placement, adapter }) {
   const { React: R } = ctx;
   const h = R.createElement;
@@ -11,13 +11,13 @@ function Panel({ ctx, placement, adapter }) {
   const [, refresh] = R.useReducer((n) => n + 1, 0);
   const [error, report] = R.useState('');
   const [mod, setMod] = R.useState(null);
-  const enabled = choices(ctx);
-  const [selected, select] = R.useState('');
   const {
     root = '',
     name = '',
     directory = '',
-  } = enabled.find((item) => item.root === selected) ?? enabled[0] ?? {};
+  } = choices(ctx).find((item) => item.root === placement.itemId) ?? {};
+  const dock = R.useRef(placement.dock);
+  dock.current = placement.dock;
   const folder = ctx.getSetting('folder', '').trim();
   const watch = ctx.getSetting('watch', false);
   ctx.api.useTheme();
@@ -64,7 +64,7 @@ function Panel({ ctx, placement, adapter }) {
         }
         // Keep the mounted session until the complete candidate is usable.
         candidate = session(refresh, report);
-        const instance = await adapter(ctx, candidate, root, folder, placement);
+        const instance = await adapter(ctx, candidate, root, folder, { ...placement, dock });
         if (closed) return;
         candidate.check();
         instance.render();
@@ -72,7 +72,7 @@ function Panel({ ctx, placement, adapter }) {
         current?.cx.dispose();
         current = { instance, cx: candidate };
         candidate = null;
-        active = instance;
+        if (name === 'multiagent-git') active = instance;
         setMod(instance);
         retry = false;
         report('');
@@ -108,17 +108,7 @@ function Panel({ ctx, placement, adapter }) {
     placement.address,
     placement.machine,
   ]);
-  if (!root)
-    return h(
-      'div',
-      { className: 'plug-settings-pad' },
-      h('strong', null, 'No mods enabled'),
-      h(
-        'span',
-        { className: 'plug-hint' },
-        'Open Settings → Plugins → Mod Compatibility to add a directory and enable a mod.',
-      ),
-    );
+  if (!root) return null;
   let body,
     issue = error;
   try {
@@ -132,43 +122,33 @@ function Panel({ ctx, placement, adapter }) {
       'data-compat': name,
       style: { display: 'flex', flexDirection: 'column', height: '100%', width: '100%', minWidth: 0 },
     },
-    h(
-      'div',
-      { style: { display: 'flex', alignItems: 'center', gap: 8, padding: 4 } },
-      enabled.length > 1 &&
-        h(
-          'select',
-          {
-            className: 'plug-select',
-            'aria-label': 'Enabled mod',
-            value: root,
-            style: { maxWidth: '45%', minWidth: 80 },
-            onChange: (e) => select(e.target.value),
-          },
-          ...enabled.map((item) =>
-            h(
-              'option',
-              { key: item.root, value: item.root },
-              item.title +
-                (enabled.some((other) => other !== item && other.title === item.title)
-                  ? ' · ' + item.root
-                  : ''),
-            ),
+    placement.dock.header(
+      h(
+        R.Fragment,
+        null,
+        name === 'multiagent-git' &&
+          h(
+            'select',
+            {
+              style: { width: 122, maxWidth: '36%' },
+              className: 'plug-select',
+              'aria-label': 'Open mode',
+              value: '',
+              disabled: !mod,
+              onChange: (e) => mod.openMode(e.target.value),
+            },
+            h('option', { value: '', disabled: true }, 'Open mode'),
+            ...['Explorer', 'Source Control', 'Obsidian'].map((mode) => h('option', { key: mode }, mode)),
           ),
+        h(
+          'button',
+          {
+            className: 'plug-btn small',
+            onClick: () => reload.current?.(),
+            title: 'Reload ' + root + ' · Experimental · Changes are live',
+          },
+          'Reload',
         ),
-      h(
-        'button',
-        {
-          className: 'plug-btn small',
-          onClick: () => reload.current?.(),
-          title: root,
-        },
-        'Reload',
-      ),
-      h(
-        'span',
-        { className: 'plug-hint', title: root },
-        (mod?.title || name) + ' · Experimental · Saves and Git actions are live · Save before leaving',
       ),
     ),
     issue && h('div', { role: 'alert', style: { color: 'var(--plug-danger)', padding: 6 } }, issue),
@@ -182,7 +162,7 @@ export default {
       {
         title: 'Files & Git · ' + name.replaceAll('-', ' '),
         run() {
-          if (!active) throw Error('Open the Mod Compatibility tab first');
+          if (!active) throw Error('Open Files & Git first');
           active.command(name);
         },
       },
@@ -191,8 +171,22 @@ export default {
   panels: {
     'settings.plugin': { render: settings },
     compat: {
-      slot: 'workspace.tab',
-      title: 'Mod Compatibility',
+      slot: 'workspace.right',
+      unframed: true,
+      items(ctx) {
+        const list = choices(ctx);
+        return list.map(({ root, name, title, directory }) => {
+          const label = name === 'multiagent-git' ? 'Files & Git' : title;
+          const duplicate = list.some(
+            (other) => other.root !== root && (other.title === title || other.name === name),
+          );
+          return {
+            id: root,
+            title: duplicate ? label + ' · ' + directory.split(/[\\/]/).filter(Boolean).pop() : label,
+            detail: root,
+          };
+        });
+      },
       render(ctx, placement) {
         return ctx.React.createElement(Panel, { ctx, placement, adapter: herdr });
       },
