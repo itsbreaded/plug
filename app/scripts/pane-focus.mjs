@@ -101,7 +101,14 @@ try {
     await ev(`choice().value='${effect}'; choice().dispatchEvent(new Event('change',{bubbles:true})); true`);
     await wait(`k.getState().settings.paneFocusAnimation==='${effect}'`);
     assert.equal(await ev('clickToggle().disabled'), effect === 'none');
-    assert.equal(await ev('previewButtons().every(button=>button.disabled)'), effect === 'none');
+    if (effect === 'none') {
+      await ev('previewButtons()[0].click()');
+      await wait("previewButtons()[0].classList.contains('active') && previewButtons()[0].getAttribute('aria-pressed')==='true'");
+      assert.deepEqual(await ev('previewEffects().map(animation=>animation.id)'), []);
+      await ev('previewButtons()[1].click()');
+      await wait("previewButtons()[1].classList.contains('active') && !previewButtons()[0].classList.contains('active')");
+      assert.deepEqual(await ev('previewEffects().map(animation=>animation.id)'), []);
+    }
     if (effect !== 'none') await wait(`playing().includes('${effect}')`);
     await ev('api.openOverlay(null); true');
     await wait('!choice()');

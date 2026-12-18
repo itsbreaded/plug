@@ -22,7 +22,7 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 - **D-120** [Continuous recovery list](research/plug-app-verification.md#long-recovery-lists) verified at two widths (06, 07).
 
-- Verified [interactive pane focus examples](experience.md#pane-focus-animation) under D-119.
+- Verified [interactive pane focus examples](experience.md#pane-focus-animation) under D-119 and D-123.
 
 - **D-118** [Settings refresh stability](research/plug-app-verification.md#settings-refresh-stability) verified in Machines and Plugins (07).
 

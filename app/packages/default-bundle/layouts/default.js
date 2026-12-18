@@ -197,7 +197,6 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 }
 .plug-focus-sample { flex:1; min-width:0; padding:0; position:relative; cursor:pointer; background:var(--plug-background); border:1px solid var(--plug-border); border-radius:4px; overflow:hidden; }
 .plug-focus-sample.active { border-color:var(--plug-accent); }
-.plug-focus-sample:disabled { cursor:default; }
 .plug-focus-sample:focus-visible { outline:2px solid var(--plug-accent); outline-offset:2px; }
 .plug-focus-sample::before { content:''; position:absolute; inset:8px 9px; background:linear-gradient(var(--plug-muted) 2px,transparent 0) 0 0/100% 7px; opacity:.5; clip-path:polygon(0 0,65% 0,65% 25%,100% 25%,100% 55%,42% 55%,42% 100%,0 100%); }
 .plug-pane.active::after { border-color:var(--plug-accent); }
@@ -823,7 +822,7 @@ export default function createLayout(api) {
             <div className="plug-focus-preview" ref=${preview}>
               ${['left', 'right'].map((side, index) => html`<button key=${side} type="button"
                 className=${'plug-focus-sample' + (sample.active === index ? ' active' : '')}
-                aria-label=${'Preview animation on ' + side + ' pane'} disabled=${effect === 'none'}
+                aria-label=${'Preview focus on ' + side + ' pane'} aria-pressed=${sample.active === index}
                 onClick=${() => setSample({ active: index })}><${FocusLayer} /></button>`)}
             </div>
             <select id="plug-focus-choice" className="plug-select" value=${effect}
