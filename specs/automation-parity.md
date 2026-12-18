@@ -8,6 +8,8 @@ D-084 [provider lifecycle](research/plug-app-verification.md#worktree-plugin-bou
 
 Plug's Git provider also advertises `worktree.prepare` for branch validation and preview and `worktree.resolve` for fresh, read-only checkout verification in the [Space row menu](space-actions.md#space-row-menu).
 
+The [cleanup audit](reviews/2026-12-17-cleanup.md) covers the open close and rename cases below. Earlier retry tests refer to the [automation review](reviews/2026-12-17-automation.md#resolution-log).
+
 | Herdr operation | Candidate Plug handler or provider | Status | Observable check to record |
 |---|---|---|---|
 | `ping` | Broker and operating context | Verified | hello negotiation, schema and isolated health on the D-072 Windows transport; snapshot freshness and view |
@@ -29,11 +31,11 @@ Plug's Git provider also advertises `worktree.prepare` for branch validation and
 | `workspace.list` | WorldService and shared document | Verified | isolated CLI, desktop propagation, background focus, stale targets and conflicting edits |
 | `workspace.get` | WorldService and shared document | Verified via CLI | isolated CLI, desktop propagation, background focus, stale targets and conflicting edits |
 | `workspace.focus` | Local focus handlers | Verified via CLI | verify selected IDs, viewport and independent desktop selection |
-| `workspace.rename` | WorldService and shared document | Verified via CLI | isolated CLI, desktop propagation, background focus, stale targets and conflicting edits |
-| `workspace.move` | Existing `WorldService.actionSpaceMove` (D-060) | Verified through Plug CLI · desktop round-trip pending | observe single-Space CLI and desktop round-trip, including terminal bindings and uninterpreted fields |
+| `workspace.rename` | WorldService and shared document | Partial · CLI passed, overlapping poll pending (F-05) | isolated CLI, desktop propagation, background focus, stale targets and conflicting edits |
+| `workspace.move` | Existing `WorldService.actionSpaceMove` (D-060) | Partial · CLI passed, desktop round-trip and overlapping poll pending (F-05) | observe single-Space CLI and desktop round-trip, including terminal bindings and uninterpreted fields |
 | `workspace.move_block` | Shared Space ordering (OQ-040) | Pending | verify block order, unaffected Spaces, machine scope and desktop round-trip independently |
 | `workspace.report_metadata` | Ordering, movement and metadata (OQ-040) | Pending | observe desktop round-trip and unchanged terminal identity or record capability gap |
-| `workspace.close` | WorldService and shared document | Verified · F-01 retry tests | assert zero terminal kills after a move or change to descendant bindings during retry |
+| `workspace.close` | WorldService and shared document | Partial · retry tests passed, omitted bindings pending (F-02) | assert zero terminal kills after a move or change to descendant bindings during retry |
 | `worktree.list` | Git provider | Local and packaged remote CLI verified | disposable repository, explicit machine-scoped lookup and [Worktrees availability](mods.md#feature-settings-for-plugin-suites) |
 | `worktree.create` | Git provider | Local and packaged remote CLI verified | normalized destination, branch creation, post-add recovery and disconnected refusal |
 | `worktree.open` | Git provider and Space menu | Remote Space menu and packaged remote CLI verified | revalidate the selected checkout, reuse a matching Space from the menu and refuse stale or disconnected targets |
@@ -42,9 +44,9 @@ Plug's Git provider also advertises `worktree.prepare` for branch validation and
 | `tab.list` | WorldService and shared document | Verified | isolated CLI, desktop propagation, background focus, stale targets and conflicting edits |
 | `tab.get` | WorldService and shared document | Verified via CLI | isolated CLI, desktop propagation, background focus, stale targets and conflicting edits |
 | `tab.focus` | Local focus handlers | Verified via CLI | verify selected IDs, viewport and independent desktop selection |
-| `tab.rename` | WorldService and shared document | Verified via CLI | isolated CLI, desktop propagation, background focus, stale targets and conflicting edits |
+| `tab.rename` | WorldService and shared document | Partial · CLI passed, missing Tab and overlapping poll pending (F-04, F-05) | isolated CLI, desktop propagation, background focus, stale targets and conflicting edits |
 | `tab.move` | Shared Tab ordering (OQ-040) | Pending | observe same-Space Tab ordering in both clients and unchanged terminal bindings |
-| `tab.close` | WorldService and shared document | Verified · F-01 retry tests | assert zero terminal kills after a move or change to descendant bindings during retry |
+| `tab.close` | WorldService and shared document | Partial · retry tests passed, omitted bindings pending (F-02) | assert zero terminal kills after a move or change to descendant bindings during retry |
 | `agent.list` | Harness provider (D-065) | Partial · OSC 7501 report verified | fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories |
 | `agent.get` | Harness provider (D-065) | Partial · observed OSC 7501 report only | fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories |
 | `agent.read` | Harness provider (D-065) | Partial · OSC 7501 only | fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories |
