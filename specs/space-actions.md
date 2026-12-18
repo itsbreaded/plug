@@ -2,6 +2,8 @@
 
 **Accepted scope · D-070.** See the [delivery register](roadmap.md#delivery-register) for progress. Both sidebar plus buttons create a Space immediately. New Spaces, Tabs and split Panes follow the source directory under D-130. The bundled Layout provides the Space context menu. See [reference evidence](research/herdr-notes.md#space-creation-and-sidebar-evidence) and [OQ-023](open-questions.md#oq-023--space-working-directory-policy) for the remaining settings questions.
 
+The [choice control audit](reviews/2026-12-18-choice-controls.md) tracks explicit folder and worktree branch selection (F-01 and F-02). The following creation defaults still apply.
+
 ## Creation targets
 
 A new Space is a sibling with its own Tab, Pane and terminal. It inherits a location, never the source terminal, its command, name, history or layout. Launch the normal shell. Do not show the existing New Space form or a folder picker on ordinary clicks. Leave the name unset for the normal folder-derived label. Select the created Space, Tab and Pane on success. Respect a newer selection made while creation was pending.

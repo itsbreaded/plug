@@ -96,7 +96,7 @@ Search names, terminal titles and IDs, agent labels and parent context. Show mac
 
 ## Settings
 
-**Accepted (D-172).** Prefer a control that presents valid choices whenever Plug can determine them. Use a folder picker for directories, a list for discovered items and switches for independent options. Reserve free-form text for values that genuinely need typing. See [Mod Compatibility](mods.md#experimental-mod-compatibility).
+Apply the [application-wide choice rule](#choosing-values) to settings, including [Mod Compatibility](mods.md#experimental-mod-compatibility) under D-172.
 
 **Machine connection feedback (D-132).** Show progress and errors beside the SSH suggestion being added. For a manual add, show feedback beside the form’s Add machine button.
 
@@ -178,6 +178,12 @@ The renderer identifies navigation and pointer requests separately from stored v
 ## Bundled UI style guide
 
 **Accepted (D-142).** Apply this to the default Layout and every surface shipped by a bundled Plugin. Plug is a compact terminal workspace. The sidebar and headers help you find work, see its state and act on it while the terminals take most of the window.
+
+### Choosing values
+
+**Accepted (D-172, D-173).** Across Plug, when the user is choosing an existing value, present the choices Plug can determine. Use a folder picker for local directories, searchable lists for discovered items and switches for independent options. Build a suitable control when one is missing. Keep choices scoped to the selected machine or repository. When discovery is incomplete, provide a way to enter an unlisted value. Keep typing for search, original content, names and credentials.
+
+The [choice control audit](reviews/2026-12-18-choice-controls.md) tracks remaining gaps in Space creation, worktrees, Jira and Machines.
 
 ### The workspace in practice
 
