@@ -47,6 +47,8 @@ See [verification](research/plug-app-verification.md#machines-settings). Cross-m
 
 ## Harness support (day one, D-010)
 
+**Implemented (D-155).** Consume `title` events from the existing `events.subscribe` stream by qualified terminal address, including an empty string to clear the title. Merge changes received during a list refresh into the resulting snapshot. Deliver a [title update](mods.md#layout) without a full workspace broadcast or agent notification. Regular polling reconciles missed changes. See [timing checks](research/plug-app-verification.md#live-terminal-titles).
+
 **Accepted · D-105.** Track herdr-core changes across integrations and session restoration. Review [the harness inventory](research/herdr-notes.md#startup-mechanisms-and-parity-inventory) alongside each compatibility update, including agents unavailable locally. Reuse core-supported behavior, preserve working integrations and test fresh launch, reporting and recovery separately. Record gaps and fallbacks until each path is verified.
 
 herdr-core reports only what programs send via OSC 7501. The rest of "same harnesses, same integrations" is herdr's layer, living in the herdr TUI, not core:

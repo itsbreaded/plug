@@ -318,6 +318,22 @@ export class Kernel {
   readonly manager: TerminalManager;
   private state: KernelState;
   private readonly listeners = new Set<() => void>();
+  private readonly titleListeners = new Map<string, Set<() => void>>();
+  private readonly pendingTitles = new Map<string, string>();
+
+  subscribeTitle(address: string, listener: () => void): () => void {
+    const listeners = this.titleListeners.get(address) ?? new Set();
+    this.titleListeners.set(address, listeners);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+      if (!listeners.size) this.titleListeners.delete(address);
+    };
+  }
+
+  terminalTitle(address: string): string | null {
+    return this.pendingTitles.get(address) ?? terminalForAddress(this.state.world, address)?.title ?? null;
+  }
   private api: LayoutApi | null = null;
   private readonly loading = new Map<string, { url: string; controller: AbortController; completion?: Promise<void> }>();
   private readonly plugins = new Map<string, LoadedPlugin>();
@@ -487,6 +503,10 @@ export class Kernel {
           if (loadingView) pendingWorld = snapshot;
           else this.handleWorldSnapshot(snapshot);
         }),
+        this.bridge.onTerminalTitle(({ address, title }) => {
+          this.pendingTitles.set(address, title);
+          this.titleListeners.get(address)?.forEach(listener => listener());
+        }),
         this.bridge.onMods((snapshot) => {
           void this.handleModsSnapshot(snapshot);
         }),
@@ -552,6 +572,8 @@ export class Kernel {
   }
 
   handleWorldSnapshot(snapshot: WorldSnapshot): void {
+    // Full snapshots already include the latest events merged by WorldService.
+    this.pendingTitles.clear();
     const previousWorld = this.state.world;
     const previousAddress = this.getActiveAddress();
     const view = clone(this.state.view);
@@ -646,6 +668,7 @@ export class Kernel {
     } else {
       this.patch({ world: snapshot });
     }
+    for (const listeners of this.titleListeners.values()) listeners.forEach(listener => listener());
     const nextAddress = this.getActiveAddress();
     if (previousAddress && previousAddress !== nextAddress) {
       this.manager.clearSelection(previousAddress);

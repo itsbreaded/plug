@@ -14,6 +14,8 @@ Bundled defaults and user mods use the same format and loader. See [management](
 
 ## Layout
 
+**Implemented (D-155).** Layouts can use `api.useTerminalTitle(address)` in a label component for live title text. It returns a string or null and follows [core events](herdr-core.md#harness-support-day-one-d-010) between regular world snapshots.
+
 **Implemented (D-141).** A Layout can store a JSON preference with `setLayoutState(key, value)` and read it at `useView().layoutState?.[layoutId]?.[key]`. The active Layout ID scopes the data in [the local view](storage-and-restore.md#workspace-restore). The Layout owns its keys and defaults.
 
 A Layout defines the app shell, not the per-Space pane arrangement. It hosts kernel-owned terminal surfaces and presents the [shared Space tree and app-local view](herdr-core.md#sharing-with-herdr-app-desktop).

@@ -756,6 +756,23 @@ export default function createLayout(api) {
     return terminal?.title || terminal?.name || address?.split('/').pop() || id;
   }
 
+  function LivePaneTitle({ terminal }) {
+    const title = api.useTerminalTitle?.(terminal.address) ?? terminal.title;
+    return paneTitle({ ...terminal, title }, terminal.address, terminal.id);
+  }
+
+  function AgentText({ row }) {
+    const title = api.useTerminalTitle?.(row.address) ?? row.terminal.title;
+    const { label, detail } = agentLabels({ ...row.terminal, title }, row.address);
+    return html`<${React.Fragment}>
+      <span className="plug-agent-title">${label}</span>
+      <span className="plug-agent-subtitle">
+        <span className="plug-agent-detail">${row.spaceName}${detail ? ` · ${detail}` : ''}</span>
+        ${row.machine ? html`<span className="plug-agent-machine">${row.machine}</span>` : null}
+      </span>
+    </${React.Fragment}>`;
+  }
+
   function spaceTitle(space) {
     if (space.name && space.name.trim()) return space.name.trim();
     const short = H.shortPath(space.folder);
@@ -1238,7 +1255,7 @@ export default function createLayout(api) {
         onContextMenu=${(event) => showMenu?.(event, 'pane', placement)}
       >
         <${ProgramIcon} program=${program} />
-        <span className="plug-pane-title">${title}</span>
+        <span className="plug-pane-title">${terminal ? html`<${LivePaneTitle} terminal=${terminal} />` : title}</span>
         <span className="plug-pane-context">
           <span className="plug-pane-cwd">${H.shortPath(cwd)}</span>
           ${address && world.connected && terminal && terminal.state !== 'finished'
@@ -1857,11 +1874,7 @@ export default function createLayout(api) {
                 >
                   <${ProgramIcon} program=${row.program} size=${15} />
                   <button className="plug-agent-main plug-agent-primary" type="button">
-                    <span className="plug-agent-title">${row.label}</span>
-                    <span className="plug-agent-subtitle">
-                      <span className="plug-agent-detail">${row.spaceName}${row.detail ? ` · ${row.detail}` : ''}</span>
-                      ${row.machine ? html`<span className="plug-agent-machine">${row.machine}</span>` : null}
-                    </span>
+                    <${AgentText} row=${row} />
                   </button>
                   <span className="plug-agent-age">
                     <span>${row.age || '—'}</span>
@@ -2075,7 +2088,8 @@ export default function createLayout(api) {
   function navigationItems(world, revealWorkspace) {
     const items = [];
     const terminals = new Map(world.terminals.map(t => [t.address, t]));
-    const add = (kind, title, parents, words, run) => items.push({
+    const add = (kind, title, parents, words, run, target) => items.push({
+      ...target,
       group: 'Go to ' + kind, title, sub: parents.join(' \u203a '), words,
       run: () => { revealWorkspace(); run(); },
     });
@@ -2093,7 +2107,8 @@ export default function createLayout(api) {
           const label = terminal && agentLabels(terminal, address).label;
           const words = [terminal?.name, terminal?.cwd, label, address, pane.id].join(' ');
           add('Pane', title, [machine, space, name, address || pane.id], words,
-            () => api.focusPane(entry.key, tab.id, pane.id));
+            () => api.focusPane(entry.key, tab.id, pane.id),
+            { key: JSON.stringify(['pane', entry.key, tab.id, pane.id]), terminal });
         }
       }
     }
@@ -2153,7 +2168,7 @@ export default function createLayout(api) {
         onMouseEnter=${() => setSelected(idx)}
         onClick=${() => runItem(item)}
       >
-        <span>${item.title}</span>
+        <span>${item.terminal ? html`<${LivePaneTitle} terminal=${item.terminal} />` : item.title}</span>
         <small>${item.sub ? item.group + ' \u00b7 ' + item.sub : item.group}</small>
       </button>`);
     });

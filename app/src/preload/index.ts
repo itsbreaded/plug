@@ -125,6 +125,7 @@ const api: PlugBridge = {
   writeClipboardText: (text) =>
     ipcRenderer.invoke('plug:clipboard:write-text', text) as Promise<{ ok: boolean }>,
   onWorld: (callback) => subscribe<WorldSnapshot>('plug:world', callback),
+  onTerminalTitle: callback => subscribe('plug:terminal-title', callback),
   onMods: (callback) => subscribe<ModSnapshot>('plug:mods', callback),
   onStreamData: (callback) => subscribe<StreamDataEvent>('plug:stream-data', callback),
   onStreamClosed: (callback) => subscribe<StreamClosedEvent>('plug:stream-closed', callback),

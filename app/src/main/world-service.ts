@@ -45,6 +45,12 @@ export interface StreamMeta {
   alreadyAttached: boolean;
 }
 
+interface TerminalFacts {
+  status?: Record<string, unknown>;
+  turn?: number;
+  title?: string;
+}
+
 interface RawTerminal {
   address: string;
   cols?: number;
@@ -228,7 +234,7 @@ export class WorldService extends EventEmitter {
   private statusChannel: number | null = null;
   private statusDecoder = new StringDecoder('utf8');
   private statusLine = '';
-  private factsDuringRefresh = new Map<string, { status?: Record<string, unknown>; turn?: number }>();
+  private factsDuringRefresh = new Map<string, TerminalFacts>();
   private pollTimer: NodeJS.Timeout | null = null;
   private refreshPromise: Promise<void> | null = null;
   private readonly docQueues = new Map<string, Promise<unknown>>();
@@ -436,16 +442,18 @@ export class WorldService extends EventEmitter {
 
   private mergeTerminalFacts(
     terminal: TerminalInfo,
-    facts: { status?: Record<string, unknown>; turn?: number },
+    facts: TerminalFacts,
   ): TerminalInfo {
     const raw = isRecord(terminal.raw) ? terminal.raw : {};
     const update = facts.status;
     const since = typeof update?.status_ms === 'number' ? update.status_ms : terminal.status_ms;
     const acceptsStatus = !!update && (since ?? 0) >= (terminal.status_ms ?? 0);
     const turn = facts.turn === undefined ? terminal.turn : Math.max(terminal.turn ?? 0, facts.turn);
-    if (!acceptsStatus && turn === terminal.turn) return terminal;
+    const title = facts.title ?? terminal.title;
+    if (!acceptsStatus && turn === terminal.turn && title === terminal.title) return terminal;
     return {
       ...terminal,
+      title,
       ...(acceptsStatus ? {
         status: isRecord(update.status) ? update.status as TerminalStatus : null,
         status_ms: since,
@@ -454,6 +462,7 @@ export class WorldService extends EventEmitter {
       raw: {
         ...raw,
         ...(acceptsStatus ? update : {}),
+        title,
         turn,
       },
     };
@@ -473,20 +482,26 @@ export class WorldService extends EventEmitter {
       const event = message.params;
       if (message.method !== 'event' || !isRecord(event) || typeof event.terminal !== 'string' ||
           !isRecord(event.data)) continue;
-      const terminal = this.snapshot.terminals.find(t => t.address === event.terminal);
-      if (event.type !== 'status' && event.type !== 'turn') continue;
-      const facts = {
-        ...(event.type === 'status' ? { status: event.data } : {}),
-        ...(event.type === 'turn' && typeof event.data.turn === 'number' ? { turn: event.data.turn } : {}),
-      };
+      let facts: TerminalFacts;
+      if (event.type === 'title' && typeof event.data.title === 'string') facts = { title: event.data.title };
+      else if (event.type === 'status') facts = { status: event.data };
+      else if (event.type === 'turn' && typeof event.data.turn === 'number') facts = { turn: event.data.turn };
+      else continue;
       if (this.refreshPromise) {
         this.factsDuringRefresh.set(event.terminal, { ...this.factsDuringRefresh.get(event.terminal), ...facts });
       }
+      const terminal = this.snapshot.terminals.find(t => t.address === event.terminal);
       if (!terminal) continue;
       const next = this.mergeTerminalFacts(terminal, facts);
       if (next === terminal) continue;
       const terminals = this.snapshot.terminals.map(t => t === terminal ? next : t);
       this.snapshot = { ...this.snapshot, terminals, updatedAt: Date.now() };
+      // Animated titles can change many times a second. A title alone
+      // doesn't warrant a workspace broadcast or activity notifications.
+      if (facts.title !== undefined) {
+        this.emit('terminal-title', { address: terminal.address, title: facts.title });
+        continue;
+      }
       this.trackActivity(terminals);
       this.emitSnapshot();
     }

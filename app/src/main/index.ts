@@ -422,6 +422,7 @@ async function bootstrap(): Promise<void> {
 
   const broadcastSnapshot = (snapshot: unknown) => send('plug:world', snapshot);
   world.on('snapshot', broadcastSnapshot);
+  world.on('terminal-title', change => send('plug:terminal-title', change));
   world.on('stream-data', (event: { address: string; channel: number; data: Buffer }) => {
     send('plug:stream-data', {
       address: event.address,

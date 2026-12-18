@@ -4,6 +4,8 @@
 
 ## Default shell
 
+**Accepted (D-155).** Pane headers, Agents rows and visible pane results in the command palette display [terminal title changes](herdr-core.md#harness-support-day-one-d-010) as they arrive. Keep explicit agent status labels ahead of the title and use normal name fallbacks when a title clears. An animated title must not change pane identity, reorder Agents or reset the selected palette result.
+
 **Accepted (D-141).** [Workspace restore](storage-and-restore.md#workspace-restore) includes sidebar width and collapse, the Spaces/Agents divider, each machine fold including This computer, grouping and every Agents section, including Pinned and groups by Space. Idle starts folded only until changed. Remember Space colors, acknowledged Done reports, sidebar panel scroll positions and the selected plugin tab when available. Keep preferences in the [Layout's local view](mods.md#layout) with a fallback to existing browser preferences.
 
 The tested Layout derives the program icon and tooltip from the same terminal classification. Pane headers render for shells and agents.

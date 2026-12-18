@@ -1,5 +1,13 @@
 # Plug app verification (2026-12-16)
 
+## Live terminal titles
+
+2026-12-18, D-155 (04, 05, 07), Windows working tree based on bf0c239 with concurrent command palette changes. `hc schema` lists title changes in events.subscribe. In an isolated four-second probe, `hc events --json` delivered 46 title events while the pane header, Agents row and palette showed about five changes each. Plug ignored title events and sampled the list every 800 ms.
+
+After the change, `node app/scripts/terminal-title.mjs` used a disposable core and offscreen Electron with a Codex-labelled fixture emitting numbered OSC titles every 80 ms. In plug-title-rate-mxsl7a0q-odswl each surface showed 22 distinct values in two seconds at 1300 px and 23 at 940 px, always increasing. Screenshots are in the run's screens directory. The fixture measures delivery and rendering of title text, not real model generation. The terminal title unit test covers split UTF-8, duplicate suppression, remote routing, clearing, a concurrent poll and isolation from workspace broadcasts.
+
+Build, typecheck, 152 unit tests, contract including kernel boundaries, palette.mjs and sidebar-notifications.mjs passed. Title-only events update mounted labels. Search indexing and tooltips still use regular snapshots.
+
 ## Space agent counts
 
 2026-12-17, D-146 (07). Isolated Electron run plug-jira-mxsjg0s1-xporq verified transparent count backgrounds on active and inactive Spaces at 220 and 420 px sidebar widths. The counts stayed beside their Space names and Jira badges remained right aligned.

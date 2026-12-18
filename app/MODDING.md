@@ -64,7 +64,7 @@ remain as a baseline). The token variables `--plug-background`, `--plug-foregrou
 Key layout API surface:
 
 - `React`, `html` (htm bound to `React.createElement`), `h`, `TerminalPane`
-- hooks: `useKernelState()`, `useWorld()`, `useSettings()`, `useView()`, `useTheme()`, `useMods()`,
+- hooks: `useKernelState()`, `useWorld()`, `useTerminalTitle(address)` for live text between world snapshots, `useSettings()`, `useView()`, `useTheme()`, `useMods()`,
   `useOverlay()`, `useToasts()`
 - active context: `getActiveContext()` → `{ spaceEntry, tabEntry, pane, machine, address }`,
   `getActiveAddress()`, `helpers` (`listSpaces`, `listTabs`, `listPanes`, `paneAddress`,

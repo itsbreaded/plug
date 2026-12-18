@@ -91,6 +91,7 @@ export interface LayoutApi extends LayoutPluginApi {
   // Reactive hooks
   useKernelState(): KernelState;
   useWorld(): WorldSnapshot;
+  useTerminalTitle(address: string): string | null;
   useSettings(): Settings;
   useView(): LocalView;
   setLayoutState(key: string, value: unknown): void;
@@ -196,6 +197,10 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     bridge: kernel.bridge,
     useKernelState: () => useKernelStore(kernel),
     useWorld: () => useKernelStore(kernel).world,
+    useTerminalTitle: address => useSyncExternalStore(
+      React.useCallback(listener => kernel.subscribeTitle(address, listener), [address]),
+      () => kernel.terminalTitle(address),
+    ),
     useSettings: () => useKernelStore(kernel).settings,
     useView: () => useKernelStore(kernel).view,
     setLayoutState: (key, value) => {

@@ -130,6 +130,7 @@ export interface PlugBridge {
   creditStream(address: string, channel: number, bytes: number): Promise<{ ok: boolean }>;
   writeClipboardText(text: string): Promise<{ ok: boolean }>;
   onWorld(callback: (snapshot: WorldSnapshot) => void): () => void;
+  onTerminalTitle(callback: (change: { address: string; title: string }) => void): () => void;
   onMods(callback: (snapshot: ModSnapshot) => void): () => void;
   onStreamData(callback: (event: StreamDataEvent) => void): () => void;
   onStreamClosed(callback: (event: StreamClosedEvent) => void): () => void;
