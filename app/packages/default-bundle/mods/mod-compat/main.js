@@ -2,6 +2,20 @@ import { choices } from './catalog.js';
 import { settings } from './settings.js';
 import { herdr, session } from './herdr.js';
 
+// Recolor the guest's existing frame on focus. Frameless editors get an inset ring.
+const guestStyles = `
+[data-compat] :focus-visible { outline: 1px solid var(--plug-accent); outline-offset: -1px; }
+[data-compat] :is(input, textarea) { caret-color: var(--plug-accent); }
+[data-compat] :is(input, textarea)::placeholder { color: var(--plug-dim); opacity: 1; }
+[data-compat] ::selection { background-color: var(--term-selection-bg); }
+[data-compat] :is(input, textarea)[data-compat-frame]:focus,
+[data-compat] [data-compat-frame]:has(> :is(input, textarea):focus) {
+  border-color: var(--plug-accent) !important;
+}
+[data-compat] :is(input, textarea)[data-compat-frame]:focus,
+[data-compat] [data-compat-frame] > :is(input, textarea):focus { outline: none; }
+`;
+
 let active, reloadActive;
 function Panel({ ctx, placement, adapter }) {
   const { React: R } = ctx;
@@ -128,6 +142,7 @@ function Panel({ ctx, placement, adapter }) {
     },
     issue && h('div', { role: 'alert', style: { color: 'var(--plug-danger)', padding: 6 } }, issue),
     body,
+    body && h('style', null, guestStyles),
   );
 }
 export default {

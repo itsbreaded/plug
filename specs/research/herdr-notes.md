@@ -60,6 +60,12 @@ The installed Files & Git package checked on 2026-12-18 differs from a90e453 in 
 
 **Proposed order inside Mod Compatibility.** First test loader binding isolation, default imports and named re-exports with small fixtures. Then exercise an actual parent and child with props, overlay identity, dismissal, shared state and cancellation. Add reusable scroll, pointer and task translations with Files and Changes. Verify Jira separately with fixture HTTP responses and attachment selection. Test lifecycle and terminal-changing operations only against a disposable core. Keep unsupported actions explicit. Treat complete desktop layouts as a separate compatibility target from dock tools.
 
+### Desktop guest theming
+
+2026-12-18. In Cyberpunk, the installed Files & Git guest draws its filter border on a padded parent. Chromium added an orange automatic outline to the input inside it. Isolated run `mxtc1tek-5cd6l` measured the same outline in Quick Open, the Obsidian filter and the editor. The [adapter](../../app/packages/default-bundle/mods/mod-compat/gpui.js) marks frames locally and [guest styles](../../app/packages/default-bundle/mods/mod-compat/main.js) scope the focus rules to the compatibility panel.
+
+[Files & Git](../../app/scripts/mod-compat.mjs) run `mxtc5dcm-yn4aa` checked Quick Open, switched the mounted Obsidian filter between Cyberpunk and Paper Light at 1280 and 680 px and checked the frameless editor. Focus kept the same geometry. Placeholder checks apply to fields with a placeholder. [Jira](../../app/scripts/mod-compat-catalog.mjs) run `mxtc5scs-m7nr8` checked the reply textarea’s own one-pixel accent border with no extra outline. [Unit checks](../../app/tests/mod-compat.test.ts) cover the palette and accent text fallback.
+
 ### Desktop catalog exercise
 
 The [installed audit](#installed-desktop-mod-audit) describes the pre-change adapter. Run `node app/scripts/mod-compat-catalog.mjs <absolute-mods-directory>` from the repository root with trusted packages. The script copies the supplied packages, runs a disposable core and opens each tool. It substitutes offline responses for external services and uses a local Git fixture for Files and Changes.

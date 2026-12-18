@@ -96,6 +96,14 @@ try {
       await ev(`(()=>{ const el=q('[data-compat] textarea');
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'Draft only');
     el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      assert.ok(await ev(`(()=>{
+        const el=q('[data-compat] textarea');
+        el.focus();
+        const style=getComputedStyle(el), sample=document.createElement('span');
+        sample.style.color=ctx.api.getState().theme.accent;
+        return document.activeElement===el && style.outlineStyle==='none' &&
+          style.borderWidth==='1px' && style.borderColor===sample.style.color;
+      })()`), 'Jira reply uses its own border for focus');
       await ev("box('jira-settings-open').click()");
       await wait("!!box('jira-settings-close')");
       await ev("box('jira-settings-close').click()");

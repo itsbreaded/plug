@@ -112,6 +112,28 @@ try {
     ev(
       `(()=>{const el=${expr};Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));})()`,
     );
+  const checkFocus = async (expr, wrapped) => {
+    const styles = await ev(`(()=>{
+      const el=${expr}, frame=${wrapped}?el.parentElement:el;
+      el.blur();
+      const before=frame.getBoundingClientRect().toJSON();
+      const border=getComputedStyle(frame).borderColor;
+      el.focus();
+      const style=getComputedStyle(el), active=getComputedStyle(frame);
+      const theme=__plug.kernel.getState().theme;
+      const rgb=color=>{const temp=document.createElement('span');temp.style.color=color;return temp.style.color};
+      return {
+        focused:document.activeElement===el,
+        stable:JSON.stringify(before)===JSON.stringify(frame.getBoundingClientRect().toJSON()),
+        ring:${wrapped}?style.outlineStyle==='none' && active.borderColor===rgb(theme.accent) && border===rgb(theme.border)
+          :style.outlineStyle==='solid' && style.outlineWidth==='1px' && style.outlineOffset==='-1px' && style.outlineColor===rgb(theme.accent),
+        caret:style.caretColor===rgb(theme.accent),
+        placeholder:!el.hasAttribute('placeholder') || getComputedStyle(el,'::placeholder').color===rgb(theme.dim),
+        selection:getComputedStyle(el,'::selection').backgroundColor===rgb(theme.selectionBg)
+      };
+    })()`);
+    assert.ok(Object.values(styles).every(Boolean), expr + JSON.stringify(styles));
+  };
   const capture = async (name) => {
     for (const width of [1280, 680]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -232,6 +254,7 @@ try {
     await click('explorer-list-back');
     await click('explorer-open');
     await wait("!!box('quick-open-query')");
+    await checkFocus("box('quick-open-query').querySelector('input')", true);
     await type("box('quick-open-query').querySelector('input')", 'data.csv');
     await click('quick-file-data.csv');
     await wait("document.body.innerText.includes('Example')");
@@ -256,10 +279,20 @@ try {
       `__plug.kernel.plugins.get('mod-compat').ctx.host.pickDirectory=async()=>${JSON.stringify(vault)};true`,
     );
     await click('obsidian-folder');
+    await wait("!!box('obsidian-Note.md')");
+    for (const theme of ['cyberpunk', 'light']) {
+      await ev(`__plug.kernel.setSettings({theme:'${theme}'})`);
+      await wait(
+        `__plug.kernel.getState().theme.name==='${theme === 'light' ? 'Paper Light' : 'Cyberpunk'}'`,
+      );
+      await checkFocus("box('obsidian-filter').querySelector('input')", true);
+      await capture('filter-' + theme);
+    }
     await click('obsidian-Note.md');
     await wait(
       "document.body.innerText.includes('Hello from a vault') || box('git-file-source')?.value.includes('Hello from a vault')",
     );
+    await checkFocus("box('git-file-source')", false);
     await click('markdown-Preview');
     await wait("document.body.innerText.includes('Hello from a vault')");
     await wait("!!$('[data-compat] h1')");

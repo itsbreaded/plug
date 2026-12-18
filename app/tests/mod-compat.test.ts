@@ -12,7 +12,7 @@ import {
 import { saveFile, writeText } from '../packages/default-bundle/mods/mod-compat/files.js';
 import { browser, dispatch } from '../packages/default-bundle/mods/mod-compat/desktop.js';
 import { controls } from '../packages/default-bundle/mods/mod-compat/gpui.js';
-import { session } from '../packages/default-bundle/mods/mod-compat/herdr.js';
+import { palette, session } from '../packages/default-bundle/mods/mod-compat/herdr.js';
 import compatibility from '../packages/default-bundle/mods/mod-compat/main.js';
 import { renderMarkdown } from '../packages/default-bundle/mods/mod-compat/markdown.js';
 import { loadGraph } from '../packages/default-bundle/mods/mod-compat/modules.js';
@@ -287,4 +287,25 @@ it('resolves guest tab IDs in their own Space and rejects stale actions', () => 
   });
   expect(() => dispatch(api, model, 'tab.close', { id: 'other/a::x' })).toThrow('unavailable target');
   expect(action).toHaveBeenCalledTimes(1);
+});
+
+it('passes through the active theme and translates its full ANSI palette for guests', () => {
+  const ansi = Array.from({ length: 16 }, (_, i) => '#' + String(i).padStart(6, '0'));
+  const theme = {
+    ansi,
+    accent: '#ff54bd',
+    background: '#100b20',
+    dim: '#a08abf',
+    muted: '#c7b4e1',
+    chrome: '#150e29',
+    surface: '#1c1335',
+  };
+  const colors = palette(theme);
+  expect(colors).toMatchObject({
+    ...theme,
+    solid: theme.accent,
+    accent_foreground: theme.background,
+    solid_foreground: theme.background,
+  });
+  expect(ansi.map((_, i) => colors['ansi' + i])).toEqual(ansi);
 });

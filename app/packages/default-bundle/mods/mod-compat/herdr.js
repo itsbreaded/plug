@@ -115,23 +115,19 @@ export function session(redraw, report) {
   return cx;
 }
 
-function palette(t) {
+export function palette(t) {
+  const onAccent = t.accent_foreground ?? t.solid_foreground ?? t.background;
   return {
     ...t,
-    chrome: t.surface,
-    dim: t.muted,
-    input: t.border,
-    foreground: t.foreground,
-    accent: t.accent,
-    canvas: t.background,
-    popover: t.raised,
-    ansi1: t.danger,
-    ansi2: t.done,
-    ansi3: t.warning,
-    ansi4: t.accent,
-    ansi5: t.working,
-    solid: t.accent,
-    solid_foreground: t.background,
+    chrome: t.chrome ?? t.surface,
+    dim: t.dim ?? t.muted,
+    input: t.input ?? t.border,
+    canvas: t.canvas ?? t.background,
+    popover: t.popover ?? t.raised,
+    ...Object.fromEntries((t.ansi ?? []).map((color, i) => ['ansi' + i, color])),
+    solid: t.solid ?? t.accent,
+    solid_foreground: t.solid_foreground ?? onAccent,
+    accent_foreground: onAccent,
   };
 }
 
@@ -275,7 +271,8 @@ export async function herdr(ctx, cx, root, folder, placement) {
       ? h('img', { src, alt: 'Preview', style: { width: '100%', height: '100%', objectFit: 'contain' } })
       : 'Image unavailable';
   }
-  let child, closing = false;
+  let child,
+    closing = false;
   function closeChild() {
     const old = child;
     child = null;

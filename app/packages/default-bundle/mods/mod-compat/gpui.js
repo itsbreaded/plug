@@ -222,6 +222,17 @@ export function controls(React, cx, icon, image) {
         ...(pressed && node.down),
       },
     };
+    // GPUI fields sometimes draw the border on a padded wrapper, sometimes on the input.
+    if (
+      props.style.border &&
+      (node.tag !== 'div' ||
+        node.items.some(
+          (item) =>
+            item instanceof Box && (item.tag === 'input' || item.tag === 'textarea') && !item.style.border,
+        ))
+    ) {
+      props['data-compat-frame'] = '';
+    }
     if (node.over || node.hovered || node.down) {
       props.onMouseEnter = () => {
         setHover(true);
