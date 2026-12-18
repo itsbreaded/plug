@@ -700,7 +700,7 @@ async function bootstrap(): Promise<void> {
       const controller = new AbortController();
       pending.set(id, controller);
       try {
-        return await invokeHost(operation, controller.signal);
+        return await invokeHost(operation, controller.signal, mainWindow);
       } finally {
         if (pending.get(id) === controller) pending.delete(id);
       }

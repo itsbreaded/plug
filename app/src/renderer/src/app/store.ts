@@ -999,6 +999,7 @@ export class Kernel {
         return child;
       },
       host: {
+        pickDirectory: () => call({ kind: 'pickDirectory' }),
         openExternal: (url) => call({ kind: 'openExternal', url }),
         realpath: (path) => call({ kind: 'realpath', path }),
         readText: (path) => call({ kind: 'readText', path }),

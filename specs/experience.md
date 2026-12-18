@@ -96,6 +96,8 @@ Search names, terminal titles and IDs, agent labels and parent context. Show mac
 
 ## Settings
 
+**Accepted (D-172).** Prefer a control that presents valid choices whenever Plug can determine them. Use a folder picker for directories, a list for discovered items and switches for independent options. Reserve free-form text for values that genuinely need typing. See [Mod Compatibility](mods.md#experimental-mod-compatibility).
+
 **Machine connection feedback (D-132).** Show progress and errors beside the SSH suggestion being added. For a manual add, show feedback beside the form’s Add machine button.
 
 **Updates (D-131, D-135).** Show the installed version, update status and a manual check in Settings. An available update adds an icon beside Search, including in the collapsed rail. Clicking it starts the download and shows progress in place. Plug installs and restarts after the download. Linux can prompt for system authorization (D-169). A failed attempt leaves a retry on the icon. Update availability uses the icon alone.

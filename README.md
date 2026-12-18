@@ -104,9 +104,11 @@ Check which terminals have recovery enabled before you restart. The information 
 
 ### Mod Compatibility
 
-Already use the herdr desktop **Files & Git** mod? Enable this experimental plugin, select the trusted mods directory that contains `multiagent-git`, then open the Mod Compatibility tab. You can inspect diffs, stage changes and edit files in the active workspace. The mod is supplied separately and runs with your permissions. Install Git and Node.js first.
+Enable this experimental plugin and choose **Add directory**. Select a folder containing herdr desktop mods. Plug lists the mods it finds so you can enable the ones you trust. Add more folders as needed. Use **Refresh** to find newly installed mods and switch between enabled mods in the Mod Compatibility tab.
 
-<img src="docs/screenshots/compat.png" width="722" alt="Mod Compatibility settings for the trusted directory, package, workspace and automatic reload">
+Install Node.js for discovery. To use **Files & Git**, install Git too and select the parent folder of `multiagent-git`. The mod is supplied separately and runs with your permissions. Other discovered mods may need additional compatibility support.
+
+<img src="docs/screenshots/compat.png" width="722" alt="Mod Compatibility settings with Add directory, working folder selection and automatic reload">
 
 ## Change the workspace while it’s running
 

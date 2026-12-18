@@ -127,7 +127,7 @@ export async function herdr(ctx, cx, root, folder, placement) {
     return source;
   };
   const files = new Map([['mod.json', await read('mod.json')]]);
-  const manifest = JSON.parse(files.get('mod.json'));
+  const manifest = JSON.parse(files.get('mod.json').replace(/^\uFEFF/, ''));
   if (manifest.title != null && typeof manifest.title !== 'string')
     throw Error('Expected a text title in mod.json');
   const prefix = 'compat:' + root + ':';
@@ -158,15 +158,14 @@ export async function herdr(ctx, cx, root, folder, placement) {
   let dialog, resolveCommand;
   const layout = { id: 'main', children: [{ id: 'multiagent-git-panel', hidden: false }] };
   const h = ctx.React.createElement;
-  function show(prompt, content, resolve) {
+  function show(prompt, content) {
     if (dialog) throw Error('Close the current dialog first');
-    function close(value) {
+    function close() {
       dialog = null;
       cx.notify();
-      resolve?.(value);
     }
     dialog = h(
-      'form',
+      'div',
       {
         role: 'dialog',
         style: {
@@ -177,10 +176,6 @@ export async function herdr(ctx, cx, root, folder, placement) {
           padding: 16,
           background: 'var(--plug-background)',
           border: '1px solid var(--plug-border)',
-        },
-        onSubmit: (e) => {
-          e.preventDefault();
-          close(e.target.elements.path?.value?.trim());
         },
         onKeyDown: (e) => {
           if (e.key === 'Escape') {
@@ -265,26 +260,7 @@ export async function herdr(ctx, cx, root, folder, placement) {
         resolveCommand = resolve;
       }),
     watchFolder: cache.watchFolder,
-    pickFolder: ({ prompt } = {}) =>
-      new Promise((resolve) =>
-        show(
-          prompt,
-          h(
-            'div',
-            null,
-            h('input', {
-              autoFocus: true,
-              required: true,
-              name: 'path',
-              placeholder: 'Absolute folder path',
-              className: 'plug-input',
-              style: { width: '80%' },
-            }),
-            h('button', { className: 'plug-btn' }, 'Choose'),
-          ),
-          resolve,
-        ),
-      ),
+    pickFolder: () => ctx.host.pickDirectory(),
     run: (cmd, { id, ...size } = {}) => {
       const node = id === 'main' ? layout : layout.children.find((child) => child.id === id);
       if (!node || !['layout.resize', 'layout.show', 'layout.hide'].includes(cmd))

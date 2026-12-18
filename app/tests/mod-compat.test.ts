@@ -2,6 +2,11 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
+import {
+  choices,
+  directoryKey,
+  inspectDirectory,
+} from '../packages/default-bundle/mods/mod-compat/catalog.js';
 import { saveFile, writeText } from '../packages/default-bundle/mods/mod-compat/files.js';
 import { session } from '../packages/default-bundle/mods/mod-compat/herdr.js';
 import { loadGraph } from '../packages/default-bundle/mods/mod-compat/modules.js';
@@ -125,4 +130,31 @@ it('serializes publication across views and drops retired queued saves', async (
   release();
   await Promise.all([first, expect(second).rejects.toThrow('retired')]);
   expect(spawn).toHaveBeenCalledTimes(1);
+});
+
+it('discovery isolates broken packages and skips unrelated folders', ({ onTestFinished }) => {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'plug-catalog-'));
+  onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of ['valid', 'broken', 'missing', 'empty']) fs.mkdirSync(join(dir, name));
+  fs.writeFileSync(join(dir, 'valid', 'mod.json'), '\ufeff{"title":"Files"}');
+  fs.writeFileSync(join(dir, 'valid', 'main.js'), 'throw Error("Never run")');
+  fs.writeFileSync(join(dir, 'broken', 'mod.json'), '{');
+  fs.writeFileSync(join(dir, 'missing', 'mod.json'), '{}');
+  expect(inspectDirectory(fs, { join }, dir)).toEqual([
+    { name: 'broken', error: 'Invalid mod.json' },
+    { name: 'missing', error: 'Missing main.js' },
+    { name: 'valid', title: 'Files' },
+  ]);
+});
+
+it('legacy selection survives upgrade until explicitly removed', () => {
+  const settings: Record<string, unknown> = { directory: 'C:/Mods/' };
+  const ctx = { getSetting: (key: string, fallback: unknown) => settings[key] ?? fallback };
+  expect(choices(ctx)[0].root).toBe('C:/Mods/multiagent-git');
+  settings.package = 'My Mod';
+  expect(choices(ctx)[0].root).toBe('C:/Mods/My Mod');
+  settings.sources = [];
+  expect(choices(ctx)).toEqual([]);
+  expect(directoryKey('c:\\mods')).toBe(directoryKey('C:/Mods/'));
+  expect(directoryKey('/Mods')).not.toBe(directoryKey('/mods'));
 });

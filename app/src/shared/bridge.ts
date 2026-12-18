@@ -58,6 +58,7 @@ export interface SettingsWrite {
 }
 
 export type HostOperation =
+  | { kind: 'pickDirectory' }
   | { kind: 'openExternal'; url: string }
   | { kind: 'realpath'; path: string }
   | { kind: 'readText'; path: string }

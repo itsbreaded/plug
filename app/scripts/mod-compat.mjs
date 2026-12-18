@@ -191,10 +191,11 @@ try {
     await wait("!!$('[data-compat] img')?.naturalWidth");
     console.log('Image preview');
     await click('workspace-obsidian');
+    // Simulate only the OS chooser response in this offscreen session.
+    await ev(
+      `__plug.kernel.plugins.get('mod-compat').ctx.host.pickDirectory=async()=>${JSON.stringify(vault)};true`,
+    );
     await click('obsidian-folder');
-    await wait("!!$('[role=dialog] input')");
-    await type("$('[role=dialog] input')", vault);
-    await ev("$('[role=dialog] form,form[role=dialog]').requestSubmit()");
     await click('obsidian-Note.md');
     await wait(
       "document.body.innerText.includes('Hello from a vault') || box('git-file-source')?.value.includes('Hello from a vault')",

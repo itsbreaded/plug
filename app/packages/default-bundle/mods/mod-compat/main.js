@@ -1,3 +1,5 @@
+import { choices } from './catalog.js';
+import { settings } from './settings.js';
 import { herdr, session } from './herdr.js';
 
 let active;
@@ -9,22 +11,28 @@ function Panel({ ctx, placement, adapter }) {
   const [, refresh] = R.useReducer((n) => n + 1, 0);
   const [error, report] = R.useState('');
   const [mod, setMod] = R.useState(null);
-  const directory = ctx
-    .getSetting('directory', '')
-    .trim()
-    .replace(/[\\/]+$/, '');
-  const name = ctx.getSetting('package', 'multiagent-git').trim();
+  const enabled = choices(ctx);
+  const [selected, select] = R.useState('');
+  const {
+    root = '',
+    name = '',
+    directory = '',
+  } = enabled.find((item) => item.root === selected) ?? enabled[0] ?? {};
   const folder = ctx.getSetting('folder', '').trim();
   const watch = ctx.getSetting('watch', false);
-  const root = directory + '/' + name;
   ctx.api.useTheme();
   R.useEffect(() => {
     setMod(null);
     report('');
-    if (!/^(?:[A-Za-z]:[\\/]|[\\/]{2}|\/)/.test(directory) || !/^[\w-]+$/.test(name)) {
-      report(
-        'Set an absolute trusted mods directory and package name in Settings → Plugins → Mod Compatibility.',
-      );
+    if (!root) return;
+    if (
+      !/^(?:[A-Za-z]:[\\/]|[\\/]{2}|\/)/.test(directory) ||
+      !name ||
+      name === '.' ||
+      name === '..' ||
+      /[\\/]/.test(name)
+    ) {
+      report('Invalid package path. Check Mod Compatibility settings.');
       return;
     }
     let current,
@@ -100,6 +108,17 @@ function Panel({ ctx, placement, adapter }) {
     placement.address,
     placement.machine,
   ]);
+  if (!root)
+    return h(
+      'div',
+      { className: 'plug-settings-pad' },
+      h('strong', null, 'No mods enabled'),
+      h(
+        'span',
+        { className: 'plug-hint' },
+        'Open Settings → Plugins → Mod Compatibility to add a directory and enable a mod.',
+      ),
+    );
   let body,
     issue = error;
   try {
@@ -116,6 +135,27 @@ function Panel({ ctx, placement, adapter }) {
     h(
       'div',
       { style: { display: 'flex', alignItems: 'center', gap: 8, padding: 4 } },
+      enabled.length > 1 &&
+        h(
+          'select',
+          {
+            className: 'plug-select',
+            'aria-label': 'Enabled mod',
+            value: root,
+            style: { maxWidth: '45%', minWidth: 80 },
+            onChange: (e) => select(e.target.value),
+          },
+          ...enabled.map((item) =>
+            h(
+              'option',
+              { key: item.root, value: item.root },
+              item.title +
+                (enabled.some((other) => other !== item && other.title === item.title)
+                  ? ' · ' + item.root
+                  : ''),
+            ),
+          ),
+        ),
       h(
         'button',
         {
@@ -148,18 +188,8 @@ export default {
       },
     ]),
   ),
-  settings: [
-    { key: 'directory', label: 'Trusted herdr mods directory', type: 'string', default: '' },
-    { key: 'package', label: 'Package folder', type: 'string', default: 'multiagent-git' },
-    {
-      key: 'folder',
-      label: 'Local working directory (blank follows workspace)',
-      type: 'string',
-      default: '',
-    },
-    { key: 'watch', label: 'Reload changed JavaScript every five seconds', type: 'boolean', default: false },
-  ],
   panels: {
+    'settings.plugin': { render: settings },
     compat: {
       slot: 'workspace.tab',
       title: 'Mod Compatibility',

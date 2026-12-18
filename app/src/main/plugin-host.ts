@@ -143,9 +143,17 @@ async function textFrom(chunks: AsyncIterable<Uint8Array>) {
   return Buffer.concat(data).toString('utf8');
 }
 
-export async function invokeHost(op: HostOperation, signal: AbortSignal) {
+export async function invokeHost(op: HostOperation, signal: AbortSignal, owner?: Electron.BrowserWindow) {
   signal.throwIfAborted();
   switch (op.kind) {
+    case 'pickDirectory': {
+      const { dialog } = await import('electron');
+      signal.throwIfAborted();
+      if (!owner || owner.isDestroyed()) throw Error('The Plug window is unavailable');
+      const result = await dialog.showOpenDialog(owner, { properties: ['openDirectory'] });
+      signal.throwIfAborted();
+      return result.canceled ? null : result.filePaths[0] ?? null;
+    }
     case 'openExternal': {
       const url = new URL(op.url);
       if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Expected an HTTPS link');
