@@ -101,6 +101,10 @@ Grey areas still to settle in OQ-010: where the harness support layer lives (ker
 
 ## Terminal subsystem
 
+- **Accepted (D-092)** On mixed-color terminal rows, extend only the final cell background into the unused fraction of a column. Preserve the selected tab, default-colored endings, and cursor size.
+  WTerm 0.6.1 fills uniform rows only. The live canvas stops at the grid boundary, so use the final visible cell's resolved background for the remaining pixels. A wide character uses its leading cell. Clear the fill on reused rows and short history lines.
+  Verified on the Windows working tree, 2026-12-17. From app/, `node scripts/row-edge.mjs` captured isolated Electron screenshots at 1400 and 940 pixels (100%, plus 110% and 90% respectively). The status tab fixture, default endings, wide and reverse cells and redraw passed. This used a VT fixture, without a live Codex session. Build, typecheck, unit, contract, dim and zoom checks passed.
+
 - **Accepted and implemented:** the kernel owns the Ghostty/libghostty terminal surface, including Kitty virtual placements (`U=1` / `U+10EEEE`). xterm.js was rejected for v1; herdr-core is not patched, forked or modified (D-003, D-004, D-025; OQ-T02 resolved).
 - The Layout decides placement, size, focus, visibility and framing through a surface handle. The kernel owns the live emulator and its scrollback and images. Switching or reloading a Layout must not dispose of the emulator or disconnect the terminal.
 - **Open (OQ-031):** the future engine-swapping and surface-versioning contract. The spike's fresh-emulator test adapter switch was a comparison tool, not a production feature.

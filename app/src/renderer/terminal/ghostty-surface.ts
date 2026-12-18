@@ -9,6 +9,21 @@ const PLACEHOLDER = 0x10eeee;
 const DIACRITIC_INDEX = new Map<number, number>(PLACEHOLDER_DIACRITICS.map((cp, i) => [cp, i]));
 const GRAPHICS_CANVAS_BUDGET = 32 * 1024 * 1024;
 
+const FLAG_REVERSE = 0x20;
+const FLAG_INVISIBLE = 0x40;
+
+function edgeBackground(cell: CellData, cols: number): string {
+  if (cell.flags & FLAG_INVISIBLE) return '';
+  const reverse = Boolean(cell.flags & FLAG_REVERSE);
+  const rgb = reverse ? cell.fgRgb : cell.bgRgb;
+  if (rgb === undefined && !reverse) return '';
+  const color = rgb === undefined
+    ? 'var(--term-app-fg, var(--term-fg))'
+    : '#' + rgb.toString(16).padStart(6, '0');
+  // Overlap the final cell so canvas and CSS rounding cannot open a seam.
+  return `linear-gradient(to right, transparent calc(${cols - 0.5} * var(--term-cell-width)), ${color} 0)`;
+}
+
 export interface SurfaceTheme {
   background: string;
   foreground: string;
@@ -90,6 +105,16 @@ export interface CellSize {
 // @wterm/dom keeps a few integration hooks private in its declarations even though the
 // proven spike depends on them at runtime. Narrow this interface once at the boundary.
 interface WTermInternal {
+  renderer: {
+    cols: number;
+    _buildRowContent: (
+      row: HTMLElement,
+      getCell: (col: number) => CellData,
+      lineLength: number,
+      cursorCol: number,
+      rowIndex: number,
+    ) => void;
+  };
   _deliverInput?: (data: string, preserveScroll?: boolean) => void;
   _scrollToBottom?: () => void;
   _scheduleRender?: () => void;
@@ -524,6 +549,30 @@ export class GhosttySurface {
     };
 
     await this.wt.init();
+    const renderer = internal.renderer;
+    const buildRowContent = renderer._buildRowContent.bind(renderer);
+    renderer._buildRowContent = (row, getCell, lineLength, cursorCol, rowIndex) => {
+      const cols = renderer.cols;
+      let edge: CellData | undefined;
+      buildRowContent(
+        row,
+        (col) => {
+          const cell = getCell(col);
+          if (col + (cell.width ?? 1) === cols) edge = cell;
+          return cell;
+        },
+        lineLength,
+        cursorCol,
+        rowIndex,
+      );
+      // WTerm fills uniform rows, but mixed backgrounds can live on the cell
+      // canvas, which stops at the last column. Paint only the spare pixels.
+      // Clear the image on reused rows, including short history lines.
+      if (!row.style.backgroundColor) {
+        const image = lineLength >= cols && edge ? edgeBackground(edge, cols) : '';
+        if (image || row.style.backgroundImage) row.style.backgroundImage = image;
+      }
+    };
     // WTerm normally measures actual scroll range only for image flow. Text replay
     // and reflow can also change the DOM range after its row-based estimate. Resolve
     // follow-end from the committed layout, before WTerm's scroll phase in this frame.

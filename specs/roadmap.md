@@ -9,6 +9,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 2. Kernel seed and runnable app
 
+- [Mixed-color terminal edges](architecture.md#terminal-subsystem) verified on Windows, 2026-12-17 (D-092).
+
 - **Implemented baseline:** Electron app, terminal subsystem, mod broker/loader, live reload, recovery and portable build (D-024–D-030). See [app verification](research/plug-app-verification.md) for checks and limitations.
 - **Remaining contract work:** Resolve the open portions of the [kernel charter](architecture.md) and [storage and restore](storage-and-restore.md) before extending those APIs. Keep zero-mod boot and mod crash containment as regression checks.
 
