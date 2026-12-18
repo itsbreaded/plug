@@ -161,12 +161,6 @@ export interface SurfaceInitOptions {
   rows: number;
 }
 
-export interface CellSize {
-  0: number;
-  1: number;
-  length: number;
-}
-
 interface WTermRenderFrame {
   followOutput: boolean;
   clientHeight: number;

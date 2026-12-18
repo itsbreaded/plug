@@ -35,16 +35,6 @@ export interface ActiveContext {
   address: string | null;
 }
 
-export interface PaneEntry {
-  machine: string | null;
-  spaceKey: string;
-  tabKey: string;
-  space: SpaceDoc;
-  tab: TabDoc;
-  pane: PaneBlock;
-  address: string | null;
-}
-
 export function spaceKey(machine: string | null, spaceId: string): string {
   return machine ? `${machine}/${spaceId}` : spaceId;
 }
@@ -160,22 +150,6 @@ export function findPaneByAddress(
     }
   }
   return null;
-}
-
-export function allTerminalsInTabs(
-  world: WorldSnapshot,
-): Array<{ address: string; terminal: TerminalInfo | null; paneId: string }> {
-  const out: Array<{ address: string; terminal: TerminalInfo | null; paneId: string }> = [];
-  for (const entry of listSpaces(world)) {
-    for (const tab of listTabs(entry)) {
-      for (const pane of listPanes(tab.tab.root)) {
-        const address = paneAddress(entry.machine, pane);
-        if (!address) continue;
-        out.push({ address, terminal: terminalForAddress(world, address), paneId: pane.id });
-      }
-    }
-  }
-  return out;
 }
 
 export function statusTone(status: unknown): 'working' | 'blocked' | 'done' | 'error' | 'idle' {

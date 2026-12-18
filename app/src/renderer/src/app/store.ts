@@ -165,11 +165,6 @@ const DEFAULT_MODS: ModSnapshot = {
 
 const DEFAULT_KEYS: KeyMap = { global: {}, terminal: {} };
 
-const BUILTIN_KEY_OR_CHORD: Array<[string, string]> = [
-  ['ctrl-shift-p', 'app.palette'],
-  ['ctrl-,', 'app.settings'],
-];
-
 function clone<T>(value: T): T {
   return structuredClone(value);
 }
@@ -2019,11 +2014,15 @@ export class Kernel {
     sourcePaneId: string,
     targetPaneId: string,
     direction: 'up' | 'down' | 'left' | 'right' | 'center',
-  ): void {
-    if (!sourcePaneId || !targetPaneId || sourcePaneId === targetPaneId) return;
-    if (!['up', 'down', 'left', 'right', 'center'].includes(direction)) return;
+    preserveFocus = false,
+  ): boolean {
+    if (!sourcePaneId || !targetPaneId || sourcePaneId === targetPaneId) return false;
+    if (!['up', 'down', 'left', 'right', 'center'].includes(direction)) return false;
     const tabEntry = this.findTabInWorld(this.state.world, tabKeyValue);
-    const targetPane = tabEntry ? listPanes(tabEntry.tab.root).find((p) => p.id === targetPaneId) : null;
+    if (!tabEntry) return false;
+    const panes = listPanes(tabEntry.tab.root);
+    const targetPane = panes.find(p => p.id === targetPaneId);
+    if (!targetPane || !panes.some(p => p.id === sourcePaneId)) return false;
     const targetSlotWeight =
       viewWeight(this.state.view, tabKeyValue, targetPaneId) ?? targetPane?.size?.weight ?? 1;
     this.updateView((view) => {
@@ -2048,6 +2047,7 @@ export class Kernel {
       }
       all[tabKeyValue] = list;
       view.layoutOps = all;
+      if (preserveFocus) return view;
       const previous = resolveActivePane(tabEntry, view.focused[tabKeyValue])?.id;
       if (previous && previous !== sourcePaneId) {
         view.previousFocused = view.previousFocused || {};
@@ -2057,7 +2057,8 @@ export class Kernel {
       view.zoomed[tabKeyValue] = null;
       return view;
     });
-    this.focusActiveTerminal();
+    if (!preserveFocus) this.focusActiveTerminal();
+    return true;
   }
 
   private findTabInWorld(world: WorldSnapshot, tabKeyValue: string): ActiveContext['tabEntry'] {
@@ -2395,17 +2396,7 @@ export class Kernel {
             arg as 'left' | 'right' | 'up' | 'down',
           );
           if (!neighbor) return;
-          this.updateView((view) => {
-            const raw = view.layoutOps;
-            const all: Record<string, LocalPaneOp[]> =
-              raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
-            const list = Array.isArray(all[tabEntry.tabKey]) ? [...all[tabEntry.tabKey]!] : [];
-            list.push({ type: 'swap', a: pane.id, b: neighbor });
-            all[tabEntry.tabKey] = list;
-            view.layoutOps = all;
-            swapWeightKeys(view, tabEntry.tabKey, pane.id, neighbor);
-            return view;
-          });
+          this.movePane(tabEntry.tabKey, pane.id, neighbor, 'center', true);
           this.focusActiveTerminal();
           break;
         }

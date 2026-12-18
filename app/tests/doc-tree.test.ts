@@ -10,7 +10,6 @@ import {
   qualifyAddress,
   removePaneNode,
   splitPaneNode,
-  swapPaneNodes,
 } from '../src/main/doc-tree';
 
 function block(id: string, terminal?: string, weight = 1): PaneBlock {
@@ -115,19 +114,6 @@ describe('doc normalization and lookups', () => {
     expect(inner.children.map((c) => c.id)).toEqual(['p1', 'p3']);
   });
 
-  it('swaps pane positions with content while preserving cell weights', () => {
-    const root = row('tb', [block('a', 'ta', 2), block('b', 'tb', 1)]);
-    const swapped = swapPaneNodes(root, 'a', 'b');
-    expect(swapped.swapped).toBe(true);
-    const [first, second] = (swapped.node as SplitNode).children as PaneBlock[];
-    expect(first?.id).toBe('b');
-    expect(first?.content.terminal).toBe('tb');
-    expect(first?.size?.weight).toBe(2);
-    expect(second?.id).toBe('a');
-    expect(second?.content.terminal).toBe('ta');
-    expect(second?.size?.weight).toBe(1);
-    expect(swapPaneNodes(root, 'a', 'missing').swapped).toBe(false);
-  });
 });
 
 describe('terminal addresses', () => {

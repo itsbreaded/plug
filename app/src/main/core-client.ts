@@ -41,7 +41,6 @@ export class CoreClient extends EventEmitter {
   private socket: net.Socket | null = null;
   private framed = false;
   private closed = true;
-  private hello: CoreHello | null = null;
   private nextId = 1;
   private pending = new Map<number, PendingEntry>();
   private closeEmitted = false;
@@ -152,7 +151,6 @@ export class CoreClient extends EventEmitter {
           socket.destroy();
           return;
         }
-        this.hello = hello;
         this.framed = true;
         this.closed = false;
         settled = true;

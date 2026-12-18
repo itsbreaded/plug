@@ -15,21 +15,14 @@ export const css = `
   .plug-sidebar { transition:none; }
 }
 .plug-rail { display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 0; width:100%; }
-.plug-sidebar-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px 8px; min-height:44px; }
 .plug-brand { display:flex; align-items:center; gap:7px; font-size:14px; font-weight:650; letter-spacing:.01em; white-space:nowrap; }
-.plug-sidebar-actions { display:flex; gap:4px; }
 .plug-icon-btn { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:13px; padding:0; }
 .plug-icon-btn:hover { background:var(--plug-hover); color:var(--plug-foreground); }
-.plug-sidebar-scroll { flex:1 1 auto; min-height:0; overflow:auto; padding:0 8px 10px; display:flex; flex-direction:column; gap:10px; }
-.plug-section-head { display:flex; align-items:center; justify-content:space-between; padding:6px 6px 2px; color:var(--plug-dim); font-size:10px; font-weight:650; text-transform:uppercase; letter-spacing:.09em; }
-.plug-section-actions { display:flex; gap:2px; }
-.plug-space-list, .plug-agent-list { display:flex; flex-direction:column; gap:2px; }
+.plug-space-list { display:flex; flex-direction:column; gap:2px; }
 .plug-space { display:flex; align-items:center; gap:6px; padding:6px 6px 6px 8px; border-radius:6px; border:1px solid transparent; cursor:pointer; min-width:0; }
 .plug-space:hover { background:var(--plug-hover); }
 .plug-space.active { background:var(--plug-selected); border-color:color-mix(in srgb, var(--plug-accent) 45%, transparent); }
-.plug-space-main { display:flex; flex-direction:column; min-width:0; flex:1; gap:1px; }
 .plug-space-name { font-size:12px; font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.plug-space-folder { font-size:10px; color:var(--plug-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .plug-space-inline { display:contents; }
 .plug-space-badge { order:1; margin-left:auto; flex:none; font:inherit; font-size:9.5px; line-height:15px; min-width:0; max-width:min(112px, 50%); padding:2px 5px; border:none; border-radius:4px; background:var(--plug-raised); color:var(--badge-tone, var(--plug-accent)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-space-badge ~ .plug-space-badge { margin-left:0; }
@@ -42,18 +35,14 @@ export const css = `
 .plug-tab-close:hover, .plug-pane-btn:hover { background:var(--plug-hover); color:var(--plug-foreground); }
 .plug-agent { display:flex; align-items:center; gap:7px; padding:5px 7px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--plug-foreground); text-align:left; cursor:pointer; width:100%; min-width:0; }
 .plug-agent:hover { background:var(--plug-hover); }
-.plug-agent-text { min-width:0; flex:1; display:flex; flex-direction:column; gap:1px; }
-.plug-agent-name { font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .plug-agent-sub { font-size:10px; color:var(--plug-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .plug-agents-empty { color:var(--plug-dim); font-size:11px; padding:4px 7px; }
 .plug-sidebar-footer { border-top:1px solid var(--plug-border); padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
-.plug-machine-summary { display:flex; flex-direction:column; gap:3px; font-size:10px; color:var(--plug-dim); }
 .plug-machine-line { display:flex; align-items:center; gap:5px; min-width:0; }
 .plug-machine-line span.name { color:var(--plug-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-sidebar-resize { position:absolute; top:0; right:-4px; width:8px; height:100%; cursor:col-resize; z-index:5; background:transparent; touch-action:none; -webkit-app-region:no-drag; }
 .plug-sidebar-resize::after { content:''; position:absolute; top:0; bottom:0; left:50%; width:1px; transform:translateX(-50%); background:transparent; pointer-events:none; }
 .plug-sidebar-resize:hover::after, .plug-sidebar-resize:active::after { background:var(--plug-resize-hover); }
-.plug-plugin-slot { display:flex; flex-direction:column; gap:6px; }
 .plug-notes { border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-surface); overflow:hidden; }
 .plug-notes.focused { border-color:var(--plug-accent); }
 .plug-notes-head { display:flex; justify-content:space-between; padding:5px 7px; font-size:10px; color:var(--plug-muted); text-transform:uppercase; letter-spacing:.07em; border-bottom:1px solid var(--plug-border); }
@@ -294,7 +283,6 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-settings-search input { flex:1; min-width:0; border:none; outline:none; background:transparent; color:var(--plug-foreground); font-size:13px; padding:2px 0; }
 .plug-settings-search input::placeholder { color:var(--plug-dim); }
 .plug-settings-content { flex:1; min-height:0; overflow-y:auto; padding:8px 18px 18px; display:flex; flex-direction:column; gap:12px; }
-.plug-settings-section-desc { font-size:11px; color:var(--plug-muted); line-height:1.55; margin:0; }
 .plug-settings-section { display:flex; flex-direction:column; gap:9px; }
 .plug-settings-search-results { display:flex; flex-direction:column; gap:3px; padding-top:8px; }
 .plug-settings-result { display:flex; flex-direction:column; gap:2px; width:100%; text-align:left; padding:7px 9px; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--plug-foreground); cursor:pointer; }
@@ -648,9 +636,6 @@ export default function createLayout(api) {
   function isAgentTerminal(terminal) {
     return terminal?.state !== 'finished' && terminalProgram(terminal)?.agent === true;
   }
-  function isWorkingAgent(terminal) {
-    return isAgentTerminal(terminal) && H.statusTone(terminal.status) === 'working';
-  }
   function agentAge(stamp) {
     if (typeof stamp !== 'number' || !Number.isFinite(stamp)) return '';
     const ms = Date.now() - stamp;
@@ -766,11 +751,6 @@ export default function createLayout(api) {
     return short || 'Empty space';
   }
 
-  function spaceAggregateTone(world, entry) {
-    const panes = [];
-    for (const tab of entry.space.tabs) panes.push(...H.listPanes(tab.root));
-    return aggregateTone(world, entry.machine, panes);
-  }
 
   function applyLocalSwaps(root, swaps) {
     if (!Array.isArray(swaps) || swaps.length === 0) return root;

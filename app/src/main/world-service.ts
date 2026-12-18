@@ -19,8 +19,6 @@ import type {
 } from '@plug/sdk';
 import { CoreClient, type CoreHello } from './core-client';
 import {
-  emptyDoc,
-  findPaneByTerminal,
   findPaneInDoc,
   findTab,
   listPanes,
@@ -31,7 +29,6 @@ import {
   qualifyAddress,
   removePaneNode,
   splitPaneNode,
-  swapPaneNodes,
   visibleSpaces,
 } from './doc-tree';
 import { AutomationError } from '../shared/automation-error';
@@ -247,7 +244,6 @@ export class WorldService extends EventEmitter {
   private readonly lastActivity = new Map<string, { sig: string; program?: string; created?: number }>();
   private hasSnapshot = false;
   private snapshot: WorldSnapshot;
-  private docCache = new Map<string, unknown>();
   private logSink: (entry: Record<string, unknown>) => void = () => {};
 
   constructor({
@@ -294,14 +290,6 @@ export class WorldService extends EventEmitter {
 
   getSnapshot(): WorldSnapshot {
     return this.snapshot;
-  }
-
-  getClient(): CoreClient | null {
-    return this.client;
-  }
-
-  getDocFromCache(machine: string | null): unknown {
-    return this.docCache.get(machine || '') ?? null;
   }
 
   start(): void {
@@ -574,7 +562,6 @@ export class WorldService extends EventEmitter {
         on: machine || null,
       });
       const doc = normalizeDoc(result?.value);
-      this.docCache.set(machine || '', result?.value ?? null);
       return { machine, spaces: doc.spaces };
     } catch (e) {
       return { machine, spaces: [], error: errorMessage(e) };
@@ -752,7 +739,6 @@ export class WorldService extends EventEmitter {
       const outcome = await mutate(doc, got?.value);
       signal?.throwIfAborted();
       if (!outcome.changed) {
-        this.docCache.set(machine || '', got?.value ?? null);
         return outcome.result;
       }
       const value = outcome.value === doc || outcome.value === undefined ? preserveDocumentFields(doc, got?.value) : outcome.value;
@@ -763,7 +749,6 @@ export class WorldService extends EventEmitter {
           value,
           version: got?.version ?? 0,
         });
-        this.docCache.set(machine || '', value);
         return outcome.result;
       } catch (e) {
         if (isConflictError(e)) continue;
@@ -891,10 +876,6 @@ export class WorldService extends EventEmitter {
     }
   }
 
-  private terminalInfo(address: string): TerminalInfo | null {
-    return this.snapshot.terminals.find((t) => t.address === address) ?? null;
-  }
-
   async automationTerminal(
     target: import('../shared/automation').Target,
     operation: 'read' | 'keys' | 'input' | 'run',
@@ -1003,8 +984,6 @@ export class WorldService extends EventEmitter {
         return this.actionPaneSplit(args);
       case 'pane.close':
         return this.closeStructure('pane', args);
-      case 'pane.swap':
-        return this.actionPaneSwap(args);
       case 'terminal.kill':
         return this.actionTerminalKill(args);
       case 'terminal.pin': {
@@ -1436,25 +1415,6 @@ export class WorldService extends EventEmitter {
     return { ok: true, refreshed: await this.refreshAfterMutation() };
   }
 
-  private async actionPaneSwap(args: Record<string, unknown>): Promise<unknown> {
-    const machine = argOptionalString(args, 'machine');
-    const spaceId = argString(args, 'spaceId');
-    const tabId = argString(args, 'tabId');
-    const a = argString(args, 'a');
-    const b = argString(args, 'b');
-    if (!a || !b || a === b) return { ok: false };
-    await this.withDoc(machine, (doc) => {
-      const hit = findTab(doc, spaceId, tabId);
-      if (!hit) return { changed: false, result: undefined };
-      const result = swapPaneNodes(hit.tab.root, a, b);
-      if (!result.swapped) return { changed: false, result: undefined };
-      hit.tab.root = result.node;
-      return { changed: true, value: doc, result: undefined };
-    });
-    await this.refresh();
-    return { ok: true };
-  }
-
   private async actionTerminalKill(args: Record<string, unknown>): Promise<unknown> {
     const address = argString(args, 'address');
     if (!address) throw new Error('terminal.kill requires an address');
@@ -1730,10 +1690,6 @@ export class WorldService extends EventEmitter {
       this.channelToAddress.delete(channel);
     }
     this.emit('stream-closed', { address, channel, reason: reason ?? null });
-  }
-
-  hasStream(address: string): boolean {
-    return this.streams.has(address);
   }
 
   sendInput(address: string, bytes: Uint8Array | Buffer): void {

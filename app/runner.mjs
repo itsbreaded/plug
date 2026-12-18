@@ -176,6 +176,7 @@ async function commandContract() {
     report.versions = iso.versions;
     host = await launchApp(run, { testMode: true });
     const cdp = host.cdp;
+    await cdp.waitFor('window.__plug.getState().world.connected', { label: 'isolated core connection' });
     report.boundary = await cdp.evaluate(`(async () => {
       const plugKeys = Object.keys(window.plug || {});
       const forbidden = ['exec', 'spawn', 'readFile', 'readFileSync', 'writeFile', 'loadURL', 'ipcRenderer'];
@@ -196,6 +197,9 @@ async function commandContract() {
     })()`);
     report.state = await cdp.evaluate(`(() => { const s = window.__plug.getState(); return { ready: s.ready, worldConnected: s.world.connected, layout: s.layout ? { id: s.layout.id, error: s.layout.error, hasComponent: !!s.layout.Component } : null, recovery: !!document.querySelector('.plug-recovery') }; })()`);
     report.checks = {
+      connected: report.state.worldConnected === true,
+      filesDenied: Object.values(report.boundary.assetStatuses).every(status =>
+        status === 'error' || [401, 403, 404].includes(status)),
       noRequire: report.boundary.requireType === 'undefined',
       noProcess: report.boundary.processType === 'undefined',
       noFs: report.boundary.fsType === 'undefined',

@@ -60,7 +60,7 @@ The [cleanup audit](reviews/2026-12-17-cleanup.md) records the close and rename 
 | `agent.prompt` | Harness provider (D-065) | Unavailable on stock core (D-067) | [Prompt evidence](research/plug-app-verification.md#harness-aware-prompt-delivery) verifies fixture bytes, refusal and native Codex submission limits |
 | `agent.wait` | Harness provider (D-065) | Pending | fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories |
 | `pane.split` | WorldService and shared document | Verified · F-02 fault tests | test background focus, no launch on stale lookup, and reported launch and cleanup when a binding changes after the program runs |
-| `pane.swap` | Local arrangement handlers | Verified as local-only | observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants |
+| `pane.swap` | Local arrangement handlers | Verified as local-only including mod API (cleanup F-03) | observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants |
 | `pane.move` | Local arrangement handlers | Verified for local same-Tab moves; cross-Tab gap | observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants |
 | `pane.zoom` | Local arrangement handlers | Verified via CLI | observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants |
 | `pane.layout` | Local arrangement handlers | Verified via CLI | observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants |

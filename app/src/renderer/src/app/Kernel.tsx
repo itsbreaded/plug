@@ -1,9 +1,9 @@
 import { chordFromEvent, isModifierKey } from './shortcut';
 import type React from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Component, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { KernelContext, useKernel } from './context';
-import type { Kernel, KernelState } from './store';
+import type { Kernel } from './store';
 import { TerminalPane } from './TerminalPane';
 import { themeCssVariables } from './theme';
 import { installTooltips } from './tooltip';
@@ -31,11 +31,6 @@ class LayoutErrorBoundary extends Component<ErrorBoundaryProps, { error: string 
     if (this.state.error) return this.props.renderFallback(this.state.error);
     return this.props.children;
   }
-}
-
-function useKernelState(): KernelState {
-  const kernel = useKernel();
-  return useSyncExternalStore(kernel.subscribe, () => kernel.getState());
 }
 
 function RecoveryShell({ kernel, error }: { kernel: Kernel; error: string }): React.ReactElement {

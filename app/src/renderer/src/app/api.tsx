@@ -1,7 +1,6 @@
 import { chordFromEvent } from './shortcut';
 import type {
   BootstrapInfo,
-  KeyMap,
   LayoutPluginApi,
   LocalView,
   ModMeta,
@@ -214,7 +213,13 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     useToasts: () => useKernelStore(kernel).toasts,
     getState: () => kernel.getState(),
     info: () => kernel.getState().info,
-    action: (name, args) => kernel.bridge.action(name, args ?? {}),
+    action: async (name, args = {}) => {
+      if (name !== 'pane.swap') return kernel.bridge.action(name, args);
+      const { machine, spaceId, tabId, a, b } = args;
+      if ((machine != null && typeof machine !== 'string') || typeof spaceId !== 'string' ||
+        typeof tabId !== 'string' || typeof a !== 'string' || typeof b !== 'string') return { ok: false };
+      return { ok: kernel.movePane(tabKeyOf(spaceKey(machine ?? null, spaceId), tabId), a, b, 'center', true) };
+    },
     invokePluginCommand: (owner, command, args, signal) => kernel.invokeAdvertisedCommand({ owner, command, args }, undefined, signal),
     dispatchAction: (actionString, args) => kernel.dispatchAction(actionString, args),
     spaceNew: async (opts = {}) => {

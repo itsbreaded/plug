@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { LayoutNode, PaneBlock, SpaceDoc, SpaceDocValue, SplitNode, TabDoc } from '@plug/sdk';
+import type { LayoutNode, PaneBlock, SpaceDoc, SpaceDocValue, TabDoc } from '@plug/sdk';
 
 export function newId(prefix: string, bytes = 15): string {
   return `${prefix}${crypto.randomBytes(bytes).toString('hex')}`;
@@ -37,10 +37,6 @@ export function normalizeDoc(value: unknown): SpaceDocValue {
 
 export function isBlock(node: LayoutNode | null | undefined): node is PaneBlock {
   return !!node && node.type === 'block';
-}
-
-export function isSplit(node: LayoutNode | null | undefined): node is SplitNode {
-  return !!node && (node.type === 'row' || node.type === 'column');
 }
 
 export function cloneNode<T extends LayoutNode>(node: T): T {
@@ -202,47 +198,6 @@ export function removePaneNode(
     return { node: promoted, removed };
   }
   return { node: { ...node, children: kept }, removed };
-}
-
-export function swapPaneNodes(
-  node: LayoutNode,
-  idA: string,
-  idB: string,
-): { node: LayoutNode; swapped: boolean } {
-  if (idA === idB) return { node, swapped: false };
-  const paneA = findPane(node, idA);
-  const paneB = findPane(node, idB);
-  if (!paneA || !paneB) return { node, swapped: false };
-
-  // Move each pane (identity and content) to the other pane's cell; keep the
-  // cell's slot size so swapping panes preserves split ratios like herdr.
-  const movedTo = (pane: PaneBlock, slot: PaneBlock): PaneBlock => {
-    const next = cloneNode(pane);
-    if (slot.size) next.size = { ...slot.size };
-    else delete next.size;
-    return next;
-  };
-  const replacementA = movedTo(paneB, paneA);
-  const replacementB = movedTo(paneA, paneB);
-  const replace = (current: LayoutNode): LayoutNode => {
-    if (isBlock(current)) {
-      if (current.id === idA) return replacementA;
-      if (current.id === idB) return replacementB;
-      return current;
-    }
-    return { ...current, children: current.children.map(replace) };
-  };
-  return { node: replace(node), swapped: true };
-}
-
-export function terminalIdsInTab(tab: TabDoc): string[] {
-  return listPanes(tab.root)
-    .map((p) => p.content.terminal)
-    .filter((id): id is string => typeof id === 'string' && id.length > 0);
-}
-
-export function terminalIdsInSpace(space: SpaceDoc): string[] {
-  return space.tabs.flatMap(terminalIdsInTab);
 }
 
 export function parseAddress(address: string): { machine: string | null; localId: string } {

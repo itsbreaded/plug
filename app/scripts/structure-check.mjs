@@ -23,6 +23,25 @@ try {
     await ev(`k.focusPane('${spaceId}','${tabId}','${paneId}'); window.beforeSplit=ctx().spaceEntry; true`);
     const other = await action('pane.split', { spaceId, tabId, paneId, direction: 'right' });
     await wait('ctx().spaceEntry.space.tabs[0].root.type !== "block"');
+    if (kind === 'space') {
+      const params = JSON.stringify({ spaceId, tabId, a: paneId, b: other.paneId });
+      const order = id => wait(`document.querySelector('[data-plug-pane-id]')?.dataset.plugPaneId === '${id}'`);
+      const raw = await ev('ctx().tabEntry.tab.root');
+      await ev(`k.setWeights(ctx().tabEntry.tabKey, {'${paneId}':2,'${other.paneId}':1}); true`);
+      await assert.rejects(ev(`plug.action('pane.swap',${params})`), /unknown action/);
+      assert.equal((await ev(`api.action('pane.swap',{...${params}, b:'gone'})`)).ok, false);
+      assert.equal((await ev(`api.action('pane.swap',${params})`)).ok, true);
+      await order(other.paneId);
+      assert.equal(await ev(`k.getState().view.weights[ctx().tabEntry.tabKey+':${other.paneId}']`), 2);
+      cli('pane','swap','--pane',paneId,'--target-id',other.paneId);
+      await order(paneId);
+      await ev("api.dispatchAction('pane.swap:right')");
+      await order(other.paneId);
+      await ev(`api.movePane(ctx().tabEntry.tabKey,'${paneId}','${other.paneId}','center')`);
+      await order(paneId);
+      await ev("plug.action('world.refresh')");
+      assert.deepEqual(await ev('ctx().tabEntry.tab.root'), raw);
+    }
     await assert.rejects(ev('api.spaceClose(beforeSplit)'), /membership changed/);
     assert.equal(cli('pane','list').length, 2);
     for (const verb of ['kill', 'rm']) {

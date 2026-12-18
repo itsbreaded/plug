@@ -58,7 +58,6 @@ const REQUIRED_COLORS = [
   'warning',
 ] as const;
 
-const REQUIRED_KEYS = [...REQUIRED_COLORS, 'ansi'] as const;
 
 function isColor(value: unknown): value is string {
   if (typeof value !== 'string') return false;

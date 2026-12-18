@@ -37,7 +37,7 @@ export class AutomationServer {
   private readonly peers = new Set<Peer>();
   private stopped = false;
 
-  constructor(private readonly home: string, private readonly version: string, private readonly helperPath: string,
+  constructor(home: string, private readonly version: string, private readonly helperPath: string,
     private readonly dispatch: AutomationDispatch) {
     this.file = path.join(home, discoveryFile);
   }

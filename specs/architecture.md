@@ -131,7 +131,7 @@ See [Storage and restore](storage-and-restore.md) for app-local persistence and 
 
 - **Accepted requirement (D-009):** the app has a main window and must support docked and detached plugin views. [Plugins](mods.md#plugin) can open native child windows under D-049.
 - Under **D-049**, a mod can render directly into a blank child window or use a React portal. It chooses the interaction and state model. Each window belongs to a live plugin instance and ends with it or its parent renderer. A mod can persist state and reopen windows on activation. Multiple main windows and background operation remain open (OQ-022).
-- Ordinary launches omit the test kernel global. The host blocks document navigation and arbitrary popups. The loopback asset server uses a per-launch URL and serves only files within the canonical layouts, mods and themes trees. Trusted local file access uses the explicit host API.
+- Ordinary launches omit the test kernel global. The host blocks document navigation and arbitrary popups. The renderer contract check requires a connected isolated core and denied file probes. The loopback asset server uses a per-launch URL and serves only files within the canonical layouts, mods and themes trees. Trusted local file access uses the explicit host API.
 
 ## Recovery
 
