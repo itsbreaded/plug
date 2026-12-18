@@ -21,6 +21,8 @@ herdr is the behavioral reference. Expected at the terminal level:
 
 ## Settings
 
+**Settings consistency (D-089).** Follow Appearance for grouped rows, headings and action placement across the dialog. Give narrow windows more space for fields. Preview Terminal typography before saving. Group installed Plugins separately from contributed fields. Keep machine discovery separate from manual entry. About groups connection details, folders and diagnostics. See [visual verification](research/plug-app-verification.md#settings-review).
+
 **Appearance (D-087).** Group Layout and theme, [Pane focus](#pane-focus-animation) and General separately. Align controls at the right of labeled rows. Keep the preview beside the animation selector, wrapping the pair together on narrow windows. General has separate rows for sidebar visibility, notification sounds and interface zoom. The percentage button resets zoom.
 
 **Machines (D-083).** List this computer first, then saved machines with connection state, version and applicable actions. Group [SSH suggestions](herdr-core.md#machines) separately with Add and Refresh. Keep manual entry available below them. Show the [verified update outcome](herdr-core.md#machines) in plain language and omit IPC error wrappers.

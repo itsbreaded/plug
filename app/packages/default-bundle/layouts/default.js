@@ -92,8 +92,32 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-drag-ghost { position:fixed; z-index:2000; pointer-events:none; padding:4px 8px; border-radius:5px; background:var(--plug-raised); border:1px solid var(--plug-resize-hover); color:var(--plug-foreground); font-size:11px; box-shadow:0 8px 24px rgba(0,0,0,.35); white-space:nowrap; max-width:220px; overflow:hidden; text-overflow:ellipsis; transform:translate(14px,14px); }
 .plug-focus-layer { position:absolute; inset:2px; pointer-events:none; z-index:41; border-radius:var(--plug-focus-tl,0px) var(--plug-focus-tr,0px) var(--plug-focus-br,0px) var(--plug-focus-bl,0px); }
 .plug-focus-layer svg { position:absolute; width:100%; height:100%; inset:0; overflow:visible; opacity:0; }
-.plug-appearance { container-type:inline-size; display:grid; gap:16px; padding-top:6px; }
-.plug-appearance h3 { margin:0 0 7px 2px; color:var(--plug-muted); font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+.plug-settings-content { container-type:inline-size; }
+.plug-settings-page, .plug-appearance { display:grid; gap:16px; padding-top:6px; grid-template-columns:minmax(0,1fr); }
+.plug-settings-page section { min-width:0; }
+.plug-settings-page h3, .plug-appearance h3 { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; margin:0 0 7px 2px; color:var(--plug-muted); font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+.plug-settings-page h3 button { letter-spacing:normal; font-weight:500; }
+.plug-settings-page .plug-hint, .plug-settings-page .plug-list-row-sub { font-size:11px; color:var(--plug-muted); line-height:1.5; }
+.plug-settings-page .plug-field { min-width:0; }
+.plug-settings-page .plug-form-grid { grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); }
+.plug-settings-pad { padding:13px; display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
+.plug-settings-actions { display:flex; gap:8px; align-items:center; justify-content:flex-end; flex-wrap:wrap; }
+.plug-settings-actions input { flex:1 1 130px; min-width:0; }
+.plug-settings-actions .plug-hint { margin-right:auto; flex:1 1 180px; }
+.plug-settings-value { color:var(--plug-muted); overflow-wrap:anywhere; min-width:0; text-align:right; }
+.plug-settings-code { font-family:var(--plug-font-mono); font-size:11px; user-select:text; overflow-wrap:anywhere; }
+.plug-settings-page summary { cursor:pointer; }
+.plug-settings-page details[open] summary { margin-bottom:8px; }
+.plug-settings-path { display:grid; gap:4px; min-width:0; flex:1; }
+.plug-font-sample { padding:16px; border-radius:6px; background:var(--plug-background); overflow-wrap:anywhere; line-height:1.6; }
+.plug-plugin-row { display:flex; gap:10px; padding:12px 13px; flex-wrap:wrap; align-items:center; }
+.plug-plugin-row + .plug-plugin-row { border-top:1px solid var(--plug-border); }
+.plug-plugin-row .plug-list-row-main { flex:1 1 205px; overflow-wrap:anywhere; }
+.plug-plugin-row button:first-of-type { margin-left:auto; }
+@media (max-width:800px) {
+  .plug-overlay .plug-modal.settings-modal { width:94vw; height:86vh; max-height:90vh; }
+  .plug-modal .plug-settings-nav { flex-basis:140px; width:140px; }
+}
 .plug-appearance-group { border:1px solid var(--plug-border); border-radius:9px; background:var(--plug-raised); }
 .plug-appearance-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:7px 13px; min-height:41px; color:var(--plug-foreground); font-size:12px; }
 .plug-appearance-row + .plug-appearance-row { border-top:1px solid var(--plug-border); }
@@ -1411,8 +1435,8 @@ export default function createLayout(api) {
     const button = (label, click, style = '') => html`<button type="button" className=${'plug-btn small ' + style}
       disabled=${!!busy} onClick=${click}>${label}</button>`;
     const local = { name: 'This computer', connected: world.connected, version: world.coreVersion };
-    return html`<div className="plug-settings-section plug-machines">
-      <div className="plug-section-title">Machines</div>
+    return html`<div className="plug-settings-page plug-machines">
+      <section><h3>Machines</h3>
       <div className="plug-machine-list">
         ${[local, ...world.machines].map(m => {
           const current = m === local;
@@ -1453,7 +1477,7 @@ export default function createLayout(api) {
       ${updates.length > 0 && html`<div className="plug-hint">Update installs hc ${world.coreVersion} on the remote machine. Terminals keep running.</div>`}
       ${error && html`<div role="alert" className="plug-error-line">${error}</div>`}
       ${(busy || message) && html`<div role="status" className="plug-hint">${busy ? busy + '…' : message}</div>`}
-      <div className="plug-section-title">From SSH config ${button('Refresh', () => refresh(n => n + 1))}</div>
+      </section><section><h3>From SSH config ${button('Refresh', () => refresh(n => n + 1))}</h3>
       ${scanError ? html`<div className="plug-error-line">${scanError}</div>`
         : suggestions?.length ? html`<div className="plug-machine-list">
           ${suggestions.map(s => html`<div key=${s.address} className="plug-machine-row">
@@ -1464,7 +1488,8 @@ export default function createLayout(api) {
             ${button('Add', () => add(s.alias))}
           </div>`)}
         </div>` : html`<div className="plug-hint">${suggestions ? 'No new hosts in ~/.ssh/config.' : 'Reading SSH config…'}</div>`}
-      <div className="plug-section-title">Add manually</div>
+      </section><section><h3>Add manually</h3>
+      <div className="plug-appearance-group plug-settings-pad">
       <div className="plug-form-grid">
         ${[['SSH target', 'user@host:port or alias', target, setTarget], ['Name', 'Optional', name, setName],
           ['Remote session', 'Default', session, setSession]].map(([label, placeholder, value, set]) =>
@@ -1472,7 +1497,8 @@ export default function createLayout(api) {
               <input className="plug-input" placeholder=${placeholder} value=${value} onInput=${e => set(e.currentTarget.value)} />
             </label>`)}
       </div>
-      <div className="plug-form-row">${button('Add machine', () => add(), 'primary')}</div>
+      <div className="plug-settings-actions">${button('Add machine', () => add(), 'primary')}</div>
+      </div></section>
     </div>`;
   }
 
@@ -1488,7 +1514,6 @@ export default function createLayout(api) {
     const [fontSize, setFontSize] = useState(String(settings.terminalFontSize));
     const [keysText, setKeysText] = useState('');
     const [keysError, setKeysError] = useState('');
-    const [diagnosticsText, setDiagnosticsText] = useState('');
     useEffect(() => {
       if (!settingsOpen) return;
       const forced = overlayName.includes(':') ? overlayName.slice(overlayName.indexOf(':') + 1) : '';
@@ -1564,17 +1589,17 @@ export default function createLayout(api) {
         setKeysError(String(e && e.message ? e.message : e));
       }
     };
-    const renderPluginList = (items) => html`<div className="plug-list">
+    const renderPluginList = (items) => html`<div className="plug-appearance-group">
       ${items.length === 0 ? html`<div className="plug-hint">No plugins discovered.</div>` : items.map((meta) => {
         const disabled = settings.disabledMods.includes(`plugin:${meta.id}`) || settings.disabledMods.includes(meta.id);
-        return html`<div key=${meta.id} className="plug-list-row">
+        return html`<div key=${meta.id} className="plug-plugin-row">
           <div className="plug-list-row-main">
             <div className="plug-list-row-title">
               <span>${meta.title}</span>
               <span className="plug-tag">${meta.source}</span>
               ${meta.error ? html`<span className="plug-tag error">error</span>` : null}
             </div>
-            <div className="plug-list-row-sub">${meta.id}${meta.description ? ` — ${meta.description}` : ''}${meta.error ? ` · ${meta.error}` : ''}</div>
+            <div className="plug-list-row-sub">${meta.description || meta.id}${meta.error ? ` · ${meta.error}` : ''}</div>
           </div>
           <button
             type="button"
@@ -1647,7 +1672,7 @@ export default function createLayout(api) {
               onInput=${(e) => setQuery(e.currentTarget.value)}
             />
           </div>
-          <div className="plug-settings-content">
+          <div className="plug-settings-content" key=${normalizedQuery ? 'search' : tab}>
             ${normalizedQuery ? html`<div className="plug-settings-search-results">
               ${searchResults.length === 0
                 ? html`<div className="plug-hint" style=${{ padding: '10px 2px' }}>No settings match “${query.trim()}”.</div>`
@@ -1695,45 +1720,49 @@ export default function createLayout(api) {
               </section>
             </div>` : null}
 
-            ${!normalizedQuery && tab === 'terminal' ? html`<div className="plug-settings-section">
-              <div className="plug-section-title">TERMINAL</div>
-              <p className="plug-settings-section-desc">Terminal typography for new terminal panes. Existing live surfaces keep their creation settings until a fresh reattach.</p>
-              <div className="plug-form-grid">
-                <div className="plug-field">
-                  <label className="plug-label">Terminal font family</label>
-                  <input className="plug-input" value=${fontFamily} onInput=${(e) => setFontFamily(e.currentTarget.value)} />
+            ${!normalizedQuery && tab === 'terminal' ? html`<div className="plug-settings-page">
+              <section>
+                <h3>Typography</h3>
+                <div className="plug-appearance-group plug-settings-pad">
+                  <label className="plug-field">
+                    <span className="plug-label">Font family</span>
+                    <input className="plug-input" value=${fontFamily} onInput=${e => setFontFamily(e.currentTarget.value)} />
+                  </label>
+                  <label className="plug-field">
+                    <span className="plug-label">Font size (px)</span>
+                    <input className="plug-input" type="number" min="8" max="32" value=${fontSize} onInput=${e => setFontSize(e.currentTarget.value)} />
+                  </label>
+                  <div className="plug-font-sample" aria-label="Font preview"
+                    style=${{ fontFamily: fontFamily.trim() || settings.terminalFontFamily, fontSize: Math.min(32,Math.max(8,Number(fontSize)||14)) }}>
+                    <span style=${{ color:'var(--plug-accent)' }}>~/project › </span>git status<br />
+                    On branch main<br />Aa Bb Zz · 0O 1Il · {} [] () =>
+                  </div>
+                  <div className="plug-settings-actions">
+                    <span className="plug-hint">Applies to new panes and fresh reattachments.</span>
+                    <button type="button" className="plug-btn primary" onClick=${() => void saveFonts()}>Save typography</button>
+                  </div>
                 </div>
-                <div className="plug-field">
-                  <label className="plug-label">Terminal font size</label>
-                  <input className="plug-input" type="number" min="8" max="32" value=${fontSize} onInput=${(e) => setFontSize(e.currentTarget.value)} />
-                </div>
-              </div>
-              <div className="plug-form-row">
-                <button type="button" className="plug-btn primary" onClick=${() => void saveFonts()}>Save typography</button>
-                <span className="plug-hint">New panes use the updated font family and size.</span>
-              </div>
+              </section>
             </div>` : null}
 
-            ${!normalizedQuery && tab === 'plugins' ? html`<div className="plug-settings-section">
-              <div className="plug-section-title">PLUGINS</div>
-              <p className="plug-settings-section-desc">Plugins are drop-in ESM mods behind the kernel broker. Enable/disable bundled or user plugins, open the folders, and configure plugin settings.</p>
-              <div className="plug-section-title">
-                <span>Installed plugins</span>
-                <span className="plug-form-row">
-                  <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('userMods')}>Open user mods</button>
-                  <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('bundled')}>Open bundled bundle</button>
-                </span>
-              </div>
-              ${renderPluginList(mods.plugins)}
-              <div className="plug-section-title" style=${{ marginTop: '10px' }}>Plugin settings</div>
-              <div className="plug-list">
-                ${pluginSchemas.length === 0 ? html`<div className="plug-hint">No enabled plugins expose settings. Copy packages/mod-template into your user mods folder to add one.</div>` : pluginSchemas.map((schema) => html`<div key=${schema.pluginId} className="plug-list-row" style=${{ alignItems: 'stretch', flexDirection: 'column' }}>
-                  <div className="plug-list-row-title"><span>${schema.title}</span><span className="plug-tag">${schema.pluginId}</span></div>
-                  <div className="plug-form-grid" style=${{ marginTop: '6px' }}>
-                    ${schema.fields.map((field) => renderPluginField(schema.pluginId, field))}
+            ${!normalizedQuery && tab === 'plugins' ? html`<div className="plug-settings-page">
+              <section>
+                <h3>Installed plugins
+                  <span className="plug-form-row">
+                    <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('userMods')}>User folder</button>
+                    <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('bundled')}>Bundled files</button>
+                  </span>
+                </h3>
+                ${renderPluginList(mods.plugins)}
+              </section>
+              ${pluginSchemas.map(schema => html`<section key=${schema.pluginId}>
+                <h3>${schema.title}</h3>
+                <div className="plug-appearance-group plug-settings-pad">
+                  <div className="plug-form-grid">
+                    ${schema.fields.map(field => renderPluginField(schema.pluginId, field))}
                   </div>
-                </div>`)}
-              </div>
+                </div>
+              </section>`)}
             </div>` : null}
 
             ${!normalizedQuery && tab === 'machines' ? html`<${Machines} world=${world} />` : null}
@@ -1774,35 +1803,50 @@ export default function createLayout(api) {
             </div>
           </div>` : null}
 
-          ${!normalizedQuery && tab === 'about' ? html`<div className="plug-settings-section">
-            <div className="plug-section-title">ABOUT</div>
-            <p className="plug-settings-section-desc">Application version, paths, core endpoint, diagnostics and recorded mod or layout errors.</p>
-            <div className="plug-list">
-            <div className="plug-list-row"><div className="plug-list-row-main">
-              <div className="plug-list-row-title"><span>Plug ${info?.appVersion || ''}</span><span className="plug-tag">${info?.platform || ''}</span>${info?.isolated ? html`<span className="plug-tag active">isolated</span>` : html`<span className="plug-tag">production home</span>`}${info?.safeMode ? html`<span className="plug-tag">safe mode</span>` : null}</div>
-              <div className="plug-list-row-sub">app home: ${info?.appHome || ''}<br />bundled dir: ${info?.bundledDir || ''}<br />core endpoint: ${info?.coreEndpoint || ''} · core id: ${world.coreId || '—'} · version: ${world.coreVersion || '—'}</div>
-            </div></div>
-            <div className="plug-form-row">
-              <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('appHome')}>Open app home</button>
-              <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('logs')}>Open logs</button>
-              <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('userMods')}>Open user mods</button>
-              <button type="button" className="plug-btn small" onClick=${async () => {
-                try {
-                  const diag = await api.bridge.diagnostics();
-                  const text = JSON.stringify(diag, null, 2);
-                  setDiagnosticsText(text.slice(0, 4000));
-                  await api.writeClipboardText(text);
-                  api.notify({ title: 'Diagnostics copied to clipboard', tone: 'success' });
-                } catch (e) {
-                  api.notify({ title: 'Diagnostics failed', body: String(e && e.message ? e.message : e), tone: 'error' });
-                }
-              }}>Copy diagnostics</button>
-            </div>
-            <div className="plug-section-title">Mod and runtime errors (${errors.length})</div>
-            ${errors.length === 0 ? html`<div className="plug-hint">No mod or layout errors recorded.</div>` : errors.map((err, i) => html`<div key=${`${err.path}:${i}`} className="plug-error-line"><strong>${err.path}</strong>: ${err.message}</div>`)}
-            ${diagnosticsText ? html`<textarea className="plug-textarea" readOnly value=${diagnosticsText} />` : null}
-            <div className="plug-hint">Connectivity: ${world.connected ? 'connected' : `disconnected${world.error ? ` (${world.error})` : ''}`}. The core shared document name is <code>herdr-app</code>; Plug keeps its local view in app home <code>view.json</code>.</div>
-          </div>
+          ${!normalizedQuery && tab === 'about' ? html`<div className="plug-settings-page">
+            <section>
+              <h3>Application</h3>
+              <div className="plug-appearance-group">
+                <div className="plug-appearance-row">
+                  <span>Plug ${info?.appVersion}</span>
+                  <span className="plug-settings-value">${[info?.platform === 'win32' ? 'Windows' : info?.platform, info?.isolated && 'Isolated', info?.safeMode && 'Safe mode'].filter(Boolean).join(' · ')}</span>
+                </div>
+                <div className="plug-appearance-row">
+                  <span>herdr-core ${world.coreVersion}</span>
+                  <span className="plug-settings-value">${world.connected ? 'Connected' : world.error || 'Disconnected'}</span>
+                </div>
+                <details className="plug-appearance-row" style=${{ display: 'block' }}>
+                  <summary>Connection details</summary>
+                  <div className="plug-settings-code">${info?.coreEndpoint}<br />${world.coreId}</div>
+                </details>
+              </div>
+            </section>
+            <section>
+              <h3>Folders</h3>
+              <div className="plug-appearance-group">
+                ${[['App home','appHome',info?.appHome],['Bundled files','bundled',info?.bundledDir],
+                  ['User plugins','userMods'],['Logs','logs']].map(([label,id,path])=>html`<div key=${id} className="plug-appearance-row">
+                  <div className="plug-settings-path">${path ? html`<details><summary>${label}</summary><span className="plug-settings-code">${path}</span></details>` : label}</div>
+                  <button type="button" className="plug-btn small" aria-label=${'Open '+label} onClick=${()=>void api.openFolder(id)}>Open</button>
+                </div>`)}
+              </div>
+            </section>
+            <section>
+              <h3>Diagnostics
+                <button type="button" className="plug-btn small" onClick=${async () => {
+                  try {
+                    await api.writeClipboardText(JSON.stringify(await api.bridge.diagnostics(), null, 2));
+                    api.notify({ title:'Diagnostics copied to clipboard', tone:'success' });
+                  } catch (e) {
+                    api.notify({ title:'Diagnostics failed', body:String(e.message || e), tone:'error' });
+                  }
+                }}>Copy diagnostics</button>
+              </h3>
+              <div className="plug-appearance-group plug-settings-pad">
+                <span className="plug-hint">${errors.length ? 'Mod and runtime errors (' + errors.length + ')' : 'No mod or runtime errors recorded.'}</span>
+            ${errors.map((err, i) => html`<div key=${`${err.path}:${i}`} className="plug-error-line"><strong>${err.path}</strong>: ${err.message}</div>`)}
+              </div>
+            </section>
           </div>` : null}
           </div>
         </main>

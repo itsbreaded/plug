@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Settings review
+
+2026-12-17, D-089. The isolated app/scripts/settings-check.mjs run plug-settings-mxs8bdsv-7wkyu captured each category at 1280 and 680 px in its screens directory. No content area overflowed horizontally. Terminal font sample, wrapping, narrow navigation and About details were visually inspected after adjustments. The Appearance and Machines checks and renderer contract passed.
+
 ## Appearance file discovery
 
 2026-12-17, D-088. Run node app/scripts/appearance-discovery.mjs. Isolated run plug-appearance-mxs831vx-rjh94 checked six settings categories, legacy disable flags, live addition and selection of both file types, removal of both active files, effective fallback selections, Plugin toggles and rejection of other toggles. Folder clicks were intercepted at the Layout API to verify userLayouts and userThemes without opening Explorer. The run captured 1280 and 680 px views. Renderer contract, zero-mod recovery and the pane focus regression passed.

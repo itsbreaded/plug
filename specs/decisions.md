@@ -60,3 +60,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-086 | 2026-12-17 | Add an off-by-default [direct pane click toggle](experience.md#pane-focus-animation). Supersedes the unconditional direct-click exclusion in D-085. | Owner |
 | D-087 | 2026-12-17 | Organize [Appearance](experience.md#settings) into clearly separated groups so pane animation controls stay together and unrelated controls have their own rows. | Owner |
 | D-088 | 2026-12-17 | Choose [Layouts and Themes](mods.md#management-ui) in Appearance, with one folder button per selector. Discover them from files and remove them by removing files. Only Plugins have enable and disable controls. Supersedes the overlapping parts of D-007, D-028 and D-034. | Owner |
+| D-089 | 2026-12-17 | Apply a consistent visual hierarchy and control placement across all [Settings pages](experience.md#settings). | Owner |
