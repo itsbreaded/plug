@@ -170,7 +170,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Sections and contents in `experience.md`; global scope in v1; kernel store + schema registry; settings plugin renders; mods declare their own schema; herdr-app's settings (zoom, sounds, font ligatures, line height/cell width/scroll speed, contrast, appearance) as a starting set.
 
 ### OQ-021 — Notification behavior details
-**Status:** D-164 and D-165 settle [per-event sounds and previews](experience.md#notification-sounds). Other policy questions below remain open. D-075 settles activation, dismissal and theme inheritance.
+**Status:** D-166 extends existing delivery to plugins. D-164 and D-165 settle [per-event sounds and previews](experience.md#notification-sounds). Other policy questions below remain open. D-075 settles activation, dismissal and theme inheritance.
 **Question:** Beyond in-app + OS, click-to-focus and done/blocked events (D-011): notification history? Per-client seen/done semantics like herdr? What should happen when the window is minimized/unfocused — sound still plays? OS notification while app runs in background? Is a tray icon in scope?
 **Proposed default:** OS notification + in-app toast + history list; sounds configurable; click focuses the pane; herdr-style per-client done state; app must be running for notifications; tray/background native behavior open because it affects app lifecycle (OQ-022).
 
@@ -201,7 +201,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Keep existing Plugin controls, source labels and diagnostics. Add Plugins through their folders.
 
 ### OQ-027 — Plugin API surface
-**Status:** Open for the full SDK. D-029, D-048, D-049 and D-055 define the [current authoring API](../app/MODDING.md).
+**Status:** D-166 settles [plugin notifications](mods.md#plugin-notifications). Open for the full SDK. D-029, D-048, D-049 and D-055 define the [current authoring API](../app/MODDING.md).
 **Question:** What exactly can a plugin call? Confirm the grouped surface: terminals (host surface, read/send/status), spaces/tabs/panes (read/act), agents/status, machines, notifications, commands/palette, keybindings, settings, storage, theme, windows/detached, events, direct process/HTTP/files/herdr-core access.
 **Proposed default:** Broad public API covering those groups; no capability gates; direct Node-like capabilities allowed (D-008); typed SDK generated from one schema; everything goes through the kernel broker for stability/lifecycle, not for permission checks.
 

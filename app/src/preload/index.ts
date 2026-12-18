@@ -4,6 +4,8 @@ import type {
   LocalView,
   ModSnapshot,
   Settings,
+  DeliveredNotification,
+  PluginNotification,
   ToastMessage,
   WorldSnapshot,
 } from '@plug/sdk';
@@ -136,7 +138,8 @@ const api: PlugBridge = {
   checkAppUpdate: () => ipcRenderer.invoke('plug:app-update:check') as Promise<void>,
   installAppUpdate: () => ipcRenderer.invoke('plug:app-update:install') as Promise<void>,
   onAppUpdate: (callback) => subscribe<AppUpdateStatus>('plug:app-update:status', callback),
-  onNote: (callback) => subscribe<ToastMessage>('plug:note', callback),
+  sendPluginNote: (pluginId, note) => ipcRenderer.invoke('plug:plugin-note', pluginId, note),
+  onNote: (callback) => subscribe<DeliveredNotification>('plug:note', callback),
   onNoteFocus: (callback) => subscribe<ToastMessage>('plug:note-focus', callback),
   previewSystemSound: () => ipcRenderer.invoke('plug:preview-system-sound'),
   onNotificationSound: (callback) => subscribe<string>('plug:notification-sound', callback),

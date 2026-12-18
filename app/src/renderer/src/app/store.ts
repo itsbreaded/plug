@@ -1,3 +1,4 @@
+import { pluginNotificationKey } from '../../../shared/notification-sounds';
 import { notificationTone } from '../../../shared/notification-sounds';
 import { playTone } from './notification-audio';
 import { closeTarget } from '../../../shared/close-target';
@@ -15,6 +16,7 @@ import type {
   PluginHost,
   PluginMenuItem,
   LayoutPluginApi,
+  DeliveredNotification,
   PluginModule,
   ResolvedMenuAction,
   PluginPanel,
@@ -198,6 +200,18 @@ function normalizePluginModule(raw: unknown): PluginModule {
   const record: Record<string, unknown> = { ...raw };
   const module: PluginModule = {};
   if (typeof record.provideMenu === 'function') module.provideMenu = record.provideMenu as PluginModule['provideMenu'];
+  if (record.notifications !== undefined) {
+    if (!Array.isArray(record.notifications)) throw Error('notifications must be an array');
+    const ids = new Set<string>();
+    module.notifications = record.notifications.map(item => {
+      if (typeof item?.id !== 'string' || !item.id.trim() || /\p{Surrogate}/u.test(item.id) || ids.has(item.id) ||
+          typeof item.label !== 'string' || !item.label.trim()) {
+        throw Error('Each notification needs a unique id and a label');
+      }
+      ids.add(item.id);
+      return { id: item.id, label: item.label.trim() };
+    });
+  }
   if (record.activate !== undefined) {
     if (typeof record.activate !== 'function') throw new Error('activate must be a function');
     module.activate = record.activate as PluginModule['activate'];
@@ -338,6 +352,7 @@ export class Kernel {
   }
   private api: LayoutApi | null = null;
   private readonly loading = new Map<string, { url: string; controller: AbortController; completion?: Promise<void> }>();
+  private readonly noteListeners = new Set<(note: DeliveredNotification) => void>();
   private readonly plugins = new Map<string, LoadedPlugin>();
   private readonly workingPlugins = new Map<string, Pick<LoadedPlugin, 'meta' | 'module'>>();
   private readonly pluginErrors = new Map<string, string>();
@@ -507,6 +522,7 @@ export class Kernel {
         }),
         this.bridge.onNote((note) => {
           this.addToast(note);
+          for (const listener of this.noteListeners) listener(note);
         }),
         this.bridge.onNoteFocus((note) => this.activateNote(note)),
         this.bridge.onStreamClosed((event) => {
@@ -848,7 +864,7 @@ export class Kernel {
   private createPluginContext(
     meta: ModMeta,
     signal: AbortSignal,
-    fields: PluginSettingsField[] | undefined,
+    module: PluginModule,
     redact: (message: string) => string,
     sensitive: Set<string>,
     lifetime: PluginLifetime,
@@ -878,6 +894,28 @@ export class Kernel {
       signal.throwIfAborted();
       if (typeof value === 'string' && value) sensitive.add(value);
       return value;
+    };
+    const subscribe = <T>(
+      attach: (listener: (value: T) => void) => () => void,
+      callback: (value: T) => void | Promise<void>,
+    ) => {
+      signal.throwIfAborted();
+      let subscribed = true;
+      const unsubscribe = attach(value => {
+        void Promise.resolve().then(() => {
+          if (subscribed && !signal.aborted) return callback(value);
+        }).catch(error => {
+          if (!signal.aborted) this.pluginDiagnostic(meta, 'event', 'error', redact(messageOf(error)));
+        });
+      });
+      const stop = () => {
+        if (!subscribed) return;
+        subscribed = false;
+        signal.removeEventListener('abort', stop);
+        unsubscribe();
+      };
+      signal.addEventListener('abort', stop, { once: true });
+      return stop;
     };
     return {
       pluginId,
@@ -924,26 +962,7 @@ export class Kernel {
             signal.throwIfAborted();
             return this.bridge.sendInput(address, bytes);
           },
-          onWorld: (callback) => {
-            signal.throwIfAborted();
-            const unsubscribe = this.bridge.onWorld((world) => {
-              if (signal.aborted) return;
-              void Promise.resolve().then(() => {
-                if (!signal.aborted) return callback(world);
-              }).catch((error) => {
-                if (!signal.aborted) this.pluginDiagnostic(meta, 'event', 'error', redact(messageOf(error)));
-              });
-            });
-            let subscribed = true;
-            const stop = () => {
-              if (!subscribed) return;
-              subscribed = false;
-              signal.removeEventListener('abort', stop);
-              unsubscribe();
-            };
-            signal.addEventListener('abort', stop, { once: true });
-            return stop;
-          },
+          onWorld: callback => subscribe<WorldSnapshot>(listener => this.bridge.onWorld(listener), callback),
         },
       },
       signal,
@@ -1039,9 +1058,22 @@ export class Kernel {
       },
       getSetting: (key, fallback) => {
         signal.throwIfAborted();
-        return this.getPluginSetting(pluginId, key, fallback, fields ?? []);
+        return this.getPluginSetting(pluginId, key, fallback, module.settings ?? []);
       },
       setSetting: async (key, value) => { signal.throwIfAborted(); await this.setPluginSetting(pluginId, key, value); },
+      notifications: {
+        send: async note => {
+          signal.throwIfAborted();
+          if (!module.notifications?.some(item => item.id === note.event)) {
+            throw Error('Undeclared plugin notification');
+          }
+          await this.bridge.sendPluginNote(pluginId, note);
+        },
+        subscribe: callback => subscribe<DeliveredNotification>(listener => {
+          this.noteListeners.add(listener);
+          return () => this.noteListeners.delete(listener);
+        }, note => callback({ ...note })),
+      },
       notify: (title, body, tone) => {
         signal.throwIfAborted();
         this.addToast({ title, body, tone });
@@ -1130,7 +1162,7 @@ export class Kernel {
     const { signal } = controller;
     const lifetime = new PluginLifetime(signal, (error) =>
       this.pluginDiagnostic(meta, 'cleanup', 'error', redact(messageOf(error))));
-    const ctx = this.createPluginContext(meta, signal, module.settings, redact, sensitive, lifetime);
+    const ctx = this.createPluginContext(meta, signal, module, redact, sensitive, lifetime);
     return {
       plugin: { id: meta.id, url: meta.url, meta, module, ctx, controller, lifetime, redact },
       unlink: () => attempt.removeEventListener('abort', abort),
@@ -1449,6 +1481,13 @@ export class Kernel {
           if (this.plugins.get(plugin.id) === plugin)
             await this.runPluginCommand(item.command, item.args, plugin.id, placement);
         },
+      })));
+  }
+
+  getPluginNotifications() {
+    return [...this.plugins.values()].flatMap(({ id, module, meta }) =>
+      (module.notifications ?? []).map(({ id: event, label }) => ({
+        key: pluginNotificationKey(id, event), label, pluginId: id, title: module.title || meta.title || id,
       })));
   }
 

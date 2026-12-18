@@ -1,4 +1,4 @@
-import type { NotificationEvent, Settings } from '@plug/sdk';
+import type { NotificationEvent, NotificationKey, Settings } from '@plug/sdk';
 
 export const tones = {
   Chime:   { notes: [659, 988], interval: 0.14, decay: 0.38 },
@@ -21,16 +21,20 @@ export function notificationTone(value: unknown): Tone | undefined {
   return typeof value === 'string' && Object.hasOwn(tones, value) ? value as Tone : undefined;
 }
 
-export function notificationChoice(settings: Settings['sounds'], event: NotificationEvent): Choice {
+export function pluginNotificationKey(pluginId: string, event: string): NotificationKey {
+  return `plugin:${encodeURIComponent(pluginId)}:${encodeURIComponent(event)}`;
+}
+
+export function notificationChoice(settings: Settings['sounds'], event: NotificationKey): Choice {
   for (const value of [settings.events?.[event], settings.tone]) {
     if (value === 'System' || value === 'Silent') return value;
     const tone = notificationTone(value);
     if (tone) return tone;
   }
-  return defaults[event];
+  return Object.hasOwn(defaults, event) ? defaults[event as NotificationEvent] : 'Chime';
 }
 
-export function notificationAudio(settings: Settings['sounds'], event: NotificationEvent) {
+export function notificationAudio(settings: Settings['sounds'], event: NotificationKey) {
   const choice = settings.enabled ? notificationChoice(settings, event) : 'Silent';
   return { tone: notificationTone(choice), silent: choice !== 'System' };
 }

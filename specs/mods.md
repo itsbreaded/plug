@@ -80,6 +80,10 @@ Run `node app/scripts/showcase.mjs` after build and repeat with `--portable` aft
 - Match the herdr sidebar (D-143). Preserve [Space row height](experience.md#default-shell) when ticket statuses change (D-151). Keep the agent count beside the Space name and align compact status badges to the right edge, including on the selected Space. Use the raised surface, a 9.5 px label and a 112 px cap. Use the Theme's amber warning tone for in-progress categories, done for completed tickets and accent otherwise. Hover shows the key and summary, falling back to status. Clicking opens the HTTPS issue link without selecting the Space. Request only status and summary for matched issues. Exclude issue views, mentions and unrelated synchronization.
 - In herdr, multiagent-jira/api-refresh.js publishes status data and multiagent-space-list/spaces.js repeats key matching to render it. Keep matching and Jira knowledge entirely inside the Plug plugin. Verify with synthetic Spaces and mock Jira responses, including rename, failed authentication, late responses and disable/re-enable.
 
+### Plugin notifications
+
+**Accepted (D-166).** Plugins declare named events and send them through the [normal delivery and sound controls](experience.md#notification-sounds). Subscribers receive terminal, plugin and automation notifications with their source. Isolate callback failures and retire listeners with their plugin generation. Check that two plugins can use the same event ID independently, disabling removes controls and listeners, and re-enabling restores preferences. See the [SDK example](../app/MODDING.md#plugin-notifications).
+
 ### Plugin settings pages
 
 **Accepted (D-094, D-116).** The default Layout owns the plugin list and navigation to each available editor. A plugin can contribute either or both of the following:

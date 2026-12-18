@@ -146,6 +146,8 @@ The current `keys.json` merges user `global` and `terminal` overrides with bundl
 
 ### Notification sounds
 
+**Accepted (D-166).** Show [active plugin events](mods.md#plugin-notifications) with the plugin name in the same searchable sound list. Apply the same master mute, background delivery, preview and optional terminal activation behavior. Retain choices by plugin and event across reloads.
+
 **Accepted (D-164, D-165).** Settings → Notifications owns the master sound switch and a searchable selector with Preview for each event. Follow [Herdr’s completion and attention split](research/herdr-notes.md#notification-sound-categories) and distinguish Plug’s other existing notifications. Route by event identity, independent of title, harness, Machine and visual severity.
 
 | Event | Default | Cue |

@@ -1,11 +1,11 @@
-import { notificationAudio } from '../shared/notification-sounds';
+import { notificationAudio, pluginNotificationKey } from '../shared/notification-sounds';
 import { terminalWebUrl } from '../shared/terminal-link';
 import fs from 'node:fs';
 import { loadProgramNames } from './terminal-notes';
 import { createHash, randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import type { BootstrapInfo, ModSnapshot, NotificationEvent, ToastMessage } from '@plug/sdk';
+import type { BootstrapInfo, ModSnapshot, NotificationEvent, PluginNotification, DeliveredNotification, ToastMessage } from '@plug/sdk';
 import {
   app,
   BrowserWindow,
@@ -342,7 +342,10 @@ async function bootstrap(): Promise<void> {
     };
     if (method === 'window.list') return [...ownedWindows.values()].map((window) => ({ id: window.id, title: window.getTitle() }));
     if (method === 'notification.show') {
-      send('plug:note', { id: randomUUID(), title: String(params.title).slice(0, 400), body: String(params.body ?? '').slice(0, 2048) });
+      send('plug:note', {
+        source: 'automation', event: 'show', id: randomUUID(),
+        title: String(params.title).slice(0, 400), body: String(params.body ?? '').slice(0, 2048),
+      } satisfies DeliveredNotification);
       return { shown: true };
     }
     if (method.startsWith('client.window_title.')) {
@@ -437,12 +440,11 @@ async function bootstrap(): Promise<void> {
   });
   world.on('stream-resize', (event: unknown) => send('plug:stream-resize', event));
   const nativeNotes = new Map<string, Notification>();
-  world.on('terminal-note', ({ category, ...note }: Partial<ToastMessage> & { category: NotificationEvent }) => {
-    const toast: ToastMessage = {
-      ...note,
-      title: note.title || 'Terminal update',
-      id: note.id || `note-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    };
+  world.on('terminal-note', ({ category, ...note }: Omit<ToastMessage, 'id'> & { category: NotificationEvent }) => {
+    deliverNote({ ...note, source: 'terminal', event: category, id: randomUUID() });
+  });
+  function deliverNote(toast: Exclude<DeliveredNotification, { source: 'automation' }>) {
+    const category = toast.source === 'plugin' ? pluginNotificationKey(toast.pluginId, toast.event) : toast.event;
     send('plug:note', toast);
     try {
       const settings = storage.getSettings();
@@ -476,7 +478,7 @@ async function bootstrap(): Promise<void> {
     } catch (e) {
       logs('notify', 'failed', { error: e instanceof Error ? e.message : String(e) });
     }
-  });
+  }
   storage.onLog((entry) => send('plug:log', entry));
   world.on('connection', (info: unknown) => {
     logs('world', 'connection', info && typeof info === 'object' ? (info as Record<string, unknown>) : {});
@@ -705,6 +707,20 @@ async function bootstrap(): Promise<void> {
       const preview = new Notification({ title: 'Plug sound preview', silent: false });
       preview.show();
       setTimeout(() => preview.close(), 2500);
+    });
+    ipcMain.handle('plug:plugin-note', (_event, pluginId: string, note: PluginNotification) => {
+      if (typeof pluginId !== 'string' || !pluginId || typeof note?.event !== 'string' || !note.event ||
+          typeof note.title !== 'string' || !note.title.trim() ||
+          (note.body !== undefined && typeof note.body !== 'string') ||
+          (note.terminalAddress !== undefined && typeof note.terminalAddress !== 'string') ||
+          (note.tone !== undefined && !['info', 'success', 'warning', 'error'].includes(note.tone))) {
+        throw Error('Invalid plugin notification');
+      }
+      deliverNote({
+        source: 'plugin', pluginId, event: note.event, id: randomUUID(),
+        title: note.title.slice(0, 400), body: note.body?.slice(0, 2048),
+        terminalAddress: note.terminalAddress, tone: note.tone,
+      });
     });
     ipcMain.handle('plug:note-dismiss', (_event, id: string) => {
       const notification = nativeNotes.get(id);

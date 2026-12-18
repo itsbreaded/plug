@@ -961,7 +961,7 @@ export default function createLayout(api) {
     return () => running.forEach(animation => animation.cancel());
   }
 
-  const notificationEvents = [
+  const builtInNotificationEvents = [
     ['done', 'Agent finished', 'done complete success'],
     ['blocked', 'Needs attention', 'agent blocked permission question input approval'],
     ['error', 'Agent error', 'failure failed'],
@@ -2766,6 +2766,11 @@ export default function createLayout(api) {
     const layouts = api.getEnabledLayouts();
     const themes = api.getEnabledThemes();
     const errors = api.getDiagnosticsSummary();
+    const notificationEvents = [
+      ...builtInNotificationEvents,
+      ...api.getPluginNotifications().map(({ key, label, title, pluginId }) =>
+        [key, title + ' \u00b7 ' + label, pluginId]),
+    ];
     const pluginSchemas = api.getPluginSettingsSchemas();
     const infoViews = api.getPluginViews?.('plugin.info') ?? [];
     const infoPlugin = mods.plugins.find(plugin => plugin.id === infoId);
@@ -2813,7 +2818,7 @@ export default function createLayout(api) {
       setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance', '#plug-userLayouts'),
       setting('notifications', 'Notification sounds', 'Turn notification sounds on or off', 'audio alerts mute', '#plug-notification-sounds'),
       ...notificationEvents.map(([event, label, keywords]) => setting('notifications', label, 'Choose and preview a sound',
-        [keywords, 'sound tone preview', ...api.notificationSounds].join(' '), '#plug-sound-' + event)),
+        [keywords, 'sound tone preview', ...api.notificationSounds].join(' '), '#plug-sound-' + CSS.escape(event))),
       setting('appearance', 'Zoom', 'Change interface zoom', 'scale interface size appearance', '.plug-appearance-zoom'),
       setting('terminal', 'Terminal font family', 'Font used by terminal surfaces', 'font fonts mono monospace typography terminal', '.plug-font-trigger'),
       setting('terminal', 'Terminal font size', 'Font size for terminals', 'font px typography terminal', '#plug-font-size'),

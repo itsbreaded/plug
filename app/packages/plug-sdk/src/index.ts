@@ -151,6 +151,7 @@ export interface ThemeTokens {
   [key: string]: unknown;
 }
 
+export type NotificationKey = NotificationEvent | `plugin:${string}:${string}`;
 export type NotificationEvent = 'done' | 'blocked' | 'error' | 'exit';
 
 export interface Settings {
@@ -162,7 +163,7 @@ export interface Settings {
   terminalFontFamily: string;
   sidebarWidth: number;
   sidebarCollapsed: boolean;
-  sounds: { enabled: boolean; tone?: string; events?: Partial<Record<NotificationEvent, string>> };
+  sounds: { enabled: boolean; tone?: string; events?: Partial<Record<NotificationKey, string>> };
   disabledMods: string[];
   enabledPlugins?: string[];
   [key: string]: unknown;
@@ -220,6 +221,13 @@ export interface ToastMessage {
   tone?: 'info' | 'success' | 'warning' | 'error';
   terminalAddress?: string;
 }
+
+export type PluginNotification = Omit<ToastMessage, 'id'> & { event: string };
+export type DeliveredNotification = ToastMessage & (
+  | { source: 'terminal'; event: NotificationEvent }
+  | { source: 'plugin'; pluginId: string; event: string }
+  | { source: 'automation'; event: 'show' }
+);
 
 export interface PluginSettingsField {
   key: string;
@@ -352,6 +360,10 @@ export interface PluginContext {
   storage: { get(): Promise<unknown>; set(value: unknown): Promise<unknown> };
   getSetting(key: string, fallback?: unknown): unknown;
   setSetting(key: string, value: unknown): Promise<void>;
+  notifications: {
+    send(note: PluginNotification): Promise<void>;
+    subscribe(listener: (note: DeliveredNotification) => void | Promise<void>): () => void;
+  };
   notify(title: string, body?: string, tone?: ToastMessage['tone']): void;
 }
 
@@ -452,6 +464,7 @@ export interface PluginModule {
   menus?: PluginMenuItem[];
   provideMenu?(ctx: PluginContext, target: string, placement: PluginPlacement, signal: AbortSignal):
     MenuAction[] | Promise<MenuAction[]>;
+  notifications?: Array<{ id: string; label: string }>;
   settings?: PluginSettingsField[];
 }
 

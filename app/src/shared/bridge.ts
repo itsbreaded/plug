@@ -8,6 +8,8 @@ import type {
   PluginProcessChunk,
   PluginProcessExit,
   Settings,
+  DeliveredNotification,
+  PluginNotification,
   ToastMessage,
   WorldSnapshot,
 } from '@plug/sdk';
@@ -140,7 +142,8 @@ export interface PlugBridge {
   checkAppUpdate(): Promise<void>;
   installAppUpdate(): Promise<void>;
   onAppUpdate(callback: (status: AppUpdateStatus) => void): () => void;
-  onNote(callback: (note: ToastMessage) => void): () => void;
+  sendPluginNote(pluginId: string, note: PluginNotification): Promise<void>;
+  onNote(callback: (note: DeliveredNotification) => void): () => void;
   onNoteFocus(callback: (note: ToastMessage) => void): () => void;
   previewSystemSound(): Promise<void>;
   onNotificationSound(callback: (tone: string) => void): () => void;

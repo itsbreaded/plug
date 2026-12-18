@@ -5,7 +5,7 @@ import type {
   BootstrapInfo,
   LayoutPluginApi,
   LocalView,
-  NotificationEvent,
+  NotificationKey,
   ModMeta,
   ModSnapshot,
   PluginSettingsField,
@@ -103,7 +103,7 @@ export interface LayoutApi extends LayoutPluginApi {
   bridge: typeof window.plug;
   // Reactive hooks
   notificationSounds: string[];
-  notificationSound(event: NotificationEvent): string;
+  notificationSound(event: NotificationKey): string;
   previewNotificationSound(name: string): Promise<void>;
   assetUrl(url: URL, signal: AbortSignal): Promise<string>;
   useLayoutAppearance(options: LayoutAppearance): void;
@@ -187,6 +187,7 @@ export interface LayoutApi extends LayoutPluginApi {
     words?: string;
     pluginId: string;
   }>;
+  getPluginNotifications(): ReturnType<Kernel['getPluginNotifications']>;
   getPluginSettingsSchemas(): Array<{ pluginId: string; title: string; fields: PluginSettingsField[] }>;
   getPluginSetting(pluginId: string, key: string, fallback?: unknown): unknown;
   setPluginSetting(pluginId: string, key: string, value: unknown): Promise<void>;
@@ -419,6 +420,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
       ),
     reloadPlugin: (id) => kernel.reloadPlugin(id),
     getPluginStatus: (id) => kernel.getPluginStatus(id),
+    getPluginNotifications: () => kernel.getPluginNotifications(),
     getPluginSettingsSchemas: () => kernel.getPluginSettingsSchemas(),
     getPluginSetting: (pluginId, key, fallback) => kernel.getPluginSetting(pluginId, key, fallback),
     setPluginSetting: (pluginId, key, value) => kernel.setPluginSetting(pluginId, key, value),

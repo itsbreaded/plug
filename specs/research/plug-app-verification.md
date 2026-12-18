@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Plugin notifications
+
+2026-12-18, D-166 (05, 07). Offscreen Electron run plug-plugin-notes-mxsogs1a-dpzda with a disposable core passed [plugin-notifications.mjs](../../app/scripts/plugin-notifications.mjs). Two plugins shared a local event ID, received deliveries, and kept separate sound choices. A simulated agent completion reached a subscriber. A plugin toast focused the requested pane. Search, disable, stale sender rejection, listener removal and preference restoration passed. Screenshots at 1280 and 620 px show both plugin controls. Contract plug-contract-mxsogs7m-8nmx6 and plugin host plug-plugin-host-mxsogs8y-2chdw passed. Offscreen mode suppresses native delivery. Outstanding Windows check: send a targeted plugin event with Plug unfocused, confirm a single chosen sound, then click the Windows notification and verify pane focus.
+
 ## Portable test configuration
 
 **Unchanged scope (04)** 2026-12-18. Removed developer-specific paths, anonymized historical examples and made SSH fixtures take an explicit test target. Local isolation refusal, both missing-target refusals and the contract checks passed. Terminal identity, placement and the delivery state are unchanged. No remote host was contacted.

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { notificationAudio, notificationChoice, notificationSounds, tones } from '../src/shared/notification-sounds';
+import { notificationAudio, notificationChoice, notificationSounds, pluginNotificationKey, tones } from '../src/shared/notification-sounds';
 
 const events = ['done', 'blocked', 'error', 'exit'] as const;
 
@@ -17,7 +17,7 @@ it('distinguishes every event and retains legacy shared sounds until overridden'
 
 it('routes every choice on every event without doubling sound, including when muted', () => {
   expect(notificationSounds).toEqual(['System', ...Object.keys(tones), 'Silent']);
-  for (const event of events) {
+  for (const event of [...events, pluginNotificationKey('review', 'done')]) {
     for (const choice of notificationSounds) {
       const settings = { enabled: true, tone: 'Pulse', events: { [event]: choice } };
       expect(notificationChoice(settings, event)).toBe(choice);
@@ -28,4 +28,13 @@ it('routes every choice on every event without doubling sound, including when mu
       expect(notificationAudio({ ...settings, enabled: false }, event)).toEqual({ silent: true });
     }
   }
+});
+
+it('isolates plugin sound choices by owner and local event', () => {
+  const key = pluginNotificationKey('review', 'done');
+  const settings = { enabled: true, events: { [key]: 'Pulse' } };
+  expect(notificationChoice(settings, key)).toBe('Pulse');
+  expect(notificationChoice(settings, 'done')).toBe('Chime');
+  expect(notificationChoice(settings, pluginNotificationKey('other', 'done'))).toBe('Chime');
+  expect(pluginNotificationKey('a:b', 'c')).not.toBe(pluginNotificationKey('a', 'b:c'));
 });

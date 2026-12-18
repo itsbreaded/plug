@@ -148,8 +148,54 @@ An invalid ID keeps an already running plugin under its previous identity and ap
   or declaration default in that order. Defaults are available during activation.
 
 Plugin `ctx` provides: `{ pluginId, api, React, html, secrets, storage: { get(), set(value) }, getSetting(key,
-fallback), setSetting(key, value), notify(title, body?, tone?) }`. See
+fallback), setSetting(key, value), notifications, notify(title, body?, tone?) }`. See
 [the SDK](packages/plug-sdk/src/index.ts) for the typed interface.
+
+### Plugin notifications
+
+Declare each event once with a stable ID and a user-facing label. The default Layout lists
+active events under Settings → Notifications with the plugin name, sound selector and Preview.
+Each plugin has its own saved choices. The initial sound is Chime unless a legacy shared
+choice applies. Use a regular boolean plugin setting if users should be able to turn off
+the event itself. Silent mutes the sound and still delivers the notification.
+
+```js
+export default {
+  title: 'Review',
+  notifications: [{ id: 'ready', label: 'Review ready' }],
+  activate(ctx) {
+    return ctx.notifications.subscribe(note => {
+      if (note.source === 'terminal' && note.event === 'done') {
+        console.log('Agent finished', note.terminalAddress);
+      }
+    });
+  },
+  commands: {
+    'review.ready': {
+      title: 'Announce review',
+      async run(ctx) {
+        await ctx.notifications.send({
+          event: 'ready', title: 'Review ready', body: 'Open the results',
+          tone: 'success', terminalAddress: ctx.api.getActiveAddress() ?? undefined,
+        });
+      },
+    },
+  },
+};
+```
+
+Sending an undeclared event rejects. Plug shows a toast and, when unfocused on a
+supported system, a native notification with the selected sound. The optional
+`terminalAddress` makes clicks focus that terminal if still open. The visual `tone`
+is one of `info`, `success`, `warning` or `error`.
+
+Subscribers receive new deliveries from terminals (`done`, `blocked`, `error`, `exit`),
+plugins (`pluginId` and local `event`) and automation (`show`). Filter by source
+before sending a follow-up because subscriptions include your own events. Call the
+returned function to unsubscribe early. Unload also removes listeners. The original
+`ctx.notify(title, body?, tone?)` remains a local toast outside this stream.
+Custom Layouts can pass each `api.getPluginNotifications()` entry's `key` to
+`api.notificationSound(key)` and use it under `sounds.events`.
 
 ### Advertised automation commands
 
