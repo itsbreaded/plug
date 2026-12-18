@@ -64,7 +64,7 @@ Run `node app/scripts/showcase.mjs` after build and repeat with `--portable` aft
 
 ### Experimental mod compatibility
 
-**Accepted (D-169).** Load trusted herdr-app desktop JavaScript directly from a user-selected mods directory. Start with the owner's multiagent-git package unchanged. Keep this opt-in experiment independent of native mod discovery and of [OQ-018](open-questions.md#oq-018--compatibility-with-herdrs-herdr-plugintoml-plugins) about TUI executables.
+**Accepted (D-170).** Load trusted herdr-app desktop JavaScript directly from a user-selected mods directory. Start with the owner's multiagent-git package unchanged. Keep this opt-in experiment independent of native mod discovery and of [OQ-018](open-questions.md#oq-018--compatibility-with-herdrs-herdr-plugintoml-plugins) about TUI executables.
 
 **Prototype contract.** A disabled-by-default plugin hosts one selected package in a workspace Tab. Each adapter owns its manifest, imports, presentation and disposal. The first translates herdr, gpui-kit and gpui-base calls to Plug services and browser controls. Follow the Space and terminal directory unless the user sets a local override. Route remote operations through [the matching hc endpoint](research/herdr-notes.md#desktop-mod-host-translation). Reject a different core or unexpected machine. Report unsupported calls in the Tab. Retire timers and handlers on replacement or unmount. Keep source and preferences separate from herdr-app.
 

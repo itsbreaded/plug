@@ -310,6 +310,12 @@ export async function launchApp(run, options = {}) {
   const cdpPort = await freePort();
   const args = [...(options.packaged ? [] : [options.entry ?? '.']), `--remote-debugging-port=${cdpPort}`];
   const env = { ...run.env, ELECTRON_ENABLE_LOGGING: '1' };
+  if (options.mockKeychain) {
+    if (process.platform !== 'darwin' || options.sharedDev || options.discoverUnix || !options.packaged) {
+      throw Error('Mock Keychain requires a packaged, isolated Mac test');
+    }
+    args.push('--use-mock-keychain');
+  }
   if (options.discoverUnix) {
     verifyNoDefaultEndpoint(run);
     const endpoint = join(env.XDG_RUNTIME_DIR, 'herdr-core', run.session + '.sock');

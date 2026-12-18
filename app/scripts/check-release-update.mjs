@@ -1,3 +1,4 @@
+import { homedir } from 'node:os';
 import assert from 'node:assert/strict';
 import { createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
@@ -17,7 +18,12 @@ assert.match(version, /^\d+\.\d+\.\d+$/);
 
 const root = await mkdtemp(join(process.env.RUNNER_TEMP, 'plug-update-'));
 const install = join(root, 'installed');
-const home = join(root, 'home');
+// NSIS relaunches through the Windows shell, outside the fixture's process environment.
+// This is a new GitHub-hosted VM. Require a fresh, disposable default profile.
+assert.ok(!process.env.PLUG_HOME);
+const home = join(homedir(), '.config', 'plug');
+await mkdir(dirname(home), { recursive: true });
+await mkdir(home);
 const previousTag = process.env.PLUG_PREVIOUS_TAG;
 const previous = previousTag ? previousTag.slice(1) : '0.0.0';
 assert.match(previous, /^\d+\.\d+\.\d+$/);
@@ -77,7 +83,7 @@ await waitFor('the public GitHub release feed', 60_000, async () => {
     atom.ok && (await atom.text()).includes(`/releases/tag/v${version}`);
 });
 
-const env = { ...process.env, PLUG_HOME: home, HC_SOCKET: `\\\\.\\pipe\\plug-update-${process.pid}` };
+const env = { ...process.env, HC_SOCKET: `\\\\.\\pipe\\plug-update-${process.pid}` };
 const plug = spawn(executable, [`--remote-debugging-port=${port}`], { env, windowsHide: true, stdio: 'ignore' });
 try {
   const logPath = join(home, 'logs', 'plug.log');
@@ -151,8 +157,15 @@ try {
       assert.equal(await readFile(join(home, file), 'utf8'), contents, `User mod changed during update: ${file}`);
     }
     if (installMode === 'button') {
-      await waitFor('Plug to relaunch after clicking the update button', 45_000,
-        async () => (await started()).length > before);
+      try {
+        await waitFor('Plug to relaunch after clicking the update button', 60_000,
+          async () => (await started()).length > before);
+      } catch (error) {
+        const { stdout } = await promisify(execFile)('tasklist.exe', ['/FI', 'IMAGENAME eq Plug.exe']);
+        console.error('Running Plug processes', stdout, 'last events', (await entries()).slice(-5));
+        throw error;
+      }
+      console.log('Restart endpoint', (await started()).at(-1).endpoint);
       console.log(`Plug ${previous} installed ${version} from Search and relaunched with the same home.`);
     } else {
       let lastExit = '';

@@ -1,0 +1,26 @@
+name: Verify published Windows upgrade
+on:
+  workflow_dispatch:
+    inputs:
+      previous:
+        description: Previous stable tag to install
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+      - name: Exercise the public feed from a clean Windows profile
+        env:
+          PLUG_PREVIOUS_TAG: ${{ inputs.previous }}
+        shell: pwsh
+        run: node app/scripts/check-release-update.mjs (node -p "require('./app/package.json').version")

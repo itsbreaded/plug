@@ -48,3 +48,14 @@ it('retains the update for retry when a download fails', async () => {
   await service.install();
   expect(updater.quitAndInstall).toHaveBeenCalledExactlyOnceWith(true, true);
 });
+
+it('keeps the same release available after an asynchronous installer refusal', async () => {
+  const { updater, service } = fixture();
+  await service.check();
+  updater.quitAndInstall.mockRejectedValueOnce(new Error('authorization declined'));
+  await service.install();
+  expect(service.status()).toMatchObject({ phase: 'error', availableVersion: '2.0.0' });
+  await service.install();
+  expect(updater.downloadUpdate).toHaveBeenCalledTimes(2);
+  expect(service.status().phase).toBe('installing');
+});

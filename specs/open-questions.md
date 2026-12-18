@@ -61,7 +61,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 ### OQ-018 — Compatibility with herdr's `herdr-plugin.toml` plugins
 **Status:** Deferred
 **Question:** We are not using herdr's plugin format. Do we promise any compatibility (installer, manifest reading, running them in panes)?
-**Proposed default:** No compatibility promise; they already run as ordinary terminal programs. Revisit only if the owner wants a bridge. [D-169](mods.md#experimental-mod-compatibility) concerns desktop JavaScript mods only.
+**Proposed default:** No compatibility promise; they already run as ordinary terminal programs. Revisit only if the owner wants a bridge. [D-170](mods.md#experimental-mod-compatibility) concerns desktop JavaScript mods only.
 
 ---
 
@@ -299,7 +299,7 @@ Some v1 choices are accepted below; any remaining choices are open or deferred. 
 **Question:** What logs/error records exist, where they are written, and how the harness can read them (file location/format) to diagnose a mod it just wrote. Kernel log vs per-mod log; crash reports; reload results.
 
 ### OQ-T09 — Packaging, distribution, auto-update
-**Status:** Resolved in part. D-030 covers portable and development builds. D-128 covers [GitHub CI, Windows installer delivery and desktop auto-update](distribution.md). D-167 permits unsigned distribution.
+**Status:** Resolved in part. D-030 covers portable and development builds. D-128 covers [GitHub CI, Windows installer delivery and desktop auto-update](distribution.md). D-167 permits unsigned distribution. D-168 and D-169 extend desktop delivery and automatic updates to Linux and macOS.
 **Question:** How should local herdr-core installation and updates work (OQ-016), and how should bundled defaults update without clobbering user edits (OQ-007)?
 
 ### OQ-T10 — Plugin runtime, language and SDK
