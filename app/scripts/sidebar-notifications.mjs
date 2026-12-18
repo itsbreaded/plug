@@ -15,13 +15,13 @@ git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit'
 const fixture = join(run.runDir, 'agent.cjs');
 writeFileSync(fixture, `
   process.chdir(${JSON.stringify(childFolder)});
-  const report = (state) => process.stdout.write('\\x1b]7501;state=' + state + ':app=codex\\x07');
+  const report = (state) => process.stdout.write('\\x1b]7501;state=' + state + ':app=' + (process.argv[2] || 'codex') + '\\x07');
   report('working');
   process.stdin.setRawMode(true);
   let input = '';
   process.stdin.on('data', (data) => {
     input = (input + data.toString()).slice(-64);
-    const state = input.match(/working|done/)?.[0];
+    const state = input.match(/working|done|blocked|idle/)?.[0];
     if (state) { input = ''; report(state); }
   });
 `);
@@ -56,6 +56,8 @@ try {
   host = await launchApp(run, { testMode: true });
   const ev = (expression) => host.cdp.evaluate(expression);
   const wait = (expression, label) => host.cdp.waitFor(expression, { label, timeoutMs: 15000 });
+  const indicators = () => ev(`['.plug-pane.active .plug-pane-header', '.plug-tab.active'].map(selector =>
+    document.querySelector(selector+' .plug-agent-status')?.getAttribute('aria-label'))`);
   await wait('!!document.querySelector(".plug-shell")', 'default shell');
   await ev(`window.k=window.__plug.kernel;
     window.ctx=()=>k.getActiveContext();
@@ -435,14 +437,17 @@ try {
   await wait('document.activeElement?.closest("[data-plug-pane-id]")?.dataset.plugPaneId===ctx().pane?.id',
     'terminal receives focus after testing the sort menu');
   await wait('!document.querySelector(".plug-agent-section-head.done")', 'notification acknowledges Done');
+  assert.deepEqual(await indicators(), ['Idle', 'Idle'], 'notification clears pane and tab');
   await ev(`window.plug.sendInput(${agent},new TextEncoder().encode('working'))`);
   await wait('!!document.querySelector(".plug-agent-section-head.working")', 'agent starts another turn');
   await ev(`window.plug.sendInput(${agent},new TextEncoder().encode('done'))`);
   await wait('!!document.querySelector(".plug-agent-section-head.done")', 'later completion appears in Done');
+  assert.deepEqual(await indicators(), ['Done', 'Done'], 'later completion remains visible until interaction');
   await ev(`document.activeElement.dispatchEvent(new PointerEvent('pointerdown',{button:0,bubbles:true})); true`);
   await wait('!document.querySelector(".plug-agent-section-head.done") && !!document.querySelector(".plug-agent-section-head.idle")',
     'clicking the already focused terminal acknowledges its current completion');
   assert.equal(await ev(`k.getState().world.terminals.find(item=>item.address===${agent})?.status?.state`), 'done');
+  assert.deepEqual(await indicators(), ['Idle', 'Idle'], 'pane interaction clears both indicators');
 
   await ev('openSpaceMenu("Renamed"); true');
   await wait('!!findButton("New worktree")', 'new worktree action');
@@ -572,7 +577,57 @@ try {
     assert.ok(calls.some(({ args }) => expected.every((part, index) => args.argv[3 + index] === part)), expected.join(' '));
   }
   assert.equal(calls.filter(({ args }) => args.argv[3] === 'worktree' && args.argv[4] === 'add').length, 1);
-  console.log('Verified sidebar, grouping, agent-row hover, live toast themes and notification focus:', run.runDir);
+  // Two independent Claude-style OSC reporters on the isolated peer. No Claude process or account.
+  const splitReporter = async () => {
+    const before = await ev('ctx().address');
+    await ev(`k.dispatchAction('pane.split:right', {argv:${JSON.stringify([process.execPath, fixture, 'claude'])}})`);
+    await wait(`ctx().address!==${JSON.stringify(before)} && k.getState().world.terminals.some(t =>
+      t.address===ctx().address && t.status?.app==='claude' && t.status.state==='working')`, 'remote Claude working');
+    const address = await ev('ctx().address');
+    assert.match(address, /^remote-fixture\//);
+    return address;
+  };
+  const report = async (address, state) => {
+    await ev(`window.plug.sendInput(${JSON.stringify(address)},new TextEncoder().encode('${state}'))`);
+    await wait(`k.getState().world.terminals.find(t=>t.address===${JSON.stringify(address)})?.status?.state==='${state}'`, state);
+  };
+  const left = await splitReporter();
+  const right = await splitReporter();
+  await report(left, 'done');
+  assert.deepEqual(await indicators(), ['Working', 'Working']);
+  await report(right, 'done');
+  await wait('document.querySelectorAll(".plug-pane-header .plug-agent-status.done").length===2', 'both completions visible');
+  const captureStatuses = async name => {
+    for (const width of [1400, 940]) {
+      await host.cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+      await host.cdp.screenshot(join(run.runDir, 'remote-' + name + '-' + width + '.png'));
+    }
+  };
+  await captureStatuses('done');
+  await ev("document.querySelector('.plug-tab.active').click()");
+  await wait('!!document.querySelector(".plug-pane.active .plug-agent-status.idle")', 'reselect active Tab');
+  assert.deepEqual(await indicators(), ['Idle', 'Done'], 'unseen sibling still contributes Done');
+  await ev(`k.focusTerminalAddress(${JSON.stringify(left)}); true`);
+  await wait('!!document.querySelector(".plug-tab.active .plug-agent-status.idle")', 'both completions acknowledged');
+  assert.deepEqual(await indicators(), ['Idle', 'Idle']);
+  assert.equal(await ev(`k.getState().world.terminals.filter(t=>${JSON.stringify([left,right])}.includes(t.address) && t.status?.state==='done').length`), 2);
+  await captureStatuses('seen');
+  await report(left, 'working');
+  await report(left, 'done');
+  await wait('!!document.querySelector(".plug-tab.active .plug-agent-status.done")', 'new remote completion');
+  await ev(`k.getApi().selectSpace(ctx().spaceEntry.key); true`);
+  await wait('!!document.querySelector(".plug-tab.active .plug-agent-status.idle")', 'reselect Space');
+  await report(right, 'working');
+  await report(right, 'done');
+  await wait('!!document.querySelector(".plug-agent-row .plug-agent-mark.done")', 'unseen remote completion in Agents');
+  await ev('document.querySelector(".plug-agent-row .plug-agent-mark.done").closest(".plug-agent-row").click()');
+  await wait(`ctx().address===${JSON.stringify(right)} && !!document.querySelector(".plug-tab.active .plug-agent-status.idle")`, 'agent row acknowledges remote pane');
+  assert.deepEqual(await indicators(), ['Idle', 'Idle']);
+  await report(right, 'blocked');
+  await ev(`k.focusTerminalAddress(${JSON.stringify(right)}); true`);
+  await wait('!!document.querySelector(".plug-pane.active .plug-agent-status.blocked")', 'remote blocked state');
+  assert.deepEqual(await indicators(), ['Needs you', 'Needs you']);
+  console.log('Verified sidebar, grouping, agent-row hover, live toast themes and remote completion focus:', run.runDir);
 } finally {
   try { await host?.close(); }
   finally {

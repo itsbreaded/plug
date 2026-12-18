@@ -523,6 +523,10 @@ D-082 supersedes that behavior. Windows run `plug-sidebar-mxs5q3ex-3bxgw` held G
 
 ### Done acknowledgment on Pane interaction
 
+2026-12-18, D-158 (07). Before the fix, the isolated notification check moved the agent to Idle but both the Pane and Tab still reported Done. They read raw core status independently of the Layout's seen records. Navigation could also reselect the same terminal without another DOM focus event. The Layout now uses its shared completion record for all three surfaces and acknowledges explicit navigation independently of focus animation.
+
+Run `node scripts/sidebar-notifications.mjs` from `app`. Run `plug-sidebar-mxslquqy-z83pu` exercised a local Codex reporter and two Claude Code OSC 7501 reporters on a second disposable core via a local connector. Tab reselection cleared only the focused completion. The other kept the Tab Done until visited. Both core records remained Done. A new turn reappeared, Space and Agents selection acknowledged it, and Working and Blocked retained priority. Captured remote Done and Idle states at 1400 and 940 px. No live harness, owner machine or SSH session was used.
+
 D-076. Herdr's `src/app/api/panes.rs` includes `api_pane_focus_marks_already_focused_done_pane_seen`. Plug keeps acknowledgment per machine-qualified terminal and completion timestamp in the bundled Layout. The isolated Windows sidebar fixture `plug-sidebar-mxry7e8z-lezxn` verified that notification activation clears Done, a second OSC 7501 completion reappears in Done, and a primary pointer press on its already focused terminal moves it to Idle while the core status still reads Done.
 
 ### Shared Windows launcher and language audit

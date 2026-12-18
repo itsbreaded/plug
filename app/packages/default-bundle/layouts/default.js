@@ -640,9 +640,6 @@ export default function createLayout(api) {
     for (const ch of String(key)) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
     return `var(${SPACE_MARKS[hash % SPACE_MARKS.length]})`;
   }
-  function isAgentTerminal(terminal) {
-    return terminal?.state !== 'finished' && terminalProgram(terminal)?.agent === true;
-  }
   function agentAge(stamp) {
     if (typeof stamp !== 'number' || !Number.isFinite(stamp)) return '';
     const ms = Date.now() - stamp;
@@ -653,15 +650,12 @@ export default function createLayout(api) {
     const hours = Math.floor(minutes / 60);
     return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
   }
-  function agentState(terminal, seenDone) {
-    let state = String(terminal.status?.state || '').toLowerCase();
-    if (state === 'error') state = 'blocked';
-    if (state === 'done') {
-      const stamp = terminal.status_ms ?? terminal.turn ?? 0;
-      return seenDone && seenDone[terminal.address] === stamp ? 'idle' : 'done';
-    }
-    if (state === 'blocked' || state === 'working' || state === 'idle') return state;
-    return 'idle';
+  function completionStamp(terminal) {
+    return terminal.status_ms ?? terminal.turn ?? 0;
+  }
+  function terminalTone(terminal, seenDone) {
+    const tone = H.statusTone(terminal?.status);
+    return tone === 'done' && seenDone[terminal.address] === completionStamp(terminal) ? 'idle' : tone;
   }
 
   const ACTION_LABELS = {
@@ -729,19 +723,15 @@ export default function createLayout(api) {
   }
 
 
-  function aggregateTone(world, machine, panes) {
+  function aggregateTone(world, machine, panes, seenDone) {
     let best = 'idle';
     const rank = { idle: 0, done: 1, working: 2, blocked: 3, error: 4 };
     for (const pane of panes) {
       const address = H.paneAddress(machine, pane);
       if (!address) continue;
       const terminal = H.terminalForAddress(world, address);
-      if (!terminal) continue;
-      if (terminal.state === 'finished') {
-        if (rank.idle >= rank.done) best = best === 'idle' ? 'done' : best;
-        continue;
-      }
-      const tone = H.statusTone(terminal.status);
+      if (!terminal || terminal.state === 'finished') continue;
+      const tone = terminalTone(terminal, seenDone);
       if (rank[tone] > rank[best]) best = tone;
     }
     return best;
@@ -924,7 +914,7 @@ export default function createLayout(api) {
   }
 
   const PluginMenu = React.createContext(null);
-  const MarkAgentSeen = React.createContext(null);
+  const AgentActivity = React.createContext(null);
   const sameView = (first, second) => first?.pluginId === second?.pluginId && first?.contributionId === second?.contributionId;
   const activePlacement = (active) => ({
     machine: active.machine, spaceKey: active.spaceEntry?.key, tabKey: active.tabEntry?.tabKey,
@@ -1061,7 +1051,7 @@ export default function createLayout(api) {
     const terminal = H.terminalForAddress(world, address);
     const isActive = activePaneId === node.id && tabEntry.tabKey === api.getActiveContext().tabEntry?.tabKey;
     const showMenu = React.useContext(PluginMenu);
-    const markAgentSeen = React.useContext(MarkAgentSeen);
+    const { seenDone, markAgentSeen } = React.useContext(AgentActivity);
     const placement = {
       placementId: JSON.stringify([tabEntry.tabKey, node.id]), machine, spaceKey: spaceEntry.key,
       tabKey: tabEntry.tabKey, paneId: node.id, address: address ?? undefined, active: isActive,
@@ -1073,7 +1063,7 @@ export default function createLayout(api) {
     const tooltip = program?.agent && terminal
       ? terminalTooltip({ address, spaceName: spaceTitle(spaceEntry.space), machine, cwd, ...agentLabels(terminal, address) })
       : terminalTooltip({ address, cwd });
-    const tone = terminal?.state === 'finished' ? 'done' : H.statusTone(terminal?.status);
+    const tone = terminal?.state === 'finished' ? 'done' : terminalTone(terminal, seenDone);
     const focus = () => api.focusPane(spaceEntry.key, tabEntry.tab.id, node.id, 'pointer');
     const activate = () => api.activatePane(spaceEntry.key, tabEntry.tab.id, node.id);
     const paneRef = React.useRef(null);
@@ -1421,7 +1411,8 @@ export default function createLayout(api) {
           const terminal = H.terminalForAddress(world, address);
           const program = terminalProgram(terminal);
           if (!program?.agent || terminal.state === 'finished') continue;
-          const state = agentState(terminal, seenDone);
+          const tone = terminalTone(terminal, seenDone);
+          const state = tone === 'error' ? 'blocked' : tone;
           rows.push({
             address,
             program,
@@ -1531,10 +1522,10 @@ export default function createLayout(api) {
 
   function stopRowEvent(event) { event.stopPropagation(); }
 
-  function Sidebar({ collapsed, active, seenDone, appUpdate, onNewSpace, onRenameSpace }) {
+  function Sidebar({ collapsed, active, appUpdate, onNewSpace, onRenameSpace }) {
     const world = api.useWorld();
     const showMenu = React.useContext(PluginMenu);
-    const markAgentSeen = React.useContext(MarkAgentSeen);
+    const { seenDone } = React.useContext(AgentActivity);
     const spaces = H.listSpaces(world);
     const panelsRef = useRef(null);
     usePanelScroll(panelsRef, !collapsed && world.connected && world.docs.length > 0);
@@ -1678,10 +1669,6 @@ export default function createLayout(api) {
     const toggleSection = (id) => {
       const next = { ...collapsedSections, [id]: !collapsedSections[id] };
       setCollapsedSections(next);
-    };
-    const clickAgent = (row) => {
-      markAgentSeen(row.address);
-      api.focusTerminalAddress(row.address);
     };
     const startPanelResize = (event) => {
       event.preventDefault();
@@ -1870,7 +1857,7 @@ export default function createLayout(api) {
                   key=${row.address}
                   className=${`plug-agent-row ${active.address === row.address ? 'active' : ''}`}
                   title=${terminalTooltip(row)}
-                  onClick=${() => clickAgent(row)}
+                  onClick=${() => api.focusTerminalAddress(row.address)}
                 >
                   <${ProgramIcon} program=${row.program} size=${15} />
                   <button className="plug-agent-main plug-agent-primary" type="button">
@@ -2015,6 +2002,7 @@ export default function createLayout(api) {
 
   function TabBar({ active, onRenameTab, pluginTabs, selectedPlugin, selectPlugin }) {
     const world = api.useWorld();
+    const { seenDone } = React.useContext(AgentActivity);
     const { spaceEntry, tabEntry } = active;
     const tabs = spaceEntry ? H.listTabs(spaceEntry) : [];
     const tabListRef = useRef(null);
@@ -2027,7 +2015,7 @@ export default function createLayout(api) {
       ${tabs.map((tab, idx) => {
         const isActive = !selectedPlugin && tab.tab.id === tabEntry?.tab.id;
         const panes = H.listPanes(tab.tab.root);
-        const tone = aggregateTone(world, spaceEntry.machine, panes);
+        const tone = aggregateTone(world, spaceEntry.machine, panes, seenDone);
         const programs = panes
           .map((pane) => terminalProgram(H.terminalForAddress(world, H.paneAddress(spaceEntry.machine, pane))))
           .filter(Boolean);
@@ -3275,15 +3263,26 @@ export default function createLayout(api) {
     const world = api.useWorld();
     const settings = api.useSettings();
     const { paneFocusRequest, appUpdate } = api.useKernelState();
+    const [seenDone, setSeenDone] = useSavedState('plug.agents.seenDone', {});
+    const markAgentSeen = React.useCallback((address) => {
+      if (!address) return;
+      const terminal = H.terminalForAddress(api.getState().world, address);
+      if (terminal?.state === 'finished' || H.statusTone(terminal?.status) !== 'done') return;
+      const stamp = completionStamp(terminal);
+      setSeenDone(current => current[address] === stamp ? current : { ...current, [address]: stamp });
+    }, []);
+    const activity = useMemo(() => ({ seenDone, markAgentSeen }), [seenDone, markAgentSeen]);
     const previousRequest = useRef(paneFocusRequest);
     const shell = useRef(null);
     React.useLayoutEffect(() => {
       if (previousRequest.current === paneFocusRequest) return;
       previousRequest.current = paneFocusRequest;
+      // A jump can reselect an already focused terminal without a DOM focus event.
+      if (paneFocusRequest?.source === 'navigation') markAgentSeen(api.getActiveContext().address);
       if (paneFocusRequest?.source === 'cancel' ||
         (paneFocusRequest?.source === 'pointer' && settings.animatePaneClicks === false)) return;
       return playFocus(shell.current?.querySelector('.plug-workspace'), focusEffect(settings.paneFocusAnimation));
-    }, [paneFocusRequest, settings.paneFocusAnimation, settings.animatePaneClicks]);
+    }, [paneFocusRequest, settings.paneFocusAnimation, settings.animatePaneClicks, markAgentSeen]);
     const active = api.getActiveContext();
     const [renameTarget, setRenameTarget] = useState(null);
     const [dragWidth, setDragWidth] = useState(null);
@@ -3294,26 +3293,17 @@ export default function createLayout(api) {
     const [closeTarget, setCloseTarget] = useState(null);
     const [contributions, setContributions] = useState(null);
     const { pluginRevision } = api.useKernelState();
-    const [seenDone, setSeenDone] = useSavedState('plug.agents.seenDone', {});
-    const markAgentSeen = React.useCallback((address) => {
-      if (!address) return;
-      const terminal = H.terminalForAddress(api.getState().world, address);
-      if (!isAgentTerminal(terminal) || agentState(terminal) !== 'done') return;
-      const stamp = terminal.status_ms ?? terminal.turn ?? 0;
-      setSeenDone((current) => current[address] === stamp ? current : { ...current, [address]: stamp });
-    }, []);
     const overlayName = api.useOverlay();
     const notificationFocus = api.useNotificationFocus();
     const lastNotificationFocus = useRef(notificationFocus);
     React.useLayoutEffect(() => {
       if (lastNotificationFocus.current === notificationFocus) return;
       lastNotificationFocus.current = notificationFocus;
-      markAgentSeen(api.getActiveContext().address);
       setSelectedView(null);
       setMenu(null);
       setRenameTarget(null);
       setCloseTarget(null);
-    }, [notificationFocus, markAgentSeen]);
+    }, [notificationFocus]);
     const activeTabKey = active.tabEntry?.tabKey;
     const pluginTabs = api.getPluginViews('workspace.tab');
     const selectedPlugin = selectedView?.tabKey === activeTabKey
@@ -3466,11 +3456,10 @@ export default function createLayout(api) {
     };
     const activeTab = active.tabEntry;
     const activeSpace = active.spaceEntry;
-    return html`<${MarkAgentSeen.Provider} value=${markAgentSeen}><${PluginMenu.Provider} value=${showMenu}><div className="plug-shell" ref=${shell}>
+    return html`<${AgentActivity.Provider} value=${activity}><${PluginMenu.Provider} value=${showMenu}><div className="plug-shell" ref=${shell}>
       <aside className=${`plug-sidebar${collapsed ? ' collapsed' : ''}${dragWidth !== null ? ' resizing' : ''}`}
         style=${{ width: `${width}px` }}>
         <${Sidebar}
-          seenDone=${seenDone}
           appUpdate=${appUpdate}
           collapsed=${dragWidth === null ? collapsed : dragWidth < collapseAt}
           active=${active}
@@ -3555,7 +3544,7 @@ export default function createLayout(api) {
       ${overlayName === 'space-folder' ? html`<${NewSpaceModal} initialMachine=${active.machine || ''} onClose=${() => api.openOverlay(null)} />` : null}
       ${renameTarget ? html`<${RenameModal} target=${renameTarget} onClose=${() => setRenameTarget(null)} />` : null}
       ${closeTarget ? html`<${ConfirmSpaceClose} entry=${closeTarget} close=${() => setCloseTarget(null)} />` : null}
-    </div></${PluginMenu.Provider}></${MarkAgentSeen.Provider}>`;
+    </div></${PluginMenu.Provider}></${AgentActivity.Provider}>`;
   }
 
   DefaultLayout.effectiveArrangement = applyLocalLayout;

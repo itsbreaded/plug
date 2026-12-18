@@ -154,7 +154,7 @@ export function findPaneByAddress(
 
 export function statusTone(status: unknown): 'working' | 'blocked' | 'done' | 'error' | 'idle' {
   if (!status || typeof status !== 'object') return 'idle';
-  const state = 'state' in status ? String(status.state) : '';
+  const state = 'state' in status ? String(status.state).toLowerCase() : '';
   if (state === 'working') return 'working';
   if (state === 'blocked') return 'blocked';
   if (state === 'done') return 'done';

@@ -161,3 +161,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-155 | 2026-12-18 | Show [live terminal titles](experience.md#default-shell) in pane headers, Agents and the command palette so Codex's title animation follows core events. | Owner |
 | D-156 | 2026-12-18 | Support [hc subagents](subagents.md) and present helpers in Plug's Agents sidebar following herdr-app desktop. | Owner |
 | D-157 | 2026-12-18 | Resolve OQ-043 by matching herdr-app desktop for [explicit terminal kill and ordinary close](subagents.md#focus-peek-and-lifetime). | Owner |
+| D-158 | 2026-12-18 | Show [acknowledged completions](experience.md#default-shell) as Idle consistently across Pane headers, Tabs and Agents after focusing a Pane on any machine. | Owner |
