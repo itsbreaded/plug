@@ -96,6 +96,8 @@ jobs:
             security list-keychains -d user -s "$keychain"
             security default-keychain -d user -s "$keychain"
             security unlock-keychain -p "$password" "$keychain"
+            # Seed only the ephemeral fixture so no interactive access prompt is needed.
+            security add-generic-password -a Plug -s 'Plug Safe Storage' -w "$(openssl rand -base64 16)" -T "$DESKTOP" "$keychain"
             node scripts/credential-restart.mjs "$DESKTOP"
           fi
       - uses: actions/upload-artifact@v6
