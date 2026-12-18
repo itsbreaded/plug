@@ -14,7 +14,7 @@ files:
   - AUTOMATION.md
   - skills/**
 extraFiles:
-  - from: dist/Plug-win32-x64/bin
+  - from: out/automation/bin
     to: bin
 win:
   target: nsis

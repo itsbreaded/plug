@@ -7,7 +7,7 @@
 - Installed copies must check the public GitHub release feed on startup and hourly, download newer stable versions in the background and apply downloaded updates on normal exit. Update errors must be recorded in the app log. Development, portable and isolated test launches skip the updater.
 - Updates replace the application payload. The Plug home, user mods and herdr-core data live outside that payload. [Mod customization and bundled edits](open-questions.md#oq-007--bundled-edits-vs-app-updates) retain their own policy.
 
-The installer carries the same Windows console launcher, harness shims and authoring files as the portable build.
+The installer carries the same Windows console launcher, harness shims and authoring files as the portable build. The Electron build stages the launchers before either packaging path runs.
 
 ## Acceptance
 
@@ -18,3 +18,5 @@ The installer carries the same Windows console launcher, harness shims and autho
 GitHub Actions built and published [v0.1.0](https://github.com/itsbreaded/plug/releases/tag/v0.1.0) with all three release assets. The [first hosted update check](https://github.com/itsbreaded/plug/actions/runs/50214929135) successfully downloaded and installed the published payload after normal exit, then timed out trying to restart the app. The v0.1.1 workflow uses the previously published installer and waits for setup to exit before starting Plug.
 
 The [v0.1.1 release run](https://github.com/itsbreaded/plug/actions/runs/50215635656) installed the published v0.1.0, downloaded v0.1.1 from GitHub Releases, applied it on normal exit and reopened Plug with the same home. The [main build](https://github.com/itsbreaded/plug/actions/runs/50215631267) passed against the release revision.
+
+The v0.1.2 workflow failed before publication because the portable packaging step tried to copy an Electron runtime that had not been downloaded on the hosted runner. Installer builds stage the launchers directly starting with v0.1.3.

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { rcedit } from 'rcedit';
+import { stageWindowsLaunchers } from './windows-launchers.mjs';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const electronDir = path.join(appDir, 'node_modules', 'electron', 'dist');
@@ -52,22 +53,7 @@ fs.mkdirSync(path.join(packagedOutput, 'automation'));
 for (const file of ['pipe.cjs', 'parity.json']) {
   fs.copyFileSync(path.join(nativeOutput, file), path.join(packagedOutput, 'automation', file));
 }
-fs.mkdirSync(path.join(outDir, 'bin'));
-const consoleLauncher = path.join(outDir, 'bin', 'plug.exe');
-fs.copyFileSync(path.join(nativeOutput, 'launcher.exe'), consoleLauncher);
-fs.mkdirSync(path.join(outDir, 'bin', 'harness'));
-const harnessDir = path.join(appDir, 'packages', 'default-bundle', 'mods', 'harness-support');
-const startup = JSON.parse(fs.readFileSync(path.join(harnessDir, 'startup.json'), 'utf8'));
-for (const { sourceExecutable } of startup.windows) {
-  if (!/^[a-zA-Z0-9-]+\.exe$/.test(sourceExecutable) ||
-      !fs.existsSync(path.join(harnessDir, `windows-${path.parse(sourceExecutable).name}-launch.mjs`))) {
-    throw new Error('Invalid bundled Windows harness launcher');
-  }
-  const shim = path.join(outDir, 'bin', 'harness', sourceExecutable);
-  // A single Node runtime on filesystems that support hard links. Archives and FAT drives can use copies.
-  try { fs.linkSync(consoleLauncher, shim); }
-  catch { fs.copyFileSync(consoleLauncher, shim); }
-}
+stageWindowsLaunchers(appDir, nativeOutput, path.join(outDir, 'bin'));
 for (const file of ['AUTOMATION.md', 'MODDING.md']) fs.copyFileSync(path.join(appDir, file), path.join(appRoot, file));
 fs.cpSync(path.join(appDir, 'skills'), path.join(appRoot, 'skills'), { recursive: true });
 fs.cpSync(path.join(appDir, 'packages', 'mod-template'), path.join(appRoot, 'packages', 'mod-template'), { recursive: true });

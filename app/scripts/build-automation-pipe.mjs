@@ -1,6 +1,7 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
+import { stageWindowsLaunchers } from './windows-launchers.mjs';
 
 const output = resolve('out/automation');
 mkdirSync(output, { recursive: true });
@@ -21,4 +22,5 @@ if (process.platform === 'win32') {
   }));
   const result = spawnSync(process.execPath, ['--build-sea', config], { stdio: 'inherit', windowsHide: true });
   if (result.status !== 0) throw result.error ?? new Error('Could not build the Windows launcher. Use Node 26.');
+  stageWindowsLaunchers(resolve('.'), output, resolve(output, 'bin'));
 }
