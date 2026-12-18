@@ -15,6 +15,8 @@ Work from the repository root. Follow AGENTS.md and [the product brief](../../..
 ```powershell
 npm.cmd --prefix app run build
 if ($LASTEXITCODE) { throw 'Build failed' }
+npm.cmd --prefix app run portable
+if ($LASTEXITCODE) { throw 'Portable build failed' }
 node .agents/skills/plug-readme/scripts/capture.mjs
 ```
 
@@ -22,6 +24,8 @@ node .agents/skills/plug-readme/scripts/capture.mjs
 4. Inspect each PNG at full size and at README width. Check terminal clarity, clipping, statuses, labels, spacing, loading indicators, notifications and privacy. Verify that each image illustrates its feature. Adjust scenes, selectors or readiness checks and recapture if needed. Keep product chrome authentic. On failure inspect the debug capture locally. Never publish debug files, logs or the whole run directory.
 
 ## Update the page
+
+Use the portable build so the startup guidance panel sees the shipped Windows launchers. If a fresh install lacks Electron's runtime, run `node app/node_modules/electron/install.js` and repeat the portable build. The demo connects two disposable peers on the same computer through `hc connect` and supplies fictional Jira replies. Never substitute a saved SSH machine or Jira account. Check that the screenshot shows remote Spaces and machine names in Agents, the selected remote pane, and all four bundled plugins. Review the overview, Git toggles, Jira badges and controls, startup preview and recovery statuses. Disclose the simulated data and local transport in the README.
 
 Rewrite the root README around the captured workflow. Lead with who Plug helps and a stable download link. Keep installation, dependencies, shortcuts, trust boundaries, examples and the demo disclosure accurate. Use descriptive alt text and relative links. Keep machine-specific paths, private references, identities, personal hosts and credentials out of prose and images. When adding a scene, update the capture script, gallery allowlist and README together.
 

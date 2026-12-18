@@ -4,7 +4,9 @@
 
 **Accepted (D-160).** The [README](../README.md) shows shipped features, installation and the actual UI. Use the [README refresh skill](../.agents/skills/plug-readme/SKILL.md) after visible changes. Capture an isolated workspace with fictional activity and review every image and link before publication. Keep reference notes portable and exclude personal paths, hosts, credentials and session identifiers from tracked examples.
 
-**Evidence.** On 2026-12-18 the Windows Electron demo rendered six Spaces, five agent rows and three active panes. Run `plug-showcase-mxsmgejk-j1c53` produced the reviewed workspace, command palette and plugin settings captures at double resolution. The gallery check verified the PNGs and repository links.
+**Tour coverage (D-160).** Show local and connected machines together in Spaces. Follow a remote agent into its pane and include screenshots of each bundled plugin in context. Explain which demo inputs are simulated.
+
+**Evidence.** On 2026-12-18 the Windows portable demo rendered six Spaces, five agent rows and three machine groups. Run `plug-showcase-mxsmzxqx-7wz57` connected two disposable peers through `hc connect` on one computer. Selecting a staging agent opened its machine-qualified terminal. The demo used real Git repositories, simulated Jira responses, packaged startup guidance and live recovery status. The gallery check verified nine reviewed PNGs and the repository links. This exercise did not test SSH transport to another host.
 
 ## One line
 
