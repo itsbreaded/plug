@@ -66,6 +66,14 @@ The installed Files & Git package checked on 2026-12-18 differs from a90e453 in 
 
 [Files & Git](../../app/scripts/mod-compat.mjs) run `mxtc5dcm-yn4aa` checked Quick Open, switched the mounted Obsidian filter between Cyberpunk and Paper Light at 1280 and 680 px and checked the frameless editor. Focus kept the same geometry. Placeholder checks apply to fields with a placeholder. [Jira](../../app/scripts/mod-compat-catalog.mjs) run `mxtc5scs-m7nr8` checked the reply textarea’s own one-pixel accent border with no extra outline. [Unit checks](../../app/tests/mod-compat.test.ts) cover the palette and accent text fallback.
 
+### Editable import exercise
+
+2026-12-18, spec 05, D-179 and D-180. The [import exercise](../../app/scripts/mod-import.mjs) uses a disposable profile, separate core and copied desktop inputs. Static translation accepted all 34 installed packages. The four saved layouts are terminals, main, win98 and multiagent-jira. The latter has six distinct directly placed packages, two Jira placements and sixteen packages including referenced dialogs. Some icons are loaded from other packages without a JavaScript import. Copy the referenced artwork too.
+
+Run `plug-import-mxtd9c0m-sqepu` moved the copied source offline and disabled Mod Compatibility. An edit to the generated Files module changed the row identifier used to open a sample file. Changes and Files & Git displayed the Git change. Each layout enabled its own companion and rendered a core pane at 1280 and 680 pixels. Main opened and closed Files. Multiagent Jira used the imported palette, toggled Files & Git and switched between the Jira page and the workspace. The standalone Atom One Dark theme applied. This did not test Jira authentication, installers, every dialog or keyboard shortcuts. Next exercise command and shortcut routing against the translated views.
+
+Plug's existing user settings record explicit theme preferences. These take precedence over a Layout appearance suggestion. The importer does not change that preference. Profile verification uses a fresh Mod Compatibility setting because the plugin host has no active profile path accessor. The [tests](../../app/tests/mod-import.test.ts) cover the bundle guard, collision rollback, saved edits, invalid imports and palette validation.
+
 ### Desktop catalog exercise
 
 The [installed audit](#installed-desktop-mod-audit) describes the pre-change adapter. Run `node app/scripts/mod-compat-catalog.mjs <absolute-mods-directory>` from the repository root with trusted packages. The script copies the supplied packages, runs a disposable core and opens each tool. It substitutes offline responses for external services and uses a local Git fixture for Files and Changes.

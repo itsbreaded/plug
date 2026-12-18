@@ -182,3 +182,5 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-176 | 2026-12-18 | Let [herdr mods](mods.md#experimental-mod-compatibility) own their panel UI. Mod Compatibility supplies no additional header or toolbar. | Owner |
 | D-177 | 2026-12-18 | Keep support for [additional desktop mods](mods.md#experimental-mod-compatibility) entirely inside the Mod Compatibility plugin. Narrows D-170 for this work. | Owner |
 | D-178 | 2026-12-18 | Align the right edge of the remote machine name beneath the existing timestamp in [Agents rows](experience.md#default-shell). Extends D-111. | Owner |
+| D-179 | 2026-12-18 | Support [editable Herdr imports](mods.md#editable-desktop-imports) for whole layouts with their dependent mods, individual mods and themes. The goal is working Plug files that users and external agents can change independently after migration. Extends D-177. | Owner |
+| D-180 | 2026-12-18 | Keep [imported layouts, plugins and themes](mods.md#editable-desktop-imports) exclusively in user storage. Never publish imports into a bundle. | Owner |

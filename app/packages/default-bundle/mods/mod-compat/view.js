@@ -1,0 +1,644 @@
+import { browser, desktop, dispatch } from './desktop.js';
+import { workspace } from './workspace.js';
+import { imageCache, writeText } from './files.js';
+import { controls } from './gpui.js';
+
+// Tools unmount on close or context changes. Keep only
+// draft text and its original comparison basis, never the previous view or host.
+const suspended = new Map();
+export function preserveDrafts(view, key, cx) {
+  if (!(view.drafts instanceof Map)) return;
+  const cleanup = cx.cleanup;
+  cx.cleanup = () => {
+    const drafts = suspended.get(key) ?? new Map();
+    for (const [id, doc] of view.drafts) {
+      if (!doc.editable || !doc.editor) continue;
+      const value = doc.editor.value();
+      if (value === doc.savedValue) continue;
+      const { original, savedValue, crlf, bom } = doc;
+      drafts.set(id, { value, original, savedValue, crlf, bom });
+    }
+    if (drafts.size) suspended.set(key, drafts);
+    cleanup?.();
+  };
+  const notify = cx.notify;
+  cx.notify = () => {
+    if (cx.stopped) return;
+    const drafts = suspended.get(key);
+    if (drafts)
+      for (const [id, draft] of drafts) {
+        const doc = view.drafts.get(id);
+        if (!doc?.editable || !doc.editor || doc.loading) continue;
+        drafts.delete(id);
+        if (!drafts.size) suspended.delete(key);
+        if (doc.editor.value() === draft.value) continue;
+        const { value, ...basis } = draft;
+        doc.conflict = doc.original !== draft.original;
+        Object.assign(doc, basis);
+        doc.editor.set_value(value);
+      }
+    notify();
+  };
+}
+
+export function session(redraw, report) {
+  let stopped = false;
+  const timers = new Set();
+  function schedule(ms, fn, repeat = false) {
+    if (stopped) return;
+    const id = (repeat ? setInterval : setTimeout)(() => {
+      if (!repeat) timers.delete(id);
+      cx.invoke(fn);
+    }, ms);
+    timers.add(id);
+    return {
+      cancel() {
+        clearTimeout(id);
+        timers.delete(id);
+      },
+    };
+  }
+  const cx = {
+    notify() {
+      if (!stopped) redraw();
+    },
+    invoke(fn, value, event) {
+      if (stopped || !fn) return;
+      const task = Object.create(cx);
+      task.stop_propagation = () => {
+        event?.stopPropagation();
+        event?.preventDefault();
+      };
+      try {
+        Promise.resolve(fn(value, task)).catch(cx.error);
+      } catch (e) {
+        cx.error(e);
+      }
+    },
+    error(e) {
+      if (!stopped) report(e.message || String(e));
+    },
+    spawn(fn) {
+      let done = false;
+      schedule(0, async () => {
+        try {
+          await fn(cx);
+        } finally {
+          done = true;
+        }
+      });
+      return { is_done: () => done || stopped };
+    },
+    timer: {
+      every: (ms, fn) => schedule(ms, () => fn(cx), true),
+      after: (ms, fn) => schedule(ms, () => fn(cx)),
+    },
+    sleep: (ms) => new Promise((resolve) => schedule(ms, resolve)),
+    read_from_clipboard: () => navigator.clipboard.readText(),
+    write_to_clipboard: (text) => navigator.clipboard.writeText(text),
+    get stopped() {
+      return stopped;
+    },
+    dispose() {
+      if (stopped) return;
+      stopped = true;
+      cx.cleanup?.();
+      for (const id of timers) clearTimeout(id);
+      timers.clear();
+    },
+    check() {
+      if (stopped) throw Error('Mod unloaded');
+    },
+  };
+  return cx;
+}
+
+export function palette(t) {
+  const onAccent = t.accent_foreground ?? t.solid_foreground ?? t.background;
+  return {
+    ...t,
+    chrome: t.chrome ?? t.surface,
+    dim: t.dim ?? t.muted,
+    input: t.input ?? t.border,
+    canvas: t.canvas ?? t.background,
+    popover: t.popover ?? t.raised,
+    ...Object.fromEntries((t.ansi ?? []).map((color, i) => ['ansi' + i, color])),
+    solid: t.solid ?? t.accent,
+    solid_foreground: t.solid_foreground ?? onAccent,
+    accent_foreground: onAccent,
+  };
+}
+
+export async function mount(ctx, cx, root, folder, placement, services) {
+  const { enabled, create, child: mountChild, asset } = services;
+  const prefix = 'compat:' + root + ':';
+  const directory = root.slice(0, root.lastIndexOf('/'));
+  const name = root.slice(root.lastIndexOf('/') + 1);
+  const settingsBridge = placement.settingsBridge ?? { open: false, command: null };
+  const sharedKey = (k) => 'compat:' + directory + ':shared:' + k;
+  const storage = {
+    removeItem: (k) => {
+      cx.check();
+      localStorage.removeItem(prefix + k);
+    },
+    getItem: (k) => localStorage.getItem(prefix + k),
+    setItem: (k, v) => {
+      cx.check();
+      localStorage.setItem(prefix + k, v);
+    },
+  };
+  const world = workspace(ctx.api, placement, folder);
+  const { tab, machine, spaces, panes, focused } = world;
+  const props = placement.props ?? {
+    ...(root.endsWith('/win98') ? { role: 'desktop' } : {}),
+    pane: focused()?.pane,
+    terminal: placement.address,
+    space: placement.spaceKey,
+    folder: spaces().find((s) => s.active)?.folder,
+  };
+  cx.open_url = (url) => ctx.host.openExternal(url);
+  async function verifyCore() {
+    cx.check();
+    const result = await ctx.host.run('hc', ['server', 'status', '--json']);
+    const expected = ctx.api.getState().world.coreId;
+    if (!expected || result.code || JSON.parse(result.stdout).core?.id !== expected)
+      throw Error('hc and Plug must use the same core to access remote files');
+    cx.check();
+  }
+  if (machine) await verifyCore();
+  if (folder && !/^(?:[A-Za-z]:[\\/]|[\\/]{2}|\/)/.test(folder))
+    throw Error('Choose an absolute local working directory.');
+  const cache = await imageCache(ctx, cx);
+  cx.check();
+  let dialog, resolveCommand;
+  // Only map the selected package's installer assets. Keep appHome private.
+  function guestPath(path) {
+    const prefix = cache.home + '/mods/multiagent-session-resume/kit/';
+    if (typeof path === 'string' && path.startsWith(prefix) && enabled('multiagent-session-resume')) {
+      if (asset) throw Error('Session installer scripts are not included in the imported package.');
+      const name = path.slice(prefix.length);
+      if (['install.ps1', 'install.py'].includes(name))
+        return directory + '/multiagent-session-resume/kit/' + name;
+    }
+    return path;
+  }
+  const layout = {
+    id: 'main',
+    get hidden() {
+      return !!placement.dock?.current?.expanded;
+    },
+    active: name === 'multiagent-jira' ? 'jira-view' : 'workspace-view',
+    children: [
+      { id: 'multiagent-git-panel', hidden: name !== 'multiagent-git' },
+      ...(name === 'multiagent-tabs' && enabled('multiagent-jira') ? [{ id: 'jira-view' }] : []),
+    ],
+  };
+  const h = ctx.React.createElement;
+  function show(prompt, content) {
+    if (dialog) throw Error('Close the current dialog first');
+    function close() {
+      dialog = null;
+      cx.notify();
+    }
+    dialog = h(
+      'div',
+      {
+        role: 'dialog',
+        style: {
+          position: placement.tree ? 'fixed' : 'absolute',
+          inset: '8%',
+          zIndex: 10,
+          overflow: 'auto',
+          padding: 16,
+          background: 'var(--plug-background)',
+          border: '1px solid var(--plug-border)',
+        },
+        onKeyDown: (e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            close();
+          }
+        },
+      },
+      h('button', { type: 'button', className: 'plug-btn', onClick: () => close() }, 'Close'),
+      h('p', null, prompt),
+      content,
+    );
+    cx.notify();
+  }
+  // Herdr keeps common artwork next to the mods directory.
+  const artwork = new Map();
+  function image(path) {
+    if (/^(frame|icons)\/(?:[\w-]+\/)*[\w.-]+\.png$/i.test(path)) {
+      if (!artwork.has(path)) {
+        artwork.set(path, null);
+        (asset
+          ? asset(path, true)
+          : ctx.host.run('node', [
+              '-e',
+              "process.stdout.write(require('fs').readFileSync(process.argv[1]).toString('base64'))",
+              directory + '/../' + path,
+            ])
+        )
+          .then((result) => {
+            if (result.code || !result.stdout || cx.stopped) return;
+            artwork.set(
+              path,
+              h('img', {
+                alt: '',
+                src: 'data:image/png;base64,' + result.stdout,
+                style: { width: '100%', height: '100%', objectFit: 'contain' },
+              }),
+            );
+            cx.notify();
+          })
+          .catch(() => {});
+      }
+      return artwork.get(path);
+    }
+    if (/^(mods|icons)\/(?:[\w-]+\/)*[\w.-]+\.svg$/i.test(path)) return icon(path, true);
+    const src = cache.urls.get(cache.home + '/' + path) ?? placement.parentImages?.get(path);
+    return src
+      ? h('img', { src, alt: 'Preview', style: { width: '100%', height: '100%', objectFit: 'contain' } })
+      : 'Image unavailable';
+  }
+  let child,
+    closing = false;
+  function closeChild() {
+    const old = child;
+    child = null;
+    // A dismissed overlay must release its shared state before the next open.
+    old?.instance?.close();
+    old?.cx.dispose();
+    if (old?.properties?.jiraSettingsDialog) settingsBridge.open = false;
+    if (old) cx.notify();
+  }
+  const cleanup = cx.cleanup;
+  cx.cleanup = () => {
+    closeChild();
+    cleanup?.();
+  };
+  function focusDialog(el) {
+    if (el && !el.contains(document.activeElement)) el.focus();
+  }
+  function openChild(mod, properties) {
+    if (!/^[\w-]+$/.test(mod) || (placement.depth ?? 0) >= 6) throw Error('Invalid or recursive overlay');
+    if (!enabled(mod))
+      throw Error(services.missing?.(mod) ?? 'Enable ' + mod + ' in Mod Compatibility to open this view.');
+    const overlay = crypto.randomUUID();
+    closeChild();
+    const guest = { id: overlay, properties, cx: session(cx.notify, cx.error) };
+    child = guest;
+    mountChild(ctx, guest.cx, directory + '/' + mod, folder, {
+      ...placement,
+      settingsBridge,
+      closing: false,
+      parentImages: { get: (path) => cache.urls.get(cache.home + '/' + path) },
+      openSibling: openChild,
+      depth: (placement.depth ?? 0) + 1,
+      props: { ...properties, overlay },
+      close: () => {
+        if (child === guest)
+          queueMicrotask(() => {
+            if (child === guest) closeChild();
+          });
+      },
+    })
+      .then((instance) => {
+        if (child === guest) {
+          guest.instance = instance;
+          cx.notify();
+        }
+      })
+      .catch((error) => {
+        if (child === guest) {
+          closeChild();
+          cx.error(error);
+        }
+      });
+    return overlay;
+  }
+  const api = {
+    checking: () => false,
+    window: () => ({
+      active: true,
+      visible: true,
+      platform: navigator.platform.startsWith('Win') ? 'windows' : 'linux',
+    }),
+    layout: () => placement.tree?.root ?? layout,
+    spaces,
+    panes,
+    focused,
+    ...desktop(
+      ctx,
+      cx,
+      world,
+      { ...placement, directory, asset, localOnly: !!folder },
+      props,
+      storage,
+      verifyCore,
+    ),
+    pickFiles: (opts) => bridge.pickFiles(opts),
+    closeOverlay(id) {
+      if (closing || cx.stopped) return;
+      if (placement.close && (!id || id === props.overlay)) {
+        placement.closing = true;
+        return placement.close();
+      }
+      if (child && child.id === id) return closeChild();
+      if (!id && name !== 'multiagent-git-modes') placement.dock?.current?.close();
+    },
+    machines: () => ctx.api.getState().world.machines,
+    settings: () => {
+      const s = ctx.api.getState().settings;
+      return {
+        zoom: 1,
+        font_size: s?.terminalFontSize ?? 13,
+        font_family: s?.terminalFontFamily || 'monospace',
+      };
+    },
+    theme: () => palette(ctx.api.getState().theme),
+    shared: (key) =>
+      JSON.parse(localStorage.getItem(sharedKey(key)) ?? storage.getItem('shared:' + key) ?? 'null'),
+    setShared: (key, value) => {
+      cx.check();
+      localStorage.setItem(sharedKey(key), JSON.stringify(value ?? null));
+    },
+    exec: async (file, args, { cwd: dir, on, stdin, input, timeout } = {}) => {
+      cx.check();
+      if (stdin != null || input != null) throw Error('Process input unsupported');
+      if (on || machine || file === 'hc') await verifyCore();
+      if (on) {
+        if (on !== machine) throw Error('Unexpected remote machine');
+        const argsForHost = ['exec', '--on', on];
+        if (dir) argsForHost.push('--cwd', dir);
+        if (timeout) argsForHost.push('--timeout', String(Math.min(600, Math.ceil(timeout / 1000))));
+        const result = await ctx.host.run('hc', [...argsForHost, '--', file, ...args]);
+        // The guest probes for sh on unknown machines. A failed spawn is distinct from an exit code.
+        if (result.code) {
+          let failure;
+          try {
+            failure = JSON.parse(result.stderr).error;
+          } catch {}
+          if (failure?.kind === 'spawn_failed') throw Error(failure.message);
+        }
+        return result;
+      }
+      return ctx.host.run(file, args.map(guestPath), dir);
+    },
+    readTextFile: async (path, options) => {
+      cx.check();
+      if (options?.on) {
+        if (options.on !== machine) throw Error('Unexpected remote machine');
+        await verifyCore();
+        const res = await ctx.host.run('hc', ['file', 'read', '--on', options.on, '--', path]);
+        if (res.code) throw Error(res.stderr || 'Remote file read failed');
+        return res.stdout;
+      }
+      if (bridge.selected.has(path)) return bridge.selected.get(path).text();
+      if (path === cache.home + '/settings.json') return null;
+      return ctx.host.readText(guestPath(path));
+    },
+    writeTextFile: (path, text, expected) => {
+      cx.check();
+      return writeText(ctx.host, path, text, expected, cx.check);
+    },
+    appHome: () => cache.home,
+    notify: (title, body) => {
+      cx.check();
+      ctx.notify(String(title?.title ?? title), title?.body ?? body);
+    },
+    nextCommand: () =>
+      new Promise((resolve) => {
+        resolveCommand = resolve;
+      }),
+    watchFolder: cache.watchFolder,
+    pickFolder: () => ctx.host.pickDirectory(),
+    run: (cmd, { id, ...size } = {}) => {
+      if (closing) return;
+      if (placement.tree?.update(cmd, id, size)) return;
+      const node = id === 'main' ? layout : layout.children.find((child) => child.id === id);
+      cx.check();
+      const open = placement.closing ? placement.openSibling : openChild;
+      if (cmd === 'mod.open') return open(size.name, {});
+      if (cmd === 'layout.show' && id === 'multiagent-git-panel' && name !== 'multiagent-git')
+        return open('multiagent-git', {});
+      if (id === 'panel' && cmd === 'layout.show' && child) return;
+      if (cmd === 'tab.rename' && !size.name)
+        return open('prompt', {
+          title: 'Rename tab',
+          value: spaces()
+            .flatMap((s) => s.tabs)
+            .find((t) => t.id === id)?.name,
+          command: { name: cmd, args: { id } },
+        });
+      if (cmd === 'multiagent-git.collapse') return placement.dock?.current?.expand(false);
+      if (cmd === 'layout.select') {
+        if (size.child === 'workspace-view')
+          return placement.close ? placement.close() : placement.dock?.current?.close();
+        const target = { 'jira-view': 'multiagent-jira', files: 'files', changes: 'changes' }[size.child];
+        if (target) return open(target, {});
+      }
+      if (!cmd.startsWith('layout.')) {
+        try {
+          return Promise.resolve(dispatch(ctx.api, world, cmd, { id, ...size })).catch(cx.error);
+        } catch (e) {
+          return cx.error(e);
+        }
+      }
+      if (!node || !['layout.resize', 'layout.show', 'layout.hide'].includes(cmd))
+        return cx.error(Error('Unsupported action: ' + cmd));
+      if (cmd === 'layout.resize') node.size = size;
+      else if (node === layout) placement.dock?.current?.expand(cmd === 'layout.hide');
+      else if (cmd === 'layout.hide') {
+        if (placement.close) placement.close();
+        else placement.dock?.current?.close();
+      }
+      cx.notify();
+    },
+    openOverlay: ({ mod, props }) => {
+      if (closing || cx.stopped) return;
+      if (placement.closing) return placement.openSibling(mod, props);
+      if (enabled(mod)) return openChild(mod, props);
+      if (mod === 'multiagent-git-notes') {
+        const text = props.notes.map((n) => n.file + ':' + n.startLine + ' — ' + n.text).join('\n');
+        return show(
+          'Review notes',
+          h(
+            'div',
+            null,
+            h('pre', { style: { whiteSpace: 'pre-wrap', userSelect: 'text' } }, text),
+            h(
+              'button',
+              {
+                className: 'plug-btn',
+                type: 'button',
+                onClick: () => cx.write_to_clipboard(text).catch(cx.error),
+              },
+              'Copy notes',
+            ),
+          ),
+        );
+      }
+      if (mod !== 'multiagent-git-image') return openChild(mod, props);
+      show(props.name, h('div', { style: { width: props.width, height: props.height } }, image(props.path)));
+    },
+  };
+  const icons = new Map();
+  function icon(path, original = false) {
+    const file = path.split('/').pop();
+    if (!icons.has(path)) {
+      const fallback = {
+        'git-compare.svg': '⇄',
+        'chevron-left.svg': '‹',
+        'file.svg': '▯',
+        'file-text.svg': '▤',
+        'files.svg': '▤',
+        'x.svg': '×',
+        'chevron-down.svg': '⌄',
+        'chevron-right.svg': '›',
+        'folder.svg': '▰',
+        'plus.svg': '+',
+        'minus.svg': '−',
+        'zoom.svg': '□',
+        'spinner.svg': '…',
+        'git-branch.svg': '⑂',
+      };
+      icons.set(path, fallback[file] || '·');
+      if (/^(mods|icons)\/(?:[\w-]+\/)*[\w.-]+\.svg$/.test(path)) {
+        (asset
+          ? asset(path)
+          : ctx.host.readText(
+              path.startsWith('icons/') ? directory + '/../' + path : directory + path.slice(4),
+            )
+        )
+          .then((svg) => {
+            if (!svg || cx.stopped) return;
+            const url = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+            icons.set(
+              path,
+              original
+                ? h('img', {
+                    alt: '',
+                    src: 'data:image/svg+xml,' + encodeURIComponent(svg),
+                    style: { width: '100%', height: '100%' },
+                  })
+                : ctx.React.createElement('span', {
+                    style: {
+                      display: 'block',
+                      width: '100%',
+                      height: '100%',
+                      background: 'currentColor',
+                      mask: url + ' center / contain no-repeat',
+                    },
+                  }),
+            );
+            cx.notify();
+          })
+          .catch(() => {});
+      }
+    }
+    return icons.get(path);
+  }
+  const ui = controls(ctx.React, cx, icon, image);
+
+  const bridge = browser(ctx, cx, ui, directory);
+  const View = await create({
+    ctx,
+    props,
+    actions: api,
+    globals: bridge.globals,
+    fetch: bridge.fetch,
+    // The desktop browser extension starts terminals and controls a native split.
+    // Supply a passive preview here without creating terminals behind Plug's Layout.
+    adapt(file, exports) {
+      // Herdr shares the settings mailbox between the Jira page and its modal.
+      if (name === 'multiagent-jira' && file === 'constants.js' && exports.settingsBridge)
+        return { ...exports, settingsBridge };
+      if (file !== 'browser-preview.js' || !exports.browserPreviewMethods) return exports;
+      return {
+        ...exports,
+        browserPreviewMethods: {
+          openBrowserPreview(doc) {
+            if (doc.conflict || this.dirty(doc))
+              return cx.error(Error('Resolve conflicts and save before previewing.'));
+            if (typeof doc.original !== 'string') return cx.error(Error('Wait for the HTML file to load.'));
+            show(
+              'Static HTML preview · Scripts and external resources disabled',
+              h('iframe', {
+                sandbox: '',
+                title: 'Static HTML preview',
+                style: { border: 0, width: '100%', height: '80%', background: 'white' },
+                srcDoc:
+                  "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\">" +
+                  doc.original,
+              }),
+            );
+          },
+          closeBrowserPreview() {
+            dialog = null;
+            cx.notify();
+          },
+        },
+      };
+    },
+    kit: ui.kit,
+    base: ui.base,
+    storage,
+    crypto: { randomUUID: () => crypto.randomUUID() },
+    fs: cache.fs,
+  });
+  cx.check();
+  if (typeof View !== 'function') throw Error('Expected a default View class in main.js');
+  const view = new View();
+  view.init?.(props, cx);
+  preserveDrafts(view, JSON.stringify([root, tab, machine]), cx);
+  return {
+    close() {
+      if (closing) return;
+      closing = true;
+      cx.invoke(() => view.close?.(cx));
+    },
+    dirty: () =>
+      view.drafts instanceof Map &&
+      [...view.drafts.values()].some((doc) => doc.saving || view.editor?.dirty?.(doc)),
+    command(name) {
+      cx.check();
+      if (!resolveCommand) throw Error('Mod is not waiting for a command');
+      resolveCommand(name);
+      resolveCommand = null;
+    },
+    render: () => {
+      return h(
+        ctx.React.Fragment,
+        null,
+        ui.render(view.render(cx)),
+        dialog,
+        child?.instance &&
+          h(
+            'div',
+            {
+              role: 'dialog',
+              key: child.id,
+              style: {
+                position: placement.tree ? 'fixed' : 'absolute',
+                inset: placement.tree ? '8%' : 0,
+                background: 'var(--plug-background)',
+                zIndex: 20,
+                overflow: 'auto',
+              },
+              tabIndex: -1,
+              ref: focusDialog,
+              onKeyDown: (e) => {
+                if (e.key === 'Escape' && !e.defaultPrevented) {
+                  e.stopPropagation();
+                  closeChild();
+                }
+              },
+            },
+            child.instance.render(),
+          ),
+      );
+    },
+  };
+}

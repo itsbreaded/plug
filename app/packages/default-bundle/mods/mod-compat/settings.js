@@ -1,3 +1,4 @@
+import {ImportSettings} from './import-settings.js';
 import { directoryKey, scan, sources } from './catalog.js';
 
 export function settings(ctx) {
@@ -99,6 +100,7 @@ export function settings(ctx) {
     </section>`;
   }
   return html`<div className="plug-settings-pad" data-compat-settings="">
+    <${ImportSettings} ctx=${ctx} />
     <div className="plug-form-row">
       <strong style=${{ flex: 1 }}>Mod directories</strong>
       ${!!list.length && html`<button type="button" className="plug-btn small" disabled=${busy} onClick=${() => refresh()}>Refresh</button>`}

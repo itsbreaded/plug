@@ -336,6 +336,9 @@ export function controls(React, cx, icon, image) {
       this.items.push(...items);
       return this;
     }
+    map(fn) {
+      return fn(this);
+    }
     when(test, fn) {
       return test ? fn(this) : this;
     }

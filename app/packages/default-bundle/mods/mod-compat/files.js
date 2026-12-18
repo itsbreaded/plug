@@ -91,7 +91,7 @@ export async function imageCache(ctx, cx) {
   try {
     result = await ctx.host.run('node', ['-e', 'process.stdout.write(require("node:os").tmpdir())']);
   } catch (error) {
-    throw Error('Mod Compatibility requires Node.js on PATH. ' + error.message);
+    throw Error('This view requires Node.js on PATH. ' + error.message);
   }
   cx.check();
   if (result.code || !result.stdout) throw Error('Cannot locate the local temporary directory');

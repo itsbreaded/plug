@@ -65,7 +65,7 @@ export function desktop(ctx, cx, workspace, placement, props, storage, verifyCor
     terminals,
     layoutOptions: () => ({ sidebar_button: 'hide', ...settings().layoutOptions }),
     layouts: () => [{ id: 'default', name: 'Default' }],
-    updates: () => ({ app: api.getState().world.update, mode: 'manual' }),
+    updates: () => ({ app: api.getState().world.update ?? {}, mode: 'manual' }),
     keys: () =>
       Object.entries(settings().keybindings ?? {}).flatMap(([action, keys]) => ({
         section: 'global',
@@ -96,14 +96,22 @@ export function desktop(ctx, cx, workspace, placement, props, storage, verifyCor
     },
     async playSound(path) {
       if (!/^mods\/[\w-]+\/sounds\/[\w.-]+\.mp3$/.test(path)) throw Error('Invalid sound path');
-      const res = await ctx.host.run('node', [
-        '-e',
-        "process.stdout.write(require('fs').readFileSync(process.argv[1]).toString('base64'))",
-        placement.directory + '/' + path.slice(5),
-      ]);
+      const res = placement.asset
+        ? await placement.asset(path, true)
+        : await ctx.host.run('node', [
+            '-e',
+            "process.stdout.write(require('fs').readFileSync(process.argv[1]).toString('base64'))",
+            placement.directory + '/' + path.slice(5),
+          ]);
       cx.check();
       if (res.code) throw Error('Unable to read sound');
-      return new Audio('data:audio/mpeg;base64,' + res.stdout).play();
+      const bytes = Uint8Array.from(atob(res.stdout), (c) => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+      const audio = new Audio(url);
+      const release = () => URL.revokeObjectURL(url);
+      audio.onended = release;
+      audio.onerror = release;
+      await audio.play().catch(release);
     },
   };
 }

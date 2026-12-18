@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import { existsSync, cpSync, renameSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join, resolve, basename } from 'node:path';
+import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
+const run = prepareRun({ prefix: 'plug-import' });
+run.env.PLUG_BACKGROUND_TEST = '1';
+run.env.GIT_CEILING_DIRECTORIES = run.runDir;
+const source = join(run.runDir, 'source'),
+  folder = join(run.runDir, 'demo');
+for (const area of ['mods', 'themes', 'layouts', 'frame', 'icons'])
+  if (existsSync(resolve(process.argv[2], area)))
+    cpSync(resolve(process.argv[2], area), join(source, area), {
+      recursive: true,
+      filter: (p) => !basename(p).startsWith('.'),
+    });
+mkdirSync(folder);
+const git = (...args) => execFileSync('git', args, { cwd: folder, encoding: 'utf8' });
+git('init', '-q');
+writeFileSync(join(folder, 'sample.txt'), 'before\n');
+git('add', 'sample.txt');
+git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'sample');
+writeFileSync(join(folder, 'sample.txt'), 'after edit\n');
+writeFileSync(join(run.appHome, 'settings.json'), JSON.stringify({ enabledPlugins: ['mod-compat'] }));
+let app;
+await startIsolatedCore(run);
+try {
+  app = await launchApp(run);
+  console.log(run.screensDir);
+  const { cdp } = app,
+    ev = (code) => cdp.evaluate(code),
+    wait = (code) => cdp.waitFor(code, { label: code, timeoutMs: 18000 });
+  await ev(
+    `window.api=__plug.kernel.getApi();window.q=s=>document.querySelector(s);window.plug.action('space.new',{name:'Import',folder:${JSON.stringify(folder)}})`,
+  );
+  await wait("!!__plug.kernel.plugins.get('mod-compat')");
+  await ev(
+    `window.compat=__plug.kernel.plugins.get('mod-compat').ctx;compat.host.pickDirectory=async()=>${JSON.stringify(source)};api.openOverlay('settings:plugins')`,
+  );
+  await wait("!!q('[data-plugin-id=mod-compat] .plug-plugin-gear')");
+  await ev("q('[data-plugin-id=mod-compat] .plug-plugin-gear').click()");
+  await wait("!!q('[data-import] button')");
+  await ev("q('[data-import] button').click()");
+  await wait("!!q('[data-import] select')");
+  for (const choice of [
+    'theme/atom-one-dark',
+    'plugin/files',
+    'plugin/changes',
+    'plugin/multiagent-git',
+    'layout/terminals',
+    'layout/main',
+    'layout/multiagent-jira',
+    'layout/win98',
+  ]) {
+    await ev(
+      `window.sel=q('[data-import] select');sel.value='${choice}';sel.dispatchEvent(new Event('change',{bubbles:true}))`,
+    );
+    await wait("!q('[data-import] button.primary').disabled");
+    await ev("q('[data-import] button.primary').click()");
+    await wait("!!q('[data-import] [role=status]')&&!q('[data-import] button.primary').disabled");
+    const result = await ev("q('[data-import] [role=status]').innerText");
+    console.log(choice, result.slice(0, 170));
+    assert.match(result, /Created imported-/);
+  }
+  await sleep(4500);
+  const file = join(run.appHome, 'mods/imported-files/views/files/main.js');
+  const original = readFileSync(file, 'utf8');
+  assert.ok(!original.includes('from "herdr"'));
+  writeFileSync(file, original.replace('file-${path}', 'edited-${path}'));
+  await sleep(500);
+  renameSync(source, source + '-offline');
+  await ev("api.openOverlay(null);api.toggleMod('plugin','mod-compat')");
+  await wait("!__plug.kernel.plugins.has('mod-compat')");
+
+  const enable = async (name) => {
+    await ev("api.toggleMod('plugin','imported-" + name + "')");
+    await wait("__plug.kernel.plugins.has('imported-" + name + "')");
+  };
+  for (const name of ['files', 'changes', 'multiagent-git']) {
+    await enable(name);
+    await wait("!!q('.plug-tools .plug-btn')");
+    await ev("q('.plug-tools .plug-btn').click()");
+    console.log('Opening', name);
+    await wait("!!q('[data-compat=" + name + "]')");
+    if (name === 'multiagent-git') {
+      await wait("!!q('[data-gpui=workspace-source-control]')");
+      await ev("q('[data-gpui=workspace-source-control]').click()");
+    }
+    if (name === 'files') {
+      await wait('!!q(\'[data-gpui="edited-sample.txt"]\')');
+      await ev('q(\'[data-gpui="edited-sample.txt"]\').click()');
+      await wait("q('[data-compat] textarea')?.value.includes('after edit')");
+    } else await wait("q('[data-compat]')?.innerText.includes('sample.txt')");
+    console.log('Opened', name);
+    await ev("api.toggleMod('plugin','imported-" + name + "')");
+    await wait("!q('[data-compat]')");
+  }
+
+  for (const name of ['terminals', 'main', 'win98', 'multiagent-jira']) {
+    await ev("api.setSettings({layout:'imported-layout-" + name + "'})");
+    await wait("!!q('[data-enable-views]')");
+    await ev("q('[data-enable-views]').click()");
+    await wait("!!q('[data-region] [data-compat] [data-gpui]')&&!!q('[data-plug-pane-id]')");
+    await sleep(650);
+    if (name === 'main' || name === 'multiagent-jira') {
+      const main = name === 'main';
+      const button = main ? 'panel-files' : 'panel-multiagent-git';
+      const region = main ? 'files' : 'multiagent-git-panel';
+      const click = () => ev("q('[data-gpui=" + button + "]').click()");
+      await click();
+      await wait("q('[data-region=" + region + "]')?.offsetWidth>0");
+      await click();
+      await wait("!q('[data-region=" + region + "]')?.offsetWidth");
+      if (!main) {
+        await wait("api.getState().themeId==='imported-layout-multiagent-jira'");
+        await ev("q('[data-gpui=jira-main-toggle]').click()");
+        await wait("q('[data-region=jira-view]')?.offsetWidth>0");
+        await ev("q('[data-gpui=jira-main-toggle]').click()");
+        await wait("q('[data-region=workspace-view]')?.offsetWidth>0");
+      }
+    }
+    console.log(
+      name,
+      await ev("Array.from(document.querySelectorAll('[data-compat]'),el=>el.dataset.compat)"),
+    );
+    assert.deepEqual(await ev("Array.from(document.querySelectorAll('[role=alert]'),e=>e.innerText)"), []);
+    for (const width of [1280, 680]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 800,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await sleep(300);
+      await cdp.screenshot(join(run.screensDir, name + width + '.png'));
+    }
+    await ev("api.setSettings({layout:'default'})");
+    await wait("!q('[data-region]')");
+  }
+  await ev("api.setSettings({theme:'imported-atom-one-dark'})");
+  await wait("api.getState().theme.background==='#21252b'");
+} catch (error) {
+  console.error(
+    await app?.cdp.evaluate(
+      "({text:document.body.innerText.replace(/ +/g,' ').slice(-650),errors:__plug.kernel.getState().pluginErrors})",
+    ),
+  );
+  throw error;
+} finally {
+  await app?.close();
+  await stopIsolatedCore(run);
+}

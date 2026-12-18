@@ -62,6 +62,16 @@ Run `node app/scripts/showcase.mjs` after build and repeat with `--portable` aft
 
 ## Plugin
 
+### Editable desktop imports
+
+**Accepted goal (D-179).** A Herdr user can bring over a layout with its dependent views, an individual plugin or a theme. Imported files belong to the user and remain editable with the source unavailable and Mod Compatibility disabled. Keep the importer optional and isolated under D-177.
+
+**Experimental implementation.** In Mod Compatibility settings, choose a trusted desktop profile or mods directory and select an item. Imports go only to the active user profile (D-180). Verify it with a fresh plugin setting before writing. Reject unverified destinations, linked output directories and bundled folders. Imports use an imported- prefix and refuse existing output paths. Choose the generated Layout and enable its imported views there. Standalone plugins open from the default toolbar. Standalone themes appear in the theme picker. Return via Default layout.
+
+The importer parses static JavaScript imports without running initializers. It emits per-placement module factories and local React controls and Plug host functions. A generated Layout renders the saved tree and core terminal panes. Its companion plugin owns the views and literal dialog dependencies in one self-contained package. A linked or inline theme becomes a separate token file. No new kernel contract or cross-package code imports are involved. Removing the generated files after switching back and disabling the plugin undoes the installation.
+
+**Partial.** The generated controls still expose desktop method names. Check MIGRATION.md for unresolved dialogs and manual checks. Missing required placements and unsupported imports fail before publication. Dynamic commands, appearance and sizing options, shortcuts, external services and alternate layouts need further [verification](research/herdr-notes.md#editable-import-exercise). The stable contract remains open under OQ-030.
+
 ### Experimental mod compatibility
 
 **Accepted (D-170).** Load trusted herdr-app desktop JavaScript directly from a user-selected mods directory. Start with the owner's multiagent-git package unchanged. Keep this opt-in experiment independent of native mod discovery and of [OQ-018](open-questions.md#oq-018--compatibility-with-herdrs-herdr-plugintoml-plugins) about TUI executables.
