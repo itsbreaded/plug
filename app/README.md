@@ -92,7 +92,7 @@ New-Item -ItemType Directory -Path .runs -Force | Out-Null
 New-Item -ItemType File -Path .runs/use-installed-profile -Force | Out-Null
 ```
 
-Plug then uses your normal app home (or `PLUG_HOME`) and normal core connection. The two windows share Spaces, terminals, settings files, mods, and plugin data. Each dev launch uses its own Electron profile and cache, credentials, logs and automation endpoint. The dev view starts from the installed profile's saved view once. Later launches restore the checkout's own view and window state under `app/.runs/views/<app-home-hash>/`. Reopening an app loads the latest shared settings and key bindings. Use `npm run dev -- --isolated` for a one-off isolated launch, or remove the marker to restore the default. The marker lives in the ignored `.runs` directory.
+Plug then uses your normal app home (or `PLUG_HOME`) and normal core connection. The two windows share Spaces, terminals, settings files, mods, and plugin data. Dev keeps a separate Electron profile and encrypted credentials under `dev-profiles/<checkout-hash>/` in the app home. They survive restarts of this checkout. Re-enter tokens saved in older temporary dev profiles once. Logs and automation endpoints are per launch. The dev view starts from the installed profile's saved view once. Later launches restore the checkout's own view and window state under `app/.runs/views/<app-home-hash>/`. Reopening an app loads the latest shared settings and key bindings. Use `npm run dev -- --isolated` for a one-off isolated launch, or remove the marker to restore the default. The marker lives in the ignored `.runs` directory.
 
 For remote tests, the local isolated core adds a machine with a dedicated remote `HC_SESSION`
 (e.g. `plug-rem-<suffix>`); remote tests use a disposable `/tmp/plug-omp-<suffix>` directory and stop
@@ -201,7 +201,7 @@ electron/              Electron userData/cache for this app home
 ```
 
 Bundled defaults live in `packages/default-bundle/` with the same `layouts/`, `mods/`, `themes/`
-shape and are loaded through the same loader. See [MODDING.md](MODDING.md) for the authoring path,
+shape and are loaded through the same loader. Plugins can use [optional settings, JSON storage and encrypted credentials](MODDING.md#plugin-data-and-credentials). See [MODDING.md](MODDING.md) for the authoring path,
 template (`packages/mod-template`).
 
 ## Known limits and unverified items

@@ -36,6 +36,18 @@ function settings(ctx) {
   const enabled = ctx.getSetting('statuses', true);
   const suite = suites.get(ctx);
   const secret = c => c.site + '/' + c.email;
+  const key = connection && secret(connection);
+  const [savedKey, setSavedKey] = React.useState(null);
+  React.useEffect(() => {
+    let active = true;
+    if (key) ctx.secrets.has(key).then(found => {
+      if (active) setSavedKey(found ? key : null);
+    }).catch(() => {
+      if (active) setMessage('Could not read credential storage.');
+    });
+    return () => { active = false; };
+  }, [ctx, key]);
+  const hasToken = key && savedKey === key;
 
   async function update(action) {
     setBusy(true);
@@ -55,7 +67,7 @@ function settings(ctx) {
     const next = { site, email: data.get('email').trim() };
     const token = data.get('token').trim();
     return update(async () => {
-      if (!token && (!connection || secret(connection) !== secret(next))) {
+      if (!token && (key !== secret(next) || !await ctx.secrets.has(key))) {
         setMessage('Enter an API token for this site and email.');
         return;
       }
@@ -65,6 +77,7 @@ function settings(ctx) {
         return;
       }
       if (token) await ctx.secrets.set(secret(next), token);
+      setSavedKey(secret(next));
       await ctx.setSetting('connection', next);
       suite.restart();
       form.elements.token.value = '';
@@ -87,7 +100,7 @@ function settings(ctx) {
         </label>
         <label style=${field}>API token
           <input className="plug-input" name="token" type="password" autoComplete="new-password"
-            placeholder=${connection ? 'Blank keeps saved token' : 'Enter your Jira API token'} />
+            placeholder=${hasToken ? 'Blank keeps saved token' : 'Enter your Jira API token'} />
         </label>
       </div>
       <div style=${{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -98,6 +111,7 @@ function settings(ctx) {
             await ctx.setSetting('connection', null);
             suite.restart();
             await ctx.secrets.delete(secret(connection));
+            setSavedKey(null);
             for (const name of ['site', 'email', 'token']) form.elements[name].value = '';
             setMessage('Disconnected.');
           });

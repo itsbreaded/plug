@@ -250,7 +250,12 @@ if (!isolationFailure) {
 
 async function bootstrap(): Promise<void> {
   app.setName('Plug');
-  const electronHome = path.join(runtimeHome, 'electron');
+  // Keep Chromium's wrapped key and the ciphertext together across dev launches.
+  // A separate userData directory also gives each checkout its own writer lock.
+  const profileHome = devRuntimeHome
+    ? path.join(appHome, 'dev-profiles', createHash('sha256').update(appRoot).digest('hex'))
+    : appHome;
+  const electronHome = path.join(profileHome, 'electron');
   fs.mkdirSync(electronHome, { recursive: true });
   app.setPath('userData', electronHome);
   app.setPath('sessionData', electronHome);
@@ -264,7 +269,7 @@ async function bootstrap(): Promise<void> {
   const harnessStartup = new HarnessStartup(path.dirname(process.execPath), path.join(bundledDir, 'mods', 'harness-support', 'startup.json'), () =>
     !args.safeMode && !args.noBundledMods && !(storage.getSettings().disabledMods ?? []).some((id) =>
       id === 'harness-support' || id === 'plugin:harness-support'));
-  const secrets = new PluginSecretsStore(path.join(runtimeHome, 'secrets-v1'), {
+  const secrets = new PluginSecretsStore(path.join(profileHome, 'secrets-v1'), {
     available: async () => {
       // The async Linux API may use a fallback provider. The Windows and macOS
       // implementations have OS-backed providers on supported releases.

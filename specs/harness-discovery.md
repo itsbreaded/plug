@@ -31,7 +31,7 @@ The display name is **Plug Startup Instructions** (D-129). Existing settings and
 | `plug context` | Current app instance, machine, Space, Tab, pane and terminal identity. Distinguish the caller from the focused pane. Report missing or stale context explicitly. |
 | `plug capabilities` | Available operations, providers, effects and reasons for unavailable features in this instance. |
 | `plug command list` and `plug api schema --live` | Current owner-qualified commands and their typed contracts, including changes after reload. |
-| `plug mod guide` | Active Layout, relevant user mod directories, public SDK, templates and [authoring workflow](../app/MODDING.md). Show how to add a plugin, derive a Layout, inspect reload results and recover from an error. Preserve bundled sources. |
+| `plug mod guide` | Active Layout, relevant user mod directories, public SDK, templates and [authoring workflow](../app/MODDING.md). Explain [optional plugin storage](../app/MODDING.md#plugin-data-and-credentials) per D-154. Show how to add a plugin, derive a Layout, inspect reload results and recover from an error. Preserve bundled sources. |
 | `plug doctor` | Bounded, read-only diagnostics for CLI resolution, connection, caller verification, provider status and startup guidance. Omit secrets, raw environment, prompts and terminal output. |
 
 Reuse the same descriptors, command registry and [protocol](automation.md#connection-and-protocol). Keep static guidance available offline and label live information unavailable when disconnected. With mods disabled, the CLI still explains built-ins and reports missing providers. Never imply that a remote shell can call back into the local app. Follow the existing remote boundary and report the local machine-targeting alternative.

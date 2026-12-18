@@ -156,3 +156,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-151 | 2026-12-17 | Keep [Space rows](experience.md#default-shell) vertically stable when Jira badges appear or disappear. | Owner |
 | D-152 | 2026-12-17 | Give Spaces and Agents [equal sidebar space](experience.md#default-shell) with minimal padding. Remove Show sidebar from [Appearance](experience.md#settings) while keeping drag to collapse. | Owner |
 | D-150 | 2026-12-17 | Resolve OQ-042 with the [Git display defaults](experience.md#git-information-in-spaces-and-panes). Show the repository on the Space row, the branch after the directory in each pane header, and nonzero upstream counts in both locations. | Owner |
+| D-154 | 2026-12-18 | Persist saved settings across restarts of the same profile and protect tokens and passwords with [encrypted storage](storage-and-restore.md#kernel-storage). Offer plugin storage as an option and explain it in plugin creation guides. | Owner |

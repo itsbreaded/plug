@@ -93,7 +93,8 @@ focus/zoom/weights/swaps.
 
 In the default Layout, the first line of `description` is the summary in the Plugins list. Use additional paragraphs for details, separated by `\n` in JSON. The info icon opens the full text even while the plugin is disabled. An enabled plugin can add a `plugin.info` panel for read-only details such as live status. Reserve `settings` fields and the `settings.plugin` panel for editable controls. The settings header offers the same information popup.
 
-Start from `packages/mod-template/`. A plugin is a folder
+Start from `packages/mod-template/`. Plug offers [optional storage](#plugin-data-and-credentials)
+for settings, data and credentials. A plugin is a folder
 with:
 
 `mod.json`:
@@ -135,7 +136,7 @@ An invalid ID keeps an already running plugin under its previous identity and ap
   `ctx.getSetting` and `ctx.setSetting` methods as declarative fields. Reads resolve the stored field, explicit fallback,
   or declaration default in that order. Defaults are available during activation.
 
-Plugin `ctx` provides: `{ pluginId, api, React, html, storage: { get(), set(value) }, getSetting(key,
+Plugin `ctx` provides: `{ pluginId, api, React, html, secrets, storage: { get(), set(value) }, getSetting(key,
 fallback), setSetting(key, value), notify(title, body?, tone?) }`. See
 [the SDK](packages/plug-sdk/src/index.ts) for the typed interface.
 
@@ -311,6 +312,21 @@ alternate screens have no history of their own. A missing surface or unavailable
 returns `status: 'unavailable'` with a reason.
 
 ### Plugin data and credentials
+
+Plugins may manage their own storage or use Plug's built-in services. Keep the plugin ID
+stable across updates. For example, a plugin can save a preference and a progress marker.
+
+```js
+const interval = ctx.getSetting('minutes', 15);
+await ctx.setSetting('minutes', interval);
+const state = await ctx.storage.get();
+await ctx.storage.set({ ...state, lastCheck: Date.now() });
+```
+
+Setting writes update one field. Storage writes replace the entire JSON document.
+Both are readable on disk. Keep passwords, API tokens and other credentials out of
+these stores, logs and archives. If encryption is unavailable, report the error
+and avoid saving a plaintext fallback.
 
 `ctx.storage` stores JSON values in `data/plugins-v1/` by exact plugin ID. Earlier
 `data/<plugin>.json` files are preserved. Settings → About shows candidate owners if a

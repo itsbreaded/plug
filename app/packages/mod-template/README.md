@@ -8,4 +8,12 @@ the broker API, and the plugin's command, panel and settings appear automaticall
 - `mod.json` — id, title, palette entries
 - `main.js` — default export with `commands`, `panels`, `settings`, optional `palette`
 
-See `../MODDING.md` for the full API; this folder is the starter example.
+Plug offers [optional persistent storage](../../MODDING.md#plugin-data-and-credentials)
+scoped to your plugin ID. Keep that ID stable across updates.
+
+- Use `ctx.getSetting(key, fallback)` and `await ctx.setSetting(key, value)` for preferences.
+- Use `await ctx.storage.get()` and `await ctx.storage.set(value)` for one JSON document.
+- Use `await ctx.secrets.set(name, value)` and `await ctx.secrets.get(name)` for
+  OS-encrypted tokens and passwords. Keep credentials out of settings, JSON and logs.
+
+You can also supply your own storage. See the [authoring guide](../../MODDING.md) for the full API.

@@ -4,7 +4,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import net from 'node:net';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve, sep } from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -295,7 +295,15 @@ export function freePort() {
 export async function launchApp(run, options = {}) {
   const electronPath = run.versions?.electronPath || require('electron');
   const cdpPort = await freePort();
-  const args = ['.', `--app-home=${run.appHome}`, `--remote-debugging-port=${cdpPort}`];
+  const args = ['.', `--remote-debugging-port=${cdpPort}`];
+  const env = { ...run.env, ELECTRON_ENABLE_LOGGING: '1' };
+  if (options.sharedDev) {
+    verifyNoDefaultEndpoint(run);
+    env.PLUG_HOME = run.appHome;
+    env.HC_SOCKET = run.socketPath;
+    env.ELECTRON_RENDERER_URL = pathToFileURL(join(appDir, 'out', 'renderer', 'index.html')).href;
+    args.push(`--dev-runtime-home=${fs.mkdtempSync(join(run.runDir, 'dev-'))}`);
+  } else args.push(`--app-home=${run.appHome}`);
   args.push(`--window-state=${options.windowState || testWindowStatePath}`);
   if (options.testMode !== false) args.push('--plug-test-mode');
   if (options.safeMode) args.push('--safe-mode');
@@ -303,7 +311,7 @@ export async function launchApp(run, options = {}) {
   if (options.userDataDir) args.push(`--user-data-dir=${options.userDataDir}`);
   const child = spawn(electronPath, args, {
     cwd: appDir,
-    env: { ...run.env, ELECTRON_ENABLE_LOGGING: '1' },
+    env,
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: false,
   });
