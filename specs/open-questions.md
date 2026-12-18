@@ -142,7 +142,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Adopt the herdr-app model and action names where they exist (`space.*`, `tab.*`, `pane.*`, `agent.*`, `layout.switch`, `mod.open`, `app.palette`, `app.settings`, `terminal.copy/paste/search`), use its default keymap as the starting point, and allow user overrides in `keys.json` edited through the settings UI.
 
 ### OQ-020 — Settings structure and scope
-**Status:** Open · blocks settings UI
+**Status:** Partially resolved. [D-093](architecture.md#bundled-settings) settles the level of detail in bundled controls. The settings inventory, scope and ownership remain open.
 **Question:** What settings exist, where, and at what scope (global vs per-machine vs per-Space)? Is there one settings file plus mod-declared schemas? Which settings are kernel-owned (rendered by the settings plugin) versus plugin-owned?
 **Proposed default:** Sections and contents in `experience.md`; global scope in v1; kernel store + schema registry; settings plugin renders; mods declare their own schema; herdr-app's settings (zoom, sounds, font ligatures, line height/cell width/scroll speed, contrast, appearance) as a starting set.
 

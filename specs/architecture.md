@@ -42,6 +42,16 @@ This diagram shows the intended boundary, not a checklist of implemented service
 - **Layout persistence and session restoration are bundled policy**, not kernel policy; the kernel may provide the storage mechanism (D-014, tentative).
 - **Harness parity is day one**; its ownership remains open. See [Harness support](herdr-core.md#harness-support-day-one-d-010) (D-010, OQ-005).
 
+### Bundled settings
+
+**Accepted (D-093).** Every setting shipped with Plug must make sense to someone who knows what they want to change but has no knowledge of how Plug implements it. This applies across the default Layout and all bundled mods, wherever a control appears.
+
+- Offer a sensible default and a control that matches the task. Use plain labels and show the effect of a choice when the result would otherwise be hard to predict.
+- Keep configuration syntax, internal identifiers, fallback rules and serialized data behind the control. Users can enter values they know, such as a machine address. Plug handles the technical representation.
+- Leave fine-grained implementation choices to user-authored mods. An advanced section in the default bundle is still subject to this rule.
+
+**Review check.** Can someone make the change and understand the result without looking up syntax, editing configuration or knowing an internal name? If that requires expert knowledge, simplify the control or leave the capability to a user mod.
+
 ## Kernel charter — Proposed (OQ-010)
 
 Test for membership: *what must work with zero mods loaded, plus what every Layout needs to remain stable.*

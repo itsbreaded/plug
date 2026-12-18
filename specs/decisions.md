@@ -63,3 +63,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-089 | 2026-12-17 | Apply a consistent visual hierarchy and control placement across all [Settings pages](experience.md#settings). | Owner |
 | D-090 | 2026-12-17 | In [Pane focus](experience.md#pane-focus-animation), set Trace as the default animation and label the existing off-by-default toggle **Hide direct pane clicks**. Supersedes the animation default in D-085. | Owner |
 | D-091 | 2026-12-17 | Manage supported shortcuts directly in [Key Bindings](experience.md#key-bindings), without showing or requiring JSON. | Owner |
+| D-093 | 2026-12-17 | [Bundled settings](architecture.md#bundled-settings) must be usable without technical configuration knowledge. Granular implementation controls belong in user mods. | Owner |

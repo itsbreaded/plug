@@ -56,6 +56,8 @@ See [Architecture: runtime loading](architecture.md#runtime-loading-and-live-rel
 
 ## Management UI
 
+Apply the [bundled settings rule](architecture.md#bundled-settings) (D-093) to controls shipped by any bundled mod, including fields generated from a schema. User-authored mods may expose specialist controls.
+
 **Accepted (D-088).** Appearance lists discovered Layouts and Themes. The folder button beside each selector opens the corresponding user directory. Adding or removing a layouts/*.js or themes/*.json file updates the choices live. Removing a user override reveals the bundled file with that ID. When a selection disappears, show the effective fallback (default Layout or dark Theme when available). Keep the saved ID so restoring the file restores that selection. Safe mode and error recovery still apply.
 
 Only Plugins have enable/disable state. Ignore old Layout and Theme entries in disabledMods, including bare IDs, when building choices or loading files. Selecting a Layout or Theme must preserve disabled Plugins with matching IDs. Recovery can select the default Layout or open the folder. See [verification](research/plug-app-verification.md#appearance-file-discovery).
