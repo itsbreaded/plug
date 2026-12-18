@@ -35,6 +35,8 @@ try {
         await ev('api.setSettings({sidebarWidth:' + (width === 1280 ? 420 : 220) + '})');
         await sleep(240);
         await wait("document.querySelectorAll('.plug-space-count').length===2");
+        assert.ok(await ev(`[...document.querySelectorAll('.plug-space-count')].every(count =>
+          getComputedStyle(count).backgroundColor === 'rgba(0, 0, 0, 0)')`), 'Space counts have no background');
         const positions = await ev(`[...document.querySelectorAll(badge)].map(b => ({
           end:b.closest('.plug-space').getBoundingClientRect().right - b.getBoundingClientRect().right,
           height:b.getBoundingClientRect().height,

@@ -395,7 +395,7 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-space-name { flex:0 1 auto; font-size:12px; font-weight:500; }
 .plug-space-mark { width:9px; height:9px; border-radius:3px; flex:0 0 auto; }
 .plug-space-mark.working { animation:plug-pulse 1.4s ease-in-out infinite; }
-.plug-space-count { flex:none; font-size:10px; font-weight:500; line-height:16px; padding:0 4px; border-radius:4px; color:var(--plug-muted); background:var(--plug-raised); }
+.plug-space-count { flex:none; font-size:10px; font-weight:500; line-height:16px; color:var(--plug-muted); }
 .plug-agent-section-head { display:flex; align-items:center; gap:6px; height:26px; padding:0 6px; margin-top:2px; border-radius:6px; cursor:pointer; font-size:11.5px; color:var(--plug-dim); user-select:none; }
 .plug-agent-section-head:hover { background:var(--plug-hover); }
 .plug-agent-section-head.blocked { color:var(--plug-blocked); }
