@@ -164,8 +164,8 @@
     "isolation": {
       "coreId": "775a50018edf13f202544e0b24d59e0a",
       "socketPath": "\\\\.\\pipe\\plug-spike-mxppi8cj-ndmj0",
-      "stateDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppi8cj-ndmj0\\state\\herdr-core\\plug-spike-mxppi8cj-ndmj0",
-      "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppi8cj-ndmj0\\app-home"
+      "stateDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxppi8cj-ndmj0\\state\\herdr-core\\plug-spike-mxppi8cj-ndmj0",
+      "appHome": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxppi8cj-ndmj0\\app-home"
     },
     "versions": {
       "hc": "hc 0.1.23",
@@ -177,14 +177,14 @@
         "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
         "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
       },
-      "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
-      "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+      "electronPath": "spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+      "ompPath": "%LOCALAPPDATA%/omp\\omp.exe"
     },
     "mockModel": {
       "baseUrl": "http://127.0.0.1:64030/v1"
     },
     "fixture": {
-      "image": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppi8cj-ndmj0\\generated-screenshot.png"
+      "image": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxppi8cj-ndmj0\\generated-screenshot.png"
     },
     "ompStartup": {
       "terminalAddress": "t1",
@@ -320,12 +320,12 @@
       "coreStopped": {
         "stopped": true
       },
-      "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppiih1-bupu4"
+      "runDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxppiih1-bupu4"
     },
     "coreStopped": {
       "stopped": true
     },
-    "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppi8cj-ndmj0"
+    "runDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxppi8cj-ndmj0"
   },
   "ghostty": {
     "engine": "ghostty",
@@ -513,8 +513,8 @@
     "isolation": {
       "coreId": "5e875d4d09c7717bc098691fa681f874",
       "socketPath": "\\\\.\\pipe\\plug-spike-mxppinjm-q26te",
-      "stateDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppinjm-q26te\\state\\herdr-core\\plug-spike-mxppinjm-q26te",
-      "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppinjm-q26te\\app-home"
+      "stateDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxppinjm-q26te\\state\\herdr-core\\plug-spike-mxppinjm-q26te",
+      "appHome": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxppinjm-q26te\\app-home"
     },
     "versions": {
       "hc": "hc 0.1.23",
@@ -526,14 +526,14 @@
         "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
         "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
       },
-      "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
-      "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+      "electronPath": "spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+      "ompPath": "%LOCALAPPDATA%/omp\\omp.exe"
     },
     "mockModel": {
       "baseUrl": "http://127.0.0.1:51996/v1"
     },
     "fixture": {
-      "image": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppinjm-q26te\\generated-screenshot.png"
+      "image": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxppinjm-q26te\\generated-screenshot.png"
     },
     "ompStartup": {
       "terminalAddress": "t1",
@@ -901,11 +901,11 @@
       "coreStopped": {
         "stopped": true
       },
-      "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppixvb-1ew2j"
+      "runDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxppixvb-1ew2j"
     },
     "coreStopped": {
       "stopped": true
     },
-    "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppinjm-q26te"
+    "runDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxppinjm-q26te"
   }
 }

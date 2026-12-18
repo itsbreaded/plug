@@ -11,7 +11,7 @@ For background delegation and its relationship to pane-based agent commands, see
 From a separate PowerShell process against a running isolated Plug, start a project and a test runner without interrupting the user. The examples use proposed syntax. The directory and npm project already exist.
 
 ```powershell
-$space = plug space create --cwd C:\Code\demo --name Demo --json | ConvertFrom-Json
+$space = plug space create --cwd $PWD.Path --name Demo --json | ConvertFrom-Json
 if ($LASTEXITCODE) { throw $space.error.message }
 $test = plug pane split --pane $space.result.paneId --direction right --ratio 0.65 --json -- npm.cmd test | ConvertFrom-Json
 if ($LASTEXITCODE) { throw $test.error.message }

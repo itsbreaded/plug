@@ -30,24 +30,27 @@ The spike verified the patched binary with:
 ## Build steps (Windows)
 
 ```sh
-git clone https://github.com/herdrdev/herdr-core.git C:/tmp/herdr-core-src
-cd C:/tmp/herdr-core-src
+# Run from the Plug repository root in Git Bash with Zig 0.16 on PATH.
+plug_root="$PWD"
+work=$(mktemp -d)
+git clone https://github.com/herdrdev/herdr-core.git "$work/herdr-core-src"
+cd "$work/herdr-core-src"
 git checkout 74d904e41df36f1470cdd4cbf9c8442e0b76064d
 git submodule update --init --depth 1
-git apply C:/Code/plug/spike/windows-terminal-engine/patches/herdr-core-osc5522.patch
+git apply "$plug_root"/spike/windows-terminal-engine/patches/herdr-core-osc5522.patch
 # Zig 0.16 is required by crates/ghostty-vt/build.rs.
-set ZIG=C:/tmp/zig/zig-x86_64-windows-0.16.0/zig.exe
+export ZIG="$(command -v zig)"
 cargo build --release --bin herdr-core
 # herdr-core needs its bundled ConPTY helpers beside the executable.
-cp -r C:/Users/cdhan/AppData/Local/Programs/herdr-core/conpty target/release/
+cp -r "$LOCALAPPDATA/Programs/herdr-core/conpty" target/release/
 ```
 
 Run the spike with the patched core (it still refuses default/unverified endpoints):
 
 ```sh
-cd C:/Code/plug/spike/windows-terminal-engine
+cd "$plug_root"/spike/windows-terminal-engine
 node runner.mjs osc5522 --engines=ghostty \
-  --hc-bin=C:/tmp/herdr-core-src/target/release/herdr-core.exe
+  --hc-bin="$work/herdr-core-src"/target/release/herdr-core.exe
 ```
 
 The patch is a proposal for upstream/core review, not applied to the installed

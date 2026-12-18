@@ -2,14 +2,15 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { resultsDir, launchApp, prepareRun, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
+import { resultsDir, launchApp, prepareRun, startIsolatedCore, testSshTarget, stopIsolatedCore } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-theme' });
 const remote = process.argv.includes('--remote');
+const SSH_TARGET = remote ? testSshTarget() : null;
 const session = 'plug-theme-' + randomUUID().slice(0, 12);
 const screenshot = (width) => join(resultsDir, (remote ? 'theme-ssh-' : 'theme-') + width + '.png');
 const ssh = (command) =>
-  execFileSync('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', 'home-server', command], {
+  execFileSync('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', SSH_TARGET, command], {
     encoding: 'utf8',
     timeout: 20000,
     windowsHide: true,
@@ -38,15 +39,15 @@ try {
     started = true;
     console.log('SSH session', session, status.core.id);
     const machine = await ev(
-      `window.plug.action('machine.add',{name:'home-server',target:'home-server',session:'${session}'})`,
+      `window.plug.action('machine.add',{name:'test-remote',target: ${JSON.stringify(SSH_TARGET)},session:'${session}'})`,
     );
     assert.equal(machine.session, session);
     await wait(
-      `k.getState().world.machines.some(m=>m.name==='home-server' && m.session==='${session}' && m.connected)`,
+      `k.getState().world.machines.some(m=>m.name==='test-remote' && m.session==='${session}' && m.connected)`,
       'SSH machine',
     );
     await ev(
-      `window.plug.action('space.new',{name:'Theme tests',machine:'home-server',folder:'/tmp',argv:['/usr/bin/node','-e','process.stdin.resume()']})`,
+      `window.plug.action('space.new',{name:'Theme tests',machine:'test-remote',folder:'/tmp',argv:['/usr/bin/node','-e','process.stdin.resume()']})`,
     );
   } else {
     await ev("k.getApi().spaceNew({name:'Theme tests'})");
@@ -74,7 +75,7 @@ try {
     'split output',
   );
   if (remote) {
-    assert.ok(await ev("hiddenAddr.startsWith('home-server/') && ctx().address.startsWith('home-server/')"));
+    assert.ok(await ev("hiddenAddr.startsWith('test-remote/') && ctx().address.startsWith('test-remote/')"));
     assert.equal(JSON.parse(ssh(`${hc} server status --json`)).live, 3);
   }
   await ev(`window.reader=active(); reader.setScrollTop(40*reader.getCellSize()[1]+5);true`);

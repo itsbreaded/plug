@@ -49,8 +49,8 @@ These come from decisions the owner has made (see `decisions.md`). They are bind
 
 ### Reference material is read-only
 
-- Read, never modify: `C:\Code\herdr`, `C:\Code\.herdr-src`, `C:\Code\herdr-app` (bare clone of the owner's herdr-app home — inspect with `git --git-dir=C:\Code\herdr-app show HEAD:<path>`). Do not check out, commit, or "fix" anything there.
-- `C:\Code\multiagent` — the owner's earlier Electron app (React / Tailwind / electron-vite). Reference for settings UI, command palette, theme tokens/styling and detached windows; reuse styling where it makes sense. It is not extensible from the ground up. Read-only; never modify.
+- Keep external reference checkouts read-only, including Herdr, herdr-core and any herdr-app configuration snapshot. Inspect supplied revisions without checking out files or changing the source.
+- MultiAgent is a read-only design reference for settings, command palette, theme tokens and detached windows. Use the verified research notes when reference sources are unavailable.
 - `hc` is installed; confirm API facts with `hc --help`, `hc schema` and record them in `specs/research/`.
 - **Never drive, type into, or close the owner's live herdr terminals, spaces or layouts.** For tests that need herdr-core, use a disposable app home and verify the core endpoint is separate. A separate app home or window alone does not isolate core state.
 

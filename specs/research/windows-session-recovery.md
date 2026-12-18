@@ -5,7 +5,7 @@
 - Two direct Node reporters launched in the same working directory. A surviving `hc server restart` retained both terminal processes and launched neither reporter again.
 - After `hc server stop` and `hc server start`, each reporter launched exactly once in its original terminal with the same creation timestamp. Both recovered the exact working directory and arguments, including spaces, Unicode and shell metacharacters. The second recovered the replacement session ID. Its later invalid MAC could not supersede that ID.
 - Explicit clear and an invalid-only report both led to a replacement shell without a reporter relaunch. The normally exited and explicitly killed terminals remained finished.
-- A previous run with state under `C:\Code\plug\app\.runs` received no OSC 7577 credential. Core logged that the state directory must be inside the account profile. The fixture now places its disposable state under `~/.cache/plug-session-runs`.
+- A previous run with state under `app\.runs` received no OSC 7577 credential. Core logged that the state directory must be inside the account profile. The fixture now places its disposable state under `~/.cache/plug-session-runs`.
 
 ## Plug Spaces and PowerShell child
 

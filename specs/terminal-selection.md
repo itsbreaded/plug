@@ -35,7 +35,7 @@
 
 Follow Herdr's mouse and clipboard routing (D-080). A mouse-reporting application receives the whole plain gesture, including press, motion and release. Use the application's OSC 52 payload for its own selection. Shift+drag selects locally. Passive motion reports after release must reach the child without clearing a local selection or cancelling automatic copy. Ctrl+C copies a local selection and otherwise reaches the child.
 
-Reference at fc0f99a5 in C:/Code/herdr, read-only. See src/client/shell/mouse.rs for gesture ownership, src/pane.rs for clipboard events, src/server/headless/notifications.rs for foreground routing and src/client/clipboard_forwarding.rs for decoding. Plug receives decoded text through WTerm.
+Reference at fc0f99a5 in Herdr, read-only. See src/client/shell/mouse.rs for gesture ownership, src/pane.rs for clipboard events, src/server/headless/notifications.rs for foreground routing and src/client/clipboard_forwarding.rs for decoding. Plug receives decoded text through WTerm.
 
 A trusted plain drag in a mouse-reporting pane allows one OSC 52 response within 1.5 seconds of release on the same stream and mount. Focus loss or another press revokes it. No copy settings are required. WTerm delivers decoded requests synchronously. Only accept live output for the current attached, focused, visible pane with document and input focus at enqueue and dispatch. Skip pending and initial paint, empty text, NUL, replacement characters and more than 1,048,576 UTF-16 units. Never log payloads or answer reads.
 

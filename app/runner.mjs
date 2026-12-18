@@ -104,7 +104,7 @@ async function commandRefusal() {
       stateDir: run.stateDir,
       configDir: run.configDir,
       workDir: run.workDir,
-      socketPath: '\\\\.\\pipe\\herdr-core-chrishaniszewski-default.sock',
+      socketPath: '\\\\.\\pipe\\herdr-core-fixture-default.sock',
       session: run.session,
       coreId: 'refusal-fake-core',
       coreVersion: '0.0.0',

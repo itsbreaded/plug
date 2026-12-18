@@ -28,11 +28,11 @@ Terms as used in this project. Where existing clients use a different word, it i
 
 **herdr-core / hc** — the external terminal runtime (`hc` CLI plus background core). Owns terminals, their continued existence, machines, templates, status reports, events, files and opaque documents. Draws nothing. **Source of truth** for terminals and shared state (D-002).
 
-**herdr (TUI)** — the terminal workspace manager in `C:\Code\herdr`, built on herdr-core. Reference for terminal, multiplexer, agent and notification behavior. It calls a top-level container a "workspace"; this app's UI calls it a **Space**.
+**herdr (TUI)** — the terminal workspace manager, built on herdr-core. Reference for terminal, multiplexer, agent and notification behavior. It calls a top-level container a "workspace"; this app's UI calls it a **Space**.
 
-**herdr-app** — the existing native desktop client of herdr-core. Its home `~/.config/herdr-app` (bare clone at `C:\Code\herdr-app`) defines layouts, mods, themes, settings and keys. Reference for the runtime-loaded UI model. **Read-only reference, not forked.** (OQ-008 covers how closely to follow its look.)
+**herdr-app** — the existing native desktop client of herdr-core. Its home `~/.config/herdr-app` defines layouts, mods, themes, settings and keys. Reference for the runtime-loaded UI model. **Read-only reference, not forked.** (OQ-008 covers how closely to follow its look.)
 
-**MultiAgent** — the owner's earlier Electron app at `C:\Code\multiagent`. Read-only visual and interaction reference, not a runtime dependency (D-019).
+**MultiAgent** — the owner's earlier Electron app. Read-only visual and interaction reference, not a runtime dependency (D-019).
 
 **Harness** — an external coding-agent program (OMP, Pi, Claude Code, Codex, …) run inside a terminal. The app does not host the harness or the model.
 

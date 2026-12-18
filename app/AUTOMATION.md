@@ -6,7 +6,7 @@ Build the portable distribution with `npm.cmd run build` and `npm.cmd run portab
 $plug = '.\dist\Plug-win32-x64\bin\plug.exe'
 & $plug api schema --json
 & $plug api schema --live --json
-$space = & $plug space create --cwd C:\Code\demo --name Demo --json | ConvertFrom-Json
+$space = & $plug space create --cwd $PWD.Path --name Demo --json | ConvertFrom-Json
 if ($LASTEXITCODE) { throw $space.error.message }
 $job = & $plug pane split --pane $space.result.paneId --direction right --ratio 0.65 --json -- npm.cmd test | ConvertFrom-Json
 if ($LASTEXITCODE) { throw $job.error.message }

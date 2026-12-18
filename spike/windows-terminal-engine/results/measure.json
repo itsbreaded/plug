@@ -16,8 +16,8 @@
         "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
         "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
       },
-      "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
-      "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+      "electronPath": "spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+      "ompPath": "%LOCALAPPDATA%/omp\\omp.exe"
     },
     "terminal": {
       "address": "t1",
@@ -176,7 +176,7 @@
     "coreStopped": {
       "stopped": true
     },
-    "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppj5da-vjxvo"
+    "runDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxppj5da-vjxvo"
   },
   "ghostty": {
     "engine": "ghostty",
@@ -195,8 +195,8 @@
         "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
         "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
       },
-      "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
-      "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+      "electronPath": "spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+      "ompPath": "%LOCALAPPDATA%/omp\\omp.exe"
     },
     "terminal": {
       "address": "t1",
@@ -427,6 +427,6 @@
     "coreStopped": {
       "stopped": true
     },
-    "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppjaxt-jqk9a"
+    "runDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxppjaxt-jqk9a"
   }
 }

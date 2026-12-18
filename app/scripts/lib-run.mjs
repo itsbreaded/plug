@@ -63,10 +63,16 @@ export function makeIsolatedEnv(run) {
   return env;
 }
 
+export function testSshTarget() {
+  const target = process.env.PLUG_TEST_SSH_TARGET?.trim();
+  if (!target || target.startsWith('-') || /\s/.test(target))
+    throw new Error('Set PLUG_TEST_SSH_TARGET to a test SSH host alias');
+  return target;
+}
+
 export function resolveOmpPath() {
   const candidates = [
     process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'omp', 'omp.exe') : '',
-    'C:/Users/cdhan/AppData/Local/omp/omp.exe',
     process.env.USERPROFILE ? join(process.env.USERPROFILE, '.local', 'bin', 'omp.exe') : '',
   ].filter(Boolean);
   for (const c of candidates) {

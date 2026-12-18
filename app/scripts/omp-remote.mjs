@@ -1,4 +1,4 @@
-// Remote (home-server) stock OMP image workflow through an isolated remote herdr-core.
+// Remote (test-remote) stock OMP image workflow through an isolated remote herdr-core.
 // Uses a disposable remote temp directory + remote mock provider + isolated HC_SESSION.
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   prepareRun,
-  startIsolatedCore,
+  startIsolatedCore, testSshTarget,
   stopIsolatedCore,
   launchApp,
   sleep,
@@ -17,7 +17,7 @@ import {
   writeReport,
 } from './lib-run.mjs';
 
-const SSH_TARGET = 'home-server';
+const SSH_TARGET = testSshTarget();
 
 function ssh(command, input) {
   const res = spawnSync('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', SSH_TARGET, command], {
@@ -205,17 +205,17 @@ cat mock.log 2>/dev/null || true`,
     clipboardSaved = true;
 
     const add = await cdp.evaluate(
-      `window.plug.action('machine.add', { name: 'home-server', target: 'home-server', session: ${JSON.stringify(remoteSession)} })`,
+      `window.plug.action('machine.add', { name: 'test-remote', target: ${JSON.stringify(SSH_TARGET)}, session: ${JSON.stringify(remoteSession)} })`,
     );
     report.machine = { name: add?.name, target: add?.target, host: add?.host, version: add?.version, session: add?.session };
-    await cdp.waitFor(`window.__plug.getState().world.machines.some(m => m.name === 'home-server' && m.state === 'connected')`, {
+    await cdp.waitFor(`window.__plug.getState().world.machines.some(m => m.name === 'test-remote' && m.state === 'connected')`, {
       timeoutMs: 30000,
     });
     report.checks.machineConnected = true;
 
     // The owner's installed remote omp is 19.3.0, which shows only a camera chip in the
     // sent transcript. Download the latest stock Linux OMP into our disposable remote temp
-    // dir (never touching /home/chris/.local/bin/omp) to verify the full transcript image path.
+    // dir (never touching the installed OMP executable) to verify the full transcript image path.
     report.ompVersion = sshScript(
       `cd ${remoteDir}\nif [ ! -x omp ]; then curl -sSL --max-time 180 -o omp https://github.com/can1357/oh-my-pi/releases/download/v19.7.0/omp-linux-x64 && chmod +x omp; fi\n./omp --version | head -1`,
     );
@@ -236,13 +236,13 @@ cat mock.log 2>/dev/null || true`,
       OMP_SKIP_SETUP: '1',
     };
     const created = await cdp.evaluate(
-      `window.plug.action('space.new', { name: 'OMP Remote', machine: 'home-server', folder: ${JSON.stringify(remoteDir + '/work')}, argv: ${JSON.stringify(argv)}, env: ${JSON.stringify(env)} })`,
+      `window.plug.action('space.new', { name: 'OMP Remote', machine: 'test-remote', folder: ${JSON.stringify(remoteDir + '/work')}, argv: ${JSON.stringify(argv)}, env: ${JSON.stringify(env)} })`,
     );
     report.space = { id: created?.spaceId, tabId: created?.tabId, paneId: created?.paneId, terminal: created?.terminal?.address };
     await cdp.waitFor(`Object.values(window.__plug.terminalStates().surfaces).some(s => s.initialized && s.attached)`, {
       timeoutMs: 25000,
     });
-    const address = await cdp.evaluate(`Object.keys(window.__plug.terminalStates().surfaces).find(a => a.startsWith('home-server/'))`);
+    const address = await cdp.evaluate(`Object.keys(window.__plug.terminalStates().surfaces).find(a => a.startsWith('test-remote/'))`);
     report.address = address;
     if (!address) throw new Error('remote terminal surface not found');
     const stateExpr = `window.__plug.terminalStates().surfaces[${JSON.stringify(address)}]`;

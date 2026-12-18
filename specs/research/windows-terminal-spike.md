@@ -23,7 +23,7 @@ The spike itself did not change D-004 (Ghostty/libghostty).
 |---|---|
 | herdr-core (`hc`) | 0.1.23, protocol generation 1, `automatic_input` true |
 | herdr-core terminal identity | `ghostty 1.3.2-dev` (TERM_PROGRAM=ghostty set by core) |
-| Stock OMP | 19.7.0 (`C:\Users\cdhan\AppData\Local\omp\omp.exe`) |
+| Stock OMP | 19.7.0 |
 | Electron | 45.7.0 |
 | Node / npm | v26.13.1 / 11.6.4 |
 | xterm.js adapter | `@xterm/xterm` 6.1.0-beta.340 + `@xterm/addon-image` 0.10.0-beta.335 |
@@ -45,8 +45,7 @@ the pasted image (`image_url`/`data:image/`).
   root `HOME`/`USERPROFILE`, `APPDATA`, `XDG_*` point inside the run dir; the user's home is refused.
 - dedicated core endpoint: `HC_SOCKET=\\.\pipe\plug-spike-<run-id>`, `HC_SESSION=plug-spike-<run-id>`;
   core state resolves to `<run-dir>/state/herdr-core/<run-id>`, config/data/runtime under the run dir.
-  The runner refuses the default pipe (`\\.\pipe\herdr-core-chrishaniszewski-default.sock` in this
-  environment), a default-looking pipe, or any endpoint without a verified hello/core id.
+  The runner refuses the default pipe, a default-looking pipe, or any endpoint without a verified hello/core id.
 - the runner starts the isolated core with a sanitized environment (no inherited `HC_*`, `HERDR_*`,
   `OMP_*`, `PI_*`, `BUN_OPTIONS`, `NODE_OPTIONS`), sends a framed `hello`, verifies the returned core id
   equals `<state>/core.json`, and writes an isolation manifest checked again by the Electron main process
@@ -260,7 +259,7 @@ The [app README](../../app/README.md) documents the surface contract, assumption
 
 - [Plug app verification](plug-app-verification.md) covers stock OMP paste-to-chat in the app
   window: composer and transcript pixels, scroll, live resize/move and fresh viewer reattach.
-  The SSH run used a disposable isolated core/session on `home-server` and stock OMP 19.7 via
+  The SSH run used a disposable isolated core/session on `test-remote` and stock OMP 19.7 via
   `terminal.put`, not OSC 5522. The installed remote OMP 19.3 did not render inline transcript images.
 - `@wterm/dom` WebGL renderer path: not tested (used default DOM renderer).
 - The spike's fresh viewer attach did not reconstruct images; the app continuation observed

@@ -192,7 +192,8 @@ export function stopIsolatedCore(run) {
 }
 
 export function resolveOmpPath(env) {
-  const candidates = ['omp', 'C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe'];
+  const candidates = ['omp'];
+  if (process.env.LOCALAPPDATA) candidates.push(join(process.env.LOCALAPPDATA, 'omp', 'omp.exe'));
   for (const c of candidates) {
     if (c.includes('\\') && fs.existsSync(c)) return c;
     const r = spawnSync('where', [c], { encoding: 'utf8', env, windowsHide: true });

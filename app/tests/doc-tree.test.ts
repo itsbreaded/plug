@@ -119,9 +119,9 @@ describe('doc normalization and lookups', () => {
 describe('terminal addresses', () => {
   it('parses and qualifies machine addresses', () => {
     expect(parseAddress('t7')).toEqual({ machine: null, localId: 't7' });
-    expect(parseAddress('home-server/t7')).toEqual({ machine: 'home-server', localId: 't7' });
-    expect(qualifyAddress('home-server', 't7')).toBe('home-server/t7');
+    expect(parseAddress('test-remote/t7')).toEqual({ machine: 'test-remote', localId: 't7' });
+    expect(qualifyAddress('test-remote', 't7')).toBe('test-remote/t7');
     expect(qualifyAddress(null, 't7')).toBe('t7');
-    expect(localTerminalId('home-server/t7')).toBe('t7');
+    expect(localTerminalId('test-remote/t7')).toBe('t7');
   });
 });

@@ -6,7 +6,7 @@
     "isolation": {
       "coreId": "d72546d82e1e4d23fd8ee4bc50457bda",
       "socketPath": "\\\\.\\pipe\\plug-spike-mxppn2v4-yqkm9",
-      "stateDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppn2v4-yqkm9\\state\\herdr-core\\plug-spike-mxppn2v4-yqkm9",
+      "stateDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxppn2v4-yqkm9\\state\\herdr-core\\plug-spike-mxppn2v4-yqkm9",
       "hcBin": "C:/tmp/herdr-core-src/target/release/herdr-core.exe"
     },
     "versions": {
@@ -19,8 +19,8 @@
         "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
         "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
       },
-      "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
-      "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+      "electronPath": "spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+      "ompPath": "%LOCALAPPDATA%/omp\\omp.exe"
     },
     "ompStartup": {
       "mode5522": true,
@@ -98,6 +98,6 @@
     "coreStopped": {
       "stopped": true
     },
-    "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxppn2v4-yqkm9"
+    "runDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxppn2v4-yqkm9"
   }
 }

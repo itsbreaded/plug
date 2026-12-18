@@ -72,7 +72,7 @@ GitHub Actions builds main and pull requests and uploads the installer as a work
 The main process verifies the isolation manifest and core id before connecting, and refuses default
 or unverified endpoints (`ISOLATION_REFUSED`, exit 2). Tests never attach to, type into or close the
 owner's default core, terminals, Spaces or layouts. The runner stops only the isolated core it
-started. Reference repos (`C:/Code/herdr-app`, `C:/Code/herdr`) remain read-only. Every isolated
+started. Reference repositories remain read-only. Every isolated
 launch passes `--window-state=<app/.runs/window-state.json>`, so test windows reopen where they were
 last dragged even though each run gets a fresh app home (D-045).
 
@@ -94,9 +94,9 @@ New-Item -ItemType File -Path .runs/use-installed-profile -Force | Out-Null
 
 Plug then uses your normal app home (or `PLUG_HOME`) and normal core connection. The two windows share Spaces, terminals, settings files, mods, and plugin data. Dev keeps a separate Electron profile and encrypted credentials under `dev-profiles/<checkout-hash>/` in the app home. They survive restarts of this checkout. Re-enter tokens saved in older temporary dev profiles once. Logs and automation endpoints are per launch. The dev view starts from the installed profile's saved view once. Later launches restore the checkout's own view and window state under `app/.runs/views/<app-home-hash>/`. Reopening an app loads the latest shared settings and key bindings. Use `npm run dev -- --isolated` for a one-off isolated launch, or remove the marker to restore the default. The marker lives in the ignored `.runs` directory.
 
-For remote tests, the local isolated core adds a machine with a dedicated remote `HC_SESSION`
+Set `PLUG_TEST_SSH_TARGET` to an authorized test SSH alias for remote tests. For those tests, the local isolated core adds a machine with a dedicated remote `HC_SESSION`
 (e.g. `plug-rem-<suffix>`); remote tests use a disposable `/tmp/plug-omp-<suffix>` directory and stop
-that remote session afterwards. The owner's home-server default core is never touched.
+that remote session afterwards. The remote default core is never touched.
 
 ## What is implemented
 
@@ -171,7 +171,7 @@ npm run test:selection  # Phase 1 terminal selection/copy with real pointer inpu
 npm run test:live       # bundled theme/layout live edit, broken-save rollback, layout crash recovery, plugin crash containment
 npm run test:zero       # --safe-mode zero-mod boot + terminal in recovery shell
 npm run test:omp-local  # stock OMP 19.7 local Windows image workflow (mock provider, real clipboard)
-npm run test:omp-remote # home-server isolated core + disposable stock OMP 19.7 Linux binary image workflow
+npm run test:omp-remote # SSH host isolated core + disposable stock OMP 19.7 Linux binary image workflow
 npm run test:parity     # isolated herdr-app desktop parity + create/close propagation + local-move isolation
 npm run test:prod       # production (non --app-home) launch path with PLUG_HOME + isolated HC_SOCKET
 npm run test:portable   # dist/Plug-win32-x64/Plug.exe isolated launch + terminal check
@@ -211,11 +211,11 @@ template (`packages/mod-template`).
   throwaway `PLUG_HOME`. The default pipe name computation matches herdr-core's 0.1.23
   `platform/windows.rs` rule (`herdr-core-<alnum USERNAME>-<session>.sock`), but live owner-core
   attach remains intentionally untested.
-- Remote verification covered `home-server` (direct SSH) with an isolated session; other configured
+- Remote verification covered `test-remote` (direct SSH) with an isolated session; other configured
   machines / ProxyJump / remote core update UX were not exercised.
 - The installed remote OMP is 19.3.0; it displays a sent-image camera chip without inline transcript
   graphics in this terminal. The remote test downloads the latest stock OMP 19.7.0 Linux binary into
-  its disposable remote temp dir (leaving `/home/chris/.local/bin/omp` untouched) and verifies
+  its disposable remote temp dir (leaving the remote OMP executable untouched) and verifies
   thumbnail, transcript pixels, scroll, live resize/move and fresh reattach; local Windows OMP
   19.7.0 passes the same matrix with the installed binary.
 - Plugin API currently exposes React/htm, kernel actions/state hooks, per-plugin storage, settings,

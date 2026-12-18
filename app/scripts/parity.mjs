@@ -18,7 +18,6 @@ import {
 function findHerdrApp() {
   const candidates = [
     process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Programs', 'herdr-app', 'herdr-app.exe') : '',
-    'C:/Users/cdhan/AppData/Local/Programs/herdr-app/herdr-app.exe',
   ].filter(Boolean);
   for (const c of candidates) if (fs.existsSync(c)) return c;
   return 'herdr-app';

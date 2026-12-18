@@ -438,7 +438,7 @@
           "argv": [
             "C:\\Program Files\\nodejs\\node.exe",
             "-e",
-            "process.stdout.write(require('fs').readFileSync(\"C:\\\\Code\\\\plug\\\\spike\\\\windows-terminal-engine\\\\fixtures\\\\text-cursor.bin\")); setTimeout(()=>{process.stdout.write(require('fs').readFileSync(\"C:\\\\Code\\\\plug\\\\spike\\\\windows-terminal-engine\\\\fixtures\\\\osc52.bin\"));}, 300); setInterval(()=>{}, 60000);"
+            "process.stdout.write(require('fs').readFileSync(\"spike\\\\windows-terminal-engine\\\\fixtures\\\\text-cursor.bin\")); setTimeout(()=>{process.stdout.write(require('fs').readFileSync(\"spike\\\\windows-terminal-engine\\\\fixtures\\\\osc52.bin\"));}, 300); setInterval(()=>{}, 60000);"
           ]
         },
         {
@@ -493,8 +493,8 @@
     "isolation": {
       "coreId": "510cdfdaf186f7bef3ff16894c01da9a",
       "socketPath": "\\\\.\\pipe\\plug-spike-mxpphpeq-qltjo",
-      "stateDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\state\\herdr-core\\plug-spike-mxpphpeq-qltjo",
-      "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\app-home"
+      "stateDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\state\\herdr-core\\plug-spike-mxpphpeq-qltjo",
+      "appHome": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\app-home"
     },
     "versions": {
       "hc": "hc 0.1.23",
@@ -506,8 +506,8 @@
         "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
         "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
       },
-      "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
-      "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+      "electronPath": "spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+      "ompPath": "%LOCALAPPDATA%/omp\\omp.exe"
     },
     "info": {
       "engine": "xterm",
@@ -516,8 +516,8 @@
       "workload": "fixed",
       "omp": null,
       "runId": "plug-spike-mxpphpeq-qltjo",
-      "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\app-home",
-      "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo",
+      "appHome": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\app-home",
+      "runDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo",
       "socketPath": "\\\\.\\pipe\\plug-spike-mxpphpeq-qltjo",
       "coreId": "510cdfdaf186f7bef3ff16894c01da9a",
       "versions": {
@@ -530,16 +530,16 @@
           "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
           "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
         },
-        "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
-        "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+        "electronPath": "spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+        "ompPath": "%LOCALAPPDATA%/omp\\omp.exe"
       },
       "pastePath": "native",
       "isolation": {
         "verified": true,
         "coreId": "510cdfdaf186f7bef3ff16894c01da9a",
         "socketPath": "\\\\.\\pipe\\plug-spike-mxpphpeq-qltjo",
-        "stateDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\state\\herdr-core\\plug-spike-mxpphpeq-qltjo",
-        "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\app-home"
+        "stateDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\state\\herdr-core\\plug-spike-mxpphpeq-qltjo",
+        "appHome": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo\\app-home"
       }
     },
     "selectionClipboard": {
@@ -602,7 +602,7 @@
     "coreStopped": {
       "stopped": true
     },
-    "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo"
+    "runDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphpeq-qltjo"
   },
   "ghostty": {
     "engine": "ghostty",
@@ -1064,7 +1064,7 @@
           "argv": [
             "C:\\Program Files\\nodejs\\node.exe",
             "-e",
-            "process.stdout.write(require('fs').readFileSync(\"C:\\\\Code\\\\plug\\\\spike\\\\windows-terminal-engine\\\\fixtures\\\\text-cursor.bin\")); setTimeout(()=>{process.stdout.write(require('fs').readFileSync(\"C:\\\\Code\\\\plug\\\\spike\\\\windows-terminal-engine\\\\fixtures\\\\osc52.bin\"));}, 300); setInterval(()=>{}, 60000);"
+            "process.stdout.write(require('fs').readFileSync(\"spike\\\\windows-terminal-engine\\\\fixtures\\\\text-cursor.bin\")); setTimeout(()=>{process.stdout.write(require('fs').readFileSync(\"spike\\\\windows-terminal-engine\\\\fixtures\\\\osc52.bin\"));}, 300); setInterval(()=>{}, 60000);"
           ]
         },
         {
@@ -1107,8 +1107,8 @@
     "isolation": {
       "coreId": "479abbbd5c5a933f60be19719b41bec4",
       "socketPath": "\\\\.\\pipe\\plug-spike-mxpphxpn-4vsa9",
-      "stateDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\state\\herdr-core\\plug-spike-mxpphxpn-4vsa9",
-      "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\app-home"
+      "stateDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\state\\herdr-core\\plug-spike-mxpphxpn-4vsa9",
+      "appHome": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\app-home"
     },
     "versions": {
       "hc": "hc 0.1.23",
@@ -1120,8 +1120,8 @@
         "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
         "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
       },
-      "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
-      "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+      "electronPath": "spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+      "ompPath": "%LOCALAPPDATA%/omp\\omp.exe"
     },
     "info": {
       "engine": "ghostty",
@@ -1130,8 +1130,8 @@
       "workload": "fixed",
       "omp": null,
       "runId": "plug-spike-mxpphxpn-4vsa9",
-      "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\app-home",
-      "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9",
+      "appHome": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\app-home",
+      "runDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9",
       "socketPath": "\\\\.\\pipe\\plug-spike-mxpphxpn-4vsa9",
       "coreId": "479abbbd5c5a933f60be19719b41bec4",
       "versions": {
@@ -1144,16 +1144,16 @@
           "xterm": "6.1.0-beta.340 + addon-image 0.10.0-beta.335",
           "ghostty": "@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1"
         },
-        "electronPath": "C:\\Code\\plug\\spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
-        "ompPath": "C:\\Users\\cdhan\\AppData\\Local\\omp\\omp.exe"
+        "electronPath": "spike\\windows-terminal-engine\\node_modules\\electron\\dist\\electron.exe",
+        "ompPath": "%LOCALAPPDATA%/omp\\omp.exe"
       },
       "pastePath": "native",
       "isolation": {
         "verified": true,
         "coreId": "479abbbd5c5a933f60be19719b41bec4",
         "socketPath": "\\\\.\\pipe\\plug-spike-mxpphxpn-4vsa9",
-        "stateDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\state\\herdr-core\\plug-spike-mxpphxpn-4vsa9",
-        "appHome": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\app-home"
+        "stateDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\state\\herdr-core\\plug-spike-mxpphxpn-4vsa9",
+        "appHome": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9\\app-home"
       }
     },
     "selectionClipboard": {
@@ -1216,6 +1216,6 @@
     "coreStopped": {
       "stopped": true
     },
-    "runDir": "C:\\Code\\plug\\spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9"
+    "runDir": "spike\\windows-terminal-engine\\.runs\\plug-spike-mxpphxpn-4vsa9"
   }
 }
