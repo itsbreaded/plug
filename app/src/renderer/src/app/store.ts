@@ -473,6 +473,7 @@ export class Kernel {
     this.baseTheme = base;
     const theme = shiftThemeHue(base, hue);
     applyTheme(theme);
+    this.syncTerminalTheme(theme);
     this.patch({ theme, themeId: id, themeHue: hue });
   }
 
@@ -524,7 +525,6 @@ export class Kernel {
     const { meta, id } = this.themeMeta(this.state.settings, this.state.mods);
     if (!meta) {
       if (force || this.state.themeId !== 'kernel-fallback') {
-        this.syncTerminalTheme(FALLBACK_THEME);
         this.applyThemeAppearance(FALLBACK_THEME, 'kernel-fallback');
       }
       return;
@@ -537,7 +537,6 @@ export class Kernel {
       const theme = validateTheme(raw);
       if (theme.name === undefined) theme.name = meta.title;
       this.themeLoadedUrl = meta.url;
-      this.syncTerminalTheme(theme);
       this.applyThemeAppearance(theme, id);
     } catch (e) {
       const message = `Theme "${id}" failed: ${messageOf(e)}`;

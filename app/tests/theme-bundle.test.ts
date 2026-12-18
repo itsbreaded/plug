@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { FALLBACK_THEME, themeCssVariables, validateTheme } from '../src/renderer/src/app/theme';
+import { FALLBACK_THEME, shiftThemeHue, themeCssVariables, validateTheme } from '../src/renderer/src/app/theme';
 
 const bundle = (rel: string) => fileURLToPath(new URL(`../packages/default-bundle/${rel}`, import.meta.url));
 
@@ -27,6 +27,19 @@ describe('theme tokens', () => {
     expect(() => validateTheme({ ...FALLBACK_THEME, workingIndicator: 'unknown' })).toThrow(/workingIndicator/);
     expect(() => validateTheme({ ...FALLBACK_THEME, colorScheme: 'unknown' })).toThrow(/colorScheme/);
     expect(() => validateTheme({ ...FALLBACK_THEME, shadow: 'not a color' })).toThrow(/shadow/);
+  });
+
+  it('rotates palette colors while preserving alpha, grays and the original theme', () => {
+    const original = { ...FALLBACK_THEME, background: '#300', shadow: 'rgb(100% 0% 0% / 40%)',
+      warning: '#ff000080', foreground: '#ddd', ansi: ['#f00', '#000'] };
+    const shifted = shiftThemeHue(original, 120);
+    expect(shifted.background).toBe('#003300');
+    expect(shifted.shadow).toBe('rgba(0, 255, 0, 0.4)');
+    expect(shifted.warning).toBe('rgba(0, 255, 0, 0.5019607843137255)');
+    expect(shifted.foreground).toBe('#ddd');
+    expect(shifted.ansi).toEqual(['#00ff00', '#000']);
+    expect(original.ansi).toEqual(['#f00', '#000']);
+    expect(shiftThemeHue(original, 360)).toBe(original);
   });
 
   it('rejects missing colors, invalid colors and short ansi palettes', () => {

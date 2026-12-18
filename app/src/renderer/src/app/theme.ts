@@ -135,12 +135,56 @@ export function validateTheme(raw: unknown): ThemeTokens {
   return theme;
 }
 
+function rotateColorHue(color: string, degrees: number): string {
+  const text = color.trim();
+  const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}(?:[0-9a-f]{2})?)$/i.exec(text)?.[1];
+  const rgb = /^rgba?\(([^)]+)\)$/i.exec(text)?.[1];
+  const component = (part: string, scale: number) => {
+    if (part.toLowerCase() === 'none') return 0;
+    return part.endsWith('%') ? Number.parseFloat(part) * scale / 100 : Number(part);
+  };
+
+  let channels: number[];
+  let alpha = 1;
+  if (hex) {
+    const pairs = hex.length < 5 ? [...hex].map(digit => digit + digit) : hex.match(/../g) ?? [];
+    channels = pairs.slice(0, 3).map(pair => Number.parseInt(pair, 16));
+    if (pairs[3]) alpha = Number.parseInt(pairs[3], 16) / 255;
+  } else if (rgb) {
+    const parts = rgb.trim().split(/[\s,\/]+/);
+    channels = parts.slice(0, 3).map(part => component(part, 255));
+    if (parts[3]) alpha = component(parts[3], 1);
+  } else {
+    return color;
+  }
+  if (!channels.every(Number.isFinite) || !Number.isFinite(alpha) || alpha <= 0) return color;
+  const [r = 0, g = 0, b = 0] = channels.map(value => Math.min(255, Math.max(0, value)));
+  const low = Math.min(r, g, b);
+  const high = Math.max(r, g, b);
+  const chroma = high - low;
+  if (chroma === 0) return color;
+
+  // Each hue sector spans 60 degrees. Keep the original minimum and
+  // maximum channels so the rotation preserves saturation and lightness.
+  const original = high === r ? (g - b) / chroma : high === g ? 2 + (b - r) / chroma : 4 + (r - g) / chroma;
+  const sector = ((original + degrees / 60) % 6 + 6) % 6;
+  const mid = chroma * (1 - Math.abs(sector % 2 - 1));
+  const rotated = [[chroma, mid, 0], [mid, chroma, 0], [0, chroma, mid],
+    [0, mid, chroma], [mid, 0, chroma], [chroma, 0, mid]][Math.floor(sector)]!;
+  const result = rotated.map(channel => Math.round(channel + low));
+  return alpha < 1
+    ? `rgba(${result.join(', ')}, ${alpha})`
+    : '#' + result.map(channel => channel.toString(16).padStart(2, '0')).join('');
+}
+
 export function shiftThemeHue(theme: ThemeTokens, degrees: number): ThemeTokens {
   if (!Number.isFinite(degrees) || degrees % 360 === 0) return theme;
-  const shifted = { ...theme };
-  for (const key of ['accent', 'working', 'hover', 'selected', 'resizeHover'] as const) {
+  const shifted = { ...theme, ansi: theme.ansi.map(color => rotateColorHue(color, degrees)) };
+  const colors = [...REQUIRED_COLORS, 'selectionBg', 'scrollbar', 'scrollbarHover',
+    'resize', 'resizeHover', 'scrim', 'shadow'] as const;
+  for (const key of colors) {
     const color = theme[key];
-    if (color !== undefined) shifted[key] = `hsl(from ${color} calc(h + ${degrees}) s l)`;
+    if (color !== undefined) shifted[key] = rotateColorHue(color, degrees);
   }
   return shifted;
 }

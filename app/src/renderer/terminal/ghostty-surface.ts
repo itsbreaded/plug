@@ -476,11 +476,13 @@ export class GhosttySurface {
     this.element.style.boxShadow = 'none';
     this.applyThemeStyles();
 
+    const initialColors = this.themeColors();
+    const toHex = (color: number) => '#' + color.toString(16).padStart(6, '0');
     this.core = await GhosttyCore.load({
       wasmPath: new URL('./ghostty-vt.wasm', window.location.href).href,
       scrollbackLines: 2000,
-      foregroundColor: this.theme.foreground,
-      backgroundColor: this.theme.background,
+      foregroundColor: toHex(initialColors.foreground),
+      backgroundColor: toHex(initialColors.background),
       imageStorageLimit: 32 * 1024 * 1024,
     });
     this.wt = new WTerm(this.element, {
