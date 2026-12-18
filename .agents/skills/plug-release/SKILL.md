@@ -1,6 +1,6 @@
 ---
 name: plug-release
-description: Cut, resume or verify a Plug Windows release on GitHub, automatically incrementing the stable patch version for a new release. Use for shipping Plug, not ordinary builds or README refreshes.
+description: Cut, resume or verify a Plug desktop release on GitHub, automatically incrementing the stable patch version for a new release. Use for shipping Plug, not ordinary builds or README refreshes.
 ---
 
 # Release Plug
@@ -42,7 +42,7 @@ try { npm.cmd --prefix app run check:specs } finally { Remove-Item Env:SPEC_BASE
 if ($LASTEXITCODE) { throw 'Push range failed spec checks' }
 ```
 
-Run any feature-specific acceptance checks. Stage explicit paths, inspect the staged diff and run `git diff --cached --check`. Commit the version, lock and status together. Check `git show --stat -1` and `git status --short`. Ensure all approved work is committed. Record `$sha = git rev-parse HEAD`. Push `git push origin HEAD:refs/heads/main`. Use `gh run list --commit $sha` and `gh run watch RUN_ID --exit-status --compact` for both Windows build and Spec lifecycle. Fix failures and retest before tagging.
+Run any feature-specific acceptance checks. Stage explicit paths, inspect the staged diff and run `git diff --cached --check`. Commit the version, lock and status together. Check `git show --stat -1` and `git status --short`. Ensure all approved work is committed. Record `$sha = git rev-parse HEAD`. Push `git push origin HEAD:refs/heads/main`. Use `gh run list --commit $sha` and `gh run watch RUN_ID --exit-status --compact` for Windows build, Unix desktop and Spec lifecycle. Fix failures and retest before tagging.
 
 ## Publish and prove
 
@@ -59,7 +59,7 @@ git ls-remote origin "refs/tags/$tag*"
 gh run list --workflow release.yml --commit $sha
 ```
 
-Verify the peeled tag SHA. Watch the **Windows release** run through validate, build, publish and verify-update. The hosted Windows job tests the real public feed. Check `gh run view RUN_ID --log` for actual previous version, update mode, relaunch and bundled-file verification. Run the following while the release is latest. It streams public downloads, compares GitHub digests and checks the installer against latest.yml.
+Verify the peeled tag SHA. Watch the **Desktop release** run through validate, Windows and Unix builds, publish and verify-update. The hosted Windows job tests the real public feed. Check `gh run view RUN_ID --log` for actual previous version, update mode, relaunch and bundled-file verification. Run the following while the release is latest. It streams the Windows installer, blockmap, feed, Linux Debian package and Mac ZIP, compares GitHub digests and checks the installer against latest.yml.
 
 ```powershell
 node .agents/skills/plug-release/scripts/verify.mjs $tag

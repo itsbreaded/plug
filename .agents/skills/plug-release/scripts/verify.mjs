@@ -47,3 +47,6 @@ assert.equal(Number(text.match(/^ +size: (\d+)$/m)?.[1]), installer.size);
 assert.equal(text.match(/^sha512: (.+)$/m)?.[1], installer.hash);
 assert.equal(text.match(/^ +sha512: (.+)$/m)?.[1], installer.hash);
 console.log('Verified installer SHA-512 against the public feed', release.url);
+
+await verify('Plug-' + version + '-linux-x64.deb');
+await verify('Plug-' + version + '-mac-arm64.zip');

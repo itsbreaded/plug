@@ -6,6 +6,8 @@ Plug is a moddable Electron desktop client for **herdr-core** (`hc`). It renders
 sessions with a Ghostty/libghostty-backed surface and shares the `herdr-app` document in herdr-core
 with **herdr-app desktop**, so terminals and Spaces created in either app appear in both.
 
+[Download and install](../README.md#get-started) the Windows x64 installer, Linux x64 Debian package or Apple Silicon Mac ZIP. The [Unix workflow](../.github/workflows/unix.yml) shows the native builds and isolated checks. In a new local Plug terminal on Linux or Mac, use `"$PLUG_CLI" doctor --json`.
+
 The Windows portable distribution includes `bin\plug.exe` for scripts and coding agents. See [CLI usage](AUTOMATION.md), the [agent skill](skills/plug/SKILL.md), and the [parity tracker](../specs/automation-parity.md).
 
 The app is migrated to one stack: TypeScript strict, npm workspaces, electron-vite/Vite, React 19,

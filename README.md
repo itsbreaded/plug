@@ -5,8 +5,8 @@
 <h1 align="center">Plug</h1>
 
 <p align="center">
-  A Windows terminal workspace for coding agents, shells and SSH sessions.<br>
-  <a href="https://github.com/itsbreaded/plug/releases/latest"><strong>Download for Windows x64</strong></a> ·
+  A desktop terminal workspace for coding agents, shells and SSH sessions.<br>
+  <a href="https://github.com/itsbreaded/plug/releases/latest"><strong>Download for Windows, Linux and macOS</strong></a> ·
   <a href="app/README.md">Build from source</a> ·
   <a href="app/MODDING.md">Write a plugin</a>
 </p>
@@ -19,9 +19,19 @@ Keep an agent editing code, a test watcher and a development server in the same 
 
 ## Get started
 
-1. Install [herdr-core](https://github.com/herdrdev/herdr-core#install) for Windows. Check `hc --version` in PowerShell and start the service with `hc server start` if needed.
-2. Get the **x64 setup executable** from the [latest release](https://github.com/itsbreaded/plug/releases/latest). The per-user installer is currently unsigned.
-3. Open Plug and press **Ctrl+Shift+N** to create a Space. Start your preferred shell or coding agent, then press **Ctrl+Shift+E** to split the pane to the right.
+Install [herdr-core](https://github.com/herdrdev/herdr-core#install) first. Check `hc --version` and run `hc server start` in your terminal. Plug connects to the running core. The native tests use hc 0.1.23.
+
+Choose a package from the [latest release](https://github.com/itsbreaded/plug/releases/latest). These builds have no publisher signature or notarization. Your operating system may warn or block launch. Install only if you trust the download.
+
+| Desktop | Installation |
+| --- | --- |
+| Windows x64 | Run the per-user Setup executable. Plug checks for updates automatically. |
+| Linux x64 | From the download directory on Ubuntu, run `sudo apt install ./Plug-*-linux-x64.deb` with one matching file. Open Plug from the applications menu or run `plug-desktop`. Saving plugin credentials requires a desktop keyring. |
+| Apple Silicon Mac | Unzip the Mac download and move Plug.app to Applications before opening it. |
+
+On Linux and macOS, quit Plug and install the new package manually to upgrade. Native tests cover Ubuntu under X11 and an Apple Silicon Mac runner. Wayland and Intel Macs are unverified.
+
+Open Plug and press **Ctrl+Shift+N** to create a Space. Start your preferred shell or coding agent, then press **Ctrl+Shift+E** to split the pane to the right. On Mac, **Command+N** creates a Space, **Command+T** opens a tab and **Command+C/V** copy and paste.
 
 Already using herdr-app desktop? Plug connects to the same live terminals and shares Spaces, tabs and pane arrangements through herdr-core. Closing a shared pane ends its terminal in both clients.
 
@@ -78,7 +88,7 @@ Connect Jira Cloud and put a ticket key in a Space or tab name. Plug checks the 
 
 ### Plug Startup Instructions
 
-Give supported agents a short introduction to Plug when a new local conversation starts. They learn how to identify their pane, find commands and work with mods. Open the plugin’s information panel to preview the text and see which agents get it automatically. For other tools, ask the agent to run `plug --skill` in a local Plug terminal.
+On Windows, give supported agents a short introduction to Plug when a new local conversation starts. They learn how to identify their pane, find commands and work with mods. Open the plugin’s information panel to preview the text and see which agents get it automatically. For manual instructions in a new local Plug terminal, run `plug --skill` on Windows or `"$PLUG_CLI" --skill` on Linux and macOS.
 
 <p align="center">
   <img src="docs/screenshots/startup.png" width="530" alt="The startup introduction expanded above the list of supported Windows agent launchers and manual instructions">

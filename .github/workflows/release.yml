@@ -1,4 +1,4 @@
-name: Windows release
+name: Desktop release
 
 on:
   push:
@@ -34,8 +34,12 @@ jobs:
     needs: validate
     uses: ./.github/workflows/windows.yml
 
+  unix:
+    needs: validate
+    uses: ./.github/workflows/unix.yml
+
   publish:
-    needs: build
+    needs: [build, unix]
     runs-on: ubuntu-latest
     outputs:
       previous: ${{ steps.release.outputs.previous }}
@@ -44,7 +48,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          name: plug-windows-x64
+          pattern: plug-*
+          merge-multiple: true
           path: release
       - name: Publish release
         id: release
@@ -58,7 +63,9 @@ jobs:
           installer="release/Plug-Setup-${GITHUB_REF_NAME#v}-x64.exe"
           gh release create "$GITHUB_REF_NAME" \
             "$installer" "$installer.blockmap" release/latest.yml \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+            "release/Plug-${GITHUB_REF_NAME#v}-linux-x64.deb" "release/Plug-${GITHUB_REF_NAME#v}-mac-arm64.zip" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --notes 'Windows x64 installer, Linux x64 Debian package and Apple Silicon Mac ZIP. Install herdr-core separately. Linux and Mac upgrades are manual. These packages have no publisher signature or notarization. See the [installation guide](https://github.com/itsbreaded/plug#get-started) for setup and limitations.'
 
   verify-update:
     needs: publish
