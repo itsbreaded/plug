@@ -7,7 +7,7 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 | No. | Spec | State | Reviewed | Evidence | Next acceptance check |
 |---|---|---|---|---|---|
 | 04 | [herdr-core integration](herdr-core.md) | Partial | 2026-12-17 | [Finished terminal attach](research/plug-app-verification.md#finished-terminal-attach) and [shared desktop tree and terminals](research/plug-app-verification.md#shared-app-name-semantics-implemented-d-026) | Resolve finished-terminal visibility under OQ-017. |
-| 13 | [Windows distribution and updates](distribution.md) | Verifying | 2026-12-17 | [Local Windows packaging and isolated boot](research/plug-app-verification.md#windows-installer-and-update-feed) | Observe GitHub build, release assets and the hosted update smoke test. |
+| 13 | [Windows distribution and updates](distribution.md) | Verified | 2026-12-17 | [Local packaging and isolated boot](research/plug-app-verification.md#windows-installer-and-update-feed) · [Hosted v0.1.0 to v0.1.1 update](https://github.com/itsbreaded/plug/actions/runs/50215635656) | Code signing remains open under OQ-T09. |
 
 ## 1. Terminal and interoperability foundations
 
