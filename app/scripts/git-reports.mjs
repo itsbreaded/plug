@@ -39,7 +39,7 @@ try {
     window.reads=[]; host.run=(cmd,args,...rest)=>{reads.push(args); return run(cmd,args,...rest)}; true`);
   const argv = [process.execPath, '-e', 'process.stdin.resume()'];
   const launch = (method, args) => ev(`plug.action('${method}',${JSON.stringify({ argv, ...args })})`);
-  const { spaceId, tabId, paneId } = await launch('space.new', { name: 'APP-42 Login', folder: src });
+  const { spaceId, tabId, paneId } = await launch('space.new', { name: 'APP-42', folder: src });
   await wait("repo()?.includes('Atlas') && headers()[0]?.includes('main')");
   assert.equal(await ev("reads.filter(args=>args.includes('status')).length"), 1);
   const right = await launch('pane.split', { spaceId, tabId, paneId, direction: 'right', folder: linked });
@@ -59,9 +59,23 @@ try {
     k.plugins.get('jira').module.start(ctx);
   })()`);
   await wait("!!q('.plug-space-badge')");
+  // Keep an agent present while the real repository report disappears and returns.
+  await ev(`window.patchWorld=k.patch.bind(k);
+    k.patch=patch=>patchWorld(!patch.world ? patch : {...patch,world:{...patch.world,
+      terminals:patch.world.terminals.map(t=>({...t,status:{app:'codex',state:'idle'}}))}});
+    k.patch({world:k.getState().world})`);
+  await wait("!!q('.plug-space-count')");
+  const countLeft = () => ev("q('.plug-space-count').getBoundingClientRect().left");
   for (const width of [1400, 940]) {
+    await ev("toggle('repository',false)");
+    await wait("!repo()");
+    await ev(`api.setSettings({sidebarWidth:${width === 1400 ? 320 : 220}})`);
     assert.equal((await ev(`plugTest.setWindowSize(${width},780)`)).width, width);
     await sleep(350);
+    const before = await countLeft();
+    await ev("toggle('repository',true)");
+    await wait("repo()?.includes('Atlas')");
+    assert.equal(await countLeft(), before, 'Git details shifted the agent count');
     assert.equal(await ev(`q('[data-git-report=repository]').getBoundingClientRect().right <=
       q('.plug-space-badge').getBoundingClientRect().left && q('.plug-space').scrollWidth <= q('.plug-space').clientWidth + 1`), true);
     assert.equal(await ev(`[...document.querySelectorAll('.plug-pane-header')].every(el =>
@@ -69,6 +83,7 @@ try {
     await cdp.screenshot(join(run.screensDir, 'reports-' + width + '.png'));
   }
   await ev(`(() => {
+    k.patch=patchWorld;
     const [first,second]=document.querySelectorAll('.plug-pane-header');
     const from=first.getBoundingClientRect(), to=second.closest('.plug-pane').getBoundingClientRect();
     const send=(el,type,x,y)=>el.dispatchEvent(new PointerEvent(type,{pointerId:1,button:0,buttons:1,bubbles:true,

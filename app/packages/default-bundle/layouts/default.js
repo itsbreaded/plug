@@ -27,7 +27,8 @@ export const css = `
 .plug-space-badge { order:1; margin-left:auto; flex:none; font:inherit; font-size:9.5px; line-height:15px; min-width:0; max-width:min(112px, 50%); padding:2px 5px; border:none; border-radius:4px; background:var(--plug-raised); color:var(--badge-tone, var(--plug-accent)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-space-inline:has([data-plug-end]) .plug-space-badge, .plug-space-badge ~ .plug-space-badge { margin-left:0; }
 .plug-space-inline:has(.plug-space-badge ~ .plug-space-badge, [data-plug-end]) .plug-space-badge { flex-shrink:1; }
-.plug-space:has([data-plug-end]) .plug-space-name { min-width:min(26%, 68px); }
+.plug-space-label { display:flex; align-items:center; gap:inherit; min-width:0; }
+.plug-space:has([data-plug-end]) .plug-space-label { min-width:min(32%, 84px); }
 .plug-space button.plug-space-badge { cursor:pointer; }
 .plug-space-inline .plug-plugin-error { display:none; }
 .plug-space button.plug-space-badge:focus-visible { outline:1px solid var(--plug-accent); }
@@ -1878,8 +1879,10 @@ export default function createLayout(api) {
                     onDblClick=${() => onRenameSpace(entry)}
                   >
                     <span className=${`plug-space-mark ${working ? 'working' : ''}`} style=${{ background: spaceColors[entry.key] ? `var(--plug-ansi-${spaceColors[entry.key]})` : spaceMarkColor(entry.key) }} />
-                    <span className="plug-space-name">${spaceTitle(entry.space)}</span>
-                    ${agentCountForSpace > 0 ? html`<span className="plug-space-count">${agentCountForSpace}</span>` : null}
+                    <span className="plug-space-label">
+                      <span className="plug-space-name">${spaceTitle(entry.space)}</span>
+                      ${agentCountForSpace > 0 ? html`<span className="plug-space-count">${agentCountForSpace}</span>` : null}
+                    </span>
                     <span className="plug-space-inline" onPointerDown=${stopRowEvent}
                       onClick=${stopRowEvent} onDoubleClick=${stopRowEvent} onContextMenu=${stopRowEvent}>
                       ${api.renderPluginPanels('space.inline', {
