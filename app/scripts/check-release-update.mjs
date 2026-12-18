@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { execFile, spawn } from 'node:child_process';
-import { readFile, writeFile, mkdtemp } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { checkBundledMods } from './check-bundled-mods.mjs';
 
 assert.equal(process.platform, 'win32');
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
@@ -29,12 +30,29 @@ if (previousTag) {
 }
 await promisify(execFile)(installer, ['/S', `/D=${install}`], { timeout: 120_000, windowsHide: true });
 const executable = join(install, 'Plug.exe');
-const manifest = join(install, 'resources', 'app', 'package.json');
+const bundle = join(install, 'resources', 'app');
+const manifest = join(bundle, 'package.json');
 const installed = JSON.parse(await readFile(manifest, 'utf8'));
 assert.equal(installed.version, previousTag ? previous : version);
 if (!previousTag) {
   // Seed the first release's smoke test when there is no previous installer.
   await writeFile(manifest, JSON.stringify({ ...installed, version: previous }));
+}
+
+// Mark the previous bundle and keep independent mods in a disposable user home.
+const oldBundle = join(bundle, 'packages', 'default-bundle');
+await appendFile(join(oldBundle, 'layouts', 'default.js'), '\n// previous version fixture\n');
+await writeFile(join(oldBundle, 'themes', 'retired-release-fixture.json'), '{"name":"Retired release fixture"}');
+const custom = {
+  'layouts/release-fixture.js': "export default () => ({ title: 'Release fixture', Component: () => null });",
+  'themes/release-fixture.json': '{"name":"Release fixture","background":"#101010"}',
+  'mods/release-fixture/mod.json': '{"id":"release-fixture","title":"Release fixture"}',
+  'mods/release-fixture/main.js': 'export default {};',
+};
+for (const [file, contents] of Object.entries(custom)) {
+  const target = join(home, file);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, contents);
 }
 
 const listener = createServer();
@@ -106,6 +124,10 @@ try {
       );
       return !stdout.includes(installerProcess);
     });
+    await checkBundledMods(bundle);
+    for (const [file, contents] of Object.entries(custom)) {
+      assert.equal(await readFile(join(home, file), 'utf8'), contents, `User mod changed during update: ${file}`);
+    }
     let lastExit = '';
     let restarted;
     try {

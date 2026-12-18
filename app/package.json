@@ -1,6 +1,6 @@
 {
   "name": "plug-desktop",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "Plug desktop:Electron + Ghostty/libghostty terminal surface with a moddable shell over herdr-core.",
   "main": "out/main/index.js",
