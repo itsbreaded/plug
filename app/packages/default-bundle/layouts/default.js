@@ -2423,7 +2423,8 @@ export default function createLayout(api) {
     React.useLayoutEffect(() => {
       if (previousRequest.current === paneFocusRequest) return;
       previousRequest.current = paneFocusRequest;
-      if (paneFocusRequest?.source === 'pointer' && settings.animatePaneClicks === false) return;
+      if (paneFocusRequest?.source === 'cancel' ||
+        (paneFocusRequest?.source === 'pointer' && settings.animatePaneClicks === false)) return;
       return playFocus(shell.current?.querySelector('.plug-workspace'), focusEffect(settings.paneFocusAnimation));
     }, [paneFocusRequest, settings.paneFocusAnimation, settings.animatePaneClicks]);
     const active = api.getActiveContext();

@@ -35,7 +35,15 @@ try {
   await sleep(550);
   await ev(`document.querySelector('.plug-pane:not(.active) .plug-terminal-wrap').dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}))`);
   await wait("active()===first && playing().includes('trace')");
-  await sleep(550);
+  await ev(`window.focusedClickEffect=effects()[0];
+    document.querySelector('.plug-pane.active .plug-terminal-wrap').dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}))`);
+  await wait("active()===first && !playing().length && focusedClickEffect.playState==='idle'");
+  await ev(`(() => { const header=document.querySelector('.plug-pane.active .plug-pane-header');
+    header.dispatchEvent(new PointerEvent('pointerdown',{button:0,bubbles:true,pointerId:21}));
+    window.dispatchEvent(new PointerEvent('pointerup',{button:0,bubbles:true,pointerId:21})); return true; })()`);
+  await sleep(90);
+  assert.equal(await ev('active()'), await ev('first'));
+  assert.deepEqual(await ev('playing()'), []);
   if (await ev("typeof k.activateNote==='function'")) {
     await ev("k.activateNote({terminalAddress:second}); true");
   } else {
