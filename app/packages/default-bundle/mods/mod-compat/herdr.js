@@ -1,5 +1,44 @@
+import { imageCache, writeText } from './files.js';
 import { controls } from './gpui.js';
 import { loadGraph } from './modules.js';
+
+// A Plug workspace tab unmounts when the user returns to a terminal. Keep only
+// draft text and its original comparison basis, never the previous view or host.
+const suspended = new Map();
+export function preserveDrafts(view, key, cx) {
+  if (!(view.drafts instanceof Map)) return;
+  const cleanup = cx.cleanup;
+  cx.cleanup = () => {
+    const drafts = suspended.get(key) ?? new Map();
+    for (const [id, doc] of view.drafts) {
+      if (!doc.editable || !doc.editor) continue;
+      const value = doc.editor.value();
+      if (value === doc.savedValue) continue;
+      const { original, savedValue, crlf, bom } = doc;
+      drafts.set(id, { value, original, savedValue, crlf, bom });
+    }
+    if (drafts.size) suspended.set(key, drafts);
+    cleanup?.();
+  };
+  const notify = cx.notify;
+  cx.notify = () => {
+    if (cx.stopped) return;
+    const drafts = suspended.get(key);
+    if (drafts)
+      for (const [id, draft] of drafts) {
+        const doc = view.drafts.get(id);
+        if (!doc?.editable || !doc.editor || doc.loading) continue;
+        drafts.delete(id);
+        if (!drafts.size) suspended.delete(key);
+        if (doc.editor.value() === draft.value) continue;
+        const { value, ...basis } = draft;
+        doc.conflict = doc.original !== draft.original;
+        Object.assign(doc, basis);
+        doc.editor.set_value(value);
+      }
+    notify();
+  };
+}
 
 export function session(redraw, report) {
   let stopped = false;
@@ -47,8 +86,13 @@ export function session(redraw, report) {
     },
     sleep: (ms) => new Promise((resolve) => schedule(ms, resolve)),
     write_to_clipboard: (text) => navigator.clipboard.writeText(text),
+    get stopped() {
+      return stopped;
+    },
     dispose() {
+      if (stopped) return;
       stopped = true;
+      cx.cleanup?.();
       for (const id of timers) clearTimeout(id);
       timers.clear();
     },
@@ -96,26 +140,78 @@ export async function herdr(ctx, cx, root, folder, placement) {
   const unsupported = (name) => () => {
     throw Error('Unsupported in herdr adapter: ' + name);
   };
-  const local = (on) => {
-    cx.check();
-    if (on) throw Error('Remote operations are unsupported');
-  };
   const tab = placement.tabKey || 'local';
-  if (!folder && placement.machine)
-    throw Error('Remote workspaces are unsupported. Set a local working directory.');
+  const machine = folder ? null : (placement.machine ?? null);
+  async function verifyCore() {
+    cx.check();
+    const result = await ctx.host.run('hc', ['server', 'status', '--json']);
+    const expected = ctx.api.getState().world.coreId;
+    if (!expected || result.code || JSON.parse(result.stdout).core?.id !== expected)
+      throw Error('hc and Plug must use the same core to access remote files');
+    cx.check();
+  }
+  if (machine) await verifyCore();
   if (folder && !/^(?:[A-Za-z]:[\\/]|[\\/]{2}|\/)/.test(folder))
     throw Error('Choose an absolute local working directory.');
   const space = {
     id: placement.spaceKey || 'local',
-    machine: null,
+    machine,
     active: true,
     tabs: [{ id: tab, active: true }],
   };
   function cwd() {
     if (folder) return folder;
     const entry = ctx.api.listSpaces().find((s) => s.key === placement.spaceKey);
-    local(entry?.machine || placement.machine);
+    if (entry && entry.machine !== machine) throw Error('Workspace machine changed');
     return entry?.terminals.find((t) => t.address === placement.address)?.cwd || entry?.space.folder;
+  }
+  const cache = await imageCache(ctx, cx);
+  cx.check();
+  let dialog, resolveCommand;
+  const layout = { id: 'main', children: [{ id: 'multiagent-git-panel', hidden: false }] };
+  const h = ctx.React.createElement;
+  function show(prompt, content, resolve) {
+    if (dialog) throw Error('Close the current dialog first');
+    function close(value) {
+      dialog = null;
+      cx.notify();
+      resolve?.(value);
+    }
+    dialog = h(
+      'form',
+      {
+        role: 'dialog',
+        style: {
+          position: 'absolute',
+          inset: '8%',
+          zIndex: 10,
+          overflow: 'auto',
+          padding: 16,
+          background: 'var(--plug-background)',
+          border: '1px solid var(--plug-border)',
+        },
+        onSubmit: (e) => {
+          e.preventDefault();
+          close(e.target.elements.path?.value?.trim());
+        },
+        onKeyDown: (e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            close();
+          }
+        },
+      },
+      h('button', { type: 'button', className: 'plug-btn', onClick: () => close() }, 'Close'),
+      h('p', null, prompt),
+      content,
+    );
+    cx.notify();
+  }
+  function image(path) {
+    const src = cache.urls.get(cache.home + '/' + path);
+    return src
+      ? h('img', { src, alt: 'Preview', style: { width: '100%', height: '100%', objectFit: 'contain' } })
+      : 'Image unavailable';
   }
   const api = {
     checking: () => false,
@@ -124,36 +220,120 @@ export async function herdr(ctx, cx, root, folder, placement) {
       visible: true,
       platform: navigator.platform.startsWith('Win') ? 'windows' : 'linux',
     }),
-    layout: () => ({ id: 'main', children: [{ id: 'multiagent-git-panel', hidden: false }] }),
-    spaces: () => [{ ...space, folder: cwd() }],
+    layout: () => layout,
+    spaces: () => [
+      {
+        ...space,
+        name: ctx.api.listSpaces().find((s) => s.key === placement.spaceKey)?.space.name,
+        folder: cwd(),
+      },
+    ],
     panes: () => [],
     focused: () => null,
-    machines: () => [],
+    machines: () => ctx.api.getState().world.machines,
     settings: () => ({ zoom: 1, font_family: 'monospace' }),
     theme: () => palette(ctx.api.getState().theme),
     shared: (key) => JSON.parse(storage.getItem('shared:' + key) || 'null'),
     setShared: (key, value) => storage.setItem('shared:' + key, JSON.stringify(value ?? null)),
-    exec: async (file, args, { cwd: dir, on, stdin, input } = {}) => {
-      local(on);
+    exec: async (file, args, { cwd: dir, on, stdin, input, timeout } = {}) => {
+      cx.check();
       if (stdin != null || input != null) throw Error('Process input unsupported');
+      if (on || machine) await verifyCore();
+      if (on) {
+        if (on !== machine) throw Error('Unexpected remote machine');
+        const argsForHost = ['exec', '--on', on];
+        if (dir) argsForHost.push('--cwd', dir);
+        if (timeout) argsForHost.push('--timeout', String(Math.min(600, Math.ceil(timeout / 1000))));
+        const result = await ctx.host.run('hc', [...argsForHost, '--', file, ...args]);
+        // The guest probes for sh on unknown machines. A failed spawn is distinct from an exit code.
+        if (result.code) {
+          let failure;
+          try {
+            failure = JSON.parse(result.stderr).error;
+          } catch {}
+          if (failure?.kind === 'spawn_failed') throw Error(failure.message);
+        }
+        return result;
+      }
       return ctx.host.run(file, args, dir);
     },
     readTextFile: async (path, options) => {
-      local(options?.on);
+      cx.check();
+      if (options?.on) {
+        if (options.on !== machine) throw Error('Unexpected remote machine');
+        await verifyCore();
+        const res = await ctx.host.run('hc', ['file', 'read', '--on', options.on, '--', path]);
+        if (res.code) throw Error(res.stderr || 'Remote file read failed');
+        return res.stdout;
+      }
       return ctx.host.readText(path);
     },
-    writeTextFile: unsupported('text saves'),
-    appHome: unsupported('temporary files'),
+    writeTextFile: (path, text, expected) => {
+      cx.check();
+      return writeText(ctx.host, path, text, expected);
+    },
+    appHome: () => cache.home,
     notify: (title, body) => {
       cx.check();
-      ctx.notify(String(title), body);
+      ctx.notify(String(title?.title ?? title), title?.body ?? body);
     },
-    nextCommand: () => new Promise(() => {}),
-    // Files & Git falls back to its own refresh interval when watching is unavailable.
-    watchFolder: unsupported('watchFolder'),
-    pickFolder: unsupported('pickFolder'),
-    run: (cmd) => cx.error(Error('Unsupported action: ' + cmd)),
-    openOverlay: unsupported('overlay'),
+    nextCommand: () =>
+      new Promise((resolve) => {
+        resolveCommand = resolve;
+      }),
+    watchFolder: cache.watchFolder,
+    pickFolder: ({ prompt } = {}) =>
+      new Promise((resolve) =>
+        show(
+          prompt,
+          h(
+            'div',
+            null,
+            h('input', {
+              autoFocus: true,
+              required: true,
+              name: 'path',
+              placeholder: 'Absolute folder path',
+              className: 'plug-input',
+              style: { width: '80%' },
+            }),
+            h('button', { className: 'plug-btn' }, 'Choose'),
+          ),
+          resolve,
+        ),
+      ),
+    run: (cmd, { id, ...size } = {}) => {
+      const node = id === 'main' ? layout : layout.children.find((child) => child.id === id);
+      if (!node || !['layout.resize', 'layout.show', 'layout.hide'].includes(cmd))
+        return cx.error(Error('Unsupported action: ' + cmd));
+      if (cmd === 'layout.resize') node.size = size;
+      else node.hidden = cmd === 'layout.hide';
+      cx.notify();
+    },
+    openOverlay: ({ mod, props }) => {
+      if (mod === 'multiagent-git-notes') {
+        const text = props.notes.map((n) => n.file + ':' + n.startLine + ' — ' + n.text).join('\n');
+        return show(
+          'Review notes',
+          h(
+            'div',
+            null,
+            h('pre', { style: { whiteSpace: 'pre-wrap', userSelect: 'text' } }, text),
+            h(
+              'button',
+              {
+                className: 'plug-btn',
+                type: 'button',
+                onClick: () => cx.write_to_clipboard(text).catch(cx.error),
+              },
+              'Copy notes',
+            ),
+          ),
+        );
+      }
+      if (mod !== 'multiagent-git-image') return unsupported(mod)();
+      show(props.name, h('div', { style: { width: props.width, height: props.height } }, image(props.path)));
+    },
   };
   const icons = new Map();
   function icon(path) {
@@ -200,7 +380,7 @@ export async function herdr(ctx, cx, root, folder, placement) {
     }
     return icons.get(path);
   }
-  const ui = controls(ctx.React, cx, icon);
+  const ui = controls(ctx.React, cx, icon, image);
 
   const View = await loadGraph(
     async (file) => {
@@ -214,14 +394,34 @@ export async function herdr(ctx, cx, root, folder, placement) {
       'gpui-base': ui.base,
       storage,
       crypto: { randomUUID: () => crypto.randomUUID() },
-      'fs/promises': Object.fromEntries(
-        ['readFile', 'writeFile', 'unlink', 'mkdir'].map((k) => [k, unsupported('fs.' + k)]),
-      ),
+      'fs/promises': cache.fs,
     },
   );
   cx.check();
   if (typeof View !== 'function') throw Error('Expected a default View class in main.js');
   const view = new View();
   view.init?.({}, cx);
-  return { title: manifest.title, render: () => ui.render(view.render(cx)), files };
+  preserveDrafts(view, JSON.stringify([root, tab, machine]), cx);
+  return {
+    title: manifest.title,
+    files,
+    dirty: () =>
+      view.drafts instanceof Map &&
+      [...view.drafts.values()].some((doc) => doc.saving || view.editor?.dirty?.(doc)),
+    command(name) {
+      cx.check();
+      if (!resolveCommand) throw Error('Mod is not waiting for a command');
+      resolveCommand(name);
+      resolveCommand = null;
+    },
+    render: () => {
+      if (layout.children[0].hidden)
+        return h(
+          'button',
+          { className: 'plug-btn', onClick: () => api.run('layout.show', { id: 'multiagent-git-panel' }) },
+          'Reopen Files & Git',
+        );
+      return h(ctx.React.Fragment, null, ui.render(view.render(cx)), dialog);
+    },
+  };
 }

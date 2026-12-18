@@ -98,7 +98,7 @@ function handle() {
   };
 }
 
-export function controls(React, cx, icon) {
+export function controls(React, cx, icon, image) {
   const h = React.createElement;
   cx.focus_handle = handle;
   function Element({ node }) {
@@ -265,12 +265,13 @@ export function controls(React, cx, icon) {
         cx.invoke(
           fn,
           {
-            key: e.key?.toLowerCase(),
+            key: e.key?.toLowerCase().replace(/^arrow/, ''),
             is_held: e.repeat,
             modifiers,
             ...modifiers,
             position: { x: e.clientX, y: e.clientY },
             local_position: { x: e.clientX - box.x, y: e.clientY - box.y },
+            pressed_button: { 1: 'left', 2: 'right', 4: 'middle' }[e.buttons],
             click_count: e.detail,
             delta: { x: e.deltaX, y: e.deltaY },
           },
@@ -326,7 +327,8 @@ export function controls(React, cx, icon) {
     highlight_range() {
       return this;
     }
-    on_link_click() {
+    on_link_click(fn) {
+      this.openLink = fn;
       return this;
     }
   }
@@ -342,6 +344,46 @@ export function controls(React, cx, icon) {
   const horizontal = () => div().flex();
   const vertical = () => horizontal().flex_col();
   const hidden = () => div().css({ display: 'none' });
+  // Keep guest Markdown as text nodes. Only the guest's link handler may open a URL.
+  function markdown(id, text) {
+    const block = div().id(id).css({ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' });
+    let code = false;
+    for (const [index, line] of text.split('\n').entries()) {
+      if (line.startsWith('```')) {
+        code = !code;
+        continue;
+      }
+      const heading = !code && line.match(/^(#{1,6})\s+(.+)/);
+      const parts = code
+        ? [line]
+        : (heading?.[2] ?? line).split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g);
+      const children = parts.map((part, i) => {
+        if (code || i % 2 === 0) return part;
+        if (part.startsWith('**')) return h('strong', { key: i }, part.slice(2, -2));
+        if (part.startsWith('`')) return h('code', { key: i }, part.slice(1, -1));
+        const split = part.indexOf('](');
+        const url = part.slice(split + 2, -1);
+        return h(
+          'button',
+          {
+            key: i,
+            title: url,
+            style: { border: 0, background: 'transparent', color: 'var(--plug-accent)', cursor: 'pointer' },
+            onClick: (e) => cx.invoke(block.openLink, url, e),
+          },
+          part.slice(1, split),
+        );
+      });
+      block.child(
+        h(
+          heading ? 'h' + heading[1].length : code ? 'pre' : 'div',
+          { key: index, style: { margin: 0, minHeight: '1em' } },
+          ...children,
+        ),
+      );
+    }
+    return block;
+  }
   function inputState(options = {}) {
     const events = {};
     return {
@@ -359,14 +401,18 @@ export function controls(React, cx, icon) {
       on(name, fn) {
         events[name] = fn;
       },
+      release() {
+        this.element = null;
+        for (const key of Object.keys(events)) delete events[key];
+      },
       blur() {
         this.element?.blur();
       },
       selected_range() {
-        return { start: this.element?.selectionStart, end: this.element?.selectionEnd };
+        return { start: this.element?.selectionStart ?? 0, end: this.element?.selectionEnd ?? 0 };
       },
       set_selected_range(a, b) {
-        this.element?.setSelectionRange(a, b);
+        this.element?.setSelectionRange(a?.start ?? a, a?.end ?? b);
       },
     };
   }
@@ -389,7 +435,7 @@ export function controls(React, cx, icon) {
     Object.assign(field.props, {
       placeholder: state.options.placeholder,
       value: state.text,
-      readOnly: editor || state.options.readonly,
+      readOnly: state.options.readonly || (editor && state.text.includes('\r')),
       onChange: (e) => {
         state.text = e.target.value;
         cx.invoke(state.events.change, {}, e);
@@ -409,7 +455,7 @@ export function controls(React, cx, icon) {
       View: class {},
       div,
       svg: (path) => div().flex_none().child(icon(path)),
-      image: () => div().child('Image unavailable'),
+      image: (path) => div().child(image(path)),
     },
     base: {
       h_flex: horizontal,
@@ -423,7 +469,7 @@ export function controls(React, cx, icon) {
       EditorState: { new: inputState },
       Input: { new: (s) => input(s, false) },
       Editor: { new: (s) => input(s, true) },
-      TextView: { markdown: (id, text) => div().id(id).css({ whiteSpace: 'pre-wrap' }).child(text) },
+      TextView: { markdown },
       v_virtual_list: (id, count, height, key, build) => {
         const list = vertical().id(id).overflow_y_scroll();
         list.virtual = { count, height, key, build };

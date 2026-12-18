@@ -1,3 +1,4 @@
+import { connectSessionPeer } from './session-test-peer.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
@@ -12,6 +13,22 @@ mkdirSync(folder);
 const git = (...args) => execFileSync('git', args, { cwd: folder, encoding: 'utf8' });
 git('init', '-q');
 git('config', 'core.autocrlf', 'false');
+
+git('config', 'user.name', 'Fixture');
+git('config', 'user.email', 'fixture@example.invalid');
+const vault = join(run.runDir, 'vault');
+mkdirSync(vault);
+writeFileSync(join(vault, 'Note.md'), '# Proof card\n\nHello from a vault');
+writeFileSync(
+  join(folder, 'pixel.png'),
+  Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+    'base64',
+  ),
+);
+writeFileSync(join(folder, 'data.csv'), 'item,count\nExample,42\n');
+git('add', 'pixel.png', 'data.csv');
+
 writeFileSync(join(folder, 'sample.txt'), 'before edit\n');
 git('add', 'sample.txt');
 git('-c', 'user.name=Demo', '-c', 'user.email=demo@example.invalid', 'commit', '-qm', 'Initial');
@@ -25,14 +42,14 @@ writeFileSync(
     pluginSettings: { 'mod-compat': { directory, watch: true } },
   }),
 );
-let host;
+let host, peer;
 await startIsolatedCore(run);
 try {
   host = await launchApp(run);
   const { cdp } = host;
   console.log(run.screensDir);
   const ev = (code) => cdp.evaluate(code);
-  const wait = (code) => cdp.waitFor(code, { label: code, timeoutMs: 9000 });
+  const wait = (code) => cdp.waitFor(code, { label: code, timeoutMs: 14000 });
   await ev(
     "window.$=s=>document.querySelector(s);window.box=id=>[...document.querySelectorAll('[data-gpui]')].find(x=>x.dataset.gpui===id);window.plug.action('space.new',{name:'Compatibility',folder:" +
       JSON.stringify(folder) +
@@ -49,6 +66,10 @@ try {
     await wait('!!' + expr);
     await ev(expr + '.click()');
   };
+  const type = async (expr, value) =>
+    ev(
+      `(()=>{const el=${expr};Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));})()`,
+    );
   const capture = async (name) => {
     for (const width of [1280, 680]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -61,43 +82,198 @@ try {
       await cdp.screenshot(join(run.screensDir, name + width + '.png'));
     }
   };
-  await click('source-changes-sample.txt');
-  await wait("document.body.innerText.includes('before') && document.body.innerText.includes('after')");
-  await capture('diff');
-  await click('source-list-back');
-  await click('stage-changes-sample.txt');
-  await wait("!!box('stage-staged-sample.txt')");
-  assert.equal(git('diff', '--cached', '--name-only').trim(), 'sample.txt');
-  await click('stage-staged-sample.txt');
-  await wait("!!box('stage-changes-sample.txt')");
-  assert.equal(git('diff', '--cached', '--name-only'), '');
-  await click('mode-History');
-  await wait("document.body.innerText.includes('Initial')");
-  await click('mode-Working Tree');
-  await click('workspace-explorer');
-  await click('explorer-sample.txt');
-  await wait("box('git-file-source')?.value?.trim()==='after edit'");
-  await capture('explorer');
-  const main = join(directory, 'multiagent-git', 'main.js');
-  const original = readFileSync(main, 'utf8');
-  writeFileSync(main, 'import { missing } from "bad-import";\n' + original);
-  await wait("document.body.innerText.includes('unsupported import bad-import')");
-  writeFileSync(
-    join(folder, 'sample.txt'),
-    Array.from({ length: 2500 }, (_, i) => 'large-row-' + i).join('\n'),
+  if (!process.argv.includes('--peer-only')) {
+    await click('source-changes-sample.txt');
+    await wait("document.body.innerText.includes('before') && document.body.innerText.includes('after')");
+    await capture('diff');
+    await ev(
+      "box('diff-selectable').dispatchEvent(new KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true}))",
+    );
+    await click('diff-note');
+    await wait("!!box('diff-note-text')");
+    await type("box('diff-note-text').querySelector('input')", 'Review draft');
+    await click('diff-note-save');
+    await click('notes-send');
+    await wait("!!$('[role=dialog]') && $('[role=dialog]').innerText.includes('Review draft')");
+    await ev("$('[role=dialog] button').click()");
+    await click('notes-clear');
+    console.log('Review note');
+
+    await click('source-list-back');
+    await click('stage-changes-sample.txt');
+    await wait("!!box('stage-staged-sample.txt')");
+    assert.equal(git('diff', '--cached', '--name-only').trim(), 'sample.txt');
+    await click('stage-staged-sample.txt');
+    await wait("!!box('stage-changes-sample.txt')");
+    assert.equal(git('diff', '--cached', '--name-only'), '');
+    await click('mode-Compare');
+    await wait("!!box('compare-base')");
+    await type("box('compare-base').querySelector('input')", 'HEAD');
+    await click('compare-run');
+    await wait("!!box('source-comparison-sample.txt')");
+    console.log('Compare');
+    await click('mode-History');
+    await wait("document.body.innerText.includes('Initial')");
+    await click('mode-Working Tree');
+    await click('workspace-explorer');
+    await click('explorer-sample.txt');
+    await wait("box('git-file-source')?.value?.trim()==='after edit'");
+    await capture('explorer');
+    await ev("__plug.kernel.runPluginCommand('find',{},'mod-compat')");
+    await wait("!!box('file-find-input')");
+    await type("box('file-find-input').querySelector('input')", 'edit');
+    await wait("document.body.innerText.includes('1 / 1')");
+    await click('file-find-close');
+    await type("box('git-file-source')", 'saved by adapter\n');
+    await click('file-save');
+    await wait("!box('file-save')");
+    assert.equal(readFileSync(join(folder, 'sample.txt'), 'utf8'), 'saved by adapter\n');
+    console.log('Saved');
+    await type("box('git-file-source')", 'my draft');
+    writeFileSync(join(folder, 'sample.txt'), 'concurrent change');
+    await click('file-save');
+    await wait("!!box('compare-disk')");
+    assert.equal(readFileSync(join(folder, 'sample.txt'), 'utf8'), 'concurrent change');
+    assert.equal(await ev("box('git-file-source').value"), 'my draft');
+    await click('compare-disk');
+    await wait("!!box('disk-draft-diff')");
+    await click('reload-disk');
+    await click('confirm-reload');
+    await wait("box('git-file-source')?.value==='concurrent change'");
+    console.log('Conflict handling');
+    await type("box('git-file-source')", 'carry draft');
+    await wait("!!box('file-save')");
+    await ev("$('[data-compat] button').click()");
+    await wait("document.body.innerText.includes('Save drafts before reloading')");
+    await ev("[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.includes('tab 1')).click()");
+    await wait("!$('[data-compat]')");
+    writeFileSync(join(folder, 'sample.txt'), 'while away');
+    await ev(
+      "[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.includes('Mod Compatibility')).click()",
+    );
+    await wait("!!box('workspace-explorer')");
+    await click('workspace-explorer');
+    if (await ev("!!box('explorer-sample.txt')")) await click('explorer-sample.txt');
+    await wait("box('git-file-source')?.value==='carry draft' && !!box('compare-disk')");
+    await click('reload-disk');
+    await click('confirm-reload');
+    await wait("box('git-file-source')?.value==='while away'");
+    console.log('Draft restored after tab switch');
+    await click('explorer-list-back');
+    await click('explorer-open');
+    await wait("!!box('quick-open-query')");
+    await type("box('quick-open-query').querySelector('input')", 'data.csv');
+    await click('quick-file-data.csv');
+    await wait("document.body.innerText.includes('Example')");
+    console.log('Quick open and CSV');
+    await click('explorer-list-back');
+    await click('explorer-pixel.png');
+    await wait("!!$('[data-compat] img')?.naturalWidth");
+    console.log('Image preview');
+    await click('workspace-obsidian');
+    await click('obsidian-folder');
+    await wait("!!$('[role=dialog] input')");
+    await type("$('[role=dialog] input')", vault);
+    await ev("$('[role=dialog] form,form[role=dialog]').requestSubmit()");
+    await click('obsidian-Note.md');
+    await wait(
+      "document.body.innerText.includes('Hello from a vault') || box('git-file-source')?.value.includes('Hello from a vault')",
+    );
+    await click('markdown-Preview');
+    await wait("document.body.innerText.includes('Hello from a vault')");
+    await wait("!!$('[data-compat] h1')");
+    await capture('vault');
+    writeFileSync(join(vault, 'Note.md'), '# Updated card\n\nVault watcher verified');
+    await wait("document.body.innerText.includes('Vault watcher verified')");
+    console.log('Vault passed');
+    await click('workspace-source-control');
+    if (await ev("!!box('source-list-back')")) await click('source-list-back');
+    await click('stage-changes-sample.txt');
+    await wait("!!box('stage-staged-sample.txt')");
+    await type("box('source-commit-message').querySelector('input')", 'Adapter commit');
+    await click('source-commit-confirm');
+    await wait("!box('stage-staged-sample.txt')");
+    assert.equal(git('log', '-1', '--format=%s').trim(), 'Adapter commit');
+    console.log('Committed');
+    const main = join(directory, 'multiagent-git', 'main.js');
+    const original = readFileSync(main, 'utf8');
+    writeFileSync(main, 'import { missing } from "bad-import";\n' + original);
+    await wait("document.body.innerText.includes('unsupported import bad-import')");
+    writeFileSync(
+      join(folder, 'sample.txt'),
+      Array.from({ length: 2500 }, (_, i) => 'large-row-' + i).join('\n'),
+    );
+    writeFileSync(main, original);
+    await ev("$('[data-compat] button').click()");
+    await wait("!!box('workspace-source-control')");
+    await click('workspace-source-control');
+    await wait("!!box('source-list-back') || !!box('source-changes-sample.txt')");
+    if (await ev("!!box('source-list-back')")) await click('source-list-back');
+    await click('source-changes-sample.txt');
+    await wait("box('git-diff-rows')?.scrollHeight>40000");
+    await ev("box('git-diff-rows').scrollTop=60000");
+    await wait("document.body.innerText.includes('large-row-2499')");
+    assert.deepEqual(await ev('__plug.kernel.getState().pluginErrors'), {});
+    await click('source-list-back');
+    const branch = git('branch', '--show-current').trim();
+    git('commit', '-qam', 'Large diff');
+    git('checkout', '-q', '-b', 'fixture-peer', 'HEAD~2');
+    writeFileSync(join(folder, 'sample.txt'), 'incoming change\n');
+    git('commit', '-qam', 'Incoming');
+    git('checkout', '-q', branch);
+    assert.throws(() => git('merge', 'fixture-peer'));
+    assert.ok(git('ls-files', '-u').includes('sample.txt'));
+    await click('source-conflicts-sample.txt');
+    await wait("document.body.innerText.includes('Keep ours') || box('git-diff-rows')?.scrollHeight>40000");
+    await ev("box('git-diff-rows').scrollTop=box('git-diff-rows').scrollHeight");
+    await wait("document.body.innerText.includes('Keep theirs')");
+    await ev(
+      "[...document.querySelectorAll('[data-compat] div')].find(el=>el.textContent==='Keep theirs').click()",
+    );
+    await click('conflict-confirm');
+    await click('conflict-mark');
+    await wait("!box('conflict-mark')");
+    assert.equal(git('ls-files', '-u'), '');
+    assert.equal(git('show', ':sample.txt').trim(), 'incoming change');
+    console.log('Merge conflict resolved');
+    console.log('Local Files & Git passed');
+  }
+  peer = prepareRun({ prefix: 'plug-compat-peer' });
+  const remoteFolder = join(peer.runDir, 'peer-repo');
+  mkdirSync(remoteFolder);
+  const remoteGit = (...args) => execFileSync('git', args, { cwd: remoteFolder, encoding: 'utf8' });
+  remoteGit('init', '-q');
+  writeFileSync(join(remoteFolder, 'peer.txt'), 'peer change');
+  const remote = await startIsolatedCore(peer);
+  assert.notEqual(remote.manifest.coreId, await ev('__plug.kernel.getState().world.coreId'));
+  connectSessionPeer(run, peer);
+  await wait("__plug.kernel.getState().world.machines.some(m=>m.name==='peer' && m.state==='connected')");
+  await ev(
+    "window.plug.action('space.new',{machine:'peer',name:'Peer',folder:" +
+      JSON.stringify(remoteFolder) +
+      '})',
   );
-  writeFileSync(main, original);
-  await ev("$('[data-compat] button').click()");
+  await wait("__plug.kernel.getState().world.terminals.some(t=>t.machine==='peer')");
+  await wait("[...document.querySelectorAll('.plug-space')].some(el=>el.innerText.includes('Peer'))");
+  await ev("[...document.querySelectorAll('.plug-space')].find(el=>el.innerText.includes('Peer')).click()");
+  await wait("__plug.kernel.getActiveContext().machine==='peer'");
+  await ev(
+    "[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.includes('Mod Compatibility')).click()",
+  );
   await wait("!!box('workspace-source-control')");
   await click('workspace-source-control');
-  await wait("!!box('source-list-back') || !!box('source-changes-sample.txt')");
-  if (await ev("!!box('source-list-back')")) await click('source-list-back');
-  await click('source-changes-sample.txt');
-  await wait("box('git-diff-rows')?.scrollHeight>40000");
-  await ev("box('git-diff-rows').scrollTop=60000");
-  await wait("document.body.innerText.includes('large-row-2499')");
-  assert.deepEqual(await ev('__plug.kernel.getState().pluginErrors'), {});
-  console.log('Files & Git passed');
+  await click('stage-changes-peer.txt');
+  await wait("!!box('stage-staged-peer.txt')");
+  assert.equal(remoteGit('diff', '--cached', '--name-only').trim(), 'peer.txt');
+  await click('workspace-explorer');
+  await click('explorer-peer.txt');
+  await wait("box('git-file-source')?.value==='peer change'");
+  await type("box('git-file-source')", 'peer saved');
+  await click('file-save');
+  await wait("!box('file-save')");
+  assert.equal(readFileSync(join(remoteFolder, 'peer.txt'), 'utf8'), 'peer saved');
+  await capture('peer');
+  console.log('Peer Files & Git passed');
 } catch (error) {
   console.log(
     await host?.cdp.evaluate(
@@ -108,4 +284,5 @@ try {
 } finally {
   await host?.close();
   await stopIsolatedCore(run);
+  if (peer) await stopIsolatedCore(peer);
 }

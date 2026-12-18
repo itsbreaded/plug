@@ -1,3 +1,7 @@
+import * as fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { saveFile } from '../packages/default-bundle/mods/mod-compat/files.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadGraph } from '../packages/default-bundle/mods/mod-compat/modules.js';
 import { session } from '../packages/default-bundle/mods/mod-compat/herdr.js';
@@ -52,4 +56,25 @@ it('cancels timers and ignores late work after a tab closes', () => {
   expect(redraw).toHaveBeenCalledTimes(1);
   expect(report).not.toHaveBeenCalled();
   expect(() => cx.check()).toThrow('unloaded');
+});
+
+it('publishes complete text and refuses stale, invalid UTF-8 or conflicting creates', () => {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'plug-compat-test-'));
+  const path = join(dir, 'draft.txt');
+  try {
+    const original = '\ufeffdraft\r\n';
+    saveFile(fs, path, original, null);
+    expect(() => saveFile(fs, path, 'second', null)).toThrow();
+    expect(() => saveFile(fs, path, 'second', 'draft\n')).toThrow('changed on disk');
+    expect(fs.readFileSync(path, 'utf8')).toBe(original);
+    saveFile(fs, path, 'updated', original);
+    expect(fs.readFileSync(path, 'utf8')).toBe('updated');
+    fs.writeFileSync(path, Buffer.from([0xff]));
+    expect(() => saveFile(fs, path, 'lossy', '\ufffd')).toThrow();
+    expect(fs.readFileSync(path)).toEqual(Buffer.from([0xff]));
+    expect(fs.readdirSync(dir)).toEqual(['draft.txt']);
+  } finally {
+    fs.unlinkSync(path);
+    fs.rmdirSync(dir);
+  }
 });
