@@ -12,3 +12,5 @@
 1. A GitHub Windows build passes the unit and type checks and produces an installer, blockmap and `latest.yml`.
 2. The installer launches Plug and loads its default Layout using a disposable home and verified separate core.
 3. A newer release is published with matching version and assets. An installed earlier version downloads it, continues running until normal exit, then launches on the new version with the same user home.
+
+GitHub Actions built and published [v0.1.0](https://github.com/itsbreaded/plug/releases/tag/v0.1.0) with all three release assets. The [first hosted update check](https://github.com/itsbreaded/plug/actions/runs/50214929135) successfully downloaded and installed the published payload after normal exit, then timed out trying to restart the app. The v0.1.1 workflow uses the previously published installer and waits for setup to exit before starting Plug.

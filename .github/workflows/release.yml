@@ -37,6 +37,8 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
+    outputs:
+      previous: ${{ steps.release.outputs.previous }}
     permissions:
       contents: write
     steps:
@@ -45,11 +47,14 @@ jobs:
           name: plug-windows-x64
           path: release
       - name: Publish release
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty')
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
           installer="release/Plug-Setup-${GITHUB_REF_NAME#v}-x64.exe"
           gh release create "$GITHUB_REF_NAME" \
             "$installer" "$installer.blockmap" release/latest.yml \
@@ -71,5 +76,7 @@ jobs:
           name: plug-windows-x64
           path: release
       - name: Install and exercise the public update feed
+        env:
+          PLUG_PREVIOUS_TAG: ${{ needs.publish.outputs.previous }}
         shell: pwsh
         run: node app/scripts/check-release-update.mjs ($env:GITHUB_REF_NAME.Substring(1))

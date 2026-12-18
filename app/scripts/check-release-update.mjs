@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { createWriteStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import { execFile, spawn } from 'node:child_process';
 import { readFile, writeFile, mkdtemp } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -15,14 +17,25 @@ assert.match(version, /^\d+\.\d+\.\d+$/);
 const root = await mkdtemp(join(process.env.RUNNER_TEMP, 'plug-update-'));
 const install = join(root, 'installed');
 const home = join(root, 'home');
-const installer = resolve(`release/Plug-Setup-${version}-x64.exe`);
+const previousTag = process.env.PLUG_PREVIOUS_TAG;
+const previous = previousTag ? previousTag.slice(1) : '0.0.0';
+assert.match(previous, /^\d+\.\d+\.\d+$/);
+const installerName = `Plug-Setup-${previousTag ? previous : version}-x64.exe`;
+const installer = previousTag ? join(root, installerName) : resolve('release', installerName);
+if (previousTag) {
+  const asset = await fetch(`https://github.com/itsbreaded/plug/releases/download/v${previous}/${installerName}`);
+  assert.ok(asset.ok && asset.body, `Could not download Plug ${previous}: HTTP ${asset.status}`);
+  await pipeline(asset.body, createWriteStream(installer));
+}
 await promisify(execFile)(installer, ['/S', `/D=${install}`], { timeout: 120_000, windowsHide: true });
 const executable = join(install, 'Plug.exe');
 const manifest = join(install, 'resources', 'app', 'package.json');
 const installed = JSON.parse(await readFile(manifest, 'utf8'));
-assert.equal(installed.version, version);
-// Simulate a previous installed version on the disposable hosted runner.
-await writeFile(manifest, JSON.stringify({ ...installed, version: '0.0.0' }));
+assert.equal(installed.version, previousTag ? previous : version);
+if (!previousTag) {
+  // Seed the first release's smoke test when there is no previous installer.
+  await writeFile(manifest, JSON.stringify({ ...installed, version: previous }));
+}
 
 const listener = createServer();
 await new Promise((resolvePort, reject) => listener.once('error', reject).listen(0, '127.0.0.1', resolvePort));
@@ -63,7 +76,7 @@ try {
     if (updater.some(event => event.event === 'failed')) throw new Error(JSON.stringify(updater));
     return updater.some(event => event.event === 'downloaded' && event.version === version);
   });
-  assert.equal(JSON.parse(await readFile(manifest, 'utf8')).version, '0.0.0');
+  assert.equal(JSON.parse(await readFile(manifest, 'utf8')).version, previous);
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const page = targets.find(target => target.type === 'page');
   assert.ok(page, 'Plug window was open after downloading the update');
@@ -85,14 +98,32 @@ try {
     });
     const started = async () => (await entries()).filter(event => event.area === 'app' && event.event === 'started');
     const before = (await started()).length;
-    const restarted = spawn(executable, { env, windowsHide: true, stdio: 'ignore' });
+    const installerProcess = `Plug-Setup-${version}-x64.exe`;
+    await waitFor('the Windows setup process to exit', 60_000, async () => {
+      const { stdout } = await promisify(execFile)(
+        'tasklist.exe', ['/FI', `IMAGENAME eq ${installerProcess}`, '/FO', 'CSV', '/NH'],
+        { windowsHide: true },
+      );
+      return !stdout.includes(installerProcess);
+    });
+    let lastExit = '';
+    let restarted;
     try {
-      await waitFor('the updated app to reopen with the same home', 30_000, async () =>
-        (await started()).length > before);
+      await waitFor('the updated app to reopen with the same home', 45_000, async () => {
+        if ((await started()).length > before) return true;
+        if (!restarted?.pid || restarted.exitCode !== null || restarted.signalCode !== null) {
+          restarted = spawn(executable, { env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+          restarted.on('error', error => { lastExit = error.message; });
+          restarted.stderr.on('data', data => { lastExit = data.toString().slice(-2000); });
+        }
+        return false;
+      });
+    } catch (error) {
+      throw new Error(`${error.message}; exit=${restarted?.exitCode}; stderr=${lastExit}`);
     } finally {
-      restarted.kill();
+      restarted?.kill();
     }
-    console.log(`Plug downloaded and installed ${version} on normal exit.`);
+    console.log(`Plug ${previous} installed ${version} on normal exit and reopened with the same home.`);
   } finally {
     websocket.close();
   }
