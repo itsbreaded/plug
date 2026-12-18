@@ -449,12 +449,13 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-agent-row.active { background:var(--plug-selected); border-color:color-mix(in srgb, var(--plug-accent) 35%, transparent); }
 .plug-program-icon { display:block; flex:none; object-fit:contain; }
 .plug-agent-row .plug-program-icon, .plug-pane.active .plug-program-icon { color:var(--plug-foreground); }
-.plug-agent-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
+.plug-agent-content { flex:1; min-width:0; display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:6px; align-items:center; }
+.plug-agent-main { grid-area:1 / 1 / 2 / -1; display:grid; grid-template-columns:subgrid; row-gap:1px; min-width:0; }
 .plug-agent-title { font-size:11.5px; color:var(--plug-foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.plug-agent-subtitle { display:flex; align-items:baseline; gap:5px; min-width:0; }
+.plug-agent-subtitle { grid-column:1 / -1; display:flex; align-items:baseline; gap:5px; min-width:0; }
 .plug-agent-detail { flex:1; min-width:0; font-size:10px; color:var(--plug-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.plug-agent-machine { font-size:9.5px; color:var(--plug-dim); flex:0 1 auto; min-width:0; max-width:48%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.plug-agent-age { font-size:9.5px; color:var(--plug-dim); flex:0 0 auto; position:relative; }
+.plug-agent-machine { position:relative; top:2px; font-size:9.5px; color:var(--plug-dim); flex:0 1 auto; min-width:0; max-width:48%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-agent-age { grid-area:1 / 2; font-size:9.5px; color:var(--plug-dim); position:relative; }
 /* Reuse the timestamp width and the row's 22px minimum content height. */
 .plug-agent-age .plug-agent-pin { inset:50% 0 auto; height:22px; transform:translateY(-50%); }
 .plug-agent-age .plug-agent-pin > svg { width:100%; height:100%; }
@@ -1930,21 +1931,23 @@ export default function createLayout(api) {
                   onClick=${() => api.focusTerminalAddress(row.address)}
                 >
                   <${ProgramIcon} program=${row.program} size=${15} />
-                  <button className="plug-agent-main plug-agent-primary" type="button">
-                    <${AgentText} row=${row} />
-                  </button>
-                  <span className="plug-agent-age">
-                    <span>${row.age || '—'}</span>
-                    <button type="button" className="plug-agent-pin" data-agent-pin=${row.address}
-                      aria-label=${row.pinned ? 'Unpin agent' : 'Pin agent'}
-                      title=${row.pinned ? 'Unpin agent' : 'Pin agent'}
-                      onClick=${(event) => void togglePin(event, row)}>
-                      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" aria-hidden="true">
-                        <path d="M6 2h4l-1 4 2 2v1H5V8l2-2-1-4Zm2 7v5" />
-                        ${row.pinned ? html`<path d="m2 2 12 12" />` : null}
-                      </svg>
+                  <div className="plug-agent-content">
+                    <button className="plug-agent-main plug-agent-primary" type="button">
+                      <${AgentText} row=${row} />
                     </button>
-                  </span>
+                    <span className="plug-agent-age">
+                      <span>${row.age || '—'}</span>
+                      <button type="button" className="plug-agent-pin" data-agent-pin=${row.address}
+                        aria-label=${row.pinned ? 'Unpin agent' : 'Pin agent'}
+                        title=${row.pinned ? 'Unpin agent' : 'Pin agent'}
+                        onClick=${(event) => void togglePin(event, row)}>
+                        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" aria-hidden="true">
+                          <path d="M6 2h4l-1 4 2 2v1H5V8l2-2-1-4Zm2 7v5" />
+                          ${row.pinned ? html`<path d="m2 2 12 12" />` : null}
+                        </svg>
+                      </button>
+                    </span>
+                  </div>
                   <span className=${`plug-agent-mark ${row.state}`}>
                     <${AgentStatus} tone=${row.state} />
                     ${row.state === 'blocked' ? html`<span aria-hidden="true">Needs you</span>` : null}

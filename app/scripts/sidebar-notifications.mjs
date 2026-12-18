@@ -600,6 +600,19 @@ try {
   const captureStatuses = async name => {
     for (const width of [1400, 940]) {
       await host.cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+      const sidebarWidth = width === 1400 ? 320 : 190;
+      await ev(`k.getApi().setSettings({sidebarWidth:${sidebarWidth}})`);
+      await wait(`document.querySelector('.plug-sidebar').offsetWidth===${sidebarWidth}`, 'remote sidebar width');
+      if (name === 'done') {
+        assert.ok(await ev(`(() => {
+          const machine = document.querySelector('.plug-agent-machine');
+          const time = machine.closest('.plug-agent-row').querySelector('.plug-agent-age > span');
+          const label = machine.getBoundingClientRect(), age = time.getBoundingClientRect();
+          const row = machine.closest('.plug-agent-row').getBoundingClientRect();
+          return Math.abs(label.right - age.right) < 1 && label.top > age.top &&
+            Math.abs(age.top + age.height / 2 - row.top - row.height / 2) < 1;
+        })()`), 'Remote machine aligns beneath the timestamp at ' + width);
+      }
       await host.cdp.screenshot(join(run.runDir, 'remote-' + name + '-' + width + '.png'));
     }
   };

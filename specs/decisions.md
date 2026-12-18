@@ -181,3 +181,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-175 | 2026-12-18 | Keep [shared terminal edges](experience.md#terminal-and-multiplexer-behavior-herdr-parity-target) one pixel wide. Focus and resize highlights use the same divider, including at intersections. Supersedes D-039’s inset on shared edges and extends D-113. | Owner |
 | D-176 | 2026-12-18 | Let [herdr mods](mods.md#experimental-mod-compatibility) own their panel UI. Mod Compatibility supplies no additional header or toolbar. | Owner |
 | D-177 | 2026-12-18 | Keep support for [additional desktop mods](mods.md#experimental-mod-compatibility) entirely inside the Mod Compatibility plugin. Narrows D-170 for this work. | Owner |
+| D-178 | 2026-12-18 | Align the right edge of the remote machine name beneath the existing timestamp in [Agents rows](experience.md#default-shell). Extends D-111. | Owner |
