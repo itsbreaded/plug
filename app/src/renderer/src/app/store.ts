@@ -13,6 +13,7 @@ import type {
   PluginMenuItem,
   LayoutPluginApi,
   PluginModule,
+  ResolvedMenuAction,
   PluginPanel,
   PluginPlacement,
   PluginReloadResult,
@@ -1325,12 +1326,15 @@ export class Kernel {
       void Promise.resolve().then(() => current() ? provide(plugin.ctx, target, { ...placement }, lifetime) : [])
         .then((items) => {
           if (!current() || !Array.isArray(items)) return;
-          const actions = items.flatMap((item, index) => {
+          const resolveItems = (entries: typeof items, path: number[] = []): ResolvedMenuAction[] => entries.flatMap((item, index) => {
             if (typeof item?.title !== 'string' || !item.title) return [];
             const run = item.run;
+            const itemPath = [...path, index];
+            const items = Array.isArray(item.items) ? resolveItems(item.items, itemPath) : [];
             return [{
-              key: JSON.stringify([plugin.id, 'async', index]), title: item.title,
-              disabled: typeof run !== 'function',
+              key: JSON.stringify([plugin.id, 'async', ...itemPath]), title: item.title,
+              disabled: !items.length && typeof run !== 'function',
+              items,
               run: async () => {
                 if (!current() || !run) return;
                 try { await run(); }
@@ -1338,6 +1342,7 @@ export class Kernel {
               },
             }];
           });
+          const actions = resolveItems(items);
           if (actions.length) append(actions);
         }).catch((error) => {
           if (current()) this.reportPluginError(plugin.id, messageOf(error), 'command');
@@ -2199,6 +2204,18 @@ export class Kernel {
     await this.dispatchBuiltinAction(actionString, args, true);
   }
 
+  async closeTab(key: string, tabId: string): Promise<void> {
+    const { machine, spaceId } = this.parseSpaceKey(key);
+    await this.bridge.action('tab.close', { machine, spaceId, tabId });
+    const tabKey = tabKeyOf(key, tabId);
+    this.updateView((view) => {
+      if (view.spaces[key] === tabId) delete view.spaces[key];
+      delete view.focused[tabKey];
+      delete view.zoomed[tabKey];
+      return view;
+    });
+  }
+
   private async dispatchBuiltinAction(actionString: string, args?: unknown, allowPlugin = false): Promise<void> {
     const colon = actionString.indexOf(':');
     const name = colon >= 0 ? actionString.slice(0, colon) : actionString;
@@ -2252,17 +2269,7 @@ export class Kernel {
         }
         case 'tab.close': {
           if (!spaceEntry || !tabEntry) return;
-          await this.bridge.action('tab.close', {
-            machine: machine ?? null,
-            spaceId: spaceEntry.space.id,
-            tabId: tabEntry.tab.id,
-          });
-          this.updateView((view) => {
-            if (view.spaces[spaceEntry.key] === tabEntry.tab.id) delete view.spaces[spaceEntry.key];
-            delete view.focused[tabEntry.tabKey];
-            delete view.zoomed[tabEntry.tabKey];
-            return view;
-          });
+          await this.closeTab(spaceEntry.key, tabEntry.tab.id);
           break;
         }
         case 'tab.select': {

@@ -28,6 +28,12 @@ The tested Layout derives the program icon and tooltip from the same terminal cl
 - **Space reordering (D-060):** drag a Space row to a new position in its machine's list. An insertion line uses the active Theme's accent and appears only when dropping would change the order. Dropping elsewhere or pressing Escape cancels the drag. The [shared Space order](herdr-core.md#sharing-with-herdr-app-desktop) preserves the selected Space, Tabs and terminals.
 - **Command palette and settings:** part of the default Layout; reuse MultiAgent patterns where they fit (D-019, OQ-036). See [mods](mods.md) for management requirements, [architecture](architecture.md#recovery) for recovery, and [storage](storage-and-restore.md) for persistence and restoration.
 
+### Context menus
+
+**Accepted (D-139).** Right-click a Tab, or press Shift+F10 on a focused Tab, to open Rename, New Tab and Close in the active Theme. The menu acts on the clicked Tab. New Tab inherits from the pane last focused in that Tab and selects the new Tab. Rename and Close can target inactive Tabs.
+
+Nested context actions open a separate menu beside their parent. Hover, click, or press Right Arrow to open one. Open to the right when space permits and flip left near the right edge. Up and Down navigate each level. Left Arrow or Escape returns from a child menu to its parent. Escape at the top level and clicking outside dismiss the menu. Space Color uses this pattern and marks the selected color.
+
 ## Agents pinning and grouping
 
 **Accepted (D-074).** The Agents sidebar supports pinning, a Pinned section at the top, and grouping by recent activity or by Space. See the [herdr-app source review](research/herdr-notes.md#agents-pinning-and-grouping-evidence).

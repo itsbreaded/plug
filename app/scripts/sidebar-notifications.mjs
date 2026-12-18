@@ -26,6 +26,17 @@ writeFileSync(fixture, `
   });
 `);
 
+const testPlugin = join(run.appHome, 'mods', 'context-menu-fixture');
+mkdirSync(testPlugin, { recursive: true });
+writeFileSync(join(testPlugin, 'mod.json'), JSON.stringify({ id: 'context-menu-fixture', title: 'Context menu fixture' }));
+writeFileSync(join(testPlugin, 'main.js'), `
+  export default { provideMenu(_ctx, target, placement) {
+    if (target !== 'tab' || !globalThis.contextMenuFixtureEnabled) return [];
+    return [{ title: 'Fixture submenu', items: [{ title: 'Nested submenu', items: [
+      { title: 'Choose fixture', run: () => { globalThis.contextMenuFixtureTarget = placement.tabId; } }
+    ] }] }];
+  } };
+`);
 const remoteRun = prepareRun({ prefix: 'plug-side-peer' });
 let core, host, remoteCore;
 try {
@@ -49,8 +60,8 @@ try {
   await ev(`window.k=window.__plug.kernel;
     window.ctx=()=>k.getActiveContext();
     window.findButton=(text, parent=document)=>[...parent.querySelectorAll('button')].find(button=>button.textContent.trim()===text);
-    window.openSpaceMenu=(name,y=110)=>[...document.querySelectorAll('.plug-space')].find(row=>row.querySelector('.plug-space-name').textContent===name)
-      .dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:12,clientY:y}));
+    window.openSpaceMenu=(name,y=110,x=12)=>[...document.querySelectorAll('.plug-space')].find(row=>row.querySelector('.plug-space-name').textContent===name)
+      .dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y}));
     true`);
   const created = await ev(`k.getApi().spaceNew(${JSON.stringify({
     name: 'Agent',
@@ -68,6 +79,48 @@ try {
   await wait(`k.getState().world.terminals.find(item=>item.address===${agent})
     ?.raw?.foreground?.cwd?.replaceAll('\\\\','/').toLowerCase()===${JSON.stringify(childFolder.replaceAll('\\', '/').toLowerCase())}`,
   'core reports the fixture live cwd');
+  await ev(`window.openTabMenu = (title) => {
+    const tab = [...document.querySelectorAll('.plug-tab[role="tab"]')].find(node => node.title === title);
+    const rect = tab.getBoundingClientRect();
+    tab.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:rect.left+4,clientY:rect.bottom}));
+  };
+  window.initialTab = ctx().tabEntry.tab.id;
+  openTabMenu('Fixture'); true`);
+  const tabMenu = '[aria-label="Tab actions"][role="menu"]';
+  await wait(`!!document.querySelector('${tabMenu}')`, 'inactive Tab menu');
+  assert.deepEqual(await ev(`[...document.querySelectorAll('${tabMenu} button')].map(button=>button.textContent.trim())`),
+    ['Rename', 'New Tab', 'Close']);
+  assert.equal(await ev('ctx().tabEntry.tab.id===window.initialTab'), true);
+  await host.cdp.screenshot(join(run.screensDir, 'tab-context-menu.png'));
+  await ev('findButton("Rename").click(); true');
+  await wait('!!document.querySelector(".plug-modal input")', 'inactive Tab rename dialog');
+  await ev(`{ const input = document.querySelector('.plug-modal input');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Fixture tab');
+    input.dispatchEvent(new Event('input',{bubbles:true})); findButton('Save').click(); } true`);
+  await wait(`!!document.querySelector('.plug-tab[title="Fixture tab"]') && ctx().tabEntry.tab.id===window.initialTab`, 'renamed inactive Tab');
+  await ev('window.contextMenuFixtureEnabled=true; openTabMenu("Fixture tab"); true');
+  await wait('!!findButton("Fixture submenu")', 'async Tab contribution');
+  await ev('findButton("Fixture submenu").click(); true');
+  await wait('!!findButton("Nested submenu")', 'plugin submenu');
+  await ev('findButton("Nested submenu").click(); true');
+  await wait('!!findButton("Choose fixture")', 'nested plugin submenu');
+  await ev('findButton("Choose fixture").click(); true');
+  await wait(`window.contextMenuFixtureTarget===${JSON.stringify(terminal.tabId)} && !document.querySelector('.plug-plugin-menu')`, 'nested plugin action targets the clicked Tab');
+  await ev('window.contextMenuFixtureEnabled=false; openTabMenu("Fixture tab"); true');
+  await wait('!!findButton("New Tab")', 'New Tab from inactive source');
+  await ev('findButton("New Tab").click(); true');
+  await wait(`ctx().tabEntry?.tab.id !== window.initialTab && ctx().address && ctx().address !== ${agent}`, 'new Tab selected');
+  const newTab = await ev('ctx().tabEntry.tab.id');
+  assert.equal(await ev('k.getState().world.terminals.find(item=>item.address===ctx().address)?.cwd?.replaceAll("\\\\","/").toLowerCase()'),
+    childFolder.replaceAll('\\', '/').toLowerCase());
+  await ev(`window.newTabTitle=document.querySelector('.plug-tab.active').title;
+    k.focusTerminalAddress(${agent}); true`);
+  await wait(`ctx().address===${agent} && !document.querySelector('.plug-tab.active[title="'+window.newTabTitle+'"]')`, 'selected fixture Tab');
+  await ev('openTabMenu(window.newTabTitle); true');
+  await wait(`!!document.querySelector('${tabMenu}') && ctx().address===${agent}`, 'close inactive Tab menu');
+  await ev(`findButton('Close',document.querySelector('${tabMenu}')).click(); true`);
+  await wait(`!ctx().spaceEntry.space.tabs.some(tab=>tab.id===${JSON.stringify(newTab)}) && ctx().address===${agent}`, 'closed the clicked Tab and kept selection');
+
   await ev(`k.focusTerminalAddress(${agent}); document.querySelector('.plug-panel-head button[title="New space"]').click(); true`);
   await wait(`ctx().address && ctx().address!==${agent} && ctx().spaceEntry.space.id!==${JSON.stringify(created.spaceId)}`, 'immediate Space creation');
   assert.equal(
@@ -89,14 +142,14 @@ try {
   await ev("openSpaceMenu('Agent'); true");
   await wait('!!findButton("Rename")', 'base actions with Worktrees disabled');
   assert.deepEqual(await ev("[...document.querySelectorAll('.plug-plugin-menu button')].map(b=>b.textContent.trim())"),
-    ['Rename', 'Color \u2192', 'Close']);
+    ['Rename', 'Color', 'Close']);
   assert.equal(await ev("k.plugins.has('git-worktrees')"), true);
   await ev("k.setPluginSetting('git-worktrees', 'worktrees.enabled', true)");
   await toggleGit(false);
   await ev("openSpaceMenu('Agent'); true");
   await wait('!!findButton("Rename")', 'base actions without Git');
   assert.deepEqual(await ev("[...document.querySelectorAll('.plug-plugin-menu button')].map(b=>b.textContent.trim())"),
-    ['Rename', 'Color \u2192', 'Close']);
+    ['Rename', 'Color', 'Close']);
   await toggleGit(true);
   await wait('!!findButton("New worktree")', 'plugin contributes to open menu');
   await ev('findButton("New worktree").click(); true');
@@ -127,17 +180,39 @@ try {
     return { labels:buttons.map(button=>button.textContent.trim()), anchor:{x,y,width},
       immediate:buttons.slice(0,3).map(button=>button.getBoundingClientRect().toJSON()) };
   })()`;
-  await ev('findButton("Color →").focus({preventScroll:true}); window.initialMenu=document.querySelector(".plug-plugin-menu"); true');
+  await ev('findButton("Color").focus({preventScroll:true}); window.initialMenu=document.querySelector(".plug-plugin-menu"); true');
   const firstMenu = await ev(menuShape);
-  assert.deepEqual(firstMenu.labels, ['Rename', 'Color →', 'Close']);
+  assert.deepEqual(firstMenu.labels, ['Rename', 'Color', 'Close']);
   await ev('window.releaseGit(); true');
   await wait('!!findButton("New worktree")', 'Git actions appended to the open menu');
   await ev('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
   assert.deepEqual(await ev(menuShape), { ...firstMenu, labels: [...firstMenu.labels, 'New worktree', 'Open worktree'] });
-  assert.equal(await ev('window.initialMenu===document.querySelector(".plug-plugin-menu") && document.activeElement===findButton("Color →")'), true);
+  assert.equal(await ev('window.initialMenu===document.querySelector(".plug-plugin-menu") && document.activeElement===findButton("Color")'), true);
   assert.equal(await ev('ctx().address'), previous);
-  await ev('findButton("Color →").click(); true');
-  await wait('!!findButton("Magenta")', 'color submenu');
+  const colorRoot = '[aria-label="Space actions"]';
+  const colorChild = '[aria-label="Color"][role="menu"]';
+  const keyOnFocus = (key) => ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(key)},bubbles:true,cancelable:true})); true`);
+  await keyOnFocus('ArrowRight');
+  await wait(`!!document.querySelector('${colorChild}') && document.activeElement?.textContent.trim()==="Cyan"`, 'keyboard opens and focuses color submenu');
+  assert.equal(await ev(`document.querySelector('${colorRoot}')===window.initialMenu && findButton('Color').getAttribute('aria-expanded')==='true'`), true);
+  await keyOnFocus('ArrowLeft');
+  await wait(`!document.querySelector('${colorChild}') && document.activeElement===findButton("Color")`, 'keyboard returns to its parent');
+  await ev('findButton("Color").dispatchEvent(new PointerEvent("pointerover",{bubbles:true,pointerType:"mouse"})); true');
+  await wait(`!!document.querySelector('${colorChild}')`, 'hover opens color submenu');
+  assert.equal(await ev(`document.querySelector('${colorChild}').getBoundingClientRect().left >= document.querySelector('${colorRoot}').getBoundingClientRect().right - 1`), true);
+  await host.cdp.screenshot(join(run.screensDir, 'color-submenu.png'));
+  await host.cdp.send('Emulation.setDeviceMetricsOverride', { width: 620, height: 680, deviceScaleFactor: 1, mobile: false });
+  await ev('openSpaceMenu("Agent",innerHeight-8,innerWidth-12); true');
+  await wait(`!!document.querySelector('${colorRoot}') && !document.querySelector('${colorChild}')`, 'Space menu at right edge');
+  await ev('findButton("Color").click(); true');
+  await wait('!!findButton("Magenta")', 'color submenu at right edge');
+  assert.equal(await ev(`(() => {
+    const parent=document.querySelector('${colorRoot}').getBoundingClientRect();
+    const child=document.querySelector('${colorChild}').getBoundingClientRect();
+    return child.right <= parent.left + 1 && child.left >= 0 && child.top >= 0 && child.bottom <= innerHeight;
+  })()`), true);
+  await host.cdp.screenshot(join(run.screensDir, 'color-submenu-left.png'));
+  await host.cdp.send('Emulation.clearDeviceMetricsOverride');
   await ev('findButton("Magenta").click(); openSpaceMenu("Agent"); true');
   await wait('!!findButton("Rename")', 'Space rename command');
   await ev('findButton("Rename").click(); true');
@@ -151,7 +226,7 @@ try {
     row.focus(); row.dispatchEvent(new KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true,cancelable:true})); true`);
   await wait('document.activeElement?.textContent.trim()==="Rename" && !!findButton("New worktree")', 'keyboard Space menu opens and focuses');
   await ev('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true})); true');
-  await wait('document.activeElement?.textContent.trim()==="Color →"', 'Space menu arrow navigation');
+  await wait('document.activeElement?.textContent.trim()==="Color"', 'Space menu arrow navigation');
   await ev('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})); true');
   await wait('document.activeElement?.querySelector(".plug-space-name")?.textContent==="Renamed"', 'Space menu restores row focus');
 

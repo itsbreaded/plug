@@ -81,7 +81,9 @@ export const css = `
 .plug-plugin-modal-body { padding:12px; overflow:auto; }
 .plug-plugin-decoration { position:absolute; inset:0; z-index:2; pointer-events:none; overflow:hidden; }
 .plug-plugin-menu { position:fixed; display:grid; gap:4px; min-width:min(165px, 90vw); max-width:min(280px, 90vw); max-height:50vh; overflow:auto; padding:6px; border:1px solid var(--plug-border); border-radius:6px; background:var(--plug-chrome); }
-.plug-plugin-menu > button { text-align:left; }
+.plug-plugin-menu > button { text-align:left; justify-content:flex-start; }
+.plug-plugin-menu [aria-expanded="true"] { background:var(--plug-hover); }
+.plug-menu-chevron { margin-inline-start:auto; display:inline-flex; }
 .plug-plugin-menu[aria-label="Space actions"] { width:min(220px, 90vw); grid-auto-rows:max-content; scrollbar-gutter:stable; }
 .plug-workspace { flex:1; min-height:0; min-width:0; display:flex; padding:0; gap:0; }
 .plug-split { display:flex; flex:1; min-width:0; min-height:0; }
@@ -1818,6 +1820,115 @@ export default function createLayout(api) {
     </div>`;
   }
 
+  function ContextMenuLevel({ anchor, items, label, closeAll, closeLevel, focusOnOpen, keepAnchor, onEnter }) {
+    const popup = useRef(null);
+    const hoverTimer = useRef(null);
+    const [open, setOpen] = useState(null);
+    const branch = items.find((item) => item.key === open?.key && !item.disabled && item.items?.length);
+    const cancelHover = () => clearTimeout(hoverTimer.current);
+    useEffect(() => cancelHover, []);
+    React.useLayoutEffect(() => {
+      const element = popup.current;
+      const position = () => {
+        element.style.maxHeight = '';
+        const { width, height } = element.getBoundingClientRect();
+        const margin = 4;
+        let left = anchor.x;
+        let top = anchor.y;
+        if (anchor.button) {
+          const row = anchor.button.getBoundingClientRect();
+          const parent = anchor.button.parentElement.getBoundingClientRect();
+          const rightSpace = window.innerWidth - parent.right - margin;
+          const leftSpace = parent.left - margin;
+          left = width <= rightSpace || rightSpace >= leftSpace ? parent.right : parent.left - width;
+          top = row.top;
+        }
+        top = Math.max(margin, Math.min(top, window.innerHeight - height - margin));
+        element.style.top = `${top}px`;
+        element.style.left = `${Math.max(margin, Math.min(left, window.innerWidth - width - margin))}px`;
+        element.style.maxHeight = `min(50vh, ${window.innerHeight - top - margin}px)`;
+      };
+      position();
+      const observer = keepAnchor ? null : new ResizeObserver(position);
+      observer?.observe(element);
+      window.addEventListener('resize', position);
+      return () => {
+        observer?.disconnect();
+        window.removeEventListener('resize', position);
+      };
+    }, [anchor, keepAnchor]);
+    React.useLayoutEffect(() => {
+      if (focusOnOpen) popup.current?.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+    }, [focusOnOpen]);
+
+    const openBranch = (item, button, focus) => {
+      cancelHover();
+      setOpen({ key: item.key, anchor: { button }, focus });
+    };
+    const closeBranch = () => {
+      cancelHover();
+      setOpen(null);
+    };
+    const keyDown = (event) => {
+      const buttons = [...popup.current.querySelectorAll('button:not(:disabled)')];
+      const index = buttons.indexOf(document.activeElement);
+      if (event.key === 'Escape') (closeLevel || closeAll)();
+      else if (event.key === 'ArrowLeft' && closeLevel) closeLevel();
+      else if (event.key === 'ArrowRight') {
+        const button = buttons[index];
+        const item = items.find((entry) => String(entry.key) === button?.dataset.menuKey);
+        if (item?.items?.length) openBranch(item, button, true);
+      } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+        closeBranch();
+        const last = buttons.length - 1;
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? last
+          : event.key === 'ArrowDown' ? (index + 1) % buttons.length
+          : index <= 0 ? last : index - 1;
+        buttons[next]?.focus();
+      } else if (event.key === 'Tab') {
+        closeAll();
+        return;
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    return html`<${React.Fragment}>
+      <div className="plug-plugin-menu" ref=${popup} role="menu" aria-label=${label}
+        onKeyDown=${keyDown} onScroll=${closeBranch} onPointerEnter=${onEnter}
+        onContextMenu=${(event) => event.preventDefault()}>
+        ${items.map((item) => {
+          const nested = Boolean(item.items?.length);
+          const expanded = branch?.key === item.key;
+          return html`<button key=${item.key} data-menu-key=${item.key}
+            className=${`plug-btn small ${item.key === 'close' ? 'danger' : ''}`} type="button" tabIndex="-1"
+            role=${item.hue ? 'menuitemradio' : 'menuitem'} aria-checked=${item.hue ? Boolean(item.checked) : undefined}
+            disabled=${Boolean(item.disabled)} aria-haspopup=${nested ? 'menu' : undefined}
+            aria-expanded=${nested ? expanded : undefined}
+            onPointerEnter=${(event) => {
+              cancelHover();
+              if (expanded || event.pointerType === 'touch') return;
+              const button = event.currentTarget;
+              hoverTimer.current = setTimeout(() => {
+                if (nested && !item.disabled) openBranch(item, button, false);
+                else closeBranch();
+              }, 150);
+            }}
+            onClick=${(event) => {
+              if (nested) openBranch(item, event.currentTarget, true);
+              else { closeAll(); void item.run?.(); }
+            }}>
+            ${item.hue ? html`<span className="plug-space-mark" style=${{ background: `var(--plug-ansi-${item.hue})` }} />` : null}
+            ${item.title}${item.checked ? ' ✓' : ''}
+            ${nested ? html`<span className="plug-menu-chevron" aria-hidden="true"><${Icon} name="chevron-right" size=${12} /></span>` : null}
+          </button>`;
+        })}
+      </div>
+      ${branch ? html`<${ContextMenuLevel} key=${branch.key} anchor=${open.anchor} items=${branch.items}
+        label=${branch.title} focusOnOpen=${open.focus} closeAll=${closeAll} onEnter=${cancelHover}
+        closeLevel=${() => { open.anchor.button.focus({ preventScroll: true }); closeBranch(); }} />` : null}
+    </${React.Fragment}>`;
+  }
+
   function TabBar({ active, onRenameTab, pluginTabs, selectedPlugin, selectPlugin }) {
     const world = api.useWorld();
     const { spaceEntry, tabEntry } = active;
@@ -1837,6 +1948,10 @@ export default function createLayout(api) {
           .map((pane) => terminalProgram(H.terminalForAddress(world, H.paneAddress(spaceEntry.machine, pane))))
           .filter(Boolean);
         const program = programs.find((item) => item.reported) || programs.find((item) => item.agent) || programs[0];
+        const contextMenu = (event) => showMenu?.(event, 'tab', {
+          placementId: tab.tabKey, machine: spaceEntry.machine, spaceKey: spaceEntry.key,
+          tabKey: tab.tabKey, tabId: tab.tab.id, active: isActive,
+        });
         return html`<div
           key=${tab.tab.id}
           className=${`plug-tab ${isActive ? 'active' : ''}`}
@@ -1845,13 +1960,12 @@ export default function createLayout(api) {
           tabIndex=${isActive ? 0 : -1}
           title=${tab.tab.name || `tab ${idx + 1}`}
           onClick=${() => { selectPlugin(null); api.selectTab(spaceEntry.key, tab.tab.id); }}
-          onContextMenu=${(event) => showMenu?.(event, 'tab', {
-            placementId: tab.tabKey, machine: spaceEntry.machine, spaceKey: spaceEntry.key,
-            tabKey: tab.tabKey, active: isActive,
-          })}
+          onContextMenu=${contextMenu}
           onDblClick=${() => onRenameTab(spaceEntry, tab.tab)}
           onKeyDown=${(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
+            if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+              contextMenu(e);
+            } else if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               selectPlugin(null);
               api.selectTab(spaceEntry.key, tab.tab.id);
@@ -1869,7 +1983,12 @@ export default function createLayout(api) {
             aria-label="Close tab"
             title=${shortcutHint('Close tab', 'tab.close')}
             tabIndex=${-1}
-            onClick=${(e) => { e.stopPropagation(); api.selectTab(spaceEntry.key, tab.tab.id); void api.dispatchAction('tab.close'); }}
+            onClick=${(event) => {
+              event.stopPropagation();
+              void api.tabClose(spaceEntry.key, tab.tab.id).catch((error) => api.notify({
+                title: 'Could not close tab', body: String(error), tone: 'error',
+              }));
+            }}
           >×</button>
         </div>`;
       })}
@@ -3033,7 +3152,7 @@ export default function createLayout(api) {
     const sidebarDrag = useRef(null);
     const [selectedView, setSelectedView] = useState(null);
     const [menu, setMenu] = useState(null);
-    const menuPopup = useRef(null);
+    const nextMenuId = useRef(0);
     const [closeTarget, setCloseTarget] = useState(null);
     const [contributions, setContributions] = useState(null);
     const { pluginRevision } = api.useKernelState();
@@ -3072,36 +3191,65 @@ export default function createLayout(api) {
       if (menu?.origin?.isConnected) menu.origin.focus({ preventScroll: true });
     };
     const currentSpace = (key) => H.listSpaces(api.getState().world).find((entry) => entry.key === key);
-    const spacePlacement = menu?.target === 'space' && !menu.colors ? menu.placement : null;
-    const placementFor = ({ entry }) => ({ machine: entry.machine, spaceKey: entry.key });
+    const contextPlacement = menu?.placement;
+    const pluginPlacement = menu?.target === 'space'
+      ? { machine: contextPlacement.entry.machine, spaceKey: contextPlacement.entry.key }
+      : contextPlacement;
     const spaceMenuItems = () => {
       const { entry, setSpaceColors, color } = menu.placement;
       if (!currentSpace(entry.key)) return [];
-      if (menu.colors) return [['Cyan', 6], ['Yellow', 3], ['Blue', 4], ['Magenta', 5], ['Green', 2], ['Red', 1]]
+      const colors = [['Cyan', 6], ['Yellow', 3], ['Blue', 4], ['Magenta', 5], ['Green', 2], ['Red', 1]]
         .map(([title, hue]) => ({
           key: hue, title, hue, checked: color === hue,
-          run: () => setSpaceColors((previous) => {
-            const next = { ...previous, [entry.key]: hue };
-            writeLocal('plug.spaces.colors', next);
-            return next;
-          }),
+          run: () => {
+            if (!currentSpace(entry.key)) return;
+            setSpaceColors((previous) => {
+              const next = { ...previous, [entry.key]: hue };
+              writeLocal('plug.spaces.colors', next);
+              return next;
+            });
+          },
         }));
       return [
         { key: 'rename', title: 'Rename', run: () => { const live = currentSpace(entry.key); if (live) openRenameSpace(live); } },
-        { key: 'color', title: 'Color →', submenu: true, run: () => setMenu({ ...menu, colors: true }) },
+        { key: 'color', title: 'Color', items: colors },
         { key: 'close', title: 'Close', run: () => setCloseTarget(currentSpace(entry.key)) },
-        ...api.getPluginMenu('space', placementFor(menu.placement)),
-        ...(contributions?.placement === spacePlacement && contributions.revision === pluginRevision ? contributions.items : []),
       ];
     };
-    const menuItems = !menu ? []
-      : menu.target === 'space' ? spaceMenuItems() : api.getPluginMenu(menu.target, menu.placement);
+    const tabMenuItems = () => {
+      const { spaceKey, tabId } = menu.placement;
+      const resolve = () => {
+        const entry = currentSpace(spaceKey);
+        const tab = entry?.space.tabs.find((candidate) => candidate.id === tabId);
+        return tab ? { entry, tab } : null;
+      };
+      if (!resolve()) return [];
+      const onTab = (title, action) => async () => {
+        const target = resolve();
+        if (!target) return;
+        try { await action(target); }
+        catch (error) { api.notify({ title, body: String(error), tone: 'error' }); }
+      };
+      return [
+        { key: 'rename', title: 'Rename', run: onTab('Could not rename tab', ({ entry, tab }) => openRenameTab(entry, tab)) },
+        { key: 'new', title: 'New Tab', run: onTab('Could not create tab', ({ entry }) => api.tabNew(entry.key, entry.machine, { sourceTabId: tabId })) },
+        { key: 'close', title: 'Close', run: onTab('Could not close tab', () => api.tabClose(spaceKey, tabId)) },
+      ];
+    };
+    const builtIn = menu?.target === 'space' ? spaceMenuItems() : menu?.target === 'tab' ? tabMenuItems() : [];
+    const menuItems = menu && (menu.target === 'pane' || builtIn.length) ? [
+      ...builtIn,
+      ...api.getPluginMenu(menu.target, pluginPlacement),
+      ...(contributions?.menu === menu && contributions.revision === pluginRevision ? contributions.items : []),
+    ] : [];
     const showMenu = (event, target, placement) => {
-      if (target !== 'space' && !api.getPluginMenu(target, placement).length) return;
+      if (target === 'pane' && !api.getPluginMenu(target, placement).length) return;
       event.preventDefault();
+      event.stopPropagation();
       const rect = event.currentTarget.getBoundingClientRect();
       setMenu({
-        origin: target === 'space' ? event.currentTarget : document.activeElement,
+        id: ++nextMenuId.current,
+        origin: target === 'pane' ? document.activeElement : event.currentTarget,
         target, placement,
         x: event.type === 'keydown' ? rect.left : event.clientX,
         y: event.type === 'keydown' ? rect.bottom : event.clientY,
@@ -3111,41 +3259,19 @@ export default function createLayout(api) {
       if (selectedView && !selectedPlugin) setSelectedView(null);
     }, [selectedView, selectedPlugin]);
     useEffect(() => {
-      if (!spacePlacement || overlayName) return;
+      if (!menu || overlayName) return;
       const controller = new AbortController();
       const items = [];
-      api.loadPluginMenu('space', placementFor(spacePlacement), controller.signal, (batch) => {
+      api.loadPluginMenu(menu.target, pluginPlacement, controller.signal, (batch) => {
         if (controller.signal.aborted) return;
         items.push(...batch);
-        setContributions({ placement: spacePlacement, revision: pluginRevision, items: [...items] });
+        setContributions({ menu, revision: pluginRevision, items: [...items] });
       });
       return () => controller.abort();
-    }, [spacePlacement, overlayName, pluginRevision]);
+    }, [menu, overlayName, pluginRevision]);
     useEffect(() => {
-      if (!menu) return;
-      if (overlayName || !menuItems.length) { setMenu(null); return; }
-      menuPopup.current?.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+      if (menu && (overlayName || !menuItems.length)) setMenu(null);
     }, [menu, Boolean(menuItems.length), overlayName]);
-    React.useLayoutEffect(() => {
-      const popup = menuPopup.current;
-      if (!menu || !popup) return;
-      const position = () => {
-        popup.style.maxHeight = '';
-        const { width, height } = popup.getBoundingClientRect();
-        const top = Math.max(4, Math.min(menu.y, window.innerHeight - height - 4));
-        popup.style.left = `${Math.max(4, Math.min(menu.x, window.innerWidth - width - 4))}px`;
-        popup.style.top = `${top}px`;
-        if (menu.target === 'space') popup.style.maxHeight = `min(50vh, ${window.innerHeight - top - 4}px)`;
-      };
-      position();
-      const observer = menu.target === 'space' ? null : new ResizeObserver(position);
-      observer?.observe(popup);
-      window.addEventListener('resize', position);
-      return () => {
-        observer?.disconnect();
-        window.removeEventListener('resize', position);
-      };
-    }, [menu]);
     const railWidth = 44;
     const minSidebarWidth = 190;
     const maxSidebarWidth = 460;
@@ -3282,26 +3408,10 @@ export default function createLayout(api) {
         </section>
       </div>` : null}
       ${menu && menuItems.length && !overlayName ? html`<div className="plug-overlay" style=${{ background: 'transparent' }}
-        onMouseDown=${(event) => { if (event.target === event.currentTarget) closeMenu(); }}
-        onKeyDown=${(event) => {
-          if (event.key === 'Escape') { event.stopPropagation(); closeMenu(); }
-          if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-            const items = [...event.currentTarget.querySelectorAll('button:not(:disabled)')];
-            const index = items.indexOf(document.activeElement);
-            items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
-            event.preventDefault();
-          }
-        }}>
-        <div className="plug-plugin-menu" ref=${menuPopup} role="menu" aria-label=${menu.target === 'space' ? 'Space actions' : 'Plugin actions'}>
-          ${menuItems.map((item) => html`<button key=${item.key} className=${`plug-btn small ${item.key === 'close' ? 'danger' : ''}`} type="button"
-            role=${item.hue ? 'menuitemradio' : 'menuitem'} aria-checked=${item.hue ? item.checked : undefined}
-            disabled=${Boolean(item.disabled)}
-            aria-haspopup=${item.submenu ? 'menu' : undefined}
-            onClick=${() => { if (!item.submenu) closeMenu(); void item.run(); }}>
-            ${item.hue ? html`<span className="plug-space-mark" style=${{ background: `var(--plug-ansi-${item.hue})` }} />` : null}
-            ${item.title}${item.checked ? ' ✓' : ''}
-          </button>`)}
-        </div>
+        onPointerDown=${(event) => { if (event.target === event.currentTarget) closeMenu(); }}>
+        <${ContextMenuLevel} key=${menu.id} anchor=${menu} items=${menuItems} closeAll=${closeMenu}
+          focusOnOpen=${true} keepAnchor=${menu.target === 'space'}
+          label=${menu.target === 'space' ? 'Space actions' : menu.target === 'tab' ? 'Tab actions' : 'Plugin actions'} />
       </div>` : null}
       ${overlayName === 'space-folder' ? html`<${NewSpaceModal} initialMachine=${active.machine || ''} onClose=${() => api.openOverlay(null)} />` : null}
       ${renameTarget ? html`<${RenameModal} target=${renameTarget} onClose=${() => setRenameTarget(null)} />` : null}

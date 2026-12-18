@@ -108,9 +108,10 @@ export interface LayoutApi extends LayoutPluginApi {
   tabNew(
     spaceKeyValue: string,
     machine: string | null,
-    opts?: { name?: string; folder?: string },
+    opts?: { name?: string; folder?: string; sourceTabId?: string },
   ): Promise<unknown>;
   renameSpace(machine: string | null, spaceId: string, name: string): Promise<void>;
+  tabClose(spaceKeyValue: string, tabId: string): Promise<void>;
   renameTab(machine: string | null, spaceId: string, tabId: string, name: string): Promise<void>;
   addMachine(args: Record<string, unknown>): Promise<unknown>;
   removeMachine(name: string): Promise<void>;
@@ -236,7 +237,10 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
       const focusEpoch = kernel.getSelectionEpoch();
       const { world, view } = kernel.getState();
       const entry = listSpacesUtil(world).find((item) => item.key === spaceKeyValue) ?? null;
-      const tab = resolveActiveTab(entry, view.spaces[spaceKeyValue]);
+      const tab = opts.sourceTabId && entry
+        ? listTabsUtil(entry).find((candidate) => candidate.tab.id === opts.sourceTabId) ?? null
+        : resolveActiveTab(entry, view.spaces[spaceKeyValue]);
+      if (opts.sourceTabId && !tab) throw new Error('Source tab is no longer available');
       const pane = resolveActivePane(tab, tab ? view.focused[tab.tabKey] : undefined);
       const address = paneAddressUtil(machine, pane);
       const source = tab && pane && address ? { spaceId: parsed.spaceId, tabId: tab.tab.id, paneId: pane.id, address } : undefined;
@@ -260,6 +264,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
       }
       return result;
     },
+    tabClose: (key, tabId) => kernel.closeTab(key, tabId),
     renameSpace: async (machine, spaceId, name) => {
       await kernel.bridge.action('space.rename', { machine, spaceId, name });
       kernel.addToast({ title: 'Space renamed', tone: 'success' });

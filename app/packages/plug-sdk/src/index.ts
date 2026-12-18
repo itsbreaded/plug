@@ -397,11 +397,18 @@ export type PluginReloadResult =
 export interface MenuAction {
   title: string;
   run?(): void | Promise<void>;
+  items?: MenuAction[];
+}
+
+export interface ResolvedMenuAction extends MenuAction {
+  key: string;
+  disabled: boolean;
+  items?: ResolvedMenuAction[];
 }
 
 export interface LayoutPluginApi {
   loadPluginMenu(target: string, placement: PluginPlacement, signal: AbortSignal,
-    append: (items: Array<MenuAction & { key: string; disabled: boolean }>) => void): void;
+    append: (items: ResolvedMenuAction[]) => void): void;
   getPluginViews(slot: string): Array<PluginViewRef & { title: string; unframed?: boolean }>;
   getPluginOverlay(): PluginViewRef | null;
   getPluginMenu(target: string, placement: PluginPlacement): Array<{ key: string; title: string; run(): Promise<void> }>;

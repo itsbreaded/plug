@@ -164,7 +164,7 @@ array of { title, run } entries or a promise. A title without a callback is disa
 Check the target and slots before querying. Use placement.machine and placement.spaceKey
 to find the clicked Space in ctx.api.listSpaces(). Each entry includes its terminals in
 Tab and Pane order. Pass the discovery signal to ctx.api.invokeCommand(id, args, signal)
-for your own advertised command. The signal ends with the menu, so subsequent actions
+for your own advertised command. A dynamic menu item can provide an `items` array to open a submenu. Each leaf can supply its own `run` callback. The signal ends with the menu, so subsequent actions
 use their own lifetime. Recheck the Space before acting.
 
 Use ctx.views.openOverlay(id) for a workspace.overlay panel. Set unframed to true
