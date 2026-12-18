@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { createReadStream, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, dirname, join, resolve } from 'node:path';
 import { launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
@@ -61,7 +61,9 @@ try {
     if (host.child.exitCode !== 0) continue;
     const starts = readFileSync(log, 'utf8').split('\n').filter(line => line.includes('"event":"started"'));
     if (starts.length < 2) continue;
-    const info = JSON.parse(readFileSync(join(run.appHome, 'automation-v1.json'), 'utf8'));
+    const discovery = join(run.appHome, 'automation-v1.json');
+    if (!existsSync(discovery)) continue;
+    const info = JSON.parse(readFileSync(discovery, 'utf8'));
     assert.notEqual(info.pid, host.child.pid);
     const result = JSON.parse(execFileSync(cli, ['--app-home', run.appHome, '--json', 'ping'], { env: run.env })).result;
     if (!result.connected) continue;
@@ -70,6 +72,9 @@ try {
     assert.equal(readFileSync(custom, 'utf8'), 'preserved');
     assert.equal(downloads, 1);
     console.log('PASS automatic check, click, verified install and relaunch', version, manifest.coreId);
+    // This new process belongs to the disposable profile and has answered on its socket.
+    assert.ok(Number.isSafeInteger(info.pid) && info.pid > 1);
+    process.kill(info.pid, 'SIGTERM');
     verified = true;
     break;
   }

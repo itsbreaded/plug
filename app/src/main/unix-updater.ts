@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { createWriteStream } from 'node:fs';
-import { mkdtemp, readFile, rename, rm } from 'node:fs/promises';
+import { createWriteStream, renameSync } from 'node:fs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -66,12 +66,12 @@ async function installMac(file: string, version: string) {
     const manifest = JSON.parse(await readFile(join(next, 'Contents/Resources/app/package.json'), 'utf8'));
     if (manifest.name !== 'plug-desktop' || manifest.version !== version) throw Error('Unexpected Mac package');
     await exec('/usr/bin/codesign', ['--verify', '--deep', '--strict', next]);
-    await rename(bundle, backup);
+    renameSync(bundle, backup);
     backedUp = true;
     try {
-      await rename(next, bundle);
+      renameSync(next, bundle);
     } catch (error) {
-      await rename(backup, bundle);
+      renameSync(backup, bundle);
       backedUp = false;
       throw error;
     }
@@ -92,8 +92,15 @@ export class UnixUpdater extends EventEmitter {
   private selected?: Package;
   private file?: string;
 
-  constructor(private platform: 'linux' | 'darwin', private current: string, private relaunch: () => void) {
+  private readonly platform: 'linux' | 'darwin';
+  private readonly current: string;
+  private readonly relaunch: () => void;
+
+  constructor(platform: 'linux' | 'darwin', current: string, relaunch: () => void) {
     super();
+    this.platform = platform;
+    this.current = current;
+    this.relaunch = relaunch;
   }
 
   async checkForUpdates() {
