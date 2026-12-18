@@ -16,6 +16,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
+- Verified the [Search bar logo](experience.md#default-shell) under D-117.
+
 - **D-116** [Plugin information](research/plug-app-verification.md#plugin-information) is accessible from the list and editor (05, 07, 11).
 
 - Verified [per-theme full-palette hue adjustment and reset](experience.md#themes-and-look) under D-114 and D-115.

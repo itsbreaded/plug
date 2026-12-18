@@ -310,7 +310,8 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-sidebar-top button { -webkit-app-region:no-drag; }
 .plug-search-bar { display:flex; align-items:center; flex:1; min-width:0; box-sizing:border-box; height:30px; padding-right:2px; border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-background); }
 .plug-search-bar .plug-icon-btn { flex:none; }
-.plug-search-trigger { flex:1; min-width:0; display:flex; align-items:center; height:100%; padding:0 8px; border-radius:7px; border:0; background:transparent; color:var(--plug-dim); cursor:pointer; font-size:11px; text-align:left; }
+.plug-search-trigger { flex:1; min-width:0; display:flex; align-items:center; gap:6px; height:100%; padding:0 8px; border-radius:7px; border:0; background:transparent; color:var(--plug-dim); cursor:pointer; font-size:11px; text-align:left; }
+.plug-search-logo { width:16px; height:16px; border-radius:4px; display:block; object-fit:cover; flex:none; }
 .plug-search-trigger:hover { color:var(--plug-muted); }
 .plug-search-trigger span { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-sidebar-panels { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
@@ -1244,6 +1245,7 @@ export default function createLayout(api) {
       <div className="plug-sidebar-top">
         <div className="plug-search-bar">
           <button type="button" className="plug-search-trigger" title=${shortcutHint('Search', 'app.palette')} onClick=${() => api.openOverlay('palette')}>
+            <img className="plug-search-logo" src="./icon.png" alt="" />
             <span>Search</span>
           </button>
           <button type="button" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
