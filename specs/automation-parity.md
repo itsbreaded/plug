@@ -112,4 +112,3 @@ Plug's Git provider also advertises `worktree.prepare` for branch validation and
 | `plugin.pane.open` | Layout plugin slots | Partial · overlay equivalent | verify open, focus, close and retirement with an isolated Layout |
 | `plugin.pane.focus` | Layout plugin slots | Partial · overlay equivalent | verify open, focus, close and retirement with an isolated Layout |
 | `plugin.pane.close` | Layout plugin slots | Partial · overlay equivalent | verify open, focus, close and retirement with an isolated Layout |
-

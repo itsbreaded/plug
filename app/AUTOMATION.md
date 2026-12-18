@@ -28,4 +28,3 @@ JSON output uses a `result` or structured `error` envelope. Exit codes are 0 for
 For an agent prompt, use `plug agent prompt --pane <id> --session-id <session> --text <text> --json` when live capabilities list guarded prompt delivery. Stock hc 0.1.23 reports this capability as unavailable because it cannot enforce both the draft and session guards for an ordered harness-specific submission.
 
 Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. The [parity tracker](../specs/automation-parity.md) records verified behavior and gaps.
-

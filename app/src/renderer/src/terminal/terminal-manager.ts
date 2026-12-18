@@ -873,8 +873,9 @@ export class TerminalManager {
 
   private async attachStream(record: SurfaceRecord): Promise<void> {
     if (record.attachInFlight || record.attached || record.disposed || !record.initialized) return;
-    record.attachInFlight = true;
     const address = record.address;
+    if (this.allAddresses.has(address) && !this.liveAddresses.has(address)) return;
+    record.attachInFlight = true;
     try {
       const display = record.surface.getDisplayFacts();
       const requestFit = this.measureFit(record);
@@ -891,6 +892,11 @@ export class TerminalManager {
         history,
       });
       record.attachInFlight = false;
+      if (meta === null) {
+        record.retries = 0;
+        if (!record.disposed && record.error) this.setError(record, null);
+        return;
+      }
       if (record.disposed) {
         // A replacement record may own the address now; never detach its stream.
         if (!this.records.has(address)) void window.plug.detachTerminal(address).catch(() => {});

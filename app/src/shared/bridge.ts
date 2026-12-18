@@ -112,7 +112,7 @@ export interface PlugBridge {
     rows: number;
     display?: unknown;
     history?: number;
-  }): Promise<StreamAttachResult>;
+  }): Promise<StreamAttachResult | null>;
   detachTerminal(address: string): Promise<{ ok: boolean }>;
   sendInput(address: string, bytes: Uint8Array | number[]): Promise<{ ok: boolean }>;
   sendReply(address: string, bytes: Uint8Array | number[]): Promise<{ ok: boolean }>;

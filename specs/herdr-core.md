@@ -29,7 +29,7 @@ On shared snapshot changes, transfer local slot weights and move/swap references
 
 Space order is the order of entries in each machine's shared `herdr-app` document (D-060). A reorder moves one existing raw entry relative to another in the same document, preserving every other field. Resolve both IDs on each version-conflict retry.
 
-**Current limit (OQ-017):** herdr-app can adopt raw `hc` terminals by `herdr.space` / `herdr.tab` labels; Plug does not yet adopt labeled terminals outside the document. Finished-terminal and related visibility rules remain open. See [isolated parity evidence](research/plug-app-verification.md#shared-app-name-semantics-implemented-d-026).
+**Current limit (OQ-017):** herdr-app can adopt raw `hc` terminals by `herdr.space` / `herdr.tab` labels; Plug does not yet adopt labeled terminals outside the document. Finished-terminal visibility rules remain open. When core reports that a terminal finished before Plug could attach, Plug leaves the pane detached without retrying that attach or logging an IPC exception. See [isolated parity evidence](research/plug-app-verification.md#shared-app-name-semantics-implemented-d-026).
 
 ## Machines
 

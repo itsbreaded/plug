@@ -165,7 +165,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Single main window + detached windows under one app instance; closing the main window quits the UI (terminals persist in herdr-core); no tray in v1 unless OQ-021 requires it.
 
 ### OQ-023 — Space working-directory policy
-**Status:** Resolved in part by D-070 and D-128. [Default creation and missing-directory behavior](space-actions.md#directory-resolution) can proceed. The remaining questions concern optional TUI-style policy settings and where to display or edit the saved Space folder.
+**Status:** Resolved in part by D-070 and D-130. [Default creation and missing-directory behavior](space-actions.md#directory-resolution) can proceed. The remaining questions concern optional TUI-style policy settings and where to display or edit the saved Space folder.
 **Question:** D-005 says Spaces follow herdr's logic and have a chosen directory. herdr's config has `new_cwd` (`follow` default that inherits from source pane/workspace, `home`, `current`, fixed path) and explicit `--cwd` wins. Confirm we implement the same rules/defaults? Where is a Space's directory shown/edited? What happens when it no longer exists?
 **Proposed default:** Mirror herdr's `new_cwd` policy and defaults exactly; a Space has a default directory used by new panes/tabs; explicit cwd overrides; missing directory handling follows herdr's behavior (to verify in research).
 
@@ -278,7 +278,7 @@ Some v1 choices are accepted below; any remaining choices are open or deferred. 
 **Question:** What logs/error records exist, where they are written, and how the harness can read them (file location/format) to diagnose a mod it just wrote. Kernel log vs per-mod log; crash reports; reload results.
 
 ### OQ-T09 — Packaging, distribution, auto-update
-**Status:** Resolved in part — see D-030 (unsigned portable folder + build/start; no installer/signing/auto-update).
+**Status:** Resolved in part. D-030 covers portable and development builds. D-128 covers [GitHub CI, Windows installer delivery and desktop auto-update](distribution.md). Code signing, herdr-core installation (OQ-016) and bundled-edit policy (OQ-007) remain open.
 **Question:** How the app is built and shipped (Windows first), code signing, auto-update mechanism, how herdr-core is expected to be installed/updated alongside it (OQ-016), and how the app's bundled defaults update without clobbering user edits (OQ-007).
 
 ### OQ-T10 — Plugin runtime, language and SDK

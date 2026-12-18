@@ -57,6 +57,14 @@ Node modules (`chokidar`, `readdirp` and the Win32 binding). It also carries the
 about 96 MiB on Windows x64. The CLI and OMP shim share the executable through a hard link when
 the output filesystem supports it. A copy or archive can store both entries separately.
 
+### Windows installer and releases
+
+Install Plug per user with the Windows x64 setup program from [GitHub Releases](https://github.com/itsbreaded/plug/releases). The installed app downloads stable updates in the background and applies them when you quit. The install uses the same app home as the portable build. The installer is unsigned.
+
+Use Node 26 and `npm ci` in `app/`. Run `npm run dist` to create the setup program, differential blockmap and `latest.yml` under `app/dist/installer/`. From `app/`, run `node scripts/check-installer.mjs` to verify the manifest and installer hash.
+
+GitHub Actions builds main and pull requests and uploads the installer as a workflow artifact. To release, use `npm version patch --no-git-tag-version` in `app/` (or choose the appropriate stable version), commit the package and lockfile on main, push main, and push the matching `v<version>` tag. GitHub builds and publishes the release assets together. The public feed is accessible without updater credentials.
+
 ### Safety: isolated runs for tests and development
 
 Every live test and `runner.mjs` launch creates a fresh `app/.runs/<run-id>/` with its own app home,

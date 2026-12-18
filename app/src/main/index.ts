@@ -17,6 +17,8 @@ import {
   shell,
 } from 'electron';
 import type { DiagnosticsSnapshot, PluginDiagnostic, ProcessRequest, SecretRequest } from '../shared/bridge';
+import { startAppUpdates } from './app-updater';
+import type { RpcErrorPayload } from './core-client';
 import { getEnv, type IsolationManifest, verifyIsolation } from './isolation';
 import { invokeHost, PluginProcessHost } from './plugin-host';
 import { PluginSecretsStore, waitForWindowsCredentialKey } from './plugin-secrets';
@@ -779,6 +781,10 @@ async function bootstrap(): Promise<void> {
         rows: Number(o.rows),
         display: o.display,
         history: o.history === undefined ? undefined : Number(o.history),
+      }).catch((error: Error & { rpc?: RpcErrorPayload }) => {
+        const data = error.rpc?.data;
+        if (data && typeof data === 'object' && 'kind' in data && data.kind === 'finished') return null;
+        throw error;
       });
     });
     ipcMain.handle('plug:terminal:detach', (_event, address: unknown) => {
@@ -928,6 +934,7 @@ async function bootstrap(): Promise<void> {
     automation.stop();
     logs('automation', 'endpoint-unavailable', { message: error instanceof Error ? error.message : 'Endpoint failed' });
   });
+  if (!isolated && !args.testMode) startAppUpdates((event, data) => logs('app-update', event, data));
   logs('app', 'started', {
     appHome,
     isolated,

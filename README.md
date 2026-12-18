@@ -1,27 +1,22 @@
-# plug
+# Plug
 
-Agents start with [AGENTS.md](AGENTS.md#agent-responsibility). Every task includes keeping the [delivery register](specs/roadmap.md#delivery-register) and its evidence current.
+Plug is a Windows-first terminal workspace built on **herdr-core**. It draws heavily from Herdr's model for managing terminals, SSH-connected machines, Spaces and coding agents. Plug and herdr-app desktop can work with the same live terminals and Space arrangements through herdr-core.
 
-> Working name. Final product name, app id and package ids are open (OQ-033).
+Plug builds on those ideas with Electron's Chromium renderer. A Layout can replace the application shell, Plugins can add tools and workflows, and Themes can change the appearance. These mods are ordinary files that Plug reloads as you or a coding agent edits them. The terminal stays available if a mod fails.
 
-A Windows-first, customizable alternative to **herdr-app desktop**: an Electron client of herdr-core with a stable terminal and a runtime-loaded UI (Layout, Plugin, Theme). The kernel owns minimal recovery UI.
+## Get Plug
 
-## Status
+Download the Windows x64 installer from [GitHub Releases](https://github.com/itsbreaded/plug/releases). Plug uses herdr-core for terminal sessions. See the [app guide](app/README.md) for local development, portable builds and core setup.
 
-The Windows Electron app lives in `app/`. Start with the [numbered spec index](specs/README.md) for requirements or the [roadmap](specs/roadmap.md) for delivery status.
+## Product vision
 
-## The idea
+The goal is a dependable everyday workspace for terminals and agents across machines. The bundled experience follows Herdr's terminal and multiplexer behavior, with Ghostty rendering and Kitty images. The Chromium renderer gives developers room to add familiar web-based interfaces or build a different Layout around the same terminals. Your tooling can extend the workspace while you work in it.
 
-- The terminal is the seed: Ghostty / libghostty (with kitty image support), herdr-core terminals, cross-machine SSH. It works even when every mod is broken.
-- Everything else is a mod: whole-app shells (**Layouts**), **Plugins** that build on a layout, **Themes** inherited by both. Bundled defaults ship in the same file format and load through the same path as user mods.
-- Mods are drop-in files in a directory, loaded live. The harness running in a terminal is an ordinary external program with file access; when it edits mod files, the app changes. No approval prompts, no marketplace in the bundled app, no rebuild.
-- herdr-core owns terminals. Plug and herdr-app desktop share terminals and Space arrangements through herdr-core; local view preferences stay separate (D-026).
-
-The existing herdr TUI is the reference for terminal, multiplexer, agent and notification behavior. The existing herdr-app is the reference for runtime-loaded layouts/mods/themes (`C:\Code\herdr-app` is a read-only clone of its home). MultiAgent (`C:\Code\multiagent`) is the owner's earlier Electron app; its settings menu, command palette and styling are references to reuse where it makes sense.
-
-The default bundle is a reliable herdr-parity floor, not a feature pile. Customization by the developer — adding what they want, when they want — is the point.
+See the [product spec](specs/product.md) and [delivery roadmap](specs/roadmap.md) for current scope and verification.
 
 ## Read first
+
+Agents follow the [repository instructions](AGENTS.md#agent-responsibility) and keep the [delivery register](specs/roadmap.md#delivery-register) current.
 
 - [Repository instructions](AGENTS.md) — how to work in this repo.
 - [Spec index](specs/README.md) — reading order, decisions, open questions, and verification evidence.

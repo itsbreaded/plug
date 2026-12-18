@@ -22,6 +22,7 @@ Start with 01–03, then read the area you are changing. Numbers order the index
 | 10 | [External automation](automation.md) | CLI, local API, caller targeting, Herdr parity, mod commands and delivery tests |
 | 11 | [Harness self-discovery](harness-discovery.md) | How agents learn about Plug at startup and discover live commands and mod authoring |
 | 12 | [Space creation and sidebar actions](space-actions.md) | Directory inheritance, one-click creation, Space menus, colors and worktrees |
+| 13 | [Windows distribution and updates](distribution.md) | GitHub builds, installer releases and desktop updates |
 
 ## Planning and governance
 

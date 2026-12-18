@@ -1,6 +1,6 @@
 # Space creation and sidebar actions
 
-**Accepted scope · D-070.** See the [delivery register](roadmap.md#delivery-register) for progress. Both sidebar plus buttons create a Space immediately. New Spaces, Tabs and split Panes follow the source directory under D-128. The bundled Layout provides the Space context menu. See [reference evidence](research/herdr-notes.md#space-creation-and-sidebar-evidence) and [OQ-023](open-questions.md#oq-023--space-working-directory-policy) for the remaining settings questions.
+**Accepted scope · D-070.** See the [delivery register](roadmap.md#delivery-register) for progress. Both sidebar plus buttons create a Space immediately. New Spaces, Tabs and split Panes follow the source directory under D-130. The bundled Layout provides the Space context menu. See [reference evidence](research/herdr-notes.md#space-creation-and-sidebar-evidence) and [OQ-023](open-questions.md#oq-023--space-working-directory-policy) for the remaining settings questions.
 
 ## Creation targets
 
@@ -17,7 +17,7 @@ The machine plus must not toggle collapse or select a different source before re
 
 ## Directory resolution
 
-**D-128.** On each world refresh derive the visible Space folder from the first Tab's root terminal on that machine. Use the first leaf in the shared tree because the desktop document has no separate root Pane ID. Closing it promotes the next leaf. Focus and local view changes alone leave the folder and custom name alone. Preserve the saved folder as fallback. Use live foreground, last known cwd and launch folder in that order for core terminals. The TUI uses reported or process cwd for identity and can follow a foreground group on Unix (herdr src/workspace.rs resolved_identity_cwd_from, src/workspace/tab.rs promoted_root_if_needed and src/app/creation.rs). Plug uses core observations and cannot distinguish every shell from a foreground child.
+**D-130.** On each world refresh derive the visible Space folder from the first Tab's root terminal on that machine. Use the first leaf in the shared tree because the desktop document has no separate root Pane ID. Closing it promotes the next leaf. Focus and local view changes alone leave the folder and custom name alone. Preserve the saved folder as fallback. Use live foreground, last known cwd and launch folder in that order for core terminals. The TUI uses reported or process cwd for identity and can follow a foreground group on Unix (herdr src/workspace.rs resolved_identity_cwd_from, src/workspace/tab.rs promoted_root_if_needed and src/app/creation.rs). Plug uses core observations and cannot distinguish every shell from a foreground child.
 
 Verification on 2026-12-17 used an isolated core and Plug window. After an interactive Windows PowerShell cd into a path containing a space, the Space folder updated and fresh right and down splits, a Tab and a Space all launched there. A Node process changing cwd also passed. A noninteractive PowerShell Set-Location followed by sleep did not publish a process directory change. The core PowerShell hook synchronizes it at the next prompt. See [refresh and root replacement tests](../app/tests/space-directory.test.ts).
 

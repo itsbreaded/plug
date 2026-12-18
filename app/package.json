@@ -1,6 +1,6 @@
 {
   "name": "plug-desktop",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "private": true,
   "description": "Plug desktop:Electron + Ghostty/libghostty terminal surface with a moddable shell over herdr-core.",
   "main": "out/main/index.js",
@@ -47,7 +47,8 @@
     "test:portable": "node scripts/portable-check.mjs",
     "test:automation": "node scripts/automation-check.mjs",
     "test:harness-discovery": "node scripts/harness-discovery-check.mjs",
-    "test:prompt:native": "node scripts/codex-prompt-native.mjs"
+    "test:prompt:native": "node scripts/codex-prompt-native.mjs",
+    "dist": "npm run build && npm run portable && electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
     "@plug/sdk": "*",
@@ -55,6 +56,7 @@
     "@wterm/dom": "0.6.1",
     "@wterm/ghostty": "0.6.1",
     "chokidar": "6.0.1",
+    "electron-updater": "6.8.12",
     "htm": "3.1.1",
     "koffi": "3.5.1",
     "pngjs": "7.0.0",
@@ -68,10 +70,14 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "electron": "45.7.0",
+    "electron-builder": "26.18.1",
     "electron-vite": "6.0.0",
     "rcedit": "5.0.2",
     "typescript": "7.0.2",
     "vite": "8.4.4",
     "vitest": "5.1.2"
+  },
+  "overrides": {
+    "semver": "7.8.6"
   }
 }

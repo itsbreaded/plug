@@ -1,0 +1,20 @@
+# Windows distribution and updates
+
+**Accepted** under D-128. [Packaging follow-ups](open-questions.md#oq-t09--packaging-distribution-auto-update) track signing and adjacent installation policy.
+
+- GitHub Actions must build and test Windows x64 changes on pull requests and pushes to main. Passing builds must make the per-user NSIS installer available as a workflow artifact.
+- A stable `vMAJOR.MINOR.PATCH` tag matching the app version and pointing to main must publish the installer, differential blockmap and update manifest together to GitHub Releases. The release workflow must run the Windows build checks before publishing.
+- Installed copies must check the public GitHub release feed on startup and hourly, download newer stable versions in the background and apply downloaded updates on normal exit. Update errors must be recorded in the app log. Development, portable and isolated test launches skip the updater.
+- Updates replace the application payload. The Plug home, user mods and herdr-core data live outside that payload. [Mod customization and bundled edits](open-questions.md#oq-007--bundled-edits-vs-app-updates) retain their own policy.
+
+The installer carries the same Windows console launcher, harness shims and authoring files as the portable build.
+
+## Acceptance
+
+1. A GitHub Windows build passes the unit and type checks and produces an installer, blockmap and `latest.yml`.
+2. The installer launches Plug on a disposable Windows runner. The packaged app loads its default Layout and attaches a terminal in an isolated core test.
+3. A newer release is published with matching version and assets. An installed earlier version downloads it, continues running until normal exit, then launches on the new version with the same user home.
+
+GitHub Actions built and published [v0.1.0](https://github.com/itsbreaded/plug/releases/tag/v0.1.0) with all three release assets. The [first hosted update check](https://github.com/itsbreaded/plug/actions/runs/50214929135) successfully downloaded and installed the published payload after normal exit, then timed out trying to restart the app. The v0.1.1 workflow uses the previously published installer and waits for setup to exit before starting Plug.
+
+The [v0.1.1 release run](https://github.com/itsbreaded/plug/actions/runs/50215635656) installed the published v0.1.0, downloaded v0.1.1 from GitHub Releases, applied it on normal exit and reopened Plug with the same home. The [main build](https://github.com/itsbreaded/plug/actions/runs/50215631267) passed against the release revision.

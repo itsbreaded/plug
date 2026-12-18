@@ -1,0 +1,30 @@
+appId: com.plug.desktop
+productName: Plug
+asar: false
+directories:
+  output: dist/installer
+files:
+  - out/**
+  - "!out/automation/bin/**"
+  - "!out/automation/launcher.*"
+  - resources/**
+  - packages/default-bundle/**
+  - packages/mod-template/**
+  - MODDING.md
+  - AUTOMATION.md
+  - skills/**
+extraFiles:
+  - from: dist/Plug-win32-x64/bin
+    to: bin
+win:
+  target: nsis
+  icon: resources/icon.ico
+  artifactName: Plug-Setup-${version}-${arch}.${ext}
+nsis:
+  oneClick: true
+  perMachine: false
+  deleteAppDataOnUninstall: false
+publish:
+  provider: github
+  owner: itsbreaded
+  repo: plug

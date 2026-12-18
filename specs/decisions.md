@@ -98,6 +98,7 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-125 | 2026-12-17 | Size the [Agents pin](experience.md#default-shell) to the available timestamp space without taking room from nearby content. | Owner |
 | D-126 | 2026-12-17 | Show the [default terminal font](experience.md#settings) immediately without waiting for the installed-font list. | Owner |
 | D-127 | 2026-12-17 | Load [terminal font defaults and choices](experience.md#settings) on demand when Typography opens. Supersedes D-126. | Owner |
+| D-128 | 2026-12-17 | Set up GitHub CI/CD and automatic desktop updates for Plug, using MultiAgent as the reference. See [Windows distribution and updates](distribution.md). Extends D-030 with an installable Windows channel. | Owner + implementation |
 | D-094 | 2026-12-17 | Give each row in [Settings → Plugins](experience.md#settings) a gear that opens the plugin’s settings. | Owner |
 | D-047 | 2026-12-17 | Bundle three additional [Themes](experience.md#themes-and-look) in cyberpunk, modern VS Code dark, and dark grey with aqua blue highlight styles. | Owner |
 | D-048 | 2026-12-17 | Support review tools, Jira-style integrations and schedulers as mods. Expose typed local file, HTTP and subprocess operations through the broker and provide plugin activation with cleanup on replacement, disable or removal. See [Plugin](mods.md#plugin). | Owner |
@@ -131,5 +132,5 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-076 | 2026-12-17 | Direct interaction with a Done agent's Pane acknowledges that completion, including when the Pane is already selected. Follow herdr's seen behavior in the [Agents sidebar](experience.md#default-shell). | Owner |
 | D-077 | 2026-12-17 | The [Space context menu](space-actions.md#space-row-menu) opens at its final size. The Git lookup must not visibly change the menu after opening. | Owner |
 | D-078 | 2026-12-17 | Support New and Open worktree for remote Spaces, following herdr desktop's machine-scoped Git behavior. | Owner |
-| D-128 | 2026-12-17 | Apply Herdr's [Space directory and creation behavior](space-actions.md#directory-resolution) to Plug. Supersedes D-070 on directory selection. | Owner |
+| D-130 | 2026-12-17 | Apply Herdr's [Space directory and creation behavior](space-actions.md#directory-resolution) to Plug. Supersedes D-070 on directory selection. | Owner |
 | D-129 | 2026-12-17 | Rename Harness Support to [Plug Startup Instructions](harness-discovery.md). Session Restoration remains a separate plugin under D-096. | Owner |

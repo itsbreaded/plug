@@ -61,4 +61,3 @@ export function reconcilePaneSlots(view: LocalView, tab: string, before: LayoutN
   }
   return false;
 }
-

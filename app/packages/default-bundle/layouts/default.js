@@ -1009,8 +1009,7 @@ export default function createLayout(api) {
     const decorations = address ? api.renderPluginPanels('terminal.decoration', placement) : [];
     const title = terminal?.title || terminal?.name || (address ? address.split('/').pop() : '') || node.id;
     const cwd = terminal?.cwd || spaceEntry.space.folder || '';
-    const program = terminalProgram(terminal);
-    const tooltip = program?.agent && terminal
+    const tooltip = terminal && isAgentTerminal(terminal)
       ? terminalTooltip({ address, spaceName: spaceTitle(spaceEntry.space), machine, ...agentLabels(terminal, address) })
       : terminalTooltip({ address });
     const tone = terminal?.state === 'finished' ? 'done' : H.statusTone(terminal?.status);
