@@ -93,6 +93,18 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-focus-layer { position:absolute; inset:2px; pointer-events:none; z-index:41; border-radius:var(--plug-focus-tl,0px) var(--plug-focus-tr,0px) var(--plug-focus-br,0px) var(--plug-focus-bl,0px); }
 .plug-focus-layer svg { position:absolute; width:100%; height:100%; inset:0; overflow:visible; opacity:0; }
 .plug-settings-content { container-type:inline-size; }
+.plug-key-tools, .plug-key-row, .plug-key-inputs, .plug-key-chords { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.plug-key-tools .plug-select, .plug-key-inputs .plug-select { width:auto; min-width:130px; padding-block:6px; }
+.plug-key-entry + .plug-key-entry { border-top:1px solid var(--plug-border); }
+.plug-key-row { padding:7px 12px; font-size:12px; overflow-wrap:anywhere; }
+.plug-key-chords { margin-left:auto; justify-content:flex-end; gap:5px; }
+.plug-key-cap, .plug-key-add, .plug-record { min-height:26px; min-width:26px; border:1px solid var(--plug-border); border-radius:5px; color:var(--plug-foreground); background:var(--plug-background); font-size:11px; padding:4px 8px; cursor:pointer; }
+.plug-key-add { color:var(--plug-muted); background:transparent; }
+.plug-key-cap span { margin-right:6px; color:var(--plug-accent); }
+.plug-key-add:hover, .plug-key-cap:hover, .plug-record:focus { border-color:var(--plug-accent); color:var(--plug-accent); }
+.plug-key-edit { padding:5px 12px 12px; display:grid; gap:9px; }
+.plug-record { flex:1 1 155px; min-height:34px; font-size:12px; }
+.plug-shortcuts > .plug-hint { margin-top:-8px; }
 .plug-settings-page, .plug-appearance { display:grid; gap:16px; padding-top:6px; grid-template-columns:minmax(0,1fr); }
 .plug-settings-page section { min-width:0; }
 .plug-settings-page h3, .plug-appearance h3 { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; margin:0 0 7px 2px; color:var(--plug-muted); font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
@@ -249,9 +261,6 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-palette-item small { margin-left:auto; color:var(--plug-dim); font-size:10px; }
 .plug-palette-empty { padding:16px; color:var(--plug-dim); text-align:center; font-size:12px; }
 .plug-help-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
-.plug-kbd-list { display:flex; flex-direction:column; gap:5px; }
-.plug-kbd-row { display:flex; justify-content:space-between; gap:10px; font-size:11px; color:var(--plug-muted); }
-.plug-kbd { font-family:var(--plug-font-mono); font-size:10px; padding:2px 5px; border-radius:4px; border:1px solid var(--plug-border); background:var(--plug-background); color:var(--plug-foreground); white-space:nowrap; }
 .plug-icon { flex:0 0 auto; display:block; }
 .plug-spin { animation:plug-spin .9s linear infinite; transform-origin:50% 50%; }
 @keyframes plug-spin { to { transform:rotate(360deg); } }
@@ -410,6 +419,10 @@ export default function createLayout(api) {
   }
 
   const ACTION_LABELS = {
+    'space.next': 'Next space',
+    'space.prev': 'Previous space',
+    'mod.reload': 'Reload mods',
+    'mod.open': 'Open mods folder',
     'space.new': 'New space',
     'space.select': 'Switch space',
     'space.close': 'Close space',
@@ -433,7 +446,7 @@ export default function createLayout(api) {
     'terminal.copy': 'Copy selection',
     'terminal.select_all': 'Select all terminal text',
     'terminal.paste': 'Paste text',
-    'terminal.paste_image': 'Paste image',
+    'terminal.paste_image': 'Paste text or image',
     'terminal.reattach': 'Fresh reattach',
   };
   const actionLabel = (action) => {
@@ -448,8 +461,17 @@ export default function createLayout(api) {
   };
   const formatChord = (chord) => String(chord)
     .split('-')
-    .map((part) => ({ ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', meta: 'Win', comma: ',', slash: '/', minus: '-', equal: '=', pagedown: 'PgDn', pageup: 'PgUp', left: '←', right: '→', up: '↑', down: '↓', tab: 'Tab', insert: 'Ins' }[part] || (part.length === 1 ? part.toUpperCase() : part.charAt(0).toUpperCase() + part.slice(1))))
+    .map((part) => ({ ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', meta: 'Win', comma: ',', period: '.', semicolon: ';', quote: "'", backslash: '\\', slash: '/', minus: '-', equal: '=', pagedown: 'PgDn', pageup: 'PgUp', left: '←', right: '→', up: '↑', down: '↓', tab: 'Tab', insert: 'Ins' }[part] || (part.length === 1 ? part.toUpperCase() : part.charAt(0).toUpperCase() + part.slice(1))))
     .join(' + ');
+
+  const shortcutFor = action => {
+    const chord = Object.entries(api.getState().keys.global || {}).find(([,id]) => id === action)?.[0];
+    return chord ? formatChord(chord).replaceAll(' + ', '+') : '';
+  };
+  const shortcutHint = (label, action) => {
+    const shortcut = shortcutFor(action);
+    return shortcut ? label + ' (' + shortcut + ')' : label;
+  };
 
   function StatusDot({ tone }) {
     return html`<span className=${`plug-status-dot ${tone || 'idle'}`} />`;
@@ -889,10 +911,10 @@ export default function createLayout(api) {
         <span className="plug-pane-title">${title}</span>
         <span className="plug-pane-cwd">${H.shortPath(cwd)}</span>
         <span className="plug-pane-actions">
-          <button type="button" className="plug-pane-btn" title="Split right (Ctrl+Shift+E)" onClick=${(e) => { e.stopPropagation(); split('right'); }}>◫</button>
-          <button type="button" className="plug-pane-btn" title="Split down (Ctrl+Shift+D)" onClick=${(e) => { e.stopPropagation(); split('down'); }}>⬓</button>
-          <button type="button" className="plug-pane-btn" title="Zoom pane (Ctrl+Shift+Z)" onClick=${(e) => { e.stopPropagation(); zoom(); }}>⤢</button>
-          <button type="button" className="plug-pane-btn" title="Close pane (Ctrl+Shift+X)" onClick=${(e) => { e.stopPropagation(); close(); }}>×</button>
+          <button type="button" className="plug-pane-btn" title=${shortcutHint('Split right', 'pane.split:right')} onClick=${(e) => { e.stopPropagation(); split('right'); }}>◫</button>
+          <button type="button" className="plug-pane-btn" title=${shortcutHint('Split down', 'pane.split:down')} onClick=${(e) => { e.stopPropagation(); split('down'); }}>⬓</button>
+          <button type="button" className="plug-pane-btn" title=${shortcutHint('Zoom pane', 'pane.zoom')} onClick=${(e) => { e.stopPropagation(); zoom(); }}>⤢</button>
+          <button type="button" className="plug-pane-btn" title=${shortcutHint('Close pane', 'pane.close')} onClick=${(e) => { e.stopPropagation(); close(); }}>×</button>
         </span>
       </div>
       <div className="plug-pane-body">
@@ -1039,9 +1061,9 @@ export default function createLayout(api) {
     if (collapsed) {
       return html`<aside className="plug-sidebar collapsed" style=${{ width: '44px' }}>
         <div className="plug-rail">
-          <button type="button" className="plug-icon-btn" title="Expand sidebar (Ctrl+Shift+B)" onClick=${() => void api.dispatchAction('sidebar.toggle')}><${Icon} name="sidebar" size=${15} /></button>
-          <button type="button" className="plug-icon-btn" title="Search or run (Ctrl+Shift+P)" onClick=${() => api.openOverlay('palette')}><${Icon} name="search" size=${15} /></button>
-          <button type="button" className="plug-icon-btn" title="Settings (Ctrl+,)" onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
+          <button type="button" className="plug-icon-btn" title=${shortcutHint('Expand sidebar', 'sidebar.toggle')} onClick=${() => void api.dispatchAction('sidebar.toggle')}><${Icon} name="sidebar" size=${15} /></button>
+          <button type="button" className="plug-icon-btn" title=${shortcutHint('Search or run', 'app.palette')} onClick=${() => api.openOverlay('palette')}><${Icon} name="search" size=${15} /></button>
+          <button type="button" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
         </div>
       </aside>`;
     }
@@ -1115,13 +1137,13 @@ export default function createLayout(api) {
     ];
     return html`<aside className="plug-sidebar" style=${{ width: `${width}px` }}>
       <div className="plug-sidebar-top">
-        <button type="button" className="plug-search-trigger" title="Search or run (Ctrl+Shift+P)" onClick=${() => api.openOverlay('palette')}>
+        <button type="button" className="plug-search-trigger" title=${shortcutHint('Search or run', 'app.palette')} onClick=${() => api.openOverlay('palette')}>
           <img className="plug-search-logo" src="./icon.png" alt="" />
           <span>Search or run</span>
-          <kbd>Ctrl P</kbd>
+          ${shortcutFor('app.palette') && html`<kbd>${shortcutFor('app.palette')}</kbd>`}
         </button>
-        <button type="button" className="plug-icon-btn" title="Settings (Ctrl+,)" onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
-        <button type="button" className="plug-icon-btn" title="Collapse sidebar (Ctrl+Shift+B)" onClick=${() => void api.dispatchAction('sidebar.toggle')}><${Icon} name="sidebar" size=${15} /></button>
+        <button type="button" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
+        <button type="button" className="plug-icon-btn" title=${shortcutHint('Collapse sidebar', 'sidebar.toggle')} onClick=${() => void api.dispatchAction('sidebar.toggle')}><${Icon} name="sidebar" size=${15} /></button>
       </div>
       <div className="plug-sidebar-panels" ref=${panelsRef} style=${{ '--plug-spaces-percent': `${spacesPercent}%` }}>
       <div className="plug-sidebar-panel spaces">
@@ -1280,13 +1302,13 @@ export default function createLayout(api) {
             type="button"
             className="plug-tab-close"
             aria-label="Close tab"
-            title="Close tab (Ctrl+Shift+W)"
+            title=${shortcutHint('Close tab', 'tab.close')}
             tabIndex=${-1}
             onClick=${(e) => { e.stopPropagation(); api.selectTab(spaceEntry.key, tab.tab.id); void api.dispatchAction('tab.close'); }}
           >×</button>
         </div>`;
       })}
-      <button type="button" className="plug-tab-add" title="New tab (Ctrl+Shift+T)" onClick=${() => void api.tabNew(spaceEntry.key, spaceEntry.machine)}>＋</button>
+      <button type="button" className="plug-tab-add" title=${shortcutHint('New tab', 'tab.new')} onClick=${() => void api.tabNew(spaceEntry.key, spaceEntry.machine)}>＋</button>
     </div>`;
   }
 
@@ -1502,6 +1524,185 @@ export default function createLayout(api) {
     </div>`;
   }
 
+  const keyScopes = ['global', 'terminal'];
+  const scopeName = scope => scope === 'terminal' ? 'Terminal' : 'Global';
+
+  function shortcutActions(state) {
+    const commands = new Map();
+    const add = (id, group, name = actionLabel(id)) => commands.set(id, { id, group, name, bindings: [] });
+    const list = (group, ids) => ids.forEach(id => add(id, group));
+    list('Application', ['app.palette','app.settings','app.help','sidebar.toggle','app.zoom_in','app.zoom_out','app.zoom_reset']);
+    list('Panes', ['pane.split:right','pane.split:down','pane.close','pane.zoom',
+      ...['go','swap'].flatMap(op => ['left','right','up','down'].map(dir => 'pane.' + op + ':' + dir))]);
+    list('Terminal', ['terminal.copy','terminal.paste','terminal.paste_image','terminal.select_all','terminal.reattach']);
+    for (const [type, group] of [['tab','Tabs'],['space','Spaces']]) {
+      list(group, ['new','close','next','prev', ...Array.from({length:9}, (_,i) => 'select:' + (i+1))].map(op => type + '.' + op));
+    }
+    for (const layout of api.getEnabledLayouts()) add('layout.switch:' + layout.id, 'Appearance', 'Layout · ' + layout.title);
+    for (const theme of api.getEnabledThemes()) add('theme.select:' + theme.id, 'Appearance', 'Theme · ' + theme.title);
+    list('Plugins', ['mod.reload','mod.open']);
+    const plugins = api.getPluginCommands();
+    for (const command of plugins) {
+      const id = command.action;
+      const owner = state.mods.plugins.find(p => p.id === command.pluginId)?.title || command.pluginId;
+      add(id, 'Plugins', owner + ' · ' + command.title);
+    }
+    for (const scope of keyScopes) {
+      for (const [chord, action] of Object.entries(state.keys[scope] || {})) {
+        if (!commands.has(action)) add(action, 'Other bindings');
+        commands.get(action).bindings.push({ scope, chord });
+      }
+    }
+    return commands;
+  }
+
+  function shortcutOverrides(keys, defaults) {
+    const overrides = { ...keys };
+    for (const scope of keyScopes) {
+      const changes = {};
+      for (const chord of new Set([...Object.keys(defaults[scope]), ...Object.keys(keys[scope])])) {
+        if (keys[scope][chord] !== defaults[scope][chord]) changes[chord] = keys[scope][chord] ?? '';
+      }
+      overrides[scope] = changes;
+    }
+    return overrides;
+  }
+
+  function KeyBindings({ state, filter }) {
+    const [defaults, setDefaults] = useState(null);
+    const [edit, setEdit] = useState(null);
+    const [category, setCategory] = useState('All actions');
+    const [reset, setReset] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const recorder = useRef(null);
+    const { keys } = state;
+    useEffect(() => {
+      api.bridge.getKeys(true).then(setDefaults, e => setError(e.message));
+    }, []);
+    useEffect(() => { setEdit(null); setReset(false); setError(''); }, [category, filter]);
+    useEffect(() => {
+      if (!edit || !recorder.current) return;
+      recorder.current.focus({ preventScroll: true });
+      recorder.current.closest('.plug-key-edit').scrollIntoView({ block:'nearest' });
+    }, [edit?.id, edit?.original, edit?.chord]);
+    const commands = shortcutActions(state);
+    const all = [...commands.values()];
+    const groups = [...new Set(all.map(item => item.group))];
+    const normalize = text => text.toLowerCase().replace(/[+\s]/g,'');
+    const search = normalize(filter);
+    const visible = all.filter(item => {
+      if (category === 'Unassigned' ? item.bindings.length : category !== 'All actions' && item.group !== category) return false;
+      return [item.name,item.group, ...item.bindings.flatMap(b => [b.chord,formatChord(b.chord),scopeName(b.scope)])]
+        .some(text => normalize(text).includes(search));
+    });
+    const begin = (item, original) => {
+      setError('');
+      setReset(false);
+      setEdit({ id:item.id, original, chord:'', scope:original?.scope || (item.group === 'Terminal' ? 'terminal' : 'global') });
+    };
+    const save = async next => {
+      setBusy(true);
+      setError('');
+      try {
+        await api.setKeys(shortcutOverrides(next, defaults));
+        setEdit(null);
+        setReset(false);
+      } catch (e) { setError(e.message || String(e)); }
+      finally { setBusy(false); }
+    };
+    const change = remove => {
+      const next = { ...keys, global:{...keys.global}, terminal:{...keys.terminal} };
+      if (edit.original) delete next[edit.original.scope][edit.original.chord];
+      if (!remove) next[edit.scope][edit.chord] = edit.id;
+      return save(next);
+    };
+    const record = event => {
+      if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat || busy) return;
+      if (event.key === 'Escape' && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) { setEdit(null); return; }
+      const chord = api.chordFromEvent(event.nativeEvent);
+      if (!chord) return;
+      setError('');
+      setEdit({ ...edit, chord });
+    };
+    const editor = item => {
+      const { chord, scope, original } = edit;
+      const other = scope === 'global' ? 'terminal' : 'global';
+      const conflict = keys[scope][chord];
+      const shadow = keys[other][chord];
+      const duplicate = conflict === item.id;
+      const name = action => commands.get(action)?.name || actionLabel(action);
+      return html`<div className="plug-key-edit">
+        <div className="plug-key-inputs">
+          <button type="button" ref=${recorder} data-plug-record-shortcut="" className="plug-record"
+            onKeyDown=${record} aria-label=${'Record shortcut for ' + item.name}>${chord ? formatChord(chord) : 'Press a shortcut…'}</button>
+          <select aria-label="Shortcut scope" className="plug-select" value=${scope} onChange=${e => setEdit({...edit,scope:e.currentTarget.value})}>
+            <option value="global">Global</option><option value="terminal">Terminal only</option>
+          </select>
+        </div>
+        <div className="plug-hint" role="status">
+          ${duplicate ? 'This shortcut is already assigned here.' : conflict
+            ? 'Reassigning removes this shortcut from “' + name(conflict) + '”.'
+            : 'Press Esc to cancel. Terminal shortcuts take priority while typing in a pane.'}
+          ${shadow && ' Also bound to “' + name(shadow) + '” in ' + scopeName(other) + '.'}
+        </div>
+        ${chord && !chord.includes('-') && chord.length === 1 && html`<span className="plug-hint">This key will no longer type its character in the terminal.</span>`}
+        ${error && html`<div className="plug-error-line">${error}</div>`}
+        <div className="plug-settings-actions">
+          ${original && html`<button type="button" className="plug-btn danger" disabled=${busy} onClick=${()=>change(true)}>Remove</button>`}
+          <button type="button" className="plug-btn" disabled=${busy} onClick=${()=>setEdit(null)}>Cancel</button>
+          <button type="button" className="plug-btn primary" disabled=${busy || !chord || duplicate} onClick=${()=>change(false)}>
+            ${conflict && !duplicate ? 'Reassign' : 'Save'}
+          </button>
+        </div>
+      </div>`;
+    };
+    return html`<div className="plug-settings-page plug-shortcuts">
+      <div className="plug-key-tools">
+        <select className="plug-select" aria-label="Filter actions" value=${category} onChange=${e=>setCategory(e.currentTarget.value)}>
+          ${['All actions','Unassigned',...groups].map(group=>html`<option key=${group} value=${group}>${group}</option>`)}
+        </select>
+        <button type="button" className="plug-btn" disabled=${!defaults || busy}
+          onClick=${()=>{ setEdit(null); setReset(true); }}>Restore defaults</button>
+      </div>
+      <div className="plug-hint">Click a shortcut to change or remove it. Use + to add another.</div>
+      ${reset && html`<div className="plug-appearance-group plug-settings-pad">
+        <span>Replace all Global and Terminal shortcuts with the bundled defaults?</span>
+        <div className="plug-settings-actions">
+          <button className="plug-btn" disabled=${busy} onClick=${()=>setReset(false)}>Cancel</button>
+          <button className="plug-btn primary" disabled=${busy} onClick=${()=>save({...keys,global:defaults.global,terminal:defaults.terminal})}>Reset all</button>
+        </div>
+      </div>`}
+      ${error && !edit && html`<div className="plug-error-line">${error}</div>`}
+      ${!visible.length && html`<div className="plug-hint">No actions match this filter.</div>`}
+      ${groups.map(group=>{
+        const rows = visible.filter(item => item.group === group);
+        if (!rows.length) return null;
+        return html`<section key=${group}><h3>${group}</h3><div className="plug-appearance-group">
+          ${rows.map(item=>html`<div key=${item.id} className="plug-key-entry" data-action=${item.id}>
+            <div className="plug-key-row">
+              <span>${item.name}</span>
+              <div className="plug-key-chords">
+                ${item.bindings.map(b=>html`<button type="button" key=${b.scope+b.chord} className="plug-key-cap"
+                  title=${scopeName(b.scope)+' · Edit or remove'} disabled=${busy || !defaults}
+                  onClick=${()=>begin(item,b)}>
+                  ${b.scope === 'terminal' && html`<span aria-label="Terminal only">›_</span>`}${formatChord(b.chord)}
+                </button>`)}
+                <button type="button" className="plug-key-add" aria-label=${'Add shortcut for '+item.name}
+                  title="Add shortcut" disabled=${busy || !defaults} onClick=${()=>begin(item,null)}>${item.bindings.length ? '+' : 'Assign'}</button>
+              </div>
+            </div>
+            ${edit?.id === item.id && editor(item)}
+          </div>`)}
+        </div></section>`;
+      })}
+    </div>`;
+  }
+
+
   function SettingsModal() {
     const overlay = api.useOverlay();
     const overlayName = typeof overlay === 'string' ? overlay : '';
@@ -1512,8 +1713,6 @@ export default function createLayout(api) {
     const [query, setQuery] = useState('');
     const [fontFamily, setFontFamily] = useState(settings.terminalFontFamily);
     const [fontSize, setFontSize] = useState(String(settings.terminalFontSize));
-    const [keysText, setKeysText] = useState('');
-    const [keysError, setKeysError] = useState('');
     useEffect(() => {
       if (!settingsOpen) return;
       const forced = overlayName.includes(':') ? overlayName.slice(overlayName.indexOf(':') + 1) : '';
@@ -1521,8 +1720,6 @@ export default function createLayout(api) {
       setQuery('');
       setFontFamily(settings.terminalFontFamily);
       setFontSize(String(settings.terminalFontSize));
-      setKeysText(JSON.stringify(state.keys, null, 2));
-      setKeysError('');
     }, [overlayName, settingsOpen]);
     if (!settingsOpen) return null;
     const layouts = api.getEnabledLayouts();
@@ -1538,7 +1735,7 @@ export default function createLayout(api) {
       ['keys', 'Key Bindings'],
       ['about', 'About'],
     ];
-    const normalizedQuery = query.trim().toLowerCase();
+    const normalizedQuery = tab === 'keys' ? '' : query.trim().toLowerCase();
     const setting = (section, title, sub, keywords = '') => ({
       section,
       title,
@@ -1564,9 +1761,11 @@ export default function createLayout(api) {
       setting('plugins', 'Open user mods', 'Open the user plugins folder', 'folder plugins mods'),
       setting('machines', 'Add machine', 'Connect a remote SSH machine', 'ssh remote host machine update hc rename remove'),
       ...world.machines.map((m) => setting('machines', `Machine: ${m.name}`, `${m.target || 'machine'}${m.connected ? ' · connected' : ''}`, 'ssh remote machine')),
-      ...Object.values(state.keys.global || {}).map((action) => setting('keys', actionLabel(action), 'Global key binding', 'hotkeys keys keyboard global')),
-      ...Object.values(state.keys.terminal || {}).map((action) => setting('keys', actionLabel(action), 'Terminal key binding', 'hotkeys keys keyboard terminal')),
-      setting('keys', 'keys.json', 'Edit or reset key bindings', 'keyboard shortcuts hotkeys bindings'),
+      setting('keys','Key Bindings','Manage keyboard shortcuts','hotkeys bindings'),
+      ...(normalizedQuery ? [...shortcutActions(state).values()].map(item => ({
+        ...setting('keys',item.name,item.group + ' shortcut',item.bindings.map(b=>formatChord(b.chord)).join(' ')),
+        actionName:item.name,
+      })) : []),
       setting('about', 'About Plug', 'Version, app home and platform', 'version app home diagnostics about'),
       setting('about', 'Diagnostics', 'Copy diagnostics and inspect errors', 'logs errors debug support about'),
       setting('about', 'Open app home', 'Open the Plug app home folder', 'folder logs mods about'),
@@ -1578,16 +1777,6 @@ export default function createLayout(api) {
       const parsedSize = Math.max(8, Math.min(32, Number(fontSize) || 14));
       await api.setSettings({ terminalFontFamily: fontFamily.trim() || settings.terminalFontFamily, terminalFontSize: parsedSize });
       api.notify({ title: 'Terminal typography saved', body: 'New panes use the updated font.', tone: 'success' });
-    };
-    const saveKeys = async () => {
-      try {
-        const parsed = JSON.parse(keysText);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Keys JSON must be an object');
-        setKeysError('');
-        await api.setKeys(parsed);
-      } catch (e) {
-        setKeysError(String(e && e.message ? e.message : e));
-      }
     };
     const renderPluginList = (items) => html`<div className="plug-appearance-group">
       ${items.length === 0 ? html`<div className="plug-hint">No plugins discovered.</div>` : items.map((meta) => {
@@ -1667,7 +1856,7 @@ export default function createLayout(api) {
             <input
               className="plug-settings-search-input"
               autoFocus
-              placeholder="Search settings"
+              placeholder=${tab === 'keys' ? 'Find an action or shortcut' : 'Search settings'}
               value=${query}
               onInput=${(e) => setQuery(e.currentTarget.value)}
             />
@@ -1680,7 +1869,7 @@ export default function createLayout(api) {
                     key=${`${entry.section}:${entry.title}:${idx}`}
                     type="button"
                     className="plug-settings-result"
-                    onClick=${() => { setQuery(''); setTab(entry.section); }}
+                    onClick=${() => { setQuery(entry.actionName || ''); setTab(entry.section); }}
                   >
                     <span className="plug-settings-result-title">${entry.title}</span>
                     <span className="plug-settings-result-sub">${sections.find(([id]) => id === entry.section)?.[1] || entry.section} · ${entry.sub}</span>
@@ -1767,41 +1956,7 @@ export default function createLayout(api) {
 
             ${!normalizedQuery && tab === 'machines' ? html`<${Machines} world=${world} />` : null}
 
-          ${!normalizedQuery && tab === 'keys' ? html`<div className="plug-settings-section">
-            <div className="plug-section-title">KEY BINDINGS</div>
-            <p className="plug-settings-section-desc">Shortcuts live here as key bindings. Global actions work anywhere; terminal bindings apply while a terminal pane has focus. Actions are dispatched by the kernel, so plugin commands work here too.</p>
-            <div className="plug-form-grid">
-              <div>
-                <div className="plug-section-title">Global bindings</div>
-                <div className="plug-kbd-list">
-                  ${Object.entries(state.keys.global || {}).map(([chord, action]) => html`<div key=${`g-${chord}`} className="plug-kbd-row">
-                    <span>${actionLabel(action)}</span><code className="plug-kbd">${formatChord(chord)}</code>
-                  </div>`)}
-                </div>
-              </div>
-              <div>
-                <div className="plug-section-title">Focused terminal</div>
-                <div className="plug-kbd-list">
-                  ${Object.entries(state.keys.terminal || {}).map(([chord, action]) => html`<div key=${`t-${chord}`} className="plug-kbd-row">
-                    <span>${actionLabel(action)}</span><code className="plug-kbd">${formatChord(chord)}</code>
-                  </div>`)}
-                </div>
-              </div>
-            </div>
-            <div className="plug-section-title" style=${{ marginTop: '10px' }}>
-              <span>keys.json (global + terminal sections)</span>
-              <span className="plug-form-row">
-                <button type="button" className="plug-btn small" onClick=${() => { setKeysText(JSON.stringify(api.getState().keys, null, 2)); setKeysError(''); }}>Reload</button>
-                <button type="button" className="plug-btn small" onClick=${() => { void api.setKeys({ global: {}, terminal: {} }).then(() => { setKeysText(JSON.stringify(api.getState().keys, null, 2)); }); }}>Reset to bundled defaults</button>
-              </span>
-            </div>
-            <textarea className="plug-textarea" style=${{ minHeight: '220px' }} value=${keysText} onInput=${(e) => setKeysText(e.currentTarget.value)} spellCheck=${false} />
-            ${keysError ? html`<div className="plug-error-line">${keysError}</div>` : null}
-            <div className="plug-form-row">
-              <button type="button" className="plug-btn primary" onClick=${() => void saveKeys()}>Save key bindings</button>
-              <span className="plug-hint">Chords use lower-case forms such as ctrl-shift-t, alt-1, ctrl-comma. Actions are dispatched by the kernel; plugin commands work here too.</span>
-            </div>
-          </div>` : null}
+            ${tab === 'keys' ? html`<${KeyBindings} state=${state} filter=${query} />` : null}
 
           ${!normalizedQuery && tab === 'about' ? html`<div className="plug-settings-page">
             <section>

@@ -1,3 +1,4 @@
+import { chordFromEvent } from './shortcut';
 import type {
   BootstrapInfo,
   KeyMap,
@@ -132,6 +133,8 @@ export interface LayoutApi {
   };
   setSettings(patch: Record<string, unknown>): Promise<Settings>;
   setKeys(keys: unknown): Promise<void>;
+  chordFromEvent(event: KeyboardEvent): string | null;
+  getPluginCommands(): Array<{id: string; title: string; pluginId: string; action: string}>;
   toggleMod(kind: 'plugin', id: string): Promise<void>;
   refreshMods(): Promise<void>;
   openOverlay(overlay: string | null): void;
@@ -280,6 +283,11 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     },
     setSettings: (patch) => kernel.setSettings(patch),
     setKeys: (keys) => kernel.setKeys(keys),
+    chordFromEvent,
+    getPluginCommands: () => kernel.getPluginCommands().map(command => ({
+      ...command,
+      action: 'plugin:' + encodeURIComponent(command.pluginId) + ':' + encodeURIComponent(command.id),
+    })),
     toggleMod: (kind, id) => kernel.toggleMod(kind, id),
     refreshMods: () => kernel.refreshMods(),
     openOverlay: (overlay) => kernel.setOverlay(overlay),

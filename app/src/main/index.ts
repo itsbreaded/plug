@@ -498,7 +498,7 @@ async function bootstrap(): Promise<void> {
       logs('settings', 'set', { keys: Object.keys(patch as Record<string, unknown>) });
       return next;
     });
-    ipcMain.handle('plug:keys:get', () => storage.getKeys());
+    ipcMain.handle('plug:keys:get', (_event, defaultsOnly) => storage.getKeys(defaultsOnly === true));
     ipcMain.handle('plug:keys:set', (_event, keys: unknown) => storage.setKeys(keys));
     ipcMain.handle('plug:view:get', () => storage.getView());
     ipcMain.handle('plug:view:set', (_event, view: unknown) => storage.setView(view));

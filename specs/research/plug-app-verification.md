@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Shortcut editor
+
+2026-12-17, D-091. Isolated run plug-settings-mxs8kryg-s1joe (app/scripts/settings-check.mjs) captured six pages at 1280 and 680 px plus the narrow conflict warning. Verified no horizontal overflow or JSON editor, Escape cancellation, explicit reassignment, chord search, removal, adding a second shortcut, live sidebar dispatch and confirmed reset. app/tests/key-bindings.test.ts covers storage reopen and recorder normalization. Renderer contract plug-contract-mxs8klgh-lbi7e passed.
+
 ## Settings review
 
 2026-12-17, D-089. The isolated app/scripts/settings-check.mjs run plug-settings-mxs8bdsv-7wkyu captured each category at 1280 and 680 px in its screens directory. No content area overflowed horizontally. Terminal font sample, wrapping, narrow navigation and About details were visually inspected after adjustments. The Appearance and Machines checks and renderer contract passed.

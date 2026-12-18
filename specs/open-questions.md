@@ -137,7 +137,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 ## Mods and experience
 
 ### OQ-019 — Keybind model and default keymap
-**Status:** Open · blocks keybind UI/default bundle
+**Status:** Partially resolved · D-091 settles visual editing for supported actions. Additional contexts, prefix keys and final defaults remain open.
 **Question:** Adopt herdr-app's `keys.json` model (sections `global`, `terminal`, `mod:<name>`, `layout:<name>`; key → action string; `send:` for terminal bytes) and mirror its defaults? Add herdr/tmux prefix keys? Which actions must exist day one?
 **Proposed default:** Adopt the herdr-app model and action names where they exist (`space.*`, `tab.*`, `pane.*`, `agent.*`, `layout.switch`, `mod.open`, `app.palette`, `app.settings`, `terminal.copy/paste/search`), use its default keymap as the starting point, and allow user overrides in `keys.json` edited through the settings UI.
 

@@ -782,8 +782,9 @@ export class Kernel {
     this.addToast({ title: 'Plugin error contained', body: full, tone: 'error' });
   }
 
-  async runPluginCommand(commandId: string, args?: unknown): Promise<boolean> {
+  async runPluginCommand(commandId: string, args?: unknown, owner?: string): Promise<boolean> {
     for (const plugin of this.plugins.values()) {
+      if (owner && plugin.id !== owner) continue;
       const command = plugin.module.commands?.[commandId];
       if (!command) continue;
       try {
@@ -883,6 +884,7 @@ export class Kernel {
       this.addToast({ title: 'Key bindings saved', tone: 'success' });
     } catch (e) {
       this.addToast({ title: 'Key bindings failed', body: messageOf(e), tone: 'error' });
+      throw e;
     }
   }
 
@@ -1198,6 +1200,12 @@ export class Kernel {
     const colon = actionString.indexOf(':');
     const name = colon >= 0 ? actionString.slice(0, colon) : actionString;
     const arg = colon >= 0 ? actionString.slice(colon + 1) : '';
+    if (name === 'plugin') {
+      const [owner, command] = arg.split(':');
+      if (owner && command && await this.runPluginCommand(decodeURIComponent(command), args, decodeURIComponent(owner))) return;
+      this.addToast({ title: 'Plugin command unavailable', body: actionString, tone: 'error' });
+      return;
+    }
     if (await this.runPluginCommand(actionString, args)) return;
     const ctx = this.getActiveContext();
     const { spaceEntry, tabEntry, pane, machine, address: activeAddress } = ctx;

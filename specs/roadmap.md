@@ -14,6 +14,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
+- **D-091** [Shortcut editor](research/plug-app-verification.md#shortcut-editor) covers visual editing, persistence and live dispatch (06/07). Additional contexts remain open under OQ-019.
+
 - **D-089** [Settings review](research/plug-app-verification.md#settings-review) covered full and narrow views.
 
 - **D-088** [Appearance file discovery](research/plug-app-verification.md#appearance-file-discovery) passed isolated checks for Layouts, Themes and plugin-only toggles.

@@ -2218,7 +2218,7 @@ async function main() {
     await cdp.waitFor(`window.__plug.getState().overlay === 'settings:keys' && !!document.querySelector('.plug-modal.settings-modal')`, { label: 'key bindings settings' });
     await sleep(150);
     const keysTab = await cdp.evaluate(`({ text: document.querySelector('.plug-modal.settings-modal .plug-settings-content')?.textContent || '', active: document.querySelector('.plug-settings-tab.active')?.textContent?.trim() || '' })`);
-    check('keyBindingsLiveInSettings', keysTab.active === 'Key Bindings' && /Global bindings/.test(keysTab.text) && /keys\.json/.test(keysTab.text) && /Command palette/.test(keysTab.text), { active: keysTab.active, sample: keysTab.text.slice(0, 200) });
+    check('keyBindingsLiveInSettings', keysTab.active === 'Key Bindings' && /Restore defaults/.test(keysTab.text) && !/keys\.json/.test(keysTab.text) && /Command palette/.test(keysTab.text), { active: keysTab.active, sample: keysTab.text.slice(0, 200) });
     await cdp.screenshot(join(resultsDir, 'qa-settings-keys.png'));
     await cdp.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     await cdp.waitFor(`!window.__plug.getState().overlay`, { label: 'keys closed' });

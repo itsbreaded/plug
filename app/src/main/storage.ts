@@ -192,9 +192,9 @@ export class AppStorage {
     return next;
   }
 
-  getKeys(): KeyMap {
+  getKeys(defaultsOnly = false): KeyMap {
     const bundled = readJsonFile(path.join(this.bundledDir, 'keys.json'));
-    const user = readJsonFile(path.join(this.appHome, 'keys.json'));
+    const user = defaultsOnly ? null : readJsonFile(path.join(this.appHome, 'keys.json'));
     const merged: KeyMap = cloneJson(DEFAULT_KEYS);
     for (const layer of [bundled, user]) {
       if (!isPlainObject(layer)) continue;
@@ -202,7 +202,9 @@ export class AppStorage {
         if (!isPlainObject(bindings)) continue;
         const current = merged[section] ?? {};
         for (const [chord, action] of Object.entries(bindings)) {
-          if (typeof action === 'string') current[chord.toLowerCase()] = action;
+          // An explicit empty override removes a bundled shortcut across restarts.
+          if (action === '') delete current[chord.toLowerCase()];
+          else if (typeof action === 'string') current[chord.toLowerCase()] = action;
         }
         merged[section] = current;
       }
@@ -217,7 +219,7 @@ export class AppStorage {
       if (!isPlainObject(bindings)) continue;
       const out: Record<string, string> = {};
       for (const [chord, action] of Object.entries(bindings)) {
-        if (typeof action === 'string' && action.trim()) out[chord.toLowerCase()] = action.trim();
+        if (typeof action === 'string' && (action === '' || action.trim())) out[chord.toLowerCase()] = action.trim();
       }
       clean[section] = out;
     }

@@ -41,9 +41,11 @@ herdr is the behavioral reference. Expected at the terminal level:
 
 The current UI is in the default Layout; a separately bundled settings Plugin and a schema registry remain proposals. Global settings are the proposed v1 scope; per-machine and per-Space overrides remain open (OQ-020). Reference terminal options include line height, cell width, scroll speed, and minimum contrast.
 
-## Keybinds — reference and open model (OQ-019)
+## Key Bindings
 
-The current `keys.json` merges user `global` and `terminal` overrides with bundled defaults. Capture and dispatch are kernel mechanisms; the keymap and Settings presentation are bundled. herdr-app is the reference for additional `mod:<name>` / `layout:<name>` contexts, `send:` byte actions, and action names for Spaces, Tabs, Panes, agents, Layouts, mods, palette, settings, help, copy/paste and search. Exact defaults, editing scope and herdr-style prefix keys remain open (OQ-019).
+**Accepted (D-091)** Settings provides a visual editor for supported actions. **Implemented** Search by action or shortcut, filter by group or unassigned actions, click a binding to edit or remove it, or assign additional keys. Record a shortcut with the same normalization as dispatch. Escape cancels recording. Choose Global or Terminal only. Terminal takes priority in a pane. Identify same-scope conflicts before explicit reassignment and flag overlap across scopes. Restore defaults requires confirmation. Include active plugin commands and available layouts and themes. See [verification](research/plug-app-verification.md#shortcut-editor).
+
+The current `keys.json` merges user `global` and `terminal` overrides with bundled defaults. Capture and dispatch are kernel mechanisms; the keymap and Settings presentation are bundled. herdr-app is the reference for additional `mod:<name>` / `layout:<name>` contexts, `send:` byte actions, and action names for Spaces, Tabs, Panes, agents, Layouts, mods, palette, settings, help, copy/paste and search. Exact defaults, additional contexts and herdr-style prefix keys remain open (OQ-019).
 
 ## Notifications — Accepted + open (D-011, OQ-021)
 

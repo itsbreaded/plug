@@ -50,7 +50,7 @@ export interface PlugBridge {
   ): Promise<string>;
   getSettings(): Promise<Settings>;
   setSettings(patch: Record<string, unknown>): Promise<Settings>;
-  getKeys(): Promise<KeyMap>;
+  getKeys(defaultsOnly?: boolean): Promise<KeyMap>;
   setKeys(keys: unknown): Promise<KeyMap>;
   getView(): Promise<LocalView>;
   setView(view: LocalView): Promise<LocalView>;

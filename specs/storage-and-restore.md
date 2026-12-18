@@ -15,6 +15,8 @@
 
 ## Kernel storage
 
+[Key Bindings](experience.md#key-bindings) saves differences from built-in and bundled defaults in the app home. An empty action in a user section removes an inherited chord. Reset clears Global and Terminal overrides while preserving other sections.
+
 The kernel writes local settings, keys, view and per-plugin JSON data atomically. Plugin data is scoped by plugin ID in the API and survives disable/reload; this is not a security boundary. Plugins own their data format and migrations. The kernel stores data without interpreting plugin layout or session policy.
 
 **Proposed beyond current storage:** a durable per-mod key/value API plus a file area (including for a plugin-owned database), explicit cross-mod sharing if needed (OQ-030), and a user-facing data reset. Keep data when disabling a mod; removal retention or a keep/delete choice is open. The proposal is for zips to carry code/assets/static defaults, not personal state; zip export of plugin state is not implemented. Data is intended to survive app updates; bundled update and derivation rules are tracked in OQ-007/OQ-011. Corrupted-state recovery is tracked in OQ-013/OQ-032.

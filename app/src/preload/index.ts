@@ -63,7 +63,7 @@ const api: PlugBridge = {
   openFolder: (kind) => ipcRenderer.invoke('plug:open-folder', kind) as Promise<string>,
   getSettings: () => ipcRenderer.invoke('plug:settings:get') as Promise<Settings>,
   setSettings: (patch) => ipcRenderer.invoke('plug:settings:set', patch) as Promise<Settings>,
-  getKeys: () => ipcRenderer.invoke('plug:keys:get') as Promise<KeyMap>,
+  getKeys: (defaultsOnly = false) => ipcRenderer.invoke('plug:keys:get', defaultsOnly) as Promise<KeyMap>,
   setKeys: (keys) => ipcRenderer.invoke('plug:keys:set', keys) as Promise<KeyMap>,
   getView: () => ipcRenderer.invoke('plug:view:get') as Promise<LocalView>,
   setView: (view) => ipcRenderer.invoke('plug:view:set', view) as Promise<LocalView>,
