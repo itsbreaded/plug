@@ -237,8 +237,10 @@ if (!isolationFailure) {
 
 async function bootstrap(): Promise<void> {
   app.setName('Plug');
-  fs.mkdirSync(appHome, { recursive: true });
-  app.setPath('userData', path.join(appHome, 'electron'));
+  const electronHome = path.join(appHome, 'electron');
+  fs.mkdirSync(electronHome, { recursive: true });
+  app.setPath('userData', electronHome);
+  app.setPath('sessionData', electronHome);
   const gotLock = app.requestSingleInstanceLock();
   if (!gotLock) {
     app.quit();

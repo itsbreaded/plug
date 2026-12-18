@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Side-by-side development
+
+2026-12-17, spec 06. With installed Plug running, launched `npm run dev` with an offscreen window and checked the Vite renderer over CDP. Run plug-dev-mxsg3s6c-25151 connected to the core ID in its own isolation manifest. Electron exited normally, the wrapper stopped the isolated core, and the installed Plug processes remained alive. The dev console had no Chromium disk or GPU cache errors.
+
 ## Plug Startup Instructions name
 
 2026-12-17, D-129 (07, 11). The isolated app run plug-settings-mxsf5zt8-ljlgu passed Settings search, the plugin info dialog, and Escape focus return with the new display name. Captured the dialog at 1280 and 680 px and checked for horizontal overflow. Build, kernel boundary contract and 121 unit tests passed.

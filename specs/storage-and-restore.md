@@ -25,6 +25,8 @@ Plugin credentials use an independent ciphertext store under `secrets-v1/`, back
 
 **Proposed beyond current storage:** a durable per-mod key/value API plus a file area (including for a plugin-owned database), explicit cross-mod sharing if needed (OQ-030), and a user-facing data reset. Keep data when disabling a mod; removal retention or a keep/delete choice is open. The proposal is for zips to carry code/assets/static defaults, not personal state; zip export of plugin state is not implemented. Data is intended to survive app updates; bundled update and derivation rules are tracked in OQ-007/OQ-011. Corrupted-state recovery is tracked in OQ-013/OQ-032.
 
+**Development isolation.** `npm run dev` uses a fresh app home and verified dedicated core. Electron uses that app home for its profile, cache and instance lock so the installed app and dev app can run concurrently. Closing dev stops its core.
+
 **Proposed owners for additional state:** notifications own per-client seen/done state (OQ-021). The kernel owns persisted main-window geometry (D-045); detached-window state remains proposed (OQ-022/OQ-025).
 
 ## Session restoration

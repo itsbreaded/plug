@@ -43,7 +43,7 @@ cd app
 npm install
 npm run build          # electron-vite build -> out/
 npm start              # launch the built app from app/
-npm run dev            # electron-vite dev server + Electron (hot reload for app code)
+npm run dev            # isolated Electron + herdr-core with Vite hot reload
 npm run portable       # builds dist/Plug-win32-x64/Plug.exe (no installer)
 ```
 
@@ -67,7 +67,7 @@ GitHub Actions builds main and pull requests and uploads the installer as a work
 
 ### Safety: isolated runs for tests and development
 
-Every live test and `runner.mjs` launch creates a fresh `app/.runs/<run-id>/` with its own app home,
+`npm run dev`, every live test, and every `runner.mjs` app launch create a fresh `app/.runs/<run-id>/` with its own app home,
 `HOME`/`XDG*` dirs, core state dir and dedicated named pipe `\\.\pipe\<run-id>` (`HC_SESSION=<run-id>`).
 The main process verifies the isolation manifest and core id before connecting, and refuses default
 or unverified endpoints (`ISOLATION_REFUSED`, exit 2). Tests never attach to, type into or close the
@@ -82,6 +82,8 @@ node runner.mjs dev          # isolated core + visible app window (close to stop
 node runner.mjs refusal      # four isolation refusal cases -> results/isolation-refusal.json
 node runner.mjs contract     # renderer boundary + default layout boot -> results/contract.json
 ```
+
+`npm run dev` can run alongside installed Plug. It starts with a fresh app home and its own herdr-core, and stops that core when Electron closes. The dev run directory is printed at launch.
 
 For remote tests, the local isolated core adds a machine with a dedicated remote `HC_SESSION`
 (e.g. `plug-rem-<suffix>`); remote tests use a disposable `/tmp/plug-omp-<suffix>` directory and stop
