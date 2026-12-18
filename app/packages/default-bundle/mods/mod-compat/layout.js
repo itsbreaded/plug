@@ -445,22 +445,22 @@ export function layout(api, id, initial, theme, terminal = {}, preview) {
           color: colors.foreground,
         },
       },
-      h(
-        'div',
-        {
-          style: {
-            display: 'flex',
-            alignItems: 'center',
-            padding: '0 10px',
-            height: 38,
-            flexShrink: 0,
-            WebkitAppRegion: 'drag',
-            background: colors.chrome,
-          },
-        },
-        preview
-          ? h(preview.Controls, { button })
-          : h(
+      preview
+        ? h(preview.Controls, { button, spaceKey: space?.key })
+        : h(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                alignItems: 'center',
+                padding: '0 10px',
+                height: 38,
+                flexShrink: 0,
+                WebkitAppRegion: 'drag',
+                background: colors.chrome,
+              },
+            },
+            h(
               'button',
               {
                 className: 'plug-btn small',
@@ -469,19 +469,19 @@ export function layout(api, id, initial, theme, terminal = {}, preview) {
               },
               'Default layout',
             ),
-        theme &&
-          state.themeId !== theme &&
-          h(
-            'button',
-            {
-              style: { ...button, marginLeft: 8 },
-              'data-import-theme': theme,
-              title: 'Set ' + theme + ' as your Plug theme',
-              onClick: () => api.setSettings({ theme }),
-            },
-            'Use imported theme',
+            theme &&
+              state.themeId !== theme &&
+              h(
+                'button',
+                {
+                  style: { ...button, marginLeft: 8 },
+                  'data-import-theme': theme,
+                  title: 'Set ' + theme + ' as your Plug theme',
+                  onClick: () => api.setSettings({ theme }),
+                },
+                'Use imported theme',
+              ),
           ),
-      ),
       !ready &&
         h(
           'div',

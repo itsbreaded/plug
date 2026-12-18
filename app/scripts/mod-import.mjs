@@ -129,6 +129,17 @@ try {
       "!!q('[data-layout-preview]') && !!q('[data-gpui=panel-multiagent-git]') && !!q('[data-plug-pane-id]')",
     );
     await wait("api.getState().theme.accent==='#22d3ee'");
+    await wait("!!q('[data-region=sidebar-top] [data-layout-preview]') && !!q('[data-gpui=sheet-search]')");
+    assert.equal(await ev("q('[data-region=sidebar-top]').getBoundingClientRect().top"), 0);
+    if (mode === 'exit') {
+      await ev("q('[data-gpui=sheet-sidebar-toggle]').click()");
+      await wait("!!q('[data-region=tabs] [data-layout-preview]')");
+      await ev("q('[data-gpui=sheet-sidebar-toggle]').click()");
+      await wait("!!q('[data-region=sidebar-top] [data-layout-preview]')");
+      await ev("q('[data-gpui=sheet-search]').click()");
+      await wait("!!q('[role=combobox]')");
+      await ev('api.openOverlay(null)');
+    }
     assert.equal(await ev('api.getState().settings.layout'), before.layout);
     assert.equal(await ev('api.getActiveContext().address'), before.address);
     for (const file of [
@@ -155,7 +166,7 @@ try {
     }
     if (mode === 'import') {
       await ev("q('[data-import-preview]').click()");
-      await wait("q('[data-import-preview]')?.innerText==='Imported'");
+      await wait("q('[data-import-preview]')?.ariaLabel==='Imported'");
     } else {
       for (const width of [1280, 680]) {
         await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -171,6 +182,32 @@ try {
     await ev("q('[data-layout-preview] button').click()");
     await wait("!!q('.plug-shell')&&!q('[data-layout-preview]')");
     await wait('api.getState().themeId===' + JSON.stringify(before.theme));
+    await settings();
+  }
+  // Layouts without a search row still need a visible way out.
+  for (const name of ['terminals', 'win98']) {
+    await ev(
+      `window.sel=q('[data-herdr-item]');sel.value='layout/${name}';sel.dispatchEvent(new Event('change',{bubbles:true}))`,
+    );
+    await wait("!!q('[data-preview]')");
+    await ev("q('[data-preview]').click()");
+    await wait(
+      "!!q('[data-layout-preview]') && !!q('[data-plug-pane-id]') && !!q('[data-compat] [data-gpui]')",
+    );
+    await wait(
+      `(()=>{const btn=q('[data-layout-preview] button');const r=btn.getBoundingClientRect();return btn.contains(document.elementFromPoint(r.x+10,r.y+10))})()`,
+    );
+    if (name === 'win98') {
+      assert.ok(
+        await ev(
+          "q('[data-region=desktop] section').getBoundingClientRect().top>=q('[data-layout-preview]').getBoundingClientRect().bottom",
+        ),
+      );
+      assert.ok(await ev("q('[data-plug-pane-id]').getBoundingClientRect().top>=38"));
+    }
+    await cdp.screenshot(join(run.screensDir, name + '-controls.png'));
+    await ev("q('[data-layout-preview] button').click()");
+    await wait("!!q('.plug-shell')&&!q('[data-layout-preview]')");
     await settings();
   }
   for (const choice of [
