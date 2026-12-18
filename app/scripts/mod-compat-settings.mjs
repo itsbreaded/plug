@@ -181,7 +181,23 @@ try {
         rest = '694487';
       const capture = async (name) => {
         await sleep(600);
-        const { width, data } = PNG.sync.read(await cdp.screenshot(join(run.screensDir, name + '.png')));
+        const { width, height, data } = PNG.sync.read(
+          await cdp.screenshot(join(run.screensDir, name + '.png')),
+        );
+        const dividers =
+          await ev(`[...document.querySelectorAll('.plug-dock-grip, .plug-split.row > .plug-splitter')]
+          .map(el => el.getBoundingClientRect()).map(r => ({ x: Math.round(r.left+r.width/2), top: r.top, bottom: r.bottom }))`);
+        const workspaceTop = await ev("q('.plug-workspace').getBoundingClientRect().top");
+        for (const { x, top, bottom } of dividers) {
+          const ink = (y) => {
+            const i = 4 * (Math.round(y) * width + x);
+            return [rest, focus, '00ffaa'].includes(data.subarray(i, i + 3).toString('hex'));
+          };
+          if (top === workspaceTop)
+            assert.deepEqual([ink(top), ink(top + 1)], [false, true], name + ' top at ' + x);
+          if (bottom === height)
+            assert.deepEqual([ink(bottom - 2), ink(bottom - 1)], [true, false], name + ' bottom at ' + x);
+        }
         return (x, y, expected, horizontal = false) => {
           const colors = [-2, -1, 0, 1, 2].map((offset) => {
             const index =
@@ -265,6 +281,16 @@ try {
     }
     await ev("q('.plug-tools .plug-tab-add').click();tools()[13].click()");
     await wait("!q('.plug-dock')");
+    if (width === 1280) {
+      await sleep(350);
+      const y = await ev(
+        "Math.round(q('.plug-split.column > .plug-splitter').getBoundingClientRect().top+3)",
+      );
+      const shot = PNG.sync.read(await cdp.screenshot(join(run.screensDir, 'split-right.png')));
+      const edge = (y + 1) * shot.width * 4;
+      assert.equal(shot.data.subarray(edge - 8, edge - 5).toString('hex'), '694487');
+      assert.notEqual(shot.data.subarray(edge - 4, edge - 1).toString('hex'), '694487');
+    }
   }
   console.log('Discovery, switching, dock resize and toolbar overflow passed');
 } catch (error) {

@@ -134,6 +134,10 @@ try {
     await click('source-changes-sample.txt');
     await wait("document.body.innerText.includes('before') && document.body.innerText.includes('after')");
     await capture('diff');
+    assert.equal(
+      await ev('getComputedStyle($(\'[data-compat] > div[tabindex="-1"]\')).outlineStyle'),
+      'none',
+    );
     await ev(
       "box('diff-selectable').dispatchEvent(new KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true}))",
     );

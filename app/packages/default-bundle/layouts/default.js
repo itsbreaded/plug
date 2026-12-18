@@ -126,8 +126,11 @@ export const css = `
 .plug-split.row > .plug-splitter { width:6px; margin:0 -3px; cursor:col-resize; }
 .plug-split.column > .plug-splitter { height:6px; margin:-3px 0; cursor:row-resize; }
 .plug-dock-grip::after, .plug-splitter::after { content:''; position:absolute; background:var(--plug-resize); pointer-events:none; transition:background-color .12s; }
-.plug-dock-grip::after, .plug-split.row > .plug-splitter::after { left:50%; width:1px; top:0; bottom:0; }
-.plug-split.column > .plug-splitter::after { top:50%; height:1px; left:0; right:0; }
+/* Match the focus outline's outer inset. Internal ends meet the crossing divider. */
+.plug-dock-grip::after, .plug-split.row > .plug-splitter::after {
+  left:50%; width:1px; top:var(--pane-top,1px); bottom:max(0px,var(--pane-bottom,1px));
+}
+.plug-split.column > .plug-splitter::after { top:50%; height:1px; left:0; right:max(0px,var(--pane-right,1px)); }
 .plug-dock-grip:is(:hover,:active,:focus-visible)::after,
 .plug-splitter:hover::after, .plug-splitter:active::after, .plug-splitter.dragging::after { background:var(--plug-resize-hover); }
 /* Dividers occupy the first pixel of the following region. Carry shared edges

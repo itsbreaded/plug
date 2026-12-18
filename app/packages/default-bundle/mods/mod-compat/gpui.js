@@ -103,7 +103,7 @@ function handle() {
 export function controls(React, cx, icon, image) {
   const h = React.createElement;
   cx.focus_handle = handle;
-  function Element({ node }) {
+  function Element({ node, panelRoot }) {
     const ref = React.useRef(null);
     const latest = React.useRef(node);
     latest.current = node;
@@ -135,7 +135,17 @@ export function controls(React, cx, icon, image) {
     const props = {
       ...node.props,
       ref,
-      style: { boxSizing: 'border-box', ...node.style, ...(hover && node.over), ...(pressed && node.down) },
+      style: {
+        boxSizing: 'border-box',
+        // A programmatic panel focus handle must not paint a second frame over the dock.
+        ...(panelRoot &&
+          node.tag === 'div' &&
+          node.props.tabIndex === -1 &&
+          !node.props.role && { outline: 'none' }),
+        ...node.style,
+        ...(hover && node.over),
+        ...(pressed && node.down),
+      },
     };
     if (node.over || node.hovered || node.down) {
       props.onMouseEnter = () => {
@@ -433,7 +443,7 @@ export function controls(React, cx, icon, image) {
     return field;
   }
   return {
-    render: (node) => h(Element, { node }),
+    render: (node) => h(Element, { node, panelRoot: true }),
     kit: {
       View: class {},
       div,
