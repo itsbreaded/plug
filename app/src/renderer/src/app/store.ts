@@ -1265,6 +1265,7 @@ export class Kernel {
     if (!meta) {
       const message = `Layout "${this.state.settings.layout}" is unavailable.`;
       this.layoutTarget = '';
+      this.applyLayoutCss('');
       this.patch({
         ...(this.getPluginOverlay() ? { overlay: null } : {}),
         layout: {
@@ -1726,10 +1727,12 @@ export class Kernel {
   reportLayoutError(message: string): void {
     const layout = this.state.layout;
     if (!layout) return;
+    this.applyLayoutCss('');
     this.patch({
       ...(this.getPluginOverlay() ? { overlay: null } : {}),
       layout: {
         ...layout,
+        css: '',
         Component: null,
         keptOld: false,
         loading: false,

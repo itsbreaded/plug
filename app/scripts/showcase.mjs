@@ -126,6 +126,18 @@ try {
     await cdp.screenshot(join(run.screensDir, 'desk-' + width + '.png'));
   }
   await cdp.send('Emulation.clearDeviceMetricsOverride');
+  for (const index of [0, 1]) {
+    const tool = `document.querySelectorAll('.signal aside')[${index}]`;
+    const [left, top] = await ev(`[${tool}.offsetLeft, ${tool}.offsetTop]`);
+    for (const [type, delta] of [['mousePressed', 0], ['mouseMoved', 15], ['mouseReleased', 15]]) {
+      await cdp.send('Input.dispatchMouseEvent', { type, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1,
+        x: left + 25 + delta, y: top + 25 + delta, clickCount: 1 });
+    }
+    await wait(`${tool}.offsetLeft===${left + 15} && ${tool}.offsetTop===${top + 15}`);
+  }
+  await ev("document.querySelector('.signal aside').focus()");
+  await chord('F8');
+  assert.equal(await ev(count), 2);
   await ev("document.querySelector('.signal aside input').focus()");
   await chord('F8');
   assert.equal(await ev(count), 2);
@@ -161,6 +173,13 @@ try {
   await ev("window.__plug.setSettings({layout:'showcase'})");
   await wait(state + ".themeId==='graphite-aqua'");
   await wait("!!document.querySelector('.signal img')");
+  // Render an invalid child so this goes through the real React boundary.
+  fs.writeFileSync(leaf, 'export const label = { invalid: true }');
+  await wait("!!document.querySelector('.plug-recovery') && " + state + ".themeId==='dark'");
+  await wait("!document.querySelector('#plug-layout-css')?.textContent && !window.__plug.kernel.layoutShortcut('ctrl-shift-f8')");
+  assert.equal(await ev(surface + '.instanceId'), id);
+  label('Signal desk');
+  await wait(ready + " && " + state + ".themeId==='graphite-aqua'");
   await ev("window.__plug.setSettings({theme:'light',terminalFontSize:17})");
   await wait(state + ".themeId==='light' && " + font + '===17');
   await ev(`window.plug.sendInput(${JSON.stringify(created.terminal.address)}, new TextEncoder().encode("1..12 | ForEach-Object { echo FLOW-$_; Start-Sleep -Milliseconds 100 }\\r"))`);
