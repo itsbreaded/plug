@@ -4,6 +4,8 @@
 
 ## Default shell
 
+**Accepted (D-141).** [Workspace restore](storage-and-restore.md#workspace-restore) includes sidebar width and collapse, the Spaces/Agents divider, each machine fold including This computer, grouping and every Agents section, including Pinned and groups by Space. Idle starts folded only until changed. Remember Space colors, acknowledged Done reports, sidebar panel scroll positions and the selected plugin tab when available. Keep preferences in the [Layout's local view](mods.md#layout) with a fallback to existing browser preferences.
+
 The tested Layout derives the program icon and tooltip from the same terminal classification. Pane headers render for shells and agents.
 
 **Accepted (D-125).** The Agents pin scales to the timestamp slot and the row height. Showing the pin leaves the neighboring title, details, and status in place. The sidebar verification measured timestamp slots from 13.3 to 21 pixels wide at two sidebar widths and confirmed that the neighboring bounds stayed fixed.

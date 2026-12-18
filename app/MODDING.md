@@ -29,6 +29,8 @@ with chokidar (90 ms debounce).
 
 ## Layout mods
 
+Use `api.setLayoutState(key, jsonValue)` for persistent workspace preferences. Read them from `api.useView().layoutState?.[layoutId]?.[key]`. Each Layout gets its own keys in the local view. Use stable IDs for references and check that referenced items still exist when restoring.
+
 `layouts/<id>.js` exports a factory receiving the layout API and returning a React component:
 
 ```js

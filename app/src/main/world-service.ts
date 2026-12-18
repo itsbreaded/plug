@@ -32,6 +32,7 @@ import {
   removePaneNode,
   splitPaneNode,
   swapPaneNodes,
+  visibleSpaces,
 } from './doc-tree';
 import { AutomationError } from '../shared/automation-error';
 
@@ -654,9 +655,13 @@ export class WorldService extends EventEmitter {
     });
     this.factsDuringRefresh.clear();
 
-    // Only project live directories onto normalized copies, never the shared document.
+    // Resolve stale bindings before a Layout can mount or attach them.
     const folders = new Map(currentTerminals.filter(t => t.state !== 'finished').map(t => [t.address, t.cwd]));
     for (const doc of docs) {
+      doc.spaces = visibleSpaces(doc.spaces, id => {
+        const address = qualifyAddress(doc.machine, id);
+        return liveAddresses.has(address) || this.newRemoteTerminals.has(address);
+      });
       for (const space of doc.spaces) {
         const first = space.tabs[0];
         const root = first && listPanes(first.root)[0]?.content.terminal;

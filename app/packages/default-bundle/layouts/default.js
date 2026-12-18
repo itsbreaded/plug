@@ -588,6 +588,9 @@ export default function createLayout(api) {
   const SPACE_MARKS = ['--plug-ansi-6', '--plug-ansi-3', '--plug-ansi-4', '--plug-ansi-5', '--plug-ansi-2', '--plug-ansi-1'];
 
   function readLocal(key, fallback) {
+    const state = api.getState();
+    const saved = state.view.layoutState?.[state.layout?.id];
+    if (saved && Object.hasOwn(saved, key)) return saved[key];
     try {
       const raw = window.localStorage.getItem(key);
       return raw ? JSON.parse(raw) : fallback;
@@ -596,9 +599,39 @@ export default function createLayout(api) {
     }
   }
   function writeLocal(key, value) {
-    try {
-      window.localStorage.setItem(key, JSON.stringify(value));
-    } catch {}
+    api.setLayoutState(key, value);
+  }
+  function useSavedState(key, initial) {
+    const [value, setValue] = useState(() => readLocal(key, initial));
+    React.useLayoutEffect(() => {
+      const state = api.getState();
+      const saved = state.view.layoutState?.[state.layout?.id]?.[key];
+      if (JSON.stringify(saved ?? initial) !== JSON.stringify(value)) writeLocal(key, value);
+    }, [key, value]);
+    return [value, setValue];
+  }
+  function usePanelScroll(panels, ready) {
+    React.useLayoutEffect(() => {
+      if (!ready || !panels.current) return;
+      const spaces = panels.current.querySelector('.spaces');
+      const agents = panels.current.querySelector('.agents');
+      const key = 'plug.sidebar.scroll';
+      const saved = readLocal(key, {});
+      spaces.scrollTop = saved.spaces || 0;
+      agents.scrollTop = saved.agents || 0;
+      const save = () => {
+        const current = readLocal(key, {});
+        if ((current.spaces || 0) !== spaces.scrollTop || (current.agents || 0) !== agents.scrollTop) {
+          writeLocal(key, { spaces: spaces.scrollTop, agents: agents.scrollTop });
+        }
+      };
+      spaces.addEventListener('scrollend', save);
+      agents.addEventListener('scrollend', save);
+      return () => {
+        spaces.removeEventListener('scrollend', save);
+        agents.removeEventListener('scrollend', save);
+      };
+    }, [ready]);
   }
   function spaceMarkColor(key) {
     let hash = 0;
@@ -1466,6 +1499,7 @@ export default function createLayout(api) {
     const markAgentSeen = React.useContext(MarkAgentSeen);
     const spaces = H.listSpaces(world);
     const panelsRef = useRef(null);
+    usePanelScroll(panelsRef, !collapsed && world.connected && world.docs.length > 0);
     const spaceDrag = useRef(null);
     const suppressSpaceClick = useRef(false);
     const [spaceDrop, setSpaceDrop] = useState(null);
@@ -1473,10 +1507,10 @@ export default function createLayout(api) {
       const saved = Number(readLocal('plug.sidebar.spacesPercent', 56));
       return Number.isFinite(saved) ? Math.max(10, Math.min(90, saved)) : 56;
     });
-    const [foldedMachines, setFoldedMachines] = useState(() => new Set(readLocal('plug.sidebar.foldedMachines', [])));
-    const [collapsedSections, setCollapsedSections] = useState(() => ({ blocked: false, done: false, working: false, idle: true, ...readLocal('plug.agents.collapsed', {}) }));
-    const [grouping, setGrouping] = useState(() => readLocal('plug.agents.grouping', 'recent'));
-    const [spaceColors, setSpaceColors] = useState(() => readLocal('plug.spaces.colors', {}));
+    const [foldedMachines, setFoldedMachines] = useSavedState('plug.sidebar.foldedMachines', []);
+    const [collapsedSections, setCollapsedSections] = useSavedState('plug.agents.collapsed', { idle: true });
+    const [grouping, setGrouping] = useSavedState('plug.agents.grouping', 'recent');
+    const [spaceColors, setSpaceColors] = useSavedState('plug.spaces.colors', {});
     const pinWrites = useRef(new Map());
     const pinFocus = useRef(null);
     React.useLayoutEffect(() => {
@@ -1601,13 +1635,11 @@ export default function createLayout(api) {
       const next = new Set(foldedMachines);
       if (next.has(key)) next.delete(key);
       else next.add(key);
-      setFoldedMachines(next);
-      writeLocal('plug.sidebar.foldedMachines', [...next]);
+      setFoldedMachines([...next]);
     };
     const toggleSection = (id) => {
       const next = { ...collapsedSections, [id]: !collapsedSections[id] };
       setCollapsedSections(next);
-      writeLocal('plug.agents.collapsed', next);
     };
     const clickAgent = (row) => {
       markAgentSeen(row.address);
@@ -1689,12 +1721,13 @@ export default function createLayout(api) {
         </div>
         ${machineList.map((machine) => {
           const foldKey = machine.name ?? '__local__';
-          const folded = foldedMachines.has(foldKey);
+          const folded = foldedMachines.includes(foldKey);
           const machineSpaces = spaces.filter((entry) => (entry.machine ?? null) === machine.name);
           const agentCount = countsByMachine.get(machine.name) || 0;
           return html`<div className="plug-machine" key=${foldKey}>
             <div
               className="plug-machine-head"
+              aria-expanded=${!folded}
               role="button"
               tabIndex=${0}
               title=${machine.name ? `${machine.name} · ${machine.connected ? 'connected' : machine.state}` : 'This computer'}
@@ -1769,7 +1802,7 @@ export default function createLayout(api) {
         <div className="plug-panel-head">
           <span>Agents</span>
           <${AgentSort} grouping=${grouping}
-            onChange=${value => { setGrouping(value); writeLocal('plug.agents.grouping', value); }} />
+            onChange=${setGrouping} />
           ${agentRows.length > 0 ? html`<span className="plug-panel-count">${agentRows.length}</span>` : null}
         </div>
         ${agentRows.length === 0
@@ -1779,6 +1812,7 @@ export default function createLayout(api) {
               return html`<div key=${section.id} className="plug-agent-section">
                 <div
                   className=${`plug-agent-section-head ${section.id}`}
+                  aria-expanded=${!closed}
                   role="button"
                   tabIndex=${0}
                   onClick=${() => toggleSection(section.id)}
@@ -3160,13 +3194,13 @@ export default function createLayout(api) {
     const [renameTarget, setRenameTarget] = useState(null);
     const [dragWidth, setDragWidth] = useState(null);
     const sidebarDrag = useRef(null);
-    const [selectedView, setSelectedView] = useState(null);
+    const [selectedView, setSelectedView] = useSavedState('plug.workspace.pluginTab', null);
     const [menu, setMenu] = useState(null);
     const nextMenuId = useRef(0);
     const [closeTarget, setCloseTarget] = useState(null);
     const [contributions, setContributions] = useState(null);
     const { pluginRevision } = api.useKernelState();
-    const [seenDone, setSeenDone] = useState(() => readLocal('plug.agents.seenDone', {}));
+    const [seenDone, setSeenDone] = useSavedState('plug.agents.seenDone', {});
     const markAgentSeen = React.useCallback((address) => {
       if (!address) return;
       const terminal = H.terminalForAddress(api.getState().world, address);
@@ -3174,7 +3208,6 @@ export default function createLayout(api) {
       const stamp = terminal.status_ms ?? terminal.turn ?? 0;
       setSeenDone((current) => current[address] === stamp ? current : { ...current, [address]: stamp });
     }, []);
-    useEffect(() => writeLocal('plug.agents.seenDone', seenDone), [seenDone]);
     const overlayName = api.useOverlay();
     const notificationFocus = api.useNotificationFocus();
     const lastNotificationFocus = useRef(notificationFocus);
@@ -3212,11 +3245,7 @@ export default function createLayout(api) {
           key: hue, title: `Color swatch ${index + 1}`, hue, checked: color === hue,
           run: () => {
             if (!currentSpace(entry.key)) return;
-            setSpaceColors((previous) => {
-              const next = { ...previous, [entry.key]: hue };
-              writeLocal('plug.spaces.colors', next);
-              return next;
-            });
+            setSpaceColors((previous) => ({ ...previous, [entry.key]: hue }));
           },
         }));
       return [
@@ -3265,8 +3294,9 @@ export default function createLayout(api) {
       });
     };
     useEffect(() => {
-      if (selectedView && !selectedPlugin) setSelectedView(null);
-    }, [selectedView, selectedPlugin]);
+      // Plugin registration may finish after the first workspace render.
+      if (selectedView && activeTabKey && selectedView.tabKey !== activeTabKey) setSelectedView(null);
+    }, [selectedView, activeTabKey]);
     useEffect(() => {
       if (!menu || overlayName) return;
       const controller = new AbortController();
@@ -3356,7 +3386,9 @@ export default function createLayout(api) {
         <div className="plug-topbar">
           <${TabBar} active=${active} onRenameTab=${openRenameTab}
             pluginTabs=${pluginTabs} selectedPlugin=${selectedPlugin}
-            selectPlugin=${(view) => setSelectedView(view ? { view, tabKey: activeTabKey } : null)} />
+            selectPlugin=${(view) => setSelectedView(view ? {
+              view: { pluginId: view.pluginId, contributionId: view.contributionId }, tabKey: activeTabKey,
+            } : null)} />
           <div className="plug-topbar-drag" aria-hidden="true" />
           <div className="plug-status-right">${api.renderPluginPanels('status.right')}</div>
         </div>

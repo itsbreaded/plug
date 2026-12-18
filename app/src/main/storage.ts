@@ -158,15 +158,18 @@ export class AppStorage {
   private pluginLogWrites: Promise<unknown> = Promise.resolve();
   readonly logFile: string;
 
-  constructor({ appHome, bundledDir, runtimeHome = appHome }: { appHome: string; bundledDir: string; runtimeHome?: string }) {
+  constructor({ appHome, bundledDir, runtimeHome = appHome, viewHome = runtimeHome }: {
+    appHome: string; bundledDir: string; runtimeHome?: string; viewHome?: string;
+  }) {
     this.appHome = appHome;
     this.bundledDir = bundledDir;
     this.dataDir = path.join(appHome, 'data');
     this.logsDir = path.join(runtimeHome, 'logs');
-    this.viewFile = path.join(runtimeHome, 'view.json');
+    this.viewFile = path.join(viewHome, 'view.json');
     this.logFile = path.join(this.logsDir, 'plug.log');
     for (const dir of [
       appHome,
+      viewHome,
       this.dataDir,
       this.logsDir,
       path.join(appHome, 'layouts'),
@@ -325,6 +328,8 @@ export class AppStorage {
     if (!isPlainObject(view.zoomed)) view.zoomed = {};
     if (!isPlainObject(view.weights)) view.weights = {};
     if (!isPlainObject(view.previousFocused)) view.previousFocused = {};
+    if (!isPlainObject(view.previousTabs)) view.previousTabs = {};
+    if (!isPlainObject(view.layoutState)) view.layoutState = {};
     return view;
   }
 

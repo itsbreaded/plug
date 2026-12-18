@@ -166,6 +166,9 @@ export type LocalPaneOp =
   | { type: 'swap'; a: string; b: string };
 
 export interface LocalView {
+  previousSpace?: string;
+  previousTabs?: Record<string, string>;
+  layoutState?: Record<string, Record<string, unknown>>;
   layoutOverrides?: Record<string, { signature: string; root: LayoutNode }>;
   activeSpace: string | null;
   spaces: Record<string, string>;

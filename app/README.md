@@ -92,7 +92,7 @@ New-Item -ItemType Directory -Path .runs -Force | Out-Null
 New-Item -ItemType File -Path .runs/use-installed-profile -Force | Out-Null
 ```
 
-Plug then uses your normal app home (or `PLUG_HOME`) and normal core connection. The two windows share Spaces, terminals, settings files, mods, and plugin data. Each dev launch uses its own Electron profile and cache, window state, local view, credentials, logs and automation endpoint. The dev view starts from the installed profile's saved view. Reopening an app loads the latest shared settings and key bindings. Use `npm run dev -- --isolated` for a one-off isolated launch, or remove the marker to restore the default. The marker lives in the ignored `.runs` directory.
+Plug then uses your normal app home (or `PLUG_HOME`) and normal core connection. The two windows share Spaces, terminals, settings files, mods, and plugin data. Each dev launch uses its own Electron profile and cache, credentials, logs and automation endpoint. The dev view starts from the installed profile's saved view once. Later launches restore the checkout's own view and window state under `app/.runs/views/<app-home-hash>/`. Reopening an app loads the latest shared settings and key bindings. Use `npm run dev -- --isolated` for a one-off isolated launch, or remove the marker to restore the default. The marker lives in the ignored `.runs` directory.
 
 For remote tests, the local isolated core adds a machine with a dedicated remote `HC_SESSION`
 (e.g. `plug-rem-<suffix>`); remote tests use a disposable `/tmp/plug-omp-<suffix>` directory and stop
@@ -189,7 +189,7 @@ Production: `~/.config/plug` (override with `PLUG_HOME`). Isolated: `<run>/app-h
 ```text
 settings.json          layout, theme, terminal typography, sidebar, zoom, sounds, disabledMods (plugins only), pluginSettings
 keys.json              user key overrides (global + terminal sections; bundled defaults are merged)
-view.json              app-local active Space/tab/pane, focus, zoom, splitter weights, pane swaps
+view.json              app-local Space/Tab/Pane focus, zoom, splitter weights, moves, swaps and Layout preferences
 window-state.json      last main-window bounds and maximized state
 layouts/<name>.js      user Layout mods (ESM: export default createLayout(api); optional css/title/description)
 mods/<id>/mod.json     user Plugin mods + main.js

@@ -144,3 +144,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-138 | 2026-12-17 | Rename Git Worktrees to Git and let the [plugin suite](mods.md#feature-settings-for-plugin-suites) manage settings for each feature. Worktrees is the first feature. | Owner |
 | D-139 | 2026-12-17 | Add themed [Tab context actions and cascading submenus](experience.md#context-menus). Space Color opens in a child menu. | Owner |
 | D-140 | 2026-12-17 | Style [context menus](experience.md#context-menus) as a single themed surface with flat rows. Keep the hover, keyboard focus and open-branch highlights. Show only live theme swatches in a compact Color submenu. | Owner |
+| D-141 | 2026-12-17 | [Restore the workspace](storage-and-restore.md#workspace-restore) as left, including machine and Agents folds and the last focused pane. Silently omit terminals gone from core, resize the survivors and choose the best available focus. | Owner |

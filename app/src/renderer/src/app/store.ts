@@ -473,6 +473,8 @@ export class Kernel {
   async boot(): Promise<void> {
     if (this.booted) return;
     this.booted = true;
+    let loadingView = true;
+    let pendingWorld: WorldSnapshot | undefined;
     try {
       this.worldUnsubs.push(
         this.bridge.onAutomation(async (call, subscribeAbort) => {
@@ -485,7 +487,8 @@ export class Kernel {
           }
         }),
         this.bridge.onWorld((snapshot) => {
-          this.handleWorldSnapshot(snapshot);
+          if (loadingView) pendingWorld = snapshot;
+          else this.handleWorldSnapshot(snapshot);
         }),
         this.bridge.onMods((snapshot) => {
           void this.handleModsSnapshot(snapshot);
@@ -515,7 +518,6 @@ export class Kernel {
       this.state = {
         ...this.state,
         info,
-        world,
         settings,
         keys,
         view,
@@ -523,8 +525,8 @@ export class Kernel {
         appUpdate: this.state.appUpdate ?? appUpdate,
       };
       this.applyZoom(settings.zoom);
-      this.manager.updateWorld(world);
-      this.emit();
+      loadingView = false;
+      this.handleWorldSnapshot(pendingWorld && pendingWorld.updatedAt >= world.updatedAt ? pendingWorld : world);
       await this.reconcileTheme();
       this.reconcilePlugins();
       await this.reconcileLayout();
@@ -548,7 +550,7 @@ export class Kernel {
     this.worldUnsubs = [];
     for (const timer of this.toastTimers.values()) window.clearTimeout(timer);
     this.toastTimers.clear();
-    if (this.viewPersistTimer !== null) window.clearTimeout(this.viewPersistTimer);
+    if (this.viewPersistTimer !== null) this.scheduleViewPersist();
     this.manager.dispose();
   }
 
@@ -566,7 +568,26 @@ export class Kernel {
     const hadFocus = document.activeElement?.closest('.plug-terminal-wrap') != null;
     let refocus = false;
     const liveTabKeys = new Set<string>();
-    for (const entry of listSpaces(snapshot)) {
+    const spaces = listSpaces(snapshot);
+    if (snapshot.connected && view.activeSpace && !spaces.some(entry => entry.key === view.activeSpace)) {
+      const { machine } = parseSpaceKey(view.activeSpace);
+      if (snapshot.docs.some(doc => doc.machine === machine && !doc.error)) {
+        const fallback = spaces.find(entry => entry.key === view.previousSpace)
+          ?? spaces.find(entry => entry.machine === machine && entry.space.tabs.length)
+          ?? spaces.find(entry => entry.space.tabs.length) ?? spaces[0];
+        view.activeSpace = fallback?.key ?? null;
+        viewChanged = true;
+      }
+    }
+    for (const entry of spaces) {
+      const selected = view.spaces[entry.key];
+      if (selected && !entry.space.tabs.some(tab => tab.id === selected)) {
+        const previous = view.previousTabs?.[entry.key];
+        const next = entry.space.tabs.find(tab => tab.id === previous) ?? entry.space.tabs[0];
+        if (next) view.spaces[entry.key] = next.id;
+        else delete view.spaces[entry.key];
+        viewChanged = true;
+      }
       for (const tab of listTabs(entry)) {
         const key = tab.tabKey;
         liveTabKeys.add(key);
@@ -609,24 +630,14 @@ export class Kernel {
         continue;
       for (const { tabKey } of listTabs(space)) {
         if (liveTabKeys.has(tabKey)) continue;
+        delete view.focused[tabKey];
+        delete view.zoomed[tabKey];
         delete view.previousFocused?.[tabKey];
         delete view.layoutOps?.[tabKey];
         delete view.layoutOverrides?.[tabKey];
         for (const key of Object.keys(view.weights)) {
           if (key.startsWith(tabKey + ':')) delete view.weights[key];
         }
-        viewChanged = true;
-      }
-    }
-    for (const key of Object.keys(view.focused)) {
-      if (!liveTabKeys.has(key)) {
-        delete view.focused[key];
-        viewChanged = true;
-      }
-    }
-    for (const key of Object.keys(view.zoomed)) {
-      if (!liveTabKeys.has(key)) {
-        delete view.zoomed[key];
         viewChanged = true;
       }
     }
@@ -1640,28 +1651,35 @@ export class Kernel {
     this.patch({ overlay });
   }
 
-  scheduleViewPersist(): void {
+  scheduleViewPersist(resizing = false): void {
     if (this.viewPersistTimer !== null) window.clearTimeout(this.viewPersistTimer);
-    this.viewPersistTimer = window.setTimeout(() => {
-      this.viewPersistTimer = null;
-      void this.bridge.setView(this.state.view).catch(() => {});
-    }, 150);
+    this.viewPersistTimer = null;
+    if (resizing) {
+      this.viewPersistTimer = window.setTimeout(() => this.scheduleViewPersist(), 150);
+      return;
+    }
+    void this.bridge.setView(this.state.view).catch(error => console.error('[plug] saving view failed', error));
   }
 
-  updateView(mutator: (view: LocalView) => LocalView, source?: 'navigation' | 'pointer' | 'cancel'): void {
+  updateView(mutator: (view: LocalView) => LocalView, source?: 'navigation' | 'pointer' | 'cancel' | 'resize'): void {
     const previousAddress = this.getActiveAddress();
     const previousView = this.state.view;
     const next = mutator(clone(this.state.view));
+    const space = next.activeSpace;
+    if (previousView.activeSpace && previousView.activeSpace !== space) next.previousSpace = previousView.activeSpace;
+    if (space && previousView.spaces[space] && previousView.spaces[space] !== next.spaces[space]) {
+      (next.previousTabs ??= {})[space] = previousView.spaces[space]!;
+    }
     if (previousView.activeSpace !== next.activeSpace ||
       JSON.stringify(previousView.spaces) !== JSON.stringify(next.spaces) ||
       JSON.stringify(previousView.focused) !== JSON.stringify(next.focused)) this.selectionEpoch++;
-    this.state = { ...this.state, view: next, paneFocusRequest: source ? { source } : this.state.paneFocusRequest };
+    this.state = { ...this.state, view: next, paneFocusRequest: source && source !== 'resize' ? { source } : this.state.paneFocusRequest };
     const nextAddress = this.getActiveAddress();
     if (previousAddress && previousAddress !== nextAddress) {
       this.manager.clearSelection(previousAddress);
     }
     this.emit();
-    this.scheduleViewPersist();
+    this.scheduleViewPersist(source === 'resize');
   }
 
   private async automation({ method, target, params }: RendererCall, signal: AbortSignal): Promise<unknown> {
@@ -1981,7 +1999,7 @@ export class Kernel {
     this.updateView((view) => {
       Object.assign(view.weights, changes);
       return view;
-    });
+    }, 'resize');
   }
 
   movePane(

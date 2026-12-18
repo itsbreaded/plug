@@ -61,6 +61,26 @@ export function listPanes(node: LayoutNode): PaneBlock[] {
   return node.children.flatMap((child) => listPanes(child));
 }
 
+/** Project the desktop document for display. Keep mod panes and never
+ * persist this filtered tree back to the shared document. */
+export function visibleSpaces(spaces: SpaceDoc[], present: (id: string) => boolean): SpaceDoc[] {
+  function visible(node: LayoutNode): LayoutNode | null {
+    if (isBlock(node)) return node.content.terminal && !present(node.content.terminal) ? null : node;
+    const children = node.children.map(visible).filter(child => child !== null);
+    if (!children.length) return null;
+    if (children.length === 1) return { ...children[0]!, size: node.size ?? { weight: 1 } };
+    return { ...node, children };
+  }
+  return spaces.flatMap(space => {
+    const tabs = space.tabs.flatMap(tab => {
+      const root = visible(tab.root);
+      return root ? [{ ...tab, root }] : [];
+    });
+    // An explicitly empty Space can be waiting for its first Tab.
+    return tabs.length || !space.tabs.length ? [{ ...space, tabs }] : [];
+  });
+}
+
 export function findTab(
   doc: SpaceDocValue,
   spaceId: string,

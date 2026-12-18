@@ -49,7 +49,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Support protocol generation 1 (the schema's current generation) with a version check and a clear compatibility error; do not silently manage the local core in v1; record minimum supported version in one place.
 
 ### OQ-017 — Which terminals are visible (filtering details)
-**Status:** Open · refines D-002
+**Status:** Partially resolved. D-141 covers [absent terminals](herdr-core.md#sharing-with-herdr-app-desktop). Visibility of still-listed finished terminals and adoption outside the document remain open.
 **Question:** Beyond "same app name", which terminals appear — this app's, herdr TUI's, herdr-app's, `hc run` from a shell? Are other terminals hidden always, or optionally shown? How are finished terminals treated?
 **Proposed default:** Exactly the identity rule established in OQ-001; no settings toggle in v1; finished terminals show per herdr behavior (until removed).
 

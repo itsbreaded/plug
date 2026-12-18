@@ -13,6 +13,12 @@
 | Main window bounds and maximized state | Plug's app home `window-state.json`; isolated test launches share `app/.runs/window-state.json` so the window reopens where it was last dragged (D-045). |
 | Selection and viewport | Transient terminal-surface state, not shared or saved across app restart. See [selection](terminal-selection.md) and [viewport](terminal-viewport.md). |
 
+## Workspace restore
+
+**Accepted (D-141).** Reopen the last active Space, its selected Tab and focused Pane. Remember each Space's Tab and each Tab's focus, zoom, local arrangement and proportions. Save navigation immediately and flush pending splitter changes on normal exit. Reconcile the saved view with the first available core snapshot and subsequent updates. Keep selections for a machine while it is unavailable.
+
+If the saved target has disappeared, prefer the previously focused surviving pane in the same Tab, then a neighbor or the first pane. For a missing Tab prefer the previously selected surviving Tab in that Space, then the first. For a missing Space prefer the previous Space, then one with tabs on the same machine, then another available Space. Drop invalid pane zoom. See [missing bindings](herdr-core.md#sharing-with-herdr-app-desktop) and [default Layout state](experience.md#default-shell). Temporary menus, dialogs and terminal selections do not reopen.
+
 ## Kernel storage
 
 [Key Bindings](experience.md#key-bindings) saves differences from built-in and bundled defaults in the app home. An empty action in a user section removes an inherited chord. Reset clears Global and Terminal overrides while preserving other sections.
@@ -25,7 +31,7 @@ Plugin credentials use an independent ciphertext store under `secrets-v1/`, back
 
 **Proposed beyond current storage:** a durable per-mod key/value API plus a file area (including for a plugin-owned database), explicit cross-mod sharing if needed (OQ-030), and a user-facing data reset. Keep data when disabling a mod; removal retention or a keep/delete choice is open. The proposal is for zips to carry code/assets/static defaults, not personal state; zip export of plugin state is not implemented. Data is intended to survive app updates; bundled update and derivation rules are tracked in OQ-007/OQ-011. Corrupted-state recovery is tracked in OQ-013/OQ-032.
 
-**Development profiles (D-134).** `npm run dev` works from the repository root or `app/` and defaults to a fresh app home and verified dedicated core, which stops on close. A [checkout-local marker](../app/README.md#safety-isolated-runs-for-tests-and-development) makes the same command use the installed app home and core, sharing settings, keys, mods, plugin data and terminal state. Keep Chromium profile and cache, window state, local view writes, automation, logs and encrypted credentials private to the dev instance. Seed dev view from the shared profile. A shared dev launch never owns the core's lifetime. `--isolated` overrides the marker for a single launch.
+**Development profiles (D-134, D-141).** `npm run dev` works from the repository root or `app/` and defaults to a fresh app home and verified dedicated core, which stops on close. A [checkout-local marker](../app/README.md#safety-isolated-runs-for-tests-and-development) makes the same command use the installed app home and core, sharing settings, keys, mods, plugin data and terminal state. Keep Chromium profile and cache, automation, logs and encrypted credentials private to the dev instance. Seed the dev view from the installed profile once. Persist its view and window state privately per checkout and app home. A shared dev launch never owns the core's lifetime. `--isolated` overrides the marker for a single launch.
 
 **Proposed owners for additional state:** notifications own per-client seen/done state (OQ-021). The kernel owns persisted main-window geometry (D-045); detached-window state remains proposed (OQ-022/OQ-025).
 

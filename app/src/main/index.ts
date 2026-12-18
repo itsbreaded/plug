@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { loadProgramNames } from './terminal-notes';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import type { BootstrapInfo, ModSnapshot, ToastMessage } from '@plug/sdk';
@@ -106,10 +106,15 @@ const devRuntimeHome = !args.appHome && !app.isPackaged && process.env.ELECTRON_
   ? path.resolve(args.devRuntimeHome)
   : null;
 const runtimeHome = devRuntimeHome ?? appHome;
+// Shared-profile dev launches get fresh process files, but the same private
+// workspace across restarts of this checkout with the same installed home.
+const viewHome = devRuntimeHome
+  ? path.join(appRoot, '.runs', 'views', createHash('sha256').update(appHome).digest('hex'))
+  : appHome;
 const backgroundTest = process.env.PLUG_BACKGROUND_TEST === '1' && (isolated || (devRuntimeHome && args.testMode));
 const windowStatePath = args.windowState
   ? path.resolve(args.windowState)
-  : path.join(runtimeHome, 'window-state.json');
+  : path.join(viewHome, 'window-state.json');
 
 if (isolationFailure) {
   console.error('[plug] isolation refusal:', isolationFailure);
@@ -255,7 +260,7 @@ async function bootstrap(): Promise<void> {
     return;
   }
 
-  const storage = new AppStorage({ appHome, bundledDir, runtimeHome });
+  const storage = new AppStorage({ appHome, bundledDir, runtimeHome, viewHome });
   const harnessStartup = new HarnessStartup(path.dirname(process.execPath), path.join(bundledDir, 'mods', 'harness-support', 'startup.json'), () =>
     !args.safeMode && !args.noBundledMods && !(storage.getSettings().disabledMods ?? []).some((id) =>
       id === 'harness-support' || id === 'plugin:harness-support'));
@@ -797,7 +802,12 @@ async function bootstrap(): Promise<void> {
         history: o.history === undefined ? undefined : Number(o.history),
       }).catch((error: Error & { rpc?: RpcErrorPayload }) => {
         const data = error.rpc?.data;
-        if (data && typeof data === 'object' && 'kind' in data && data.kind === 'finished') return null;
+        if (data && typeof data === 'object' && 'kind' in data &&
+            (data.kind === 'finished' || data.kind === 'not_found')) {
+          // A pane can disappear between the live list and the first attach.
+          void world.refresh().catch(() => {});
+          return null;
+        }
         throw error;
       });
     });

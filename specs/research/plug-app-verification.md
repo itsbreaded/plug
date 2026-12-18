@@ -1,5 +1,13 @@
 # Plug app verification (2026-12-16)
 
+## Workspace restore
+
+2026-12-17, D-141 (04–07), Windows working tree based on 6d5827e. Shared-profile development previously created a new view and browser storage per launch. The renderer also dropped pending writes on shutdown and erased focus and zoom for machines absent from early snapshots.
+
+From app/, `node scripts/workspace-restore.mjs` passed in offscreen Electron with two disposable cores (plug-restore-view-mxsicghn-4ehz8). Six launches verified a clicked pane in the middle Tab, a final resize immediately before close, pane zoom, sidebar width and collapse, expanded Idle and folded local and peer machines with browser storage cleared. Used `hc kill` and `hc rm` on the fixture endpoint only. Removing a zoomed pane while closed, its sibling while open and the remaining terminals in the Space while closed restored the previous pane, Tab and Space respectively. The survivor filled the workspace without a warning at 1300 and 940 pixels (screens/survivor-*.png).
+
+Build, typecheck, contract including kernel boundaries, sidebar-notifications.mjs and mod-surfaces.mjs passed. Unit coverage distinguishes a missing binding from a terminal without a reported folder, checks promotion and retained mod panes, and tests separate dev and installed views across runtime directories. No live owner profile was launched. A restart also restored the selected plugin tab, sidebar divider and Agents scroll offset. All 128 unit tests passed.
+
 ## Context menu scrollbars
 
 2026-12-17, spec 12. Isolated sidebar-notifications.mjs run plug-sidebar-mxsib7av-axoiz verified that the Space menu has zero scrollbar gutter while all items fit. Adding Git actions to an open menu near the bottom makes it scrollable and preserves the anchor, row positions and keyboard focus.

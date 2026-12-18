@@ -11,11 +11,12 @@ it('projects the first root cwd per machine without changing saved folders', asy
     { id: 'a', root: { type: 'row', children } }, { id: 'b', root: children[1] },
   ] };
   const root = { address: 't1', cwd: '/launch', last_cwd: '/last', foreground: { cwd: '/live' } };
+  const remote = [{ address: 'ssh/t2' }];
   const request = vi.fn(async (method: string) => {
     if (method === 'doc.get') return { value: { spaces: [space] } };
     if (method !== 'terminal.list') throw Error(method);
     return { machines: [{ name: 'ssh', state: 'connected' }], terminals: [
-      root, { address: 't2', cwd: '/other' }, { address: 'ssh/t1', cwd: '/remote' },
+      root, { address: 't2', cwd: '/other' }, { address: 'ssh/t1', cwd: '/remote' }, ...remote,
     ] };
   });
   Object.assign(service, { client: { isConnected: true, request } });
@@ -32,6 +33,9 @@ it('projects the first root cwd per machine without changing saved folders', asy
   expect(await folders()).toEqual(['/launch', '/remote']);
   children.shift();
   expect(await folders()).toEqual(['/other', '/saved']);
+  remote.pop();
+  await service.refresh();
+  expect(service.getSnapshot().docs[1].spaces).toEqual([]);
   expect(service.getSnapshot().docs[0].spaces[0].name).toBe('Custom');
   expect(space.folder).toBe('/saved');
 });

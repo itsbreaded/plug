@@ -93,6 +93,7 @@ export interface LayoutApi extends LayoutPluginApi {
   useWorld(): WorldSnapshot;
   useSettings(): Settings;
   useView(): LocalView;
+  setLayoutState(key: string, value: unknown): void;
   useTheme(): ThemeTokens;
   useMods(): ModSnapshot;
   useOverlay(): string | null;
@@ -196,6 +197,14 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     useWorld: () => useKernelStore(kernel).world,
     useSettings: () => useKernelStore(kernel).settings,
     useView: () => useKernelStore(kernel).view,
+    setLayoutState: (key, value) => {
+      const id = kernel.getState().layout?.id;
+      if (!id) return;
+      kernel.updateView(view => {
+        view.layoutState = { ...view.layoutState, [id]: { ...view.layoutState?.[id], [key]: structuredClone(value) } };
+        return view;
+      });
+    },
     useTheme: () => useSyncExternalStore(kernel.subscribe, () => kernel.getState().theme),
     useMods: () => useKernelStore(kernel).mods,
     useOverlay: () => useKernelStore(kernel).overlay,
