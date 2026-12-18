@@ -32,3 +32,7 @@ The v0.1.2 workflow failed before publication because the portable packaging ste
 ## Windows release verification
 
 2026-12-18. The [main build](https://github.com/itsbreaded/plug/actions/runs/50240171483) and [spec checks](https://github.com/itsbreaded/plug/actions/runs/50240171557) passed at a0174fc before tagging. The [release run](https://github.com/itsbreaded/plug/actions/runs/50240681867) published [v0.1.6](https://github.com/itsbreaded/plug/releases/tag/v0.1.6), verified 38 bundled files, upgraded v0.1.5 on normal exit and reopened with the same home. The release skill verifier streamed all three assets and matched their GitHub digests and the installer SHA-512 in latest.yml. The Search button path needs a subsequent upgrade from v0.1.6 or newer.
+
+## Desktop v0.1.7
+
+2026-12-18. Candidate for Windows x64, Ubuntu x64 and Apple Silicon. Verify the installed v0.1.6 upgrade, public digests and native shell restart on the tagged build.
