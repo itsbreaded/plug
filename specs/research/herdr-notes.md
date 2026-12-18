@@ -70,6 +70,8 @@ The installed Files & Git package checked on 2026-12-18 differs from a90e453 in 
 
 ### Editable import exercise
 
+D-191 supersedes the D-189 placement below. In isolated run `plug-import-mxtid6hi-bqlel`, [the import exercise](../../app/scripts/mod-import.mjs) opened the top-center handle by hover, click and focus. Pointer departure, outside press and Escape dismissed it. Multiagent Jira kept the search row and the handle worked with the sidebar folded. Screenshots show collapsed and open states at 1280 and 680 px. Terminals and Win98 also opened the same controls and exited.
+
 D-189. In isolated run `plug-import-mxthy6qa-euw8l`, Multiagent Jira began at the top edge. The search palette opened and the preview icons moved on sidebar fold and return. Exit and Import worked. Screenshots at 1280 and 680 px show the search row and window buttons. The recovery fixture intentionally leaves an error toast. Terminals and Win98 passed hit testing and exit without a search row. Win98 reserves room above desktop shortcuts and the terminal caption. Other layouts without recognized regions use a floating group that may overlap custom content.
 
 D-187. The Multiagent Jira sheet specifies four 11 px corners, a 1 px divider, a 440 px minimum for Files & Git and `focus_lone: false`. Clipping the sheet alone cut off square pane frames. In isolated run `plug-import-mxthqaqq-q9gcn`, preview and standalone import both passed pointer drag, minimum, keyboard resize and narrow-window checks. The split terminal showed the lower-left focus arc and a square edge against Files & Git. Screenshots cover 1280 and 680 px.

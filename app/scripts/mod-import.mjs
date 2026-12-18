@@ -118,6 +118,15 @@ try {
     await ev(grip + ".dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))");
     await wait(dock + '===' + (compact - 16));
   }
+  const moveTo = (x, y) => cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  const reveal = async () => {
+    const x = await ev('innerWidth/2');
+    await moveTo(x, 2);
+    await wait("!!q('[data-exit-preview]')");
+    await moveTo(x, 20);
+    await sleep(160);
+    assert.ok(await ev("!!q('[data-import-preview]')"));
+  };
   for (const mode of ['disable', 'exit', 'import']) {
     await ev(
       "window.sel=q('[data-herdr-item]');sel.value='layout/multiagent-jira';sel.dispatchEvent(new Event('change',{bubbles:true}))",
@@ -129,13 +138,29 @@ try {
       "!!q('[data-layout-preview]') && !!q('[data-gpui=panel-multiagent-git]') && !!q('[data-plug-pane-id]')",
     );
     await wait("api.getState().theme.accent==='#22d3ee'");
-    await wait("!!q('[data-region=sidebar-top] [data-layout-preview]') && !!q('[data-gpui=sheet-search]')");
+    await wait("!!q('[data-preview-handle]') && !!q('[data-gpui=sheet-search]')");
     assert.equal(await ev("q('[data-region=sidebar-top]').getBoundingClientRect().top"), 0);
     if (mode === 'exit') {
       await ev("q('[data-gpui=sheet-sidebar-toggle]').click()");
-      await wait("!!q('[data-region=tabs] [data-layout-preview]')");
+      await wait("q('[data-region=sidebar]').offsetWidth<160");
+      await reveal();
+      await moveTo(50, 200);
+      await wait("!q('[data-preview-actions]')");
       await ev("q('[data-gpui=sheet-sidebar-toggle]').click()");
-      await wait("!!q('[data-region=sidebar-top] [data-layout-preview]')");
+      await wait("q('[data-region=sidebar]').offsetWidth>=160");
+      await reveal();
+      await ev("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+      await wait("!q('[data-preview-actions]')");
+      await ev("q('[data-preview-handle]').click()");
+      await wait("!!q('[data-preview-actions]')");
+      await ev("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");
+      await wait("!q('[data-preview-actions]')");
+      await ev("q('[data-preview-handle]').focus()");
+      await wait("!!q('[data-exit-preview]')");
+      await ev(
+        "q('[data-exit-preview]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))",
+      );
+      await wait("!q('[data-preview-actions]')");
       await ev("q('[data-gpui=sheet-search]').click()");
       await wait("!!q('[role=combobox]')");
       await ev('api.openOverlay(null)');
@@ -165,8 +190,9 @@ try {
       continue;
     }
     if (mode === 'import') {
+      await reveal();
       await ev("q('[data-import-preview]').click()");
-      await wait("q('[data-import-preview]')?.ariaLabel==='Imported'");
+      await wait("q('[data-import-preview]')?.innerText==='Imported'");
     } else {
       for (const width of [1280, 680]) {
         await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -177,9 +203,14 @@ try {
         });
         await sleep(320);
         await cdp.screenshot(join(run.screensDir, 'preview' + width + '.png'));
+        await reveal();
+        await cdp.screenshot(join(run.screensDir, 'preview-open' + width + '.png'));
+        await moveTo(50, 200);
+        await wait("!q('[data-preview-actions]')");
       }
     }
-    await ev("q('[data-layout-preview] button').click()");
+    await reveal();
+    await ev("q('[data-exit-preview]').click()");
     await wait("!!q('.plug-shell')&&!q('[data-layout-preview]')");
     await wait('api.getState().themeId===' + JSON.stringify(before.theme));
     await settings();
@@ -194,19 +225,13 @@ try {
     await wait(
       "!!q('[data-layout-preview]') && !!q('[data-plug-pane-id]') && !!q('[data-compat] [data-gpui]')",
     );
-    await wait(
-      `(()=>{const btn=q('[data-layout-preview] button');const r=btn.getBoundingClientRect();return btn.contains(document.elementFromPoint(r.x+10,r.y+10))})()`,
-    );
+    await reveal();
     if (name === 'win98') {
-      assert.ok(
-        await ev(
-          "q('[data-region=desktop] section').getBoundingClientRect().top>=q('[data-layout-preview]').getBoundingClientRect().bottom",
-        ),
-      );
       assert.ok(await ev("q('[data-plug-pane-id]').getBoundingClientRect().top>=38"));
     }
     await cdp.screenshot(join(run.screensDir, name + '-controls.png'));
-    await ev("q('[data-layout-preview] button').click()");
+    await reveal();
+    await ev("q('[data-exit-preview]').click()");
     await wait("!!q('.plug-shell')&&!q('[data-layout-preview]')");
     await settings();
   }

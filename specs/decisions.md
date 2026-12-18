@@ -194,3 +194,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-188 | 2026-12-18 | Each [directory picker](experience.md#choosing-values) remembers the folder last selected from that control independently of other pickers. | Owner |
 | D-189 | 2026-12-18 | Use the top-left search row as the app icon tray for [layout preview actions](mods.md#editable-desktop-imports). Remove the separate preview bar. | Owner |
 | D-190 | 2026-12-18 | Configure [terminal backgrounds](experience.md#settings) in Terminal settings with images, gradients, opacity, fit and machine or Space overrides. Support defaults in Layouts and Themes. | Owner |
+| D-191 | 2026-12-18 | Supersede D-189. A thin line centered at the top of a [layout preview](mods.md#editable-desktop-imports) expands to show Exit and Import. | Owner |
