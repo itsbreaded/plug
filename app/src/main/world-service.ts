@@ -721,7 +721,7 @@ export class WorldService extends EventEmitter {
 
   private withDoc<T>(
     machine: string | null,
-    mutate: (doc: SpaceDocValue, raw: unknown) => DocMutationOutcome<T>,
+    mutate: (doc: SpaceDocValue, raw: unknown) => DocMutationOutcome<T> | Promise<DocMutationOutcome<T>>,
     signal?: AbortSignal,
   ): Promise<T> {
     const key = machine || '';
@@ -739,7 +739,7 @@ export class WorldService extends EventEmitter {
 
   private async performDocMutation<T>(
     machine: string | null,
-    mutate: (doc: SpaceDocValue, raw: unknown) => DocMutationOutcome<T>,
+    mutate: (doc: SpaceDocValue, raw: unknown) => DocMutationOutcome<T> | Promise<DocMutationOutcome<T>>,
     signal?: AbortSignal,
   ): Promise<T> {
     const client = this.client;
@@ -749,7 +749,8 @@ export class WorldService extends EventEmitter {
       const got = await client.request<RawDocResult>('doc.get', { name: 'herdr-app', on: machine || null });
       signal?.throwIfAborted();
       const doc = structuredClone(normalizeDoc(got?.value));
-      const outcome = mutate(doc, got?.value);
+      const outcome = await mutate(doc, got?.value);
+      signal?.throwIfAborted();
       if (!outcome.changed) {
         this.docCache.set(machine || '', got?.value ?? null);
         return outcome.result;
@@ -1308,7 +1309,7 @@ export class WorldService extends EventEmitter {
     const tabId = argString(args, 'tabId');
     const paneId = argString(args, 'paneId');
     let original: string | undefined;
-    const removed = await this.withDoc(machine, (doc) => {
+    const removed = await this.withDoc(machine, async (doc) => {
       const space = doc.spaces.find((entry) => entry.id === spaceId);
       const tab = space?.tabs.find((entry) => entry.id === tabId);
       const pane = tab && findPaneInDoc(doc, spaceId, tabId, paneId)?.pane;
@@ -1327,11 +1328,26 @@ export class WorldService extends EventEmitter {
         tabs: tabs.map((entry) => entry.id).sort(),
         bindings: [...bindings].sort((a, b) => a.paneId.localeCompare(b.paneId)),
       });
+      const absent = new Set<string>();
       if (Array.isArray(args.closeMembers)) {
         const liveMembers = bindings.map(({ tabId, paneId, terminal }) => [tabId, paneId,
           terminal ? qualifyAddress(machine, terminal) : null]).sort();
-        if (JSON.stringify(liveMembers) !== JSON.stringify(args.closeMembers)) {
+        const omitted = Array.isArray(args.omitted) ? args.omitted : [];
+        const expected = [...args.closeMembers, ...omitted].sort();
+        if (JSON.stringify(liveMembers) !== JSON.stringify(expected)) {
           throw new AutomationError('conflict', 'Close target membership changed since lookup');
+        }
+        if (omitted.length) {
+          const list = await this.client?.request<RawListResult>('terminal.list', { all: false });
+          if (!Array.isArray(list?.terminals) || (machine && !list.machines?.some(m =>
+            m.name === machine && m.state === 'connected'))) {
+            throw new AutomationError('unavailable', 'Cannot verify missing terminals');
+          }
+          for (const [, , address] of omitted) {
+            if (this.newRemoteTerminals.has(address) || list.terminals.some(t => t.address === address))
+              throw new AutomationError('conflict', 'A hidden terminal returned');
+            absent.add(address);
+          }
         }
       }
       if (original !== undefined && original !== membership) {
@@ -1354,7 +1370,7 @@ export class WorldService extends EventEmitter {
       }
       const retained = new Set(doc.spaces.flatMap((entry) => entry.tabs.flatMap((item) =>
         listPanes(item.root).map((leaf) => leaf.content.terminal))));
-      const terminals = [...new Set(bindings.flatMap(({ terminal }) => terminal && !retained.has(terminal)
+      const terminals = [...new Set(bindings.flatMap(({ terminal }) => terminal && !retained.has(terminal) && !absent.has(qualifyAddress(machine, terminal))
         ? [qualifyAddress(machine, terminal)] : []))];
       return { changed: true, value: doc, result: { bindings, collapsed, terminals } };
     }, args.automationSignal instanceof AbortSignal ? args.automationSignal : undefined);
@@ -1376,8 +1392,7 @@ export class WorldService extends EventEmitter {
       space.name = name;
       return { changed: true, value: doc, result: undefined };
     });
-    await this.refresh();
-    return { ok: true };
+    return { ok: true, refreshed: await this.refreshAfterMutation() };
   }
 
   private async actionSpaceMove(args: Record<string, unknown>): Promise<unknown> {
@@ -1404,8 +1419,7 @@ export class WorldService extends EventEmitter {
       spaces.splice(rawTarget + offset - Number(rawFrom < rawTarget), 0, entry);
       return { changed: true, value: { ...raw, spaces }, result: true };
     });
-    if (moved) await this.refresh();
-    return { ok: true, moved };
+    return { ok: true, moved, refreshed: moved ? await this.refreshAfterMutation() : false };
   }
 
   private async actionTabRename(args: Record<string, unknown>): Promise<unknown> {
@@ -1415,12 +1429,11 @@ export class WorldService extends EventEmitter {
     const name = argString(args, 'name');
     await this.withDoc(machine, (doc) => {
       const hit = findTab(doc, spaceId, tabId);
-      if (!hit) return { changed: false, result: undefined };
+      if (!hit) throw new AutomationError('target_gone', 'Rename target no longer exists');
       hit.tab.name = name;
       return { changed: true, value: doc, result: undefined };
     });
-    await this.refresh();
-    return { ok: true };
+    return { ok: true, refreshed: await this.refreshAfterMutation() };
   }
 
   private async actionPaneSwap(args: Record<string, unknown>): Promise<unknown> {

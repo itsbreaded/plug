@@ -1,3 +1,4 @@
+import { closeTarget } from '../shared/close-target';
 import { EventEmitter } from 'node:events';
 import type { LayoutNode, WorldSnapshot } from '@plug/sdk';
 import { literalTerminalText, methods, providerMethods, protocol, record, validate, type Caller, type Method, type Params, type RendererCall, type Target } from '../shared/automation';
@@ -422,14 +423,14 @@ export class AutomationDispatcher {
     context.signal.throwIfAborted();
     context.started();
     const action = method === 'space.create' ? 'space.new' : method === 'tab.create' ? 'tab.new' : method;
-    const closeMembers = method.endsWith('.close') && target
-      ? structure(this.world.getSnapshot()).panes.filter((row) => matches(row, {
-        machine: target.machine, spaceId: target.spaceId, ...(target.tabId ? { tabId: target.tabId } : {}),
-        ...(target.paneId ? { paneId: target.paneId } : {}),
-      })).map((row) => [row.tabId, row.paneId, row.terminal]).sort() : undefined;
+    const closing = method.endsWith('.close') && target
+      ? world.docs.find(doc => doc.machine === target.machine)?.spaces.find(space => space.id === target.spaceId)
+      : undefined;
+    if (method.endsWith('.close') && !closing) throw new AutomationError('target_gone', 'Close target disappeared');
+    const guard = closing && target ? closeTarget(target.machine, closing, target.tabId, target.paneId) : {};
     const binding = target ? { spaceId: target.spaceId, tabId: target.tabId, paneId: target.paneId, terminal: target.terminal } : {};
     const result = await this.world.action(action, { ...params, ...binding, machine, folder: params.cwd, source,
-      automationSignal: context.signal, closeMembers });
+      automationSignal: context.signal, ...guard });
     if (!record(result)) return result;
     if (Array.isArray(result.cleanupFailures) && result.cleanupFailures.length) {
       throw new AutomationError('partial_effect', 'Shared structure was removed but some terminals could not be closed', result);

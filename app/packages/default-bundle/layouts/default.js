@@ -3186,12 +3186,7 @@ export default function createLayout(api) {
           <button type="button" className="plug-btn danger" disabled=${busy} onClick=${async () => {
             setBusy(true);
             try {
-              const closeMembers = H.listTabs(entry).flatMap((tab) => H.listPanes(tab.tab.root)
-                .map((pane) => [tab.tab.id, pane.id, H.paneAddress(entry.machine, pane)])).sort();
-              const result = await api.action('space.close', { machine: entry.machine, spaceId: entry.space.id, closeMembers });
-              if (result.cleanupFailures?.length) {
-                api.notify({ title: 'Some terminals could not be closed', body: result.cleanupFailures.join(', '), tone: 'warning' });
-              }
+              await api.spaceClose(entry);
               close();
             } catch (error) {
               api.notify({ title: 'Could not close Space', body: String(error), tone: 'error' });

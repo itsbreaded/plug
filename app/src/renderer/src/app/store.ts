@@ -1,3 +1,4 @@
+import { closeTarget } from '../../../shared/close-target';
 import { reconcilePaneSlots } from './pane-slots';
 import type {
   BootstrapInfo,
@@ -38,6 +39,7 @@ import { applyTheme, FALLBACK_THEME, shiftThemeHue, themeCssVariables, validateT
 import { installTooltips } from './tooltip';
 import {
   type ActiveContext,
+  type SpaceEntry,
   findPaneByAddress,
   findSpaceEntry,
   listPanes,
@@ -2232,9 +2234,18 @@ export class Kernel {
     await this.dispatchBuiltinAction(actionString, args, true);
   }
 
+  async closeEntry(entry: SpaceEntry, tabId?: string, paneId?: string): Promise<void> {
+    const action = paneId ? 'pane.close' : tabId ? 'tab.close' : 'space.close';
+    const result = await this.bridge.action(action, closeTarget(entry.machine, entry.space, tabId, paneId));
+    if (isAutomationRecord(result) && Array.isArray(result.cleanupFailures) && result.cleanupFailures.length) {
+      this.addToast({ title: 'Some terminals could not be closed', body: result.cleanupFailures.join(', '), tone: 'warning' });
+    }
+  }
+
   async closeTab(key: string, tabId: string): Promise<void> {
-    const { machine, spaceId } = this.parseSpaceKey(key);
-    await this.bridge.action('tab.close', { machine, spaceId, tabId });
+    const entry = findSpaceEntry(this.state.world, key);
+    if (!entry) throw new Error('Close target disappeared');
+    await this.closeEntry(entry, tabId);
     const tabKey = tabKeyOf(key, tabId);
     this.updateView((view) => {
       if (view.spaces[key] === tabId) delete view.spaces[key];
@@ -2258,10 +2269,7 @@ export class Kernel {
         }
         case 'space.close': {
           if (!spaceEntry) return;
-          await this.bridge.action('space.close', {
-            machine: spaceEntry.machine,
-            spaceId: spaceEntry.space.id,
-          });
+          await this.closeEntry(spaceEntry);
           this.updateView((view) => {
             delete view.spaces[spaceEntry.key];
             if (view.activeSpace === spaceEntry.key) view.activeSpace = null;
@@ -2358,12 +2366,7 @@ export class Kernel {
         }
         case 'pane.close': {
           if (!spaceEntry || !tabEntry || !pane) return;
-          await this.bridge.action('pane.close', {
-            machine: machine ?? null,
-            spaceId: spaceEntry.space.id,
-            tabId: tabEntry.tab.id,
-            paneId: pane.id,
-          });
+          await this.closeEntry(spaceEntry, tabEntry.tab.id, pane.id);
           // Snapshot reconciliation promotes the sibling and resolves focus.
           break;
         }

@@ -1,3 +1,5 @@
+import { closeTarget } from '../src/shared/close-target';
+import { visibleSpaces } from '../src/main/doc-tree';
 import { describe, expect, it, vi } from 'vitest';
 import { WorldService } from '../src/main/world-service';
 
@@ -6,10 +8,10 @@ const space = (id: string, panes: ReturnType<typeof leaf>[]) => ({
   id, tabs: [{ id: `${id}-tab`, root: { id: `${id}-root`, type: 'row', children: panes } }],
 });
 const conflict = () => Object.assign(new Error('version conflict'), { rpc: { data: { kind: 'conflict' } } });
-const setup = (request: (method: string, params?: Record<string, unknown>) => unknown) => {
+const setup = (request: (method: string, params?: Record<string, unknown>) => unknown, live: string[] = []) => {
   const service = new WorldService({ pipePath: 'fixture', clipboardReader: async () => ({ hasText: false, text: '', hasImage: false, imagePng: null }) });
   const rpc = vi.fn(async (method: string, params?: Record<string, unknown>) => method === 'terminal.list'
-    ? { machines: [], terminals: [] } : request(method, params));
+    ? { machines: [], terminals: live.map(address => ({ address })) } : request(method, params));
   Object.assign(service, { client: { isConnected: true, request: rpc } });
   return { service, rpc };
 };
@@ -71,5 +73,66 @@ describe('structural automation and UI action retries', () => {
       if (method === 'terminal.kill') throw Error('kill failed');
     });
     await expect(service.action('space.close', { spaceId: 's' })).resolves.toMatchObject({ cleanupFailures: ['t1'] });
+  });
+  it.each(['space', 'tab', 'pane'])('guards %s close before the first document read', async kind => {
+    const displayed = space('s', [leaf('p', 't1')]);
+    const replacement = space('s', [leaf('p', 't3')]);
+    const { service, rpc } = setup(() => ({ value: { spaces: [replacement] } }));
+    const guard = closeTarget(null, displayed, kind === 'space' ? undefined : 's-tab', kind === 'pane' ? 'p' : undefined);
+    await expect(service.action(kind + '.close', guard)).rejects.toMatchObject({ code: 'conflict' });
+    expect(rpc.mock.calls.map(([method]) => method)).toEqual(['doc.get']);
+  });
+
+  it.each(['space','tab'])('closes a partially visible %s without killing hidden bindings', async kind => {
+    const raw = space('s', [leaf('p', 't1'), leaf('q', 't2')]);
+    const displayed = visibleSpaces([raw], id => id === 't1')[0]!;
+    const guard = closeTarget(null, displayed, kind === 'tab' ? 's-tab' : undefined);
+    for (const revived of [true, false]) {
+      const { service, rpc } = setup(() => ({ value: { spaces: [raw] } }), revived ? ['t1','t2'] : ['t1']);
+      const action = service.action(kind + '.close', guard);
+      if (revived) await expect(action).rejects.toMatchObject({ code: 'conflict' });
+      else await expect(action).resolves.toMatchObject({ ok: true });
+      expect(rpc.mock.calls.filter(([m]) => m === 'doc.set')).toHaveLength(revived ? 0 : 1);
+      expect(rpc.mock.calls.filter(([m]) => m === 'terminal.kill')).toEqual(revived ? [] : [['terminal.kill', { terminal: 't1' }]]);
+    }
+  });
+
+  it.each([true, false])('rejects missing Tab rename after conflict = %s', async retry => {
+    let present = retry;
+    const { service } = setup(method => {
+      if (method === 'doc.set') { present = false; throw conflict(); }
+      return { value: { spaces: present ? [space('s',[leaf('p','t1')])] : [] } };
+    });
+    await expect(service.action('tab.rename', { spaceId:'s', tabId:'s-tab', name:'new' }))
+      .rejects.toMatchObject({ code:'target_gone' });
+  });
+
+  it.each(['space.rename','tab.rename','space.move'])('reads back %s after an overlapping poll', async method => {
+    for (const fail of [false, true]) {
+      let raw = { spaces: [space('s',[leaf('p','t1')]), space('b',[leaf('q','t2')])] };
+      const held = Promise.withResolvers<unknown>();
+      const started = Promise.withResolvers<void>();
+      const committed = Promise.withResolvers<void>();
+      let first = true;
+      const { service, rpc } = setup((m, args) => {
+        if (m === 'doc.set') { raw = args!.value as typeof raw; committed.resolve(); return {}; }
+        if (first) { first = false; started.resolve(); return held.promise; }
+        return { value: raw };
+      }, ['t1','t2']);
+      const old = structuredClone(raw);
+      const poll = service.refresh().catch(() => {});
+      await started.promise;
+      const change = service.action(method, { spaceId:'s', tabId:'s-tab', name:'new', targetId:'b', position:'after' });
+      await committed.promise;
+      if (fail) held.reject(Error('stale read'));
+      else held.resolve({value:old});
+      await poll;
+      await expect(change).resolves.toMatchObject({ok:true,refreshed:true});
+      expect(rpc.mock.calls.filter(([m]) => m === 'doc.set')).toHaveLength(1);
+      expect(rpc.mock.calls.filter(([m]) => m === 'doc.get')).toHaveLength(3);
+      const current = service.getSnapshot().docs[0]!.spaces[0]!;
+      expect(method === 'space.move' ? current.id : method === 'tab.rename' ? current.tabs[0]?.name : current.name)
+        .toBe(method === 'space.move' ? 'b' : 'new');
+    }
   });
 });

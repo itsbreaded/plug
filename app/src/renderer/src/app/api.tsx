@@ -18,6 +18,7 @@ import type { Kernel, KernelState, UiToast } from './store';
 import { TerminalPane, type TerminalPaneProps } from './TerminalPane';
 import {
   type ActiveContext,
+  type SpaceEntry,
   findPaneByAddress,
   listPanes as listPanesUtil,
   listSpaces as listSpacesUtil,
@@ -112,6 +113,7 @@ export interface LayoutApi extends LayoutPluginApi {
     opts?: { name?: string; folder?: string; sourceTabId?: string },
   ): Promise<unknown>;
   renameSpace(machine: string | null, spaceId: string, name: string): Promise<void>;
+  spaceClose(entry: SpaceEntry): Promise<void>;
   tabClose(spaceKeyValue: string, tabId: string): Promise<void>;
   renameTab(machine: string | null, spaceId: string, tabId: string, name: string): Promise<void>;
   addMachine(args: Record<string, unknown>): Promise<unknown>;
@@ -273,6 +275,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
       }
       return result;
     },
+    spaceClose: entry => kernel.closeEntry(entry),
     tabClose: (key, tabId) => kernel.closeTab(key, tabId),
     renameSpace: async (machine, spaceId, name) => {
       await kernel.bridge.action('space.rename', { machine, spaceId, name });

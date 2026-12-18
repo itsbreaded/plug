@@ -21,7 +21,7 @@ For protocol methods, events and fields, see [reference research](research/herdr
 
 ## Sharing with herdr-app desktop
 
-**Accepted (D-141).** When a successful terminal list no longer contains a bound terminal, quietly omit that pane from the displayed tree. Promote surviving siblings into collapsed slots and normalize the remaining sizes. Omit Tabs and Spaces emptied by removal. Preserve deliberately empty Spaces, mod panes and pending remote launches. Do not write this projection to the shared document. See [workspace restore](storage-and-restore.md#workspace-restore).
+**Accepted (D-141).** When a successful terminal list no longer contains a bound terminal, quietly omit that pane from the displayed tree. Promote surviving siblings into collapsed slots and normalize the remaining sizes. Omit Tabs and Spaces emptied by removal. Preserve deliberately empty Spaces, mod panes and pending remote launches. Do not write this projection to the shared document. For explicit close, bind the displayed descendants and any omitted bindings at selection. Reject changes before the first write and on retry. Recheck missing terminals against a fresh list and exclude them from cleanup. Report failed kills without repeating the removal. See [workspace restore](storage-and-restore.md#workspace-restore).
 
 **Accepted and verified (D-026; OQ-001/OQ-002):** Plug and herdr-app desktop read/write the core's `herdr-app` document (`doc.get` / `doc.set`) for the Spaces → Tabs → Panes tree and use `terminal.list` for live terminals. Structural creation/close updates shared state and propagates across clients. The document, not terminal `identity` (TERM_PROGRAM), provides the desktop scope. Plug must not create a second authoritative tree.
 

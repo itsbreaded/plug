@@ -29,6 +29,8 @@ export interface SpaceDoc {
   name?: string;
   folder?: string;
   tabs: TabDoc[];
+  /** Snapshot only. Terminal bindings hidden from the displayed tree. */
+  omitted?: Array<[tab: string, pane: string, terminal: string]>;
 }
 
 export interface SpaceDocValue {
