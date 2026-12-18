@@ -190,3 +190,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-184 | 2026-12-18 | [Mod Compatibility](mods.md#experimental-mod-compatibility) exposes workspace context. Each plugin chooses its working directory. Remove the loader-wide override. | Owner |
 | D-185 | 2026-12-18 | [Preview a trusted Herdr layout](mods.md#editable-desktop-imports) and its plugins before importing. Offer import from that running preview to keep an editable copy. | Owner |
 | D-186 | 2026-12-18 | State explicitly in [Remote session help](experience.md#settings) that a different name connects to a separate herdr-core session on the remote machine. Extends D-183. | Owner |
+| D-187 | 2026-12-18 | [Desktop layout previews and imports](mods.md#editable-desktop-imports) must support the Files & Git divider and follow the sheet corners with the pane outline. | Owner |

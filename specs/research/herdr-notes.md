@@ -70,6 +70,8 @@ The installed Files & Git package checked on 2026-12-18 differs from a90e453 in 
 
 ### Editable import exercise
 
+D-187. The Multiagent Jira sheet specifies four 11 px corners, a 1 px divider, a 440 px minimum for Files & Git and `focus_lone: false`. Clipping the sheet alone cut off square pane frames. In isolated run `plug-import-mxthqaqq-q9gcn`, preview and standalone import both passed pointer drag, minimum, keyboard resize and narrow-window checks. The split terminal showed the lower-left focus arc and a square edge against Files & Git. Screenshots cover 1280 and 680 px.
+
 D-185. In disposable run `plug-import-mxtf60fs-i70or`, [the import exercise](../../app/scripts/mod-import.mjs) triggered a failing preview component and verified return to the saved Layout. It then previewed Multiagent Jira using both a picked profile and a listed mods directory with zero enabled toolbar entries. Files & Git opened with the original terminal address. The layout, theme and plugin destinations stayed absent before import. Disabling Mod Compatibility restored the shell. Explicit exit restored the prior theme. Import from the running preview produced a copy usable with the source moved away and Mod Compatibility disabled. Screenshots cover 1280 and 680 pixels. Preview runs the source with the existing runtime adapter, so changes to source files during preview may diverge from the prepared import. Reopen preview after editing the source.
 
 D-181. The [collision test](../../app/tests/mod-import.test.ts) exercises a customized layout, companion plugin and theme in a disposable profile. It moves each destination externally, checks that a remaining collision still blocks the import and verifies that retrying after all three moves preserves the backed-up edits.

@@ -63,6 +63,61 @@ try {
   const before = await ev(
     '({layout:api.getState().settings.layout,theme:api.getState().themeId,address:api.getActiveContext().address})',
   );
+  async function verifySheet(label) {
+    const viewport = async (width) => {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 800,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await sleep(250);
+    };
+    await viewport(1280);
+    const grip = "q('[data-region=sheet] > div > [role=separator]')";
+    const dock = "q('[data-region=multiagent-git-panel]').offsetWidth";
+    const pane = "getComputedStyle(q('[data-plug-pane-id]'))";
+    assert.deepEqual(
+      await ev(
+        `[${pane}.borderTopLeftRadius,${pane}.borderBottomLeftRadius,${pane}.borderTopRightRadius,${pane}.borderColor===${pane}.backgroundColor]`,
+      ),
+      ['11px', '11px', '0px', true],
+    );
+    const { x, y } = await ev(
+      `(()=>{const r=${grip}.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:r.top+100}})()`,
+    );
+    const mouse = (type, dx, buttons) =>
+      cdp.send('Input.dispatchMouseEvent', { type, x: x + dx, y, buttons, button: 'left', clickCount: 1 });
+    const width = await ev(dock);
+    await mouse('mouseMoved', 0, 0);
+    await mouse('mousePressed', 0, 1);
+    await mouse('mouseMoved', 40, 1);
+    await wait(dock + '===' + (width - 40));
+    assert.equal(await ev(grip + '.previousElementSibling.offsetWidth'), 1);
+    await mouse('mouseMoved', 160, 1);
+    await mouse('mouseReleased', 160, 0);
+    await wait(dock + '===440');
+    await ev(grip + ".dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))");
+    await wait(dock + '===456');
+    if (label === 'import') {
+      await ev("api.dispatchAction('pane.split:down')");
+      await wait("document.querySelectorAll('[data-plug-pane-id]').length===2");
+      await wait(
+        "Array.from(document.querySelectorAll('[data-plug-pane-id]')).some(p=>getComputedStyle(p).borderColor==='rgb(34, 211, 238)' && getComputedStyle(p).borderBottomLeftRadius==='11px')",
+      );
+    }
+    for (const w of [1280, 680]) {
+      await viewport(w);
+      assert.ok(await ev("q('[data-plug-pane-id]').offsetWidth>=64"));
+      await cdp.screenshot(join(run.screensDir, label + '-sheet' + w + '.png'));
+    }
+    await viewport(1280);
+    assert.equal(await ev(dock), 456);
+    await viewport(680);
+    const compact = await ev(dock);
+    await ev(grip + ".dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))");
+    await wait(dock + '===' + (compact - 16));
+  }
   for (const mode of ['disable', 'exit', 'import']) {
     await ev(
       "window.sel=q('[data-herdr-item]');sel.value='layout/multiagent-jira';sel.dispatchEvent(new Event('change',{bubbles:true}))",
@@ -86,6 +141,7 @@ try {
     await wait(
       "q('[data-region=multiagent-git-panel]')?.offsetWidth>0 && !!q('[data-gpui=workspace-source-control]')",
     );
+    if (mode === 'exit') await verifySheet('preview');
     await ev("q('[data-gpui=panel-multiagent-git]').click()");
     if (mode === 'disable') {
       await ev("api.toggleMod('plugin','mod-compat')");
@@ -183,6 +239,7 @@ try {
       const click = () => ev("q('[data-gpui=" + button + "]').click()");
       await click();
       await wait("q('[data-region=" + region + "]')?.offsetWidth>0");
+      if (!main) await verifySheet('import');
       await click();
       await wait("!q('[data-region=" + region + "]')?.offsetWidth");
       if (!main) {

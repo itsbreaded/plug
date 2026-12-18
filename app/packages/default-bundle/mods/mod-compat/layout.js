@@ -134,6 +134,84 @@ export function layout(api, id, initial, theme, terminal = {}, preview) {
       ),
     );
   }
+  // Only descendants touching the outside of a sheet inherit its rounded corners.
+  function outside(radii, row, first, last) {
+    if (!radii) return;
+    const [tl, tr, br, bl] = radii;
+    return [first ? tl : 0, (row ? last : first) ? tr : 0, last ? br : 0, (row ? first : last) ? bl : 0];
+  }
+  function radius(corners) {
+    return corners?.map((n) => Math.min(13, n) + 'px').join(' ');
+  }
+  function Divider({ row, space, line, hover, active, resize, label }) {
+    const drag = R.useRef(null);
+    const [over, setOver] = R.useState(false);
+    const [held, setHeld] = R.useState(false);
+    const axis = row ? 'clientX' : 'clientY';
+    function begin(el) {
+      const dimension = row ? 'width' : 'height';
+      const bar = el.parentElement;
+      let prev = bar.previousElementSibling;
+      while (prev && !prev.getClientRects().length) prev = prev.previousElementSibling;
+      if (!prev || !bar.nextElementSibling) return () => {};
+      const a = prev.getBoundingClientRect()[dimension];
+      const b = bar.nextElementSibling.getBoundingClientRect()[dimension];
+      return resize(a, b);
+    }
+    const handle =
+      resize &&
+      h('div', {
+        role: 'separator',
+        'aria-orientation': row ? 'vertical' : 'horizontal',
+        'aria-label': label,
+        tabIndex: 0,
+        style: {
+          position: 'absolute',
+          inset: row ? '0 -4px' : '-4px 0',
+          cursor: row ? 'col-resize' : 'row-resize',
+          touchAction: 'none',
+          WebkitAppRegion: 'no-drag',
+        },
+        onPointerEnter: () => setOver(true),
+        onPointerLeave: () => setOver(false),
+        onPointerDown: (e) => {
+          if (e.button !== 0 || drag.current) return;
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { pointer: e.pointerId, start: e[axis], apply: begin(e.currentTarget) };
+          setHeld(true);
+        },
+        onPointerMove: (e) => {
+          const d = drag.current;
+          if (d?.pointer === e.pointerId) d.apply(e[axis] - d.start);
+        },
+        onLostPointerCapture: () => {
+          drag.current = null;
+          setHeld(false);
+        },
+        onKeyDown: (e) => {
+          const sign = row ? { ArrowLeft: -1, ArrowRight: 1 } : { ArrowUp: -1, ArrowDown: 1 };
+          if (!sign[e.key]) return;
+          e.preventDefault();
+          begin(e.currentTarget)(sign[e.key] * (e.shiftKey ? 1 : 16));
+        },
+      });
+    return h(
+      'div',
+      { style: { position: 'relative', zIndex: 4, flex: '0 0 ' + space + 'px' } },
+      h('div', {
+        style: {
+          position: 'absolute',
+          ...(row
+            ? { top: 0, bottom: 0, left: Math.floor(space / 2), width: 1 }
+            : { left: 0, right: 0, top: Math.floor(space / 2), height: 1 }),
+          background: held ? active : over ? hover : line,
+          pointerEvents: 'none',
+        },
+      }),
+      handle,
+    );
+  }
   return function ImportedLayout() {
     const state = api.useKernelState();
     const colors = api.useTheme();
@@ -208,29 +286,81 @@ export function layout(api, id, initial, theme, terminal = {}, preview) {
       return api.renderPluginPanels(id, placement, { pluginId: id, contributionId: content.mod });
     }
     const color = (v) => colors[v] ?? v;
-    const size = (node) => ({
+    const weight = (node, terminal) =>
+      (terminal && state.view.weights[tab.tabKey + ':' + node.id]) || node.size?.weight || 1;
+    const size = (node, terminal = false) => ({
       minWidth: 0,
       minHeight: 0,
-      flex: node.size?.px != null ? '0 0 ' + node.size.px + 'px' : (node.size?.weight ?? 1) + ' 1 0',
+      flex:
+        !terminal && node.size?.px != null ? '0 1 ' + node.size.px + 'px' : weight(node, terminal) + ' 1 0',
     });
-    function panes(node, style) {
+    function boundary(parent, a, b, paneStyle) {
+      const row = parent.type === 'row',
+        terminal = !!paneStyle;
+      const divider = parent.divider;
+      const space = Math.max(divider?.width ?? 0, terminal ? (paneStyle.gap ?? 0) : (parent.gap ?? 0));
+      const line = color(divider?.color) ?? 'transparent';
+      const hover = color(divider?.hover) ?? colors.accent;
+      function resize(left, right) {
+        const total = left + right;
+        const fixedA = !terminal && a.size?.px != null,
+          fixedB = !terminal && b.size?.px != null;
+        // Relax impossible minimums on small screens so both sides can still be resized.
+        const floor = terminal ? total * 0.1 : Math.min(80, total / 3);
+        const fits = (a.min ?? floor) + (b.min ?? floor) <= total;
+        const minA = fits ? (a.min ?? floor) : floor;
+        const minB = fits ? (b.min ?? floor) : floor;
+        const lo = Math.max(minA, total - (b.max ?? total)),
+          hi = Math.min(total - minB, a.max ?? total);
+        const sum = weight(a, terminal) + weight(b, terminal);
+        return (delta) => {
+          if (hi < lo || !total) return;
+          const next = Math.max(lo, Math.min(hi, left + delta));
+          if (terminal) {
+            const value = (next / total) * sum;
+            api.setWeights(tab.tabKey, { [a.id]: value, [b.id]: sum - value });
+            return;
+          }
+          if (fixedA) a.size = { px: Math.round(next) };
+          if (fixedB) b.size = { px: Math.round(total - next) };
+          if (!fixedA && !fixedB) {
+            a.size = { weight: (sum * next) / total };
+            b.size = { weight: (sum * (total - next)) / total };
+          }
+          refresh();
+        };
+      }
+      if (parent.resizable === false && !space) return null;
+      return h(Divider, {
+        key: 'split:' + a.id + ':' + b.id,
+        row,
+        space,
+        line,
+        hover,
+        active: color(divider?.active) ?? hover,
+        resize: parent.resizable === false ? null : resize,
+        label: 'Resize ' + a.id + ' and ' + b.id,
+      });
+    }
+    function panes(node, style, corners, lone = true) {
       if (!node) return null;
-      const box = {
-        ...size(node),
-        display: 'flex',
-        flexDirection: node.type === 'row' ? 'row' : 'column',
-        gap: style.gap,
-      };
-      if (node.type !== 'block')
-        return h(
-          'div',
-          { key: node.id, style: box },
-          node.children.map((n) => panes(n, style)),
-        );
+      const row = node.type === 'row';
+      const box = { ...size(node, true), display: 'flex', flexDirection: row ? 'row' : 'column' };
+      if (node.type !== 'block') {
+        const pieces = [];
+        node.children.forEach((child, i) => {
+          if (i) pieces.push(boundary(node, node.children[i - 1], child, style));
+          pieces.push(
+            panes(child, style, outside(corners, row, i === 0, i === node.children.length - 1), false),
+          );
+        });
+        return h('div', { key: node.id, style: box }, pieces);
+      }
       const local = node.content.terminal;
       const address = active.machine ? active.machine + '/' + local : local;
-      const focused = node.id === active.pane?.id,
-        edge = focused ? style.focus : style.border;
+      const focused = node.id === active.pane?.id;
+      const edge =
+        focused && (!lone || style.focus_lone !== false) ? (style.focus ?? style.border) : style.border;
       return h(
         'div',
         {
@@ -239,9 +369,9 @@ export function layout(api, id, initial, theme, terminal = {}, preview) {
           onPointerDown: () => api.focusPane(space.key, tab.tab.id, node.id, 'pointer'),
           style: {
             ...box,
-            gap: 0,
-            borderRadius: style.radius,
+            borderRadius: style.radius ?? radius(corners),
             border: edge ? edge.width + 'px solid ' + color(edge.color) : undefined,
+            background: color(style.background),
             overflow: 'hidden',
           },
         },
@@ -259,28 +389,48 @@ export function layout(api, id, initial, theme, terminal = {}, preview) {
           ),
       );
     }
-    function render(node, hidden = false) {
+    function render(node, hidden = false, inherited, stretchAxis) {
       const { content, children = [] } = node;
+      const row = node.type === 'row',
+        stack = node.type === 'stack';
+      const corners = node.corners?.radii ?? inherited;
       const style = {
         ...size(node),
+        // Leave a reachable workspace when a fixed dock cannot fit at its preferred size.
+        ...(stretchAxis && node.size?.px != null ? { [stretchAxis]: 'max(0px, calc(100% - 80px))' } : {}),
         display: hidden || node.hidden ? 'none' : 'flex',
-        flexDirection: node.type === 'row' ? 'row' : 'column',
+        flexDirection: row ? 'row' : 'column',
         background: color(node.background),
-        gap: node.gap,
         padding: Array.isArray(node.padding) ? node.padding.map((n) => n + 'px').join(' ') : node.padding,
-        borderRadius: node.corners?.radii?.[0],
+        borderRadius: radius(node.corners?.radii),
         overflow: 'hidden',
       };
+      const parts = [];
+      const visible = children.filter((child) => !child.hidden);
+      const axis =
+        !stack && visible.some((child) => child.size?.px == null) ? (row ? 'maxWidth' : 'maxHeight') : null;
+      let previous;
+      for (const child of children) {
+        const shown = !child.hidden && (!stack || child.id === (node.active ?? visible[0]?.id));
+        if (shown && previous) parts.push(boundary(node, previous, child));
+        parts.push(
+          render(
+            child,
+            !shown,
+            stack ? corners : outside(corners, row, child === visible[0], child === visible.at(-1)),
+            axis,
+          ),
+        );
+        if (shown) previous = child;
+      }
       return h(
         'div',
         { key: node.id, 'data-region': node.id, style },
         content?.tab
-          ? panes(tab?.tab.root, content.pane ?? {})
+          ? panes(tab?.tab.root, content.pane ?? {}, content.pane?.corners?.radii ?? corners)
           : content?.mod
             ? panel(content)
-            : children.map((n) =>
-                render(n, node.type === 'stack' && n.id !== (node.active ?? children[0]?.id)),
-              ),
+            : parts,
       );
     }
     const ready = !id || api.getPluginViews(id).length > 0;
