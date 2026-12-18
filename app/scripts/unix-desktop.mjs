@@ -22,6 +22,12 @@ try {
     return cdp;
   };
   const cdp = await open();
+  if (process.platform === 'darwin') {
+    const keys = await cdp.evaluate('__plug.getState().keys');
+    assert.equal(keys.terminal['meta-c'], 'terminal.copy');
+    assert.equal(keys.terminal['meta-v'], 'terminal.paste_image');
+    assert.equal(keys.global['meta-comma'], 'app.settings');
+  }
   const { terminal } = await cdp.evaluate("plug.action('space.new', { name:'Unix', folder:" + JSON.stringify(run.workDir) + " })");
   const surface = '__plug.terminalStates().surfaces[' + JSON.stringify(terminal.address) + ']';
   const send = async (page, marker) => {

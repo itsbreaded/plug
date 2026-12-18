@@ -10,9 +10,10 @@ it('keeps removed defaults unbound on disk and restores the current bundle', () 
   const appHome = join(bundledDir, 'user');
   try {
     writeFileSync(join(bundledDir, 'keys.json'), JSON.stringify({ global: { f6: 'app.help' } }));
+    writeFileSync(join(bundledDir, 'keys.darwin.json'), JSON.stringify({ global: { f6: 'app.palette' } }));
     const open = () => new AppStorage({ appHome, bundledDir });
     const defaults = open().getKeys(true);
-    expect(defaults.global.f6).toBe('app.help');
+    expect(defaults.global.f6).toBe(process.platform === 'darwin' ? 'app.palette' : 'app.help');
     open().setKeys({ global: { F6: '', F7: 'app.help' }, terminal: { 'ctrl-v': '' } });
     const keys = open().getKeys();
     expect(keys.global.f6).toBeUndefined();

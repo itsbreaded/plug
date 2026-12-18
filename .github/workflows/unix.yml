@@ -46,7 +46,8 @@ jobs:
             npx --no-install electron-builder --linux deb --x64 --publish never
             archive="Plug-$version-linux-x64.deb"
             cp "dist/installer/$archive" .
-            sudo apt-get install -y "./$archive"
+            sudo apt-get update -qq
+            sudo apt-get install -y "./$archive" gnome-keyring libsecret-1-0
             echo "DESKTOP=/opt/Plug/plug-desktop" >> "$GITHUB_ENV"
           else
             npx --no-install electron-builder --mac dir --arm64 --publish never
@@ -78,6 +79,17 @@ jobs:
             npm run test:contract -- --packaged="$DESKTOP"
             node scripts/structure-check.mjs "$DESKTOP" "$cli"
             node scripts/unix-desktop.mjs "$DESKTOP"
+          fi
+      - name: Verify credentials survive restart
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a dbus-run-session -- bash -ec '
+              export XDG_CURRENT_DESKTOP=GNOME
+              printf "%s" disposable | gnome-keyring-daemon --unlock --components=secrets
+              node scripts/credential-restart.mjs "$DESKTOP"
+            '
+          else
+            node scripts/credential-restart.mjs "$DESKTOP"
           fi
       - uses: actions/upload-artifact@v6
         with:

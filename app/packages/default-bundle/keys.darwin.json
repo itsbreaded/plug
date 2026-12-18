@@ -1,0 +1,25 @@
+{
+  "global": {
+    "meta-t": "tab.new",
+    "meta-n": "space.new",
+    "meta-comma": "app.settings",
+    "meta-equal": "app.zoom_in",
+    "meta-minus": "app.zoom_out",
+    "meta-0": "app.zoom_reset",
+    "shift-meta-p": "app.palette",
+    "meta-1": "tab.select:1",
+    "meta-2": "tab.select:2",
+    "meta-3": "tab.select:3",
+    "meta-4": "tab.select:4",
+    "meta-5": "tab.select:5",
+    "meta-6": "tab.select:6",
+    "meta-7": "tab.select:7",
+    "meta-8": "tab.select:8",
+    "meta-9": "tab.select:9"
+  },
+  "terminal": {
+    "meta-c": "terminal.copy",
+    "meta-v": "terminal.paste_image",
+    "meta-a": "terminal.select_all"
+  }
+}

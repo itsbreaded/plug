@@ -217,7 +217,8 @@ export class AppStorage {
     const bundled = readJsonFile(path.join(this.bundledDir, 'settings.json'));
     const user = defaultsOnly ? null : readJsonFile(path.join(this.appHome, 'settings.json'));
     const merged: Settings = cloneJson(DEFAULT_SETTINGS);
-    for (const layer of [bundled, user]) {
+    const platformKeys = process.platform === 'darwin' ? readJsonFile(path.join(this.bundledDir, 'keys.darwin.json')) : null;
+    for (const layer of [bundled, platformKeys, user]) {
       if (!isPlainObject(layer)) continue;
       for (const [key, value] of Object.entries(layer)) {
         if (key === 'themeHue') {

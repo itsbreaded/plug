@@ -3,6 +3,7 @@ import { writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp } from './lib-run.mjs';
 
+const packaged = process.argv[2];
 const run = prepareRun({ prefix: 'plug-credentials' });
 run.env.PLUG_BACKGROUND_TEST = '1';
 const connection = { site: 'https://example.invalid', email: 'test@example.invalid' };
@@ -12,7 +13,7 @@ writeFileSync(join(run.appHome, 'settings.json'), JSON.stringify({
 let host;
 async function open(sharedDev) {
   await host?.close();
-  host = await launchApp(run, { sharedDev });
+  host = await launchApp(run, { sharedDev, packaged });
   const ev = code => host.cdp.evaluate(code);
   const wait = code => host.cdp.waitFor(code, { label: code, timeoutMs: 18000 });
   await ev("window.k=__plug.kernel; window.api=k.getApi(); api.openOverlay('settings:plugins')");
@@ -32,7 +33,7 @@ async function open(sharedDev) {
 await startIsolatedCore(run);
 try {
   console.log(run.runId);
-  for (const sharedDev of [true, false]) {
+  for (const sharedDev of packaged ? [false] : [true, false]) {
     const first = await open(sharedDev);
     await first.wait("form.elements.token.placeholder.includes('Enter your')");
     assert.equal(await first.ev("ctx.secrets.has('https://example.invalid/test@example.invalid')"), false);

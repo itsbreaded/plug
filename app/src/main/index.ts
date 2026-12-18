@@ -273,17 +273,25 @@ async function bootstrap(): Promise<void> {
       id === 'harness-support' || id === 'plugin:harness-support'));
   const secrets = new PluginSecretsStore(path.join(profileHome, 'secrets-v1'), {
     available: async () => {
-      // The async Linux API may use a fallback provider. The Windows and macOS
-      // implementations have OS-backed providers on supported releases.
+      // Linux async storage may silently fall back. Only use the OS keyring provider.
+      if (process.platform === 'linux') return safeStorage.isEncryptionAvailable() &&
+        ['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6'].includes(safeStorage.getSelectedStorageBackend());
       return (process.platform === 'win32' || process.platform === 'darwin') &&
         await safeStorage.isAsyncEncryptionAvailable();
     },
     encrypt: async (value) => {
+      if (process.platform === 'linux') {
+        const bytes = safeStorage.encryptString(value);
+        if (bytes.subarray(0, 3).toString() !== 'v11') throw Error('Linux keyring unavailable');
+        return bytes;
+      }
       const encrypted = await safeStorage.encryptStringAsync(value);
       if (process.platform === 'win32') await waitForWindowsCredentialKey(app.getPath('userData'));
       return encrypted;
     },
-    decrypt: (value) => safeStorage.decryptStringAsync(value),
+    decrypt: async (value) => process.platform === 'linux'
+      ? { result: safeStorage.decryptString(value), shouldReEncrypt: false }
+      : safeStorage.decryptStringAsync(value),
   });
   const hostClipboard = new HostClipboard();
   const endpoint = manifest ? manifest.socketPath : defaultPipePath();
