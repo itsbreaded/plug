@@ -147,3 +147,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-141 | 2026-12-17 | [Restore the workspace](storage-and-restore.md#workspace-restore) as left, including machine and Agents folds and the last focused pane. Silently omit terminals gone from core, resize the survivors and choose the best available focus. | Owner |
 | D-142 | 2026-12-17 | Use the [bundled UI style guide](experience.md#bundled-ui-style-guide) for new Layout and Plugin UI. Keep it minimal and use borders only where they clarify structure or interaction. | Owner |
 | D-143 | 2026-12-17 | Match the herdr [Jira badge presentation](mods.md#jira-pilot) with the count beside the Space name and compact status at the right edge. | Owner |
+| D-144 | 2026-12-17 | Keep Close in the [Space row menu](space-actions.md#space-row-menu) and remove the inline close button. Supersedes the row control in D-032. | Owner |

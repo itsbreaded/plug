@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Space row close
+
+2026-12-17, D-144 (05, 07, 12). Isolated run plug-sidebar-mxsj29d6-5gzok found no direct Space row buttons and closed an inactive Space through its context menu and confirmation while retaining the active checkout. Run plug-jira-mxsj2esv-gqrl4 checked right-aligned badges with the inline Close control removed at 420 and 220 px sidebar widths. The first badge now takes the remaining margin.
+
 ## Jira and Space rows
 
 2026-12-17, D-143 (05). Isolated Electron run plug-jira-mxsiywby-58l1m captured Dev Testing and Main Development on inactive and selected rows at 420 and 220 px sidebar widths (1280 and 680 px windows). With synthetic agent counts the test measured a 7 px gap after the name, 19 px badge height and at most 8 px from the right row edge. Both sample statuses fit while long names truncate. The click and tooltip checks still pass. Build, typecheck, all 132 unit tests and the kernel contract passed.

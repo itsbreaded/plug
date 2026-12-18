@@ -410,6 +410,8 @@ try {
   await wait('!document.querySelector(\'[role="dialog"]\')', 'existing worktree selected');
   assert.equal(await ev('ctx().address'), checkout);
   await ev('openSpaceMenu("Renamed"); true');
+  assert.equal(await ev("document.querySelectorAll('.plug-space > button').length"), 0,
+    'Space rows leave their actions in the context menu');
   await wait('!!findButton("Close")', 'close Space menu item');
   await ev('findButton("Close").click(); true');
   await wait('!!findButton("Close Space")', 'confirm inactive Space close');

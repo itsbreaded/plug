@@ -31,16 +31,15 @@ export const css = `
 .plug-space-name { font-size:12px; font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .plug-space-folder { font-size:10px; color:var(--plug-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .plug-space-inline { display:contents; }
-.plug-space-badge { order:1; flex:none; font:inherit; font-size:9.5px; line-height:15px; min-width:0; max-width:min(112px, 50%); padding:2px 5px; border:none; border-radius:4px; background:var(--plug-raised); color:var(--badge-tone, var(--plug-accent)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-space-badge { order:1; margin-left:auto; flex:none; font:inherit; font-size:9.5px; line-height:15px; min-width:0; max-width:min(112px, 50%); padding:2px 5px; border:none; border-radius:4px; background:var(--plug-raised); color:var(--badge-tone, var(--plug-accent)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-space-badge ~ .plug-space-badge { margin-left:0; }
 .plug-space-inline:has(.plug-space-badge ~ .plug-space-badge) .plug-space-badge { flex-shrink:1; }
 .plug-space button.plug-space-badge { cursor:pointer; }
 .plug-space-inline .plug-plugin-error { display:none; }
 .plug-space button.plug-space-badge:focus-visible { outline:1px solid var(--plug-accent); }
 .plug-space button.plug-space-badge:hover { background:var(--plug-hover); color:var(--plug-foreground); }
-.plug-space-close, .plug-tab-close, .plug-pane-btn { display:inline-flex; align-items:center; justify-content:center; border:none; background:transparent; color:var(--plug-dim); cursor:pointer; border-radius:4px; padding:0; line-height:1; }
-.plug-space-close { width:18px; height:18px; opacity:0; flex:0 0 auto; font-size:13px; }
-.plug-space:hover .plug-space-close, .plug-space-close:focus-visible, .plug-space.active:not(:has(.plug-space-badge)) .plug-space-close { opacity:1; }
-.plug-space-close:hover, .plug-tab-close:hover, .plug-pane-btn:hover { background:var(--plug-hover); color:var(--plug-foreground); }
+.plug-tab-close, .plug-pane-btn { display:inline-flex; align-items:center; justify-content:center; border:none; background:transparent; color:var(--plug-dim); cursor:pointer; border-radius:4px; padding:0; line-height:1; }
+.plug-tab-close:hover, .plug-pane-btn:hover { background:var(--plug-hover); color:var(--plug-foreground); }
 .plug-agent { display:flex; align-items:center; gap:7px; padding:5px 7px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--plug-foreground); text-align:left; cursor:pointer; width:100%; min-width:0; }
 .plug-agent:hover { background:var(--plug-hover); }
 .plug-agent-text { min-width:0; flex:1; display:flex; flex-direction:column; gap:1px; }
@@ -390,7 +389,6 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-space[data-drop-position]::after { content:''; position:absolute; z-index:2; left:3px; right:3px; height:2px; border-radius:2px; background:var(--plug-accent); pointer-events:none; }
 .plug-space[data-drop-position="before"]::after { top:-3px; }
 .plug-space[data-drop-position="after"]::after { bottom:-3px; }
-.plug-space .plug-space-close { margin-left:auto; }
 .plug-space-name { flex:0 1 auto; font-size:12px; font-weight:500; }
 .plug-space-mark { width:9px; height:9px; border-radius:3px; flex:0 0 auto; }
 .plug-space-mark.working { animation:plug-pulse 1.4s ease-in-out infinite; }
@@ -1509,7 +1507,7 @@ export default function createLayout(api) {
 
   function stopRowEvent(event) { event.stopPropagation(); }
 
-  function Sidebar({ collapsed, active, seenDone, appUpdate, onNewSpace, onRenameSpace, onCloseSpace }) {
+  function Sidebar({ collapsed, active, seenDone, appUpdate, onNewSpace, onRenameSpace }) {
     const world = api.useWorld();
     const showMenu = React.useContext(PluginMenu);
     const markAgentSeen = React.useContext(MarkAgentSeen);
@@ -1809,12 +1807,6 @@ export default function createLayout(api) {
                         space: entry.space, active: isActive, badge: spaceBadge,
                       })}
                     </span>
-                    <button
-                      type="button"
-                      className="plug-space-close"
-                      title="Close space"
-                      onClick=${(e) => { e.stopPropagation(); onCloseSpace(entry); }}
-                    >×</button>
                   </div>`;
                 })}</div>`}
           </div>`;
@@ -3395,7 +3387,6 @@ export default function createLayout(api) {
         <${Sidebar}
           seenDone=${seenDone}
           appUpdate=${appUpdate}
-          onCloseSpace=${setCloseTarget}
           collapsed=${dragWidth === null ? collapsed : dragWidth < collapseAt}
           active=${active}
           onNewSpace=${openNewSpace}

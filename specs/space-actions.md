@@ -28,6 +28,8 @@ Verification on 2026-12-17 used an isolated core and Plug window. After an inter
 
 ## Space row menu
 
+**Accepted (D-144).** The context menu is the only Close control on a Space row. Reserve no width for an inline close button, including on selection, hover or focus.
+
 Right-click targets the **clicked** machine and Space ID without selecting it, starting a drag or sending input to a terminal. Anchor the menu at the pointer inside the window. Support the keyboard context menu on a focused row, arrow navigation, Enter, Escape and outside dismissal. Revalidate the target after async work. Never redirect a stale action to the active Space. Follow the bundled Layout's existing overlay, theme and focus conventions.
 
 **Implementation.** The bundled Layout uses its Tab and Pane popup handling for the Space menu. Opening and dismissing the menu preserves Space, Tab and Pane selection. Keyboard dismissal returns focus to the invoking row if it still exists. See [isolated Windows verification](research/plug-app-verification.md#sidebar-and-notifications-2026-12-17).
