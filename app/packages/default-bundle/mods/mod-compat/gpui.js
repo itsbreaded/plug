@@ -1,6 +1,28 @@
 import { renderMarkdown } from './markdown.js';
 
 const styles = {
+  justify_between: { justifyContent: 'space-between' },
+  self_start: { alignSelf: 'flex-start' },
+  self_end: { alignSelf: 'flex-end' },
+  items_end: { alignItems: 'flex-end' },
+  flex_auto: { flex: 'auto' },
+  flex_initial: { flex: 'initial' },
+  font_bold: { fontWeight: 700 },
+  text_center: { textAlign: 'center' },
+  overflow_x_scrollbar: { overflowX: 'auto' },
+  overflow_y_scrollbar: { overflowY: 'auto' },
+  overflow_x_scroll: { overflowX: 'auto' },
+  cursor_ns_resize: { cursor: 'ns-resize' },
+  cursor_context_menu: { cursor: 'context-menu' },
+  border_r: { borderRight: '1px solid' },
+  border_2: { border: '2px solid' },
+  border_l_2: { borderLeft: '2px solid' },
+  border_l_1: { borderLeft: '1px solid' },
+  border_b_1: { borderBottom: '1px solid' },
+  border_r_1: { borderRight: '1px solid' },
+  border_l_0: { borderLeftWidth: 0 },
+  border_b_0: { borderBottomWidth: 0 },
+  border_r_0: { borderRightWidth: 0 },
   absolute: { position: 'absolute' },
   relative: { position: 'relative' },
   inset_0: { inset: 0 },
@@ -37,6 +59,14 @@ const styles = {
   border_l: { borderLeft: '1px solid' },
 };
 const values = {
+  mt: 'marginTop',
+  mr: 'marginRight',
+  ml: 'marginLeft',
+  my: 'marginBlock',
+  font_weight: 'fontWeight',
+  flex_basis: 'flexBasis',
+  flex_grow: 'flexGrow',
+  rounded_bl: 'borderBottomLeftRadius',
   w: 'width',
   h: 'height',
   min_w: 'minWidth',
@@ -70,7 +100,8 @@ const values = {
 function handle() {
   return {
     focus() {
-      this.element?.focus();
+      if (this.element) this.element.focus();
+      else this.pendingFocus = true;
     },
     is_focused() {
       return !!this.element?.contains(document.activeElement);
@@ -103,14 +134,58 @@ function handle() {
 export function controls(React, cx, icon, image) {
   const h = React.createElement;
   cx.focus_handle = handle;
+  function cycleFocus(delta) {
+    const current = document.activeElement;
+    const panel = current?.closest('[data-compat]');
+    if (!panel) return;
+    const targets = Array.from(panel.querySelectorAll('input,textarea,button,[tabindex]')).filter(
+      (el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length,
+    );
+    const i = targets.indexOf(current);
+    targets[(i + delta + targets.length) % targets.length]?.focus();
+  }
+  cx.focus_next = () => cycleFocus(1);
+  cx.focus_prev = () => cycleFocus(-1);
+  cx.bind_keys = (bindings) => {
+    cx.bindings = bindings;
+  };
+  function Frames({ values, ms }) {
+    const [index, advance] = React.useReducer((i) => i + 1, 0);
+    React.useEffect(() => {
+      const timer = setInterval(advance, ms);
+      return () => clearInterval(timer);
+    }, [ms]);
+    return values[index % values.length];
+  }
   function Element({ node, panelRoot }) {
     const ref = React.useRef(null);
+    const { property, from, to, period } = node.animation ?? {};
+    React.useEffect(() => {
+      if (!property) return;
+      const value = (n) => (property === 'opacity' ? n : n + 'px');
+      const animation = ref.current.animate([{ [property]: value(from) }, { [property]: value(to) }], {
+        duration: period / 2,
+        iterations: Infinity,
+        direction: 'alternate',
+      });
+      return () => animation.cancel();
+    }, [property, from, to, period]);
     const latest = React.useRef(node);
     latest.current = node;
     const [hover, setHover] = React.useState(false);
     const [pressed, setPressed] = React.useState(false);
     React.useLayoutEffect(() => {
-      for (const state of node.refs) state.element = ref.current;
+      for (const state of node.refs) {
+        state.element = ref.current;
+        if (state.pendingFocus) {
+          state.pendingFocus = false;
+          state.focus();
+        }
+        if (state.pendingSelection) {
+          ref.current?.setSelectionRange(...state.pendingSelection);
+          state.pendingSelection = null;
+        }
+      }
       return () => {
         for (const state of node.refs) state.element = null;
       };
@@ -161,7 +236,23 @@ export function controls(React, cx, icon, image) {
       props.onPointerUp = () => setPressed(false);
     }
     const [offset, scroll] = React.useState(0);
+    const [open, setOpen] = React.useState(!!node.initialOpen);
+    React.useEffect(() => {
+      if (!open) return;
+      const close = (e) => {
+        if (!ref.current?.contains(e.target) || e.key === 'Escape') setOpen(false);
+      };
+      document.addEventListener('mousedown', close);
+      document.addEventListener('keydown', close);
+      return () => {
+        document.removeEventListener('mousedown', close);
+        document.removeEventListener('keydown', close);
+      };
+    }, [open]);
+    if (node.popover) props.onClick = () => setOpen(!open);
     let items = node.items;
+    if (node.popupContent && (!node.popover || open))
+      items = [...items, node.popupContent.css({ position: 'absolute', left: 0, top: '100%', zIndex: 30 })];
     if (node.virtual) {
       const { height, count, key, build } = node.virtual;
       const start = Math.max(0, Math.min(count, Math.floor(offset / height)) - 10);
@@ -307,6 +398,68 @@ export function controls(React, cx, icon, image) {
     on_mouse_down(button, fn) {
       return this.event('onMouseDown', fn, button);
     }
+    on_mouse_up(button, fn) {
+      return this.event('onMouseUp', fn, button);
+    }
+    on_mouse_move(fn) {
+      return this.event('onMouseMove', fn);
+    }
+    on_pinch(fn) {
+      return this.attr('onWheel', (e) => {
+        if (e.ctrlKey) cx.invoke(fn, { delta: -e.deltaY / 100, position: { x: e.clientX, y: e.clientY } }, e);
+      });
+    }
+    pressed(v) {
+      return this.attr('aria-pressed', v);
+    }
+    underline() {
+      return this.css({ textDecoration: 'underline' });
+    }
+    frames(values, ms) {
+      return this.child(h(Frames, { values, ms }));
+    }
+    loop(property, options) {
+      this.animation = { property, ...options };
+      return this;
+    }
+    key_context(name) {
+      this.context = name;
+      return this;
+    }
+    on_action(action, fn) {
+      return this.on_key_down((event, task) => {
+        if (
+          cx.bindings?.some(
+            (b) => b.action === action && b.context === this.context && b.keystroke === event.key,
+          )
+        )
+          fn(event, task);
+      });
+    }
+    border(n) {
+      return this.css({ border: n + 'px solid' });
+    }
+    line_height(n) {
+      return this.css({ lineHeight: n + 'px' });
+    }
+    rounded_t(n) {
+      return this.css({ borderTopLeftRadius: n, borderTopRightRadius: n });
+    }
+    rounded_b(n) {
+      return this.css({ borderBottomLeftRadius: n, borderBottomRightRadius: n });
+    }
+    aria_selected(v) {
+      return this.attr('aria-selected', v);
+    }
+    aria_active_descendant(v) {
+      return this.attr('aria-activedescendant', v);
+    }
+    on_selection_change(fn) {
+      return this.attr('onMouseUp', (e) => {
+        const text = String(window.getSelection());
+        cx.invoke(fn, text ? { text } : null, e);
+      });
+    }
     on_scroll_wheel(fn) {
       return this.event('onWheel', fn);
     }
@@ -321,6 +474,21 @@ export function controls(React, cx, icon, image) {
       return this;
     }
     // Native scrolling and plain text replace the GPUI decoration layers.
+    anchor(position) {
+      this.anchorPosition = position;
+      return this;
+    }
+    default_open(open) {
+      this.initialOpen = open;
+      return this;
+    }
+    trigger(child) {
+      return this.child(child);
+    }
+    content(child) {
+      this.popupContent = child;
+      return this;
+    }
     mode() {
       return this;
     }
@@ -383,12 +551,46 @@ export function controls(React, cx, icon, image) {
       ...handle(),
       options,
       events,
-      text: options.value || '',
+      text: options.value?.text ?? options.value ?? '',
+      spans: options.value?.tokens ?? [],
+      tokens() {
+        return this.spans;
+      },
+      content() {
+        return { text: this.text, tokens: this.spans };
+      },
+      set_auto_grow(min, max) {
+        this.rows = [min, max];
+      },
+      replace_range_with_token({ start, end }, token) {
+        const value = this.text.slice(0, start) + token.text + this.text.slice(end);
+        this.edit(value, start, end);
+        this.spans.push({ range: { start, end: start + token.text.length }, token });
+        this.spans.sort((a, b) => a.range.start - b.range.start);
+        cx.notify();
+      },
+      edit(value, from, to) {
+        const delta = value.length - this.text.length;
+        if (from == null) {
+          from = 0;
+          to = this.text.length;
+          while (from < Math.min(value.length, to) && this.text[from] === value[from]) from++;
+          while (to > from && to + delta > from && this.text[to - 1] === value[to + delta - 1]) to--;
+        }
+        this.spans = this.spans.flatMap((span) => {
+          const { start, end } = span.range;
+          if (end <= from) return [span];
+          if (start >= to) return [{ ...span, range: { start: start + delta, end: end + delta } }];
+          return [];
+        });
+        this.text = value;
+      },
       value() {
         return this.text;
       },
       set_value(value) {
-        this.text = value;
+        this.text = value?.text ?? value;
+        this.spans = value?.tokens ?? [];
         cx.notify();
       },
       on(name, fn) {
@@ -405,7 +607,8 @@ export function controls(React, cx, icon, image) {
         return { start: this.element?.selectionStart ?? 0, end: this.element?.selectionEnd ?? 0 };
       },
       set_selected_range(a, b) {
-        this.element?.setSelectionRange(a?.start ?? a, a?.end ?? b);
+        this.pendingSelection = [a?.start ?? a, a?.end ?? b];
+        this.element?.setSelectionRange(...this.pendingSelection);
       },
     };
   }
@@ -424,13 +627,16 @@ export function controls(React, cx, icon, image) {
         fontFamily: editor ? 'monospace' : 'inherit',
         userSelect: 'text',
       });
+    if (state.rows)
+      field.css({ fieldSizing: 'content', minHeight: state.rows[0] + 'lh', maxHeight: state.rows[1] + 'lh' });
     field.tag = editor ? 'textarea' : 'input';
     Object.assign(field.props, {
+      rows: state.rows?.[0] ?? state.options.rows,
       placeholder: state.options.placeholder,
       value: state.text,
       readOnly: state.options.readonly || (editor && state.text.includes('\r')),
       onChange: (e) => {
-        state.text = e.target.value;
+        state.edit(e.target.value);
         cx.invoke(state.events.change, {}, e);
         cx.notify();
       },
@@ -445,6 +651,31 @@ export function controls(React, cx, icon, image) {
   return {
     render: (node) => h(Element, { node, panelRoot: true }),
     kit: {
+      PathBuilder: {
+        fill() {
+          const points = [];
+          return {
+            move_to(x, y) {
+              points.push(x + ' ' + y);
+              return this;
+            },
+            line_to(x, y) {
+              return this.move_to(x, y);
+            },
+            close() {
+              return this;
+            },
+            build() {
+              return 'polygon(' + points.join(',') + ')';
+            },
+          };
+        },
+      },
+      Background: {
+        linear_gradient: (a, x, y) => 'linear-gradient(' + a + 'deg,' + x + ',' + y + ')',
+        checkerboard: (c, n) =>
+          'repeating-conic-gradient(' + c + ' 0 25%, transparent 0 50%) 0 0/' + 2 * n + 'px ' + 2 * n + 'px',
+      },
       View: class {},
       div,
       svg: (path) => div().flex_none().child(icon(path)),
@@ -458,6 +689,17 @@ export function controls(React, cx, icon, image) {
       Scrollbar: { new: hidden, horizontal: hidden, vertical: hidden },
       ScrollHandle: { new: handle },
       VirtualListScrollHandle: { new: handle },
+      Button: { new: (id) => div().id(id).role('button').tab_index(0).cursor_pointer() },
+      TextareaState: { new: inputState },
+      Textarea: { new: (s) => input(s, true) },
+      Popup: { new: (id, trigger) => div().id(id).relative().trigger(trigger) },
+      Popover: {
+        new: (id) => {
+          const b = div().id(id).relative();
+          b.popover = true;
+          return b;
+        },
+      },
       InputState: { new: inputState },
       EditorState: { new: inputState },
       Input: { new: (s) => input(s, false) },

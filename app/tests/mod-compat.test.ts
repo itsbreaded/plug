@@ -10,6 +10,8 @@ import {
   inspectDirectory,
 } from '../packages/default-bundle/mods/mod-compat/catalog.js';
 import { saveFile, writeText } from '../packages/default-bundle/mods/mod-compat/files.js';
+import { browser, dispatch } from '../packages/default-bundle/mods/mod-compat/desktop.js';
+import { controls } from '../packages/default-bundle/mods/mod-compat/gpui.js';
 import { session } from '../packages/default-bundle/mods/mod-compat/herdr.js';
 import compatibility from '../packages/default-bundle/mods/mod-compat/main.js';
 import { renderMarkdown } from '../packages/default-bundle/mods/mod-compat/markdown.js';
@@ -208,4 +210,81 @@ it('legacy selection survives upgrade until explicitly removed', () => {
   expect(choices(ctx)).toEqual([]);
   expect(directoryKey('c:\\mods')).toBe(directoryKey('C:/Mods/'));
   expect(directoryKey('/Mods')).not.toBe(directoryKey('/mods'));
+});
+
+it('keeps the guest window private even with a read-only global window accessor', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const host = {};
+  Object.defineProperty(globalThis, 'window', { configurable: true, get: () => host });
+  try {
+    const cx = session(vi.fn(), vi.fn());
+    const bridge = browser({}, cx, controls({ createElement }, cx, vi.fn(), vi.fn()), 'test');
+    const source: Record<string, string> = {
+      'main.js': `import Helper from "./helper.js";
+import { paint } from "./helper.js";
+import { window } from "herdr";
+function modules(){return new Helper()}
+export default class View {values=[modules().label,paint(),window()]}`,
+      'helper.js': `const draw=()=>typeof globalThis.window.paint_path;
+export { draw as paint };
+export default class Helper {label="OK"}`,
+    };
+    const View = await loadGraph((file: string) => source[file], { ...bridge, herdr: { window: () => 42 } });
+    expect(new View().values).toEqual(['OK', 'function', 42]);
+    expect(host).not.toHaveProperty('paint_path');
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'window', original);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
+});
+
+it('tracks spawned tasks until completion and disposal', async () => {
+  vi.useFakeTimers();
+  const cx = session(vi.fn(), vi.fn());
+  const task = cx.spawn(async () => cx.sleep(10));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(task.is_done()).toBe(false);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(task.is_done()).toBe(true);
+  const pending = cx.spawn(vi.fn());
+  cx.dispose();
+  expect(pending.is_done()).toBe(true);
+});
+
+it('moves mention ranges with edits and drops a token when its label changes', () => {
+  const cx = session(vi.fn(), vi.fn());
+  const { base } = controls({ createElement }, cx, vi.fn(), vi.fn());
+  const state = base.TextareaState.new({ value: 'Hi @a' });
+  state.replace_range_with_token({ start: 3, end: 5 }, { id: '1', text: '@Amy' });
+  expect(state.value()).toBe('Hi @Amy');
+  state.edit('Hello @Amy');
+  expect(state.content().tokens[0].range).toEqual({ start: 6, end: 10 });
+  state.edit('Hello @Ami');
+  expect(state.tokens()).toEqual([]);
+});
+
+it('resolves guest tab IDs in their own Space and rejects stale actions', () => {
+  const action = vi.fn(),
+    dispatchAction = vi.fn();
+  const api = {
+    action,
+    dispatchAction,
+    listSpaces: () => [
+      { key: 'peer/a', machine: 'peer', space: { id: 'a', tabs: [{ id: 'x' }, { id: 'y' }] } },
+    ],
+  };
+  const model = {
+    spaces: () => [{ active: true, id: 'peer/a', tabs: [{ id: 'peer/a::x' }, { id: 'peer/a::y' }] }],
+  };
+  dispatch(api, model, 'tab.select', { id: 'peer/a::y' });
+  expect(dispatchAction).toHaveBeenCalledWith('tab.select:2');
+  dispatch(api, model, 'tab.rename', { id: 'peer/a::x', name: 'Example' });
+  expect(action).toHaveBeenCalledWith('tab.rename', {
+    machine: 'peer',
+    spaceId: 'a',
+    tabId: 'x',
+    name: 'Example',
+  });
+  expect(() => dispatch(api, model, 'tab.close', { id: 'other/a::x' })).toThrow('unavailable target');
+  expect(action).toHaveBeenCalledTimes(1);
 });
