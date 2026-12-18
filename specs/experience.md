@@ -110,6 +110,8 @@ Search names, terminal titles and IDs, agent labels and parent context. Show mac
 
 Apply the [application-wide choice rule](#choosing-values) to settings, including [Mod Compatibility](mods.md#experimental-mod-compatibility) under D-172.
 
+**Manual machines (D-182).** In Machines, place the full-width SSH target above the optional Machine name and Remote session. Keep Examples collapsed initially. Offer copyable host, IP, user, port and alias examples and show how to configure ProxyJump in ~/.ssh/config and enter the alias. Follow [SSH machine ownership](herdr-core.md#machines). The [isolated Machines check](../app/scripts/machines-check.mjs) covers disclosure, layout and copy payloads at 1280 and 650 pixels.
+
 **Machine connection feedback (D-132).** Show progress and errors beside the SSH suggestion being added. For a manual add, show feedback beside the form’s Add machine button.
 
 **Updates (D-131, D-135).** Show the installed version, update status and a manual check in Settings. An available update adds an icon beside Search, including in the collapsed rail. Clicking it starts the download and shows progress in place. Plug installs and restarts after the download. Linux can prompt for system authorization (D-169). A failed attempt leaves a retry on the icon. Update availability uses the icon alone.

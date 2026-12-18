@@ -368,6 +368,12 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-ssh-suggestion { display:grid; grid-template-columns:minmax(84px,145px) minmax(0,1fr) auto; }
 .plug-machine-feedback { min-width:0; overflow-wrap:anywhere; }
 .plug-machines .plug-form-grid { grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr)); }
+.plug-ssh-heading { display:flex; align-items:center; justify-content:space-between; }
+.plug-ssh-examples { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:6px 12px; padding:10px 0; border-bottom:1px solid var(--plug-border); color:var(--plug-muted); font-size:11px; }
+.plug-ssh-examples code { font:11px/1.5 var(--plug-font-mono); color:var(--plug-foreground); white-space:pre-wrap; overflow-wrap:anywhere; }
+.plug-ssh-examples p { grid-column:1 / -1; margin:6px 0 0; line-height:1.5; }
+.plug-ssh-examples button { min-width:56px; }
+.plug-ssh-config { grid-column:1 / 3; }
 .plug-list { display:flex; flex-direction:column; gap:5px; }
 .plug-list-row { display:flex; align-items:center; gap:8px; padding:7px 9px; border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-background); min-width:0; }
 .plug-list-row-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
@@ -2362,7 +2368,47 @@ export default function createLayout(api) {
     </div>`;
   }
 
+  const sshExamples = [
+    ['Hostname', 'my-server'],
+    ['IP address', '192.168.1.50'],
+    ['Username', 'alex@my-server'],
+    ['Custom port', 'alex@my-server:2222'],
+    ['SSH alias', 'work-laptop'],
+  ];
+  const jumpConfig = 'Host work-laptop\n    HostName 10.0.0.25\n    User alex\n    ProxyJump alex@gateway.example.com';
+
+  function SshExamples() {
+    const [copied, setCopied] = useState('');
+    useEffect(() => {
+      if (!copied) return;
+      const timer = setTimeout(() => setCopied(''), 1800);
+      return () => clearTimeout(timer);
+    }, [copied]);
+    const copy = (label, text) => html`<button type="button" className="plug-btn small"
+      aria-label=${'Copy ' + label} onClick=${async () => {
+        try {
+          await api.writeClipboardText(text);
+          setCopied(label);
+        } catch {
+          api.notify({ title:'Could not copy the SSH example', tone:'error' });
+        }
+      }}>${copied === label ? 'Copied' : 'Copy'}</button>`;
+    return html`<div className="plug-ssh-examples">
+      ${sshExamples.map(([label, text]) => html`<${React.Fragment} key=${label}>
+        <span>${label}</span><code>${text}</code>${copy(label, text)}
+      </${React.Fragment}>`)}
+      <p><strong>ProxyJump</strong> · To connect through a jump host, adapt this example in <code>~/.ssh/config</code>.
+        Enter <code>work-laptop</code> as the SSH target.</p>
+      <code className="plug-ssh-config">${jumpConfig}</code>${copy('ProxyJump configuration', jumpConfig)}
+    </div>`;
+  }
+
   function Machines({ world }) {
+    const [examplesOpen, setExamplesOpen] = useState(false);
+    const targetField = useRef(null);
+    React.useLayoutEffect(() => {
+      if (examplesOpen) targetField.current.scrollIntoView({ block:'nearest' });
+    }, [examplesOpen]);
     const [suggestions, setSuggestions] = useState(null);
     const [scanError, setScanError] = useState('');
     const [scanning, setScanning] = useState(true);
@@ -2501,10 +2547,21 @@ export default function createLayout(api) {
         </div>` : !scanError && html`<div className="plug-hint">${suggestions ? 'No new hosts in ~/.ssh/config.' : 'Reading SSH config…'}</div>`}
       </section><section id="plug-add-machine"><h3>Add manually</h3>
       <div className="plug-appearance-group plug-settings-pad">
+      <div className="plug-field" ref=${targetField}>
+        <div className="plug-ssh-heading">
+          <label className="plug-label" htmlFor="plug-ssh-target">SSH target</label>
+          <button type="button" className="plug-btn small" aria-expanded=${examplesOpen}
+            onClick=${() => setExamplesOpen(!examplesOpen)}>Examples
+            <${Icon} name=${examplesOpen ? 'chevron-down' : 'chevron-right'} size=${12} />
+          </button>
+        </div>
+        <input id="plug-ssh-target" className="plug-input" placeholder="user@host:port or SSH alias"
+          value=${target} onInput=${e => setTarget(e.currentTarget.value)} />
+        ${examplesOpen && html`<${SshExamples} />`}
+      </div>
       <div className="plug-form-grid">
-        ${[['SSH target', 'user@host:port or alias', target, setTarget], ['Name', 'Optional', name, setName],
-          ['Remote session', 'Default', session, setSession]].map(([label, placeholder, value, set]) =>
-            html`<label key=${label} className="plug-field"><span className="plug-label">${label}</span>
+        ${[['Machine name', 'Target host', name, setName], ['Remote session', 'Default', session, setSession]].map(([label, placeholder, value, set]) =>
+            html`<label key=${label} className="plug-field"><span className="plug-label">${label} <span className="plug-hint">(optional)</span></span>
               <input className="plug-input" placeholder=${placeholder} value=${value} onInput=${e => set(e.currentTarget.value)} />
             </label>`)}
       </div>
@@ -3000,7 +3057,7 @@ export default function createLayout(api) {
       setting('plugins', 'Open user mods', 'Open the user plugins folder', 'folder plugins mods', '#plug-user-mods'),
       setting('machines', 'From SSH config', 'Refresh suggestions from SSH hosts', 'discover auto detected configuration', '#plug-ssh-config'),
       setting('machines', 'This computer', 'Local connection and hc version', 'herdr core', '[data-local]'),
-      setting('machines', 'Add machine', 'Connect a remote SSH machine', 'ssh remote host machine update hc rename remove', '#plug-add-machine'),
+      setting('machines', 'Add machine', 'Connect a remote SSH machine', 'ssh remote host machine update hc rename remove examples proxyjump jump host alias port', '#plug-add-machine'),
       ...world.machines.map((m) => setting('machines', `Machine: ${m.name}`, `${m.target || 'machine'}${m.connected ? ' · connected' : ''}`, 'ssh remote machine', '[data-machine-name="' + CSS.escape(m.name) + '"]')),
       ...[...shortcutActions(state).values()].map(item => ({
         ...setting('keys',item.name,item.group + ' shortcut',item.bindings.map(b=>formatChord(b.chord)).join(' ')),

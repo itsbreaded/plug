@@ -21,12 +21,36 @@ try {
   await click('Machines');
   await cdp.waitFor(panel + "?.innerText.includes('studio.example.org:2222')");
   assert.equal(await cdp.evaluate(panel + ".innerText.includes('build-old')"), false);
+  assert(await cdp.evaluate(`(() => {
+    const api = window.__plug.kernel.getApi();
+    window.originalCopy = api.writeClipboardText;
+    const capture = async text => { window.exampleText = text; };
+    api.writeClipboardText = capture;
+    return api.writeClipboardText === capture;
+  })()`));
   for (const width of [1280, 650]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', {width, height:760, deviceScaleFactor:1, mobile:false});
     await sleep(200);
     assert(await cdp.evaluate(panel + '.scrollWidth <= ' + panel + '.clientWidth'));
     await cdp.screenshot(join(run.screensDir, width + '.png'));
+    assert(await cdp.evaluate(`!document.querySelector('.plug-ssh-examples') &&
+      document.querySelector('#plug-ssh-target').offsetWidth === document.querySelector('#plug-add-machine .plug-form-grid').offsetWidth`));
+    await click('Examples');
+    await cdp.waitFor("!!document.querySelector('.plug-ssh-examples')");
+    assert(await cdp.evaluate(`document.querySelector('.plug-ssh-config').getBoundingClientRect().bottom <=
+      document.querySelector('.plug-settings-content').getBoundingClientRect().bottom`));
+    assert(await cdp.evaluate(panel + '.scrollWidth <= ' + panel + '.clientWidth'));
+    await cdp.screenshot(join(run.screensDir, 'examples-' + width + '.png'));
+    for (const label of ['Custom port', 'ProxyJump configuration']) {
+      await cdp.evaluate(`document.querySelector('[aria-label="Copy ${label}"]').click()`);
+      await cdp.waitFor(`document.querySelector('[aria-label="Copy ${label}"]').textContent === 'Copied'`);
+      assert.match(await cdp.evaluate('window.exampleText'), label === 'Custom port'
+        ? /^alex@my-server:2222$/ : /^Host work-laptop\n[\s\S]*ProxyJump alex@gateway\.example\.com$/);
+    }
+    await click('Examples');
+    await cdp.waitFor("!document.querySelector('.plug-ssh-examples')");
   }
+  await cdp.evaluate('window.__plug.kernel.getApi().writeClipboardText = window.originalCopy; true');
   // Keep an unchanged row across a real disk refresh, even for one render.
   await cdp.evaluate(`window.studioRow = [...document.querySelectorAll('.plug-machine-row')]
     .find(row => row.textContent.includes('studio.example.org'));
