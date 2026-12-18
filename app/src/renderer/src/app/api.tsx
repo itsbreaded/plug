@@ -132,7 +132,7 @@ export interface LayoutApi {
   };
   setSettings(patch: Record<string, unknown>): Promise<Settings>;
   setKeys(keys: unknown): Promise<void>;
-  toggleMod(kind: 'layout' | 'plugin' | 'theme', id: string): Promise<void>;
+  toggleMod(kind: 'plugin', id: string): Promise<void>;
   refreshMods(): Promise<void>;
   openOverlay(overlay: string | null): void;
   notify(input: {

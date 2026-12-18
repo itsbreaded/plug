@@ -2167,7 +2167,7 @@ async function main() {
     // Open Settings through the sidebar gear button.
     await cdp.evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /Settings/.test((x.getAttribute('title') || '') + ' ' + x.textContent)); b?.click(); return !!b; })()`);
     await cdp.waitFor(`!!document.querySelector('.plug-modal.settings-modal')`, { label: 'settings modal' });
-    const tabs = ['Appearance', 'Terminal', 'Layouts & Themes', 'Plugins', 'Machines', 'Key Bindings', 'About'];
+    const tabs = ['Appearance', 'Terminal', 'Plugins', 'Machines', 'Key Bindings', 'About'];
     const tabResults = [];
     for (const label of tabs) {
       const clicked = await cdp.evaluate(`(() => { const b = [...document.querySelectorAll('.plug-settings-tab')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); b?.click(); return !!b; })()`);
@@ -2196,9 +2196,9 @@ async function main() {
     await cdp.waitFor(`[...document.querySelectorAll('.plug-modal.settings-modal .plug-error-line')].some((x) => /Enter an SSH target/.test(x.textContent))`, { label: 'machine validation error' });
     check('machinesTabValidation', true);
 
-    await cdp.evaluate(`(() => { const b = [...document.querySelectorAll('.plug-settings-tab')].find((x) => x.textContent.trim() === 'Layouts & Themes'); b?.click(); })()`);
+    await cdp.evaluate(`(() => { const b = [...document.querySelectorAll('.plug-settings-tab')].find((x) => x.textContent.trim() === 'Appearance'); b?.click(); })()`);
     await sleep(150);
-    const modsTab = await cdp.evaluate(`({ text: document.querySelector('.plug-modal.settings-modal .plug-settings-content')?.textContent || '', activeTags: document.querySelectorAll('.plug-tag.active').length, layouts: [...document.querySelectorAll('.plug-list-row-title')].map((x) => x.textContent) })`);
+    const appearanceTab = await cdp.evaluate(`({ text: document.querySelector('.plug-modal.settings-modal .plug-settings-content')?.textContent || '', choices: [...document.querySelectorAll('.plug-appearance-picker option')].map((x) => x.textContent) })`);
     await cdp.screenshot(join(resultsDir, 'qa-settings-categories.png'));
     await cdp.evaluate(`(() => { const input = document.querySelector('.plug-settings-search-input'); if (!input) return false; const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'zoom'); input.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
     await cdp.waitFor(`[...document.querySelectorAll('.plug-settings-result')].some((x) => /Zoom/.test(x.textContent))`, { label: 'settings search results' });
@@ -2206,8 +2206,8 @@ async function main() {
     await cdp.evaluate(`(() => { const b = [...document.querySelectorAll('.plug-settings-result')].find((x) => /Zoom/.test(x.textContent)); b?.click(); return !!b; })()`);
     await sleep(150);
     const searchAfter = await cdp.evaluate(`({ query: document.querySelector('.plug-settings-search-input')?.value || '', active: document.querySelector('.plug-settings-tab.active')?.textContent?.trim() || '' })`);
-    check('settingsSearchFindsAndNavigates', searchInfo.results.some((r) => /Zoom/.test(r)) && searchInfo.navVisible === 7 && searchAfter.query === '' && searchAfter.active === 'Appearance', { searchInfo, searchAfter });
-    check('settingsModsTabContent', /Layouts/.test(modsTab.text) && /Themes/.test(modsTab.text) && /Default/.test(modsTab.text) && /Minimal|Terminals/.test(modsTab.text), modsTab);
+    check('settingsSearchFindsAndNavigates', searchInfo.results.some((r) => /Zoom/.test(r)) && searchInfo.navVisible === 6 && searchAfter.query === '' && searchAfter.active === 'Appearance', { searchInfo, searchAfter });
+    check('settingsAppearancePickers', /Layout/.test(appearanceTab.text) && /Theme/.test(appearanceTab.text) && /Default/.test(appearanceTab.text) && /Minimal|Terminals/.test(appearanceTab.text), appearanceTab);
     await cdp.screenshot(join(resultsDir, 'qa-settings-mods.png'));
 
     // Key bindings live in Settings and app.help deep-links there.
@@ -2552,7 +2552,7 @@ async function main() {
       pass: Object.values(checks).every((v) => v === true),
       checks,
       tabs: tabResults,
-      modsTab,
+      appearanceTab,
       chrome,
       working,
       blocked,

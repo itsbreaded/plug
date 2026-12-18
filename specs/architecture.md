@@ -29,7 +29,7 @@ This diagram shows the intended boundary, not a checklist of implemented service
 |---|---|---|
 | **herdr-core** (external) | `hc` / its background core | Terminals, their lifetimes, machines, status reports (OSC 7501), events, templates, files, opaque documents. Draws nothing. Source of truth (D-002). |
 | **Kernel** | compiled into the app | The stable mechanisms listed below. No product features. |
-| **Bundled mods** | app's defaults directory (files) | The out-of-the-box product: default Layout, spaces/tabs/panes UI, agent UI, settings UI, notifications behavior, machine management, harness support layer, themes… (D-007). Editable, disableable. |
+| **Bundled mods** | app's defaults directory (files) | The out-of-the-box product: default Layout, spaces/tabs/panes UI, agent UI, settings UI, notifications behavior, machine management, harness support layer, themes… (D-007). See [management rules](mods.md#management-ui). |
 | **User mods** | user's app-home mod directories | Same format and loader as bundled mods (D-007). |
 | **Harness** | a terminal | Whatever the owner runs (OMP, Pi, Claude Code, …). Has ordinary file and PC-control access. |
 
@@ -51,7 +51,7 @@ The kernel owns, and only owns:
 1. **App lifecycle and windows** — single-instance handling, the main window, hosting detached windows, routing native menus/shortcuts/tray events (if any). It does not decide what menu items exist or what chrome looks like.
 2. **herdr-core connection** — attach/detach/reconnect, protocol negotiation, subscriptions, event fan-out, backpressure, terminal addressing (local and remote machines). It never interprets Spaces, Tabs or Layouts.
 3. **Terminal subsystem** — the stable seed: terminal service (attach streams, input encoding, scrollback, VT/emulation via libghostty, selection/clipboard semantics, kitty images) and the rendering surface that mods host. See below.
-4. **Mod loader/runtime** — discovery, manifest validation, load order, enable/disable, live reload, error capture/quarantine, safe mode, and the broker that exposes the public API to mods. Same loader for bundled and user mods.
+4. **Mod loader/runtime** — discovery, manifest validation, load order, Plugin enable/disable, live reload, error capture/quarantine, safe mode, and the broker that exposes the public API to mods. Same loader for bundled and user mods.
 5. **Event/status bus** — herdr-core events plus terminal status from core (OSC 7501) plus machine connection state, fanned out to the app. It does not compute harness detection policy.
 6. **Command and key dispatch** — key capture, action registry, keymap store, dispatch to mod actions; settings store (not the UI).
 7. **Storage service** — per-mod private durable storage and the kernel's own settings/keybinds store (Proposed, OQ-006).
@@ -114,10 +114,10 @@ See [Storage and restore](storage-and-restore.md) for app-local persistence and 
 
 ## Recovery
 
-- **Accepted and implemented (D-021, D-028):** the kernel can boot without mods. Its fallback UI provides a terminal, diagnostics and disable/reset actions without depending on the active Layout.
+- **Accepted and implemented (D-021, D-028):** the kernel can boot without mods. Its fallback UI provides a terminal, diagnostics and Layout reset (D-088) without depending on the active Layout.
 - `--safe-mode` skips all mods. `--no-bundled-mods` skips bundled mods only; it can be used for zero-mod boot if no user mods are present.
 - Invalid theme or Layout saves keep the last working theme/Layout; a Layout render crash falls back to recovery. Plugin import and panel failures are contained and reported.
-- **Open (OQ-013, OQ-032):** repeated-crash auto-disable, terminal selection and behavior when the core is unavailable. See [runnable checks and evidence](research/plug-app-verification.md#initial-continuation-passfail-matrix-observed).
+- **Open (OQ-013, OQ-032):** repeated-crash Plugin auto-disable, terminal selection and behavior when the core is unavailable. See [runnable checks and evidence](research/plug-app-verification.md#initial-continuation-passfail-matrix-observed).
 
 ## Enforcing the boundary
 

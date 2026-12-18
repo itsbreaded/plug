@@ -71,7 +71,7 @@ Key layout API surface:
   `tabNew(spaceKey, machine, opts)`, `renameSpace`, `renameTab`, `addMachine`, `removeMachine`,
   `selectSpace`, `selectTab`, `focusPane`, `toggleZoom`, `setWeight`, `movePane(tabKey, sourcePaneId, targetPaneId, direction)`
   (`up`/`down`/`left`/`right` directional split or `center` swap, stored as local view layout ops), `focusTerminalAddress`
-- state/UI: `setSettings(patch)`, `setKeys(keys)`, `toggleMod(kind,id)`, `refreshMods`,
+- state/UI: `setSettings(patch)`, `setKeys(keys)`, `toggleMod('plugin',id)`, `refreshMods`,
   `openOverlay(name|null)`, `notify({title,body,tone})`, `dismissToast(id)`, `writeClipboardText`
 - extension points: `getPaletteItems()`, `getPluginPalette()`, `renderPluginPanels(slot)`,
   `getEnabledLayouts()`, `getEnabledThemes()`, `getPluginSettingsSchemas()`,
@@ -122,7 +122,7 @@ fallback), setSetting(key, value), notify(title, body?, tone?) }`. `storage` per
 The default bundle intentionally ships no plugin; browser/plugin examples live in `packages/mod-template/`.
 To add a bundled plugin without touching the kernel, copy the template into
 `app/packages/default-bundle/mods/<id>/`, restart packaging/build or let the watcher pick it up in a
-running app; it appears in Settings → Layouts, Themes & Mods and can be disabled like any user mod.
+running app; it appears in Settings → Plugins and can be disabled like any user plugin.
 
 ## Theme mods
 
@@ -144,8 +144,9 @@ replacing the currently applied theme. The kernel fallback theme is built in for
 3. Verify the visible UI/terminal updates with no restart; the live terminal keeps its emulator
    instance id and content.
 4. Save a broken file to verify the previous working version stays up with an error toast/banner;
-   fix or delete the file to recover. `--safe-mode` disables all mods; Settings → Layouts, Themes &
-   Mods can disable/re-enable individual mods and rescans.
+   fix or delete the file to recover. `--safe-mode` disables all mods; Settings → Plugins controls individual plugins.
+
+Use the folder buttons in Settings → Appearance to add or remove layout JS and theme JSON files. The selectors update automatically.
 
 ## Current limits
 

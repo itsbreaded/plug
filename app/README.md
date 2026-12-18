@@ -115,7 +115,7 @@ that remote session afterwards. The owner's home-server default core is never to
   herdr-app mechanism). OSC 5522 core EPERM is not worked around by patching core; the patch path is
   explicitly out of scope and not used. herdr-core is not patched, forked or modified.
 - **Recovery/safe mode**: `--safe-mode` skips all mods for a zero-mod kernel boot; recovery shell
-  renders a terminal, error summary and disable/reset actions. Broken layout saves keep the previous
+  renders a terminal, error summary and layout reset. Broken layout saves keep the previous
   working component running; runtime layout crashes fall back to the kernel recovery shell; plugin
   import/panel failures are contained and reported without killing terminals. `--no-bundled-mods`
   loads only the user mod directories.
@@ -154,7 +154,7 @@ records the observed pass/fail matrix, exact commands/versions and remaining unv
 Production: `~/.config/plug` (override with `PLUG_HOME`). Isolated: `<run>/app-home`.
 
 ```text
-settings.json          layout, theme, terminal typography, sidebar, zoom, sounds, disabledMods, pluginSettings
+settings.json          layout, theme, terminal typography, sidebar, zoom, sounds, disabledMods (plugins only), pluginSettings
 keys.json              user key overrides (global + terminal sections; bundled defaults are merged)
 view.json              app-local active Space/tab/pane, focus, zoom, splitter weights, pane swaps
 window-state.json      last main-window bounds and maximized state

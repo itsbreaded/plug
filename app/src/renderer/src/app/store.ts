@@ -446,7 +446,7 @@ export class Kernel {
   }
 
   private themeMeta(settings: Settings, mods: ModSnapshot): { meta: ModMeta | null; id: string } {
-    const enabled = mods.themes.filter((t) => !isDisabled(settings, 'theme', t.id) && !t.error);
+    const enabled = mods.themes.filter((t) => !t.error);
     const requested = enabled.find((t) => t.id === settings.theme);
     if (requested) return { meta: requested, id: requested.id };
     const dark = enabled.find((t) => t.id === 'dark');
@@ -593,11 +593,11 @@ export class Kernel {
 
   private layoutMeta(settings: Settings, mods: ModSnapshot): { meta: ModMeta | null; wanted: string } {
     const enabled = mods.layouts.filter((l) => !l.error);
-    const requested = enabled.find((l) => l.id === settings.layout && !isDisabled(settings, 'layout', l.id));
+    const requested = enabled.find((l) => l.id === settings.layout);
     if (requested) return { meta: requested, wanted: settings.layout };
-    const fallback = enabled.find((l) => l.id === 'default' && !isDisabled(settings, 'layout', l.id));
+    const fallback = enabled.find((l) => l.id === 'default');
     if (fallback) return { meta: fallback, wanted: fallback.id };
-    const first = enabled.find((l) => !isDisabled(settings, 'layout', l.id));
+    const first = enabled[0];
     return first ? { meta: first, wanted: first.id } : { meta: null, wanted: settings.layout };
   }
 
@@ -614,7 +614,7 @@ export class Kernel {
   async reconcileLayout(force = false): Promise<void> {
     const { meta, wanted } = this.layoutMeta(this.state.settings, this.state.mods);
     if (!meta) {
-      const message = `Layout "${this.state.settings.layout}" is missing or disabled.`;
+      const message = `Layout "${this.state.settings.layout}" is unavailable.`;
       this.layoutTarget = '';
       this.patch({
         layout: {
@@ -850,42 +850,25 @@ export class Kernel {
   }
 
   getEnabledLayouts(): ModMeta[] {
-    return this.state.mods.layouts.filter(
-      (l) => !isDisabled(this.state.settings, 'layout', l.id) && !l.error,
-    );
+    return this.state.mods.layouts.filter((l) => !l.error);
   }
 
   getEnabledThemes(): ModMeta[] {
-    return this.state.mods.themes.filter((t) => !isDisabled(this.state.settings, 'theme', t.id) && !t.error);
+    return this.state.mods.themes.filter((t) => !t.error);
   }
 
   async setSettings(patch: Record<string, unknown>): Promise<Settings> {
     try {
-      const effective: Record<string, unknown> = { ...patch };
-      if (!('disabledMods' in effective)) {
-        const disabled = Array.isArray(this.state.settings.disabledMods)
-          ? this.state.settings.disabledMods
-          : [];
-        const requestedLayout = typeof effective.layout === 'string' ? effective.layout : null;
-        const requestedTheme = typeof effective.theme === 'string' ? effective.theme : null;
-        const keysToEnable = [
-          ...(requestedLayout ? [`layout:${requestedLayout}`, requestedLayout] : []),
-          ...(requestedTheme ? [`theme:${requestedTheme}`, requestedTheme] : []),
-        ];
-        if (keysToEnable.some((key) => disabled.includes(key))) {
-          effective.disabledMods = disabled.filter((key) => !keysToEnable.includes(key));
-        }
-      }
-      const next = await this.bridge.setSettings(effective);
+      const next = await this.bridge.setSettings(patch);
       this.state = { ...this.state, settings: next };
-      if ('zoom' in effective) this.applyZoom(next.zoom);
+      if ('zoom' in patch) this.applyZoom(next.zoom);
       this.emit();
-      if ('layout' in effective || 'disabledMods' in effective) {
+      if ('layout' in patch) {
         await this.reconcileLayout();
         this.focusActiveTerminal();
       }
-      if ('theme' in effective || 'disabledMods' in effective) await this.reconcileTheme();
-      if ('disabledMods' in effective) await this.reconcilePlugins();
+      if ('theme' in patch) await this.reconcileTheme();
+      if ('disabledMods' in patch) await this.reconcilePlugins();
       return next;
     } catch (e) {
       this.addToast({ title: 'Settings failed', body: messageOf(e), tone: 'error' });
@@ -903,7 +886,8 @@ export class Kernel {
     }
   }
 
-  async toggleMod(kind: 'layout' | 'plugin' | 'theme', id: string): Promise<void> {
+  async toggleMod(kind: 'plugin', id: string): Promise<void> {
+    if (kind !== 'plugin') throw new Error('Only plugins can be enabled or disabled.');
     const key = `${kind}:${id}`;
     const disabled = Array.isArray(this.state.settings.disabledMods)
       ? [...this.state.settings.disabledMods]
@@ -912,18 +896,7 @@ export class Kernel {
     const nextDisabled = currentlyDisabled
       ? disabled.filter((x) => x !== key && x !== id)
       : [...disabled.filter((x) => x !== key), key];
-    const patch: Record<string, unknown> = { disabledMods: nextDisabled };
-    if (kind === 'layout' && !currentlyDisabled && this.state.settings.layout === id) {
-      const alt = this.getEnabledLayouts().find(
-        (l) => l.id !== id && !nextDisabled.includes(`layout:${l.id}`),
-      );
-      if (alt) patch.layout = alt.id;
-    }
-    if (kind === 'theme' && !currentlyDisabled && this.state.settings.theme === id) {
-      const alt = this.getEnabledThemes().find((t) => t.id !== id && !nextDisabled.includes(`theme:${t.id}`));
-      if (alt) patch.theme = alt.id;
-    }
-    await this.setSettings(patch);
+    await this.setSettings({ disabledMods: nextDisabled });
   }
 
   async refreshMods(): Promise<void> {

@@ -16,7 +16,7 @@ Terms as used in this project. Where existing clients use a different word, it i
 
 **Theme (mod)** — JSON appearance tokens applied to the Layout and inherited by plugins by default (D-007, D-029). Extensions to the token and inheritance model are open (OQ-024).
 
-**Bundled mod / default mod** — a mod shipped with the app in its defaults directory. Same format and loader as user mods; can be enabled/disabled like user mods (D-007).
+**Bundled mod / default mod** — a mod shipped with the app in its defaults directory. Uses the same format, loader and [management rules](mods.md#management-ui) as user mods (D-007, D-088).
 
 **User mod** — a mod dropped into the user's mods directory. Portable as a zip. Same format as bundled mods; only the directory differs.
 

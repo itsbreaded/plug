@@ -100,9 +100,9 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** As `storage-and-restore.md`: reattach when core is alive; after core/machine restart auto-resume harnesses with resume info in their old spots; other terminals come back as empty shells in place; ordinary exits never resurrect; closed terminals stay closed; remote live cores reattach; independent of Layout; auto, no prompt.
 
 ### OQ-013 — Recovery: safe mode, error surfacing, auto-disable
-**Status:** Resolved in part — see D-021/D-028 and [recovery behavior](architecture.md#recovery). Auto-disable after repeated crashes is not implemented or decided.
-**Question:** When a mod breaks the shell or keeps crashing, what should happen? Always boot a fallback UI with a working terminal? Auto-disable after N crashes? Show errors where the harness can read them? A `--safe-mode` flag? What does "reset" do?
-**Proposed default:** Kernel boots regardless; fallback boot surface = one working terminal + error summary + disable/reset actions; errors also written to readable logs; repeated failures auto-disable the mod (state visible); `--safe-mode` loads kernel + fallback only. Details in `architecture.md` Recovery.
+**Status:** Resolved in part — see D-021/D-028 and [recovery behavior](architecture.md#recovery). Plugin auto-disable after repeated crashes is not implemented or decided.
+**Question:** When a mod breaks the shell or keeps crashing, what should happen? Always boot a fallback UI with a working terminal? Auto-disable Plugins after N crashes? Show errors where the harness can read them? A `--safe-mode` flag? What does "reset" do?
+**Proposed default:** Kernel boots regardless; fallback boot surface = one working terminal + error summary + Layout reset (D-088); errors also written to readable logs; repeated Plugin failures auto-disable the Plugin (state visible); `--safe-mode` loads kernel + fallback only. Details in `architecture.md` Recovery.
 
 ### OQ-014 — Live reload semantics
 **Status:** Resolved in part — D-028 settles watched directories, live reload and failure handling for v1; see [runtime loading](architecture.md#runtime-loading-and-live-reload). Plugin state preservation and ordering across multiple edits are not settled.
@@ -115,7 +115,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Kernel-level engine swap behind a versioned terminal-surface contract (configured, not a user-dropped plugin); Ghostty is the only engine in v1. Keeps the stable seed stable.
 
 ### OQ-032 — Fallback / safe-mode UI content
-**Status:** Resolved in part — D-021/D-028 settle the kernel fallback with a terminal, diagnostics and disable/reset actions.
+**Status:** Resolved in part — D-021/D-028 settle the kernel fallback with a terminal, diagnostics and Layout reset (D-088).
 **Still open:** Which terminal to attach, what to show when core is unavailable, and the scope of any additional reset actions (OQ-013).
 
 ### OQ-033 — Working name, app id, package ids
@@ -172,9 +172,9 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Any plugin view can be hosted docked or in a detached window through the kernel window host; state lives in the plugin/kernel store, not in the window; the user can detach a plugin panel via its chrome or a command; closing the main window closes all; plugin reload updates all instances.
 
 ### OQ-026 — Mod manager UI
-**Status:** Resolved in part — D-007 sets the manager categories and enable/disable requirement; D-034 sets v1 settings navigation. The full management feature set remains open.
-**Question:** What does the Layout / Theme / Plugin manager show and allow (list, enable/disable, errors, reload, open folder, add/remove, bundled vs user, switching layout/theme)? How closely to follow herdr-app's management/settings?
-**Proposed default:** In the settings Mods section, grouped by Layout / Theme / Plugin: source badge (bundled/user), title/description, enable toggle (bundled too), error indicator with details, reload button, open-folder button, add (or drop-in instructions) and remove for user mods; switch Layout and select Theme from the same area.
+**Status:** Resolved in part. D-088 settles [file discovery and management](mods.md#management-ui).
+**Question:** Which additional Plugin installation and diagnostic actions belong in Settings?
+**Proposed default:** Keep existing Plugin controls, source labels and diagnostics. Add Plugins through their folders.
 
 ### OQ-027 — Plugin API surface
 **Status:** Open for the full SDK. D-029 sets the v1 broker and contribution shape; see [current authoring API](../app/MODDING.md).
@@ -188,8 +188,8 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 
 ### OQ-029 — Naming, precedence, collisions, enable state
 **Status:** Open for the full naming/precedence policy; the current loader behavior is described in [Mods](mods.md#v1-package-formats-d-029).
-**Question:** How are mod ids/names determined (directory name?), what happens when user and bundled mods share an id (user overrides? both loaded?), are prefixes required (herdr-app requires custom mods to be prefixed), and where does enable/disable state live?
-**Proposed default:** Id = directory name; user mod with the same id overrides bundled (with a visible indicator); enable state stored in kernel settings keyed by id; no required prefix, but docs recommend a namespace prefix.
+**Question:** How are mod ids/names determined (directory name?), what happens when user and bundled mods share an id (user overrides? both loaded?), are prefixes required (herdr-app requires custom mods to be prefixed), and where does Plugin enable/disable state live?
+**Proposed default:** Id = directory name; user mod with the same id overrides bundled (with a visible indicator); Plugin enable state stored in kernel settings keyed by id; no required prefix, but docs recommend a namespace prefix.
 
 ### OQ-030 — Layout contract and plugin coupling
 **Status:** Open for the stable Layout/Plugin contract; D-029 documents the initial panel slots.

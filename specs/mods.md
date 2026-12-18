@@ -10,7 +10,7 @@ A **mod** is anything loaded at runtime from files. There are three kinds, and t
 | **Plugin** | Builds on top of the active Layout: panels, views, commands, services. | D-007, D-008, D-009 |
 | **Theme** | Applies to the Layout and is inherited by plugins by default. | D-007; OQ-024 |
 
-Bundled defaults and user mods use the same format and loader; either can be enabled or disabled (D-007). Customize a Layout by creating an editable derivative, not by overwriting its source (D-022). A derivative can become the active Layout like any other.
+Bundled defaults and user mods use the same format and loader. See [management](#management-ui) for discovery and Plugin toggles (D-088). Customize a Layout by creating an editable derivative, not by overwriting its source (D-022). A derivative can become the active Layout like any other.
 
 ## Layout
 
@@ -54,16 +54,13 @@ See [authoring examples](../app/MODDING.md) and the [plugin starter](../app/pack
 
 See [Architecture: runtime loading](architecture.md#runtime-loading-and-live-reload) and [recovery](architecture.md#recovery) for accepted reload and error behavior.
 
-## Management UI — Proposed details (OQ-026)
+## Management UI
 
-**Accepted:** manage Layouts, Themes and Plugins in the bundled settings UI (D-007). The current categories include **Layouts & Themes** and **Plugins** (D-034). Proposed management details (OQ-026):
+**Accepted (D-088).** Appearance lists discovered Layouts and Themes. The folder button beside each selector opens the corresponding user directory. Adding or removing a layouts/*.js or themes/*.json file updates the choices live. Removing a user override reveals the bundled file with that ID. When a selection disappears, show the effective fallback (default Layout or dark Theme when available). Keep the saved ID so restoring the file restores that selection. Safe mode and error recovery still apply.
 
-- list bundled and user mods per category, with descriptions/titles and source (bundled or user dir);
-- enable/disable any of them, including bundled mods;
-- show load/run errors per mod;
-- reload a mod, open its folder, add/remove user mods (or make "drop a folder" the only add path);
-- switch Layout / select Theme;
-- reuse MultiAgent settings styling where it fits (D-019).
+Only Plugins have enable/disable state. Ignore old Layout and Theme entries in disabledMods, including bare IDs, when building choices or loading files. Selecting a Layout or Theme must preserve disabled Plugins with matching IDs. Recovery can select the default Layout or open the folder. See [verification](research/plug-app-verification.md#appearance-file-discovery).
+
+**Proposed (OQ-026).** Additional Plugin management actions, descriptions and per-file diagnostics remain open.
 
 See [reference notes](research/herdr-notes.md) for herdr-app's declarative layouts, in-process UI API, shipped-file replacement and reload limitations. These are not Plug format or runtime requirements. Remaining decisions are in [open questions](open-questions.md#mods-and-experience).
 

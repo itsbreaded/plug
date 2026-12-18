@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Appearance file discovery
+
+2026-12-17, D-088. Run node app/scripts/appearance-discovery.mjs. Isolated run plug-appearance-mxs831vx-rjh94 checked six settings categories, legacy disable flags, live addition and selection of both file types, removal of both active files, effective fallback selections, Plugin toggles and rejection of other toggles. Folder clicks were intercepted at the Layout API to verify userLayouts and userThemes without opening Explorer. The run captured 1280 and 680 px views. Renderer contract, zero-mod recovery and the pane focus regression passed.
+
 ## Pane focus animation
 
 2026-12-17, D-087. Isolated run plug-focus-mxs7sbys-ia7kz verified three Appearance groups, live theme selection, sidebar and sound toggles, zoom increase and reset, and the focus checks below. Inspected Cyberpunk with Trace at 1280 and 680 px in the run’s screens directory. Both widths kept the preview and selector together without horizontal scrolling.

@@ -69,13 +69,6 @@ function RecoveryShell({ kernel, error }: { kernel: Kernel; error: string }): Re
     return () => window.cancelAnimationFrame(frame);
   }, [kernel, selectedAddress]);
 
-  const switchToDefault = async () => {
-    const disabled = state.settings.disabledMods.filter((x) => x !== 'layout:default' && x !== 'default');
-    await kernel.setSettings({ layout: 'default', disabledMods: disabled });
-  };
-  const disableCurrent = async () => {
-    await kernel.toggleMod('layout', state.settings.layout);
-  };
   const copyDiagnostics = async () => {
     const payload = JSON.stringify(
       {
@@ -123,12 +116,6 @@ function RecoveryShell({ kernel, error }: { kernel: Kernel; error: string }): Re
           </button>
           <button type="button" onClick={() => void kernel.refreshMods()}>
             Reload mods
-          </button>
-          <button type="button" onClick={() => void disableCurrent()}>
-            Disable “{state.settings.layout}”
-          </button>
-          <button type="button" onClick={() => void switchToDefault()}>
-            Reset layout selection
           </button>
           <button type="button" onClick={() => void kernel.bridge.openFolder('userLayouts')}>
             Open user layouts
@@ -274,7 +261,7 @@ function LayoutHost(): React.ReactElement {
     return (
       <RecoveryShell
         kernel={kernel}
-        error={layout?.error || 'No layout loaded. Install or enable a layout mod.'}
+        error={layout?.error || 'No layout loaded. Add a layout file to the layouts folder.'}
       />
     );
   }

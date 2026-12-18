@@ -109,6 +109,9 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-appearance-zoom .plug-btn { background:var(--plug-background); min-width:28px; height:27px; padding:0 7px; }
 .plug-appearance-zoom .plug-btn:hover { background:var(--plug-hover); }
 .plug-appearance-zoom .plug-btn:nth-child(2) { min-width:58px; }
+.plug-appearance-picker { display:flex; align-items:center; justify-content:flex-end; gap:8px; min-width:0; flex:1; }
+.plug-appearance-picker .plug-icon-btn { flex:none; }
+.plug-appearance-picker .plug-select { width:100%; }
 .plug-focus-choice { display:flex; align-items:center; justify-content:flex-end; gap:10px; flex:1; min-width:0; }
 .plug-focus-choice .plug-select { width:100%; }
 .plug-focus-preview { display:flex; gap:3px; flex:none; width:90px; height:34px; }
@@ -308,6 +311,7 @@ export default function createLayout(api) {
   const H = api.helpers;
 
   const ICONS = {
+    folder: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7Z"/><path d="M2 10h20"/></svg>`,
     monitor: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16v4"/></svg>`,
     server: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/></svg>`,
     'chevron-right': html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`,
@@ -645,6 +649,21 @@ export default function createLayout(api) {
       animate(target, { boxShadow: [glow, glow], opacity: [0, 0.6, 0] });
     }
     return () => running.forEach(animation => animation.cancel());
+  }
+
+  function AppearancePicker({ label, items, selected, folder, onChange }) {
+    const title = 'Open ' + label.toLowerCase() + 's folder';
+    const id = 'plug-' + folder;
+    return html`<div className="plug-appearance-row">
+      <label htmlFor=${id}>${label}</label>
+      <div className="plug-appearance-picker">
+        <button type="button" className="plug-icon-btn" title=${title} aria-label=${title}
+          onClick=${() => void api.openFolder(folder)}><${Icon} name="folder" size=${16} /></button>
+        <select id=${id} className="plug-select" value=${selected} onChange=${e => onChange(e.currentTarget.value)}>
+          ${items.map(item => html`<option key=${item.id} value=${item.id}>${item.title} (${item.source})</option>`)}
+        </select>
+      </div>
+    </div>`;
   }
 
   function FocusChoice({ value, onClicks }) {
@@ -1473,7 +1492,7 @@ export default function createLayout(api) {
     useEffect(() => {
       if (!settingsOpen) return;
       const forced = overlayName.includes(':') ? overlayName.slice(overlayName.indexOf(':') + 1) : '';
-      if (['appearance', 'terminal', 'mods', 'plugins', 'machines', 'keys', 'about'].includes(forced)) setTab(forced);
+      if (['appearance', 'terminal', 'mods', 'plugins', 'machines', 'keys', 'about'].includes(forced)) setTab(forced === 'mods' ? 'appearance' : forced);
       setQuery('');
       setFontFamily(settings.terminalFontFamily);
       setFontSize(String(settings.terminalFontSize));
@@ -1489,7 +1508,6 @@ export default function createLayout(api) {
     const sections = [
       ['appearance', 'Appearance'],
       ['terminal', 'Terminal'],
-      ['mods', 'Layouts & Themes'],
       ['plugins', 'Plugins'],
       ['machines', 'Machines'],
       ['keys', 'Key Bindings'],
@@ -1511,11 +1529,10 @@ export default function createLayout(api) {
       setting('appearance', 'Zoom', 'Change interface zoom', 'scale size appearance'),
       setting('terminal', 'Terminal font family', 'Font used by terminal surfaces', 'font mono typography terminal'),
       setting('terminal', 'Terminal font size', 'Font size for terminals', 'font px typography terminal'),
-      setting('mods', 'Reload mods', 'Rescan layouts, themes and plugins', 'mods layouts themes files'),
-      ...mods.layouts.map((m) => setting('mods', `Layout: ${m.title}`, m.id, `${m.description || ''} layout`)),
-      ...mods.themes.map((m) => setting('mods', `Theme: ${m.title}`, m.id, `${m.description || ''} theme`)),
-      setting('mods', 'Open user layouts', 'Open the user layouts folder', 'folder mods layouts'),
-      setting('mods', 'Open user themes', 'Open the user themes folder', 'folder mods themes'),
+      ...layouts.map((m) => setting('appearance', `Layout: ${m.title}`, m.id, `${m.description || ''} layout`)),
+      ...themes.map((m) => setting('appearance', `Theme: ${m.title}`, m.id, `${m.description || ''} theme`)),
+      setting('appearance', 'Open user layouts', 'Open the user layouts folder', 'folder mods layouts'),
+      setting('appearance', 'Open user themes', 'Open the user themes folder', 'folder mods themes'),
       setting('plugins', 'Plugin Settings', 'Settings exposed by enabled plugins', 'plugins mods preferences'),
       ...mods.plugins.map((m) => setting('plugins', `Plugin: ${m.title}`, m.id, `${m.description || ''} mod plugins`)),
       ...pluginSchemas.map((s) => setting('plugins', `Plugin settings: ${s.title}`, s.pluginId, 'plugin settings preferences')),
@@ -1547,15 +1564,14 @@ export default function createLayout(api) {
         setKeysError(String(e && e.message ? e.message : e));
       }
     };
-    const renderModList = (items, kind, activeId) => html`<div className="plug-list">
-      ${items.length === 0 ? html`<div className="plug-hint">No ${kind} mods discovered.</div>` : items.map((meta) => {
-        const disabled = settings.disabledMods.includes(`${kind}:${meta.id}`) || settings.disabledMods.includes(meta.id);
-        return html`<div key=${`${kind}:${meta.id}`} className="plug-list-row">
+    const renderPluginList = (items) => html`<div className="plug-list">
+      ${items.length === 0 ? html`<div className="plug-hint">No plugins discovered.</div>` : items.map((meta) => {
+        const disabled = settings.disabledMods.includes(`plugin:${meta.id}`) || settings.disabledMods.includes(meta.id);
+        return html`<div key=${meta.id} className="plug-list-row">
           <div className="plug-list-row-main">
             <div className="plug-list-row-title">
               <span>${meta.title}</span>
               <span className="plug-tag">${meta.source}</span>
-              ${meta.id === activeId ? html`<span className="plug-tag active">active</span>` : null}
               ${meta.error ? html`<span className="plug-tag error">error</span>` : null}
             </div>
             <div className="plug-list-row-sub">${meta.id}${meta.description ? ` — ${meta.description}` : ''}${meta.error ? ` · ${meta.error}` : ''}</div>
@@ -1563,7 +1579,7 @@ export default function createLayout(api) {
           <button
             type="button"
             className=${`plug-btn small ${disabled ? 'primary' : ''}`}
-            onClick=${() => void api.toggleMod(kind, meta.id)}
+            onClick=${() => void api.toggleMod('plugin', meta.id)}
           >${disabled ? 'Enable' : 'Disable'}</button>
         </div>`;
       })}
@@ -1649,18 +1665,10 @@ export default function createLayout(api) {
               <section>
                 <h3>Layout and theme</h3>
                 <div className="plug-appearance-group">
-                  <label className="plug-appearance-row">
-                    Layout
-                    <select className="plug-select" value=${settings.layout} onChange=${(e) => { const layout = e.currentTarget.value; void api.setSettings({ layout }).then(() => api.openOverlay(null)); }}>
-                      ${layouts.map((l) => html`<option key=${l.id} value=${l.id}>${l.title} (${l.source})</option>`)}
-                    </select>
-                  </label>
-                  <label className="plug-appearance-row">
-                    Theme
-                    <select className="plug-select" value=${settings.theme} onChange=${(e) => void api.setSettings({ theme: e.currentTarget.value })}>
-                      ${themes.map((t) => html`<option key=${t.id} value=${t.id}>${t.title} (${t.source})</option>`)}
-                    </select>
-                  </label>
+                  <${AppearancePicker} label="Layout" items=${layouts} selected=${state.layout?.id || settings.layout}
+                    folder="userLayouts" onChange=${layout => void api.setSettings({ layout }).then(() => api.openOverlay(null))} />
+                  <${AppearancePicker} label="Theme" items=${themes} selected=${state.themeId || settings.theme}
+                    folder="userThemes" onChange=${theme => void api.setSettings({ theme })} />
                 </div>
               </section>
               <${FocusChoice} value=${settings.paneFocusAnimation} onClicks=${settings.animatePaneClicks} />
@@ -1706,27 +1714,6 @@ export default function createLayout(api) {
               </div>
             </div>` : null}
 
-            ${!normalizedQuery && tab === 'mods' ? html`<div className="plug-settings-section">
-              <div className="plug-section-title">LAYOUTS & THEMES</div>
-              <p className="plug-settings-section-desc">Layout mods define the whole shell; theme mods are JSON token files. Files are watched and applied live, and broken saves keep the last working version.</p>
-              <div className="plug-section-title">
-                <span>Layouts</span>
-                <span className="plug-form-row">
-                  <button type="button" className="plug-btn small" onClick=${() => void api.refreshMods()}>Reload mods</button>
-                  <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('userLayouts')}>Open user layouts</button>
-                </span>
-              </div>
-              ${renderModList(mods.layouts, 'layout', settings.layout)}
-              <div className="plug-section-title" style=${{ marginTop: '10px' }}>
-                <span>Themes</span>
-                <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('userThemes')}>Open user themes</button>
-              </div>
-              ${renderModList(mods.themes, 'theme', settings.theme)}
-              ${mods.errors.length > 0 ? html`<div className="plug-list" style=${{ marginTop: '10px' }}>
-                ${mods.errors.map((err, i) => html`<div key=${`${err.path}:${i}`} className="plug-error-line"><strong>${err.path}</strong>: ${err.message}</div>`)}
-              </div>` : null}
-            </div>` : null}
-
             ${!normalizedQuery && tab === 'plugins' ? html`<div className="plug-settings-section">
               <div className="plug-section-title">PLUGINS</div>
               <p className="plug-settings-section-desc">Plugins are drop-in ESM mods behind the kernel broker. Enable/disable bundled or user plugins, open the folders, and configure plugin settings.</p>
@@ -1737,7 +1724,7 @@ export default function createLayout(api) {
                   <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('bundled')}>Open bundled bundle</button>
                 </span>
               </div>
-              ${renderModList(mods.plugins, 'plugin', null)}
+              ${renderPluginList(mods.plugins)}
               <div className="plug-section-title" style=${{ marginTop: '10px' }}>Plugin settings</div>
               <div className="plug-list">
                 ${pluginSchemas.length === 0 ? html`<div className="plug-hint">No enabled plugins expose settings. Copy packages/mod-template into your user mods folder to add one.</div>` : pluginSchemas.map((schema) => html`<div key=${schema.pluginId} className="plug-list-row" style=${{ alignItems: 'stretch', flexDirection: 'column' }}>
