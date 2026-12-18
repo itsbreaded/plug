@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp } from './lib-run.mjs';
 
 const packaged = process.argv[2];
+const mockKeychain = process.argv[3] === '--mock-keychain';
+if (mockKeychain) console.log('Testing credential restart with Chromium mock Keychain');
 const run = prepareRun({ prefix: 'plug-credentials' });
 run.env.PLUG_BACKGROUND_TEST = '1';
 const connection = { site: 'https://example.invalid', email: 'test@example.invalid' };
@@ -13,7 +15,7 @@ writeFileSync(join(run.appHome, 'settings.json'), JSON.stringify({
 let host;
 async function open(sharedDev) {
   await host?.close();
-  host = await launchApp(run, { sharedDev, packaged });
+  host = await launchApp(run, { sharedDev, packaged, mockKeychain });
   const ev = code => host.cdp.evaluate(code);
   const wait = code => host.cdp.waitFor(code, { label: code, timeoutMs: 18000 });
   await ev("window.k=__plug.kernel; window.api=k.getApi(); api.openOverlay('settings:plugins')");
