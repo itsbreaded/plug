@@ -14,16 +14,16 @@ export async function playTone(name: Tone): Promise<void> {
     void audio.close();
   };
   try {
-    const notes = tones[name];
+    const { notes, interval, decay } = tones[name];
     const start = audio.currentTime + 0.01;
     notes.forEach((frequency, index) => {
-      const at = start + index * (name === 'Droplet' ? 0.085 : 0.14);
-      const end = at + (name === 'Chime' ? 0.38 : 0.12);
+      const at = start + index * interval;
+      const end = at + decay;
       const oscillator = audio.createOscillator();
       const gain = audio.createGain();
       oscillator.frequency.value = frequency;
       gain.gain.setValueAtTime(0, at);
-      gain.gain.linearRampToValueAtTime(0.12, at + 0.008);
+      gain.gain.linearRampToValueAtTime(name === 'Fade' ? 0.07 : 0.12, at + 0.008);
       gain.gain.exponentialRampToValueAtTime(0.0001, end);
       oscillator.connect(gain).connect(audio.destination);
       if (index === notes.length - 1) oscillator.onended = finish;

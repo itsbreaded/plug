@@ -5,7 +5,7 @@ import { loadProgramNames } from './terminal-notes';
 import { createHash, randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import type { BootstrapInfo, ModSnapshot, ToastMessage } from '@plug/sdk';
+import type { BootstrapInfo, ModSnapshot, NotificationEvent, ToastMessage } from '@plug/sdk';
 import {
   app,
   BrowserWindow,
@@ -437,7 +437,7 @@ async function bootstrap(): Promise<void> {
   });
   world.on('stream-resize', (event: unknown) => send('plug:stream-resize', event));
   const nativeNotes = new Map<string, Notification>();
-  world.on('terminal-note', (note: Partial<ToastMessage>) => {
+  world.on('terminal-note', ({ category, ...note }: Partial<ToastMessage> & { category: NotificationEvent }) => {
     const toast: ToastMessage = {
       ...note,
       title: note.title || 'Terminal update',
@@ -447,7 +447,7 @@ async function bootstrap(): Promise<void> {
     try {
       const settings = storage.getSettings();
       if (!backgroundTest && !mainWindow?.isFocused() && Notification.isSupported()) {
-        const { tone, silent } = notificationAudio(settings.sounds);
+        const { tone, silent } = notificationAudio(settings.sounds, category);
         if (tone) send('plug:notification-sound', tone);
         const n = new Notification({
           title: toast.title,

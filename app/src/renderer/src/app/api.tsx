@@ -1,10 +1,11 @@
-import { notificationTone, tones } from '../../../shared/notification-sounds';
+import { notificationChoice, notificationSounds, notificationTone } from '../../../shared/notification-sounds';
 import { playTone } from './notification-audio';
 import { chordFromEvent } from './shortcut';
 import type {
   BootstrapInfo,
   LayoutPluginApi,
   LocalView,
+  NotificationEvent,
   ModMeta,
   ModSnapshot,
   PluginSettingsField,
@@ -102,6 +103,7 @@ export interface LayoutApi extends LayoutPluginApi {
   bridge: typeof window.plug;
   // Reactive hooks
   notificationSounds: string[];
+  notificationSound(event: NotificationEvent): string;
   previewNotificationSound(name: string): Promise<void>;
   assetUrl(url: URL, signal: AbortSignal): Promise<string>;
   useLayoutAppearance(options: LayoutAppearance): void;
@@ -211,8 +213,10 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     html,
     h: React.createElement,
     TerminalPane,
-    notificationSounds: ['System', ...Object.keys(tones)],
+    notificationSounds,
+    notificationSound: event => notificationChoice(kernel.getState().settings.sounds, event),
     previewNotificationSound(name) {
+      if (name === 'Silent') return Promise.resolve();
       const tone = notificationTone(name);
       return tone ? playTone(tone) : kernel.bridge.previewSystemSound();
     },

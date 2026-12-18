@@ -168,3 +168,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-161 | 2026-12-18 | Open [terminal web links](terminal-selection.md#terminal-web-links) on the Machine running Plug, including clicks in remote terminals. | Owner |
 | D-163 | 2026-12-18 | Adopt all four [showcase checks](mods.md#showcase-acceptance-checks). Keep attention policy in the Layout, respect explicit user appearance choices and leave broader mod contracts open. | Owner |
 | D-164 | 2026-12-18 | Add several [notification sounds](experience.md#notification-sounds) and a Preview button in Settings. | Owner |
+| D-165 | 2026-12-18 | Move sounds to Settings → [Notifications](experience.md#notification-sounds). Distinguish agent events by default, follow Herdr’s split and offer every sound for every category. Supersedes the shared selector and Appearance placement under D-087/D-164. | Owner |

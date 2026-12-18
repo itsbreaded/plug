@@ -35,6 +35,16 @@ try {
   await ev("api.openOverlay('settings:appearance')");
   await wait("!!$('.plug-settings-search-input') && !!$('.plug-appearance')");
   assert.doesNotMatch(await ev("$('.plug-appearance').textContent"), /show sidebar/i);
+  assert.equal(await ev("!!$('#plug-notification-sounds')"), false);
+  await ev("clickTab('Notifications')");
+  await wait("!!$('#plug-notification-sounds')");
+  const events = ['done', 'blocked', 'error', 'exit'];
+  const options = ['System', 'Chime', 'Droplet', 'Pulse', 'Knock', 'Warning', 'Fade', 'Silent'];
+  for (const event of events) {
+    assert.deepEqual(await ev(`[...$('#plug-sound-${event}').options].map(option=>option.value)`), options);
+  }
+  assert.deepEqual(await ev("[...document.querySelectorAll('[id^=plug-sound-]')].map(el=>el.value)"),
+    ['Chime', 'Knock', 'Warning', 'Fade']);
   // Exercise Web Audio without playing anything through the owner's speakers.
   await ev(`window.originalAudio = AudioContext;
     window.samples = [];
@@ -56,21 +66,29 @@ try {
     };
     $('#plug-notification-sounds').click(); true`);
   await wait("!api.getState().settings.sounds.enabled");
-  for (const [tone, notes] of [['Chime', [659,988]], ['Droplet',[1047,784,523]], ['Pulse',[440,440]]]) {
-    await ev(`$('#plug-sound-tone').value='${tone}'; $('#plug-sound-tone').dispatchEvent(new Event('change',{bubbles:true}))`);
-    await wait(`api.getState().settings.sounds.tone==='${tone}'`);
+  const choose = async (event, tone) => {
+    await ev(`$('#plug-sound-${event}').value='${tone}'; $('#plug-sound-${event}').dispatchEvent(new Event('change',{bubbles:true}))`);
+    await wait(`api.getState().settings.sounds.events?.${event}==='${tone}'`);
+  };
+  await choose('blocked','Silent');
+  assert.ok(await ev("$('#plug-sound-blocked + button').disabled"));
+  for (const [event, tone, notes] of [
+    ['exit','Droplet',[1047,784,523]], ['done','Pulse',[440,440]], ['done','Chime',[659,988]],
+    ['blocked','Knock',[392,494]], ['error','Warning',[740,554,740]], ['exit','Fade',[494,330]],
+  ]) {
+    await choose(event, tone);
     const before = await ev('samples.length');
-    await ev(`$('[aria-label="Preview notification sound"]').click()`);
+    await ev(`$('#plug-sound-${event} + button').click()`);
     await wait(`samples.length===${before + 1} && samples.at(-1).state==='closed'`);
     assert.deepEqual(await ev('samples.at(-1).notes.map(note=>note.frequency.value)'), notes);
     assert.equal(await ev('api.getState().settings.sounds.enabled'), false);
   }
   await ev("window.AudioContext=originalAudio; $('#plug-notification-sounds').click(); true");
   await wait("api.getState().settings.sounds.enabled");
-  assert.deepEqual(await ev('api.bridge.getSettings().then(s=>s.sounds)'), { enabled:true, tone:'Pulse' });
+  assert.deepEqual(await ev('api.bridge.getSettings().then(s=>s.sounds)'), { enabled:true, events:{ done:'Chime', blocked:'Knock', error:'Warning', exit:'Fade' } });
   for (const width of [1280, 620]) {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
-    await ev("$('#plug-sound-tone').scrollIntoView({block:'nearest'})");
+    await ev("$('#plug-sound-exit').scrollIntoView({block:'nearest'})");
     await sleep(150);
     assert.equal(await ev("$('.plug-settings-content').scrollWidth - $('.plug-settings-content').clientWidth"), 0);
     await cdp.screenshot(join(run.screensDir,'notification-tone-'+width+'.png'));
@@ -87,6 +105,9 @@ try {
     const titles = await ev("[...document.querySelectorAll('.plug-settings-result-title')].map(node=>node.textContent)");
     assert.equal(titles[0],first,query+' returned '+JSON.stringify(titles.slice(0,5)));
   };
+  await search('agent error', 'Agent error');
+  await ev("$('.plug-settings-result').click()");
+  await wait("document.activeElement.id==='plug-sound-error'");
   await search('show sidebar', undefined);
   await search('Machines','Machines');
   assert.equal(await ev("[...document.querySelectorAll('.plug-settings-result-sub')].slice(1).every(row=>row.textContent.startsWith('Machines'))"),true);

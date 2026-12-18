@@ -12,7 +12,7 @@ function fixture() {
     programNames,
     clipboardReader: async () => ({ hasText: false, text: '', hasImage: false, imagePng: null }),
   });
-  const notes: Array<{ title: string; body?: string; terminalAddress?: string; address?: string }> = [];
+  const notes: Array<{ category: string; title: string; body?: string; terminalAddress?: string; address?: string }> = [];
   world.on('terminal-note', note => notes.push(note));
   const tracker = world as unknown as { hasSnapshot: boolean; trackActivity(items: TerminalInfo[]): void };
   function update(changes: Partial<TerminalInfo>) {
@@ -37,6 +37,7 @@ describe('agent notifications', () => {
     expect(notes.map(note => note.title)).toEqual([
       'Codex finished', 'Claude Code needs attention', 'OMP reported an error', 'OMP exited',
     ]);
+    expect(notes.map(note => note.category)).toEqual(['done', 'blocked', 'error', 'exit']);
     for (const note of notes) {
       expect(note.body).toBeUndefined();
       expect(note.terminalAddress ?? note.address).toBe('remote/t17x');

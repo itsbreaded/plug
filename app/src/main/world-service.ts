@@ -705,12 +705,14 @@ export class WorldService extends EventEmitter {
         const event = statusState === 'done' ? 'finished' : statusState === 'blocked' ? 'needs attention' : 'reported an error';
         this.emit('terminal-note', {
           terminalAddress: t.address,
+          category: statusState,
           title: `${program ?? 'Agent'} ${event}`,
           tone: statusState === 'blocked' || statusState === 'error' ? 'warning' : 'success',
         });
       } else if (t.state === 'finished') {
         this.emit('terminal-note', {
           terminalAddress: t.address,
+          category: 'exit',
           title: `${program ?? 'Terminal'} exited`,
           tone: 'info',
         });

@@ -151,6 +151,8 @@ export interface ThemeTokens {
   [key: string]: unknown;
 }
 
+export type NotificationEvent = 'done' | 'blocked' | 'error' | 'exit';
+
 export interface Settings {
   layout: string;
   theme: string;
@@ -160,7 +162,7 @@ export interface Settings {
   terminalFontFamily: string;
   sidebarWidth: number;
   sidebarCollapsed: boolean;
-  sounds: { enabled: boolean; tone?: string };
+  sounds: { enabled: boolean; tone?: string; events?: Partial<Record<NotificationEvent, string>> };
   disabledMods: string[];
   enabledPlugins?: string[];
   [key: string]: unknown;

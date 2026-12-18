@@ -246,6 +246,9 @@ export class AppStorage {
         next.themeHue = { ...current.themeHue, ...readThemeHue(value) };
       } else if (key === 'sounds' && isPlainObject(value)) {
         next.sounds = { ...current.sounds, ...value } as Settings['sounds'];
+        if (isPlainObject(value.events)) {
+          next.sounds.events = { ...current.sounds.events, ...value.events };
+        }
       } else if (key === 'disabledMods' && Array.isArray(value)) {
         next.disabledMods = value.filter((x): x is string => typeof x === 'string');
       } else if (key === 'sidebarWidth') {

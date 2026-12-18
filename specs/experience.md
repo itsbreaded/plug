@@ -107,7 +107,7 @@ Search names, terminal titles and IDs, agent labels and parent context. Show mac
 
 **Settings consistency (D-089).** Follow Appearance for grouped rows, headings and action placement across the dialog. Give narrow windows more space for fields. Preview Terminal typography before saving. Group installed Plugins separately from contributed fields. Keep machine discovery separate from manual entry. About groups connection details, folders and diagnostics. See [visual verification](research/plug-app-verification.md#settings-review).
 
-**Appearance (D-087).** Group Layout and theme, [Pane focus](#pane-focus-animation) and General separately. Align controls at the right of labeled rows. Keep the preview beside the animation selector, wrapping the pair together on narrow windows. General has separate rows for notification sounds and interface zoom. Sidebar visibility stays with the Layout through drag and `sidebar.toggle`. Omit it from Appearance and settings search (D-152). The percentage button resets zoom.
+**Appearance (D-087).** Group Layout and theme, [Pane focus](#pane-focus-animation) and General separately. Align controls at the right of labeled rows. Keep the preview beside the animation selector, wrapping the pair together on narrow windows. General contains interface zoom. Sounds live in [Notifications](#notification-sounds). Sidebar visibility stays with the Layout through drag and `sidebar.toggle`. Omit it from Appearance and settings search (D-152). The percentage button resets zoom.
 
 **Plug Startup Instructions information (D-124).** Show startup coverage on first display so the centered popup stays in place. Expanding the preview can resize it. See [verification](research/plug-app-verification.md#harness-support-popup).
 
@@ -115,7 +115,7 @@ Search names, terminal titles and IDs, agent labels and parent context. Show mac
 
 **Machines (D-083).** List this computer first, then saved machines with connection state, version and applicable actions. Group [SSH suggestions](herdr-core.md#machines) separately with Add and Refresh. Keep manual entry available below them. Show the [verified update outcome](herdr-core.md#machines) in plain language and omit IPC error wrappers.
 
-**Implemented (D-034, D-088):** a two-pane dialog with [Appearance](mods.md#management-ui), Terminal, Plugins, Machines, Key Bindings, and About; cross-category search and Escape to close. See [storage](storage-and-restore.md) for the persisted settings and keys.
+**Implemented (D-034, D-088):** a two-pane dialog with [Appearance](mods.md#management-ui), Notifications, Terminal, Plugins, Machines, Key Bindings, Updates and About; cross-category search and Escape to close. See [storage](storage-and-restore.md) for the persisted settings and keys.
 
 **Proposed (OQ-020):** the full settings scope below. These are subject areas, not a competing navigation design:
 
@@ -141,16 +141,25 @@ The current `keys.json` merges user `global` and `terminal` overrides with bundl
 
 - **Required:** the bundled UI provides in-app and OS notifications, with settings. Events follow herdr: at least agent done and blocked, plus other events herdr notifies on. Activating either presentation of a terminal notification selects its current Space and Tab, focuses its Pane and dismisses both presentations of that notification. Restore and focus the app window on OS activation. Resolve the machine-qualified terminal against the current arrangement. If the Pane is gone, dismiss the notification and preserve the active selection.
 - **Theme (D-075):** Plug-rendered notifications and other app surfaces inherit live theme tokens, including popups, form controls and recovery surfaces. Native notification chrome is rendered by Windows using its own appearance settings. Check two distinct themes with an open toast and popup, including after a live theme switch.
-- **Implementation status:** Plug routes reported Done, blocked, error and terminal exits to in-app toasts and shows a native notification when the window is unfocused. Both activation paths use the same renderer action. Configurable per-event sound alerts remain part of the target. See [verification](research/plug-app-verification.md#sidebar-and-notifications-2026-12-17).
-- **Proposed/open (OQ-021/OQ-022):** notification history, per-event sounds, per-client seen/done semantics, OS permission prompts, and minimized/tray/background behavior. The proposal is to require the app to be running.
+- **Implementation status:** Plug routes reported Done, blocked, error and terminal exits to in-app toasts and shows a native notification when the window is unfocused. Both activation paths use the same renderer action. See [per-event sounds](#notification-sounds). See [verification](research/plug-app-verification.md#sidebar-and-notifications-2026-12-17).
+- **Proposed/open (OQ-021/OQ-022):** notification history, per-client seen/done semantics, OS permission prompts, and minimized/tray/background behavior. The proposal is to require the app to be running.
 
 ### Notification sounds
 
-**Accepted (D-164).** Settings → Appearance → General keeps the notification sound toggle and offers a tone selector with an adjacent Preview button. System preserves the native sound. Chime, Droplet and Pulse use short synthesized phrases. Preview works while muted and leaves the enabled setting alone. System preview shows a temporary local OS notification. Missing and unknown tone names use System.
+**Accepted (D-164, D-165).** Settings → Notifications owns the master sound switch and a searchable selector with Preview for each event. Follow [Herdr’s completion and attention split](research/herdr-notes.md#notification-sound-categories) and distinguish Plug’s other existing notifications. Route by event identity, independent of title, harness, Machine and visual severity.
 
-Custom sounds follow the existing unfocused OS notification path. Silence the native sound when playing a custom tone to avoid a double alert. The toggle mutes both paths and retains the chosen tone. Per-event choices remain open under OQ-021.
+| Event | Default | Cue |
+|---|---|---|
+| Agent finished (done) | Chime | Rising pair |
+| Needs attention (blocked) | Knock | Two short taps |
+| Agent error (error) | Warning | Alternating pitches |
+| Terminal exited (exit) | Fade | Soft falling pair |
 
-**Verified 2026-12-18.** Windows `node app/scripts/settings-check.mjs` run `plug-settings-mxsnorvb-p0rpo` checked all three preview sequences through a muted Web Audio output, cleanup, saved choice, independent mute and 1280/620 px captures. The [routing test](../app/tests/notification-sounds.test.ts) covers native, custom and muted delivery. Offscreen tests suppress native notifications and cannot confirm audible OS playback.
+Each selector offers System, Chime, Droplet, Pulse, Knock, Warning, Fade and Silent. Preview plays that row even with the master switch off. System previews a temporary OS notification. Silent disables Preview and mutes only that event. The master switch retains all choices. Keep alerts on the existing unfocused OS notification path and avoid double playback. Muting leaves visual alerts and activation intact.
+
+Save one choice at a time in `sounds.events`. A valid event override wins over the previous shared `sounds.tone`, then use the category default. Preserve an explicit System choice. Check all event and sound combinations, previous preferences, partial updates, mute, preview cleanup, search and narrow widths.
+
+**Verified 2026-12-18.** Isolated Windows Settings run `plug-settings-mxso31f0-i04vo` checked all four default selections, identical menus, six synthesized previews through muted Web Audio, Silent, master mute, independent saves and search focus. Captures at 1280 and 620 px showed no horizontal overflow. Palette and Pane focus regressions passed (`plug-palette-mxso3ct2-446xm`, `plug-focus-mxso3ggv-y50f4`). [Routing tests](../app/tests/notification-sounds.test.ts) exercise every event and choice with sound on and off. Offscreen runs suppress native OS notifications and cannot verify speaker output.
 
 ## Pane focus animation
 

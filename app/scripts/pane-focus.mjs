@@ -84,11 +84,7 @@ try {
   }
   await ev('clickToggle().click()');
   await wait('clickToggle().checked && k.getState().settings.animatePaneClicks===false');
-  const initialSounds = await ev('k.getState().settings.sounds.enabled');
-  for (const expected of [!initialSounds, initialSounds]) {
-    await ev("document.querySelector('#plug-notification-sounds').click()");
-    await wait('k.getState().settings.sounds.enabled===' + expected);
-  }
+  assert.equal(await ev("!!document.querySelector('#plug-notification-sounds')"), false);
   await ev("document.querySelector('.plug-appearance-zoom button:last-child').click()");
   await wait("k.getState().settings.zoom>1");
   await ev("document.querySelector('.plug-appearance-zoom button:nth-child(2)').click()");

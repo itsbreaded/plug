@@ -67,6 +67,19 @@ it('only lets explicit appearance preferences override Layout suggestions', () =
   expect(saved).not.toHaveProperty('terminalFontFamily');
 });
 
+it('merges independent sound changes over a saved shared tone across restarts', () => {
+  const home = temporaryHome();
+  const options = { appHome: home, bundledDir: path.join(home, 'bundle') };
+  fs.writeFileSync(path.join(home, 'settings.json'), JSON.stringify({ sounds: { enabled: false, tone: 'Pulse' } }));
+  const storage = new AppStorage(options);
+  storage.setSettings({ sounds: { events: { error: 'Silent' } } });
+  storage.setSettings({ sounds: { events: { blocked: 'System' } } });
+  storage.setSettings({ sounds: { enabled: true } });
+  expect(new AppStorage(options).getSettings().sounds).toEqual({
+    enabled: true, tone: 'Pulse', events: { error: 'Silent', blocked: 'System' },
+  });
+});
+
 describe('plugin persistence', () => {
   it('uses exact identities and preserves unowned legacy and mismatched data', () => {
     const appHome = temporaryHome();
