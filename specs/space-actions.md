@@ -42,7 +42,7 @@ Right-click targets the **clicked** machine and Space ID without selecting it, s
 
 Open immediately with Rename, Color and Close (D-082). With the Git plugin and its Worktrees feature enabled, append its actions or an unavailable status after discovery without moving existing actions, shifting focus or repainting the menu at a different anchor. Allow scrolling when there is limited room below the menu. Hide worktree entries for confirmed non-repositories. Discard late results after dismissal or retargeting. Do not add Remove worktree to this menu.
 
-**Implementation.** The existing Space mark uses a Plug-local ANSI hue index keyed by machine and Space ID. Color opens a [cascading submenu](experience.md#context-menus) beside the parent menu. Choose a swatch directly. The submenu marks the current choice and uses the active Theme. The command palette exposes **New space in folder** separately.
+**Implementation.** The existing Space mark uses a Plug-local ANSI hue index keyed by machine and Space ID. Color opens a [cascading submenu](experience.md#context-menus) beside the parent menu. Choose a swatch directly from the compact submenu. Swatches show the active theme colors without fixed color names. The command palette exposes **New space in folder** separately.
 
 ## Worktree behavior
 

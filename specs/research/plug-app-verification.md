@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Flat menus and color swatches
+
+2026-12-17, D-140 (07, 12). Isolated sidebar-notifications.mjs run plug-sidebar-mxsi6n6m-x0fpx verified flat rows in Graphite Aqua and Cyberpunk, a 36 px swatch column with no visible labels, direct selection, and an outline on the chosen swatch. Changing theme hue updated the visible swatches while the menu was open. Captured the default theme at 940 and 620 px and both alternate themes at 620 px. Repeated the isolated sidebar check with only these changes in plug-sidebar-mxsi9gy4-4to16. Build, 126 unit tests and the boundary contract passed in the separate checkout.
+
 ## Tab actions and cascading context menus
 
 2026-12-17, D-139 (05, 07, 12). Isolated sidebar-notifications.mjs run plug-sidebar-mxshz7tv-l40i9 verified Rename and Close on inactive Tabs, New Tab using an inactive Tab's live working directory, and a plugin action nested two levels deep. Space Color opened on hover and with Right Arrow. Left Arrow returned focus to Color. The parent menu stayed in place as Git actions loaded and while Color opened. At 620 px wide the submenu flipped left, stayed inside the viewport, and accepted a direct color selection. Saved themed screenshots of the tab menu and both submenu directions.

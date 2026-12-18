@@ -193,7 +193,7 @@ try {
   const colorChild = '[aria-label="Color"][role="menu"]';
   const keyOnFocus = (key) => ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(key)},bubbles:true,cancelable:true})); true`);
   await keyOnFocus('ArrowRight');
-  await wait(`!!document.querySelector('${colorChild}') && document.activeElement?.textContent.trim()==="Cyan"`, 'keyboard opens and focuses color submenu');
+  await wait(`!!document.querySelector('${colorChild}') && document.activeElement?.getAttribute("aria-label")==="Color swatch 1"`, 'keyboard opens and focuses color submenu');
   assert.equal(await ev(`document.querySelector('${colorRoot}')===window.initialMenu && findButton('Color').getAttribute('aria-expanded')==='true'`), true);
   await keyOnFocus('ArrowLeft');
   await wait(`!document.querySelector('${colorChild}') && document.activeElement===findButton("Color")`, 'keyboard returns to its parent');
@@ -205,15 +205,18 @@ try {
   await ev('openSpaceMenu("Agent",innerHeight-8,innerWidth-12); true');
   await wait(`!!document.querySelector('${colorRoot}') && !document.querySelector('${colorChild}')`, 'Space menu at right edge');
   await ev('findButton("Color").click(); true');
-  await wait('!!findButton("Magenta")', 'color submenu at right edge');
+  const fourthSwatch = `${colorChild} [aria-label="Color swatch 4"]`;
+  await wait(`!!document.querySelector('${fourthSwatch}')`, 'color submenu at right edge');
   assert.equal(await ev(`(() => {
     const parent=document.querySelector('${colorRoot}').getBoundingClientRect();
     const child=document.querySelector('${colorChild}').getBoundingClientRect();
-    return child.right <= parent.left + 1 && child.left >= 0 && child.top >= 0 && child.bottom <= innerHeight;
+    return child.right <= parent.left + 1 && child.left >= 0 && child.top >= 0 && child.bottom <= innerHeight
+      && child.width <= 40
+      && [...document.querySelectorAll('${colorChild} button')].every(button => !button.textContent.trim());
   })()`), true);
   await host.cdp.screenshot(join(run.screensDir, 'color-submenu-left.png'));
   await host.cdp.send('Emulation.clearDeviceMetricsOverride');
-  await ev('findButton("Magenta").click(); openSpaceMenu("Agent"); true');
+  await ev(`document.querySelector('${fourthSwatch}').click(); openSpaceMenu("Agent"); true`);
   await wait('!!findButton("Rename")', 'Space rename command');
   await ev('findButton("Rename").click(); true');
   await wait('!!document.querySelector(".plug-modal input")', 'rename dialog');
@@ -317,6 +320,38 @@ try {
     }
     await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key:'Escape', bubbles:true, cancelable:true })); true`);
     await wait('!document.querySelector(".plug-agent-sort-menu:popover-open")', 'escape closes sort menu');
+    await ev('openSpaceMenu("Renamed",120,innerWidth-12); true');
+    await wait('!!findButton("Color")', 'themed Space menu');
+    await ev('findButton("Color").click(); true');
+    await wait(`!!document.querySelector('${colorChild} [aria-checked="true"] .plug-menu-swatch')`, 'selected color swatch');
+    const selectedSwatch = `document.querySelector('${colorChild} [aria-checked="true"] .plug-menu-swatch')`;
+    assert.equal(await ev(`getComputedStyle(${selectedSwatch}).outlineStyle`), 'solid');
+    if (theme === 'cyberpunk') {
+      const initial = await ev(`getComputedStyle(${selectedSwatch}).backgroundColor`);
+      await ev('k.getApi().previewThemeHue(60); true');
+      await wait(`getComputedStyle(${selectedSwatch}).backgroundColor !== ${JSON.stringify(initial)}`, 'swatches track live theme hue');
+      await ev('k.getApi().previewThemeHue(0); true');
+      await wait(`getComputedStyle(${selectedSwatch}).backgroundColor === ${JSON.stringify(initial)}`, 'swatches track restored theme hue');
+    }
+    assert.equal(await ev(`(() => {
+      const root = document.querySelector('${colorRoot}');
+      const child = document.querySelector('${colorChild}');
+      const swatch = document.createElement('span');
+      swatch.style.background = 'var(--plug-chrome)';
+      child.append(swatch);
+      const expected = getComputedStyle(swatch).backgroundColor;
+      swatch.remove();
+      const rows = [...root.querySelectorAll('button'), ...child.querySelectorAll('button')];
+      const idle = child.querySelector('button[aria-checked="true"]');
+      return getComputedStyle(root).backgroundColor === expected
+        && getComputedStyle(child).backgroundColor === expected
+        && rows.every(row => getComputedStyle(row).borderTopWidth === '0px')
+        && getComputedStyle(idle).backgroundColor === 'rgba(0, 0, 0, 0)';
+    })()`), true);
+    await host.cdp.screenshot(join(run.screensDir, `context-menu-${theme}-620.png`));
+    await keyOnFocus('Escape');
+    await keyOnFocus('Escape');
+    await wait('!document.querySelector(".plug-plugin-menu")', 'escape closes both menu levels');
     await host.cdp.send('Emulation.clearDeviceMetricsOverride');
     assert.equal(await ev(`(() => {
       const toast=document.querySelector('.plug-toast');

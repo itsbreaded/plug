@@ -80,11 +80,18 @@ export const css = `
 .plug-plugin-modal-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; border-bottom:1px solid var(--plug-border); }
 .plug-plugin-modal-body { padding:12px; overflow:auto; }
 .plug-plugin-decoration { position:absolute; inset:0; z-index:2; pointer-events:none; overflow:hidden; }
-.plug-plugin-menu { position:fixed; display:grid; gap:4px; min-width:min(165px, 90vw); max-width:min(280px, 90vw); max-height:50vh; overflow:auto; padding:6px; border:1px solid var(--plug-border); border-radius:6px; background:var(--plug-chrome); }
-.plug-plugin-menu > button { text-align:left; justify-content:flex-start; }
-.plug-plugin-menu [aria-expanded="true"] { background:var(--plug-hover); }
-.plug-menu-chevron { margin-inline-start:auto; display:inline-flex; }
-.plug-plugin-menu[aria-label="Space actions"] { width:min(220px, 90vw); grid-auto-rows:max-content; scrollbar-gutter:stable; }
+.plug-plugin-menu { position:fixed; display:grid; grid-auto-rows:max-content; min-width:min(152px, 90vw); max-width:min(280px, 90vw); max-height:50vh; overflow:auto; padding:3px; border:1px solid var(--plug-border); border-radius:6px; background:var(--plug-chrome); box-shadow:0 5px 16px var(--plug-shadow); }
+.plug-menu-item { display:flex; align-items:center; gap:7px; min-height:26px; padding:4px 9px; border:0; border-radius:3px; background:transparent; color:var(--plug-foreground); font:inherit; font-size:12px; line-height:16px; text-align:left; cursor:pointer; }
+.plug-menu-item:disabled { color:var(--plug-muted); cursor:default; }
+.plug-menu-item.danger { color:var(--plug-danger); }
+.plug-menu-item:not(:disabled):hover, .plug-menu-item:focus-visible, .plug-menu-item[aria-expanded="true"] { background:var(--plug-hover); }
+.plug-menu-item:focus-visible { outline:none; box-shadow:inset 2px 0 var(--plug-accent); }
+.plug-menu-chevron { margin-inline-start:auto; display:inline-flex; color:var(--plug-muted); }
+.plug-plugin-menu.swatches { width:36px; min-width:0; padding:2px; }
+.plug-plugin-menu.swatches .plug-menu-item { justify-content:center; min-height:24px; padding:3px; }
+.plug-menu-swatch { width:14px; height:14px; border-radius:3px; flex:none; }
+.plug-menu-item[aria-checked="true"] .plug-menu-swatch { outline:1px solid var(--plug-foreground); outline-offset:2px; }
+.plug-plugin-menu[aria-label="Space actions"] { width:min(192px, 90vw); scrollbar-gutter:stable; }
 .plug-workspace { flex:1; min-height:0; min-width:0; display:flex; padding:0; gap:0; }
 .plug-split { display:flex; flex:1; min-width:0; min-height:0; }
 .plug-split.row { flex-direction:row; }
@@ -1893,15 +1900,17 @@ export default function createLayout(api) {
       event.stopPropagation();
     };
     return html`<${React.Fragment}>
-      <div className="plug-plugin-menu" ref=${popup} role="menu" aria-label=${label}
+      <div className=${`plug-plugin-menu${items.every((item) => item.hue) ? ' swatches' : ''}`}
+        ref=${popup} role="menu" aria-label=${label}
         onKeyDown=${keyDown} onScroll=${closeBranch} onPointerEnter=${onEnter}
         onContextMenu=${(event) => event.preventDefault()}>
         ${items.map((item) => {
           const nested = Boolean(item.items?.length);
           const expanded = branch?.key === item.key;
           return html`<button key=${item.key} data-menu-key=${item.key}
-            className=${`plug-btn small ${item.key === 'close' ? 'danger' : ''}`} type="button" tabIndex="-1"
+            className=${`plug-menu-item${item.key === 'close' ? ' danger' : ''}`} type="button" tabIndex="-1"
             role=${item.hue ? 'menuitemradio' : 'menuitem'} aria-checked=${item.hue ? Boolean(item.checked) : undefined}
+            aria-label=${item.hue ? item.title : undefined}
             disabled=${Boolean(item.disabled)} aria-haspopup=${nested ? 'menu' : undefined}
             aria-expanded=${nested ? expanded : undefined}
             onPointerEnter=${(event) => {
@@ -1917,8 +1926,9 @@ export default function createLayout(api) {
               if (nested) openBranch(item, event.currentTarget, true);
               else { closeAll(); void item.run?.(); }
             }}>
-            ${item.hue ? html`<span className="plug-space-mark" style=${{ background: `var(--plug-ansi-${item.hue})` }} />` : null}
-            ${item.title}${item.checked ? ' ✓' : ''}
+            ${item.hue
+              ? html`<span className="plug-menu-swatch" aria-hidden="true" style=${{ background: `var(--plug-ansi-${item.hue})` }} />`
+              : item.title}
             ${nested ? html`<span className="plug-menu-chevron" aria-hidden="true"><${Icon} name="chevron-right" size=${12} /></span>` : null}
           </button>`;
         })}
@@ -3198,9 +3208,8 @@ export default function createLayout(api) {
     const spaceMenuItems = () => {
       const { entry, setSpaceColors, color } = menu.placement;
       if (!currentSpace(entry.key)) return [];
-      const colors = [['Cyan', 6], ['Yellow', 3], ['Blue', 4], ['Magenta', 5], ['Green', 2], ['Red', 1]]
-        .map(([title, hue]) => ({
-          key: hue, title, hue, checked: color === hue,
+      const colors = [6, 3, 4, 5, 2, 1].map((hue, index) => ({
+          key: hue, title: `Color swatch ${index + 1}`, hue, checked: color === hue,
           run: () => {
             if (!currentSpace(entry.key)) return;
             setSpaceColors((previous) => {

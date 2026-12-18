@@ -32,7 +32,7 @@ The tested Layout derives the program icon and tooltip from the same terminal cl
 
 **Accepted (D-139).** Right-click a Tab, or press Shift+F10 on a focused Tab, to open Rename, New Tab and Close in the active Theme. The menu acts on the clicked Tab. New Tab inherits from the pane last focused in that Tab and selects the new Tab. Rename and Close can target inactive Tabs.
 
-Nested context actions open a separate menu beside their parent. Hover, click, or press Right Arrow to open one. Open to the right when space permits and flip left near the right edge. Up and Down navigate each level. Left Arrow or Escape returns from a child menu to its parent. Escape at the top level and clicking outside dismiss the menu. Space Color uses this pattern and marks the selected color.
+Nested context actions open a separate menu beside their parent. Hover, click, or press Right Arrow to open one. Open to the right when space permits and flip left near the right edge. Up and Down navigate each level. Left Arrow or Escape returns from a child menu to its parent. Escape at the top level and clicking outside dismiss the menu. Space Color uses this pattern with a compact column of swatches. An outline marks the selected swatch and each swatch has an accessible label. Swatch colors follow the active theme hue. D-140 gives each menu a single themed surface with flat, borderless rows. Hover, keyboard focus and open branches use the theme highlight. Destructive actions use the theme danger color.
 
 ## Agents pinning and grouping
 
