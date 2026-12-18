@@ -77,6 +77,8 @@ The renderer identifies navigation and pointer requests separately from stored v
 
 ## Themes and look
 
+**Accepted (D-106).** Hover tooltips across Plug use the active Theme, including tooltips provided by Layouts and Plugins. Preserve existing tooltip text and update open tooltips on a theme switch. Keep hover tooltips beside the current pointer, including when the pointer moves within a header. Verified in isolated Electron at two widths, including edge placement and live theme switching.
+
 **Accepted (D-104).** Tabs and Agents share the active Theme's working color and indicator style. The default Layout uses theme tokens for blocked labels, overlay backdrops, and shadows. Reduced motion keeps the working indicators visible and still. Verified on Windows in isolated Electron at 1400 and 940 pixels with `node app/scripts/layout-theme.mjs`. It checks dark, custom light, live reload, and reduced motion. Program logos keep their brand artwork.
 
 Plug uses JSON theme tokens (D-029); themes update existing terminal surfaces without recreating them (D-037), and supported terminal applications receive color-scheme reports (D-041). Overlay scrollbars reveal their thumb on hover or scroll; terminal scrollbars derive colors from the terminal foreground (D-034/D-035). Whether UI colors can follow the terminal palette, how far Themes may affect structure, and plugin override rules remain open (OQ-024). The visual-target proposal is to use herdr-app's sidebar/tab/pane structure with Plug's semantic tokens and MultiAgent styling where it fits (OQ-008/OQ-036).

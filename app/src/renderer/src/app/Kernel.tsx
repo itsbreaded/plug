@@ -6,6 +6,7 @@ import { KernelContext, useKernel } from './context';
 import type { Kernel, KernelState } from './store';
 import { TerminalPane } from './TerminalPane';
 import { themeCssVariables } from './theme';
+import { installTooltips } from './tooltip';
 import { listPanes, listSpaces, listTabs, paneAddress, statusTone } from './world-utils';
 
 interface ErrorBoundaryProps {
@@ -447,6 +448,7 @@ export function KernelRoot({ kernel }: { kernel: Kernel }): React.ReactElement {
   const state = useSyncExternalStore(kernel.subscribe, () => kernel.getState());
   const rootThemeStyle = useMemo(() => themeCssVariables(state.theme), [state.theme]);
   useGlobalKeys(kernel);
+  useEffect(() => installTooltips(window), []);
   useEffect(() => {
     if (!state.overlay) return;
     const active = document.activeElement;

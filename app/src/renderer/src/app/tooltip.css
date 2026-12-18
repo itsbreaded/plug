@@ -1,0 +1,18 @@
+.plug-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 5px 8px;
+  max-width: min(360px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  border: 1px solid var(--plug-border);
+  border-radius: 6px;
+  background: var(--plug-raised);
+  color: var(--plug-foreground);
+  box-shadow: 0 4px 14px var(--plug-shadow);
+  font: 11px/1.4 var(--plug-font-ui);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}

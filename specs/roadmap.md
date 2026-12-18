@@ -18,6 +18,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 - **D-107** [Harness notification titles](research/plug-app-verification.md#harness-notification-titles) verified in-app (07).
 
+- Verified [themed hover tooltips](experience.md#themes-and-look) under D-106.
+
 - Audited [default layout theme coverage](experience.md#themes-and-look) under D-104.
 
 - **D-105** [Startup guidance and recovery checks](research/plug-app-verification.md#startup-guidance) cover five Windows launch integrations. Codex and the remaining inventory need verified additive startup routes (04, 06, 11).

@@ -77,3 +77,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-104 | 2026-12-17 | Let Themes control the working indicator shared by tabs and Agents. Apply theme tokens consistently across the default Layout. | Owner |
 | D-105 | 2026-12-17 | Keep [integration and recovery coverage](herdr-core.md#harness-support-day-one-d-010) aligned with herdr-core as it evolves, including harnesses absent from the development machine. Show launch coverage, the actual introduction and fallback in Harness Support settings. | Owner |
 | D-107 | 2026-12-17 | Identify agents by harness type in [notifications](experience.md#notifications--accepted--open-d-011-oq-021). Keep core terminal IDs in Pane and Agent hover tooltips. | Owner |
+| D-106 | 2026-12-17 | Theme [hover tooltips](experience.md#themes-and-look) throughout Plug. | Owner |
