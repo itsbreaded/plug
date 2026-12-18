@@ -11,11 +11,11 @@
   <a href="app/MODDING.md">Write a plugin</a>
 </p>
 
-![Plug showing a coding agent beside a test watcher and a development server, with Git branches and agent activity in the sidebar](docs/screenshots/workspace.png)
+![A coding agent, test watcher and development server beside local and remote Spaces with Git and Jira status](docs/screenshots/workspace.png)
 
 Keep an agent editing code, a test watcher and a development server in the same tab. When another agent needs input, click its row to jump straight to the terminal. Your other sessions keep running.
 
-*Screenshots show the real Plug interface with fictional projects, terminal output and agent activity.*
+*These screenshots show Plug running with fictional projects, terminal output, agent activity and Jira responses. Two isolated herdr-core instances on the same computer stand in for SSH hosts.*
 
 ## Get started
 
@@ -24,6 +24,14 @@ Keep an agent editing code, a test watcher and a development server in the same 
 3. Open Plug and press **Ctrl+Shift+N** to create a Space. Start your preferred shell or coding agent, then press **Ctrl+Shift+E** to split the pane to the right.
 
 Already using herdr-app desktop? Plug connects to the same live terminals and shares Spaces, tabs and pane arrangements through herdr-core. Closing a shared pane ends its terminal in both clients.
+
+## Switch machines without leaving the workspace
+
+Add an SSH host in **Settings → Machines**. It appears in **Spaces** alongside **This computer**. Use the **+** beside a machine to create a Space there. Each Space keeps its own directory, tabs and split panes.
+
+In this example, the route search project runs locally, the mobile client builds on **build-box**, and an agent traces a slow API on **staging**. Click **Trace slow requests** in Agents to jump to its terminal. The matching Space lights up under **staging** and the pane header shows the remote branch.
+
+![The staging machine expanded in Spaces with API-81 Tracing selected, its working agent highlighted and a request trace in the remote terminal](docs/screenshots/machines.png)
 
 ## Find the session that needs you
 
@@ -35,12 +43,9 @@ Press **Ctrl+Shift+P** to search across Spaces, tabs, panes, commands and settin
   <img src="docs/screenshots/palette.png" width="620" alt="Searching for route search in the Plug command palette shows the Space, tabs and individual panes">
 </p>
 
-## Work across projects and machines
+## Arrange your terminals
 
-- **Spaces** keep a project’s directory, tabs and split panes together. Connect a machine over SSH to work with remote terminals alongside local ones.
-- **Git** shows repositories in the sidebar and branches in pane headers. The arrows show commits ahead or behind the local upstream reference. Open a worktree in its own Space to keep two branches running side by side.
-- **Terminals** use a Ghostty-based renderer with Kitty graphics support. Zoom a pane to inspect output, then return to the split.
-- **Workspace restore** brings back your view when you reopen Plug. Resuming an agent conversation depends on the agent.
+Plug uses a Ghostty-based terminal renderer with Kitty graphics support. Zoom a pane to inspect an image or a long test failure, then toggle back to your split. Reopen Plug to return to your saved workspace view.
 
 | Action | Default shortcut |
 | --- | --- |
@@ -50,11 +55,44 @@ Press **Ctrl+Shift+P** to search across Spaces, tabs, panes, commands and settin
 | Move between panes | Alt+H, J, K or L |
 | Toggle pane zoom | Ctrl+Shift+Z |
 
-## Change the workspace while it’s running
+## Four plugins come with Plug
 
-In **Settings → Plugins**, choose which tools to enable. Turn on Jira to see ticket status beside a Space, or keep Git branch labels while switching off worktree commands.
+Open **Settings → Plugins** to enable, reload or disable each plugin independently. Use the gear to change its settings or the information button to see what it does. Jira is off by default.
 
 ![Plug plugin settings showing Git, startup instructions, optional Jira and session restoration](docs/screenshots/plugins.png)
+
+### Git
+
+See the repository beside the Space and the branch beside the pane’s directory. In the workspace above, `atlas ↑1` is one commit ahead and `relay ↓1` is one behind. Plug reads local tracking information without fetching. Right-click a Space to open or create a worktree for another branch.
+
+<img src="docs/screenshots/git.png" width="722" alt="Independent switches for repository counts, branch counts and worktrees">
+
+### Jira
+
+Connect Jira Cloud and put a ticket key in a Space or tab name. Plug checks the Space name first. Hover over the badge for a summary or click it to open the ticket. Choose which project prefixes to follow and how often to refresh.
+
+<p align="center">
+  <img src="docs/screenshots/tickets.png" width="274" alt="Jira badges showing UI-26 in review, MAP-42 in progress and API-81 to do across machines">
+  <img src="docs/screenshots/jira.png" width="560" alt="Jira Cloud settings with a sample connection, project filters and a 15-minute refresh interval">
+</p>
+
+### Plug Startup Instructions
+
+Give supported agents a short introduction to Plug when a new local conversation starts. They learn how to identify their pane, find commands and work with mods. Open the plugin’s information panel to preview the text and see which agents get it automatically. For other tools, ask the agent to run `plug --skill` in a local Plug terminal.
+
+<p align="center">
+  <img src="docs/screenshots/startup.png" width="530" alt="The startup introduction expanded above the list of supported Windows agent launchers and manual instructions">
+</p>
+
+### Session Restoration
+
+Check which terminals have recovery enabled before you restart. The information panel lists each pane by Space and terminal address, so you can tell a local terminal from `build-box/t1` or `staging/t1`. Whether a conversation resumes depends on the agent.
+
+<p align="center">
+  <img src="docs/screenshots/recovery.png" width="530" alt="Terminal recovery status for the local workspace, build-box and staging">
+</p>
+
+## Change the workspace while it’s running
 
 Layouts control the shell, plugins add behavior, and themes set the colors. Edit a mod and Plug reloads it while your terminals stay connected. Mods run as trusted code, so review what you install.
 
