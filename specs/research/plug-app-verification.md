@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Compact session folders
+
+2026-12-17, D-095. In the shared checkout with the in-progress Harness Support plugin, app/scripts/session-folders-ui.mjs (plug-folders-mxs950wr-a7oz5) verified the Cyberpunk theme at 1280, 680 and 440 px, wrapping, validation and clearing a draft when switching harness. The isolated Windows session-history-check.mjs run plug-history-mxs93z84-pefsu verified default and custom folders, remote filtering, removal and unchanged session files.
+
 ## Terminal font picker
 
 2026-12-17, D-093. The isolated Windows run plug-settings-mxs91asy-ojbp9 (app/scripts/settings-check.mjs) captured Terminal and the open picker at 1280 and 680 px. Local font enumeration and matching character advances produced 15 fixed-width families. Verified search, Escape, Consolas, preview size, saved settings after reopening, and restoring Cascadia Mono at 14 px. If enumeration fails the picker checks common font names and offers system monospace. Isolated run plug-font-query-mxs926y5-f6l1m disabled local enumeration and verified five available families plus the system choice.

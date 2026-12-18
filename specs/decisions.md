@@ -65,3 +65,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-091 | 2026-12-17 | Manage supported shortcuts directly in [Key Bindings](experience.md#key-bindings), without showing or requiring JSON. | Owner |
 | D-093 | 2026-12-17 | [Bundled settings](architecture.md#bundled-settings) must be usable without technical configuration knowledge. Granular implementation controls belong in user mods. | Owner |
 | D-092 | 2026-12-17 | Keep the [terminal right edge](architecture.md#terminal-subsystem) continuous on Codex /status and other mixed-color rows. | Owner report |
+| D-095 | 2026-12-17 | Keep [Harness Support settings](experience.md#settings) compact and consistent with other bundled controls. | Owner |

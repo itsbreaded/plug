@@ -21,6 +21,8 @@ herdr is the behavioral reference. Expected at the terminal level:
 
 ## Settings
 
+**Harness Support (D-095).** [Session folders](research/plug-app-verification.md#compact-session-folders) pairs Machine with Harness and the folder input with Add folder where width permits. Keep the active search paths visible, wrap long paths and explain the effect on discovery in plain language. Changing the target clears any pending path and validation error.
+
 **Accepted (D-093).** Apply the [bundled settings rule](architecture.md#bundled-settings) to every category. The [terminal font picker](research/plug-app-verification.md#terminal-font-picker) lets users search installed fixed-width fonts, adjust size, preview changes and restore bundled defaults. Plug handles font fallbacks. Saving applies to new or reconnected panes. [Key Bindings](#key-bindings) demonstrates the same rule by recording a shortcut directly.
 
 **Settings consistency (D-089).** Follow Appearance for grouped rows, headings and action placement across the dialog. Give narrow windows more space for fields. Preview Terminal typography before saving. Group installed Plugins separately from contributed fields. Keep machine discovery separate from manual entry. About groups connection details, folders and diagnostics. See [visual verification](research/plug-app-verification.md#settings-review).
