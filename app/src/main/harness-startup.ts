@@ -29,6 +29,7 @@ export class HarnessStartup {
 
   status() {
     return {
+      skillCommand: process.platform === 'win32' ? 'plug --skill' : '"$PLUG_CLI" --skill',
       cliPackaged: Boolean(this.cli),
       automatic: this.enabled() ? this.shims.map(({ harness, verifiedVersion, nativeMechanism }) =>
         ({ harness, verifiedVersion, nativeMechanism, scope: 'fresh_local_launch' })) : [],

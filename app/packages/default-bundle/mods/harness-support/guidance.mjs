@@ -39,10 +39,10 @@ export function Guidance({ ctx, coverage }) {
         : automatic.length ? html`<div>Start a new conversation directly in Plug or type the command in a new PowerShell pane on this computer.</div>
           ${automatic.map(row => html`<div key=${row.harness}><b>${label(row)} ${row.version}</b> · ${paths[row.harness]}</div>`)}
           <div className="plug-hint">These are tested Windows versions. Other versions, custom prompts and launchers that bypass Plug may need the steps below.</div>`
-        : html`<div>Automatic guidance is unavailable in this build. Use the Windows portable build for supported agents.</div>`}
+        : html`<div>Automatic guidance is unavailable in this build. Use the manual steps below.</div>`}
     </div>
     <div><strong>Manual guidance</strong>
-      <div>${status.cliPackaged ? html`Ask the agent to run <code>plug --skill</code>. You can also paste the introduction above into the conversation.`
+      <div>${status.cliPackaged ? html`Ask the agent to run <code>${status.skillCommand ?? 'plug --skill'}</code>. You can also paste the introduction above into the conversation.`
         : 'Run plug --skill in the Windows portable build and share the output with your agent.'}</div>
       <div>Codex requires approval for a startup hook. Plug leaves your hooks and instructions unchanged.</div>
       ${manual.length ? html`<details><summary style=${{ cursor: 'pointer' }}>Agents without automatic guidance</summary>

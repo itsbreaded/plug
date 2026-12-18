@@ -1,6 +1,6 @@
 # Harness self-discovery
 
-On Unix use "$PLUG_CLI" --skill in a newly launched local terminal. Preserve the core login PATH when none is supplied. Automatic Windows harness shims remain Windows-specific.
+On Unix the manual instructions show how to invoke the packaged binary. Use "$PLUG_CLI" --skill in a newly launched local terminal. Preserve the core login PATH when none is supplied. Automatic Windows harness shims remain Windows-specific.
 
 For delegated work, cover the [stock hc launch and reporting workflow](subagents.md#launch-and-coordination) in harness guidance (D-156).
 

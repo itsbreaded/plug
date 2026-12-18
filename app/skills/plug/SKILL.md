@@ -5,6 +5,8 @@ description: Operate a running Plug desktop instance from a shell and extend it 
 
 # Operate Plug
 
+On Linux and macOS use `"$PLUG_CLI"` in place of `plug` in a new local Plug terminal. For example, run `"$PLUG_CLI" doctor --json`.
+
 The Windows portable distribution puts the console CLI at `bin\plug.exe`. Use its full path if `plug` is unavailable in your shell. Select an app home with `--app-home` or `PLUG_HOME`. The CLI connects only to the selected running instance.
 
 Run `plug context --json` to distinguish your calling pane from the selected pane. Use `plug capabilities --json` or `plug api schema --live --json` to discover available operations. `plug session snapshot --json` shows machine freshness, the shared tree, and local selection. Prefer opaque IDs returned by Plug. Use `--current` for the calling terminal and `--focused` when you intend to follow the user's selection. From the local CLI, use `--machine <registered-name>` to target a remote machine. `plug doctor --json` checks discovery and provider status.
