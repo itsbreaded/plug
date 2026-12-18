@@ -60,7 +60,7 @@ export const css = `
 .plug-tab:hover { color:var(--plug-foreground); background:var(--plug-hover); }
 .plug-tab.active { color:var(--plug-foreground); background:var(--plug-surface); border-bottom-color:var(--plug-accent); }
 .plug-tab-name { overflow:hidden; text-overflow:ellipsis; }
-.plug-tab-close { width:18px; height:18px; font-size:13px; opacity:0; margin-left:auto; }
+.plug-tab-close { flex:0 0 18px; width:18px; height:18px; font-size:13px; opacity:0; }
 .plug-tab:hover .plug-tab-close, .plug-tab.active .plug-tab-close, .plug-tab:focus-within .plug-tab-close { opacity:1; }
 .plug-tab-add { border:none; background:transparent; color:var(--plug-muted); cursor:pointer; padding:0 8px; border-radius:5px; font-size:16px; }
 .plug-tab-add:hover { background:var(--plug-hover); color:var(--plug-foreground); }
@@ -349,18 +349,15 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-agent-status.done { color:var(--plug-done); }
 .plug-agent-status.blocked { color:var(--plug-blocked); }
 .plug-agent-status.error { color:var(--plug-danger); }
-.plug-agent-status .plug-ring, .plug-agent-status .plug-dot-done { width:7px; height:7px; border-radius:50%; }
-.plug-agent-status .plug-ring { border:1.5px solid currentColor; }
-.plug-agent-status .plug-dot-done { background:currentColor; }
+.plug-agent-status .plug-status-circle { width:7px; height:7px; border-radius:50%; background:currentColor; }
 .plug-agent-status .plug-status-alert { font-weight:700; font-size:11px; line-height:1; }
 .plug-agents-empty { color:var(--plug-dim); font-size:11px; padding:4px 7px; }
-.plug-tab-working { display:inline-flex; align-items:center; flex:0 0 auto; }
+.plug-tab-status { display:inline-flex; align-items:center; flex:none; margin-left:auto; }
 .plug-working-indicator { display:inline-grid; flex:none; place-items:center; width:12px; height:12px; color:var(--plug-working); }
 .plug-working-indicator.pulse::before { content:''; width:8px; height:8px; border-radius:50%; background:currentColor; animation:plug-pulse 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   .plug-spin, .plug-working-indicator.pulse::before, .plug-space-mark.working { animation:none; }
 }
-.plug-tab .plug-status-dot { width:6px; height:6px; }
 @media (max-width: 880px) { .plug-form-grid, .plug-help-grid { grid-template-columns:1fr; } .plug-status-optional { display:none; } }
 @media (max-width: 640px) { .plug-topbar-title { display:none; } .plug-sidebar-footer .plug-form-row { gap:4px; } }
 `;
@@ -524,13 +521,10 @@ export default function createLayout(api) {
     return html`<span className=${'plug-agent-status ' + tone} role="img" aria-label=${label}>
       ${tone === 'working' ? html`<${WorkingIndicator} />`
         : tone === 'blocked' || tone === 'error' ? html`<span className="plug-status-alert" aria-hidden="true">!</span>`
-        : html`<span className=${tone === 'done' ? 'plug-dot-done' : 'plug-ring'} aria-hidden="true" />`}
+        : html`<span className="plug-status-circle" aria-hidden="true" />`}
     </span>`;
   }
 
-  function StatusDot({ tone }) {
-    return html`<span className=${`plug-status-dot ${tone || 'idle'}`} />`;
-  }
 
   function aggregateTone(world, machine, panes) {
     let best = 'idle';
@@ -1366,10 +1360,10 @@ export default function createLayout(api) {
             }
           }}
         >
-          ${tone === 'working'
-            ? html`<span className="plug-tab-working"><${WorkingIndicator} /></span>`
-            : html`<${StatusDot} tone=${tone} />`}
           <span className="plug-tab-name">${tabTitle(tab.tab, idx)}</span>
+          <span className=${'plug-tab-status' + (tone === 'working' ? ' plug-tab-working' : '')}>
+            <${AgentStatus} tone=${tone} />
+          </span>
           <button
             type="button"
             className="plug-tab-close"

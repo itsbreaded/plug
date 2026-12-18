@@ -16,6 +16,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
+- Verified [tab indicator alignment and the shared idle dot](experience.md#default-shell) under D-112.
+
 - Verified [Agents row layout](experience.md#default-shell) under D-111.
 
 - Verified [pane header actions and live status](experience.md#default-shell) under D-108 through D-110.

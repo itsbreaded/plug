@@ -2289,8 +2289,8 @@ async function main() {
     // Expand collapsed Idle category and check its row.
     await cdp.evaluate(`(() => { const h = [...document.querySelectorAll('.plug-agent-section-head')].find((x) => /Idle/.test(x.textContent)); h?.click(); })()`);
     await sleep(250);
-    const idle = await cdp.evaluate(`({ rows: document.querySelectorAll('.plug-agent-row').length, ring: !!document.querySelector('.plug-agent-mark .plug-ring'), activeSection: document.querySelector('.plug-agent-section-head.idle')?.textContent || '' })`);
-    check('idleAgentSectionExpandable', idle.rows >= 1 && idle.ring, idle);
+    const idle = await cdp.evaluate(`({ rows: document.querySelectorAll('.plug-agent-row').length, dot: !!document.querySelector('.plug-agent-mark .plug-agent-status.idle .plug-status-circle'), activeSection: document.querySelector('.plug-agent-section-head.idle')?.textContent || '' })`);
+    check('idleAgentSectionExpandable', idle.rows >= 1 && idle.dot, idle);
 
     // Machine collapse hides its spaces.
     const machineBefore = await cdp.evaluate(`document.querySelectorAll('.plug-space').length`);

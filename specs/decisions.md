@@ -82,3 +82,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-109 | 2026-12-17 | Simplify [pane headers](experience.md#default-shell), share their status icons with Agents, and reveal the right-side actions on hover or focus. | Owner |
 | D-110 | 2026-12-17 | Match [pane header tooltips](experience.md#default-shell) to the corresponding Agents row and omit drag instructions. | Owner |
 | D-111 | 2026-12-17 | Move the machine name to the second line of [Agents rows](experience.md#default-shell) to give titles more room. | Owner |
+| D-112 | 2026-12-17 | Align [tab status indicators](experience.md#default-shell) and use a filled gray circle for Idle across all three surfaces. | Owner |
