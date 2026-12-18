@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Context menu scrollbars
+
+2026-12-17, spec 12. Isolated sidebar-notifications.mjs run plug-sidebar-mxsib7av-axoiz verified that the Space menu has zero scrollbar gutter while all items fit. Adding Git actions to an open menu near the bottom makes it scrollable and preserves the anchor, row positions and keyboard focus.
+
 ## Flat menus and color swatches
 
 2026-12-17, D-140 (07, 12). Isolated sidebar-notifications.mjs run plug-sidebar-mxsi6n6m-x0fpx verified flat rows in Graphite Aqua and Cyberpunk, a 36 px swatch column with no visible labels, direct selection, and an outline on the chosen swatch. Changing theme hue updated the visible swatches while the menu was open. Captured the default theme at 940 and 620 px and both alternate themes at 620 px. Repeated the isolated sidebar check with only these changes in plug-sidebar-mxsi9gy4-4to16. Build, 126 unit tests and the boundary contract passed in the separate checkout.

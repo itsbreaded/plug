@@ -178,15 +178,24 @@ try {
     const buttons=[...popup.querySelectorAll('button')];
     const {x,y,width}=popup.getBoundingClientRect();
     return { labels:buttons.map(button=>button.textContent.trim()), anchor:{x,y,width},
-      immediate:buttons.slice(0,3).map(button=>button.getBoundingClientRect().toJSON()) };
+      rowPositions:buttons.slice(0,3).map(button=>{ const { x, y, height }=button.getBoundingClientRect(); return {x,y,height}; }),
+      scrollbarWidth:popup.offsetWidth-popup.clientWidth-2,
+      scrollRange:popup.scrollHeight-popup.clientHeight };
   })()`;
   await ev('findButton("Color").focus({preventScroll:true}); window.initialMenu=document.querySelector(".plug-plugin-menu"); true');
   const firstMenu = await ev(menuShape);
   assert.deepEqual(firstMenu.labels, ['Rename', 'Color', 'Close']);
+  assert.equal(firstMenu.scrollRange, 0);
+  assert.equal(firstMenu.scrollbarWidth, 0);
   await ev('window.releaseGit(); true');
   await wait('!!findButton("New worktree")', 'Git actions appended to the open menu');
   await ev('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
-  assert.deepEqual(await ev(menuShape), { ...firstMenu, labels: [...firstMenu.labels, 'New worktree', 'Open worktree'] });
+  const extendedMenu = await ev(menuShape);
+  assert.deepEqual(extendedMenu.labels, [...firstMenu.labels, 'New worktree', 'Open worktree']);
+  assert.deepEqual(extendedMenu.anchor, firstMenu.anchor);
+  assert.deepEqual(extendedMenu.rowPositions, firstMenu.rowPositions);
+  assert.ok(extendedMenu.scrollRange > 0);
+  assert.ok(extendedMenu.scrollbarWidth > 0);
   assert.equal(await ev('window.initialMenu===document.querySelector(".plug-plugin-menu") && document.activeElement===findButton("Color")'), true);
   assert.equal(await ev('ctx().address'), previous);
   const colorRoot = '[aria-label="Space actions"]';

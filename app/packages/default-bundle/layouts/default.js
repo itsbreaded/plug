@@ -91,7 +91,7 @@ export const css = `
 .plug-plugin-menu.swatches .plug-menu-item { justify-content:center; min-height:24px; padding:3px; }
 .plug-menu-swatch { width:14px; height:14px; border-radius:3px; flex:none; }
 .plug-menu-item[aria-checked="true"] .plug-menu-swatch { outline:1px solid var(--plug-foreground); outline-offset:2px; }
-.plug-plugin-menu[aria-label="Space actions"] { width:min(192px, 90vw); scrollbar-gutter:stable; }
+.plug-plugin-menu[aria-label="Space actions"] { width:min(192px, 90vw); }
 .plug-workspace { flex:1; min-height:0; min-width:0; display:flex; padding:0; gap:0; }
 .plug-split { display:flex; flex:1; min-width:0; min-height:0; }
 .plug-split.row { flex-direction:row; }
