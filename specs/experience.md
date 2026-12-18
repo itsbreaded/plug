@@ -125,6 +125,25 @@ Animate the destination for 500 ms using the active Theme's accent or background
 
 The renderer identifies navigation and pointer requests separately from stored view state. The Layout draws pointer-transparent overlays without changing terminal geometry or input. See [isolated checks](research/plug-app-verification.md#pane-focus-animation).
 
+## Bundled UI style guide
+
+**Accepted (D-142).** Apply this to the default Layout and every surface shipped by a bundled Plugin. Plug is a compact terminal workspace. The sidebar and headers help you find work, see its state and act on it while the terminals take most of the window.
+
+### The workspace in practice
+
+In the workspace reference, Search, tabs and window controls share one shallow top row. Machines and Spaces sit above Agents in the sidebar. Indentation, quiet section labels and one divider explain the hierarchy. The three terminal panes meet at shared edges and their headers blend into the work surface. The active Tab has a thin accent line, the selected Space has a tinted row and the focused Pane has a thin outline. Names stay prominent. Counts, machine labels and timestamps stay smaller and quieter. Program marks, swatches, status dots and spinners carry meaning in a small space. The screenshot's violet, pink and cyan come from the selected Theme.
+
+### Design rules for new features
+
+- **Group with alignment and spacing.** Use the existing rows, headers, spacing and control sizes for similar things. Keep sections compact and leave usable room for labels and hit targets. Add a surface when it distinguishes a separate layer, such as a popup over a terminal.
+- **Make borders earn their space.** Use a single thin boundary when it identifies the focused Pane, makes a field recognizable, separates adjacent regions, or distinguishes a floating menu or dialog. Adjacent panes share an edge. Ordinary rows and nested groups stay flat. Context menus use one outline per popup, transparent rows at rest and a compact swatch picker.
+- **Spend accent color on meaning.** Use semantic Theme tokens for surfaces, text, hover, selection, focus, danger and status. Reserve saturated color for state or an available action. Support live theme and hue changes. Preserve recognizable tool logos and supply a label, shape or other cue alongside color where someone needs to distinguish states.
+- **Keep actions close to what they affect.** Reuse the established tab actions, inline controls, context menus and dialogs. Keep frequent actions discoverable. Reveal secondary actions on hover and keyboard focus, preserve the row's size and give icon-only controls accessible names. Put progress and errors beside the action that caused them when that context is available.
+- **Write only what helps someone act.** Prefer short labels in plain language and quieter secondary details. Titles, badges, instructions and counts earn a place when they help someone find, understand or change something. Follow the [bundled settings rule](architecture.md#bundled-settings) for controls.
+- **Keep feedback steady.** Maintain a visible keyboard focus cue and distinguish it from selection. Keep the anchor, focus and neighboring rows still when actions or status arrive. Use motion for state changes that benefit from it and honor reduced motion.
+
+For review, compare the feature beside existing Plug UI at wide and narrow widths. Check default, hover, focus, selected, disabled and error states where applicable. Try a light and dark Theme, including a live theme change. Keep only the outlines, labels and surfaces that aid comprehension or interaction.
+
 ## Themes and look
 
 **Accepted (D-114).** Appearance includes a 0–360° theme hue slider beside the Theme setting and a reset button. Adjustments preview immediately and save per theme after a short pause. Reset restores the original colors. The hue shift applies across the full active palette (D-115), including window and pane backgrounds, text, status colors, and terminal ANSI, default text, and cursor colors. Each color keeps its saturation, lightness, and opacity. Shades of gray have no hue to shift, and application-defined truecolor stays intact. Verified in isolated Electron at 1400 and 940 pixels with `node app/scripts/theme-hue.mjs`, including live recoloring of existing ANSI text, preserved application truecolor, keyboard adjustment, per-theme saves, restarting, and reset.

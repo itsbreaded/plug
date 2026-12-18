@@ -27,6 +27,8 @@ with chokidar (90 ms debounce).
   renderer code with brokered access to local files, processes and network services. Install only
   code you trust. Keep tokens out of served mod assets and plaintext settings.
 
+Bundled Layouts and Plugins follow the [bundled UI style guide](../specs/experience.md#bundled-ui-style-guide). Use it when adding controls, menus, panels or settings.
+
 ## Layout mods
 
 Use `api.setLayoutState(key, jsonValue)` for persistent workspace preferences. Read them from `api.useView().layoutState?.[layoutId]?.[key]`. Each Layout gets its own keys in the local view. Use stable IDs for references and check that referenced items still exist when restoring.

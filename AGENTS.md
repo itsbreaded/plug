@@ -20,7 +20,8 @@ The Electron implementation lives in `app/`. See the [roadmap](specs/roadmap.md)
 
 1. Follow the [numbered spec index](specs/README.md): read 01–03, then the affected area.
 2. Check [accepted decisions](specs/decisions.md) and [open questions](specs/open-questions.md). If the work depends on an open answer, stop and ask; do not assume it.
-3. Reuse the [verified reference notes](specs/research/herdr-notes.md) before re-researching a reference.
+3. For bundled UI, follow the [bundled UI style guide](specs/experience.md#bundled-ui-style-guide).
+4. Reuse the [verified reference notes](specs/research/herdr-notes.md) before re-researching a reference.
 
 ## Non-negotiable rules
 
