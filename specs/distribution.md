@@ -38,3 +38,7 @@ The v0.1.2 workflow failed before publication because the portable packaging ste
 ## Desktop v0.1.7
 
 2026-12-18. Candidate for Windows x64, Ubuntu x64 and Apple Silicon. The [release run](https://github.com/itsbreaded/plug/actions/runs/50256074955) at 1c6e62e published all five assets. Public GitHub digests and Windows feed SHA-512 matched. Both Unix packages passed shell restart checks. The Windows button upgraded v0.1.6 and verified all 39 bundled files and retained user mods. Automatic relaunch was not observed at the process-specific PLUG_HOME. [Standalone verification](https://github.com/itsbreaded/plug/actions/runs/50257199799) passed on a fresh hosted Windows default profile. Shell relaunch did not inherit the synthetic endpoint. The Search button installed v0.1.7 and reopened the same default home.
+
+## Desktop v0.1.8
+
+2026-12-18. First Linux and Mac updater candidate. [Native update tests](https://github.com/itsbreaded/plug/actions/runs/50257717510) passed using a disposable copy reporting an older version and a local feed serving the actual candidate artifact. The fixture checks automatic discovery, no download before click, a single verified install, replacement of the original entry point, a new process, preserved user files and core connectivity. The Linux runner uses sudo in place of interactive pkexec. Confirm real Linux authorization and an upgrade from an installed v0.1.8 when a newer version is available. Windows must upgrade from v0.1.7 using the public feed.
