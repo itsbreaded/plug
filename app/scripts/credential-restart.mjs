@@ -38,7 +38,12 @@ try {
     await first.wait("form.elements.token.placeholder.includes('Enter your')");
     assert.equal(await first.ev("ctx.secrets.has('https://example.invalid/test@example.invalid')"), false);
     await first.ev("form.elements.token.value='fixture-token'; form.requestSubmit()");
-    await first.wait("form.innerText.includes('Connected to')");
+    try {
+      await first.wait("form.innerText.includes('Connected to')");
+    } catch (error) {
+      console.error('Credential save status', await first.ev("form.innerText"));
+      throw error;
+    }
     const minutes = sharedDev ? 30 : 60;
     await first.ev(`ctx.setSetting('minutes',${minutes})`);
     await first.ev(`ctx.storage.set({last:${minutes}})`);

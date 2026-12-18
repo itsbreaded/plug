@@ -89,6 +89,13 @@ jobs:
               node scripts/credential-restart.mjs "$DESKTOP"
             '
           else
+            # A hosted runner has no interactive login to unlock the default keychain.
+            keychain="$RUNNER_TEMP/plug-test.keychain-db"
+            password=$(openssl rand -hex 24)
+            security create-keychain -p "$password" "$keychain"
+            security list-keychains -d user -s "$keychain"
+            security default-keychain -d user -s "$keychain"
+            security unlock-keychain -p "$password" "$keychain"
             node scripts/credential-restart.mjs "$DESKTOP"
           fi
       - uses: actions/upload-artifact@v6
