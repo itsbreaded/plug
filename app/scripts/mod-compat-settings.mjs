@@ -35,7 +35,7 @@ try {
     "window.loaded=[];window.api=__plug.kernel.getApi();window.q=s=>document.querySelector(s);window.plug.action('space.new',{name:'Discovery'})",
   );
   await wait("!!__plug.kernel.plugins.get('mod-compat')");
-  await ev(`window.picks=${JSON.stringify([null, first, first, second, first])};
+  await ev(`window.picks=${JSON.stringify([null, first, first, second])};
   window.compat=__plug.kernel.plugins.get('mod-compat').ctx;
   compat.host.pickDirectory=async()=>picks.shift();
   window.tools=()=>[...document.querySelectorAll('.plug-tools .plug-btn')];
@@ -67,10 +67,10 @@ try {
     await ev('toggles()[' + index + '].click()');
     await wait('ready() && toggles()[' + index + '].checked');
   }
-  await action('Choose folder');
-  await wait("!!button('Follow workspace')");
-  await action('Follow workspace');
-  await wait("!button('Follow workspace')");
+  assert.equal(
+    await ev("panel().innerText.includes('Working directory') || !!button('Choose folder')"),
+    false,
+  );
   assert.deepEqual(await ev('loaded'), []);
   for (const width of [1280, 680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -139,7 +139,7 @@ try {
     'mod-compat'
   ];
   assert.deepEqual(saved.sources, [{ directory: second, enabled: [] }]);
-  assert.equal(saved.folder, '');
+  assert.equal(saved.folder, undefined);
   // Stress the same dock with more tools than the title bar can hold.
   const enabled = Array.from({ length: 14 }, (_, i) => ({ name: 'fixture-' + i, title: 'Tool ' + (i + 1) }));
   for (const item of enabled) fixture(second, item.name, item.title, 'Loaded ' + item.title);

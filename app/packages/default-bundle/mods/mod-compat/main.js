@@ -18,7 +18,6 @@ function Panel({ ctx, placement, adapter }) {
   } = choices(ctx).find((item) => item.root === placement.itemId) ?? {};
   const dock = R.useRef(placement.dock);
   dock.current = placement.dock;
-  const folder = ctx.getSetting('folder', '').trim();
   const watch = ctx.getSetting('watch', false);
   ctx.api.useTheme();
   R.useEffect(() => {
@@ -68,7 +67,7 @@ function Panel({ ctx, placement, adapter }) {
         }
         // Keep the mounted session until the complete candidate is usable.
         candidate = session(refresh, report);
-        const instance = await adapter(ctx, candidate, root, folder, { ...placement, dock });
+        const instance = await adapter(ctx, candidate, root, { ...placement, dock });
         if (closed) return;
         candidate.check();
         instance.render();
@@ -104,16 +103,7 @@ function Panel({ ctx, placement, adapter }) {
       candidate?.dispose();
       current?.cx.dispose();
     };
-  }, [
-    root,
-    folder,
-    watch,
-    adapter,
-    placement.spaceKey,
-    placement.tabKey,
-    placement.address,
-    placement.machine,
-  ]);
+  }, [root, watch, adapter, placement.spaceKey, placement.tabKey, placement.address, placement.machine]);
   if (!root) return null;
   let body,
     issue = error;

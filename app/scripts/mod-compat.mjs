@@ -81,7 +81,7 @@ writeFileSync(
   join(run.appHome, 'settings.json'),
   JSON.stringify({
     enabledPlugins: ['mod-compat'],
-    pluginSettings: { 'mod-compat': { directory, watch: true } },
+    pluginSettings: { 'mod-compat': { directory, watch: true, folder: join(run.runDir, 'stale-override') } },
   }),
 );
 let host, peer;

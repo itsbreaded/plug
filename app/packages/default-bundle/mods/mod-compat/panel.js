@@ -30,8 +30,8 @@ async function asset(path, binary) {
 
 export function plugin(id, views, standalone, resumeHome) {
   const enabled = (name) => Object.hasOwn(views, name);
-  const start = (ctx, cx, root, folder, placement) =>
-    mount(ctx, cx, root, folder, placement, {
+  const start = (ctx, cx, root, placement) =>
+    mount(ctx, cx, root, placement, {
       create: views[root.split('/').pop()],
       child: start,
       enabled,
@@ -54,7 +54,7 @@ export function plugin(id, views, standalone, resumeHome) {
       report('');
       if (!placement.spaceKey) return;
       const cx = session(refresh, report);
-      start(ctx, cx, id + '/' + name, '', { ...placement, dock }).then(
+      start(ctx, cx, id + '/' + name, { ...placement, dock }).then(
         (instance) => {
           if (!cx.stopped) setView(instance);
         },

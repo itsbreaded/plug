@@ -129,7 +129,7 @@ export function palette(t) {
   };
 }
 
-export async function mount(ctx, cx, root, folder, placement, services) {
+export async function mount(ctx, cx, root, placement, services) {
   const { enabled, create, child: mountChild, asset } = services;
   const prefix = 'compat:' + root + ':';
   const directory = root.slice(0, root.lastIndexOf('/'));
@@ -147,7 +147,7 @@ export async function mount(ctx, cx, root, folder, placement, services) {
       localStorage.setItem(prefix + k, v);
     },
   };
-  const world = workspace(ctx.api, placement, folder);
+  const world = workspace(ctx.api, placement);
   const { tab, machine, spaces, panes, focused } = world;
   const props = placement.props ?? {
     ...(root.endsWith('/win98') ? { role: 'desktop' } : {}),
@@ -166,8 +166,6 @@ export async function mount(ctx, cx, root, folder, placement, services) {
     cx.check();
   }
   if (machine) await verifyCore();
-  if (folder && !/^(?:[A-Za-z]:[\\/]|[\\/]{2}|\/)/.test(folder))
-    throw Error('Choose an absolute local working directory.');
   const cache = await imageCache(ctx, cx);
   cx.check();
   let dialog, resolveCommand;
@@ -288,7 +286,7 @@ export async function mount(ctx, cx, root, folder, placement, services) {
     closeChild();
     const guest = { id: overlay, properties, cx: session(cx.notify, cx.error) };
     child = guest;
-    mountChild(ctx, guest.cx, directory + '/' + mod, folder, {
+    mountChild(ctx, guest.cx, directory + '/' + mod, {
       ...placement,
       settingsBridge,
       closing: false,
@@ -328,15 +326,7 @@ export async function mount(ctx, cx, root, folder, placement, services) {
     spaces,
     panes,
     focused,
-    ...desktop(
-      ctx,
-      cx,
-      world,
-      { ...placement, directory, asset, localOnly: !!folder },
-      props,
-      storage,
-      verifyCore,
-    ),
+    ...desktop(ctx, cx, world, { ...placement, directory, asset }, props, storage, verifyCore),
     pickFiles: (opts) => bridge.pickFiles(opts),
     closeOverlay(id) {
       if (closing || cx.stopped) return;

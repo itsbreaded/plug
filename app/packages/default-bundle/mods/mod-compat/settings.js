@@ -9,7 +9,6 @@ export function settings(ctx) {
   const [busy, setBusy] = R.useState(false);
   const [revision, refresh] = R.useReducer((n) => n + 1, 0);
   const paths = JSON.stringify(list.map((item) => item.directory));
-  const folder = ctx.getSetting('folder', '');
   const watch = ctx.getSetting('watch', false);
   const total = list.reduce((n, item) => n + item.enabled.length, 0);
   R.useEffect(() => {
@@ -39,11 +38,10 @@ export function settings(ctx) {
       setBusy(false);
     }
   }
-  const choose = (working = false) =>
+  const choose = () =>
     update(async () => {
       const picked = await ctx.host.pickDirectory();
       if (!picked) return;
-      if (working) return ctx.setSetting('folder', picked);
       const directory = await ctx.host.realpath(picked);
       const current = sources(ctx);
       if (current.some((source) => directoryKey(source.directory) === directoryKey(directory))) {
@@ -104,18 +102,12 @@ export function settings(ctx) {
     <div className="plug-form-row">
       <strong style=${{ flex: 1 }}>Mod directories</strong>
       ${!!list.length && html`<button type="button" className="plug-btn small" disabled=${busy} onClick=${() => refresh()}>Refresh</button>`}
-      <button type="button" className="plug-btn primary" disabled=${busy} onClick=${() => choose()}>Add directory</button>
+      <button type="button" className="plug-btn primary" disabled=${busy} onClick=${choose}>Add directory</button>
     </div>
     <div className="plug-hint">Use Add directory to find herdr desktop mods. Enable only mods you trust. They can run commands and change files.</div>
     ${message && html`<div role="status">${message}</div>`}
     ${list.map(directoryCard)}
     ${!!total && html`<div className="plug-hint">Open enabled mods from the top right, under More tools when space is limited.</div>`}
-    <div className="plug-form-row">
-      <div style=${{ flex: '1 1 150px', minWidth: 0, overflowWrap: 'anywhere' }}><strong>Working directory</strong><div className="plug-hint">Where mods work on files. Use Add directory above to find mods.</div>
-      <div className="plug-hint">${folder || 'Follow the active workspace'}</div></div>
-      ${folder && html`<button type="button" className="plug-btn small" disabled=${busy} onClick=${() => update(() => ctx.setSetting('folder', ''))}>Follow workspace</button>`}
-      <button type="button" className="plug-btn small" disabled=${busy} onClick=${() => choose(true)}>Choose folder</button>
-    </div>
     <label className="plug-appearance-row" style=${{ padding: 0, borderTop: '1px solid var(--plug-border)' }}><input type="checkbox" style=${{ order: 1 }} checked=${watch} disabled=${busy} onChange=${(
       event,
     ) => {

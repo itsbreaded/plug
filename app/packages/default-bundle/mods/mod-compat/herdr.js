@@ -3,7 +3,7 @@ import { loadGraph } from './modules.js';
 import { mount } from './view.js';
 export { session, palette, preserveDrafts } from './view.js';
 
-export async function herdr(ctx, cx, root, folder, placement) {
+export async function herdr(ctx, cx, root, placement) {
   const read = async (path) => {
     cx.check();
     const source = await ctx.host.readText(root + '/' + path);
@@ -17,7 +17,7 @@ export async function herdr(ctx, cx, root, folder, placement) {
   const directory = root.slice(0, root.lastIndexOf('/'));
   const name = root.slice(root.lastIndexOf('/') + 1);
   const enabled = (mod) => mod === name || choices(ctx).some((item) => item.root === directory + '/' + mod);
-  const instance = await mount(ctx, cx, root, folder, placement, {
+  const instance = await mount(ctx, cx, root, placement, {
     enabled,
     child: herdr,
     create: (bindings) =>

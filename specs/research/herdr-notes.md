@@ -2,6 +2,8 @@
 
 ## Desktop mod host translation
 
+D-184. The [settings exercise](../../app/scripts/mod-compat-settings.mjs) checks that only package discovery and import use directory pickers. The [workspace test](../../app/tests/mod-compat.test.ts) distinguishes a moving pane cwd from its Space folder. The [Files & Git exercise](../../app/scripts/mod-compat.mjs) sets a stale local override while exercising local and peer repositories.
+
 2026-12-18. Local hc 0.1.23 help and schema expose machine.exec, file.read and file.write. The [Files & Git exercise](../../app/scripts/mod-compat.mjs) compared the ID from `hc server status --json` with Plug's connected core before using `hc exec --on` or `hc file read --on`. The peer used another isolated session on the same Windows host. When sh was absent, hc returned a nonzero result with a JSON spawn_failed error on stderr. The desktop mod expects a thrown error before retrying its Windows listing with PowerShell. Preserve ordinary program exit codes, including Git's nonzero results.
 
 The installed Files & Git package checked on 2026-12-18 differs from a90e453 in nine JavaScript files after newline normalization. Its main view registers on_key_up during construction, so omitting the method prevents first paint. Its added browser-preview.js expects a bundled launcher, background hc terminals and herdr-app pane management. The adapter replaces that module's preview methods in memory to display saved HTML without starting browser terminals. No source or configuration in the installed package was changed.

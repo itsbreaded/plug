@@ -1,43 +1,38 @@
 // Preserve the active Space and machine identity in guest snapshots. Never let a peer path fall through to a local process.
-export function workspace(api, placement, folder) {
-  const machine = folder ? null : (placement.machine ?? null);
+export function workspace(api, placement) {
+  const machine = placement.machine ?? null;
   const tab = placement.tabKey || 'local';
   function current() {
     const entry = api.listSpaces().find((s) => s.key === placement.spaceKey);
-    if (!folder && (!entry || entry.machine !== machine))
-      throw Error('Workspace changed. Reopen the mod tab.');
+    if (!entry || entry.machine !== machine) throw Error('Workspace changed. Reopen the mod tab.');
     return entry;
   }
   function spaces() {
     const active = current();
-    const entries = folder ? [active] : api.listSpaces();
+    const entries = api.listSpaces();
     const selected = api.getState?.().view?.spaces;
     return entries.map((entry) => {
-      const tabs = folder
-        ? [{ id: tab, active: true }]
-        : entry.space.tabs.map((t) => {
-            const id = entry.key + '::' + t.id;
-            return {
-              id,
-              name: t.name,
-              active:
-                id === tab ||
-                (entry.key !== active.key && (selected?.[entry.key] ?? entry.space.tabs[0]?.id) === t.id),
-            };
-          });
+      const tabs = entry.space.tabs.map((t) => {
+        const id = entry.key + '::' + t.id;
+        return {
+          id,
+          name: t.name,
+          active:
+            id === tab ||
+            (entry.key !== active.key && (selected?.[entry.key] ?? entry.space.tabs[0]?.id) === t.id),
+        };
+      });
       return {
-        id: entry?.key || placement.spaceKey || 'local',
-        name: entry?.space.name || folder || 'Local',
-        machine: folder ? null : entry.machine,
-        active: folder ? true : entry.key === active.key,
+        id: entry.key,
+        name: entry.space.name,
+        machine: entry.machine,
+        active: entry.key === active.key,
         tabs,
-        folder:
-          folder || entry?.terminals.find((t) => t.address === placement.address)?.cwd || entry?.space.folder,
+        folder: entry.space.folder,
       };
     });
   }
   function panes() {
-    if (folder) return [];
     current();
     const result = [];
     for (const entry of api.listSpaces()) {

@@ -131,7 +131,7 @@ it('keeps pane paths scoped to their machine and follows the current core snapsh
   const space = { name: 'test', folder: '/fallback', tabs: [{ id: 't', root }] };
   const entry = { key: 'peer/s', machine: 'peer', space, terminals: [terminal] };
   const api = { listSpaces: () => [entry] };
-  const current = workspace(api, placement, '');
+  const current = workspace(api, placement);
   expect(current.focused()).toMatchObject({
     pane: 'b',
     cwd: '/second',
@@ -140,12 +140,11 @@ it('keeps pane paths scoped to their machine and follows the current core snapsh
   });
   expect(current.agents()).toMatchObject([{ address: 'peer/b', app: 'demo' }]);
   terminal.cwd = '/moved';
-  expect(current.spaces()[0].folder).toBe('/moved');
+  expect(current.focused()?.cwd).toBe('/moved');
+  expect(current.spaces()[0]).toMatchObject({ machine: 'peer', folder: '/fallback' });
   entry.machine = 'different';
   expect(current.panes).toThrow('Workspace changed');
-  const override = workspace(api, placement, 'C:/demo');
-  expect(override.spaces()[0]).toMatchObject({ machine: null, folder: 'C:/demo' });
-  expect(override.panes()).toEqual([]);
+  expect(current.spaces).toThrow('Workspace changed');
 });
 
 it('serializes publication across views and drops retired queued saves', async () => {

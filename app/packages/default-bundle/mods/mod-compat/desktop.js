@@ -47,15 +47,13 @@ export function desktop(ctx, cx, workspace, placement, props, storage, verifyCor
   const { api } = ctx;
   const settings = () => api.getState().settings ?? {};
   const terminals = () =>
-    placement.localOnly
-      ? []
-      : (api.getState().world.terminals ?? []).map((t) => ({
-          ...t.raw,
-          ...t,
-          app: t.status?.app,
-          status: t.status?.state ?? null,
-          program: t.raw?.program ?? (t.status?.app ? { name: t.status.app, agent: true } : null),
-        }));
+    (api.getState().world.terminals ?? []).map((t) => ({
+      ...t.raw,
+      ...t,
+      app: t.status?.app,
+      status: t.status?.state ?? null,
+      program: t.raw?.program ?? (t.status?.app ? { name: t.status.app, agent: true } : null),
+    }));
   const orderKey = 'agentOrder';
   const order = () => JSON.parse(storage.getItem(orderKey) || '[]');
   return {
