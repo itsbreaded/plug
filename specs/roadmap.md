@@ -18,7 +18,7 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 - **D-088** [Appearance file discovery](research/plug-app-verification.md#appearance-file-discovery) passed isolated checks for Layouts, Themes and plugin-only toggles.
 
-- **D-085** [Appearance groups and pane focus animation](research/plug-app-verification.md#pane-focus-animation) passed isolated checks. Native notification activation still needs a Windows notification-center click.
+- **D-085** [Appearance groups and Trace default](research/plug-app-verification.md#pane-focus-animation) passed isolated checks. Native notification activation still needs a Windows notification-center click.
 
 - **Partial (D-083)** [Machines settings and post-error version checks](research/plug-app-verification.md#machines-settings) passed isolated checks. Verify a real remote update through ProxyJump.
 

@@ -53,9 +53,9 @@ The current `keys.json` merges user `global` and `terminal` overrides with bundl
 
 ## Pane focus animation
 
-**Accepted (D-085).** Settings → Appearance → Pane focus animation offers None, Border Pulse, Glow (default), Flash, Trace and Spotlight. The default Layout previews the choice on two small sample panes and saves paneFocusAnimation in app settings. None disables the effect. Spotlight dims the other visible panes and uses Glow when only one pane is visible.
+**Accepted (D-085, D-090).** Settings → Appearance → Pane focus animation offers None, Border Pulse, Glow, Flash, Trace (default) and Spotlight. The default Layout previews the choice on two small sample panes and saves paneFocusAnimation in app settings. None disables the effect. Spotlight dims the other visible panes and uses Glow when only one pane is visible.
 
-Animate the destination for 500 ms using the active Theme's accent or background. Agents, notification activation, directional navigation, tab and Space navigation, palette actions and explicit mod focus requests all qualify. Repeating a jump restarts the effect. Under D-086, **Also animate direct pane clicks** (animatePaneClicks) defaults to off. Clicking a terminal or header cancels the current effect and starts the selected animation only when enabled. None disables the toggle and preserves its saved value. Leave passive refresh, restoration, typing and resizing quiet.
+Animate the destination for 500 ms using the active Theme's accent or background. Agents, notification activation, directional navigation, tab and Space navigation, palette actions and explicit mod focus requests all qualify. Repeating a jump restarts the effect. The direct-click toggle (animatePaneClicks) defaults to off under D-086 and is labeled **Hide direct pane clicks** under D-090. Clicking a terminal or header cancels the current effect and starts the selected animation only when the toggle is enabled. None disables the toggle and preserves its saved value. Leave passive refresh, restoration, typing and resizing quiet.
 
 The renderer identifies navigation and pointer requests separately from stored view state. The Layout draws pointer-transparent overlays without changing terminal geometry or input. See [isolated checks](research/plug-app-verification.md#pane-focus-animation).
 

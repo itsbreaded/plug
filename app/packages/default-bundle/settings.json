@@ -1,7 +1,7 @@
 {
   "layout": "default",
   "theme": "dark",
-  "paneFocusAnimation": "glow",
+  "paneFocusAnimation": "trace",
   "animatePaneClicks": false,
   "terminalFontSize": 14,
   "terminalFontFamily": "\"Cascadia Mono\", \"Consolas\", \"Courier New\", monospace",

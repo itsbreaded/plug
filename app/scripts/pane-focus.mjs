@@ -29,9 +29,9 @@ try {
   await sleep(600);
   assert.deepEqual(await ev('playing()'), []);
   await ev("k.dispatchAction('pane.go:left')");
-  await wait("active()===first && playing().includes('glow')");
+  await wait("active()===first && playing().includes('trace')");
   await ev("document.querySelector('.plug-agent-row').click()");
-  await wait("active()===second && playing().includes('glow')");
+  await wait("active()===second && playing().includes('trace')");
   await ev(`document.querySelector('.plug-pane:not(.active) .plug-terminal-wrap').dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}))`);
   await wait("active()===first");
   await sleep(90);
@@ -42,10 +42,11 @@ try {
     console.log('Notification activation unavailable in this build, testing the address route');
     await ev("api.focusTerminalAddress(second); true");
   }
-  await wait("active()===second && playing().includes('glow')");
+  await wait("active()===second && playing().includes('trace')");
   await ev("k.dispatchAction('app.settings')");
   await wait("!!choice()");
-  assert.equal(await ev('choice().value'), 'glow');
+  assert.equal(await ev('choice().value'), 'trace');
+  assert.equal(await ev('clickToggle().closest("label").textContent.trim()'), 'Hide direct pane clicks');
   assert.equal(await ev('clickToggle().checked'), false);
   assert.deepEqual(await ev("[...document.querySelectorAll('.plug-appearance h3')].map(h=>h.textContent)"), ['Layout and theme','Pane focus','General']);
   const themeSelect = "document.querySelectorAll('.plug-appearance select')[1]";
@@ -53,8 +54,6 @@ try {
     await ev(themeSelect + ".value='cyberpunk';" + themeSelect + ".dispatchEvent(new Event('change',{bubbles:true}))");
     await wait("k.getState().themeId==='cyberpunk'");
   }
-  await ev("choice().value='trace'; choice().dispatchEvent(new Event('change',{bubbles:true}))");
-  await wait("k.getState().settings.paneFocusAnimation==='trace'");
   for (const width of [1280, 680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', {width,height:800,deviceScaleFactor:1,mobile:false});
     await sleep(150);

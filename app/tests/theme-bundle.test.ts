@@ -33,7 +33,7 @@ describe('bundled default bundle', () => {
     const settings = JSON.parse(fs.readFileSync(bundle('settings.json'), 'utf8'));
     expect(settings.layout).toBe('default');
     expect(settings.theme).toBe('dark');
-    expect(settings.paneFocusAnimation).toBe('glow');
+    expect(settings.paneFocusAnimation).toBe('trace');
     expect(settings.animatePaneClicks).toBe(false);
     expect(settings).not.toHaveProperty('terminalCopyOnSelect');
     expect(settings).not.toHaveProperty('terminalClipboardWrites');

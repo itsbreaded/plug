@@ -636,7 +636,7 @@ export default function createLayout(api) {
   }
 
   const focusEffects = { none: 'None', pulse: 'Border Pulse', glow: 'Glow', flash: 'Flash', trace: 'Trace', spotlight: 'Spotlight' };
-  const focusEffect = value => Object.hasOwn(focusEffects, value) ? value : 'glow';
+  const focusEffect = value => Object.hasOwn(focusEffects, value) ? value : 'trace';
 
   function FocusLayer() {
     return html`<div className="plug-focus-layer" aria-hidden="true">
@@ -711,7 +711,7 @@ export default function createLayout(api) {
           </div>
         </div>
         <label className="plug-appearance-row">
-          Also animate direct pane clicks
+          Hide direct pane clicks
           <input id="plug-focus-clicks" type="checkbox" checked=${onClicks === true} disabled=${effect === 'none'}
             onChange=${e => void api.setSettings({ animatePaneClicks: e.currentTarget.checked })} />
         </label>
