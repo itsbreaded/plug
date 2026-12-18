@@ -64,6 +64,8 @@ These come from decisions the owner has made (see `decisions.md`). They are bind
 
 ### Review passes
 
+Use the [Plug cleanup audit](.agents/skills/plug-cleanup-audit/SKILL.md) for dead code, fragmented logic and leftovers from feature changes. Invoke it with `$plug-cleanup-audit` or follow the linked workflow directly.
+
 Another agent may review the specs. Reviewers follow [specs/reviews/README.md](specs/reviews/README.md): they write findings to `specs/reviews/YYYY-MM-DD-<scope>.md` using the template, verify claims against the references, add/raise OQs, and **never silently change accepted decisions**. Findings are then worked out as normal small changes referencing their `F-nn` IDs. A Blocker finding pauses work that depends on that part of the spec.
 
 ### Changes

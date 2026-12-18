@@ -1,0 +1,4 @@
+interface:
+  display_name: "Plug Cleanup Audit"
+  short_description: "Trace dead code, split logic and feature leftovers in Plug"
+  default_prompt: "Use $plug-cleanup-audit to audit recent Plug changes for dead code, fragmented logic and obsolete behavior. Rank findings by impact and show evidence before suggesting removals."
