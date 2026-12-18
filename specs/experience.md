@@ -4,7 +4,7 @@
 
 ## Default shell
 
-Newly opened panes use the Layout's agent detection for terminal tooltips. Rendering the pane continues for shells and agents.
+The tested Layout derives the program icon and tooltip from the same terminal classification. Pane headers render for shells and agents.
 
 **Accepted (D-125).** The Agents pin scales to the timestamp slot and the row height. Showing the pin leaves the neighboring title, details, and status in place. The sidebar verification measured timestamp slots from 13.3 to 21 pixels wide at two sidebar widths and confirmed that the neighboring bounds stayed fixed.
 
