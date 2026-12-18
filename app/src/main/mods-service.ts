@@ -16,6 +16,8 @@ const MIME: Record<string, string> = {
   '.jpeg': 'image/jpeg',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
   '.ttf': 'font/ttf',
   '.txt': 'text/plain; charset=utf-8',
 };
@@ -269,7 +271,8 @@ export class ModsService {
         const parts = rel.split('/');
         // Put the URL generation ahead of the existing asset route. This keeps
         // unversioned links and ordinary subdirectory names valid.
-        const versioned = /^~gen-\d+$/.test(parts[0] ?? '') && parts[1] === 'mods' && parts.length > 3;
+        const versioned = /^~gen-\d+$/.test(parts[0] ?? '') && ((parts[1] === 'mods' && parts.length > 3) ||
+          (parts[1] === 'layouts' && parts.length > 2));
         if (versioned) parts.shift();
         const area = parts[0];
         if (
@@ -285,7 +288,7 @@ export class ModsService {
         try {
           const base = fs.realpathSync(root);
           resolved = fs.realpathSync(path.join(base, ...parts));
-          const relative = path.relative(path.join(base, area, ...(versioned ? [parts[1]!] : [])), resolved);
+          const relative = path.relative(path.join(base, area, ...(versioned && area === 'mods' ? [parts[1]!] : [])), resolved);
           if (path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)) {
             res.writeHead(403).end();
             return;
@@ -294,7 +297,7 @@ export class ModsService {
         } catch {
           if (versioned && this.missingAssets.size < 100 && !this.missingAssets.has(rest)) {
             this.missingAssets.add(rest);
-            this.log('plugin-asset-missing', { source, file: parts.join('/').slice(0, 1024), generation: rest.match(/\/~gen-(\d+)\//)?.[1] });
+            this.log(area === 'mods' ? 'plugin-asset-missing' : 'layout-asset-missing', { source, file: parts.join('/').slice(0, 1024), generation: rest.match(/\/~gen-(\d+)\//)?.[1] });
           }
           res.writeHead(404).end();
           return;
@@ -357,6 +360,9 @@ export class ModsService {
     const schedule = (event: string, file: string) => {
       this.log('mods-change', { event, file });
       for (const root of roots) {
+        const layoutsDir = path.join(root, 'layouts');
+        const child = path.relative(layoutsDir, file).split(path.sep)[0];
+        if (child && child !== '..') this.changedPackages.add(path.join(layoutsDir, child));
         const modsDir = path.join(root, 'mods');
         const relative = path.relative(modsDir, path.resolve(file));
         if (!relative || path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep))
@@ -433,6 +439,11 @@ export class ModsService {
         const id = file.slice(0, -3);
         const full = path.join(layoutsDir, file);
         const meta = readLayoutMeta(full);
+        // A Layout owns its entry and the adjacent, same-named asset tree.
+        // Move the generation before both so relative imports inherit it.
+        const previous = this.snapshot.layouts.find(layout => layout.file === full);
+        const changed = !previous || changedPackages.has(full) ||
+          changedPackages.has(path.join(layoutsDir, id)) || reload === true;
         layouts.set(id, {
           id,
           kind: 'layout',
@@ -440,7 +451,9 @@ export class ModsService {
           title: meta.title || titleFromId(id),
           description: meta.description,
           source,
-          url: `${this.moduleBaseUrl}/${source}/layouts/${encodeURIComponent(file)}?v=${mtimeTag(full)}`,
+          url: changed
+            ? `${this.moduleBaseUrl}/${source}/~gen-${this.revision + 1}/layouts/${encodeURIComponent(file)}`
+            : previous.url,
           file: full,
           error: null,
         });

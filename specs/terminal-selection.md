@@ -53,6 +53,8 @@ From app, run `node scripts/fullscreen-copy.mjs` with PLUG_BACKGROUND_TEST=1 aft
 
 ## Implementation verification
 
+The [showcase](mods.md#showcase-delivery) regression pass found that the split host can mount before the primary viewport is restored. The drag probe waits for the target row to become visible before computing coordinates. It does not wait for the secondary stream.
+
 Recorded Phase 1 run: `cd app && npm run test:selection`, isolated Windows Electron window (`app/results/terminal-selection.json`, generated locally). It checks real pointer/key input and OS clipboard, late attach during drag, explicit copy with a blurred textarea, retained-history Select All without partial copy, Escape, first key/IME, double/triple-click, automatic-copy counts/cancellation/failure, cross-pane/Tab/Space clearing, live theme preservation, and release outside. It captured light/dark and full/narrow screenshots. The acceptance checklist below is broader than the named assertions in that report.
 
 Add focused tests for gesture/focus arbitration, routing, invalidation and clipboard policy alongside the relevant phase. Use the existing isolated Electron QA runner with a disposable app home and verified separate core endpoint; never use the owner's terminals. Record the real input and clipboard assertions and the phase's acceptance results. A proposed phase is not a claim of current support.

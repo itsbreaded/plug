@@ -89,6 +89,15 @@ reparents existing emulators across layout remounts). Avoid recreating terminal 
 reloads; use `api.dispatchAction` / kernel actions for Space/tab/pane mutations and local view for
 focus/zoom/weights/swaps.
 
+### Desktop Layouts
+
+Keep `layouts/desk.js` as the entry and put its helpers and assets in `layouts/desk/`. Import `./desk/lib/label.js` normally. A save anywhere in that tree versions the whole graph. Side effects belong in React effects with cleanup so failed imports leave the working Layout intact.
+
+- Await `api.assetUrl(new URL('./desk/icon.svg', import.meta.url), controller.signal)` for an image, font or sound. Abort the controller on cleanup to stop fetches and revoke object URLs. Pause audio and remove registered FontFace objects. See [Signal desk](scripts/fixtures/showcase.js).
+- Call `api.useLayoutAppearance({ theme: 'graphite-aqua', fontFamily: 'DeskMono', fontSize: 22.857, background: '#102237', foreground: '#bae9f5', cursor: '#ffba50', backgroundOpacity: 0 })` once in the root component. All fields are optional. Load and register custom fonts first. Opacity ranges from 0 to 1 and affects default cells. Explicit user theme and font settings win independently. Switching away releases the suggestion.
+- Register `api.useLayoutCommand('desktop', toggle, 'ctrl-shift-f9')`. Rebind with `{"layout:desk":{"ctrl-shift-f8":"desktop"}}` in keys.json. Set a chord to an empty string to suppress it. Terminal and global bindings take precedence. Editors and focused descendants of `data-plug-keys-local` keep their own keys.
+- Unmount hidden Panes and keep hidden IDs by `tabKey`. Observe `api.useKernelState().paneFocusRequest` for explicit navigation, including repeated selection. Use `api.focusTerminalAddress(address)` for attention. Pass `renderStatus({kind, message, exitCode})` to TerminalPane for error, missing or finished UI. Return null for the built-in presentation.
+
 ## Plugin mods
 
 In the default Layout, the first line of `description` is the summary in the Plugins list. Use additional paragraphs for details, separated by `\n` in JSON. The info icon opens the full text even while the plugin is disabled. An enabled plugin can add a `plugin.info` panel for read-only details such as live status. Reserve `settings` fields and the `settings.plugin` panel for editable controls. The settings header offers the same information popup.

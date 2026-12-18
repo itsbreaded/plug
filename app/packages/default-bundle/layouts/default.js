@@ -3013,7 +3013,7 @@ export default function createLayout(api) {
                     On branch main<br />Aa Bb Zz · 0O 1Il · {} [] () =>
                   </div>
                   <div className="plug-settings-actions">
-                    <span className="plug-hint">Applies to new or reconnected panes.</span>
+                    <span className="plug-hint">Saving updates open panes.</span>
                     <button type="button" className="plug-btn plug-font-reset" disabled=${!fontDefaults}
                       onClick=${()=>{ setFontFamily(fontDefaults.terminalFontFamily); setFontSize(String(fontDefaults.terminalFontSize)); }}>Restore defaults</button>
                     <button type="button" className="plug-btn primary" onClick=${() => void saveFonts()}>Save font</button>

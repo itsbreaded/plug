@@ -245,6 +245,23 @@ export class TerminalManager {
     }
   }
 
+  applyFont(family: string, size: number): void {
+    for (const record of this.records.values()) {
+      if (record.disposed) continue;
+      if (record.container) {
+        this.captureViewport(record);
+        if (record.viewport?.anchor && !record.scrollRestore) {
+          const { anchor, scrollTop, scrollback, inputSeq } = record.viewport;
+          record.scrollRestore = { anchor, scrollTop, scrollback, inputSeq };
+          record.viewport.anchor = null;
+        }
+      }
+      record.surface.setFont(family, size);
+      record.startupFit = null;
+      if (record.container) this.scheduleFit(record);
+    }
+  }
+
   applyTheme(theme: SurfaceTheme): void {
     for (const record of this.records.values()) {
       if (!record.disposed) record.surface.setTheme(theme);
@@ -392,6 +409,7 @@ export class TerminalManager {
         }
         record.container = container;
         container.appendChild(record.surface.element);
+        record.surface.measureFont();
       }
       if (record.error && opts.onError) opts.onError(record.error);
     }

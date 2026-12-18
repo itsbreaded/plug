@@ -268,7 +268,15 @@ async function main() {
     );
     // Select in the still-mounted primary pane while the new pane's init/attach is
     // in flight; late attach / deferred active-pane focus must not steal focus.
-    const attachRow = await rowInfo(cdp, primary, 'ALPHA bravo');
+    // The split can detach the primary grid for a frame before its viewport is restored.
+    // Wait only for the drag target, never for the other terminal to attach.
+    let attachRow;
+    for (let attempt = 0; attempt < 60; attempt++) {
+      attachRow = await rowInfo(cdp, primary, 'ALPHA bravo');
+      if (attachRow && !attachRow.error) break;
+      await sleep(16);
+    }
+    if (!attachRow || attachRow.error) throw Error('Missing drag target: ' + JSON.stringify(attachRow));
     const attachedAtGestureStart = await cdp.evaluate(
       `!!window.__plug.terminalStates().surfaces[${JSON.stringify(secondary)}]?.attached`,
     );

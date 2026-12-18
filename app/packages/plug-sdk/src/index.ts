@@ -154,6 +154,7 @@ export interface ThemeTokens {
 export interface Settings {
   layout: string;
   theme: string;
+  appearanceOverrides?: string[];
   themeHue?: Record<string, number>;
   terminalFontSize: number;
   terminalFontFamily: string;

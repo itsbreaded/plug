@@ -21,6 +21,8 @@ If the saved target has disappeared, prefer the previously focused surviving pan
 
 ## Kernel storage
 
+**D-163.** Theme, terminal font family and terminal font size in user settings take precedence over [Layout suggestions](mods.md#showcase-delivery), including values equal to bundled defaults. Older full settings files cannot distinguish previously copied defaults from deliberate choices. Preserve those values. Unrelated saves now leave absent appearance keys absent. The merged settings snapshot reports these explicit keys in `appearanceOverrides` without persisting that derived list.
+
 [Key Bindings](experience.md#key-bindings) saves differences from built-in and bundled defaults in the app home. An empty action in a user section removes an inherited chord. Reset clears Global and Terminal overrides while preserving other sections.
 
 The kernel writes local settings, keys, view and per-plugin JSON data atomically. Plugin data is scoped by plugin ID in the API and survives disable/reload; this is not a security boundary. Plugins own their data format and migrations. The kernel stores data without interpreting plugin layout or session policy.

@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { CellData } from '@wterm/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { tabKeyOf, paneAddress } from '../src/renderer/src/app/world-utils';
+import { ModsService } from '../src/main/mods-service';
 import { PluginSecretsStore } from '../src/main/plugin-secrets';
 import { AppStorage, pluginFileKey } from '../src/main/storage';
 import { PluginLifetime, waitForPluginRetirement } from '../src/renderer/src/app/plugin-lifetime';
@@ -17,6 +19,52 @@ function temporaryHome() {
 
 afterEach(() => {
   for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true });
+});
+
+it('versions nested Layout imports and assets without replacing unrelated Layouts', async () => {
+  const home = temporaryHome();
+  const tree = path.join(home, 'layouts', 'desk', 'lib');
+  fs.mkdirSync(tree, { recursive: true });
+  for (const name of ['desk', 'other']) fs.writeFileSync(path.join(home, 'layouts', name + '.js'), '');
+  const leaf = path.join(tree, 'value.js');
+  fs.writeFileSync(leaf, 'export default 1');
+  const service = new ModsService({
+    userDir: home, bundledDir: home, skipBundled: true, onSnapshot() {}, log() {},
+  });
+  try {
+    const urls = () => service.getSnapshot().layouts.map(layout => layout.url);
+    await service.start();
+    const [desk, other] = urls();
+    const url = (base: string) => new URL('./desk/lib/value.js', base);
+    expect(await (await fetch(url(desk!))).text()).toBe('export default 1');
+    // Let chokidar complete initial enumeration before writing.
+    await new Promise(resolve => setTimeout(resolve, 200));
+    fs.writeFileSync(leaf, 'export default 2');
+    await vi.waitFor(() => expect(url(urls()[0]!).href).not.toBe(url(desk!).href), { timeout: 5000 });
+    expect(urls()[1]).toBe(other);
+    expect(await (await fetch(url(urls()[0]!))).text()).toBe('export default 2');
+    expect((await fetch(new URL('./desk/%2e%2e%5csecret', desk))).status).toBe(403);
+  } finally {
+    await service.stop();
+  }
+});
+
+it('keeps identical remote and local desktop IDs separate', () => {
+  expect(tabKeyOf('peer/space', 'same')).not.toBe(tabKeyOf('space', 'same'));
+  const pane = { content: { terminal: 'same' } } as Parameters<typeof paneAddress>[1];
+  expect(paneAddress('peer', pane)).toBe('peer/same');
+  expect(paneAddress(null, pane)).toBe('same');
+});
+
+it('only lets explicit appearance preferences override Layout suggestions', () => {
+  const home = temporaryHome();
+  const storage = new AppStorage({ appHome: home, bundledDir: path.join(home, 'bundle') });
+  expect(storage.setSettings({ layout: 'desk' }).appearanceOverrides).toEqual([]);
+  storage.setSettings({ theme: 'dark', terminalFontSize: 14 });
+  expect(storage.setSettings({ layout: 'default' }).appearanceOverrides).toEqual(['theme', 'terminalFontSize']);
+  const saved = JSON.parse(fs.readFileSync(path.join(home, 'settings.json'), 'utf8'));
+  expect(saved).not.toHaveProperty('appearanceOverrides');
+  expect(saved).not.toHaveProperty('terminalFontFamily');
 });
 
 describe('plugin persistence', () => {

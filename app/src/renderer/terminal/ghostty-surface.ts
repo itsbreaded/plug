@@ -90,6 +90,7 @@ export function readTerminalRows(
 }
 
 export interface SurfaceTheme {
+  backgroundOpacity?: number;
   background: string;
   foreground: string;
   cursor: string;
@@ -192,6 +193,7 @@ interface WTermInternal {
   _measureRenderScroll: (frame: WTermRenderFrame) => void;
   _finishRender?: () => void;
   _doRender?: () => void;
+  _measureCharSize(): unknown;
   _charWidth?: number;
   _rowHeight?: number;
   _shouldScrollToBottom?: boolean;
@@ -320,8 +322,8 @@ export class GhosttySurface {
   readonly version = '@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1 (libghostty-vt WASM)';
   readonly instanceId: string;
   readonly element: HTMLDivElement;
-  readonly fontFamily: string;
-  readonly fontSize: number;
+  fontFamily: string;
+  fontSize: number;
   theme: SurfaceTheme;
   cols = 80;
   rows = 24;
@@ -590,9 +592,7 @@ export class GhosttySurface {
     assertInteger(rows, 'rows');
     this.cols = cols;
     this.rows = rows;
-    this.element.style.setProperty('--term-font-family', this.fontFamily);
-    this.element.style.setProperty('--term-font-size', `${this.fontSize}px`);
-    this.element.style.setProperty('--term-row-height', `${Math.round(this.fontSize * 1.25)}px`);
+    this.writeFontStyles();
     this.element.style.setProperty('--term-line-height', '1.25');
     this.element.style.padding = '0';
     this.element.style.borderRadius = '0';
@@ -863,8 +863,27 @@ export class GhosttySurface {
     };
   }
 
+  private writeFontStyles(): void {
+    this.element.style.setProperty('--term-font-family', this.fontFamily);
+    this.element.style.setProperty('--term-font-size', `${this.fontSize}px`);
+    this.element.style.setProperty('--term-row-height', `${Math.round(this.fontSize * 1.25)}px`);
+  }
+
+  setFont(family: string, size: number): void {
+    this.fontFamily = family;
+    this.fontSize = size;
+    this.writeFontStyles();
+    this.measureFont();
+  }
+
+  measureFont(): void {
+    if (this.wt && this.initialized) internalWTerm(this.wt)._measureCharSize();
+  }
+
   private applyThemeStyles(): void {
-    this.element.style.background = this.theme.background;
+    const opacity = this.theme.backgroundOpacity ?? 1;
+    this.element.style.background = opacity === 1 ? this.theme.background :
+      `color-mix(in srgb, ${this.theme.background} ${opacity * 100}%, transparent)`;
     this.element.style.setProperty(
       '--term-selection-bg',
       this.theme.selectionBg ||

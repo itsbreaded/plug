@@ -82,6 +82,16 @@ function PluginPanelHost({ render }: { render: () => unknown }): React.ReactElem
 
 export type PaneDropDirection = 'up' | 'down' | 'left' | 'right' | 'center';
 
+export interface LayoutAppearance {
+  theme?: string;
+  fontFamily?: string;
+  fontSize?: number;
+  background?: string;
+  backgroundOpacity?: number;
+  foreground?: string;
+  cursor?: string;
+}
+
 export interface LayoutApi extends LayoutPluginApi {
   React: typeof React;
   html: (strings: TemplateStringsArray, ...values: unknown[]) => React.ReactElement;
@@ -89,6 +99,9 @@ export interface LayoutApi extends LayoutPluginApi {
   TerminalPane: React.ComponentType<TerminalPaneProps>;
   bridge: typeof window.plug;
   // Reactive hooks
+  assetUrl(url: URL, signal: AbortSignal): Promise<string>;
+  useLayoutAppearance(options: LayoutAppearance): void;
+  useLayoutCommand(name: string, run: () => void, shortcut?: string): void;
   useKernelState(): KernelState;
   useWorld(): WorldSnapshot;
   useTerminalTitle(address: string): string | null;
@@ -194,6 +207,26 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     html,
     h: React.createElement,
     TerminalPane,
+    async assetUrl(url, signal) {
+      const base = kernel.getState().mods.moduleBaseUrl;
+      if (!base || !url.href.startsWith(base + '/')) throw Error('Expected a local mod asset');
+      const response = await fetch(url, { signal, redirect: 'error' });
+      if (!response.ok) throw Error(`Asset request failed (${response.status})`);
+      const blob = await response.blob();
+      signal.throwIfAborted();
+      const href = URL.createObjectURL(blob);
+      signal.addEventListener('abort', () => URL.revokeObjectURL(href), { once: true });
+      return href;
+    },
+    useLayoutAppearance(options) {
+      const { theme, fontFamily, fontSize, background, backgroundOpacity, foreground, cursor } = options;
+      React.useLayoutEffect(() => kernel.suggestAppearance({
+        theme, fontFamily, fontSize, background, backgroundOpacity, foreground, cursor,
+      }), [theme, fontFamily, fontSize, background, backgroundOpacity, foreground, cursor]);
+    },
+    useLayoutCommand(name, run, shortcut) {
+      React.useLayoutEffect(() => kernel.registerLayoutCommand(name, run, shortcut), [name, run, shortcut]);
+    },
     bridge: kernel.bridge,
     useKernelState: () => useKernelStore(kernel),
     useWorld: () => useKernelStore(kernel).world,

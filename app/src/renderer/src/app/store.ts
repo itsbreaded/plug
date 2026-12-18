@@ -31,7 +31,7 @@ import type { AppUpdateStatus, HostOperation, PluginDiagnostic, SecretRequest } 
 import { AutomationError } from '../../../shared/automation-error';
 import { record as isAutomationRecord, validate, type RendererCall, type Schema } from '../../../shared/automation';
 import { TerminalManager } from '../terminal/terminal-manager';
-import type { LayoutApi } from './api';
+import type { LayoutApi, LayoutAppearance } from './api';
 import { directions, neighbor, parseArrangement, type Direction, type PaneRect } from './automation-layout';
 import { PluginLifetime, waitForPluginRetirement } from './plugin-lifetime';
 import { openPluginProcess } from './plugin-process';
@@ -380,19 +380,7 @@ export class Kernel {
     };
     applyTheme(FALLBACK_THEME);
     this.manager = new TerminalManager({
-      appearance: () => ({
-        fontFamily: this.state.settings.terminalFontFamily,
-        fontSize: this.state.settings.terminalFontSize,
-        theme: {
-          background: this.state.theme.background,
-          foreground: this.state.theme.foreground,
-          cursor: this.state.theme.accent || this.state.theme.foreground,
-          selectionBg:
-            this.state.theme.selectionBg ||
-            `color-mix(in srgb, ${this.state.theme.accent || this.state.theme.foreground} 32%, transparent)`,
-          palette: Array.isArray(this.state.theme.ansi) ? [...this.state.theme.ansi] : undefined,
-        },
-      }),
+      appearance: () => this.terminalAppearance(this.state.theme),
       isActiveTerminal: (address) => this.getActiveAddress() === address,
       writeClipboard: async (text) => {
         const result = await this.bridge.writeClipboardText(text);
@@ -686,9 +674,56 @@ export class Kernel {
     await this.reconcileLayout();
   }
 
+  private suggestion?: LayoutAppearance;
+  private fontRequest = 0;
+  private layoutCommands = new Map<string, { run: () => void; shortcut?: string }>();
+
+  registerLayoutCommand(name: string, run: () => void, shortcut?: string): () => void {
+    const command = { run, shortcut };
+    this.layoutCommands.set(name, command);
+    return () => {
+      if (this.layoutCommands.get(name) === command) this.layoutCommands.delete(name);
+    };
+  }
+
+  layoutShortcut(chord: string): (() => void) | undefined {
+    const section = this.state.keys[`layout:${this.state.layout?.id}`];
+    if (section && Object.hasOwn(section, chord)) return this.layoutCommands.get(section[chord]!)?.run;
+    for (const [name, command] of this.layoutCommands) {
+      if (command.shortcut === chord && !Object.values(section ?? {}).includes(name)) return command.run;
+    }
+    return undefined;
+  }
+
+  suggestAppearance(options: LayoutAppearance): () => void {
+    this.suggestion = options;
+    this.refreshAppearance();
+    // A replacement effect installs its suggestion before cleanup can reset it.
+    return () => queueMicrotask(() => {
+      if (this.suggestion !== options) return;
+      this.suggestion = undefined;
+      this.refreshAppearance();
+    });
+  }
+
+  private refreshAppearance(): void {
+    void this.reconcileTheme();
+    this.syncTerminalTheme(this.state.theme);
+    const request = ++this.fontRequest;
+    const { fontFamily, fontSize } = this.terminalAppearance(this.state.theme);
+    void document.fonts.load(`${fontSize}px ${fontFamily}`).then(
+      () => { if (request === this.fontRequest) this.manager.applyFont(fontFamily, fontSize); },
+      () => {
+        if (request === this.fontRequest) this.manager.applyFont(this.state.settings.terminalFontFamily, fontSize);
+      },
+    );
+  }
+
   private themeMeta(settings: Settings, mods: ModSnapshot): { meta: ModMeta | null; id: string } {
     const enabled = mods.themes.filter((t) => !t.error);
-    const requested = enabled.find((t) => t.id === settings.theme);
+    const suggested = !settings.appearanceOverrides?.includes('theme') &&
+      enabled.find(t => t.id === this.suggestion?.theme);
+    const requested = suggested || enabled.find((t) => t.id === settings.theme);
     if (requested) return { meta: requested, id: requested.id };
     const dark = enabled.find((t) => t.id === 'dark');
     if (dark) return { meta: dark, id: dark.id };
@@ -740,15 +775,30 @@ export class Kernel {
     }
   }
 
+  private terminalAppearance(theme: ThemeTokens) {
+    const { settings } = this.state;
+    const options = this.suggestion;
+    const overrides = settings.appearanceOverrides ?? [];
+    const size = options?.fontSize;
+    const opacity = options?.backgroundOpacity;
+    const colors = overrides.includes('theme') ? undefined : options;
+    return {
+      fontFamily: !overrides.includes('terminalFontFamily') && options?.fontFamily || settings.terminalFontFamily,
+      fontSize: !overrides.includes('terminalFontSize') && size && Number.isFinite(size)
+        ? Math.min(64, Math.max(8, size)) : settings.terminalFontSize,
+      theme: {
+        background: colors?.background || theme.background,
+        backgroundOpacity: opacity !== undefined && Number.isFinite(opacity) ? Math.max(0, Math.min(1, opacity)) : 1,
+        foreground: colors?.foreground || theme.foreground,
+        cursor: colors?.cursor || theme.accent || theme.foreground,
+        selectionBg: theme.selectionBg || `color-mix(in srgb, ${theme.accent || theme.foreground} 32%, transparent)`,
+        palette: Array.isArray(theme.ansi) ? [...theme.ansi] : undefined,
+      },
+    };
+  }
+
   private syncTerminalTheme(theme: ThemeTokens): void {
-    this.manager.applyTheme({
-      background: theme.background,
-      foreground: theme.foreground,
-      cursor: theme.accent || theme.foreground,
-      selectionBg:
-        theme.selectionBg || `color-mix(in srgb, ${theme.accent || theme.foreground} 32%, transparent)`,
-      palette: Array.isArray(theme.ansi) ? [...theme.ansi] : undefined,
-    });
+    this.manager.applyTheme(this.terminalAppearance(theme).theme);
   }
 
   async reconcileTheme(force = false): Promise<void> {
@@ -1263,7 +1313,7 @@ export class Kernel {
           },
     });
     try {
-      const mod = await importModule(`${meta.url}&layoutLoad=${loadId}`);
+      const mod = await importModule(`${meta.url}?layoutLoad=${loadId}`);
       const factory = mod.default;
       if (typeof factory !== 'function')
         throw new Error('layout default export must be a function (api) => Component');
@@ -1277,7 +1327,7 @@ export class Kernel {
       const css = typeof mod.css === 'string' ? mod.css : '';
       const pluginSlots = Array.isArray(mod.pluginSlots)
         ? mod.pluginSlots.filter((value): value is string => typeof value === 'string') : undefined;
-      if (this.layoutTarget !== targetKey) return;
+      if (this.layoutTarget !== targetKey || this.layoutLoadSeq !== loadId) return;
       this.applyLayoutCss(css);
       this.patch({
         ...(this.getPluginOverlay() && !pluginSlots?.includes('workspace.overlay') ? { overlay: null } : {}),
@@ -1294,7 +1344,7 @@ export class Kernel {
         },
       });
     } catch (e) {
-      if (this.layoutTarget !== targetKey) return;
+      if (this.layoutTarget !== targetKey || this.layoutLoadSeq !== loadId) return;
       const message = `Layout "${meta.id}" failed: ${messageOf(e)}`;
       const previous = this.state.layout;
       const keepOld = !!previous?.Component;
@@ -1436,8 +1486,14 @@ export class Kernel {
   private applySettingsWrite({ settings, revision }: Awaited<ReturnType<Window['plug']['setSettings']>>): void {
     if (revision <= this.settingsRevision) return;
     this.settingsRevision = revision;
+    const previous = this.state.settings;
     this.patch({ settings });
     this.applyThemeAppearance();
+    if (previous.terminalFontFamily !== settings.terminalFontFamily ||
+        previous.terminalFontSize !== settings.terminalFontSize ||
+        JSON.stringify(previous.appearanceOverrides) !== JSON.stringify(settings.appearanceOverrides)) {
+      this.refreshAppearance();
+    }
   }
 
   private pluginDiagnostic(
@@ -1760,11 +1816,12 @@ export class Kernel {
       }
       return { owner, contribution };
     }
-    if (method === 'ui.inspect') return { layout: this.state.layout?.id ?? null, theme: this.state.settings.theme, overlay: this.state.overlay };
+    if (method === 'ui.inspect') return { layout: this.state.layout?.id ?? null, theme: this.state.themeId, overlay: this.state.overlay };
     if (method === 'server.reload_config') {
       const previous = this.state.settings;
       const settings = await this.bridge.getSettings();
       this.patch({ settings });
+      this.refreshAppearance();
       this.applyZoom(settings.zoom);
       await this.handleModsSnapshot(await this.bridge.reloadMods());
       return { reloaded: true, layoutChanged: previous.layout !== settings.layout, themeChanged: previous.theme !== settings.theme };

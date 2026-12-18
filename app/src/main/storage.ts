@@ -232,6 +232,9 @@ export class AppStorage {
       }
     }
     if (!Array.isArray(merged.disabledMods)) merged.disabledMods = [];
+    // A saved preference wins even when it equals the bundled value.
+    merged.appearanceOverrides = ['theme', 'terminalFontFamily', 'terminalFontSize']
+      .filter(key => isPlainObject(user) && Object.hasOwn(user, key));
     return merged;
   }
 
@@ -255,8 +258,13 @@ export class AppStorage {
         Object.defineProperty(next, key, { value, writable: true, enumerable: true, configurable: true });
       }
     }
-    writeJsonAtomic(path.join(this.appHome, 'settings.json'), next);
-    return next;
+    const saved: Record<string, unknown> = { ...next };
+    delete saved.appearanceOverrides;
+    for (const key of ['theme', 'terminalFontFamily', 'terminalFontSize']) {
+      if (!current.appearanceOverrides?.includes(key) && !Object.hasOwn(patch, key)) delete saved[key];
+    }
+    writeJsonAtomic(path.join(this.appHome, 'settings.json'), saved);
+    return this.getSettings();
   }
 
   setPluginSetting(id: string, key: string, value: unknown): Settings {
@@ -281,7 +289,7 @@ export class AppStorage {
         const current = merged[section] ?? {};
         for (const [chord, action] of Object.entries(bindings)) {
           // An explicit empty override removes a bundled shortcut across restarts.
-          if (action === '') delete current[chord.toLowerCase()];
+          if (action === '' && !section.startsWith('layout:')) delete current[chord.toLowerCase()];
           else if (typeof action === 'string') current[chord.toLowerCase()] = action;
         }
         merged[section] = current;

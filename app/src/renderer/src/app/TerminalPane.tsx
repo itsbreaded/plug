@@ -5,9 +5,10 @@ export interface TerminalPaneProps {
   address: string;
   active?: boolean;
   className?: string;
+  renderStatus?: (status: { kind: 'error' | 'finished' | 'missing'; message: string; exitCode?: number }) => React.ReactNode;
 }
 
-export function TerminalPane({ address, active = false, className = '' }: TerminalPaneProps) {
+export function TerminalPane({ address, active = false, className = '', renderStatus }: TerminalPaneProps) {
   const kernel = useKernel();
   const manager = kernel.manager;
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -42,13 +43,14 @@ export function TerminalPane({ address, active = false, className = '' }: Termin
       data-active={active ? 'true' : 'false'}
     >
       <div className="plug-terminal-host" ref={hostRef} />
-      {error ? (
+      {error ? renderStatus?.({ kind: 'error', message: error }) ?? (
         <div className="plug-terminal-overlay plug-terminal-error" role="alert">
           <strong>Terminal error</strong>
           <span>{error}</span>
         </div>
       ) : null}
-      {finished ? (
+      {finished ? renderStatus?.({ kind: 'finished', message: terminal.reason || 'Program exited',
+        exitCode: terminal.exit_code ?? undefined }) ?? (
         <div className="plug-terminal-overlay plug-terminal-finished" role="status">
           <strong>Terminal ended</strong>
           <span>
@@ -57,7 +59,7 @@ export function TerminalPane({ address, active = false, className = '' }: Termin
           </span>
         </div>
       ) : null}
-      {missing && state.world.connected ? (
+      {missing ? renderStatus?.({ kind: 'missing', message: 'Terminal unavailable' }) ?? (
         <div className="plug-terminal-overlay plug-terminal-missing" role="status">
           Terminal {address} is not present in herdr-core.
         </div>

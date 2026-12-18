@@ -301,7 +301,7 @@ function useGlobalKeys(kernel: Kernel): void {
       const target = event.target;
       const targetElement = target instanceof Element ? target : null;
       const inTerminal = !!targetElement?.closest('.terminal-surface');
-      if (!inTerminal && isEditableTarget(target)) return;
+      if (!inTerminal && (isEditableTarget(target) || targetElement?.closest('[data-plug-keys-local]'))) return;
       const selectionOwner = kernel.manager.getSelectionOwner();
       // Recover only unclaimed page keys. A button, editor or another pane
       // must never send input to a previously focused terminal.
@@ -337,6 +337,15 @@ function useGlobalKeys(kernel: Kernel): void {
         event.preventDefault();
         event.stopPropagation();
         void kernel.dispatchAction(action);
+        return;
+      }
+      const command = chord && kernel.layoutShortcut(chord);
+      if (command) {
+        event.preventDefault();
+        event.stopPropagation();
+        void Promise.resolve().then(command).catch(error => kernel.addToast({
+          title: 'Layout command failed', body: String(error), tone: 'error',
+        }));
         return;
       }
       if (restoreOwner && !inTerminal) {
