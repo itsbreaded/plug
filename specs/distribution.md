@@ -2,7 +2,7 @@
 
 **Accepted** under D-128 and D-167. Packages may ship unsigned and without notarization. Users decide whether to install them. [Packaging follow-ups](open-questions.md#oq-t09--packaging-distribution-auto-update) track core installation and bundled edits.
 
-**Accepted (D-168).** Preserve Windows installer and upgrade checks. Build Linux x64 tar.gz and macOS arm64 ZIP on native hosts. Test extracted packages against an isolated core before publication. Unix upgrades are manual. See the [portability review](reviews/2026-12-18-unix.md).
+**Accepted (D-168).** Preserve Windows installer and upgrade checks. Build Linux x64 Debian package and macOS arm64 ZIP on native hosts. Test installed or extracted packages against an isolated core before publication. Unix upgrades are manual. See the [portability review](reviews/2026-12-18-unix.md).
 
 - GitHub Actions must build and test Windows x64 changes on pull requests and pushes to main. Passing builds must make the per-user NSIS installer available as a workflow artifact.
 - A stable `vMAJOR.MINOR.PATCH` tag matching the app version and pointing to main must publish the installer, differential blockmap and update manifest together to GitHub Releases. The release workflow must run the Windows build checks before publishing.

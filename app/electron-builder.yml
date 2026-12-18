@@ -21,7 +21,10 @@ mac:
     - from: out/automation/bin
       to: MacOS/bin
 linux:
-  target: dir
+  target: deb
+  category: Utility
+  artifactName: Plug-${version}-linux-x64.deb
+  maintainer: itsbreaded <itsbreaded@users.noreply.github.com>
   executableName: plug-desktop
   icon: resources/icon.png
   extraFiles:

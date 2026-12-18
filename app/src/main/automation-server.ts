@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { discoveryFile, maxFrame, methods, protocol, record, validate, wireError, type Caller, type Method, type Params, type Reply } from '../shared/automation';
@@ -48,7 +47,7 @@ export class AutomationServer {
       endpoint = `\\\\.\\pipe\\${this.name}`;
       await this.listenWindows(endpoint);
     } else {
-      this.directory = fs.mkdtempSync(path.join(os.tmpdir(), 'plug-automation-'));
+      this.directory = fs.mkdtempSync('/tmp/plug-automation-');
       fs.chmodSync(this.directory, 0o700);
       endpoint = path.join(this.directory, 'socket');
       await this.listenUnix(endpoint);
@@ -120,7 +119,7 @@ export class AutomationServer {
       this.listener = listener;
       listener.once('error', reject);
       listener.listen(endpoint, () => {
-        fs.chmodSync(endpoint, 0o600);
+        try { fs.chmodSync(endpoint, 0o600); } catch (error) { reject(error); return; }
         resolve();
       });
     });

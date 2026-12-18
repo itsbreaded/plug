@@ -174,7 +174,7 @@ async function commandContract() {
       appHome: iso.manifest.appHome,
     };
     report.versions = iso.versions;
-    host = await launchApp(run, { testMode: true });
+    host = await launchApp(run, { testMode: true, packaged: flags.packaged });
     const cdp = host.cdp;
     await cdp.waitFor('window.__plug.getState().world.connected', { label: 'isolated core connection' });
     report.boundary = await cdp.evaluate(`(async () => {
