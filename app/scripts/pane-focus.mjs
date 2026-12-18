@@ -32,10 +32,10 @@ try {
   await wait("active()===first && playing().includes('trace')");
   await ev("document.querySelector('.plug-agent-row').click()");
   await wait("active()===second && playing().includes('trace')");
+  await sleep(550);
   await ev(`document.querySelector('.plug-pane:not(.active) .plug-terminal-wrap').dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}))`);
-  await wait("active()===first");
-  await sleep(90);
-  assert.deepEqual(await ev('playing()'), []);
+  await wait("active()===first && playing().includes('trace')");
+  await sleep(550);
   if (await ev("typeof k.activateNote==='function'")) {
     await ev("k.activateNote({terminalAddress:second}); true");
   } else {
@@ -47,7 +47,7 @@ try {
   await wait("!!choice()");
   assert.equal(await ev('choice().value'), 'trace');
   assert.equal(await ev('clickToggle().closest("label").textContent.trim()'), 'Hide direct pane clicks');
-  assert.equal(await ev('clickToggle().checked'), true);
+  assert.equal(await ev('clickToggle().checked'), false);
   assert.deepEqual(await ev("[...document.querySelectorAll('.plug-appearance h3')].map(h=>h.textContent)"), ['Layout and theme','Pane focus','General']);
   const themeSelect = "document.querySelectorAll('.plug-appearance select')[1]";
   if (await ev("[..." + themeSelect + ".options].some(o=>o.value==='cyberpunk')")) {
@@ -61,6 +61,8 @@ try {
     assert(await ev("document.querySelector('.plug-settings-content').scrollWidth <= document.querySelector('.plug-settings-content').clientWidth"));
     await cdp.screenshot(join(run.screensDir, 'appearance-' + width + '.png'));
   }
+  await ev('clickToggle().click()');
+  await wait('clickToggle().checked && k.getState().settings.animatePaneClicks===false');
   for (const [index,key] of [[0,'sidebarCollapsed'],[1,'sounds.enabled']]) {
     const check = 'k.getState().settings.' + key;
     const initial = await ev(check);

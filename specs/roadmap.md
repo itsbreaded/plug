@@ -16,6 +16,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
+- **D-102** [Direct clicks animate by default](research/plug-app-verification.md#pane-focus-animation) in a fresh profile (07).
+
 - **D-101** [Direct-click animation suppression](research/plug-app-verification.md#pane-focus-animation) verified in both states (07).
 
 - **D-098** [Settings search](research/plug-app-verification.md#settings-search) verified for all six page names (07).

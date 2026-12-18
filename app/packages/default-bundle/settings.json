@@ -2,7 +2,7 @@
   "layout": "default",
   "theme": "dark",
   "paneFocusAnimation": "trace",
-  "animatePaneClicks": false,
+  "animatePaneClicks": true,
   "terminalFontSize": 14,
   "terminalFontFamily": "\"Cascadia Mono\", \"Consolas\", \"Courier New\", monospace",
   "sidebarWidth": 264,

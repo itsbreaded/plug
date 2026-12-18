@@ -72,3 +72,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-099 | 2026-12-17 | Use a full-width [Search bar](experience.md#default-shell) with Settings and Collapse inside on the right. Supersedes the sidebar appearance in D-097. | Owner |
 | D-100 | 2026-12-17 | Restore the outer border around the full-width [Search bar](experience.md#default-shell). | Owner |
 | D-101 | 2026-12-17 | Checking [Hide direct pane clicks](experience.md#pane-focus-animation) suppresses direct-click animations. Keep those animations off by default. Supersedes the checkbox polarity in D-086 and D-090. | Owner |
+| D-102 | 2026-12-17 | Enable [direct pane click animations](experience.md#pane-focus-animation) by default. Supersedes the default in D-086, D-090 and D-101. Checking Hide direct pane clicks still suppresses them. | Owner |

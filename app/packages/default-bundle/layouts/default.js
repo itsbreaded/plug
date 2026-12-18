@@ -749,7 +749,7 @@ export default function createLayout(api) {
         </div>
         <label className="plug-appearance-row">
           Hide direct pane clicks
-          <input id="plug-focus-clicks" type="checkbox" checked=${onClicks !== true} disabled=${effect === 'none'}
+          <input id="plug-focus-clicks" type="checkbox" checked=${onClicks === false} disabled=${effect === 'none'}
             onChange=${e => void api.setSettings({ animatePaneClicks: !e.currentTarget.checked })} />
         </label>
       </div>
@@ -2270,7 +2270,7 @@ export default function createLayout(api) {
     React.useLayoutEffect(() => {
       if (previousRequest.current === paneFocusRequest) return;
       previousRequest.current = paneFocusRequest;
-      if (paneFocusRequest?.source === 'pointer' && settings.animatePaneClicks !== true) return;
+      if (paneFocusRequest?.source === 'pointer' && settings.animatePaneClicks === false) return;
       return playFocus(shell.current?.querySelector('.plug-workspace'), focusEffect(settings.paneFocusAnimation));
     }, [paneFocusRequest, settings.paneFocusAnimation, settings.animatePaneClicks]);
     const active = api.getActiveContext();

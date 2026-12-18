@@ -34,7 +34,7 @@ describe('bundled default bundle', () => {
     expect(settings.layout).toBe('default');
     expect(settings.theme).toBe('dark');
     expect(settings.paneFocusAnimation).toBe('trace');
-    expect(settings.animatePaneClicks).toBe(false);
+    expect(settings.animatePaneClicks).toBe(true);
     expect(settings).not.toHaveProperty('terminalCopyOnSelect');
     expect(settings).not.toHaveProperty('terminalClipboardWrites');
     const keys = JSON.parse(fs.readFileSync(bundle('keys.json'), 'utf8'));
