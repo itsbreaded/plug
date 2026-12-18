@@ -31,14 +31,15 @@ export const css = `
 .plug-space-name { font-size:12px; font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .plug-space-folder { font-size:10px; color:var(--plug-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .plug-space-inline { display:contents; }
-.plug-space-badge { font:inherit; font-size:10px; min-width:0; max-width:min(112px, 45%); padding:2px 5px; border:none; border-radius:4px; background:var(--plug-raised); color:var(--plug-accent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-space-badge { order:1; flex:none; font:inherit; font-size:9.5px; line-height:15px; min-width:0; max-width:min(112px, 50%); padding:2px 5px; border:none; border-radius:4px; background:var(--plug-raised); color:var(--badge-tone, var(--plug-accent)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-space-inline:has(.plug-space-badge ~ .plug-space-badge) .plug-space-badge { flex-shrink:1; }
 .plug-space button.plug-space-badge { cursor:pointer; }
 .plug-space-inline .plug-plugin-error { display:none; }
 .plug-space button.plug-space-badge:focus-visible { outline:1px solid var(--plug-accent); }
-.plug-space button.plug-space-badge:hover { background:var(--plug-hover); }
+.plug-space button.plug-space-badge:hover { background:var(--plug-hover); color:var(--plug-foreground); }
 .plug-space-close, .plug-tab-close, .plug-pane-btn { display:inline-flex; align-items:center; justify-content:center; border:none; background:transparent; color:var(--plug-dim); cursor:pointer; border-radius:4px; padding:0; line-height:1; }
 .plug-space-close { width:18px; height:18px; opacity:0; flex:0 0 auto; font-size:13px; }
-.plug-space:hover .plug-space-close, .plug-space.active .plug-space-close { opacity:1; }
+.plug-space:hover .plug-space-close, .plug-space-close:focus-visible, .plug-space.active:not(:has(.plug-space-badge)) .plug-space-close { opacity:1; }
 .plug-space-close:hover, .plug-tab-close:hover, .plug-pane-btn:hover { background:var(--plug-hover); color:var(--plug-foreground); }
 .plug-agent { display:flex; align-items:center; gap:7px; padding:5px 7px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--plug-foreground); text-align:left; cursor:pointer; width:100%; min-width:0; }
 .plug-agent:hover { background:var(--plug-hover); }
@@ -393,7 +394,7 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-space-name { flex:0 1 auto; font-size:12px; font-weight:500; }
 .plug-space-mark { width:9px; height:9px; border-radius:3px; flex:0 0 auto; }
 .plug-space-mark.working { animation:plug-pulse 1.4s ease-in-out infinite; }
-.plug-space-count { flex:0 0 auto; font-size:10px; color:var(--plug-dim); padding:0 3px; }
+.plug-space-count { flex:none; font-size:10px; font-weight:500; line-height:16px; padding:0 4px; border-radius:4px; color:var(--plug-muted); background:var(--plug-raised); }
 .plug-agent-section-head { display:flex; align-items:center; gap:6px; height:26px; padding:0 6px; margin-top:2px; border-radius:6px; cursor:pointer; font-size:11.5px; color:var(--plug-dim); user-select:none; }
 .plug-agent-section-head:hover { background:var(--plug-hover); }
 .plug-agent-section-head.blocked { color:var(--plug-blocked); }
@@ -1499,8 +1500,8 @@ export default function createLayout(api) {
   }
 
   function spaceBadge({ label, tooltip, tone, onClick }) {
-    const color = tone === 'done' ? 'var(--plug-done)' : tone === 'working' ? 'var(--plug-working)' : undefined;
-    const props = { className: 'plug-space-badge', title: tooltip, style: { color } };
+    const color = tone === 'done' ? 'var(--plug-done)' : tone === 'working' ? 'var(--plug-working)' : tone === 'warning' ? 'var(--plug-warning)' : undefined;
+    const props = { className: 'plug-space-badge', title: tooltip, style: { '--badge-tone': color } };
     return onClick
       ? html`<button type="button" ...${props} onClick=${onClick}>${label}</button>`
       : html`<span ...${props}>${label}</span>`;
@@ -1800,6 +1801,7 @@ export default function createLayout(api) {
                   >
                     <span className=${`plug-space-mark ${working ? 'working' : ''}`} style=${{ background: spaceColors[entry.key] ? `var(--plug-ansi-${spaceColors[entry.key]})` : spaceMarkColor(entry.key) }} />
                     <span className="plug-space-name">${spaceTitle(entry.space)}</span>
+                    ${agentCountForSpace > 0 ? html`<span className="plug-space-count">${agentCountForSpace}</span>` : null}
                     <span className="plug-space-inline" onPointerDown=${stopRowEvent}
                       onClick=${stopRowEvent} onDoubleClick=${stopRowEvent} onContextMenu=${stopRowEvent}>
                       ${api.renderPluginPanels('space.inline', {
@@ -1807,7 +1809,6 @@ export default function createLayout(api) {
                         space: entry.space, active: isActive, badge: spaceBadge,
                       })}
                     </span>
-                    ${agentCountForSpace > 0 ? html`<span className="plug-space-count">${agentCountForSpace}</span>` : null}
                     <button
                       type="button"
                       className="plug-space-close"

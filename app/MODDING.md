@@ -199,7 +199,7 @@ export default {
 };
 ```
 
-Badge tones are `accent`, `working` and `done`. Supply `onClick` for a button.
+The default Layout aligns badges to the right of the row. Badge tones are `accent`, `working`, `warning` and `done`. Supply `onClick` for a button.
 Use `ctx.host.openExternal(url)` for HTTPS links in the system browser.
 Keep network and Git work outside render. Subscribe to cached results with
 `ctx.React.useSyncExternalStore`. Layouts without this slot mount no row views.

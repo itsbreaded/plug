@@ -371,7 +371,7 @@ export interface PluginPlacement {
   badge?(options: {
     label: string;
     tooltip?: string;
-    tone?: 'accent' | 'working' | 'done';
+    tone?: 'accent' | 'working' | 'warning' | 'done';
     onClick?: () => void;
   }): import('react').ReactNode;
   placementId?: string;

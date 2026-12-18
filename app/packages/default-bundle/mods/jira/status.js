@@ -46,7 +46,7 @@ async function lookup(ctx, config, key) {
     const category = status.statusCategory?.key;
     return {
       label: status.name || 'Unknown', summary, link,
-      tone: category === 'done' ? 'done' : category === 'indeterminate' ? 'working' : 'accent',
+      tone: category === 'done' ? 'done' : category === 'indeterminate' ? 'warning' : 'accent',
     };
   } catch { return { label: 'Unavailable', link }; }
 }

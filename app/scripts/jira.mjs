@@ -31,6 +31,20 @@ try {
     for (const width of [1280, 680]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
       assert.equal(await ev('window.innerWidth'), width);
+      if (name === 'sidebar') {
+        await ev('api.setSettings({sidebarWidth:' + (width === 1280 ? 420 : 220) + '})');
+        await sleep(240);
+        await wait("document.querySelectorAll('.plug-space-count').length===2");
+        const positions = await ev(`[...document.querySelectorAll(badge)].map(b => ({
+          end:b.closest('.plug-space').getBoundingClientRect().right - b.getBoundingClientRect().right,
+          height:b.getBoundingClientRect().height,
+          countGap:b.closest('.plug-space').querySelector('.plug-space-count').getBoundingClientRect().left -
+            b.closest('.plug-space').querySelector('.plug-space-name').getBoundingClientRect().right,
+          nameWidth:b.closest('.plug-space').querySelector('.plug-space-name').getBoundingClientRect().width,
+        }))`);
+        assert.equal(positions.length, 2);
+        for (const p of positions) assert.ok(p.end <= 8 && p.end >= 0 && p.height === 19 && p.countGap === 7 && p.nameWidth > 10, JSON.stringify(p));
+      }
       await sleep(240);
       await cdp.screenshot(join(run.screensDir, name + width + '.png'));
     }
@@ -51,7 +65,7 @@ try {
     broker.request=async ({url,headers})=>{
       if(headers.Authorization!=='Basic '+btoa('test@example.invalid:fixture-token')) return {status:401};
       calls.push(url);
-      return {status:200,body:JSON.stringify({fields:{status:{name:'In Progress',statusCategory:{key:'indeterminate'}},summary:'Fix login'}})};
+      return {status:200,body:JSON.stringify({fields:{status:{name:url.includes('APP-43')?'Main Development':'Dev Testing',statusCategory:{key:'indeterminate'}},summary:'Fix login'}})};
     };
     broker.openExternal=async url=>window.opened=url;
     $(gear).click()`);
@@ -73,17 +87,28 @@ try {
   await wait('!!$(badge)');
   await ev("api.openOverlay(null)");
   await wait("!$('[data-jira-settings]')");
-  await ev("window.plug.action('space.new',{name:'Other'})");
+  await ev("window.plug.action('space.new',{name:'APP-43 SKU changes'})");
   await wait("document.querySelectorAll('.plug-space').length === 2");
-  await ev("[...document.querySelectorAll('.plug-space-name')].find(n=>n.textContent==='Other').click()");
-  await wait("$('.plug-space.active .plug-space-name')?.textContent === 'Other'");
+  await ev("[...document.querySelectorAll('.plug-space-name')].find(n=>n.textContent==='APP-43 SKU changes').click()");
+  await wait("$('.plug-space.active .plug-space-name')?.textContent === 'APP-43 SKU changes'");
+  await wait("document.querySelectorAll(badge).length===2");
+  await ev("api.toggleMod('plugin','inline')");
+  await wait("!$('.fixture')");
+  // Keep synthetic agent counts present across background world updates during capture.
+  await ev(`window.patchBeforeCapture=k.patch.bind(k);
+    k.patch=patch=>patchBeforeCapture(!patch.world ? patch : {...patch,world:{...patch.world,
+      terminals:patch.world.terminals.map(t=>({...t,status:{app:'codex',state:'idle'}}))}});
+    k.patch({world:k.getState().world})`);
   await capture('sidebar');
-  assert.equal(await ev("$(badge).textContent"), 'In Progress');
+  await ev("k.patch=patchBeforeCapture; true");
+  await ev("api.toggleMod('plugin','inline')");
+  await wait("!!$('.fixture')");
+  assert.equal(await ev("$(badge).textContent"), 'Dev Testing');
   assert.equal(await ev("$(badge).title || $(badge).dataset.plugTooltip"), 'APP-42: Fix login');
   await ev("$(badge).click(); $(badge).closest('.plug-space').querySelector('.fixture').click()");
   assert.equal(await ev('opened'), 'https://example.invalid/browse/APP-42');
   assert.equal(await ev('clicked'), 'APP-42 Login');
-  assert.equal(await ev("$('.plug-space.active .plug-space-name').textContent"), 'Other');
+  assert.equal(await ev("$('.plug-space.active .plug-space-name').textContent"), 'APP-43 SKU changes');
   await ev("api.toggleMod('plugin','jira')");
   await wait("!$(badge) && !!$('.fixture')");
   await ev(`const original=k.createPluginContext.bind(k);
