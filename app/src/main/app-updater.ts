@@ -1,8 +1,18 @@
+import { UnixUpdater } from './unix-updater';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { app } from 'electron';
-import type { AppUpdater } from 'electron-updater';
 import type { AppUpdateStatus } from '../shared/bridge';
+
+interface UpdateDriver {
+  on(event: 'error', listener: (error: Error) => void): unknown;
+  on(event: 'update-available', listener: (info: { version: string }) => void): unknown;
+  on(event: 'update-not-available', listener: () => void): unknown;
+  on(event: 'download-progress', listener: (info: { percent: number }) => void): unknown;
+  checkForUpdates(): Promise<unknown>;
+  downloadUpdate(): Promise<unknown>;
+  quitAndInstall(silent: boolean, restart: boolean): void | Promise<void>;
+}
 
 type UpdateOptions = {
   publish: (status: AppUpdateStatus) => void;
@@ -11,11 +21,18 @@ type UpdateOptions = {
 
 export function createAppUpdates({ disabled, publish, log }: UpdateOptions & { disabled: boolean }) {
   const currentVersion = app.getVersion();
-  if (!disabled && process.platform === 'win32' && app.isPackaged &&
-      existsSync(join(process.resourcesPath, 'app-update.yml'))) {
+  const windows = process.platform === 'win32' && existsSync(join(process.resourcesPath, 'app-update.yml'));
+  const unix = (process.platform === 'linux' && process.arch === 'x64' && process.execPath === '/opt/Plug/plug-desktop') ||
+    (process.platform === 'darwin' && process.arch === 'arm64');
+  if (!disabled && app.isPackaged && (windows || unix)) {
     try {
-      const { autoUpdater } = require('electron-updater') as typeof import('electron-updater');
-      const service = bindAppUpdater(autoUpdater, currentVersion, { publish, log });
+      const updater = windows
+        ? (require('electron-updater') as typeof import('electron-updater')).autoUpdater
+        : new UnixUpdater(process.platform === 'linux' ? 'linux' : 'darwin', currentVersion, () => {
+          app.relaunch({ execPath: process.execPath, args: [] });
+          app.quit();
+        });
+      const service = bindAppUpdater(updater, currentVersion, { publish, log });
       const startup = setTimeout(() => void service.check(), 10_000);
       const interval = setInterval(() => void service.check(), 60 * 60_000);
       app.once('will-quit', () => {
@@ -35,7 +52,7 @@ function unavailableService(status: AppUpdateStatus) {
   return { status: () => status, check: async () => {}, install: async () => {} };
 }
 
-export function bindAppUpdater(updater: AppUpdater, currentVersion: string, { publish, log }: UpdateOptions) {
+export function bindAppUpdater(updater: UpdateDriver, currentVersion: string, { publish, log }: UpdateOptions) {
   let status: AppUpdateStatus = { phase: 'idle', currentVersion };
   const getStatus = () => status;
   function setStatus(next: Omit<AppUpdateStatus, 'currentVersion'>): void {
@@ -47,10 +64,9 @@ export function bindAppUpdater(updater: AppUpdater, currentVersion: string, { pu
     setStatus({ phase: 'error', availableVersion: status.availableVersion });
   }
 
-  updater.logger = null;
-  updater.allowPrerelease = false;
-  updater.autoDownload = false;
-  updater.autoInstallOnAppQuit = false;
+  if (!(updater instanceof UnixUpdater)) {
+    Object.assign(updater, { logger: null, allowPrerelease: false, autoDownload: false, autoInstallOnAppQuit: false });
+  }
   updater.on('error', reportError);
   updater.on('update-available', ({ version }: { version: string }) => {
     setStatus({ phase: 'available', availableVersion: version });
@@ -92,7 +108,7 @@ export function bindAppUpdater(updater: AppUpdater, currentVersion: string, { pu
       if (getStatus().phase !== 'downloading') return;
       log('downloaded', { version });
       setStatus({ phase: 'installing', availableVersion: version });
-      updater.quitAndInstall(true, true);
+      await updater.quitAndInstall(true, true);
     }),
   };
 }

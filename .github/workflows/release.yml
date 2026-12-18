@@ -65,7 +65,7 @@ jobs:
             "$installer" "$installer.blockmap" release/latest.yml \
             "release/Plug-${GITHUB_REF_NAME#v}-linux-x64.deb" "release/Plug-${GITHUB_REF_NAME#v}-mac-arm64.zip" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-            --notes 'Windows x64 installer, Linux x64 Debian package and Apple Silicon Mac ZIP. Install herdr-core separately. Linux and Mac upgrades are manual. These packages have no publisher signature or notarization. See the [installation guide](https://github.com/itsbreaded/plug#get-started) for setup and limitations.'
+            --notes 'Windows x64 installer, Linux x64 Debian package and Apple Silicon Mac ZIP. Install herdr-core separately. Linux and Mac users on v0.1.7 need this manual upgrade once to enable future in-app updates. These packages have no publisher signature or notarization. See the [installation guide](https://github.com/itsbreaded/plug#get-started) for setup and limitations.'
 
   verify-update:
     needs: publish

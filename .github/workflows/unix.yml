@@ -1,7 +1,7 @@
 name: Unix desktop
 on:
   push:
-    branches: [main, desktop-platforms]
+    branches: [main, desktop-platforms, desktop-updates]
   pull_request:
   workflow_call:
 permissions:
@@ -91,6 +91,13 @@ jobs:
           else
             # Native first-use Keychain prompts need an interactive Mac session.
             node scripts/credential-restart.mjs "$DESKTOP" --mock-keychain
+          fi
+      - name: Exercise packaged update and restart against the candidate archive
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a node scripts/unix-update.mjs
+          else
+            node scripts/unix-update.mjs
           fi
       - uses: actions/upload-artifact@v6
         with:

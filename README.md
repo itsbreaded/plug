@@ -29,7 +29,7 @@ Choose a package from the [latest release](https://github.com/itsbreaded/plug/re
 | Linux x64 | From the download directory on Ubuntu, run `sudo apt install ./Plug-*-linux-x64.deb` with one matching file. Open Plug from the applications menu or run `plug-desktop`. Saving plugin credentials requires a desktop keyring. |
 | Apple Silicon Mac | Unzip the Mac download and move Plug.app to Applications before opening it. |
 
-On Linux and macOS, quit Plug and install the new package manually to upgrade. Native tests cover Ubuntu under X11 and an Apple Silicon Mac runner. Wayland and Intel Macs are unverified. Mac credential tests use a mock Keychain. Real Keychain prompts and saved plugin credentials on Mac still need interactive verification.
+Plug checks for updates at startup and hourly. Click the update icon beside Search to install and restart. Linux may prompt for administrator approval. Mac updates require a writable app location. On Linux and Mac, v0.1.7 users must install v0.1.8 or later manually once. Native tests cover Ubuntu under X11 and an Apple Silicon Mac runner. Wayland and Intel Macs are unverified. Mac credential tests use a mock Keychain. Real Keychain prompts and saved plugin credentials on Mac still need interactive verification.
 
 Open Plug and press **Ctrl+Shift+N** to create a Space. Start your preferred shell or coding agent, then press **Ctrl+Shift+E** to split the pane to the right. On Mac, **Command+N** creates a Space, **Command+T** opens a tab and **Command+C/V** copy and paste.
 

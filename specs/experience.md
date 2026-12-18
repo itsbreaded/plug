@@ -98,7 +98,7 @@ Search names, terminal titles and IDs, agent labels and parent context. Show mac
 
 **Machine connection feedback (D-132).** Show progress and errors beside the SSH suggestion being added. For a manual add, show feedback beside the form’s Add machine button.
 
-**Updates (D-131, D-135).** Show the installed version, update status and a manual check in Settings. An available update adds an icon beside Search, including in the collapsed rail. Clicking it starts the download and shows progress in place. Plug installs silently and restarts after the download. A failed attempt leaves a retry on the icon. Update availability uses the icon alone.
+**Updates (D-131, D-135).** Show the installed version, update status and a manual check in Settings. An available update adds an icon beside Search, including in the collapsed rail. Clicking it starts the download and shows progress in place. Plug installs and restarts after the download. Linux can prompt for system authorization (D-169). A failed attempt leaves a retry on the icon. Update availability uses the icon alone.
 
 **Search (D-098).** The search at the top works across categories from every page. An exact sidebar name lists that page first, followed by its entries. Otherwise favor titles over descriptions and keywords. Accept words in any order and ignore case, repeated spaces and punctuation between words. Enter opens the first match. Key Bindings has its own shortcut filter. See [search verification](research/plug-app-verification.md#settings-search).
 
