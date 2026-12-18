@@ -9,6 +9,10 @@
 
 The installer carries the same Windows console launcher, harness shims and authoring files as the portable build. The Electron build stages the launchers before either packaging path runs. Rebuilding replaces staged binaries from the previous build.
 
+## Release procedure
+
+**Accepted (D-159).** Increment the app version automatically for a new release. Default to the next stable patch unless the owner selects another increment. Commit the version and lockfile together. Push all release work to main before tagging the exact tested commit. Verify the public assets and the hosted upgrade from the previous stable version.
+
 ## Acceptance
 
 1. A GitHub Windows build passes the unit and type checks and produces an installer, blockmap and `latest.yml`.

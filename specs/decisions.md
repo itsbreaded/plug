@@ -162,3 +162,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-156 | 2026-12-18 | Support [hc subagents](subagents.md) and present helpers in Plug's Agents sidebar following herdr-app desktop. | Owner |
 | D-157 | 2026-12-18 | Resolve OQ-043 by matching herdr-app desktop for [explicit terminal kill and ordinary close](subagents.md#focus-peek-and-lifetime). | Owner |
 | D-158 | 2026-12-18 | Show [acknowledged completions](experience.md#default-shell) as Idle consistently across Pane headers, Tabs and Agents after focusing a Pane on any machine. | Owner |
+| D-159 | 2026-12-18 | Provide a project skill to [cut a release](distribution.md#release-procedure) with automatic version increment. Commit and push the complete release scope before publishing the tag. | Owner |
