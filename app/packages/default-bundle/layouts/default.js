@@ -370,6 +370,9 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-agent-detail { flex:1; min-width:0; font-size:10px; color:var(--plug-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-agent-machine { font-size:9.5px; color:var(--plug-dim); flex:0 1 auto; min-width:0; max-width:48%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-agent-age { font-size:9.5px; color:var(--plug-dim); flex:0 0 auto; }
+/* Reuse the timestamp width and the row's 22px minimum content height. */
+.plug-agent-age .plug-agent-pin { inset:50% 0 auto; height:22px; transform:translateY(-50%); }
+.plug-agent-age .plug-agent-pin > svg { width:100%; height:100%; }
 .plug-agent-mark { flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:14px; gap:4px; }
 .plug-agent-mark.blocked { padding:1px 4px; border-radius:4px; background:color-mix(in srgb, var(--plug-blocked) 16%, transparent); color:var(--plug-blocked); font-size:9px; font-weight:600; white-space:nowrap; }
 .plug-agent-status { width:14px; height:14px; display:inline-grid; place-items:center; flex:none; color:var(--plug-dim); }
