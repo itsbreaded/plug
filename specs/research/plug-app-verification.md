@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Settings search
+
+2026-12-17, D-098. Machines previously matched only a layout description on a clean profile. Isolated app/scripts/settings-check.mjs run plug-settings-mxs9hyfw-o9trv verified all six page names, Machines from Key Bindings, Enter navigation, reordered words, mixed case, punctuation, no matches and opening a specific shortcut. Screenshots cover 1280 and 680 px.
+
 ## Compact session folders
 
 Superseded by D-096. This record describes the retired browser prototype.

@@ -94,6 +94,7 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-focus-layer svg { position:absolute; width:100%; height:100%; inset:0; overflow:visible; opacity:0; }
 .plug-settings-content { container-type:inline-size; }
 .plug-key-tools, .plug-key-row, .plug-key-inputs, .plug-key-chords { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.plug-key-tools .plug-input { flex:1 1 160px; min-width:0; }
 .plug-key-tools .plug-select, .plug-key-inputs .plug-select { width:auto; min-width:130px; padding-block:6px; }
 .plug-key-entry + .plug-key-entry { border-top:1px solid var(--plug-border); }
 .plug-key-row { padding:7px 12px; font-size:12px; overflow-wrap:anywhere; }
@@ -1582,7 +1583,7 @@ export default function createLayout(api) {
     return overrides;
   }
 
-  function KeyBindings({ state, filter }) {
+  function KeyBindings({ state, filter, setFilter }) {
     const [defaults, setDefaults] = useState(null);
     const [edit, setEdit] = useState(null);
     const [category, setCategory] = useState('All actions');
@@ -1676,6 +1677,8 @@ export default function createLayout(api) {
     };
     return html`<div className="plug-settings-page plug-shortcuts">
       <div className="plug-key-tools">
+        <input className="plug-input" aria-label="Filter shortcuts" placeholder="Filter actions or shortcuts"
+          value=${filter} onInput=${e=>setFilter(e.currentTarget.value)} />
         <select className="plug-select" aria-label="Filter actions" value=${category} onChange=${e=>setCategory(e.currentTarget.value)}>
           ${['All actions','Unassigned',...groups].map(group=>html`<option key=${group} value=${group}>${group}</option>`)}
         </select>
@@ -1797,6 +1800,31 @@ export default function createLayout(api) {
     </div>`;
   }
 
+  const searchText = text => text.toLowerCase().normalize('NFKD')
+    .replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+  function matchSettings(entries, query) {
+    const terms = query.split(' ');
+    const compact = query.replaceAll(' ', '');
+    const page = entries.find(entry => entry.page && searchText(entry.title).replaceAll(' ','') === compact);
+    const rank = entry => {
+      if (page) return entry === page ? 0 : entry.section === page.section ? 1 : Infinity;
+      const title = searchText(entry.title);
+      if (title.replaceAll(' ', '') === compact) return 1;
+      if (title.startsWith(query)) return 2;
+      if (terms.every(term => title.includes(term))) return 3;
+      const description = searchText(entry.title + ' ' + entry.sub);
+      if (terms.every(term => description.includes(term))) return 4;
+      const all = description + ' ' + searchText(entry.keywords + ' ' + entry.sectionName);
+      if (terms.every(term => all.includes(term))) return 5;
+      return Infinity;
+    };
+    return entries.map(entry => ({ entry, score:rank(entry) }))
+      .filter(result => Number.isFinite(result.score))
+      .sort((a,b) => a.score-b.score)
+      .map(result => result.entry);
+  }
+
   function SettingsModal() {
     const overlay = api.useOverlay();
     const overlayName = typeof overlay === 'string' ? overlay : '';
@@ -1805,6 +1833,8 @@ export default function createLayout(api) {
     const { settings, world, mods } = state;
     const [tab, setTab] = useState('appearance');
     const [query, setQuery] = useState('');
+    const searchContent = useRef(null);
+    const [keyFilter, setKeyFilter] = useState('');
     const [fontDefaults, setFontDefaults] = useState(null);
     useEffect(() => {
       if (tab === 'terminal' && settingsOpen && !fontDefaults) api.bridge.getSettings(true).then(setFontDefaults);
@@ -1816,6 +1846,7 @@ export default function createLayout(api) {
       const forced = overlayName.includes(':') ? overlayName.slice(overlayName.indexOf(':') + 1) : '';
       if (['appearance', 'terminal', 'mods', 'plugins', 'machines', 'keys', 'about'].includes(forced)) setTab(forced === 'mods' ? 'appearance' : forced);
       setQuery('');
+      setKeyFilter('');
       setFontFamily(settings.terminalFontFamily);
       setFontSize(String(settings.terminalFontSize));
     }, [overlayName, settingsOpen]);
@@ -1833,21 +1864,23 @@ export default function createLayout(api) {
       ['keys', 'Key Bindings'],
       ['about', 'About'],
     ];
-    const normalizedQuery = tab === 'keys' ? '' : query.trim().toLowerCase();
+    const normalizedQuery = searchText(query);
+    const sectionNames = Object.fromEntries(sections);
     const setting = (section, title, sub, keywords = '') => ({
-      section,
-      title,
-      sub,
-      haystack: `${title} ${sub} ${keywords}`.toLowerCase(),
+      section, title, sub, keywords, sectionName:sectionNames[section],
     });
-    const searchEntries = [
+    const searchEntries = normalizedQuery ? [
+      ...sections.map(([section,title])=>({
+        ...setting(section,title,'Open this page',section === 'keys' ? 'keybind keybinds keyboard shortcuts hotkeys' : ''),
+        page:true,
+      })),
       setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance'),
-      setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight direct pane clicks'),
+      setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight direct pane clicks animations'),
       setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance'),
       setting('appearance', 'Show sidebar', 'Show or hide the Spaces/Agents sidebar', 'sidebar collapse appearance'),
-      setting('appearance', 'Notification sounds', 'Enable notification sounds', 'sounds audio appearance'),
-      setting('appearance', 'Zoom', 'Change interface zoom', 'scale size appearance'),
-      setting('terminal', 'Terminal font family', 'Font used by terminal surfaces', 'font mono typography terminal'),
+      setting('appearance', 'Notification sounds', 'Enable notification sounds', 'sounds audio alerts notifications appearance'),
+      setting('appearance', 'Zoom', 'Change interface zoom', 'scale interface size appearance'),
+      setting('terminal', 'Terminal font family', 'Font used by terminal surfaces', 'font fonts mono monospace typography terminal'),
       setting('terminal', 'Terminal font size', 'Font size for terminals', 'font px typography terminal'),
       ...layouts.map((m) => setting('appearance', `Layout: ${m.title}`, m.id, `${m.description || ''} layout`)),
       ...themes.map((m) => setting('appearance', `Theme: ${m.title}`, m.id, `${m.description || ''} theme`)),
@@ -1855,22 +1888,21 @@ export default function createLayout(api) {
       setting('appearance', 'Open user themes', 'Open the user themes folder', 'folder mods themes'),
       setting('plugins', 'Plugin Settings', 'Settings exposed by enabled plugins', 'plugins mods preferences'),
       ...mods.plugins.map((m) => setting('plugins', `Plugin: ${m.title}`, m.id, `${m.description || ''} mod plugins`)),
-      ...pluginSchemas.map((s) => setting('plugins', `Plugin settings: ${s.title}`, s.pluginId, 'plugin settings preferences')),
+      ...pluginSchemas.map((s) => setting('plugins', `Plugin settings: ${s.title}`, s.pluginId, 'plugin settings preferences ' + s.fields.map(field=>field.label).join(' '))),
       setting('plugins', 'Open user mods', 'Open the user plugins folder', 'folder plugins mods'),
+      setting('machines', 'From SSH config', 'Refresh suggestions from SSH hosts', 'discover auto detected configuration'),
+      setting('machines', 'This computer', 'Local connection and hc version', 'herdr core'),
       setting('machines', 'Add machine', 'Connect a remote SSH machine', 'ssh remote host machine update hc rename remove'),
       ...world.machines.map((m) => setting('machines', `Machine: ${m.name}`, `${m.target || 'machine'}${m.connected ? ' · connected' : ''}`, 'ssh remote machine')),
-      setting('keys','Key Bindings','Manage keyboard shortcuts','hotkeys bindings'),
-      ...(normalizedQuery ? [...shortcutActions(state).values()].map(item => ({
+      ...[...shortcutActions(state).values()].map(item => ({
         ...setting('keys',item.name,item.group + ' shortcut',item.bindings.map(b=>formatChord(b.chord)).join(' ')),
         actionName:item.name,
-      })) : []),
+      })),
       setting('about', 'About Plug', 'Version, app home and platform', 'version app home diagnostics about'),
       setting('about', 'Diagnostics', 'Copy diagnostics and inspect errors', 'logs errors debug support about'),
       setting('about', 'Open app home', 'Open the Plug app home folder', 'folder logs mods about'),
-    ];
-    const searchResults = normalizedQuery
-      ? searchEntries.filter((entry) => entry.haystack.includes(normalizedQuery))
-      : [];
+    ] : [];
+    const searchResults = normalizedQuery ? matchSettings(searchEntries, normalizedQuery) : [];
     const saveFonts = async () => {
       const parsedSize = fontSizePx(fontSize);
       await api.setSettings({ terminalFontFamily: fontFamily.trim() || settings.terminalFontFamily, terminalFontSize: parsedSize });
@@ -1941,7 +1973,7 @@ export default function createLayout(api) {
             type="button"
             className=${`plug-settings-tab ${tab === id && !normalizedQuery ? 'active' : ''}`}
             aria-current=${tab === id && !normalizedQuery ? 'page' : undefined}
-            onClick=${() => { setQuery(''); setTab(id); }}
+            onClick=${() => { setQuery(''); setKeyFilter(''); setTab(id); }}
           >${label}</button>`)}
         </aside>
         <main className="plug-settings-main">
@@ -1954,12 +1986,20 @@ export default function createLayout(api) {
             <input
               className="plug-settings-search-input"
               autoFocus
-              placeholder=${tab === 'keys' ? 'Find an action or shortcut' : 'Search settings'}
+              placeholder="Search settings" aria-label="Search settings"
+              onKeyDown=${event=>{
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing || !searchResults.length) return;
+                event.preventDefault();
+                searchContent.current?.querySelector('.plug-settings-result')?.click();
+              }}
               value=${query}
-              onInput=${(e) => setQuery(e.currentTarget.value)}
+              onInput=${e=>{
+                if (searchContent.current) searchContent.current.scrollTop = 0;
+                setQuery(e.currentTarget.value);
+              }}
             />
           </div>
-          <div className="plug-settings-content" key=${normalizedQuery ? 'search' : tab}>
+          <div className="plug-settings-content" ref=${searchContent} key=${normalizedQuery ? 'search' : tab}>
             ${normalizedQuery ? html`<div className="plug-settings-search-results">
               ${searchResults.length === 0
                 ? html`<div className="plug-hint" style=${{ padding: '10px 2px' }}>No settings match “${query.trim()}”.</div>`
@@ -1967,10 +2007,10 @@ export default function createLayout(api) {
                     key=${`${entry.section}:${entry.title}:${idx}`}
                     type="button"
                     className="plug-settings-result"
-                    onClick=${() => { setQuery(entry.actionName || ''); setTab(entry.section); }}
+                    onClick=${() => { setQuery(''); setKeyFilter(entry.actionName || ''); setTab(entry.section); }}
                   >
                     <span className="plug-settings-result-title">${entry.title}</span>
-                    <span className="plug-settings-result-sub">${sections.find(([id]) => id === entry.section)?.[1] || entry.section} · ${entry.sub}</span>
+                    <span className="plug-settings-result-sub">${entry.page ? entry.sub : entry.sectionName + ' · ' + entry.sub}</span>
                   </button>`)}
             </div>` : null}
             ${!normalizedQuery && tab === 'appearance' ? html`<div className="plug-appearance">
@@ -2062,7 +2102,7 @@ export default function createLayout(api) {
 
             ${!normalizedQuery && tab === 'machines' ? html`<${Machines} world=${world} />` : null}
 
-            ${tab === 'keys' ? html`<${KeyBindings} state=${state} filter=${query} />` : null}
+            ${!normalizedQuery && tab === 'keys' ? html`<${KeyBindings} state=${state} filter=${keyFilter} setFilter=${setKeyFilter} />` : null}
 
           ${!normalizedQuery && tab === 'about' ? html`<div className="plug-settings-page">
             <section>

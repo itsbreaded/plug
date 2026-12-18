@@ -17,6 +17,42 @@ try {
     window.clickTab=name=>[...document.querySelectorAll('.plug-settings-tab')].find(b=>b.textContent===name).click();
     api.openOverlay('settings'); true`);
   await wait("!!$('.plug-settings-tab')");
+  await ev("api.openOverlay('settings:appearance')");
+  await wait("!!$('.plug-settings-search-input') && !!$('.plug-appearance')");
+  const search = async (query,first) => {
+    await ev(`(() => {
+      const input=$('.plug-settings-search-input');
+      input.value=${JSON.stringify(query)};
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+    })()`);
+    await sleep(120);
+    const titles = await ev("[...document.querySelectorAll('.plug-settings-result-title')].map(node=>node.textContent)");
+    assert.equal(titles[0],first,query+' returned '+JSON.stringify(titles.slice(0,5)));
+  };
+  await search('Machines','Machines');
+  assert.equal(await ev("[...document.querySelectorAll('.plug-settings-result-sub')].slice(1).every(row=>row.textContent.startsWith('Machines'))"),true);
+  for (const width of [1280,680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+    await sleep(100);
+    await cdp.screenshot(join(run.screensDir,'search-machines-'+width+'.png'));
+  }
+  await ev("$('.plug-settings-search-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))");
+  await wait("!!$('.plug-machines') && !$('.plug-settings-search-input').value");
+  for (const name of ['Appearance','Terminal','Plugins','Key Bindings','About']) await search(name,name);
+  await search('  maCHine  ','Machines');
+  await search('  CONFIG   ssh ', 'From SSH config');
+  await search('size font','Terminal font size');
+  await search('pane-focus','Pane focus animation');
+  await search('keybindings','Key Bindings');
+  await search('zoom','Zoom');
+  await search('nonsense-xyz',undefined);
+  await ev("clickTab('Key Bindings')");
+  await search('Machines','Machines');
+  await search('Command palette','Command palette');
+  await ev("$('.plug-settings-result').click()");
+  await wait("!!$('[data-action=\"app.palette\"]') && document.querySelectorAll('.plug-key-entry').length===1");
+  await ev("clickTab('Appearance')");
+  console.log('Settings search passed');
   for (const width of [1280,680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
     for (const name of ['Appearance','Terminal','Plugins','Machines','About','Key Bindings']) {
@@ -77,7 +113,7 @@ try {
       key,code,ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true
     }));
     window.filterKeys=text=>{
-      const input=$('.plug-settings-search-input');
+      const input=$('.plug-key-tools .plug-input');
       input.value=text;
       input.dispatchEvent(new Event('input',{bubbles:true}));
     };true`);

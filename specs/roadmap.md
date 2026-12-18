@@ -16,6 +16,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
+- **D-098** [Settings search](research/plug-app-verification.md#settings-search) verified for all six page names (07).
+
 
 - **D-093** [Bundled settings rule](architecture.md#bundled-settings) accepted for 03, 05 and 07. [Terminal font picker](research/plug-app-verification.md#terminal-font-picker) verified on Windows.
 

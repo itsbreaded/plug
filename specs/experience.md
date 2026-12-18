@@ -21,6 +21,8 @@ herdr is the behavioral reference. Expected at the terminal level:
 
 ## Settings
 
+**Search (D-098).** The search at the top works across categories from every page. An exact sidebar name lists that page first, followed by its entries. Otherwise favor titles over descriptions and keywords. Accept words in any order and ignore case, repeated spaces and punctuation between words. Enter opens the first match. Key Bindings has its own shortcut filter. See [search verification](research/plug-app-verification.md#settings-search).
+
 **Harness Support (D-095).** [Session folders](research/plug-app-verification.md#compact-session-folders) pairs Machine with Harness and the folder input with Add folder where width permits. Keep the active search paths visible, wrap long paths and explain the effect on discovery in plain language. Changing the target clears any pending path and validation error.
 
 **Accepted (D-093).** Apply the [bundled settings rule](architecture.md#bundled-settings) to every category. The [terminal font picker](research/plug-app-verification.md#terminal-font-picker) lets users search installed fixed-width fonts, adjust size, preview changes and restore bundled defaults. Plug handles font fallbacks. Saving applies to new or reconnected panes. [Key Bindings](#key-bindings) demonstrates the same rule by recording a shortcut directly.
