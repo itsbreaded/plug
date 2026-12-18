@@ -465,3 +465,5 @@ Decision D-046 keeps `@wterm` 0.6.1/`@wterm/ghostty`; migration to ghostty-web w
 2026-12-17, Windows x64. The isolated settings run showed a persistent update notification after ordinary toasts expired, opened Updates on click, displayed download and ready states, and verified that dismissing a notice left Settings closed. Captured Updates at 1280 and 680 pixels. The Machines run intercepted a disposable SSH suggestion’s add request and verified progress and failure in that row, with screenshots at 1280 and 650 pixels. TypeScript, 121 unit tests and the spec check passed.
 
 The restored default Layout opened a Space and attached a shell in the isolated v0.1.4 installer build. GitHub’s [v0.1.4 release run](https://github.com/itsbreaded/plug/actions/runs/50217881074) verified the full upgrade from v0.1.1, checked all 33 bundled files against source, removed an obsolete bundled fixture and preserved the user Layout, Plugin and Theme files.
+
+The [v0.1.5 release run](https://github.com/itsbreaded/plug/actions/runs/50218796432) upgraded the published v0.1.4 on normal exit, verified the new bundled files and retained custom mods, then reopened using the same home.
