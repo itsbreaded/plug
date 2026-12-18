@@ -84,14 +84,10 @@ try {
   }
   await ev('clickToggle().click()');
   await wait('clickToggle().checked && k.getState().settings.animatePaneClicks===false');
-  for (const [index,key] of [[0,'sidebarCollapsed'],[1,'sounds.enabled']]) {
-    const check = 'k.getState().settings.' + key;
-    const initial = await ev(check);
-    const toggle = "document.querySelectorAll('.plug-appearance section:last-child input')[" + index + "].click()";
-    await ev(toggle);
-    await wait(check + '!==' + initial);
-    await ev(toggle);
-    await wait(check + '===' + initial);
+  const initialSounds = await ev('k.getState().settings.sounds.enabled');
+  for (const expected of [!initialSounds, initialSounds]) {
+    await ev("document.querySelector('#plug-notification-sounds').click()");
+    await wait('k.getState().settings.sounds.enabled===' + expected);
   }
   await ev("document.querySelector('.plug-appearance-zoom button:last-child').click()");
   await wait("k.getState().settings.zoom>1");

@@ -341,8 +341,10 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-palette-list { max-height:52vh; overflow:auto; padding:6px; display:flex; flex-direction:column; gap:1px; }
 .plug-palette-group { padding:7px 8px 3px; font-size:9px; text-transform:uppercase; letter-spacing:.09em; color:var(--plug-dim); }
 .plug-palette-item { display:flex; align-items:center; gap:8px; padding:7px 9px; border:none; background:transparent; color:var(--plug-foreground); text-align:left; border-radius:6px; cursor:pointer; font-size:12px; }
+.plug-settings-content [tabindex="-1"]:focus { outline:2px solid var(--plug-accent); outline-offset:-2px; }
 .plug-palette-item:hover, .plug-palette-item.selected { background:var(--plug-selected); }
-.plug-palette-item small { margin-left:auto; color:var(--plug-dim); font-size:10px; }
+.plug-palette-item > span, .plug-palette-item small { min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.plug-palette-item small { max-width:55%; margin-left:auto; color:var(--plug-dim); font-size:10px; }
 .plug-palette-empty { padding:16px; color:var(--plug-dim); text-align:center; font-size:12px; }
 .plug-help-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
 .plug-icon { flex:0 0 auto; display:block; }
@@ -750,6 +752,10 @@ export default function createLayout(api) {
     return `tab ${index + 1}`;
   }
 
+  function paneTitle(terminal, address, id) {
+    return terminal?.title || terminal?.name || address?.split('/').pop() || id;
+  }
+
   function spaceTitle(space) {
     if (space.name && space.name.trim()) return space.name.trim();
     const short = H.shortPath(space.folder);
@@ -1044,7 +1050,7 @@ export default function createLayout(api) {
       tabKey: tabEntry.tabKey, paneId: node.id, address: address ?? undefined, active: isActive,
     };
     const decorations = address ? api.renderPluginPanels('terminal.decoration', placement) : [];
-    const title = terminal?.title || terminal?.name || (address ? address.split('/').pop() : '') || node.id;
+    const title = paneTitle(terminal, address, node.id);
     const cwd = terminal?.cwd || spaceEntry.space.folder || '';
     const program = terminalProgram(terminal);
     const tooltip = program?.agent && terminal
@@ -2066,40 +2072,63 @@ export default function createLayout(api) {
     </div>`;
   }
 
-  function PaletteModal() {
+  function navigationItems(world, revealWorkspace) {
+    const items = [];
+    const terminals = new Map(world.terminals.map(t => [t.address, t]));
+    const add = (kind, title, parents, words, run) => items.push({
+      group: 'Go to ' + kind, title, sub: parents.join(' \u203a '), words,
+      run: () => { revealWorkspace(); run(); },
+    });
+    for (const entry of H.listSpaces(world)) {
+      const machine = entry.machine || 'This computer';
+      const space = spaceTitle(entry.space);
+      add('Space', space, [machine], entry.space.folder, () => api.selectSpace(entry.key));
+      for (const { tab, index } of H.listTabs(entry)) {
+        const name = tabTitle(tab, index);
+        add('Tab', name, [machine, space], tab.id, () => api.selectTab(entry.key, tab.id));
+        for (const pane of H.listPanes(tab.root)) {
+          const address = H.paneAddress(entry.machine, pane);
+          const terminal = terminals.get(address);
+          const title = paneTitle(terminal, address, pane.id);
+          const label = terminal && agentLabels(terminal, address).label;
+          const words = [terminal?.name, terminal?.cwd, label, address, pane.id].join(' ');
+          add('Pane', title, [machine, space, name, address || pane.id], words,
+            () => api.focusPane(entry.key, tab.id, pane.id));
+        }
+      }
+    }
+    return items;
+  }
+
+  function PaletteModal({ state, settingsIndex, openSetting, revealWorkspace }) {
     const [query, setQuery] = useState('');
     const [selected, setSelected] = useState(0);
     const listRef = useRef(null);
-    const overlay = api.useOverlay();
-    const state = api.useKernelState();
     const items = useMemo(() => {
       const layoutItems = [
         { group: 'Plug', title: 'Open settings', words: 'settings preferences', run: () => api.openOverlay('settings') },
         { group: 'Plug', title: 'Open key bindings', words: 'help keys shortcuts bindings', run: () => api.openOverlay('settings:keys') },
-        { group: 'Plug', title: 'New space', words: 'space new', run: () => void api.dispatchAction('space.new') },
         { group: 'Plug', title: 'New space in folder', words: 'space directory folder', run: () => api.openOverlay('space-folder') },
-        { group: 'Plug', title: 'New tab', words: 'tab new', run: () => void api.dispatchAction('tab.new') },
       ];
       return [...layoutItems, ...api.getPaletteItems()];
     }, [state.mods.revision, state.settings.layout, state.settings.theme, state.pluginRevision, state.settings.disabledMods, state.settings.pluginSettings]);
+    const destinations = useMemo(() => navigationItems(state.world, revealWorkspace), [state.world, revealWorkspace]);
     const filtered = useMemo(() => {
-      const q = query.trim().toLowerCase();
-      if (!q) return items;
-      return items.filter((item) => `${item.title} ${item.words || ''} ${item.group}`.toLowerCase().includes(q));
-    }, [items, query]);
+      if (!query.trim()) return items;
+      const normalized = searchText(query);
+      const settings = settingsIndex.map(entry => ({
+        ...entry, group: 'Settings', sub: entry.page ? entry.sub : entry.sectionName + ' \u203a ' + entry.sub,
+        run: () => openSetting(entry),
+      }));
+      return rankedMatches([...items, ...destinations, ...settings], normalized, query.trim());
+    }, [items, destinations, settingsIndex, openSetting, query]);
     useEffect(() => {
       if (selected >= filtered.length) setSelected(filtered.length ? filtered.length - 1 : 0);
     }, [filtered.length, selected]);
     useEffect(() => {
-      if (overlay !== 'palette') return;
-      setQuery('');
-      setSelected(0);
-    }, [overlay]);
-    useEffect(() => {
-      if (overlay !== 'palette') return;
       const row = listRef.current?.querySelector('.plug-palette-item.selected');
       if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
-    }, [overlay, selected, filtered.length]);
+    }, [selected, filtered.length, query]);
     const runItem = (item) => {
       api.openOverlay(null);
       try {
@@ -2109,23 +2138,23 @@ export default function createLayout(api) {
         api.notify({ title: 'Command failed', body: String(e && e.message ? e.message : e), tone: 'error' });
       }
     };
-    if (overlay !== 'palette') return null;
     let lastGroup = '';
     const rows = [];
     filtered.forEach((item, idx) => {
-      if (item.group !== lastGroup) {
+      if (!query.trim() && item.group !== lastGroup) {
         rows.push(html`<div key=${`g-${item.group}`} className="plug-palette-group">${item.group}</div>`);
         lastGroup = item.group;
       }
       rows.push(html`<button
         key=${item.key ?? `${item.group}:${item.title}:${idx}`}
         type="button"
+        title=${item.sub ? item.title + ' \u00b7 ' + item.sub : undefined}
         className=${`plug-palette-item ${idx === selected ? 'selected' : ''}`}
         onMouseEnter=${() => setSelected(idx)}
         onClick=${() => runItem(item)}
       >
         <span>${item.title}</span>
-        <small>${item.group}</small>
+        <small>${item.sub ? item.group + ' \u00b7 ' + item.sub : item.group}</small>
       </button>`);
     });
     return html`<div className="plug-overlay" onMouseDown=${(e) => { if (e.target === e.currentTarget) api.openOverlay(null); }}>
@@ -2133,18 +2162,19 @@ export default function createLayout(api) {
         <input
           className="plug-palette-input"
           autoFocus
-          placeholder="Search commands, spaces, layouts, themes, mods…"
+          aria-label="Command palette" placeholder="Search commands, settings, spaces, tabs and panes…"
           value=${query}
           onInput=${(e) => { setQuery(e.currentTarget.value); setSelected(0); }}
           onKeyDown=${(e) => {
-            if (e.key === 'ArrowDown') { e.preventDefault(); setSelected((s) => Math.min(filtered.length - 1, s + 1)); }
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === 'ArrowDown') { e.preventDefault(); if (filtered.length) setSelected((s) => Math.min(filtered.length - 1, s + 1)); }
             else if (e.key === 'ArrowUp') { e.preventDefault(); setSelected((s) => Math.max(0, s - 1)); }
             else if (e.key === 'Enter') { e.preventDefault(); if (filtered[selected]) runItem(filtered[selected]); }
             else if (e.key === 'Escape') { e.preventDefault(); api.openOverlay(null); }
           }}
         />
         <div className="plug-palette-list" ref=${listRef}>
-          ${rows.length ? rows : html`<div className="plug-palette-empty">No matching commands.</div>`}
+          ${rows.length ? rows : html`<div className="plug-palette-empty">No results.</div>`}
         </div>
       </div>
     </div>`;
@@ -2235,7 +2265,7 @@ export default function createLayout(api) {
           const current = m === local;
           const state = m.connected ? 'Connected' : (m.state || 'Disconnected').replaceAll('_', ' ');
           const editing = !current && edit?.name === m.name;
-          return html`<div key=${current ? 'local' : 'remote-' + m.name} className="plug-machine-row">
+          return html`<div key=${current ? 'local' : 'remote-' + m.name} className="plug-machine-row" data-machine-name=${current ? null : m.name} data-local=${current || undefined}>
             <span className=${'plug-status-dot ' + (m.connected ? 'done' : m.state === 'connecting' ? 'working' : 'error')} />
             <div className="plug-list-row-main">
               <div className="plug-list-row-title">${m.name}</div>
@@ -2270,7 +2300,7 @@ export default function createLayout(api) {
       ${updates.length > 0 && html`<div className="plug-hint">Update installs hc ${world.coreVersion} on the remote machine. Terminals keep running.</div>`}
       ${error && html`<div role="alert" className="plug-error-line">${error}</div>`}
       ${!addFeedback?.connecting && (busy || message) && html`<div role="status" className="plug-hint">${busy ? busy + '…' : message}</div>`}
-      </section><section><h3>From SSH config
+      </section><section id="plug-ssh-config"><h3>From SSH config
         <button type="button" className="plug-btn small plug-refresh" disabled=${!!busy}
           aria-busy=${scanning} aria-disabled=${scanning || !!busy}
           onClick=${() => { if (!scanning) refresh(n => n + 1); }}>Refresh</button>
@@ -2287,7 +2317,7 @@ export default function createLayout(api) {
               aria-disabled=${scanning || !!busy || !!scanError} onClick=${() => { if (!scanning) add(s.alias); }}>Add</button>
           </div>`)}
         </div>` : !scanError && html`<div className="plug-hint">${suggestions ? 'No new hosts in ~/.ssh/config.' : 'Reading SSH config…'}</div>`}
-      </section><section><h3>Add manually</h3>
+      </section><section id="plug-add-machine"><h3>Add manually</h3>
       <div className="plug-appearance-group plug-settings-pad">
       <div className="plug-form-grid">
         ${[['SSH target', 'user@host:port or alias', target, setTarget], ['Name', 'Optional', name, setName],
@@ -2565,19 +2595,20 @@ export default function createLayout(api) {
   const searchText = text => text.toLowerCase().normalize('NFKD')
     .replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-  function matchSettings(entries, query) {
+  function rankedMatches(entries, query, raw = query) {
     const terms = query.split(' ');
     const compact = query.replaceAll(' ', '');
-    const page = entries.find(entry => entry.page && searchText(entry.title).replaceAll(' ','') === compact);
+    const page = query && entries.find(entry => entry.page && searchText(entry.title).replaceAll(' ','') === compact);
     const rank = entry => {
-      if (page) return entry === page ? 0 : entry.section === page.section ? 1 : Infinity;
+      if (!query) return [entry.title, entry.words, entry.sub].some(text => text?.includes(raw)) ? 1 : Infinity;
+      if (page && entry.section) return entry === page ? 0 : entry.section === page.section ? 1 : Infinity;
       const title = searchText(entry.title);
       if (title.replaceAll(' ', '') === compact) return 1;
       if (title.startsWith(query)) return 2;
       if (terms.every(term => title.includes(term))) return 3;
-      const description = searchText(entry.title + ' ' + entry.sub);
+      const description = searchText(entry.title + ' ' + (entry.sub || ''));
       if (terms.every(term => description.includes(term))) return 4;
-      const all = description + ' ' + searchText(entry.keywords + ' ' + entry.sectionName);
+      const all = description + ' ' + searchText([entry.keywords, entry.sectionName, entry.words, entry.group].join(' '));
       if (terms.every(term => all.includes(term))) return 5;
       return Infinity;
     };
@@ -2637,7 +2668,7 @@ export default function createLayout(api) {
     </div>`;
   }
 
-  function SettingsModal() {
+  function SearchOverlays({ revealWorkspace }) {
     const overlay = api.useOverlay();
     const overlayName = typeof overlay === 'string' ? overlay : '';
     const settingsOpen = overlayName === 'settings' || overlayName.startsWith('settings:');
@@ -2650,6 +2681,17 @@ export default function createLayout(api) {
     const [query, setQuery] = useState('');
     const searchContent = useRef(null);
     const [keyFilter, setKeyFilter] = useState('');
+    const pending = useRef(null);
+    const [destination, setDestination] = useState(null);
+    const visit = entry => {
+      setInfoId(entry.infoId || null);
+      if (entry.infoId) return;
+      setQuery('');
+      setTab(entry.section);
+      setSettingsPluginId(entry.pluginId || null);
+      setKeyFilter(entry.actionName || '');
+      setDestination(entry);
+    };
     const [fontDefaults, setFontDefaults] = useState(null);
     useEffect(() => {
       if (tab === 'terminal' && settingsOpen && !fontDefaults) api.bridge.getSettings(true).then(setFontDefaults);
@@ -2658,7 +2700,7 @@ export default function createLayout(api) {
     const [fontSize, setFontSize] = useState(String(settings.terminalFontSize));
     const [diagnosticFilter, setDiagnosticFilter] = useState('');
     const [pluginDiagnostics, setPluginDiagnostics] = useState([]);
-    useEffect(() => {
+    React.useLayoutEffect(() => {
       if (!settingsOpen) return;
       setInfoId(null);
       const forced = overlayName.includes(':') ? overlayName.slice(overlayName.indexOf(':') + 1) : '';
@@ -2668,11 +2710,30 @@ export default function createLayout(api) {
       setKeyFilter('');
       setFontFamily(settings.terminalFontFamily);
       setFontSize(String(settings.terminalFontSize));
+      if (pending.current) {
+        visit(pending.current);
+        pending.current = null;
+      }
     }, [overlayName, settingsOpen]);
     useEffect(() => {
       if (settingsOpen && tab === 'plugins' && settingsPluginId && !query.trim()) pluginSettingsBack.current?.focus();
     }, [settingsOpen, tab, settingsPluginId, query]);
-    if (!settingsOpen) return null;
+    useEffect(() => {
+      if (!destination || !settingsOpen) return;
+      setDestination(null);
+      const content = searchContent.current;
+      const target = destination.target && content?.querySelector(destination.target);
+      if (!target) {
+        if (content) content.scrollTop = 0;
+        return;
+      }
+      const control = target.matches('[data-setting-key]') ? target.querySelector('input,select,textarea') : target;
+      const focus = control && !control.disabled ? control : target;
+      if (focus.tabIndex < 0) focus.tabIndex = -1;
+      focus.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'center' });
+    }, [destination, settingsOpen]);
+    if (!settingsOpen && overlay !== 'palette') return null;
     const layouts = api.getEnabledLayouts();
     const themes = api.getEnabledThemes();
     const errors = api.getDiagnosticsSummary();
@@ -2706,27 +2767,28 @@ export default function createLayout(api) {
     ];
     const normalizedQuery = searchText(query);
     const sectionNames = Object.fromEntries(sections);
-    const setting = (section, title, sub, keywords = '') => ({
-      section, title, sub, keywords, sectionName:sectionNames[section],
+    const setting = (section, title, sub, keywords = '', target) => ({
+      section, title, sub, keywords, target, sectionName:sectionNames[section],
     });
-    const searchEntries = normalizedQuery ? [
+    const searchEntries = overlay === 'palette' || normalizedQuery ? [
       ...sections.map(([section,title])=>({
         ...setting(section,title,'Open this page',section === 'keys' ? 'keybind keybinds keyboard shortcuts hotkeys' : ''),
         page:true,
       })),
       setting('updates', 'Check for updates', 'See the current version and update status', 'release download install version'),
-      setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance'),
-      setting('appearance', 'Theme hue', 'Shift or reset the active theme colors', 'hue accent color spectrum tint reset'),
-      setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations'),
-      setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance'),
-      setting('appearance', 'Notification sounds', 'Enable notification sounds', 'sounds audio alerts notifications appearance'),
-      setting('appearance', 'Zoom', 'Change interface zoom', 'scale interface size appearance'),
-      setting('terminal', 'Terminal font family', 'Font used by terminal surfaces', 'font fonts mono monospace typography terminal'),
-      setting('terminal', 'Terminal font size', 'Font size for terminals', 'font px typography terminal'),
-      ...layouts.map((m) => setting('appearance', `Layout: ${m.title}`, m.id, `${m.description || ''} layout`)),
-      ...themes.map((m) => setting('appearance', `Theme: ${m.title}`, m.id, `${m.description || ''} theme`)),
-      setting('appearance', 'Open user layouts', 'Open the user layouts folder', 'folder mods layouts'),
-      setting('appearance', 'Open user themes', 'Open the user themes folder', 'folder mods themes'),
+      setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance', '#plug-userThemes'),
+      setting('appearance', 'Theme hue', 'Shift or reset the active theme colors', 'hue accent color spectrum tint reset', '#plug-theme-hue'),
+      setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations', '#plug-focus-choice'),
+      setting('appearance', 'Hide direct pane clicks', 'Control focus animation on pointer clicks', 'mouse', '#plug-focus-clicks'),
+      setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance', '#plug-userLayouts'),
+      setting('appearance', 'Notification sounds', 'Enable notification sounds', 'sounds audio alerts notifications appearance', '#plug-notification-sounds'),
+      setting('appearance', 'Zoom', 'Change interface zoom', 'scale interface size appearance', '.plug-appearance-zoom'),
+      setting('terminal', 'Terminal font family', 'Font used by terminal surfaces', 'font fonts mono monospace typography terminal', '.plug-font-trigger'),
+      setting('terminal', 'Terminal font size', 'Font size for terminals', 'font px typography terminal', '#plug-font-size'),
+      ...layouts.map((m) => setting('appearance', `Layout: ${m.title}`, m.id, `${m.description || ''} layout`, '#plug-userLayouts')),
+      ...themes.map((m) => setting('appearance', `Theme: ${m.title}`, m.id, `${m.description || ''} theme`, '#plug-userThemes')),
+      setting('appearance', 'Open user layouts', 'Open the user layouts folder', 'folder mods layouts', '[aria-label="Open layouts folder"]'),
+      setting('appearance', 'Open user themes', 'Open the user themes folder', 'folder mods themes', '[aria-label="Open themes folder"]'),
       setting('plugins', 'Plugin Settings', 'Settings exposed by enabled plugins', 'plugins mods preferences'),
       ...mods.plugins.map(plugin => ({
         ...setting('plugins', 'About ' + plugin.title, plugin.description?.split('\n')[0] || plugin.id,
@@ -2740,20 +2802,30 @@ export default function createLayout(api) {
               ...pluginSchemas.filter(schema => schema.pluginId === plugin.id).flatMap(schema => schema.fields.map(field=>field.label))].join(' ')),
           pluginId: plugin.id,
         })),
-      setting('plugins', 'Open user mods', 'Open the user plugins folder', 'folder plugins mods'),
-      setting('machines', 'From SSH config', 'Refresh suggestions from SSH hosts', 'discover auto detected configuration'),
-      setting('machines', 'This computer', 'Local connection and hc version', 'herdr core'),
-      setting('machines', 'Add machine', 'Connect a remote SSH machine', 'ssh remote host machine update hc rename remove'),
-      ...world.machines.map((m) => setting('machines', `Machine: ${m.name}`, `${m.target || 'machine'}${m.connected ? ' · connected' : ''}`, 'ssh remote machine')),
+      ...pluginSchemas.flatMap(schema => schema.fields.map(field => ({
+        ...setting('plugins', field.label, mods.plugins.find(p => p.id === schema.pluginId)?.title || schema.pluginId,
+          schema.pluginId, '[data-setting-key="' + CSS.escape(field.key) + '"]'),
+        pluginId: schema.pluginId,
+      }))),
+      setting('plugins', 'Open user mods', 'Open the user plugins folder', 'folder plugins mods', '#plug-user-mods'),
+      setting('machines', 'From SSH config', 'Refresh suggestions from SSH hosts', 'discover auto detected configuration', '#plug-ssh-config'),
+      setting('machines', 'This computer', 'Local connection and hc version', 'herdr core', '[data-local]'),
+      setting('machines', 'Add machine', 'Connect a remote SSH machine', 'ssh remote host machine update hc rename remove', '#plug-add-machine'),
+      ...world.machines.map((m) => setting('machines', `Machine: ${m.name}`, `${m.target || 'machine'}${m.connected ? ' · connected' : ''}`, 'ssh remote machine', '[data-machine-name="' + CSS.escape(m.name) + '"]')),
       ...[...shortcutActions(state).values()].map(item => ({
         ...setting('keys',item.name,item.group + ' shortcut',item.bindings.map(b=>formatChord(b.chord)).join(' ')),
-        actionName:item.name,
+        actionName:item.name, target:'[data-action="' + CSS.escape(item.id) + '"]',
       })),
       setting('about', 'About Plug', 'Version, app home and platform', 'version app home diagnostics about'),
-      setting('about', 'Diagnostics', 'Copy diagnostics and inspect errors', 'logs errors debug support about'),
-      setting('about', 'Open app home', 'Open the Plug app home folder', 'folder logs mods about'),
+      setting('about', 'Diagnostics', 'Copy diagnostics and inspect errors', 'logs errors debug support about', '#plug-diagnostics'),
+      setting('about', 'Open app home', 'Open the Plug app home folder', 'folder logs mods about', '[data-folder="appHome"]'),
     ] : [];
-    const searchResults = normalizedQuery ? matchSettings(searchEntries, normalizedQuery) : [];
+    if (overlay === 'palette') return html`<${PaletteModal} state=${state} settingsIndex=${searchEntries}
+      revealWorkspace=${revealWorkspace} openSetting=${entry => {
+        pending.current = entry;
+        api.openOverlay('settings:' + entry.section);
+      }} />`;
+    const searchResults = normalizedQuery ? rankedMatches(searchEntries, normalizedQuery) : [];
     const saveFonts = async () => {
       const parsedSize = fontSizePx(fontSize);
       await api.setSettings({ terminalFontFamily: fontFamily.trim() || settings.terminalFontFamily, terminalFontSize: parsedSize });
@@ -2799,13 +2871,13 @@ export default function createLayout(api) {
     const renderPluginField = (pluginId, field) => {
       const value = api.getPluginSetting(pluginId, field.key);
       if (field.type === 'boolean') {
-        return html`<label key=${`${pluginId}:${field.key}`} className="plug-form-row">
+        return html`<label key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-form-row">
           <input type="checkbox" checked=${!!value} onChange=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.checked)} />
           <span className="plug-label">${field.label}</span>
         </label>`;
       }
       if (field.type === 'select') {
-        return html`<div key=${`${pluginId}:${field.key}`} className="plug-field">
+        return html`<div key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-field">
           <label className="plug-label">${field.label}</label>
           <select className="plug-select" value=${String(value ?? '')} onChange=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.value)}>
             ${(field.options || []).map((opt) => html`<option key=${opt.value} value=${opt.value}>${opt.label}</option>`)}
@@ -2813,13 +2885,13 @@ export default function createLayout(api) {
         </div>`;
       }
       if (field.type === 'textarea') {
-        return html`<div key=${`${pluginId}:${field.key}`} className="plug-field">
+        return html`<div key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-field">
           <label className="plug-label">${field.label}</label>
           <textarea className="plug-textarea" value=${String(value ?? '')} onInput=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.value)} />
         </div>`;
       }
       const inputType = field.type === 'number' ? 'number' : 'text';
-      return html`<div key=${`${pluginId}:${field.key}`} className="plug-field">
+      return html`<div key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-field">
         <label className="plug-label">${field.label}</label>
         <input
           className="plug-input"
@@ -2877,11 +2949,7 @@ export default function createLayout(api) {
                     key=${`${entry.section}:${entry.title}:${idx}`}
                     type="button"
                     className="plug-settings-result"
-                    onClick=${() => {
-                      if (entry.infoId) setInfoId(entry.infoId);
-                      else if (entry.pluginId) selectPluginSettings(entry.pluginId);
-                      else { setQuery(''); setKeyFilter(entry.actionName || ''); setTab(entry.section); setSettingsPluginId(null); }
-                    }}
+                    onClick=${() => visit(entry)}
                   >
                     <span className="plug-settings-result-title">${entry.title}</span>
                     <span className="plug-settings-result-sub">${entry.page ? entry.sub : entry.sectionName + ' · ' + entry.sub}</span>
@@ -2904,7 +2972,7 @@ export default function createLayout(api) {
                 <div className="plug-appearance-group">
                   <label className="plug-appearance-row">
                     Notification sounds
-                    <input type="checkbox" checked=${!!settings.sounds?.enabled} onChange=${(e) => void api.setSettings({ sounds: { enabled: e.currentTarget.checked } })} />
+                    <input type="checkbox" id="plug-notification-sounds" checked=${!!settings.sounds?.enabled} onChange=${(e) => void api.setSettings({ sounds: { enabled: e.currentTarget.checked } })} />
                   </label>
                   <div className="plug-appearance-row">
                     Interface zoom
@@ -2981,7 +3049,7 @@ export default function createLayout(api) {
               </section>` : html`<section>
                 <h3>Installed plugins
                   <span className="plug-form-row">
-                    <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('userMods')}>User folder</button>
+                    <button type="button" className="plug-btn small" id="plug-user-mods" onClick=${() => void api.openFolder('userMods')}>User folder</button>
                     <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('bundled')}>Bundled files</button>
                   </span>
                 </h3>
@@ -3016,14 +3084,14 @@ export default function createLayout(api) {
               <h3>Folders</h3>
               <div className="plug-appearance-group">
                 ${[['App home','appHome',info?.appHome],['Bundled files','bundled',info?.bundledDir],
-                  ['User plugins','userMods'],['Logs','logs']].map(([label,id,path])=>html`<div key=${id} className="plug-appearance-row">
+                  ['User plugins','userMods'],['Logs','logs']].map(([label,id,path])=>html`<div key=${id} className="plug-appearance-row" data-folder=${id}>
                   <div className="plug-settings-path">${path ? html`<details><summary>${label}</summary><span className="plug-settings-code">${path}</span></details>` : label}</div>
                   <button type="button" className="plug-btn small" aria-label=${'Open '+label} onClick=${()=>void api.openFolder(id)}>Open</button>
                 </div>`)}
               </div>
             </section>
             <section>
-              <h3>Diagnostics
+              <h3 id="plug-diagnostics">Diagnostics
                 <button type="button" className="plug-btn small" onClick=${async () => {
                   try {
                     await api.writeClipboardText(JSON.stringify(await api.bridge.diagnostics(), null, 2));
@@ -3440,8 +3508,7 @@ export default function createLayout(api) {
           </details>` : null}
         </div>
       </div>
-      <${PaletteModal} />
-      <${SettingsModal} />
+      <${SearchOverlays} revealWorkspace=${() => setSelectedView(null)} />
       ${overlayView?.unframed ? overlayViews : overlayViews.length ? html`<div className="plug-overlay" onKeyDown=${(event) => {
         if (event.key !== 'Tab') return;
         const items = [...event.currentTarget.querySelectorAll('button, input, textarea, select, a[href], [tabindex="0"]')]

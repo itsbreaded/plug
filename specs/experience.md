@@ -79,6 +79,14 @@ herdr is the behavioral reference. Expected at the terminal level:
 - Mouse selection, copy/paste, keyboard navigation, search/copy mode, links and scrollback are parity scope. See [selection and copy](terminal-selection.md) for implemented selection and proposed extensions, and [terminal viewport](terminal-viewport.md) for focus, first paint and Tab/Space return.
 - Explicit text paste uses bracketed paste. Local Windows image paste cues OMP to read the OS clipboard; remote image paste transfers the PNG to the focused terminal's machine and pastes the resulting path (D-027). Only explicit paste into the focused, attached terminal reads the clipboard.
 
+## Command palette
+
+**Accepted (D-153).** The default Layout supports direct navigation to Settings entries, Spaces and panes from the command palette. Include Tabs as the intermediate destination. Keep commands available without a query. Use the same index and destination handling as Settings search, including plugin settings, machine rows and shortcuts. Focus and reveal the requested control where available. Opening a setting must not change its value, run a command or activate a plugin. Custom plugin views own their internal controls. Index plugin field labels without reading their saved values.
+
+Search names, terminal titles and IDs, agent labels and parent context. Show machine and parent names to distinguish destinations. Match normalized words in any order and rank exact names ahead of incidental matches. Use the existing navigation APIs and current machine-qualified identities. Reveal the terminal workspace when leaving a plugin tab. Escape dismisses, arrows select and Enter or click opens one result. Keep navigation separate from similarly named commands and leave the current view unchanged on a miss.
+
+**[Verified in isolated Electron](research/plug-app-verification.md#command-palette).** Check direct control focus and unchanged values, shortcuts, plugin fields, duplicate names, cross-Space Tab and pane selection, empty results, command and plugin compatibility, keyboard and pointer input, and narrow and wide layouts.
+
 ## Settings
 
 **Machine connection feedback (D-132).** Show progress and errors beside the SSH suggestion being added. For a manual add, show feedback beside the form’s Add machine button.

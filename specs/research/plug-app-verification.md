@@ -117,6 +117,12 @@ The tests compared fixture instructions, hooks and configuration after launch. N
 
 `node app/scripts/session-recovery.mjs` passed separately in plug-session-mxsajpoq-ozblm, including stable placement, restart, replacement, shell child and separate core checks. This tests core recovery with reporters. The conversation checks above use explicit harness resumes. Verify real parked-core recovery per harness separately, including exact identity and absence of duplicate input.
 
+## Command palette
+
+2026-12-18, D-153 (07). Run `node scripts/palette.mjs` from `app`. Isolated Electron run plug-palette-mxsky07c-elo4c used two local Spaces with identical synthetic terminal titles. At 1280 and 680 px it distinguished panes by parent, navigated across Spaces by Space, Tab and pane, exercised empty results, Escape, arrows, click and Enter, and captured the results and focused font-size input. The font value and Git Worktrees checkbox stayed unchanged. Theme hue, Diagnostics, the command palette shortcut and the Git field received focus. Settings search reached Notification sounds.
+
+The initial font jump lost focus to the overlay's default focus handler. The renderer now respects focus established inside the overlay. The test checks focus across two animation frames. The Settings and pane-focus suites passed, including contributed commands and New tab. The pane-focus check now targets Notification sounds directly after D-152 removed the neighboring checkbox. Remote SSH was not exercised.
+
 ## Settings search
 
 2026-12-17, D-098. Machines previously matched only a layout description on a clean profile. Isolated app/scripts/settings-check.mjs run plug-settings-mxs9hyfw-o9trv verified all six page names, Machines from Key Bindings, Enter navigation, reordered words, mixed case, punctuation, no matches and opening a specific shortcut. Screenshots cover 1280 and 680 px.

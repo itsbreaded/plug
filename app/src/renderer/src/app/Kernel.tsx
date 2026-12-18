@@ -449,11 +449,14 @@ export function KernelRoot({ kernel }: { kernel: Kernel }): React.ReactElement {
   useEffect(() => {
     if (!state.overlay) return;
     const active = document.activeElement;
-    if (active instanceof HTMLElement) active.blur();
+    if (active instanceof HTMLElement && !active.closest('.plug-overlay')) active.blur();
     const frame = window.requestAnimationFrame(() => {
+      // A Layout can focus a specific destination while mounting its overlay.
+      if (document.activeElement?.closest('.plug-overlay')) return;
       const target = state.overlay?.startsWith('plugin:')
         ? document.querySelector('[data-plug-overlay-focus]')
-        : document.querySelector('.plug-settings-search-input, .plug-palette-input, .plug-overlay .plug-modal');
+        : document.querySelector('.plug-settings-search-input, .plug-palette-input') ??
+          document.querySelector('.plug-overlay .plug-modal');
       if (target instanceof HTMLElement) {
         if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
         target.focus({ preventScroll: true });
