@@ -5,6 +5,7 @@ import type { KeyMap, LocalView, Settings } from '@plug/sdk';
 const DEFAULT_SETTINGS: Settings = {
   layout: 'default',
   theme: 'dark',
+  themeHue: {},
   terminalFontSize: 14,
   terminalFontFamily: '"Cascadia Mono", "Consolas", "Courier New", monospace',
   sidebarWidth: 264,
@@ -78,6 +79,15 @@ const DEFAULT_KEYS: KeyMap = {
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function readThemeHue(value: unknown): Record<string, number> {
+  if (!isPlainObject(value)) return {};
+  return Object.fromEntries(Object.entries(value).flatMap(([id, degrees]) =>
+    typeof degrees === 'number' && Number.isFinite(degrees)
+      ? [[id, Math.min(360, Math.max(0, Math.round(degrees)))]]
+      : [],
+  ));
 }
 
 function cloneJson<T>(value: T): T {
@@ -157,7 +167,9 @@ export class AppStorage {
     for (const layer of [bundled, user]) {
       if (!isPlainObject(layer)) continue;
       for (const [key, value] of Object.entries(layer)) {
-        if (key === 'sounds' && isPlainObject(value)) {
+        if (key === 'themeHue') {
+          merged.themeHue = { ...merged.themeHue, ...readThemeHue(value) };
+        } else if (key === 'sounds' && isPlainObject(value)) {
           merged.sounds = { ...merged.sounds, ...value } as Settings['sounds'];
         } else if (key === 'disabledMods' && Array.isArray(value)) {
           merged.disabledMods = value.filter((x): x is string => typeof x === 'string');
@@ -174,7 +186,9 @@ export class AppStorage {
     const current = this.getSettings();
     const next: Settings = { ...current };
     for (const [key, value] of Object.entries(patch)) {
-      if (key === 'sounds' && isPlainObject(value)) {
+      if (key === 'themeHue') {
+        next.themeHue = { ...current.themeHue, ...readThemeHue(value) };
+      } else if (key === 'sounds' && isPlainObject(value)) {
         next.sounds = { ...current.sounds, ...value } as Settings['sounds'];
       } else if (key === 'disabledMods' && Array.isArray(value)) {
         next.disabledMods = value.filter((x): x is string => typeof x === 'string');

@@ -16,7 +16,7 @@ import type {
 import type { ComponentType } from 'react';
 import { TerminalManager } from '../terminal/terminal-manager';
 import type { LayoutApi } from './api';
-import { applyTheme, FALLBACK_THEME, validateTheme } from './theme';
+import { applyTheme, FALLBACK_THEME, shiftThemeHue, validateTheme } from './theme';
 import {
   type ActiveContext,
   findPaneByAddress,
@@ -62,6 +62,7 @@ export interface KernelState {
   mods: ModSnapshot;
   theme: ThemeTokens;
   themeId: string;
+  themeHue: number;
   layout: LayoutState | null;
   overlay: string | null;
   pluginErrors: Record<string, string>;
@@ -112,6 +113,7 @@ const DEFAULT_WORLD: WorldSnapshot = {
 const DEFAULT_SETTINGS: Settings = {
   layout: 'default',
   theme: 'dark',
+  themeHue: {},
   terminalFontSize: 14,
   terminalFontFamily: '"Cascadia Mono", "Consolas", "Courier New", monospace',
   sidebarWidth: 264,
@@ -245,6 +247,10 @@ export class Kernel {
   private readonly plugins = new Map<string, LoadedPlugin>();
   private readonly pluginErrors = new Map<string, string>();
   private themeLoadedUrl = '';
+  private baseTheme = FALLBACK_THEME;
+  private readonly pendingThemeHues = new Map<string, { value: number }>();
+  private themeHueTimer: number | undefined;
+  private savingThemeHue = false;
   private layoutLoadSeq = 0;
   private layoutTarget = '';
   private viewPersistTimer: number | null = null;
@@ -265,6 +271,7 @@ export class Kernel {
       mods: clone(DEFAULT_MODS),
       theme: FALLBACK_THEME,
       themeId: 'kernel-fallback',
+      themeHue: 0,
       layout: null,
       overlay: null,
       pluginErrors: {},
@@ -417,6 +424,9 @@ export class Kernel {
   }
 
   dispose(): void {
+    window.clearTimeout(this.themeHueTimer);
+    this.themeHueTimer = undefined;
+    void this.saveThemeHues();
     for (const unsub of this.worldUnsubs) unsub();
     this.worldUnsubs = [];
     for (const timer of this.toastTimers.values()) window.clearTimeout(timer);
@@ -455,7 +465,50 @@ export class Kernel {
     return first ? { meta: first, id: first.id } : { meta: null, id: '' };
   }
 
-  private syncTerminalTheme(theme: ThemeTokens = this.state.theme): void {
+  private applyThemeAppearance(base = this.baseTheme, id = this.state.themeId): void {
+    const saved = this.state.settings.themeHue ?? {};
+    const savedHue = Object.hasOwn(saved, id) ? saved[id] ?? 0 : 0;
+    const hue = id === 'kernel-fallback' ? 0 : this.pendingThemeHues.get(id)?.value ?? savedHue;
+    if (base === this.baseTheme && id === this.state.themeId && hue === this.state.themeHue) return;
+    this.baseTheme = base;
+    const theme = shiftThemeHue(base, hue);
+    applyTheme(theme);
+    this.patch({ theme, themeId: id, themeHue: hue });
+  }
+
+  previewThemeHue(value: number): void {
+    const id = this.state.themeId;
+    if (id === 'kernel-fallback' || !Number.isFinite(value)) return;
+    const degrees = Math.min(360, Math.max(0, Math.round(value)));
+    if (degrees === this.state.themeHue) return;
+    this.pendingThemeHues.set(id, { value: degrees });
+    this.applyThemeAppearance();
+    window.clearTimeout(this.themeHueTimer);
+    this.themeHueTimer = window.setTimeout(() => {
+      this.themeHueTimer = undefined;
+      void this.saveThemeHues();
+    }, 180);
+  }
+
+  private async saveThemeHues(): Promise<void> {
+    if (this.savingThemeHue || !this.pendingThemeHues.size) return;
+    this.savingThemeHue = true;
+    const pending = new Map(this.pendingThemeHues);
+    try {
+      await this.setSettings({ themeHue: Object.fromEntries([...pending].map(([id, draft]) => [id, draft.value])) });
+    } catch {
+      // setSettings already reports write errors. Restore the saved hue.
+    } finally {
+      for (const [id, draft] of pending) {
+        if (this.pendingThemeHues.get(id) === draft) this.pendingThemeHues.delete(id);
+      }
+      this.savingThemeHue = false;
+      this.applyThemeAppearance();
+      if (this.themeHueTimer === undefined && this.pendingThemeHues.size) void this.saveThemeHues();
+    }
+  }
+
+  private syncTerminalTheme(theme: ThemeTokens): void {
     this.manager.applyTheme({
       background: theme.background,
       foreground: theme.foreground,
@@ -471,9 +524,8 @@ export class Kernel {
     const { meta, id } = this.themeMeta(this.state.settings, this.state.mods);
     if (!meta) {
       if (force || this.state.themeId !== 'kernel-fallback') {
-        applyTheme(FALLBACK_THEME);
         this.syncTerminalTheme(FALLBACK_THEME);
-        this.patch({ theme: FALLBACK_THEME, themeId: 'kernel-fallback' });
+        this.applyThemeAppearance(FALLBACK_THEME, 'kernel-fallback');
       }
       return;
     }
@@ -485,9 +537,8 @@ export class Kernel {
       const theme = validateTheme(raw);
       if (theme.name === undefined) theme.name = meta.title;
       this.themeLoadedUrl = meta.url;
-      applyTheme(theme);
       this.syncTerminalTheme(theme);
-      this.patch({ theme, themeId: id });
+      this.applyThemeAppearance(theme, id);
     } catch (e) {
       const message = `Theme "${id}" failed: ${messageOf(e)}`;
       this.addToast({ title: 'Theme error', body: message, tone: 'error' });

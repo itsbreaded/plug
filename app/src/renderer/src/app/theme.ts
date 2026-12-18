@@ -135,6 +135,16 @@ export function validateTheme(raw: unknown): ThemeTokens {
   return theme;
 }
 
+export function shiftThemeHue(theme: ThemeTokens, degrees: number): ThemeTokens {
+  if (!Number.isFinite(degrees) || degrees % 360 === 0) return theme;
+  const shifted = { ...theme };
+  for (const key of ['accent', 'working', 'hover', 'selected', 'resizeHover'] as const) {
+    const color = theme[key];
+    if (color !== undefined) shifted[key] = `hsl(from ${color} calc(h + ${degrees}) s l)`;
+  }
+  return shifted;
+}
+
 export function themeCssVariables(theme: ThemeTokens): Record<string, string> {
   const vars: Record<string, string> = {};
   for (const key of REQUIRED_COLORS) vars[`--plug-${key}`] = String(theme[key]);

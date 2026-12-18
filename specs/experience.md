@@ -85,6 +85,8 @@ The renderer identifies navigation and pointer requests separately from stored v
 
 ## Themes and look
 
+**Accepted (D-114).** Appearance includes a 0–360° theme hue slider beside the Theme setting and a reset button. Adjustments preview immediately and save per theme after a short pause. Reset restores the original colors. The hue shift changes interface accents and tinted hover and selection surfaces while leaving neutral backgrounds, semantic warning and error colors, and the terminal palette intact. Verified in isolated Electron at 1400 and 940 pixels with `node app/scripts/theme-hue.mjs`, including keyboard adjustment, per-theme saves, restarting, and reset.
+
 **Accepted (D-106).** Hover tooltips across Plug use the active Theme, including tooltips provided by Layouts and Plugins. Preserve existing tooltip text and update open tooltips on a theme switch. Keep hover tooltips beside the current pointer, including when the pointer moves within a header. Verified in isolated Electron at two widths, including edge placement and live theme switching.
 
 **Accepted (D-104, D-108).** Pane headers, tabs, and Agents share the active Theme's working color and indicator style. The default Layout uses theme tokens for blocked labels, overlay backdrops, and shadows. Reduced motion keeps the working indicators visible and still. Plug applies core status events as they arrive, with periodic refresh as a fallback. Verified on Windows in isolated Electron at 1400 and 940 pixels with `node app/scripts/layout-theme.mjs`. It checks dark, custom light, live reload, and reduced motion. Program logos keep their brand artwork.

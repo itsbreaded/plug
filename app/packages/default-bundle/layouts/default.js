@@ -154,6 +154,13 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-appearance-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:7px 13px; min-height:41px; color:var(--plug-foreground); font-size:12px; }
 .plug-appearance-row + .plug-appearance-row { border-top:1px solid var(--plug-border); }
 .plug-appearance-row .plug-select { max-width:240px; width:65%; min-width:0; padding-block:6px; }
+.plug-hue-controls { display:flex; align-items:center; gap:8px; width:min(65%, 240px); min-width:0; }
+.plug-hue-slider { appearance:none; width:100%; min-width:0; margin:0; height:26px; background:transparent; cursor:pointer; }
+.plug-hue-slider::-webkit-slider-runnable-track { height:6px; border-radius:3px; background:linear-gradient(to right,#ff4545,#ffc738,#81dc36,#28d2cc,#4386ff,#c455f4,#ff4545); }
+.plug-hue-slider::-webkit-slider-thumb { appearance:none; border:1px solid var(--plug-background); box-shadow:0 0 0 1px var(--plug-border); background:var(--plug-foreground); width:14px; height:14px; border-radius:50%; margin-top:-4px; }
+.plug-hue-value { min-width:3.3ch; color:var(--plug-muted); font-variant-numeric:tabular-nums; text-align:right; }
+.plug-hue-controls .plug-hue-reset { flex:none; border:1px solid var(--plug-border); border-radius:4px; }
+.plug-hue-reset:disabled { opacity:.5; cursor:default; }
 .plug-appearance-row:has(input:disabled) { opacity:.55; }
 .plug-appearance-row:has(input:enabled) { cursor:pointer; }
 .plug-appearance-row input[type=checkbox] { appearance:none; flex:none; box-sizing:border-box; width:30px; height:17px; border-radius:12px; background:var(--plug-border); padding:3px; margin:0; cursor:inherit; }
@@ -757,6 +764,25 @@ export default function createLayout(api) {
         <select id=${id} className="plug-select" value=${selected} onChange=${e => onChange(e.currentTarget.value)}>
           ${items.map(item => html`<option key=${item.id} value=${item.id}>${item.title} (${item.source})</option>`)}
         </select>
+      </div>
+    </div>`;
+  }
+
+  function ThemeHue({ value, disabled }) {
+    return html`<div className="plug-appearance-row">
+      <label htmlFor="plug-theme-hue">Theme hue</label>
+      <div className="plug-hue-controls">
+        <input className="plug-hue-slider" id="plug-theme-hue" type="range" min="0" max="360" step="1"
+          value=${value} disabled=${disabled} aria-valuetext=${value + ' degrees'}
+          onInput=${event => api.previewThemeHue(event.currentTarget.valueAsNumber)} />
+        <span className="plug-hue-value" aria-hidden="true">${value}°</span>
+        <button type="button" className="plug-icon-btn plug-hue-reset" title="Reset theme hue"
+          aria-label="Reset theme hue" disabled=${disabled || value === 0} onClick=${() => api.previewThemeHue(0)}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 11a8 8 0 1 1 2 6M4 5v6h6" />
+          </svg>
+        </button>
       </div>
     </div>`;
   }
@@ -1926,6 +1952,7 @@ export default function createLayout(api) {
         page:true,
       })),
       setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance'),
+      setting('appearance', 'Theme hue', 'Shift or reset the active theme colors', 'hue accent color spectrum tint reset'),
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations'),
       setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance'),
       setting('appearance', 'Show sidebar', 'Show or hide the Spaces/Agents sidebar', 'sidebar collapse appearance'),
@@ -2072,6 +2099,7 @@ export default function createLayout(api) {
                     folder="userLayouts" onChange=${layout => void api.setSettings({ layout }).then(() => api.openOverlay(null))} />
                   <${AppearancePicker} label="Theme" items=${themes} selected=${state.themeId || settings.theme}
                     folder="userThemes" onChange=${theme => void api.setSettings({ theme })} />
+                  <${ThemeHue} value=${state.themeHue ?? 0} disabled=${state.themeId === 'kernel-fallback'} />
                 </div>
               </section>
               <${FocusChoice} value=${settings.paneFocusAnimation} onClicks=${settings.animatePaneClicks} />

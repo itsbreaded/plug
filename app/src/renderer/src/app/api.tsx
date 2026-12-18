@@ -131,6 +131,7 @@ export interface LayoutApi {
     statusTone: typeof statusToneUtil;
     shortPath(folder: string | null | undefined): string;
   };
+  previewThemeHue(value: number): void;
   setSettings(patch: Record<string, unknown>): Promise<Settings>;
   setKeys(keys: unknown): Promise<void>;
   chordFromEvent(event: KeyboardEvent): string | null;
@@ -281,6 +282,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
         return parts[parts.length - 1] || trimmed;
       },
     },
+    previewThemeHue: (value) => kernel.previewThemeHue(value),
     setSettings: (patch) => kernel.setSettings(patch),
     setKeys: (keys) => kernel.setKeys(keys),
     chordFromEvent,
