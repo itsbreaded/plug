@@ -4,6 +4,8 @@
 
 ## Default shell
 
+Newly opened panes use the Layout's agent detection for terminal tooltips. Rendering the pane continues for shells and agents.
+
 **Accepted (D-125).** The Agents pin scales to the timestamp slot and the row height. Showing the pin leaves the neighboring title, details, and status in place. The sidebar verification measured timestamp slots from 13.3 to 21 pixels wide at two sidebar widths and confirmed that the neighboring bounds stayed fixed.
 
 **Accepted (D-122).** Hover any part of an Agents row to reveal the pin in the timestamp slot. The timestamp returns when the pointer leaves the row. Verified in isolated Electron at 1140 and 940 pixels, including the fixed timestamp slot and restoration on pointer exit.
