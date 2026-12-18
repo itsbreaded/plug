@@ -42,7 +42,7 @@ export const css = `
 .plug-machine-line { display:flex; align-items:center; gap:5px; min-width:0; }
 .plug-machine-line span.name { color:var(--plug-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-sidebar-resize { position:absolute; top:0; right:-4px; width:8px; height:100%; cursor:col-resize; z-index:5; background:transparent; touch-action:none; -webkit-app-region:no-drag; }
-.plug-sidebar-resize::after { content:''; position:absolute; top:0; bottom:0; left:50%; width:1px; transform:translateX(-50%); background:transparent; pointer-events:none; }
+.plug-sidebar-resize::after { content:''; position:absolute; top:0; bottom:0; left:50%; width:1px; background:transparent; pointer-events:none; }
 .plug-sidebar-resize:hover::after, .plug-sidebar-resize:active::after { background:var(--plug-resize-hover); }
 .plug-notes { border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-surface); overflow:hidden; }
 .plug-notes.focused { border-color:var(--plug-accent); }
@@ -95,6 +95,7 @@ export const css = `
 .plug-topbar-title { font-size:11px; color:var(--plug-dim); max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:6px; }
 .plug-work-body { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; background:var(--plug-background); }
 .plug-work-content { flex:1; min-height:0; min-width:0; position:relative; display:flex; flex-direction:column; }
+.plug-work-content[inert], .plug-terminal-workspace[inert] { isolation:isolate; }
 .plug-terminal-workspace { flex:1; min-height:0; display:flex; flex-direction:column; }
 .plug-plugin-tab-view { position:absolute; inset:0; z-index:6; overflow:auto; background:var(--plug-background); }
 .plug-plugin-bottom { flex:0 1 auto; max-height:40%; min-height:25px; overflow:auto; border-top:1px solid var(--plug-border); background:var(--plug-chrome); }
@@ -129,8 +130,18 @@ export const css = `
 .plug-split.column > .plug-splitter::after { top:50%; height:1px; left:0; right:0; }
 .plug-dock-grip:is(:hover,:active,:focus-visible)::after,
 .plug-splitter:hover::after, .plug-splitter:active::after, .plug-splitter.dragging::after { background:var(--plug-resize-hover); }
-.plug-pane { container-type:inline-size; position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; border-radius:0; border:0; background:var(--plug-background); overflow:hidden; }
-.plug-pane::after { content:''; position:absolute; inset:1px; z-index:40; border:1px solid transparent; border-top-left-radius:var(--plug-focus-tl,0px); border-top-right-radius:var(--plug-focus-tr,0px); border-bottom-right-radius:var(--plug-focus-br,0px); border-bottom-left-radius:var(--plug-focus-bl,0px); pointer-events:none; }
+/* Dividers occupy the first pixel of the following region. Carry shared edges
+   down the split tree so a focused leaf covers only its own part of the seam. */
+.plug-split.row > .plug-split-child:not(:last-child),
+.plug-work-content:has(+ .plug-dock:not(.expanded)) { --pane-right:-1px; }
+.plug-split.column > .plug-split-child:not(:last-child),
+.plug-work-row:has(+ .plug-plugin-bottom) { --pane-bottom:-1px; }
+.plug-split.column > .plug-split-child:not(:first-child) { --pane-top:0px; }
+.plug-sidebar-resize:is(:hover,:active), .plug-dock-grip:is(:hover,:active,:focus-visible),
+.plug-splitter:is(:hover,:active,.dragging) { z-index:42; }
+.plug-pane { container-type:inline-size; position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; border-radius:0; border:0; background:var(--plug-background); overflow:clip; overflow-clip-margin:1px; }
+.plug-pane::after, .plug-pane > .plug-focus-layer { inset:var(--pane-top,1px) var(--pane-right,1px) var(--pane-bottom,1px) 0; }
+.plug-pane::after { content:''; position:absolute; z-index:40; border:1px solid transparent; border-top-left-radius:var(--plug-focus-tl,0px); border-top-right-radius:var(--plug-focus-tr,0px); border-bottom-right-radius:var(--plug-focus-br,0px); border-bottom-left-radius:var(--plug-focus-bl,0px); pointer-events:none; }
 .plug-pane.dragging-source { opacity:.55; }
 .plug-pane-header { cursor:grab; user-select:none; }
 .plug-pane-header:active { cursor:grabbing; }

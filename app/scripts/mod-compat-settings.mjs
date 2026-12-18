@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PNG } from 'pngjs';
 import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-compat-settings' });
@@ -161,7 +162,7 @@ try {
     if (width === 1280) {
       await ev("__plug.setSettings({ theme: 'cyberpunk' })");
       const grip = "q('.plug-dock-grip')";
-      const line = "getComputedStyle(" + grip + ", '::after')";
+      const line = 'getComputedStyle(' + grip + ", '::after')";
       await wait(line + ".backgroundColor === 'rgb(105, 68, 135)'");
       assert.equal(await ev(line + '.width'), '1px');
       assert.equal(await ev(grip + '.offsetWidth'), 8);
@@ -172,8 +173,82 @@ try {
       await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
       await wait(line + ".backgroundColor === 'rgb(255, 84, 189)'");
       assert.equal(await ev(line + '.width'), '1px');
-      assert.equal(await ev("getComputedStyle(" + grip + ").backgroundColor"), 'rgba(0, 0, 0, 0)');
-      await cdp.screenshot(join(run.screensDir, 'dock-hover.png'));
+      assert.equal(await ev('getComputedStyle(' + grip + ').backgroundColor'), 'rgba(0, 0, 0, 0)');
+      // Sample across each seam. Only the centre pixel may carry a divider or focus color.
+      const focus = 'ff54bd',
+        rest = '694487';
+      const capture = async (name) => {
+        await sleep(600);
+        const { width, data } = PNG.sync.read(await cdp.screenshot(join(run.screensDir, name + '.png')));
+        return (x, y, expected, horizontal = false) => {
+          const colors = [-2, -1, 0, 1, 2].map((offset) => {
+            const index =
+              4 *
+              ((Math.round(y) + (horizontal ? offset : 0)) * width +
+                Math.round(x) +
+                (horizontal ? 0 : offset));
+            return data.subarray(index, index + 3).toString('hex');
+          });
+          assert.deepEqual(
+            colors.map((color) => ([rest, focus, '00ffaa'].includes(color) ? color : null)),
+            [null, null, expected, null, null],
+            name + ' at ' + x + ',' + y + ': ' + colors,
+          );
+        };
+      };
+      const dock = await ev("q('.plug-dock').getBoundingClientRect().left");
+      const hover = await capture('dock-hover');
+      hover(dock, 300, focus);
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 10, y: 10 });
+      const single = await capture('dock-focus');
+      single(dock, 300, focus);
+      const sidebar = await ev("q('.plug-workspace').getBoundingClientRect().left");
+      single(sidebar, 300, focus);
+      await ev("q('.plug-sidebar-resize').style.setProperty('--plug-resize-hover','#00ffaa')");
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sidebar, y: 300 });
+      const side = await capture('sidebar-hover');
+      side(sidebar, 300, '00ffaa');
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 10, y: 10 });
+      await ev("api.dispatchAction('pane.split:right')");
+      await wait("document.querySelectorAll('.plug-pane').length===2");
+      await ev("api.dispatchAction('pane.split:down')");
+      await wait("document.querySelectorAll('.plug-pane').length===3");
+      const seam = await ev("q('.plug-pane.active').getBoundingClientRect().toJSON()");
+      const bottom = await capture('bottom-focus');
+      bottom(seam.left, seam.top + 100, focus);
+      bottom(seam.left, seam.top - 100, rest);
+      bottom(dock, seam.top + 100, focus);
+      bottom(dock, seam.top - 100, rest);
+      bottom(seam.left + 80, seam.top, focus, true);
+      await ev("api.dispatchAction('pane.go:up')");
+      const top = await capture('top-focus');
+      top(seam.left + 80, seam.top, focus, true);
+      top(seam.left, seam.top + 100, rest);
+      top(seam.left, seam.top - 100, focus);
+      await ev("api.dispatchAction('pane.go:left')");
+      const left = await capture('left-focus');
+      left(seam.left, seam.top - 100, focus);
+      left(seam.left, seam.top + 100, focus);
+      left(seam.left + 80, seam.top, rest, true);
+      await ev("q('.plug-splitter').style.setProperty('--plug-resize-hover','#00ffaa')");
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: Math.round(seam.left),
+        y: Math.round(seam.top - 100),
+      });
+      const resize = await capture('split-hover');
+      resize(seam.left, seam.top - 100, '00ffaa');
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 10, y: 10 });
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: 1281,
+        height: 801,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      const odd = await capture('odd-split');
+      const right = await ev("q('.plug-pane.active').getBoundingClientRect().right");
+      odd(right, seam.top - 100, focus);
+      odd(right, seam.top + 100, focus);
       const before = await ev("q('.plug-dock').offsetWidth");
       await ev(
         "q('.plug-dock-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))",
@@ -181,7 +256,10 @@ try {
       await wait("q('.plug-dock').offsetWidth===" + (before + 24));
     } else {
       assert.equal(await ev("q('.plug-dock-grip').offsetWidth"), 0);
-      await cdp.screenshot(join(run.screensDir, 'dock-narrow.png'));
+      const shot = PNG.sync.read(await cdp.screenshot(join(run.screensDir, 'dock-narrow.png')));
+      const row = shot.data.subarray((300 * shot.width + 264) * 4, 301 * shot.width * 4);
+      assert.ok(!row.includes(Buffer.from('ff54bdff', 'hex')), 'Terminal focus leaked over the dock');
+      assert.ok(!row.includes(Buffer.from('694487ff', 'hex')), 'Splitter leaked over the dock');
     }
     await ev("q('.plug-dock-bar button:last-child').click()");
     await wait("!q('.plug-dock')");
