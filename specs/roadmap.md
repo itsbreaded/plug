@@ -16,7 +16,7 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
-- Verified the [default terminal font label](experience.md#settings) under D-126.
+- Verified [on-demand terminal font loading](experience.md#settings) under D-127.
 
 - Verified [Agents pin sizing](experience.md#default-shell) under D-125.
 

@@ -57,7 +57,6 @@ export interface KernelState {
   info: BootstrapInfo | null;
   world: WorldSnapshot;
   settings: Settings;
-  terminalFontDefaults: Pick<Settings, 'terminalFontFamily' | 'terminalFontSize'>;
   keys: KeyMap;
   view: LocalView;
   mods: ModSnapshot;
@@ -267,9 +266,6 @@ export class Kernel {
       info: null,
       world: clone(DEFAULT_WORLD),
       settings: clone(DEFAULT_SETTINGS),
-      terminalFontDefaults: {
-        terminalFontFamily: DEFAULT_SETTINGS.terminalFontFamily, terminalFontSize: DEFAULT_SETTINGS.terminalFontSize,
-      },
       keys: clone(DEFAULT_KEYS),
       view: clone(DEFAULT_VIEW),
       mods: clone(DEFAULT_MODS),
@@ -397,11 +393,10 @@ export class Kernel {
           this.patch({ logs: [...this.state.logs.slice(-199), entry] });
         }),
       );
-      const [info, world, settings, fontDefaults, keys, view, mods] = await Promise.all([
+      const [info, world, settings, keys, view, mods] = await Promise.all([
         this.bridge.info(),
         this.bridge.getWorld(),
         this.bridge.getSettings(),
-        this.bridge.getSettings(true).catch(() => DEFAULT_SETTINGS),
         this.bridge.getKeys(),
         this.bridge.getView(),
         this.bridge.getMods(),
@@ -411,9 +406,6 @@ export class Kernel {
         info,
         world,
         settings,
-        terminalFontDefaults: {
-          terminalFontFamily: fontDefaults.terminalFontFamily, terminalFontSize: fontDefaults.terminalFontSize,
-        },
         keys,
         view,
         mods,

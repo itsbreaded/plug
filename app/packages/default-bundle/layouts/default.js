@@ -1841,19 +1841,6 @@ export default function createLayout(api) {
   const fontSizePx = value => Math.min(32, Math.max(8, Math.round(Number(value) || 14)));
   const fontStack = name => JSON.stringify(name) + ', monospace';
 
-  const fontFamilies = stack => stack.split(',').map(part=>part.trim().replace(/^['"]|['"]$/g,''));
-
-  function fixedWidthFonts(families) {
-    const ctx = document.createElement('canvas').getContext('2d');
-    if (!ctx) return [];
-    // A missing family falls through to a proportional font and fails this test.
-    return [...new Set(families)].filter(name => {
-      ctx.font = '32px ' + JSON.stringify(name) + ', sans-serif';
-      const width = char => ctx.measureText(char).width;
-      return ['i','0',' '].every(char => width(char) === width('W'));
-    });
-  }
-
   async function terminalFonts() {
     let families;
     try {
@@ -1864,7 +1851,13 @@ export default function createLayout(api) {
         'Menlo','Monaco','DejaVu Sans Mono','Liberation Mono','Ubuntu Mono','Fira Code',
         'JetBrains Mono','Source Code Pro','Hack','IBM Plex Mono'];
     }
-    return fixedWidthFonts(families).sort((a,b) => a.localeCompare(b));
+    const ctx = document.createElement('canvas').getContext('2d');
+    // A missing family falls through to a proportional font and fails this test.
+    return [...new Set(families)].filter(name => {
+      ctx.font = '32px ' + JSON.stringify(name) + ', sans-serif';
+      const width = char => ctx.measureText(char).width;
+      return ['i','0',' '].every(char => width(char) === width('W'));
+    }).sort((a,b) => a.localeCompare(b));
   }
 
   function FontPicker({ value, onChange, defaults }) {
@@ -1875,24 +1868,19 @@ export default function createLayout(api) {
     const trigger = useRef(null);
     const input = useRef(null);
     const list = useRef(null);
-    const requestedFonts = useRef(false);
-    useEffect(() => {
-      if (!open || requestedFonts.current) return;
-      requestedFonts.current = true;
-      void terminalFonts().then(setFonts);
-    }, [open]);
+    useEffect(() => { terminalFonts().then(setFonts); }, []);
     useEffect(() => { if (open) input.current?.focus(); }, [open]);
     useEffect(() => {
       list.current?.children[index]?.scrollIntoView({ block:'nearest' });
     }, [index, open, search]);
-    const selected = fontFamilies(value)[0];
-    const bundledFont = React.useMemo(() =>
-      fixedWidthFonts(fontFamilies(defaults.terminalFontFamily))[0], [defaults.terminalFontFamily]);
+    const selected = value.split(',')[0].trim().replace(/^['"]|['"]$/g,'');
+    const bundledFont = defaults?.terminalFontFamily.split(',').map(part=>part.trim().replace(/^['"]|['"]$/g,''))
+      .find(name=>fonts?.includes(name));
     const defaultLabel = bundledFont ? 'Default (' + bundledFont + ')' : 'Default';
-    const label = value === defaults.terminalFontFamily ? defaultLabel :
+    const label = value === defaults?.terminalFontFamily ? defaultLabel :
       value === 'monospace' ? 'System monospace' : selected;
     const options = [
-      { name:defaultLabel, stack:defaults.terminalFontFamily },
+      { name:defaultLabel, stack:defaults?.terminalFontFamily },
       { name:'System monospace', stack:'monospace' },
       ...(fonts || []).map(name => ({ name, stack:fontStack(name) })),
     ].filter(item => item.stack && (item.name === defaultLabel ? 'default' : item.name.toLowerCase()).includes(search.trim().toLowerCase()));
@@ -1987,7 +1975,10 @@ export default function createLayout(api) {
     const [query, setQuery] = useState('');
     const searchContent = useRef(null);
     const [keyFilter, setKeyFilter] = useState('');
-    const fontDefaults = state.terminalFontDefaults;
+    const [fontDefaults, setFontDefaults] = useState(null);
+    useEffect(() => {
+      if (tab === 'terminal' && settingsOpen && !fontDefaults) api.bridge.getSettings(true).then(setFontDefaults);
+    }, [tab, settingsOpen, fontDefaults]);
     const [fontFamily, setFontFamily] = useState(settings.terminalFontFamily);
     const [fontSize, setFontSize] = useState(String(settings.terminalFontSize));
     useEffect(() => {
@@ -2238,7 +2229,7 @@ export default function createLayout(api) {
                   </div>
                   <div className="plug-settings-actions">
                     <span className="plug-hint">Applies to new or reconnected panes.</span>
-                    <button type="button" className="plug-btn plug-font-reset"
+                    <button type="button" className="plug-btn plug-font-reset" disabled=${!fontDefaults}
                       onClick=${()=>{ setFontFamily(fontDefaults.terminalFontFamily); setFontSize(String(fontDefaults.terminalFontSize)); }}>Restore defaults</button>
                     <button type="button" className="plug-btn primary" onClick=${() => void saveFonts()}>Save font</button>
                   </div>
