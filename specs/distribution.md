@@ -35,4 +35,4 @@ The v0.1.2 workflow failed before publication because the portable packaging ste
 
 ## Desktop v0.1.7
 
-2026-12-18. Candidate for Windows x64, Ubuntu x64 and Apple Silicon. Verify the installed v0.1.6 upgrade, public digests and native shell restart on the tagged build.
+2026-12-18. Candidate for Windows x64, Ubuntu x64 and Apple Silicon. The [release run](https://github.com/itsbreaded/plug/actions/runs/50256074955) at 1c6e62e published all five assets. Public GitHub digests and Windows feed SHA-512 matched. Both Unix packages passed shell restart checks. The Windows button upgraded v0.1.6 and verified all 39 bundled files and retained user mods. Automatic relaunch was not observed at the process-specific PLUG_HOME. Repeat against the fresh hosted Windows profile using the [standalone verification](../.github/workflows/verify-update.yml).
