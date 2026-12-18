@@ -254,6 +254,21 @@ function LayoutHost(): React.ReactElement {
       </div>
     );
   }
+  const preview = state.layoutPreview;
+  if (preview) {
+    return (
+      <LayoutErrorBoundary
+        key={'preview:' + preview.owner}
+        onError={(message) => {
+          preview.close();
+          kernel.addToast({ title: 'Layout preview failed', body: message, tone: 'error' });
+        }}
+        renderFallback={() => <></>}
+      >
+        <preview.Component />
+      </LayoutErrorBoundary>
+    );
+  }
   if (!layout || !layout.Component) {
     return (
       <RecoveryShell

@@ -34,14 +34,89 @@ try {
     `window.api=__plug.kernel.getApi();window.q=s=>document.querySelector(s);window.plug.action('space.new',{name:'Import',folder:${JSON.stringify(folder)}})`,
   );
   await wait("!!__plug.kernel.plugins.get('mod-compat')");
-  await ev(
-    `window.compat=__plug.kernel.plugins.get('mod-compat').ctx;compat.host.pickDirectory=async()=>${JSON.stringify(source)};api.openOverlay('settings:plugins')`,
+  const settings = async (listed = false) => {
+    await ev(
+      `window.compat=__plug.kernel.plugins.get('mod-compat').ctx;compat.host.pickDirectory=async()=>${JSON.stringify(source)};api.openOverlay('settings:plugins')`,
+    );
+    await wait("!!q('[data-plugin-id=mod-compat] .plug-plugin-gear')");
+    await ev("q('[data-plugin-id=mod-compat] .plug-plugin-gear').click()");
+    await wait("!!q('[data-import] button')");
+    if (listed) {
+      await ev(
+        `compat.setSetting('sources',[{directory:${JSON.stringify(join(source, 'mods'))},enabled:[]}])`,
+      );
+      await wait("!!q('[data-herdr-directory]')");
+      await ev(
+        "window.dir=q('[data-herdr-directory]');dir.selectedIndex=1;dir.dispatchEvent(new Event('change',{bubbles:true}))",
+      );
+    } else await ev("q('[data-import] button').click()");
+    await wait("!!q('[data-herdr-item]')");
+  };
+  // A broken preview must return to the saved layout, with its terminal intact.
+  await ev(`__plug.kernel.plugins.get('mod-compat').ctx.views.previewLayout(() => () => {
+    throw Error('Preview recovery fixture');
+  })`);
+  await wait(
+    "api.getState().toasts.some(t=>t.body==='Preview recovery fixture') && !!q('.plug-shell') && !api.getState().layoutPreview",
   );
-  await wait("!!q('[data-plugin-id=mod-compat] .plug-plugin-gear')");
-  await ev("q('[data-plugin-id=mod-compat] .plug-plugin-gear').click()");
-  await wait("!!q('[data-import] button')");
-  await ev("q('[data-import] button').click()");
-  await wait("!!q('[data-import] select')");
+  await settings();
+  const before = await ev(
+    '({layout:api.getState().settings.layout,theme:api.getState().themeId,address:api.getActiveContext().address})',
+  );
+  for (const mode of ['disable', 'exit', 'import']) {
+    await ev(
+      "window.sel=q('[data-herdr-item]');sel.value='layout/multiagent-jira';sel.dispatchEvent(new Event('change',{bubbles:true}))",
+    );
+    await wait("!!q('[data-preview]')");
+    if (mode === 'exit') await cdp.screenshot(join(run.screensDir, 'layout-picker.png'));
+    await ev("q('[data-preview]').click()");
+    await wait(
+      "!!q('[data-layout-preview]') && !!q('[data-gpui=panel-multiagent-git]') && !!q('[data-plug-pane-id]')",
+    );
+    await wait("api.getState().theme.accent==='#22d3ee'");
+    assert.equal(await ev('api.getState().settings.layout'), before.layout);
+    assert.equal(await ev('api.getActiveContext().address'), before.address);
+    for (const file of [
+      'layouts/imported-layout-multiagent-jira.js',
+      'themes/imported-layout-multiagent-jira.json',
+      'mods/imported-layout-multiagent-jira',
+    ])
+      assert.equal(existsSync(join(run.appHome, file)), false);
+    await ev("q('[data-gpui=panel-multiagent-git]').click()");
+    await wait(
+      "q('[data-region=multiagent-git-panel]')?.offsetWidth>0 && !!q('[data-gpui=workspace-source-control]')",
+    );
+    await ev("q('[data-gpui=panel-multiagent-git]').click()");
+    if (mode === 'disable') {
+      await ev("api.toggleMod('plugin','mod-compat')");
+      await wait(
+        "!!q('.plug-shell')&&!api.getState().layoutPreview&&!__plug.kernel.plugins.has('mod-compat')",
+      );
+      await ev("api.toggleMod('plugin','mod-compat')");
+      await wait("__plug.kernel.plugins.has('mod-compat')");
+      await settings(true);
+      continue;
+    }
+    if (mode === 'import') {
+      await ev("q('[data-import-preview]').click()");
+      await wait("q('[data-import-preview]')?.innerText==='Imported'");
+    } else {
+      for (const width of [1280, 680]) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', {
+          width,
+          height: 800,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        await sleep(320);
+        await cdp.screenshot(join(run.screensDir, 'preview' + width + '.png'));
+      }
+    }
+    await ev("q('[data-layout-preview] button').click()");
+    await wait("!!q('.plug-shell')&&!q('[data-layout-preview]')");
+    await wait('api.getState().themeId===' + JSON.stringify(before.theme));
+    await settings();
+  }
   for (const choice of [
     'theme/atom-one-dark',
     'plugin/files',
@@ -49,11 +124,10 @@ try {
     'plugin/multiagent-git',
     'layout/terminals',
     'layout/main',
-    'layout/multiagent-jira',
     'layout/win98',
   ]) {
     await ev(
-      `window.sel=q('[data-import] select');sel.value='${choice}';sel.dispatchEvent(new Event('change',{bubbles:true}))`,
+      `window.sel=q('[data-herdr-item]');sel.value='${choice}';sel.dispatchEvent(new Event('change',{bubbles:true}))`,
     );
     await wait("!q('[data-import] button.primary').disabled");
     await ev("q('[data-import] button.primary').click()");

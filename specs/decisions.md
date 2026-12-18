@@ -188,3 +188,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-182 | 2026-12-18 | Give the [manual SSH target](experience.md#settings) its own row above optional machine and session fields. Offer copyable examples including ProxyJump behind an Examples button. | Owner |
 | D-183 | 2026-12-18 | Explain [Remote session](experience.md#settings) inline. Use a small information icon beside SSH target to open selectable examples in a popup without Copy buttons. Supersedes the Examples button in D-182. | Owner |
 | D-184 | 2026-12-18 | [Mod Compatibility](mods.md#experimental-mod-compatibility) exposes workspace context. Each plugin chooses its working directory. Remove the loader-wide override. | Owner |
+| D-185 | 2026-12-18 | [Preview a trusted Herdr layout](mods.md#editable-desktop-imports) and its plugins before importing. Offer import from that running preview to keep an editable copy. | Owner |

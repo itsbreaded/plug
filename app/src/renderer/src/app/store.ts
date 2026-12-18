@@ -96,6 +96,7 @@ export interface KernelState {
   themeId: string;
   themeHue: number;
   layout: LayoutState | null;
+  layoutPreview?: { Component: ComponentType; close(): void; theme?: ThemeTokens; owner: string };
   overlay: string | null;
   pluginErrors: Record<string, string>;
   pluginRevision: number;
@@ -827,6 +828,11 @@ export class Kernel {
   async reconcileTheme(force = false): Promise<void> {
     // Even returning to the already applied theme supersedes pending loads.
     const request = ++this.themeRequest;
+    const preview = this.state.layoutPreview;
+    if (preview?.theme) {
+      this.applyThemeAppearance(preview.theme, 'preview:' + preview.owner);
+      return;
+    }
     const { meta, id } = this.themeMeta(this.state.settings, this.state.mods);
     if (!meta) {
       if (force || this.state.themeId !== 'kernel-fallback') {
@@ -1035,6 +1041,25 @@ export class Kernel {
       },
       views: {
         slots: () => [...(this.state.layout?.pluginSlots ?? [])],
+        previewLayout: (create, tokens) => {
+          signal.throwIfAborted();
+          if (this.plugins.get(pluginId)?.ctx.signal !== signal) throw Error('Plugin is not active');
+          if (this.state.layoutPreview) throw Error('Close the current layout preview first');
+          const theme = tokens && validateTheme(tokens);
+          const close = () => {
+            if (this.state.layoutPreview?.close !== close) return;
+            signal.removeEventListener('abort', close);
+            this.patch({ layoutPreview: undefined, overlay: null });
+            this.applyLayoutCss(this.state.layout?.css ?? '');
+            void this.reconcileTheme();
+          };
+          const Component = create(api, close);
+          signal.throwIfAborted();
+          signal.addEventListener('abort', close, { once: true });
+          this.patch({ layoutPreview: { Component, close, theme, owner: pluginId }, overlay: null });
+          this.applyLayoutCss('');
+          void this.reconcileTheme();
+        },
         openOverlay: (contributionId) => {
           signal.throwIfAborted();
           if (!this.state.layout?.pluginSlots?.includes('workspace.overlay') ||
@@ -1291,7 +1316,7 @@ export class Kernel {
       el.id = 'plug-layout-css';
       document.head.appendChild(el);
     }
-    el.textContent = css;
+    el.textContent = this.state.layoutPreview ? '' : css;
   }
 
   async reconcileLayout(force = false): Promise<void> {
@@ -1684,6 +1709,7 @@ export class Kernel {
         }
       }
       if ('layout' in patch) {
+        this.state.layoutPreview?.close();
         await this.reconcileLayout();
         this.focusActiveTerminal();
       }

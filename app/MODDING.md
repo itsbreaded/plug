@@ -234,6 +234,10 @@ command when a Layout lacks a region. The Layout owns tab selection, region sizi
 and dialog presentation. Plugin views do not change the shared terminal document. Cell-anchored
 geometry is a separate contract.
 
+### Temporary layout previews
+
+Call `ctx.views.previewLayout(create, theme?)` from a running plugin. The factory receives the Layout API and a close function and returns a React component. Include an exit control that calls close. Optional theme tokens are validated and applied to the preview. Only one preview can run in a window. Closing, unloading the owner, selecting another Layout or a render error ends it. The saved Layout remains installed and selected. Preview runs trusted code against the real workspace. It does not roll back actions taken in the preview.
+
 ### Pane headers
 
 The default Layout exposes `pane.header` after the directory label. Placement includes the pane ID, machine, address, cwd when known, Space and Tab keys and active state. Keep content compact, allow shrinking and preserve dragging. The Layout owns the directory and header controls.

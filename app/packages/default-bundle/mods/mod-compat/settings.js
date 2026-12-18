@@ -98,7 +98,7 @@ export function settings(ctx) {
     </section>`;
   }
   return html`<div className="plug-settings-pad" data-compat-settings="">
-    <${ImportSettings} ctx=${ctx} />
+    <${ImportSettings} ctx=${ctx} directories=${list} />
     <div className="plug-form-row">
       <strong style=${{ flex: 1 }}>Mod directories</strong>
       ${!!list.length && html`<button type="button" className="plug-btn small" disabled=${busy} onClick=${() => refresh()}>Refresh</button>`}

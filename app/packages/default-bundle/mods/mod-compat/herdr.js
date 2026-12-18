@@ -16,7 +16,9 @@ export async function herdr(ctx, cx, root, placement) {
     throw Error('Expected a text title in mod.json');
   const directory = root.slice(0, root.lastIndexOf('/'));
   const name = root.slice(root.lastIndexOf('/') + 1);
-  const enabled = (mod) => mod === name || choices(ctx).some((item) => item.root === directory + '/' + mod);
+  const enabled = (mod) =>
+    placement.previewPackages?.has(mod) ??
+    (mod === name || choices(ctx).some((item) => item.root === directory + '/' + mod));
   const instance = await mount(ctx, cx, root, placement, {
     enabled,
     child: herdr,

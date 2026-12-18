@@ -334,6 +334,11 @@ export interface PluginContext {
   log(message: string): void;
   views: {
     slots(): readonly string[];
+    /** Temporarily replace the window's Layout until close, unload or a layout change. */
+    previewLayout(
+      create: (api: LayoutPluginApi, close: () => void) => import('react').ComponentType,
+      theme?: ThemeTokens,
+    ): void;
     openOverlay(contributionId: string): boolean;
     closeOverlay(): void;
   };

@@ -39,7 +39,25 @@ export function plugin(id, views, standalone, resumeHome) {
       resumeHome,
       missing: (name) => 'Missing imported dialog: ' + name,
     });
-  function Panel({ ctx, name, placement }) {
+  const Panel = viewPanel(id, start);
+  return {
+    panels: Object.fromEntries(
+      (standalone ? [standalone] : Object.keys(views)).map((name) => [
+        name,
+        {
+          slot: standalone ? 'workspace.right' : id,
+          unframed: true,
+          render(ctx, placement) {
+            return ctx.React.createElement(Panel, { ctx, name, placement });
+          },
+        },
+      ]),
+    ),
+  };
+}
+
+export function viewPanel(id, start) {
+  return function Panel({ ctx, name, placement }) {
     const { React: R } = ctx,
       h = R.createElement;
     const [, refresh] = R.useReducer((n) => n + 1, 0);
@@ -88,19 +106,5 @@ export function plugin(id, views, standalone, resumeHome) {
       body,
       h('style', null, styles),
     );
-  }
-  return {
-    panels: Object.fromEntries(
-      (standalone ? [standalone] : Object.keys(views)).map((name) => [
-        name,
-        {
-          slot: standalone ? 'workspace.right' : id,
-          unframed: true,
-          render(ctx, placement) {
-            return ctx.React.createElement(Panel, { ctx, name, placement });
-          },
-        },
-      ]),
-    ),
   };
 }

@@ -70,6 +70,7 @@ export async function plan(host, source, kind, name, readTemplate = template) {
   const readTheme = (n) => read(source.root + '/themes/' + n + '.json');
   if (kind === 'theme') files.theme = json(theme(await readTheme(name)));
   if (kind === 'plugin') queue.add(name);
+  let preview;
   if (kind === 'layout') {
     const root = await read(source.root + '/layouts/' + name + '.json');
     function visit(node) {
@@ -99,6 +100,7 @@ export async function plan(host, source, kind, name, readTemplate = template) {
     }
     if (root.theme && !linked)
       notes.add('Theme ' + root.theme + ' was unavailable. Check the fallback colors.');
+    preview = { root, terminal };
     files.layout =
       (await readTemplate('layout.js')) +
       '\nconst tree = ' +
@@ -184,5 +186,5 @@ export async function plan(host, source, kind, name, readTemplate = template) {
       [...notes].join('\n- ') +
       '\n';
   }
-  return { source, id, packages, files, assets: [...assets], notes: [...notes] };
+  return { source, id, packages, files, preview, assets: [...assets], notes: [...notes] };
 }

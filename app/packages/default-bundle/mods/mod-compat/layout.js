@@ -1,5 +1,5 @@
-// Shared by the generated Layout only. The editable tree follows this function.
-export function layout(api, id, initial, theme, terminal = {}) {
+// Shared by previews and generated Layouts. Imported files append the editable tree.
+export function layout(api, id, initial, theme, terminal = {}, preview) {
   const { React: R, TerminalPane } = api,
     h = R.createElement;
   function Palette({ colors }) {
@@ -204,6 +204,7 @@ export function layout(api, id, initial, theme, terminal = {}) {
         tree,
         props: { pane, terminal: address, space: space?.key, folder: space?.space.folder, ...content.props },
       };
+      if (preview) return preview.render(content.mod, placement);
       return api.renderPluginPanels(id, placement, { pluginId: id, contributionId: content.mod });
     }
     const color = (v) => colors[v] ?? v;
@@ -307,15 +308,17 @@ export function layout(api, id, initial, theme, terminal = {}) {
             background: colors.chrome,
           },
         },
-        h(
-          'button',
-          {
-            className: 'plug-btn small',
-            style: button,
-            onClick: () => api.setSettings({ layout: 'default' }),
-          },
-          'Default layout',
-        ),
+        preview
+          ? h(preview.Controls, { button })
+          : h(
+              'button',
+              {
+                className: 'plug-btn small',
+                style: button,
+                onClick: () => api.setSettings({ layout: 'default' }),
+              },
+              'Default layout',
+            ),
         theme &&
           state.themeId !== theme &&
           h(
