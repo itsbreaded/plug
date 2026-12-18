@@ -71,8 +71,6 @@ type LayoutAutomation = {
 
 export interface UiToast extends ToastMessage {
   id: string;
-  persistent?: boolean;
-  overlay?: string;
 }
 
 export interface KernelState {
@@ -340,7 +338,6 @@ export class Kernel {
   private viewPersistTimer: number | null = null;
   private worldUnsubs: Array<() => void> = [];
   private booted = false;
-  private readonly shownPersistentToasts = new Set<string>();
   private readonly toastTimers = new Map<string, number>();
 
   constructor(bridge: typeof window.plug = window.plug) {
@@ -423,25 +420,18 @@ export class Kernel {
 
   addToast(input: Omit<UiToast, 'id'> & { id?: string }): string {
     const id = input.id || `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    if (this.shownPersistentToasts.has(id) || this.state.toasts.some((t) => t.id === id)) return id;
+    if (this.state.toasts.some((t) => t.id === id)) return id;
     const toast: UiToast = {
       id,
       title: input.title,
       body: input.body,
       tone: input.tone || 'info',
       terminalAddress: input.terminalAddress,
-      persistent: input.persistent,
-      overlay: input.overlay,
     };
-    if (toast.persistent) {
-      this.shownPersistentToasts.add(id);
-    } else {
-      const transient = this.state.toasts.filter((item) => !item.persistent);
-      const oldest = transient[0];
-      if (transient.length >= 6 && oldest) this.dismissToast(oldest.id);
-      const timer = window.setTimeout(() => this.dismissToast(id), 7000);
-      this.toastTimers.set(id, timer);
-    }
+    const oldest = this.state.toasts[0];
+    if (this.state.toasts.length >= 6 && oldest) this.dismissToast(oldest.id);
+    const timer = window.setTimeout(() => this.dismissToast(id), 7000);
+    this.toastTimers.set(id, timer);
     this.patch({ toasts: [...this.state.toasts, toast] });
     return id;
   }
@@ -454,10 +444,8 @@ export class Kernel {
     this.patch({ toasts: this.state.toasts.filter((t) => t.id !== id) });
   }
 
-  activateNote(note: ToastMessage & { overlay?: string }): void {
-    if (note.overlay) {
-      this.setOverlay(note.overlay);
-    } else if (note.terminalAddress) {
+  activateNote(note: ToastMessage): void {
+    if (note.terminalAddress) {
       const pane = findPaneByAddress(this.state.world, note.terminalAddress);
       if (pane) {
         this.patch({ overlay: null, notificationFocus: this.state.notificationFocus + 1 });

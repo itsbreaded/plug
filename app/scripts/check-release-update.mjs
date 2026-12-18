@@ -87,35 +87,57 @@ try {
       try { return [JSON.parse(line)]; } catch { return []; }
     });
   };
-  await waitFor('the GitHub release download', 180_000, async () => {
+  const installMode = await waitFor('an available or downloaded GitHub release', 180_000, async () => {
     if (plug.exitCode !== null) throw new Error(`Plug exited with code ${plug.exitCode}`);
     const events = await entries();
     const updater = events.filter(event => event.area === 'app-update');
     if (updater.some(event => event.event === 'failed')) throw new Error(JSON.stringify(updater));
-    return updater.some(event => event.event === 'downloaded' && event.version === version);
+    if (updater.some(event => event.event === 'available' && event.version === version)) return 'button';
+    return updater.some(event => event.event === 'downloaded' && event.version === version) ? 'on-exit' : null;
   });
   assert.equal(JSON.parse(await readFile(manifest, 'utf8')).version, previous);
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const page = targets.find(target => target.type === 'page');
-  assert.ok(page, 'Plug window was open after downloading the update');
+  assert.ok(page, 'Plug window is open with an update available');
   const websocket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((open, reject) => {
     websocket.addEventListener('open', open, { once: true });
     websocket.addEventListener('error', reject, { once: true });
   });
   try {
-    websocket.send(JSON.stringify({
-      id: 1,
-      method: 'Runtime.evaluate',
-      params: { expression: 'window.plug.windowClose()' },
-    }));
-    await waitFor('normal exit and installation', 120_000, async () => {
+    const started = async () => (await entries()).filter(event => event.area === 'app' && event.event === 'started');
+    const before = (await started()).length;
+    const evaluate = (expression) => new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        websocket.removeEventListener('message', onMessage);
+        reject(new Error('Timed out evaluating the update action'));
+      }, 5000);
+      function onMessage(event) {
+        const reply = JSON.parse(event.data);
+        if (reply.id !== 1) return;
+        clearTimeout(timeout);
+        websocket.removeEventListener('message', onMessage);
+        if (reply.error || reply.result?.exceptionDetails) reject(new Error(JSON.stringify(reply)));
+        else resolve(reply.result.result.value);
+      }
+      websocket.addEventListener('message', onMessage);
+      websocket.send(JSON.stringify({
+        id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true },
+      }));
+    });
+    if (installMode === 'button') {
+      await waitFor('the Search bar update button', 30_000, () => evaluate(
+        '!!document.querySelector(".plug-app-update:not(:disabled)")'
+      ));
+      assert.equal(await evaluate('document.querySelector(".plug-app-update").click(); true'), true);
+    } else {
+      await evaluate('window.plug.windowClose(); true');
+    }
+    await waitFor('installation and exit of the previous version', 180_000, async () => {
       if (plug.exitCode !== 0) return false;
       const contents = await readFile(manifest, 'utf8').catch(() => '');
       return contents.includes(`"version": "${version}"`);
     });
-    const started = async () => (await entries()).filter(event => event.area === 'app' && event.event === 'started');
-    const before = (await started()).length;
     const installerProcess = `Plug-Setup-${version}-x64.exe`;
     await waitFor('the Windows setup process to exit', 60_000, async () => {
       const { stdout } = await promisify(execFile)(
@@ -128,24 +150,30 @@ try {
     for (const [file, contents] of Object.entries(custom)) {
       assert.equal(await readFile(join(home, file), 'utf8'), contents, `User mod changed during update: ${file}`);
     }
-    let lastExit = '';
-    let restarted;
-    try {
-      await waitFor('the updated app to reopen with the same home', 45_000, async () => {
-        if ((await started()).length > before) return true;
-        if (!restarted?.pid || restarted.exitCode !== null || restarted.signalCode !== null) {
-          restarted = spawn(executable, { env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
-          restarted.on('error', error => { lastExit = error.message; });
-          restarted.stderr.on('data', data => { lastExit = data.toString().slice(-2000); });
-        }
-        return false;
-      });
-    } catch (error) {
-      throw new Error(`${error.message}; exit=${restarted?.exitCode}; stderr=${lastExit}`);
-    } finally {
-      restarted?.kill();
+    if (installMode === 'button') {
+      await waitFor('Plug to relaunch after clicking the update button', 45_000,
+        async () => (await started()).length > before);
+      console.log(`Plug ${previous} installed ${version} from Search and relaunched with the same home.`);
+    } else {
+      let lastExit = '';
+      let restarted;
+      try {
+        await waitFor('the updated app to reopen with the same home', 45_000, async () => {
+          if ((await started()).length > before) return true;
+          if (!restarted?.pid || restarted.exitCode !== null || restarted.signalCode !== null) {
+            restarted = spawn(executable, { env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+            restarted.on('error', error => { lastExit = error.message; });
+            restarted.stderr.on('data', data => { lastExit = data.toString().slice(-2000); });
+          }
+          return false;
+        });
+      } catch (error) {
+        throw new Error(`${error.message}; exit=${restarted?.exitCode}; stderr=${lastExit}`);
+      } finally {
+        restarted?.kill();
+      }
+      console.log(`Plug ${previous} installed ${version} on normal exit and reopened with the same home.`);
     }
-    console.log(`Plug ${previous} installed ${version} on normal exit and reopened with the same home.`);
   } finally {
     websocket.close();
   }

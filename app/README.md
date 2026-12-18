@@ -59,7 +59,7 @@ the output filesystem supports it. A copy or archive can store both entries sepa
 
 ### Windows installer and releases
 
-Install Plug per user with the Windows x64 setup program from [GitHub Releases](https://github.com/itsbreaded/plug/releases). The installed app downloads stable updates in the background and applies them when you quit. The install uses the same app home as the portable build. Updates replace the bundled Layouts, Plugins, and Themes and preserve custom files under `~/.config/plug` (or `PLUG_HOME`). Put custom mods and Layout derivatives there. The installer is unsigned.
+Install Plug per user with the Windows x64 setup program from [GitHub Releases](https://github.com/itsbreaded/plug/releases). The installed app checks for stable updates in the background. Click the update icon beside Search to download, install, and restart Plug. The install uses the same app home as the portable build. Updates replace the bundled Layouts, Plugins, and Themes and preserve custom files under `~/.config/plug` (or `PLUG_HOME`). Put custom mods and Layout derivatives there. The installer is unsigned.
 
 Use Node 26 and `npm ci` in `app/`. Run `npm run dist` to create the setup program, differential blockmap and `latest.yml` under `app/dist/installer/`. From `app/`, run `node scripts/check-installer.mjs` to verify the manifest and installer hash.
 

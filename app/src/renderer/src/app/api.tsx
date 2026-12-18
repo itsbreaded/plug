@@ -154,8 +154,6 @@ export interface LayoutApi extends LayoutPluginApi {
     tone?: ToastMessage['tone'];
     terminalAddress?: string;
     id?: string;
-    persistent?: boolean;
-    overlay?: string;
   }): string;
   dismissToast(id: string): void;
   getPaletteItems(): PaletteEntry[];

@@ -132,6 +132,7 @@ const api: PlugBridge = {
     subscribe<{ address: string; cols: number; rows: number }>('plug:stream-resize', callback),
   getAppUpdate: () => ipcRenderer.invoke('plug:app-update:get') as Promise<AppUpdateStatus>,
   checkAppUpdate: () => ipcRenderer.invoke('plug:app-update:check') as Promise<void>,
+  installAppUpdate: () => ipcRenderer.invoke('plug:app-update:install') as Promise<void>,
   onAppUpdate: (callback) => subscribe<AppUpdateStatus>('plug:app-update:status', callback),
   onNote: (callback) => subscribe<ToastMessage>('plug:note', callback),
   onNoteFocus: (callback) => subscribe<ToastMessage>('plug:note-focus', callback),

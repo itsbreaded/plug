@@ -597,6 +597,7 @@ async function bootstrap(): Promise<void> {
   const registerIpc = (): void => {
     ipcMain.handle('plug:app-update:get', () => updates.status());
     ipcMain.handle('plug:app-update:check', () => updates.check());
+    ipcMain.handle('plug:app-update:install', () => updates.install());
     ipcMain.on('plug:automation:reply', (event, payload: unknown) => {
       if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame || !record(payload) || typeof payload.id !== 'string') return;
       renderRequests.get(payload.id)?.(payload.result);

@@ -345,6 +345,7 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-sidebar-top button { -webkit-app-region:no-drag; }
 .plug-search-bar { display:flex; align-items:center; flex:1; min-width:0; box-sizing:border-box; height:30px; padding-right:2px; border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-background); }
 .plug-search-bar .plug-icon-btn { flex:none; }
+.plug-icon-btn.plug-app-update { color:var(--plug-accent); }
 .plug-search-trigger { flex:1; min-width:0; display:flex; align-items:center; gap:6px; height:100%; padding:0 8px; border-radius:7px; border:0; background:transparent; color:var(--plug-dim); cursor:pointer; font-size:11px; text-align:left; }
 .plug-search-logo { width:16px; height:16px; border-radius:4px; display:block; object-fit:cover; flex:none; }
 .plug-search-trigger:hover { color:var(--plug-muted); }
@@ -542,6 +543,7 @@ export default function createLayout(api) {
     plus: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>`,
     info: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.2"/></svg>`,
     settings: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>`,
+    update: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>`,
     search: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>`,
     sort: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h16M4 12h11M4 19h6"/></svg>`,
     terminal: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></svg>`,
@@ -1434,7 +1436,22 @@ export default function createLayout(api) {
     </div><//>`;
   }
 
-  function Sidebar({ collapsed, active, seenDone, onNewSpace, onRenameSpace, onCloseSpace }) {
+  function UpdateButton({ status }) {
+    const { phase, availableVersion: version, progress } = status ?? {};
+    if (!version || !['available', 'downloading', 'installing', 'error'].includes(phase)) return null;
+    const busy = phase === 'downloading' || phase === 'installing';
+    const label = phase === 'downloading' ? `Downloading Plug ${version} (${progress ?? 0}%)`
+      : phase === 'installing' ? `Installing Plug ${version} and restarting`
+      : phase === 'error' ? `Retry updating to Plug ${version} and restart`
+      : `Update to Plug ${version} and restart`;
+    return html`<button type="button" className="plug-icon-btn plug-app-update"
+      title=${label} aria-label=${label} disabled=${busy}
+      onClick=${() => void api.bridge.installAppUpdate()}>
+      <${Icon} name=${busy ? 'spinner' : 'update'} size=${15} className=${busy ? 'plug-spin' : ''} />
+    </button>`;
+  }
+
+  function Sidebar({ collapsed, active, seenDone, appUpdate, onNewSpace, onRenameSpace, onCloseSpace }) {
     const world = api.useWorld();
     const showMenu = React.useContext(PluginMenu);
     const markAgentSeen = React.useContext(MarkAgentSeen);
@@ -1546,6 +1563,7 @@ export default function createLayout(api) {
       return html`<div className="plug-sidebar-content">
         <div className="plug-rail">
           <button type="button" className="plug-icon-btn" title=${shortcutHint('Search or run', 'app.palette')} onClick=${() => api.openOverlay('palette')}><${Icon} name="search" size=${15} /></button>
+          <${UpdateButton} status=${appUpdate} />
           <button type="button" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
         </div>
       </div>`;
@@ -1647,6 +1665,7 @@ export default function createLayout(api) {
             <img className="plug-search-logo" src="./icon.png" alt="" />
             <span>Search</span>
           </button>
+          <${UpdateButton} status=${appUpdate} />
           <button type="button" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
         </div>
       </div>
@@ -2412,8 +2431,9 @@ export default function createLayout(api) {
       checking: 'Checking for updates…',
       current: 'Plug is up to date.',
       downloading: `Downloading Plug ${status?.availableVersion ?? ''}… ${status?.progress ?? 0}%`,
-      ready: `Plug ${status?.availableVersion ?? ''} will install when you quit.`,
-      error: 'Could not check for or download the update. Try again.',
+      available: `Plug ${status?.availableVersion ?? ''} is available. Use the update button beside Search to install and restart.`,
+      installing: `Installing Plug ${status?.availableVersion ?? ''} and restarting.`,
+      error: 'Could not complete the update. Try again.',
     };
     const phase = status?.phase ?? 'unavailable';
     return html`<div className="plug-settings-page">
@@ -2425,7 +2445,7 @@ export default function createLayout(api) {
         </div>
         <div className="plug-appearance-row">
           <span role="status">${labels[phase]}</span>
-          ${phase !== 'unavailable' && phase !== 'ready' ? html`<button type="button" className="plug-btn"
+          ${phase !== 'unavailable' && phase !== 'installing' ? html`<button type="button" className="plug-btn"
             disabled=${phase === 'checking' || phase === 'downloading'}
             onClick=${() => void api.bridge.checkAppUpdate()}>Check for updates</button>` : null}
         </div>
@@ -2998,17 +3018,6 @@ export default function createLayout(api) {
     const world = api.useWorld();
     const settings = api.useSettings();
     const { paneFocusRequest, appUpdate } = api.useKernelState();
-    const updateVersion = appUpdate?.availableVersion;
-    useEffect(() => {
-      if (!updateVersion) return;
-      api.notify({
-        id: `plug-update-${updateVersion}`,
-        title: 'Plug update available',
-        body: `View update ${updateVersion}`,
-        persistent: true,
-        overlay: 'settings:updates',
-      });
-    }, [updateVersion]);
     const previousRequest = useRef(paneFocusRequest);
     const shell = useRef(null);
     React.useLayoutEffect(() => {
@@ -3197,6 +3206,7 @@ export default function createLayout(api) {
         style=${{ width: `${width}px` }}>
         <${Sidebar}
           seenDone=${seenDone}
+          appUpdate=${appUpdate}
           onCloseSpace=${setCloseTarget}
           collapsed=${dragWidth === null ? collapsed : dragWidth < collapseAt}
           active=${active}

@@ -138,3 +138,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-132 | 2026-12-17 | Put machine connection and failure feedback in the SSH suggestion row being added, or beside the manual form for manual additions. | Owner |
 | D-133 | 2026-12-17 | Remove the sidebar collapse and expand buttons from the [search bar and rail](experience.md#default-shell). Dragging the edge controls both states. Supersedes the collapse button in D-099. | Owner |
 | D-134 | 2026-12-17 | Support a checkout-local [development profile preference](storage-and-restore.md#state-ownership) so plain npm run dev uses the installed profile when opted in. Fresh checkouts default to isolation. | Owner |
+| D-135 | 2026-12-17 | Put an [update icon beside Search](experience.md#settings). Clicking it downloads, installs and relaunches Plug. Supersedes background downloads and install on exit under D-128 and the update notification in D-131. | Owner |

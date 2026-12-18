@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Search bar application update
+
+2026-12-17, D-135 (07, 13). The isolated settings-check.mjs run plug-settings-mxsguou6-90phn verified the icon in the Search bar and rail, click routing, progress, retry and absence of the update toast at 1280 and 680 px. Updater unit tests used the 6.8.12 interface and verified check-only behavior, download on click, duplicate prevention, retry and the silent install-and-relaunch request. The hosted Windows release check covers the published installer and checks for relaunch on builds with the new button. End-to-end installer verification is pending a hosted release run.
+
 ## Shared development profile
 
 2026-12-17, D-134 (06). With the checkout-local marker enabled, plain npm run dev from the repository root opened a disposable stand-in for the installed profile and connected to that profile's core. Run plug-dev-mxsgin1a-3nlsr read and updated the shared settings, seeded its private view from the shared view, and preserved the shared view on write. Its Chromium lock and automation endpoint were separate. Closing dev left the shared core running. Run plug-dev-mxsgio4p-sq6hx verified that npm run dev -- --isolated bypasses the marker and starts a distinct core. Both runs exited without cache errors.

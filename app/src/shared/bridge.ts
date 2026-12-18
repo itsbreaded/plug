@@ -13,7 +13,7 @@ import type {
 } from '@plug/sdk';
 
 export interface AppUpdateStatus {
-  phase: 'unavailable' | 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'error';
+  phase: 'unavailable' | 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'installing' | 'error';
   currentVersion: string;
   availableVersion?: string;
   progress?: number;
@@ -135,6 +135,7 @@ export interface PlugBridge {
   onStreamResize(callback: (event: { address: string; cols: number; rows: number }) => void): () => void;
   getAppUpdate(): Promise<AppUpdateStatus>;
   checkAppUpdate(): Promise<void>;
+  installAppUpdate(): Promise<void>;
   onAppUpdate(callback: (status: AppUpdateStatus) => void): () => void;
   onNote(callback: (note: ToastMessage) => void): () => void;
   onNoteFocus(callback: (note: ToastMessage) => void): () => void;

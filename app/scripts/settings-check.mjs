@@ -289,26 +289,32 @@ try {
   }
   await ev(`${coverageDialog}.querySelector('button').click(); true`);
   console.log('Shortcut editing passed');
-  await ev("api.openOverlay(null); k.patch({ appUpdate: { phase: 'downloading', currentVersion: '0.1.4', availableVersion: '0.2.0', progress: 35 } }); true");
-  await wait("!!$('.plug-toast-action') && $('.plug-toast-action').textContent.includes('Plug update available')");
-  await ev("for (let i = 0; i < 8; i++) k.addToast({ title: 'Transient fixture ' + i }); true");
-  await sleep(7200);
-  await wait("!!$('.plug-toast-action') && document.querySelectorAll('.plug-toast').length === 1");
-  await cdp.screenshot(join(run.screensDir, 'update-notification.png'));
-  await ev("$('.plug-toast-action').click(); true");
-  await wait("api.getState().overlay === 'settings:updates' && $('.plug-settings-content').textContent.includes('35%') && !$('.plug-toast-action')");
-  await ev("k.patch({ appUpdate: { phase: 'ready', currentVersion: '0.1.4', availableVersion: '0.2.0' } }); true");
-  await wait("$('.plug-settings-content').textContent.includes('will install when you quit')");
+  await ev(`api.openOverlay(null); window.installRequests = 0;
+    api.bridge = { ...api.bridge, installAppUpdate: async () => { window.installRequests++; } };
+    k.patch({ appUpdate: { phase: 'available', currentVersion: '0.1.4', availableVersion: '0.2.0' } }); true`);
+  await wait("!!$('.plug-rail .plug-app-update')");
+  await ev("api.setSettings({ sidebarCollapsed: false })");
+  await wait("!!$('.plug-search-bar .plug-app-update') && !$('.plug-toast-action')");
   for (const width of [1280, 680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
-    await cdp.screenshot(join(run.screensDir, 'updates-' + width + '.png'));
-    assert.equal(await ev("$('.plug-settings-content').scrollWidth - $('.plug-settings-content').clientWidth"), 0);
+    await cdp.screenshot(join(run.screensDir, 'search-update-' + width + '.png'));
+    assert.equal(await ev("$('.plug-search-bar').scrollWidth - $('.plug-search-bar').clientWidth"), 0);
   }
-  await ev("api.openOverlay(null); k.patch({ appUpdate: { phase: 'downloading', currentVersion: '0.1.4', availableVersion: '0.2.1' } }); true");
-  await wait("$('.plug-toast-action')?.textContent.includes('0.2.1')");
-  await ev("$('.plug-toast-close').click(); k.patch({ appUpdate: { phase: 'ready', currentVersion: '0.1.4', availableVersion: '0.2.1' } }); true");
-  assert.equal(await ev("api.getState().overlay === null && !$('.plug-toast-action')"), true);
-  console.log('Persistent update notification and Settings routing passed');
+  await ev("$('.plug-app-update').click(); true");
+  await wait("window.installRequests === 1 && api.getState().overlay === null");
+  await ev("k.patch({ appUpdate: { phase: 'downloading', currentVersion: '0.1.4', availableVersion: '0.2.0', progress: 35 } }); true");
+  await wait("$('.plug-app-update').disabled && $('.plug-app-update').title.includes('35%')");
+  await ev("api.openOverlay('settings:updates'); true");
+  await wait("$('.plug-settings-content').textContent.includes('35%')");
+  await ev("k.patch({ appUpdate: { phase: 'installing', currentVersion: '0.1.4', availableVersion: '0.2.0' } }); true");
+  await wait("$('.plug-settings-content').textContent.includes('and restarting')");
+  await ev("api.openOverlay(null); k.patch({ appUpdate: { phase: 'error', currentVersion: '0.1.4', availableVersion: '0.2.0' } }); true");
+  await wait("!$('.plug-app-update').disabled && $('.plug-app-update').title.startsWith('Retry')");
+  await ev("$('.plug-app-update').click(); true");
+  await wait("window.installRequests === 2");
+  await ev("k.patch({ appUpdate: { phase: 'current', currentVersion: '0.2.0' } }); true");
+  await wait("!$('.plug-app-update') && !$('.plug-toast-action')");
+  console.log('Search bar update action, progress, retry and Settings status passed');
 } finally {
   try { await host?.close(); } finally { stopIsolatedCore(run); }
 }

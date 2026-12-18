@@ -187,7 +187,7 @@ function ToastHost(): React.ReactElement | null {
   return (
     <div className="plug-toasts" aria-live="polite">
       {state.toasts.map((toast) => {
-        const actionable = Boolean(toast.terminalAddress || toast.overlay);
+        const actionable = Boolean(toast.terminalAddress);
         const activate = () => {
           kernel.activateNote(toast);
         };
