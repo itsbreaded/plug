@@ -36,6 +36,18 @@ The tested Layout derives the program icon and tooltip from the same terminal cl
 
 Nested context actions open a separate menu beside their parent. Hover, click, or press Right Arrow to open one. Open to the right when space permits and flip left near the right edge. Up and Down navigate each level. Left Arrow or Escape returns from a child menu to its parent. Escape at the top level, clicking outside, and leaving the window dismiss the menu. Clicking the title bar dismisses the full menu before window dragging becomes available again. Space Color uses this pattern with a compact column of swatches. An outline marks the selected swatch and each swatch has an accessible label. Swatch colors follow the active theme hue. D-140 gives each menu a single themed surface with flat, borderless rows. Hover, keyboard focus and open branches use the theme highlight. Destructive actions use the theme danger color. Menus reserve scrollbar space only when their contents overflow.
 
+### Git information in Spaces and panes
+
+**Accepted (D-147).** Extend the bundled Git plugin. Show the repository name on the Space row. In each pane header show the current directory's final component followed by the current branch. Omit unavailable Git information. Only show nonzero ahead or behind counts for a configured upstream.
+
+**Draft pending [OQ-042](open-questions.md#oq-042--git-information-in-spaces).** Keep the program icon and title, then show e.g. `src · feature/search` before the status and actions. Keep the full path and terminal identity on hover. Outside Git show just the directory in that location. For detached HEAD show a short commit ID. Preserve filesystem roots. Truncate long labels before crowding out controls.
+
+Use the first pane with a working directory in the Space, falling back to the Space folder. Right-align the shared repository name (including for linked worktrees) and optional `↑2 ↓1` before Jira. Skip a name that repeats the Space label. Keep counts visible independently. Use local tracking refs on the owning machine without fetching.
+
+Give Git separate Space and pane settings, on by default and independent of Worktrees. Keep directory formatting in the Layout. Use the existing Space slot and expose a generic pane slot for custom components. Share Git reads across surfaces, refresh on directory changes and periodically while visible, and discard stale results after navigation or disable.
+
+**Acceptance.** Exercise two panes in different checkouts, branch changes, linked worktrees, missing Git, detached HEAD, absent and synced upstream, ahead, behind and diverged histories. Check feature and plugin switches, Jira coexistence, narrow and wide layouts, header drag and actions.
+
 ## Agents pinning and grouping
 
 **Accepted (D-074).** The Agents sidebar supports pinning, a Pinned section at the top, and grouping by recent activity or by Space. See the [herdr-app source review](research/herdr-notes.md#agents-pinning-and-grouping-evidence).

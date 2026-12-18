@@ -150,3 +150,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-144 | 2026-12-17 | Keep Close in the [Space row menu](space-actions.md#space-row-menu) and remove the inline close button. Supersedes the row control in D-032. | Owner |
 | D-145 | 2026-12-17 | Keep a [project cleanup audit skill](../.agents/skills/plug-cleanup-audit/SKILL.md) for dead code, fragmented logic and leftovers after changes in direction. | Owner |
 | D-146 | 2026-12-17 | Remove the background behind [Space agent counts](experience.md#default-shell). | Owner |
+| D-147 | 2026-12-17 | Extend Git with [Space repository and pane branch information](experience.md#git-information-in-spaces-and-panes). Show the directory name before the branch and omit zero upstream counts. | Owner |

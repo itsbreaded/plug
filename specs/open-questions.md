@@ -142,6 +142,14 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 
 ## Mods and experience
 
+### OQ-042 — Git information in Spaces
+
+**Status:** Open pending owner confirmation before implementation.
+
+**Question:** Where do upstream counts appear, which Git labels belong on Space rows and which directory supplies them? See the [proposed defaults](experience.md#git-information-in-spaces-and-panes).
+
+**Reference evidence (2026-12-17).** In the installed herdr mods, `multiagent-space-list/spaces.js` uses the first pane cwd or Space folder. Its `gitTail` suppresses redundant names and main/master, then shows nonzero up/down counts before Jira from `git rev-list --left-right --count HEAD...@{upstream}`. The header in `pane/main.js` shows the path without counts. The separate Git view in `multiagent-git/main.js` also displays counts.
+
 ### OQ-019 — Keybind model and default keymap
 **Status:** Partially resolved · D-091 settles visual editing for supported actions. Additional contexts, prefix keys and final defaults remain open.
 **Implementation evidence:** [v1 plugin command routing](mods.md#plugin) supports owner-qualified and unique legacy bindings.
