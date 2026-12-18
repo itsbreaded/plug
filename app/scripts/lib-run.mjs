@@ -310,7 +310,13 @@ export async function launchApp(run, options = {}) {
   const cdpPort = await freePort();
   const args = [...(options.packaged ? [] : [options.entry ?? '.']), `--remote-debugging-port=${cdpPort}`];
   const env = { ...run.env, ELECTRON_ENABLE_LOGGING: '1' };
-  if (options.sharedDev) {
+  if (options.discoverUnix) {
+    verifyNoDefaultEndpoint(run);
+    const endpoint = join(env.XDG_RUNTIME_DIR, 'herdr-core', run.session + '.sock');
+    if (process.platform === 'win32' || fs.realpathSync(endpoint) !== run.socketPath) throw Error('Unexpected discovery target');
+    delete env.HC_SOCKET;
+    env.PLUG_HOME = run.appHome;
+  } else if (options.sharedDev) {
     verifyNoDefaultEndpoint(run);
     env.PLUG_HOME = run.appHome;
     env.HC_SOCKET = run.socketPath;
@@ -400,7 +406,8 @@ export async function launchApp(run, options = {}) {
       const done = await Promise.race([exited, sleep(3000).then(() => null)]);
       if (done === null && child.exitCode === null) {
         try {
-          spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 5000 });
+          if (process.platform !== 'win32') child.kill('SIGKILL');
+          else spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 5000 });
         } catch {}
         await Promise.race([exited, sleep(1000)]);
       }

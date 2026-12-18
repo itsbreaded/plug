@@ -73,9 +73,11 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then
             xvfb-run -a npm run test:contract -- --packaged="$DESKTOP"
             xvfb-run -a node scripts/structure-check.mjs "$DESKTOP" "$cli"
+            xvfb-run -a node scripts/unix-desktop.mjs "$DESKTOP"
           else
             npm run test:contract -- --packaged="$DESKTOP"
             node scripts/structure-check.mjs "$DESKTOP" "$cli"
+            node scripts/unix-desktop.mjs "$DESKTOP"
           fi
       - uses: actions/upload-artifact@v6
         with:
