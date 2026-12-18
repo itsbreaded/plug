@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { StringDecoder } from 'node:string_decoder';
 import { notificationProgram } from './terminal-notes';
 import { olderCore, updateMachine } from './machine-update';
 import { sshSuggestions } from './ssh-config';
@@ -198,6 +199,10 @@ export class WorldService extends EventEmitter {
   private stopped = true;
   private connecting = false;
   private reconnectTimer: NodeJS.Timeout | null = null;
+  private statusChannel: number | null = null;
+  private statusDecoder = new StringDecoder('utf8');
+  private statusLine = '';
+  private factsDuringRefresh = new Map<string, { status?: Record<string, unknown>; turn?: number }>();
   private pollTimer: NodeJS.Timeout | null = null;
   private refreshPromise: Promise<void> | null = null;
   private readonly docQueues = new Map<string, Promise<unknown>>();
@@ -283,6 +288,8 @@ export class WorldService extends EventEmitter {
     this.unclaimedBytes = 0;
     const client = this.client;
     this.client = null;
+    this.statusChannel = null;
+    this.factsDuringRefresh.clear();
     if (client) {
       client.removeAllListeners();
       client.close();
@@ -308,6 +315,7 @@ export class WorldService extends EventEmitter {
       this.bindClient(client);
       this.onConnected(hello);
       this.startPolling();
+      void this.subscribeStatus(client);
       await this.refresh();
     } catch (e) {
       client.removeAllListeners();
@@ -315,6 +323,8 @@ export class WorldService extends EventEmitter {
         client.close();
       } catch {}
       this.client = null;
+      this.statusChannel = null;
+      this.factsDuringRefresh.clear();
       this.snapshot = {
         ...this.snapshot,
         connected: false,
@@ -372,9 +382,89 @@ export class WorldService extends EventEmitter {
     client.on('close', (info: { reason?: string }) => this.onDisconnected(client, info?.reason || 'closed'));
   }
 
+  private async subscribeStatus(client: CoreClient): Promise<void> {
+    try {
+      const { channel } = await client.request<{ channel?: number }>('events.subscribe');
+      if (this.client !== client || typeof channel !== 'number' || channel <= 0) return;
+      this.statusChannel = channel;
+      this.statusDecoder = new StringDecoder('utf8');
+      this.statusLine = '';
+      const buffered = this.unclaimed.get(channel);
+      this.unclaimed.delete(channel);
+      for (const chunk of buffered ?? []) {
+        this.unclaimedBytes -= chunk.length;
+        this.onStreamData(channel, chunk);
+      }
+    } catch (error) {
+      // Older cores or a lost subscription still have terminal-list polling.
+      if (this.client === client) this.log('status-subscribe-failed', { error: errorMessage(error) });
+    }
+  }
+
+  private mergeTerminalFacts(
+    terminal: TerminalInfo,
+    facts: { status?: Record<string, unknown>; turn?: number },
+  ): TerminalInfo {
+    const raw = isRecord(terminal.raw) ? terminal.raw : {};
+    const update = facts.status;
+    const since = typeof update?.status_ms === 'number' ? update.status_ms : terminal.status_ms;
+    const acceptsStatus = !!update && (since ?? 0) >= (terminal.status_ms ?? 0);
+    const turn = facts.turn === undefined ? terminal.turn : Math.max(terminal.turn ?? 0, facts.turn);
+    if (!acceptsStatus && turn === terminal.turn) return terminal;
+    return {
+      ...terminal,
+      ...(acceptsStatus ? {
+        status: isRecord(update.status) ? update.status as TerminalStatus : null,
+        status_ms: since,
+      } : {}),
+      turn,
+      raw: {
+        ...raw,
+        ...(acceptsStatus ? update : {}),
+        turn,
+      },
+    };
+  }
+
+  private onStatusData(channel: number, payload: Buffer): void {
+    const lines = (this.statusLine + this.statusDecoder.write(payload)).split('\n');
+    this.statusLine = lines.pop() ?? '';
+    for (const line of lines) {
+      let message: unknown;
+      try { message = JSON.parse(line); } catch { continue; }
+      if (!isRecord(message)) continue;
+      if (message.method === 'missed') {
+        void this.refresh().catch(() => {});
+        continue;
+      }
+      const event = message.params;
+      if (message.method !== 'event' || !isRecord(event) || typeof event.terminal !== 'string' ||
+          !isRecord(event.data)) continue;
+      const terminal = this.snapshot.terminals.find(t => t.address === event.terminal);
+      if (event.type !== 'status' && event.type !== 'turn') continue;
+      const facts = {
+        ...(event.type === 'status' ? { status: event.data } : {}),
+        ...(event.type === 'turn' && typeof event.data.turn === 'number' ? { turn: event.data.turn } : {}),
+      };
+      if (this.refreshPromise) {
+        this.factsDuringRefresh.set(event.terminal, { ...this.factsDuringRefresh.get(event.terminal), ...facts });
+      }
+      if (!terminal) continue;
+      const next = this.mergeTerminalFacts(terminal, facts);
+      if (next === terminal) continue;
+      const terminals = this.snapshot.terminals.map(t => t === terminal ? next : t);
+      this.snapshot = { ...this.snapshot, terminals, updatedAt: Date.now() };
+      this.trackActivity(terminals);
+      this.emitSnapshot();
+    }
+    try { this.client?.credit(channel, payload.length); } catch { /* Connection closed. */ }
+  }
+
   private onDisconnected(client: CoreClient, reason: string): void {
     if (this.client !== client) return;
     this.client = null;
+    this.statusChannel = null;
+    this.factsDuringRefresh.clear();
     if (this.pollTimer) clearInterval(this.pollTimer);
     this.pollTimer = null;
     for (const stream of this.streams.values()) {
@@ -439,6 +529,7 @@ export class WorldService extends EventEmitter {
   private async doRefresh(): Promise<void> {
     const client = this.client;
     if (!client?.isConnected) return;
+    this.factsDuringRefresh.clear();
     const list = await client.request<RawListResult>('terminal.list', { all: false });
     const rawMachines = Array.isArray(list.machines) ? list.machines : [];
     const machines: MachineInfo[] = rawMachines.map((m) => ({
@@ -492,17 +583,24 @@ export class WorldService extends EventEmitter {
     if (localDoc) docs.push(localDoc);
     for (const d of remoteDocs) docs.push(d);
 
+    if (this.client !== client) return;
+    const currentTerminals = terminals.map(terminal => {
+      const facts = this.factsDuringRefresh.get(terminal.address);
+      return facts ? this.mergeTerminalFacts(terminal, facts) : terminal;
+    });
+    this.factsDuringRefresh.clear();
+
     const newSnapshot: WorldSnapshot = {
       ...this.snapshot,
       connected: true,
       machines,
-      terminals,
+      terminals: currentTerminals,
       docs,
       updatedAt: Date.now(),
       error: null,
     };
     this.snapshot = newSnapshot;
-    this.trackActivity(terminals);
+    this.trackActivity(currentTerminals);
     this.hasSnapshot = true;
     this.emitSnapshot();
   }
@@ -1216,6 +1314,10 @@ export class WorldService extends EventEmitter {
 
   private onStreamData(channel: number, payload: Buffer): void {
     const buf = Buffer.isBuffer(payload) ? payload : Buffer.from(payload);
+    if (channel === this.statusChannel) {
+      this.onStatusData(channel, buf);
+      return;
+    }
     const address = this.channelToAddress.get(channel);
     if (!address) {
       const list = this.unclaimed.get(channel) || [];
@@ -1239,6 +1341,11 @@ export class WorldService extends EventEmitter {
   }
 
   private onStreamClose(channel: number, reason: unknown): void {
+    if (channel === this.statusChannel) {
+      this.statusChannel = null;
+      if (this.client?.isConnected) void this.subscribeStatus(this.client);
+      return;
+    }
     const address = this.channelToAddress.get(channel);
     if (!address) return;
     const stream = this.streams.get(address);

@@ -79,7 +79,7 @@ export const css = `
 .plug-split.row > .plug-splitter::after { left:50%; width:1px; transform:translateX(-50%); top:0; bottom:0; }
 .plug-split.column > .plug-splitter::after { top:50%; height:1px; transform:translateY(-50%); left:0; right:0; }
 .plug-splitter:hover::after, .plug-splitter:active::after, .plug-splitter.dragging::after { opacity:1; }
-.plug-pane { position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; border-radius:0; border:0; background:var(--plug-surface); overflow:hidden; }
+.plug-pane { position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; border-radius:0; border:0; background:var(--plug-background); overflow:hidden; }
 .plug-pane::after { content:''; position:absolute; inset:1px; z-index:40; border:1px solid transparent; border-top-left-radius:var(--plug-focus-tl,0px); border-top-right-radius:var(--plug-focus-tr,0px); border-bottom-right-radius:var(--plug-focus-br,0px); border-bottom-left-radius:var(--plug-focus-bl,0px); pointer-events:none; }
 .plug-pane.dragging-source { opacity:.55; }
 .plug-pane-header { cursor:grab; user-select:none; }
@@ -180,11 +180,17 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-focus-sample.active { border-color:var(--plug-accent); }
 .plug-focus-sample::before { content:''; position:absolute; inset:8px 9px; background:linear-gradient(var(--plug-muted) 2px,transparent 0) 0 0/100% 7px; opacity:.5; clip-path:polygon(0 0,65% 0,65% 25%,100% 25%,100% 55%,42% 55%,42% 100%,0 100%); }
 .plug-pane.active::after { border-color:var(--plug-accent); }
-.plug-pane-header { display:flex; align-items:center; gap:7px; height:29px; min-height:29px; padding:0 6px 0 9px; background:var(--plug-surface); border-bottom:1px solid var(--plug-border); color:var(--plug-muted); font-size:11px; min-width:0; }
+.plug-pane-header { display:flex; align-items:center; gap:7px; height:29px; min-height:29px; padding:0 6px 0 9px; color:var(--plug-muted); font-size:11px; min-width:0; }
 .plug-pane-title { color:var(--plug-foreground); font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:42%; flex:0 1 auto; }
 .plug-pane-cwd { color:var(--plug-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; font-size:10px; }
-.plug-pane-actions { display:flex; align-items:center; gap:1px; opacity:.45; flex:0 0 auto; }
-.plug-pane:hover .plug-pane-actions, .plug-pane.active .plug-pane-actions { opacity:1; }
+.plug-pane-tools { display:flex; align-items:center; min-width:0; margin-left:auto; }
+.plug-pane-actions { display:grid; grid-template-columns:0fr; opacity:0; pointer-events:none; transition:grid-template-columns 140ms ease-out, opacity 140ms ease-out; }
+.plug-pane-header:is(:hover, :focus-within) .plug-pane-actions { grid-template-columns:1fr; opacity:1; pointer-events:auto; }
+.plug-pane-buttons { display:flex; align-items:center; gap:1px; min-width:0; overflow:hidden; }
+.plug-pane-buttons .plug-pane-btn:first-child { margin-left:5px; }
+@media (prefers-reduced-motion: reduce) {
+  .plug-pane-actions { transition:none; }
+}
 .plug-pane-btn { width:21px; height:21px; font-size:12px; }
 .plug-pane-body { flex:1; min-height:0; min-width:0; position:relative; display:flex; }
 .plug-pane-body > * { flex:1; min-width:0; }
@@ -336,10 +342,16 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-agent-detail { font-size:10px; color:var(--plug-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-agent-machine { font-size:9.5px; color:var(--plug-dim); flex:0 0 auto; max-width:62px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-agent-age { font-size:9.5px; color:var(--plug-dim); flex:0 0 auto; }
-.plug-agent-mark { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; min-width:14px; }
+.plug-agent-mark { flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:14px; gap:4px; }
 .plug-agent-mark.blocked { padding:1px 4px; border-radius:4px; background:color-mix(in srgb, var(--plug-blocked) 16%, transparent); color:var(--plug-blocked); font-size:9px; font-weight:600; white-space:nowrap; }
-.plug-agent-mark .plug-ring { width:7px; height:7px; border-radius:50%; border:1.5px solid var(--plug-dim); display:block; }
-.plug-agent-mark .plug-dot-done { width:7px; height:7px; border-radius:50%; background:var(--plug-done); display:block; }
+.plug-agent-status { width:14px; height:14px; display:inline-grid; place-items:center; flex:none; color:var(--plug-dim); }
+.plug-agent-status.done { color:var(--plug-done); }
+.plug-agent-status.blocked { color:var(--plug-blocked); }
+.plug-agent-status.error { color:var(--plug-danger); }
+.plug-agent-status .plug-ring, .plug-agent-status .plug-dot-done { width:7px; height:7px; border-radius:50%; }
+.plug-agent-status .plug-ring { border:1.5px solid currentColor; }
+.plug-agent-status .plug-dot-done { background:currentColor; }
+.plug-agent-status .plug-status-alert { font-weight:700; font-size:11px; line-height:1; }
 .plug-agents-empty { color:var(--plug-dim); font-size:11px; padding:4px 7px; }
 .plug-tab-working { display:inline-flex; align-items:center; flex:0 0 auto; }
 .plug-working-indicator { display:inline-grid; flex:none; place-items:center; width:12px; height:12px; color:var(--plug-working); }
@@ -505,6 +517,15 @@ export default function createLayout(api) {
     const shortcut = shortcutFor(action);
     return shortcut ? label + ' (' + shortcut + ')' : label;
   };
+
+  function AgentStatus({ tone }) {
+    const label = { working: 'Working', done: 'Done', blocked: 'Needs you', error: 'Error' }[tone] || 'Idle';
+    return html`<span className=${'plug-agent-status ' + tone} role="img" aria-label=${label}>
+      ${tone === 'working' ? html`<${WorkingIndicator} />`
+        : tone === 'blocked' || tone === 'error' ? html`<span className="plug-status-alert" aria-hidden="true">!</span>`
+        : html`<span className=${tone === 'done' ? 'plug-dot-done' : 'plug-ring'} aria-hidden="true" />`}
+    </span>`;
+  }
 
   function StatusDot({ tone }) {
     return html`<span className=${`plug-status-dot ${tone || 'idle'}`} />`;
@@ -940,14 +961,18 @@ export default function createLayout(api) {
         title="Drag pane to an edge to split Up/Left/Down/Right, or to the center to swap"
         onPointerDown=${startPaneDrag}
       >
-        <${StatusDot} tone=${tone} />
         <span className="plug-pane-title">${title}</span>
         <span className="plug-pane-cwd">${H.shortPath(cwd)}</span>
-        <span className="plug-pane-actions">
-          <button type="button" className="plug-pane-btn" title=${shortcutHint('Split right', 'pane.split:right')} onClick=${(e) => { e.stopPropagation(); split('right'); }}>◫</button>
-          <button type="button" className="plug-pane-btn" title=${shortcutHint('Split down', 'pane.split:down')} onClick=${(e) => { e.stopPropagation(); split('down'); }}>⬓</button>
-          <button type="button" className="plug-pane-btn" title=${shortcutHint('Zoom pane', 'pane.zoom')} onClick=${(e) => { e.stopPropagation(); zoom(); }}>⤢</button>
-          <button type="button" className="plug-pane-btn" title=${shortcutHint('Close pane', 'pane.close')} onClick=${(e) => { e.stopPropagation(); close(); }}>×</button>
+        <span className="plug-pane-tools">
+          <${AgentStatus} tone=${tone} />
+          <span className="plug-pane-actions">
+            <span className="plug-pane-buttons">
+              <button type="button" className="plug-pane-btn" title=${shortcutHint('Split right', 'pane.split:right')} onClick=${(e) => { e.stopPropagation(); split('right'); }}>◫</button>
+              <button type="button" className="plug-pane-btn" title=${shortcutHint('Split down', 'pane.split:down')} onClick=${(e) => { e.stopPropagation(); split('down'); }}>⬓</button>
+              <button type="button" className="plug-pane-btn" title=${shortcutHint('Zoom pane', 'pane.zoom')} onClick=${(e) => { e.stopPropagation(); zoom(); }}>⤢</button>
+              <button type="button" className="plug-pane-btn" title=${shortcutHint('Close pane', 'pane.close')} onClick=${(e) => { e.stopPropagation(); close(); }}>×</button>
+            </span>
+          </span>
         </span>
       </div>
       <div className="plug-pane-body">
@@ -1277,13 +1302,8 @@ export default function createLayout(api) {
                   ${row.machine ? html`<span className="plug-agent-machine">${row.machine}</span>` : null}
                   ${row.age ? html`<span className="plug-agent-age">${row.age}</span>` : null}
                   <span className=${`plug-agent-mark ${row.state}`}>
-                    ${row.state === 'working'
-                      ? html`<${WorkingIndicator} />`
-                      : row.state === 'blocked'
-                        ? html`<span>Needs you</span>`
-                        : row.state === 'done'
-                          ? html`<span className="plug-dot-done" />`
-                          : html`<span className="plug-ring" />`}
+                    <${AgentStatus} tone=${row.state} />
+                    ${row.state === 'blocked' ? html`<span aria-hidden="true">Needs you</span>` : null}
                   </span>
                 </button>`)}
               </div>`;

@@ -185,7 +185,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     useWorld: () => useKernelStore(kernel).world,
     useSettings: () => useKernelStore(kernel).settings,
     useView: () => useKernelStore(kernel).view,
-    useTheme: () => useKernelStore(kernel).theme,
+    useTheme: () => useSyncExternalStore(kernel.subscribe, () => kernel.getState().theme),
     useMods: () => useKernelStore(kernel).mods,
     useOverlay: () => useKernelStore(kernel).overlay,
     useToasts: () => useKernelStore(kernel).toasts,

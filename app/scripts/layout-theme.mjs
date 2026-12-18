@@ -36,7 +36,7 @@ try {
     animation:el.classList.contains('pulse') ? getComputedStyle(el,'::before').animationName : getComputedStyle(el.firstElementChild).animationName,
   }))`);
   const expectIndicators = async (color, pulse, animation) => {
-    assert.deepEqual(await indicators(), Array.from({ length: 2 }, () => ({ color, pulse, animation })));
+    assert.deepEqual(await indicators(), Array.from({ length: 3 }, () => ({ color, pulse, animation })));
   };
   await expectIndicators('rgb(88, 166, 255)', false, 'plug-spin');
   await evaluate('k.setSettings({theme:"coverage"}).then(()=>true)');
@@ -63,7 +63,7 @@ try {
   await evaluate(`window.plug.sendInput(${JSON.stringify(workingAddress)}, [120])`);
   await cdp.waitFor('!!document.querySelector(".plug-agent-mark.blocked")');
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".plug-agent-mark.blocked")).color'), 'rgb(151, 104, 21)');
-  console.log('Both indicators, live theme reload, reduced motion, blocked color, native controls, scrim, and shadow passed.');
+  console.log('Pane, tab, and Agents indicators, live theme reload, reduced motion, blocked color, native controls, scrim, and shadow passed.');
 } finally {
   try { await host?.close(); } finally { if (core) stopIsolatedCore(run); }
 }
