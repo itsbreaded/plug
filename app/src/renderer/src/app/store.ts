@@ -229,6 +229,7 @@ function normalizePluginModule(raw: unknown): PluginModule {
         title: typeof cmd.title === 'string' ? cmd.title : key,
         run: cmd.run as PluginCommand['run'],
       };
+      if (typeof cmd.enabledBySetting === 'string') commands[key].enabledBySetting = cmd.enabledBySetting;
       const advertisement = cmd.automation;
       if (isAutomationRecord(advertisement) && typeof advertisement.description === 'string' &&
         [null, 'space', 'tab', 'pane'].includes(advertisement.target as string | null) &&
@@ -1346,7 +1347,7 @@ export class Kernel {
 
   getPluginMenu(target: string, placement: PluginPlacement) {
     return [...this.plugins.values()].flatMap((plugin) => (plugin.module.menus ?? [])
-      .filter((item) => item.target === target && plugin.module.commands?.[item.command])
+      .filter((item) => item.target === target && this.availablePluginCommand(plugin, item.command))
       .map((item, index) => ({
         key: JSON.stringify([plugin.id, index]),
         title: item.title,
@@ -1363,7 +1364,7 @@ export class Kernel {
       if (!plugin.module.settings?.length) continue;
       out.push({
         pluginId: plugin.id,
-        title: plugin.module.title || plugin.id,
+        title: plugin.module.title || plugin.meta.title || plugin.id,
         fields: plugin.module.settings,
       });
     }
@@ -1426,9 +1427,18 @@ export class Kernel {
     this.addToast({ title: 'Plugin error contained', body: full, tone: 'error' });
   }
 
+  private availablePluginCommand(plugin: LoadedPlugin | undefined, id: string): PluginCommand | undefined {
+    if (!plugin || plugin.ctx.signal.aborted) return undefined;
+    const command = plugin.module.commands?.[id];
+    if (command?.enabledBySetting !== undefined && plugin.ctx.getSetting(command.enabledBySetting) !== true) {
+      return undefined;
+    }
+    return command;
+  }
+
   async runPluginCommand(commandId: string, args?: unknown, owner?: string, placement?: PluginPlacement): Promise<boolean> {
     const matches = owner === undefined
-      ? [...this.plugins.values()].filter((plugin) => plugin.module.commands?.[commandId])
+      ? [...this.plugins.values()].filter((plugin) => this.availablePluginCommand(plugin, commandId))
       : [this.plugins.get(owner)];
     if (matches.length > 1) {
       this.addToast({
@@ -1439,8 +1449,8 @@ export class Kernel {
       return true;
     }
     const plugin = matches[0];
-    const command = plugin?.module.commands?.[commandId];
-    if (!plugin || !command || plugin.ctx.signal.aborted) return false;
+    const command = this.availablePluginCommand(plugin, commandId);
+    if (!plugin || !command) return false;
     try {
       await command.run({
         ...(args && typeof args === 'object' ? (args as Record<string, unknown>) : {}),
@@ -1458,7 +1468,7 @@ export class Kernel {
     const out: Array<{ id: string; title: string; pluginId: string }> = [];
     for (const plugin of this.plugins.values()) {
       for (const [id, command] of Object.entries(plugin.module.commands ?? {})) {
-        out.push({ id, title: command.title || id, pluginId: plugin.id });
+        if (this.availablePluginCommand(plugin, id)) out.push({ id, title: command.title || id, pluginId: plugin.id });
       }
     }
     return out;
@@ -1478,13 +1488,13 @@ export class Kernel {
       const palette = [...(plugin.meta.palette ?? []), ...(plugin.module.palette ?? [])];
       for (const entry of palette) {
         const key = JSON.stringify([entry.command, entry.args === undefined ? [] : [entry.args]]);
-        if (seen.has(key)) continue;
+        if (seen.has(key) || !this.availablePluginCommand(plugin, entry.command)) continue;
         seen.add(key);
         out.push({ ...entry, pluginId: plugin.id });
       }
       const paletteCommands = new Set(palette.map((p) => p.command));
       for (const [id, command] of Object.entries(plugin.module.commands ?? {})) {
-        if (paletteCommands.has(id)) continue;
+        if (paletteCommands.has(id) || !this.availablePluginCommand(plugin, id)) continue;
         out.push({ title: command.title || id, command: id, pluginId: plugin.id });
       }
     }
@@ -1661,7 +1671,8 @@ export class Kernel {
     if (method === 'command.list' || method === 'plugin.action.list') {
       return [...this.plugins.values()].filter((plugin) => !plugin.ctx.signal.aborted && (!params.owner || plugin.id === params.owner))
         .flatMap((plugin) => Object.entries(plugin.module.commands ?? {}).flatMap(([id, command]) =>
-          command.automation ? [{ ...command.automation, owner: plugin.id, id, available: true }] : []));
+          command.automation && this.availablePluginCommand(plugin, id)
+            ? [{ ...command.automation, owner: plugin.id, id, available: true }] : []));
     }
     if (method === 'command.invoke' || method === 'plugin.action.invoke') {
       return this.invokeAdvertisedCommand(params, target, signal);
@@ -1825,7 +1836,7 @@ export class Kernel {
     const owner = String(params.owner);
     const id = String(params.command);
     const plugin = this.plugins.get(owner);
-    const command = plugin && Object.hasOwn(plugin.module.commands ?? {}, id) ? plugin.module.commands?.[id] : undefined;
+    const command = this.availablePluginCommand(plugin, id);
     const advertisement = command?.automation;
     if (!plugin || !command || !advertisement || plugin.ctx.signal.aborted) {
       throw new AutomationError('unavailable', 'Advertised command is unavailable');

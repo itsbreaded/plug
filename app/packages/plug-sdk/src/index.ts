@@ -346,6 +346,8 @@ export interface PluginContext {
 
 export interface PluginCommand {
   title: string;
+  /** Key of a plugin setting that must be true for this command to be available. */
+  enabledBySetting?: string;
   automation?: {
     method?: string;
     resultKey?: string;

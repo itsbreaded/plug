@@ -34,7 +34,7 @@ Plug's Git provider also advertises `worktree.prepare` for branch validation and
 | `workspace.move_block` | Shared Space ordering (OQ-040) | Pending | verify block order, unaffected Spaces, machine scope and desktop round-trip independently |
 | `workspace.report_metadata` | Ordering, movement and metadata (OQ-040) | Pending | observe desktop round-trip and unchanged terminal identity or record capability gap |
 | `workspace.close` | WorldService and shared document | Verified · F-01 retry tests | assert zero terminal kills after a move or change to descendant bindings during retry |
-| `worktree.list` | Git provider | Local and packaged remote CLI verified | disposable repository and explicit machine-scoped lookup |
+| `worktree.list` | Git provider | Local and packaged remote CLI verified | disposable repository, explicit machine-scoped lookup and [Worktrees availability](mods.md#feature-settings-for-plugin-suites) |
 | `worktree.create` | Git provider | Local and packaged remote CLI verified | normalized destination, branch creation, post-add recovery and disconnected refusal |
 | `worktree.open` | Git provider and Space menu | Remote Space menu and packaged remote CLI verified | revalidate the selected checkout, reuse a matching Space from the menu and refuse stale or disconnected targets |
 | `worktree.remove` | Git provider | Verified locally · remote removal disabled | refuse dirty or active checkouts, including Windows junction aliases to the checkout and descendants |

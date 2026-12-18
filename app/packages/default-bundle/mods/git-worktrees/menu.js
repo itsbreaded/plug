@@ -1,4 +1,6 @@
 const targets = new WeakMap();
+export const worktreesSetting = 'worktrees.enabled';
+const worktreesEnabled = (ctx) => ctx.getSetting(worktreesSetting) === true;
 
 async function invoke(ctx, id, args, signal) {
   const result = await ctx.api.invokeCommand('worktree.' + id, args, signal);
@@ -15,23 +17,24 @@ function source(entry) {
 }
 
 export async function provideMenu(ctx, target, placement, signal) {
-  if (target !== 'space' || !ctx.views.slots().includes('workspace.overlay')) return [];
+  if (target !== 'space' || !worktreesEnabled(ctx) || !ctx.views.slots().includes('workspace.overlay')) return [];
   const entry = ctx.api.listSpaces().find((item) => item.key === placement.spaceKey && item.machine === placement.machine);
   if (!entry) return [];
   const repo = source(entry);
   if (!repo) return [{ title: 'Space directory unavailable' }];
   try {
     const { worktrees } = await invoke(ctx, 'list', { repo, ...(entry.machine ? { machine: entry.machine } : {}) }, signal);
+    if (signal.aborted || !worktreesEnabled(ctx)) return [];
     return ['new', 'open'].map((mode) => ({
       title: mode === 'new' ? 'New worktree' : 'Open worktree',
       run() {
-        if (!ctx.api.listSpaces().some((item) => item.key === entry.key)) return;
+        if (!worktreesEnabled(ctx) || !ctx.api.listSpaces().some((item) => item.key === entry.key)) return;
         targets.set(ctx, { entry: { key: entry.key, machine: entry.machine }, mode, repo, worktrees });
         ctx.views.openOverlay('checkout');
       },
     }));
   } catch (error) {
-    if (signal.aborted || error.message === 'not_repository') return [];
+    if (signal.aborted || !worktreesEnabled(ctx) || error.message === 'not_repository') return [];
     return [{ title: error.message === 'git_unavailable' ? 'Git unavailable on this machine' : 'Could not inspect Git worktrees' }];
   }
 }
@@ -40,9 +43,10 @@ export const checkout = {
   slot: 'workspace.overlay', unframed: true,
   render(ctx) {
     const target = targets.get(ctx);
-    if (target) return ctx.React.createElement(SpaceWorktree, { ctx, target });
+    const enabled = worktreesEnabled(ctx);
+    if (enabled && target) return ctx.React.createElement(SpaceWorktree, { ctx, target });
     return ctx.html`<div className="plug-overlay center"><section className="plug-modal narrow" role="dialog">
-      <p>Choose a worktree action from a Space menu.</p>
+      <p>${enabled ? 'Choose a worktree action from a Space menu.' : 'Worktrees are disabled in Git settings.'}</p>
       <button className="plug-btn" data-plug-overlay-focus onClick=${ctx.views.closeOverlay}>Close</button>
     </section></div>`;
   },

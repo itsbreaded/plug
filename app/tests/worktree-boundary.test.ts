@@ -18,9 +18,10 @@ function fixture() {
   const entry = { key: 'peer/s', machine: 'peer', space: { folder: '/saved' },
     terminals: [{ state: 'live', cwd: '/launch', raw: { foreground: { cwd: '/live' } } }] };
   const listSpaces = vi.fn(() => [entry]);
-  const ctx = { api: { invokeCommand, listSpaces }, views: { slots: () => ['workspace.overlay'], openOverlay } };
+  const getSetting = vi.fn().mockReturnValue(true);
+  const ctx = { getSetting, api: { invokeCommand, listSpaces }, views: { slots: () => ['workspace.overlay'], openOverlay } };
   const load = (machine = 'peer') => provideMenu(ctx, 'space', { spaceKey: entry.key, machine }, new AbortController().signal);
-  return { load, invokeCommand, listSpaces, openOverlay };
+  return { load, invokeCommand, listSpaces, openOverlay, getSetting };
 }
 
 it('binds discovery and both dialog actions to the clicked Space', async () => {
@@ -35,6 +36,19 @@ it('binds discovery and both dialog actions to the clicked Space', async () => {
   listSpaces.mockReturnValue([]);
   actions[1].run();
   expect(openOverlay).toHaveBeenCalledTimes(1);
+});
+
+it('skips disabled Worktree discovery and refuses stale menu actions', async () => {
+  const { load, invokeCommand, openOverlay, getSetting } = fixture();
+  getSetting.mockReturnValue(false);
+  expect(await load()).toEqual([]);
+  expect(invokeCommand).not.toHaveBeenCalled();
+
+  getSetting.mockReturnValue(true);
+  const actions = await load();
+  getSetting.mockReturnValue(false);
+  actions[0].run();
+  expect(openOverlay).not.toHaveBeenCalled();
 });
 
 it('hides non-repositories and reports an enabled provider failure without actions', async () => {

@@ -153,7 +153,7 @@ try {
     await wait("!$('dialog.plug-plugin-info')");
   };
   assert.equal(await ev("[...document.querySelectorAll('.plug-plugin-row')].every(row => row.querySelector('.plug-plugin-info-button'))"), true);
-  assert.equal(await ev("document.querySelectorAll('.plug-plugin-gear').length"), 1);
+  assert.deepEqual(await ev("[...document.querySelectorAll('.plug-plugin-gear')].map(button => button.closest('[data-plugin-id]').dataset.pluginId).sort()"), ['git-worktrees', 'settings-fixture']);
   await ev(`window.holdReload = true;
     window.pluginRow = $('[data-plugin-id=settings-fixture]');
     window.revisionText = pluginRow.innerText;
@@ -166,6 +166,25 @@ try {
   await openInfo('git-worktrees');
   await wait("$('dialog').textContent.includes('stashing changes')");
   await closeInfo();
+  await openGear('git-worktrees');
+  await wait("$('.plug-settings-content').textContent.includes('Worktrees')");
+  await ev(`window.gitWorktreesToggle = () => [...document.querySelectorAll('.plug-settings-content label')]
+    .find(label => label.textContent.trim() === 'Worktrees').querySelector('input'); true`);
+  assert.equal(await ev("gitWorktreesToggle().checked"), true);
+  await ev("gitWorktreesToggle().click(); true");
+  await wait("!gitWorktreesToggle().checked && !api.getPluginCommands().some(command => command.pluginId === 'git-worktrees')");
+  assert.equal(await ev("k.plugins.has('git-worktrees') && !api.getPluginPalette().some(entry => entry.pluginId === 'git-worktrees')"), true);
+  assert.deepEqual(await ev("k.automation({ method: 'command.list', params: { owner: 'git-worktrees' } }, new AbortController().signal)"), []);
+  assert.equal(await ev(`api.invokePluginCommand('git-worktrees', 'worktree.list', { repo: 'unused' }, new AbortController().signal)
+    .then(() => 'unexpected', error => error.code)`), 'unavailable');
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await cdp.screenshot(join(run.screensDir, 'git-settings-' + width + '.png'));
+  }
+  await ev("gitWorktreesToggle().click(); true");
+  await wait("gitWorktreesToggle().checked && api.getPluginCommands().some(command => command.pluginId === 'git-worktrees')");
+  await ev("api.openOverlay('settings:plugins'); true");
+  await wait("!!$('[data-plugin-id=harness-support]')");
   await openInfo('harness-support');
   await wait("$('dialog').textContent.includes('Manual guidance')");
   await ev("$('dialog summary').click()");

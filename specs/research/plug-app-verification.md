@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Git feature settings
+
+2026-12-17, D-138 (05, 10, 12). The isolated settings-check.mjs run plug-settings-mxshdw13-bpwvu verified the Worktrees setting at 1280 and 680 px. Turning Worktrees off kept Git active and hid its commands from the palette and automation discovery. Direct invocation was unavailable until Worktrees was enabled again. Worktree menu unit tests verified that disabling the feature skips Git discovery and stops stale menu items from opening the dialog. The isolated sidebar-notifications.mjs run plug-sidebar-mxshei6j-514vm verified the base Space menu while Worktrees was disabled and exercised local and remote worktree actions after re-enabling it.
+
 ## Search bar application update
 
 2026-12-17, D-135 (07, 13). The isolated settings-check.mjs run plug-settings-mxsguou6-90phn verified the icon in the Search bar and rail, click routing, progress, retry and absence of the update toast at 1280 and 680 px. Updater unit tests used the 6.8.12 interface and verified check-only behavior, download on click, duplicate prevention, retry and the silent install-and-relaunch request. The hosted Windows release check covers the published installer and checks for relaunch on builds with the new button. End-to-end installer verification is pending a hosted release run.

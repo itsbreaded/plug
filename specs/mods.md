@@ -86,7 +86,7 @@ Paths are relative to either the [bundled directory](../app/packages/default-bun
 | Plugin | `mods/<id>/mod.json` + `main.js` | JSON manifest and ESM default contribution object (`activate`, `start`, `commands`, `palette`, `panels`, `menus`, `settings`) |
 | Theme | `themes/<id>.json` | JSON tokens |
 
-See [authoring examples](../app/MODDING.md) and the [plugin starter](../app/packages/mod-template). D-031 removed Quick Notes. The [default bundle](../app/packages/default-bundle/mods/) now includes plugins such as Git Worktrees (D-084). Mods are portable drop-in files/folders that can be zipped to share (D-008, D-016); the broader archive/state-export and update rules are not settled (OQ-006, OQ-007). In the current loader a user mod with the same id overrides the bundled mod; the full naming, collision and enable-state policy remains open (OQ-029).
+See [authoring examples](../app/MODDING.md) and the [plugin starter](../app/packages/mod-template). D-031 removed Quick Notes. The [default bundle](../app/packages/default-bundle/mods/) now includes plugins such as Git (D-084, D-138). Mods are portable drop-in files/folders that can be zipped to share (D-008, D-016); the broader archive/state-export and update rules are not settled (OQ-006, OQ-007). In the current loader a user mod with the same id overrides the bundled mod; the full naming, collision and enable-state policy remains open (OQ-029).
 
 ## Loading, live reload and errors
 
@@ -104,10 +104,14 @@ Only Plugins have enable/disable state. Ignore old Layout and Theme entries in d
 
 See [reference notes](research/herdr-notes.md) for herdr-app's declarative layouts, in-process UI API, shipped-file replacement and reload limitations. These are not Plug format or runtime requirements. Remaining decisions are in [open questions](open-questions.md#mods-and-experience).
 
+### Feature settings for plugin suites
+
+A plugin can offer multiple features under a single enable switch (D-138). The plugin declares its own feature settings and gates its contributions. A command with `enabledBySetting` is discoverable and callable while its plugin-owned boolean setting is true. Dynamic providers check the same setting before offering their own UI. Git retains the `git-worktrees` plugin ID so existing settings, overrides, shortcuts and automation keep working.
+
 ### Space menu contributions
 
 **Accepted (D-084).** The Layout owns the popup, anchor, focus and built-in actions. Plugins own their optional actions, discovery, dialogs and effects. The default Layout supports static menus and asynchronous contributions on `menu.space`. Pass the clicked machine and Space key. Show the built-in items immediately and append results from each enabled provider independently. Ignore late results after dismissal, retargeting or retirement. An absent or disabled provider contributes nothing, including no error row. Disabling the owner also retires its open dialog.
 
-The [Git Worktrees plugin](../app/packages/default-bundle/mods/git-worktrees/menu.js) owns repository discovery, checkout selection, creation, recovery and Space reuse or launch. The Layout and runtime services must not name the provider or implement its workflow. See the [plugin guide](../app/MODDING.md#space-menu-actions) and [verification](research/plug-app-verification.md#worktree-plugin-boundary).
+The Worktrees feature of the [Git plugin](../app/packages/default-bundle/mods/git-worktrees/menu.js) owns repository discovery, checkout selection, creation, recovery and Space reuse or launch. The Layout and runtime services must not name the provider or implement its workflow. See the [plugin guide](../app/MODDING.md#space-menu-actions) and [verification](research/plug-app-verification.md#worktree-plugin-boundary).
 
 The local host API exposes `realpath` for absolute filesystem paths. The Git provider uses it for [local worktree removal checks](automation.md).

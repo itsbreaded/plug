@@ -85,6 +85,13 @@ try {
     await wait("k.plugins.has('git-worktrees')===" + enabled, 'Git provider enabled=' + enabled);
   };
   await wait("k.plugins.has('git-worktrees')", 'Git plugin loaded');
+  await ev("k.setPluginSetting('git-worktrees', 'worktrees.enabled', false)");
+  await ev("openSpaceMenu('Agent'); true");
+  await wait('!!findButton("Rename")', 'base actions with Worktrees disabled');
+  assert.deepEqual(await ev("[...document.querySelectorAll('.plug-plugin-menu button')].map(b=>b.textContent.trim())"),
+    ['Rename', 'Color \u2192', 'Close']);
+  assert.equal(await ev("k.plugins.has('git-worktrees')"), true);
+  await ev("k.setPluginSetting('git-worktrees', 'worktrees.enabled', true)");
   await toggleGit(false);
   await ev("openSpaceMenu('Agent'); true");
   await wait('!!findButton("Rename")', 'base actions without Git');

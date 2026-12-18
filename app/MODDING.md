@@ -112,7 +112,7 @@ An invalid ID keeps an already running plugin under its previous identity and ap
 `main.js` default-exports an object with any of `activate`, `start`, `title`, `description`,
 `commands`, `palette`, `panels`, `menus` and `settings`.
 
-- `commands`: `{ [commandId]: { title, run(ctx) } }`. `run` receives the plugin context plus any
+- `commands`: `{ [commandId]: { title, run(ctx) } }`. A command can set `enabledBySetting` to a plugin boolean setting key. It is available from the palette, menus, shortcuts and automation when that setting is true. Dynamic menu providers can read the same setting with `ctx.getSetting`. `run` receives the plugin context plus any
   palette args in `ctx.args`, including primitive values. Menu commands also receive
   `ctx.placement`. To bind a key to a plugin command, use
   `plugin:<encoded-owner>:<encoded-command>` in `keys.json`. For example, `plugin:my%2Fplugin:refresh`

@@ -1,4 +1,4 @@
-import { checkout, provideMenu } from './menu.js';
+import { checkout, provideMenu, worktreesSetting } from './menu.js';
 import { hasActiveWorktreeFolder, isWindowsPath, normalizeWorktreePath, worktreePathKey } from './paths.js';
 
 const nonempty = { type: 'string', minLength: 1 };
@@ -6,6 +6,7 @@ const nonempty = { type: 'string', minLength: 1 };
 function command(title, keys, required, effects, run, output = { type: 'object' }) {
   return {
     title,
+    enabledBySetting: worktreesSetting,
     automation: {
       description: title, target: null, effects,
       input: { type: 'object', properties: Object.fromEntries(keys.map((key) => [key, nonempty])),
@@ -83,6 +84,7 @@ async function resolveCheckout(ctx, repo, target) {
 }
 
 const provider = {
+  settings: [{ key: worktreesSetting, label: 'Worktrees', type: 'boolean', default: true }],
   provideMenu,
   panels: { checkout },
   commands: {
