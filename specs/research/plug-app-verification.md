@@ -332,3 +332,7 @@ Decision D-046 keeps `@wterm` 0.6.1/`@wterm/ghostty`; migration to ghostty-web w
 2026-12-17, Windows x64, Node 26.13.1 and herdr-core 0.1.23. On the D-128 delivery tree, `npm run dist` produced the unsigned NSIS installer, blockmap and `latest.yml`. `node scripts/check-installer.mjs` checked the feed identity, version, and installer SHA-512. TypeScript and 41 unit tests passed. The isolated contract run passed its renderer boundary and Layout checks.
 
 `npm run test:portable -- --installer-build` started the unpacked installer payload against a separate core with a disposable Plug home. The first run found an undefined pane tooltip helper in the committed Layout. The corrected payload loaded the default Layout, opened a Space, attached the terminal and echoed a marker. The public feed and on-exit upgrade are tracked by the GitHub release workflow.
+
+## Finished terminal attach
+
+2026-12-17, Windows x64 with hc 0.1.23. The core's attach error with `data.kind: finished` can arrive before the renderer sees the terminal finish. The packaged portable check waited for a disposable `cmd.exe` command to exit, then requested a live attach to its address over IPC. The response was empty, the application kept running, and the shell in its separate Space remained functional. TypeScript, unit tests, and the isolated renderer contract passed. OQ-017 still owns finished-terminal visibility.

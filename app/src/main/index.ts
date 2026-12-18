@@ -15,6 +15,7 @@ import {
   shell,
 } from 'electron';
 import { startAppUpdates } from './app-updater';
+import type { RpcErrorPayload } from './core-client';
 import type { DiagnosticsSnapshot } from '../shared/bridge';
 import { getEnv, type IsolationManifest, verifyIsolation } from './isolation';
 import { ModsService } from './mods-service';
@@ -549,6 +550,10 @@ async function bootstrap(): Promise<void> {
         display: o.display,
         history: o.history === undefined ? undefined : Number(o.history),
         preserveSize: o.preserveSize === true,
+      }).catch((error: Error & { rpc?: RpcErrorPayload }) => {
+        const data = error.rpc?.data;
+        if (data && typeof data === 'object' && 'kind' in data && data.kind === 'finished') return null;
+        throw error;
       });
     });
     ipcMain.handle('plug:terminal:detach', (_event, address: unknown) => {

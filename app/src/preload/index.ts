@@ -72,7 +72,7 @@ const api: PlugBridge = {
   action: (name, args) => ipcRenderer.invoke('plug:action', name, args ?? {}) as Promise<unknown>,
   getMods: () => ipcRenderer.invoke('plug:mods:get') as Promise<ModSnapshot>,
   reloadMods: () => ipcRenderer.invoke('plug:mods:reload') as Promise<ModSnapshot>,
-  attachTerminal: (opts) => ipcRenderer.invoke('plug:terminal:attach', opts) as Promise<StreamAttachResult>,
+  attachTerminal: (opts) => ipcRenderer.invoke('plug:terminal:attach', opts) as Promise<StreamAttachResult | null>,
   detachTerminal: (address) =>
     ipcRenderer.invoke('plug:terminal:detach', address) as Promise<{ ok: boolean }>,
   sendInput: (address, bytes) =>

@@ -25,7 +25,7 @@ For protocol methods, events and fields, see [reference research](research/herdr
 
 Each client keeps its own app home. Plug records active Space/tab/pane focus, zoom, splitter weights and local pane operations (moves/swaps, D-036) in `view.json`. These actions never rewrite the shared document or herdr-app's local files. Layout mod selection, theme, settings and keybindings are also app-local. Structural splits and tabs that create terminals update the shared document; moving an existing pane locally does not.
 
-**Current limit (OQ-017):** herdr-app can adopt raw `hc` terminals by `herdr.space` / `herdr.tab` labels; Plug does not yet adopt labeled terminals outside the document. Finished-terminal and related visibility rules remain open. See [isolated parity evidence](research/plug-app-verification.md#shared-app-name-semantics-implemented-d-026).
+**Current limit (OQ-017):** herdr-app can adopt raw `hc` terminals by `herdr.space` / `herdr.tab` labels; Plug does not yet adopt labeled terminals outside the document. Finished-terminal visibility rules remain open. When core reports that a terminal finished before Plug could attach, Plug leaves the pane detached without retrying that attach or logging an IPC exception. See [isolated parity evidence](research/plug-app-verification.md#shared-app-name-semantics-implemented-d-026).
 
 ## Machines
 
