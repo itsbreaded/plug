@@ -66,3 +66,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-093 | 2026-12-17 | [Bundled settings](architecture.md#bundled-settings) must be usable without technical configuration knowledge. Granular implementation controls belong in user mods. | Owner |
 | D-092 | 2026-12-17 | Keep the [terminal right edge](architecture.md#terminal-subsystem) continuous on Codex /status and other mixed-color rows. | Owner report |
 | D-095 | 2026-12-17 | Keep [Harness Support settings](experience.md#settings) compact and consistent with other bundled controls. | Owner |
+| D-096 | 2026-12-17 | Give [Session Restoration](storage-and-restore.md#session-restoration) its own bundled plugin. Harness Support owns startup guidance and agent status. If a conversation browser is designed later, ship it as a separate optional plugin. Supersedes the browser scope in D-061 and the restoration ownership in D-065, and retires Session folders under D-095. | Owner |

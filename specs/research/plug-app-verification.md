@@ -2,6 +2,8 @@
 
 ## Compact session folders
 
+Superseded by D-096. This record describes the retired browser prototype.
+
 2026-12-17, D-095. In the shared checkout with the in-progress Harness Support plugin, app/scripts/session-folders-ui.mjs (plug-folders-mxs950wr-a7oz5) verified the Cyberpunk theme at 1280, 680 and 440 px, wrapping, validation and clearing a draft when switching harness. The isolated Windows session-history-check.mjs run plug-history-mxs93z84-pefsu verified default and custom folders, remote filtering, removal and unchanged session files.
 
 ## Terminal font picker
