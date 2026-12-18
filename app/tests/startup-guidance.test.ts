@@ -1,0 +1,68 @@
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { introduction } from '../packages/default-bundle/mods/harness-support/introduction.mjs';
+import { planLaunch as claude } from '../packages/default-bundle/mods/harness-support/windows-claude-launch.mjs';
+import { planLaunch as copilot } from '../packages/default-bundle/mods/harness-support/windows-copilot-launch.mjs';
+import { planLaunch as opencode } from '../packages/default-bundle/mods/harness-support/windows-opencode-launch.mjs';
+import { planLaunch as pi } from '../packages/default-bundle/mods/harness-support/windows-pi-launch.mjs';
+
+const probe = vi.hoisted(() => vi.fn());
+vi.mock('node:child_process', () => ({ spawnSync: probe }));
+const shim = import.meta.filename;
+const explicit = ['--plug-native-executable', process.execPath];
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  probe.mockReset();
+});
+
+function packaged(version: string) {
+  vi.stubEnv('PLUG', '1');
+  vi.stubEnv('PLUG_CLI', process.execPath);
+  probe.mockReturnValue({ status: 0, stdout: version });
+}
+
+describe('Harness Support startup guidance', () => {
+  it('uses the same introduction in the preview, prompt and instruction file', () => {
+    const file = new URL('../packages/default-bundle/mods/harness-support/startup/plug.instructions.md', import.meta.url);
+    expect(readFileSync(file, 'utf8').trim()).toBe(introduction);
+    packaged('2.1.352 (Claude Code)');
+    const args = ['--', '--continue', 'a & b', '', 'café'];
+    expect(claude(shim, [...explicit, ...args])).toEqual([process.execPath, '--append-system-prompt', introduction, ...args]);
+  });
+
+  it('passes through resumes, custom prompts and control commands without probing', () => {
+    packaged('2.1.352 (Claude Code)');
+    for (const [plan, options] of [
+      [claude, ['-c', '-r', '--resume=id', '--from-pr', '--append-system-prompt-file', '--system-prompt', 'auth']],
+      [copilot, ['--continue', '--resume=id', '-r', '--session-id=id', '--no-custom-instructions']],
+      [opencode, ['--continue', '--session=id', '-s', '--fork', 'attach']],
+      [pi, ['-c', '--resume', '--session=id', '--fork', '--append-system-prompt']],
+    ] as const) {
+      for (const option of options) expect(plan(shim, [...explicit, option])).toEqual([process.execPath, option]);
+    }
+    expect(probe).not.toHaveBeenCalled();
+  });
+
+  it('leaves unknown releases and missing CLI launches alone', () => {
+    packaged('unverified');
+    expect(claude(shim, explicit)).toEqual([process.execPath]);
+    vi.stubEnv('PLUG_CLI', '');
+    expect(claude(shim, explicit)).toEqual([process.execPath]);
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps existing configuration and avoids adding an instruction directory twice', () => {
+    packaged('GitHub Copilot CLI 1.0.128.');
+    vi.stubEnv('COPILOT_CUSTOM_INSTRUCTIONS_DIRS', 'first,second');
+    copilot(shim, explicit);
+    copilot(shim, explicit);
+    const dirs = process.env.COPILOT_CUSTOM_INSTRUCTIONS_DIRS!.split(',');
+    expect(dirs.slice(0, 2)).toEqual(['first', 'second']);
+    expect(dirs).toHaveLength(3);
+    packaged('1.19.6');
+    vi.stubEnv('OPENCODE_CONFIG_CONTENT', '{"instructions":["mine.md"]}');
+    opencode(shim, explicit);
+    expect(process.env.OPENCODE_CONFIG_CONTENT).toBe('{"instructions":["mine.md"]}');
+  });
+});

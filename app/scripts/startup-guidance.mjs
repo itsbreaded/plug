@@ -1,0 +1,223 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
+import { introduction } from '../packages/default-bundle/mods/harness-support/introduction.mjs';
+
+const portable = resolve(process.argv[2] ?? join(appDir, 'dist', 'Plug-win32-x64'));
+const run = prepareRun({ prefix: 'plug-guidance', runsDir: join(os.tmpdir(), 'plug-guidance') });
+console.log(run.runDir);
+run.versions = { electronPath: join(portable, 'Plug.exe') };
+for (const key of Object.keys(run.env)) if (/^(CODEX|COPILOT|OPENCODE|GH_|GITHUB_|OPENAI|ANTHROPIC|AZURE_OPENAI|GITHUB_TOKEN)/i.test(key)) delete run.env[key];
+const agent = join(run.runDir, 'pi');
+const claude = join(run.runDir, 'claude');
+const pathKey = Object.keys(run.env).find(key => key.toLowerCase() === 'path');
+if (process.argv[3]) run.env[pathKey] = process.argv.slice(3).map(dir => resolve(dir)).join(';') + ';' + run.env[pathKey];
+const codex = join(run.runDir, 'codex');
+for (const dir of [agent, codex, claude, join(agent, 'extensions')]) fs.mkdirSync(dir);
+Object.assign(run.env, {
+  CLAUDE_CONFIG_DIR: claude, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1',
+  ANTHROPIC_API_KEY: 'fixture', PLUG_BACKGROUND_TEST: '1', CODEX_HOME: codex, PI_CODING_AGENT_DIR: agent,
+  PI_CONFIG_DIR: '.pi', PI_SKIP_VERSION_CHECK: '1', CODEX_DISABLE_UPDATE_CHECK: '1',
+});
+const messages = [];
+const server = http.createServer(async (req, res) => {
+  let data = '';
+  for await (const chunk of req) data += chunk;
+  if (!req.url.startsWith('/v1/')) return res.writeHead(404).end();
+  const body = JSON.parse(data);
+  if (req.url.startsWith('/v1/messages')) {
+    messages.push([{ role: 'system', content: body.system }, ...body.messages]);
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const event = (type, fields) => res.write('event: ' + type + '\n' + 'data: ' + JSON.stringify({ type, ...fields }) + '\n\n');
+    event('message_start', { message: { id: 'msg_fixture', role: 'assistant', type: 'message', model: body.model,
+      content: [], usage: { input_tokens: 8, output_tokens: 0 } } });
+    event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
+    event('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'Fixture reply.' } });
+    event('content_block_stop', { index: 0 });
+    event('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 3 } });
+    event('message_stop', {});
+    return res.end();
+  }
+  const entries = body.messages ?? body.input;
+  if (!Array.isArray(entries)) return res.writeHead(400).end();
+  messages.push(entries);
+  res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+  const send = value => res.write('data: ' + JSON.stringify(value) + '\n\n');
+  if (body.messages) {
+    const base = { id: 'test', object: 'chat.completion.chunk', model: 'fixture', created: 1 };
+    send({ ...base, choices: [{ index: 0, finish_reason: null, delta: { role: 'assistant', content: 'Fixture reply.' } }] });
+    send({ ...base, choices: [{ index: 0, finish_reason: 'stop', delta: {} }] });
+    res.write('data: [DONE]\n\n');
+  } else {
+    const response = { id: 'resp_test', model: 'gpt-5.4', status: 'completed', output: [] };
+    send({ type: 'response.created', response });
+    send({ type: 'response.output_item.done', item: { type: 'message', id: 'msg_test', role: 'assistant',
+      content: [{ type: 'output_text', text: 'Fixture reply.' }] } });
+    send({ type: 'response.completed', response });
+  }
+  res.end();
+});
+await new Promise(ready => server.listen(0, '127.0.0.1', ready));
+const baseUrl = 'http://127.0.0.1:' + server.address().port + '/v1';
+run.env.ANTHROPIC_BASE_URL = baseUrl.slice(0, -3);
+const extra = join(run.runDir, 'extra');
+fs.mkdirSync(extra);
+const ocConfig = join(run.runDir, 'opencode.json');
+Object.assign(run.env, {
+  COPILOT_HOME: join(run.runDir, 'copilot'), COPILOT_OFFLINE: 'true', COPILOT_MODEL: 'fixture',
+  COPILOT_PROVIDER_TYPE: 'openai', COPILOT_PROVIDER_BASE_URL: baseUrl, COPILOT_PROVIDER_API_KEY: 'fixture',
+  COPILOT_CUSTOM_INSTRUCTIONS_DIRS: extra,
+  OPENCODE_CONFIG: ocConfig, OPENCODE_DISABLE_AUTOUPDATE: 'true', OPENCODE_DISABLE_MODELS_FETCH: 'true',
+});
+const fixtures = new Map([
+  [join(extra, 'existing.instructions.md'), 'Existing Copilot instructions.'],
+  [join(extra, 'user.md'), 'Existing OpenCode instructions.'],
+  [ocConfig, JSON.stringify({ $schema: 'https://opencode.ai/config.json', instructions: [join(extra, 'user.md')], enabled_providers: ['localtest'],
+    provider: { localtest: { npm: '@ai-sdk/openai-compatible', name: 'Fixture', options: { baseURL: baseUrl, apiKey: 'fixture' },
+      models: { fixture: { name: 'Fixture', limit: { context: 16000, output: 512 } } } } } })],
+
+  [join(claude, 'CLAUDE.md'), 'Existing Claude instructions.'],
+  [join(claude, 'settings.json'), JSON.stringify({ hooks: { SessionStart: [
+    { matcher: 'startup', hooks: [{ type: 'command', command: 'echo ClaudeHookMarker' }] },
+  ] } })],
+  [join(agent, 'models.json'), JSON.stringify({ providers: { localtest: { baseUrl, apiKey: 'fixture', api: 'openai-completions',
+    models: [{ id: 'fixture', name: 'Fixture', input: ['text'], contextWindow: 16000, maxTokens: 512 }] } } })],
+  [join(agent, 'extensions', 'existing.js'), 'export default function existing(pi) { pi.on("before_agent_start", event => ({ systemPrompt: event.systemPrompt + " Pi hook active." })); }'],
+  [join(agent, 'AGENTS.md'), 'Existing Pi instructions.'],
+  [join(codex, 'AGENTS.md'), 'Existing Codex instructions.'],
+  [join(codex, 'hooks.json'), JSON.stringify({ hooks: { SessionStart: [
+    { matcher: 'startup', hooks: [{ type: 'command', command: 'echo CodexHookMarker' }] },
+  ] } })],
+  [join(codex, 'config.toml'), [
+    'model_provider = "localtest"', 'model = "gpt-5.4"', 'developer_instructions = "Existing developer instructions."',
+    'check_for_update_on_startup = false', '[model_providers.localtest]', 'name = "Local"',
+    'base_url = "' + baseUrl + '"', 'wire_api = "responses"', 'request_max_retries = 0', 'stream_max_retries = 0',
+  ].join('\n')],
+]);
+for (const [file, value] of fixtures) fs.writeFileSync(file, value);
+
+function call(args, input) {
+  const result = spawnSync(join(portable, 'bin', 'plug.exe'), ['--app-home', run.appHome, '--json', ...args],
+    { cwd: run.workDir, env: run.env, input, encoding: 'utf8', timeout: 12000, windowsHide: true });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  return JSON.parse(result.stdout).result;
+}
+async function capture(argv, prompt, shell = false) {
+  console.log(prompt);
+  const args = [...argv, prompt];
+  const pane = call(['api', 'call', 'space.create', '--stdin'], JSON.stringify({ cwd: run.workDir, env: { GH_TOKEN: '', GITHUB_TOKEN: '', COPILOT_GITHUB_TOKEN: '', GH_CONFIG_DIR: join(run.runDir, 'gh') },
+    argv: shell ? ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+      args[0] + ' ' + args.slice(1).map(arg => "'" + arg.replaceAll("'", "''") + "'").join(' ')] : args }));
+  for (let attempt = 0; attempt < 150; attempt++) {
+    const entries = messages.find(items => !JSON.stringify(items[0]).includes('You are a title generator') && JSON.stringify(items.findLast(item => item.role === 'user') ?? '').includes(prompt));
+    if (entries) {
+      await sleep(750);
+      return JSON.stringify(entries);
+    }
+    await sleep(100);
+  }
+  throw Error('No local model request for ' + prompt + ' in ' + pane.paneId);
+}
+let host;
+try {
+  const core = await startIsolatedCore(run);
+  console.log(core.manifest.coreId);
+  host = await launchApp(run, { windowState: join(run.runDir, 'window.json') });
+  const { cdp } = host;
+  await cdp.evaluate("window.api=__plug.kernel.getApi(); api.openOverlay('settings:plugins'); true");
+  const gear = 'document.querySelector(\'[data-plugin-id="harness-support"] button[aria-label$=" settings"]\')';
+  await cdp.waitFor('!!' + gear);
+  await cdp.evaluate(gear + '.click()');
+  const area = "document.querySelector('.plug-settings-content')";
+  await cdp.waitFor(area + ".textContent.includes('Manual guidance')");
+  const coverage = call(['integration', 'list']);
+  assert.equal(coverage.length, 27);
+  assert.deepEqual(coverage.filter(row => row.startup === 'direct_and_shell').map(row => row.harness).sort(),
+    ['claude', 'copilot', 'omp', 'opencode', 'pi']);
+  assert.equal(coverage.find(row => row.harness === 'codex').reason, 'startup_hook_requires_trust');
+  await cdp.evaluate(area + ".querySelector('summary').click()");
+  assert.ok((await cdp.evaluate(area + '.innerText')).includes(introduction));
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(150);
+    await cdp.screenshot(join(run.screensDir, width + '.png'));
+    assert.equal(await cdp.evaluate(area + '.scrollWidth - ' + area + '.clientWidth'), 0);
+  }
+  for (const [name, args, marker] of [
+    ['copilot', ['-p'], 'Existing Copilot instructions.'],
+    ['opencode', ['run', '--model', 'localtest/fixture'], 'Existing OpenCode instructions.'],
+  ]) {
+    for (const shell of [false, true]) {
+      const first = (shell ? 'Shell ' : 'Direct ') + name + ' task.';
+      const fresh = await capture([name, ...args], first, shell);
+      console.log(name, 'fresh introduction count', fresh.split(introduction).length - 1);
+      assert.equal(fresh.split(introduction).length, 2);
+      assert.ok(fresh.includes(marker));
+      const resumed = await capture(name === 'opencode' ? [name, ...args, '--continue'] : [name, '--continue', ...args], 'Continue ' + first, shell);
+      assert.ok(resumed.split(first).length >= 3);
+      console.log(name, 'retained introductions', resumed.split(introduction).length - 1);
+      assert.ok(resumed.split(introduction).length <= 2);
+    }
+  }
+  for (const shell of [false, true]) {
+    const launch = ['claude', '-p', '--model', 'sonnet'];
+    const first = shell ? 'Shell Claude task.' : 'Direct Claude task.';
+    const fresh = await capture(launch, first, shell);
+    assert.equal(fresh.split(introduction).length, 2);
+    assert.match(fresh, /Existing Claude instructions/);
+    assert.match(fresh, /ClaudeHookMarker/);
+    const resumed = await capture([...launch, '--continue'], 'Continue ' + first, shell);
+    assert.ok(resumed.split(first).length >= 3);
+    console.log('Retained introductions', resumed.split(introduction).length - 1);
+    assert.ok(resumed.split(introduction).length <= 2);
+  }
+  const pi = ['pi', '--offline', '--no-tools', '-p', '--model', 'localtest/fixture'];
+  for (const shell of [false, true]) {
+    const first = shell ? 'Shell Pi task.' : 'Direct Pi task.';
+    const fresh = await capture(pi, first, shell);
+    assert.equal(fresh.split(introduction).length, 2);
+    assert.match(fresh, /Existing Pi instructions/);
+    assert.match(fresh, /Pi hook active/);
+    const resumed = await capture([...pi, '--continue'], 'Continue ' + first, shell);
+    assert.ok(resumed.split(first).length >= 3);
+    assert.equal(resumed.includes(introduction), false);
+  }
+  const custom = await capture([...pi, '--append-system-prompt', 'Custom instructions.'], 'Custom Pi task.');
+  assert.match(custom, /Custom instructions/);
+  assert.ok(!custom.includes(introduction));
+
+  for (const shell of [false, true]) {
+    const interactive = await capture(pi.filter(arg => arg !== '-p').concat('--no-session', '--no-approve'), 'Interactive Pi ' + shell, shell);
+    assert.equal(interactive.split(introduction).length, 2);
+  }
+  const exe = spawnSync('where.exe', ['codex.cmd'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/)[0];
+  const native = resolve(exe, '../node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe');
+  assert.ok(fs.existsSync(native));
+  for (const shell of [false, true]) {
+    const launch = [shell ? 'codex' : native, 'exec'];
+    const first = shell ? 'Shell Codex task.' : 'Direct Codex task.';
+    const fresh = await capture([...launch, '--skip-git-repo-check'], first, shell);
+    assert.match(fresh, /Existing developer instructions/);
+    assert.match(fresh, /Existing Codex instructions/);
+    assert.ok(!fresh.includes('CodexHookMarker'));
+    assert.ok(!fresh.includes(introduction));
+    const resumed = await capture([...launch, 'resume', '--last', '--skip-git-repo-check'], 'Continue ' + first, shell);
+    assert.ok(resumed.split(first).length >= 3);
+    assert.ok(!resumed.includes(introduction));
+  }
+  const override = await capture([native, 'exec', '--skip-git-repo-check', '-c', 'developer_instructions="Probe only."'], 'Override test.');
+  assert.match(override, /Probe only/);
+  assert.ok(!override.includes('Existing developer instructions.'));
+  for (const [file, value] of fixtures) assert.equal(fs.readFileSync(file, 'utf8'), value);
+  console.log('Startup checks passed', messages.length);
+} finally {
+  try { await host?.close(); } finally {
+    stopIsolatedCore(run);
+    server.closeAllConnections();
+    server.close();
+  }
+}

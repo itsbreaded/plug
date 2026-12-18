@@ -41,6 +41,8 @@ See [verification](research/plug-app-verification.md#machines-settings). Cross-m
 
 ## Harness support (day one, D-010)
 
+**Accepted · D-105.** Track herdr-core changes across integrations and session restoration. Review [the harness inventory](research/herdr-notes.md#startup-mechanisms-and-parity-inventory) alongside each compatibility update, including agents unavailable locally. Reuse core-supported behavior, preserve working integrations and test fresh launch, reporting and recovery separately. Record gaps and fallbacks until each path is verified.
+
 herdr-core reports only what programs send via OSC 7501. The rest of "same harnesses, same integrations" is herdr's layer, living in the herdr TUI, not core:
 
 - Screen/process detection manifests for supported harnesses (bundled TOMLs plus remote manifest updates), state rules for `idle` / `working` / `blocked` (blocked only on matching prompts), `unknown` fallback.

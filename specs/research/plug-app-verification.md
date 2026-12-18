@@ -1,5 +1,24 @@
 # Plug app verification (2026-12-16)
 
+## Startup guidance
+
+2026-12-17, Windows, hc 0.1.23. Built with `npm.cmd --prefix app run build` and scripts/build-portable.mjs in a private packaging directory. Ran `node app/scripts/startup-guidance.mjs <portable folder> <Claude directory> <Copilot directory> <OpenCode directory>`. Local npm Pi and Codex were on PATH. The other binaries came from temporary unpacking of @anthropic-ai/claude-code-win32-x64@2.1.352, @github/copilot-win32-x64@1.0.128 and opencode-windows-x64@1.19.6 with npm pack --ignore-scripts. The ordinary PATH had only VS Code's Copilot shim, no working Claude CLI and no OpenCode. No global installs.
+
+Run plug-guidance-mxsajfsr-zl007, core b6e847c59728d60ec2a869c5a41ae31e, captured 26 loopback requests in disposable profiles. The fixture checked the Settings → Plugins → Harness Support gear, exact preview, 27 integration rows and screenshots at 1280 and 680 px. Launch columns count introductions in the actual first task request, excluding OpenCode title generation. Resume checked prior user text on both routes except OMP (direct only). All launches were local through the packaged app. PowerShell ran without profiles.
+
+| Harness | Direct | PowerShell | Explicit resume | Evidence and limits |
+|---|---|---|---|---|
+| Pi 1.10.0 npm | 1 | 1 | 0 | Print and interactive initial tasks (interactive with project resources disabled), existing AGENTS.md and extension marker, explicit custom append passed through. |
+| Claude Code 2.1.352 | 1 | 1 | 1 retained | Print mode, existing CLAUDE.md and SessionStart hook marker. Plug supplied no second append. |
+| Copilot CLI 1.0.128 | 1 | 1 | 0 | Standalone print mode, offline custom provider, existing instruction directory remained active. |
+| OpenCode 1.19.6 | 1 | 1 | 0 | run mode with an existing instruction file. The CLI adds a missing schema field itself. Fixture includes it up front for byte comparison. |
+| Codex 0.178.0 | 0 | 0 | 0 | Native exec and npm shell exec, resume --last. Existing global and developer instructions survived. Untrusted hook marker absent. Separate -c probe replaced the developer instruction. Interactive startup remains manual. |
+| OMP 19.7.0 | 1 | 1 | at most 1 | Packaged harness-discovery-check.mjs, plug-discovery-mxsajl1w-gt7mi. Custom append preserved. |
+
+The tests compared fixture instructions, hooks and configuration after launch. No model services or user tasks were needed. Manual fallback for Codex, other versions, custom launchers, unsupported modes, other shells, remote launches and all [remaining inventory](herdr-notes.md#startup-mechanisms-and-parity-inventory) entries: ask the agent to run `plug --skill` in a local portable pane or share that output. Run remote operations from the local CLI with the machine selected. If a resume lacks context, share the same guide. No automatic claim for in-session switches or retained shells.
+
+`node app/scripts/session-recovery.mjs` passed separately in plug-session-mxsajpoq-ozblm, including stable placement, restart, replacement, shell child and separate core checks. This tests core recovery with reporters. The conversation checks above use explicit harness resumes. Verify real parked-core recovery per harness separately, including exact identity and absence of duplicate input.
+
 ## Settings search
 
 2026-12-17, D-098. Machines previously matched only a layout description on a clean profile. Isolated app/scripts/settings-check.mjs run plug-settings-mxs9hyfw-o9trv verified all six page names, Machines from Key Bindings, Enter navigation, reordered words, mixed case, punctuation, no matches and opening a specific shortcut. Screenshots cover 1280 and 680 px.

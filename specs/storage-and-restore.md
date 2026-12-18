@@ -25,6 +25,8 @@ The kernel writes local settings, keys, view and per-plugin JSON data atomically
 
 ## Session restoration
 
+Follow the [ongoing compatibility rule](herdr-core.md#harness-support-day-one-d-010) for every recovery path. Confirm a single recovery owner and no duplicate startup guidance when testing a new core or harness release.
+
 The [Windows direct-launch fixture](research/windows-session-recovery.md) covers native core recovery and the terminal lifecycle. Run it with `node app/scripts/session-recovery.mjs` from the repository root. Continue with shared-tree placement across two Plug Spaces, then the shell-child and abrupt-loss cases.
 
 1. **Plug closes while herdr-core keeps running.** Terminals continue running. On reopen, Plug reads the shared tree and reattaches to existing terminals; nothing is relaunched.
