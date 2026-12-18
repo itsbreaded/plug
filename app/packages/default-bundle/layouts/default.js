@@ -63,6 +63,8 @@ export const css = `
 .plug-topbar { display:flex; align-items:stretch; gap:8px; height:38px; min-height:38px; background:var(--plug-chrome); padding:0 136px 0 8px; -webkit-app-region:no-drag; }
 .plug-topbar .plug-tabs, .plug-topbar button { -webkit-app-region:no-drag; }
 .plug-topbar-drag { flex:1; min-width:8px; align-self:stretch; -webkit-app-region:drag; }
+/* Frameless window drag regions otherwise intercept clicks above HTML menus. */
+.plug-shell:has(.plug-context-menu, .plug-agent-sort-menu:popover-open) .plug-topbar-drag { -webkit-app-region:no-drag; }
 .plug-tabs { display:flex; align-items:stretch; gap:2px; min-width:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
 .plug-tabs::-webkit-scrollbar { display:none; }
 .plug-tab { display:flex; align-items:center; gap:6px; padding:0 8px 0 10px; min-width:86px; max-width:220px; border:none; border-top:2px solid transparent; border-bottom:2px solid transparent; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:12px; white-space:nowrap; user-select:none; }
@@ -85,6 +87,7 @@ export const css = `
 .plug-plugin-modal-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; border-bottom:1px solid var(--plug-border); }
 .plug-plugin-modal-body { padding:12px; overflow:auto; }
 .plug-plugin-decoration { position:absolute; inset:0; z-index:2; pointer-events:none; overflow:hidden; }
+.plug-overlay.plug-context-menu { background:transparent; -webkit-app-region:no-drag; }
 .plug-plugin-menu { position:fixed; display:grid; grid-auto-rows:max-content; min-width:min(152px, 90vw); max-width:min(280px, 90vw); max-height:50vh; overflow:auto; padding:3px; border:1px solid var(--plug-border); border-radius:6px; background:var(--plug-chrome); box-shadow:0 5px 16px var(--plug-shadow); }
 .plug-menu-item { display:flex; align-items:center; gap:7px; min-height:26px; padding:4px 9px; border:0; border-radius:3px; background:transparent; color:var(--plug-foreground); font:inherit; font-size:12px; line-height:16px; text-align:left; cursor:pointer; }
 .plug-menu-item:disabled { color:var(--plug-muted); cursor:default; }
@@ -1435,6 +1438,14 @@ export default function createLayout(api) {
     const trigger = useRef(null);
     const [open, setOpen] = useState(false);
     const id = React.useId();
+    useEffect(() => {
+      if (!open) return;
+      const dismiss = () => {
+        if (popup.current?.matches(':popover-open')) popup.current.hidePopover();
+      };
+      window.addEventListener('blur', dismiss);
+      return () => window.removeEventListener('blur', dismiss);
+    }, [open]);
     const label = agentSortChoices.find(([value]) => value === grouping)?.[1] ?? 'Recent activity';
     const close = () => {
       popup.current.hidePopover();
@@ -3326,6 +3337,12 @@ export default function createLayout(api) {
     useEffect(() => {
       if (menu && (overlayName || !menuItems.length)) setMenu(null);
     }, [menu, Boolean(menuItems.length), overlayName]);
+    useEffect(() => {
+      if (!menu) return;
+      const dismiss = () => setMenu(null);
+      window.addEventListener('blur', dismiss);
+      return () => window.removeEventListener('blur', dismiss);
+    }, [menu]);
     const railWidth = 44;
     const minSidebarWidth = 190;
     const maxSidebarWidth = 460;
@@ -3462,7 +3479,7 @@ export default function createLayout(api) {
           <div className="plug-plugin-modal-body">${overlayViews}</div>
         </section>
       </div>` : null}
-      ${menu && menuItems.length && !overlayName ? html`<div className="plug-overlay" style=${{ background: 'transparent' }}
+      ${menu && menuItems.length && !overlayName ? html`<div className="plug-overlay plug-context-menu"
         onPointerDown=${(event) => { if (event.target === event.currentTarget) closeMenu(); }}>
         <${ContextMenuLevel} key=${menu.id} anchor=${menu} items=${menuItems} closeAll=${closeMenu}
           focusOnOpen=${true} keepAnchor=${menu.target === 'space'}

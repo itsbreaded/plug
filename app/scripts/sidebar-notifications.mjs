@@ -63,6 +63,17 @@ try {
     window.openSpaceMenu=(name,y=110,x=12)=>[...document.querySelectorAll('.plug-space')].find(row=>row.querySelector('.plug-space-name').textContent===name)
       .dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y}));
     true`);
+  const dragRegion = () => ev(`getComputedStyle(document.querySelector('.plug-topbar-drag')).getPropertyValue('-webkit-app-region')`);
+  async function clickTitlebar() {
+    assert.equal(await dragRegion(), 'no-drag', 'Menus suspend the native drag region');
+    const point = await ev(`(() => {
+      const { x, y, width, height } = document.querySelector('.plug-topbar-drag').getBoundingClientRect();
+      return { x: Math.floor(x + width / 2), y: Math.floor(y + height / 2) };
+    })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await host.cdp.send('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...point });
+    }
+  }
   const created = await ev(`k.getApi().spaceNew(${JSON.stringify({
     name: 'Agent',
     folder: repo,
@@ -92,6 +103,15 @@ try {
     ['Rename', 'New Tab', 'Close']);
   assert.equal(await ev('ctx().tabEntry.tab.id===window.initialTab'), true);
   await host.cdp.screenshot(join(run.screensDir, 'tab-context-menu.png'));
+  await clickTitlebar();
+  await wait(`!document.querySelector('${tabMenu}')`, 'title bar dismisses the Tab context menu');
+  assert.equal(await dragRegion(), 'drag');
+  await ev('openTabMenu("Fixture"); true');
+  await wait(`!!document.querySelector('${tabMenu}')`, 'reopened Tab menu');
+  await ev('window.dispatchEvent(new Event("blur")); true');
+  await wait(`!document.querySelector('${tabMenu}')`, 'window blur dismisses the Tab context menu');
+  await ev('openTabMenu("Fixture"); true');
+  await wait('!!findButton("Rename")', 'Tab menu for rename');
   await ev('findButton("Rename").click(); true');
   await wait('!!document.querySelector(".plug-modal input")', 'inactive Tab rename dialog');
   await ev(`{ const input = document.querySelector('.plug-modal input');
@@ -224,6 +244,12 @@ try {
       && [...document.querySelectorAll('${colorChild} button')].every(button => !button.textContent.trim());
   })()`), true);
   await host.cdp.screenshot(join(run.screensDir, 'color-submenu-left.png'));
+  await clickTitlebar();
+  await wait('!document.querySelector(".plug-plugin-menu")', 'title bar dismisses parent and child menus');
+  await ev('openSpaceMenu("Agent"); true');
+  await wait('!!findButton("Color")', 'Space menu after dismissal');
+  await ev('findButton("Color").click(); true');
+  await wait(`!!document.querySelector('${fourthSwatch}')`, 'choose a swatch after reopening');
   await host.cdp.send('Emulation.clearDeviceMetricsOverride');
   await ev(`document.querySelector('${fourthSwatch}').click(); openSpaceMenu("Agent"); true`);
   await wait('!!findButton("Rename")', 'Space rename command');
@@ -292,6 +318,15 @@ try {
   assert.equal(await ev('ctx().address'), previous);
   await ev(`document.querySelector('.plug-agent-sort').click(); true`);
   await wait(`document.querySelector('.plug-agent-sort-menu:popover-open [aria-checked="true"]').textContent.trim()==='Recent activity'`, 'sort menu selected choice');
+  await clickTitlebar();
+  await wait('!document.querySelector(".plug-agent-sort-menu:popover-open")', 'title bar dismisses the Agents sort menu');
+  assert.equal(await dragRegion(), 'drag');
+  await ev('document.querySelector(".plug-agent-sort").click(); true');
+  await wait('!!document.querySelector(".plug-agent-sort-menu:popover-open")', 'reopened Agents sort menu');
+  await ev('window.dispatchEvent(new Event("blur")); true');
+  await wait('!document.querySelector(".plug-agent-sort-menu:popover-open")', 'window blur dismisses the Agents sort menu');
+  await ev('document.querySelector(".plug-agent-sort").click(); true');
+  await wait('!!document.querySelector(".plug-agent-sort-menu:popover-open")', 'Agents sort menu for keyboard navigation');
   await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key:'ArrowDown', bubbles:true, cancelable:true })); true`);
   assert.equal(await ev('document.activeElement.textContent.trim()'), 'By Space');
   await ev('document.activeElement.click(); true');

@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Title bar menu dismissal
+
+2026-12-17, spec 07. The regression check detected that the title-bar strip remained a native Electron drag region while a Tab context menu was open. In offscreen Electron, sidebar-notifications.mjs run plug-sidebar-mxsjam5j-eb86b verified that a click within that strip closes the Tab menu, an open Space Color submenu with its parent, and the Agents sort popover. It checked restoration of the drag region and menu dismissal when the window loses focus.
+
 ## Space row close
 
 2026-12-17, D-144 (05, 07, 12). Isolated run plug-sidebar-mxsj29d6-5gzok found no direct Space row buttons and closed an inactive Space through its context menu and confirmation while retaining the active checkout. Run plug-jira-mxsj2esv-gqrl4 checked right-aligned badges with the inline Close control removed at 420 and 220 px sidebar widths. The first badge now takes the remaining margin.
