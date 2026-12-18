@@ -7,7 +7,7 @@
 - Installed copies must check the public GitHub release feed on startup and hourly, download newer stable versions in the background and apply downloaded updates on normal exit. Update errors must be recorded in the app log. Development, portable and isolated test launches skip the updater.
 - Updates replace the application payload. The Plug home, user mods and herdr-core data live outside that payload. [Mod customization and bundled edits](open-questions.md#oq-007--bundled-edits-vs-app-updates) retain their own policy.
 
-The installer carries the same Windows console launcher, harness shims and authoring files as the portable build. The Electron build stages the launchers before either packaging path runs.
+The installer carries the same Windows console launcher, harness shims and authoring files as the portable build. The Electron build stages the launchers before either packaging path runs. Rebuilding replaces staged binaries from the previous build.
 
 ## Acceptance
 
