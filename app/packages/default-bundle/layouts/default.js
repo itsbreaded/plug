@@ -191,8 +191,10 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
   .plug-focus-choice { flex-basis:100%; }
   .plug-focus-choice .plug-select { max-width:none; }
 }
-.plug-focus-sample { flex:1; position:relative; background:var(--plug-background); border:1px solid var(--plug-border); border-radius:4px; overflow:hidden; }
+.plug-focus-sample { flex:1; min-width:0; padding:0; position:relative; cursor:pointer; background:var(--plug-background); border:1px solid var(--plug-border); border-radius:4px; overflow:hidden; }
 .plug-focus-sample.active { border-color:var(--plug-accent); }
+.plug-focus-sample:disabled { cursor:default; }
+.plug-focus-sample:focus-visible { outline:2px solid var(--plug-accent); outline-offset:2px; }
 .plug-focus-sample::before { content:''; position:absolute; inset:8px 9px; background:linear-gradient(var(--plug-muted) 2px,transparent 0) 0 0/100% 7px; opacity:.5; clip-path:polygon(0 0,65% 0,65% 25%,100% 25%,100% 55%,42% 55%,42% 100%,0 100%); }
 .plug-pane.active::after { border-color:var(--plug-accent); }
 .plug-pane-header { display:flex; align-items:center; gap:7px; height:29px; min-height:29px; padding:0 6px 0 9px; color:var(--plug-muted); font-size:11px; min-width:0; }
@@ -731,10 +733,10 @@ export default function createLayout(api) {
   const focusEffect = value => Object.hasOwn(focusEffects, value) ? value : 'trace';
 
   function FocusLayer() {
-    return html`<div className="plug-focus-layer" aria-hidden="true">
+    return html`<span className="plug-focus-layer" aria-hidden="true">
       <svg><rect width="100%" height="100%" pathLength="100" stroke="var(--plug-accent)" strokeWidth="3"
         strokeLinecap="round" strokeDasharray="24 76" fill="none" /></svg>
-    </div>`;
+    </span>`;
   }
 
   // Only animate the decorative layers. Terminal geometry and input stay untouched.
@@ -804,16 +806,19 @@ export default function createLayout(api) {
   function FocusChoice({ value, onClicks }) {
     const preview = useRef(null);
     const effect = focusEffect(value);
-    React.useLayoutEffect(() => playFocus(preview.current, effect), [effect]);
+    const [sample, setSample] = useState({ active: 1 });
+    React.useLayoutEffect(() => playFocus(preview.current, effect), [effect, sample]);
     return html`<section>
       <h3>Pane focus</h3>
       <div className="plug-appearance-group">
         <div className="plug-appearance-row">
           <label htmlFor="plug-focus-choice">Animation</label>
           <div className="plug-focus-choice">
-            <div className="plug-focus-preview" ref=${preview} aria-hidden="true">
-              <div className="plug-focus-sample"><${FocusLayer} /></div>
-              <div className="plug-focus-sample active"><${FocusLayer} /></div>
+            <div className="plug-focus-preview" ref=${preview}>
+              ${['left', 'right'].map((side, index) => html`<button key=${side} type="button"
+                className=${'plug-focus-sample' + (sample.active === index ? ' active' : '')}
+                aria-label=${'Preview animation on ' + side + ' pane'} disabled=${effect === 'none'}
+                onClick=${() => setSample({ active: index })}><${FocusLayer} /></button>`)}
             </div>
             <select id="plug-focus-choice" className="plug-select" value=${effect}
               onChange=${e => void api.setSettings({ paneFocusAnimation: e.currentTarget.value })}>

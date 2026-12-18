@@ -81,7 +81,7 @@ The current `keys.json` merges user `global` and `terminal` overrides with bundl
 
 ## Pane focus animation
 
-**Accepted (D-085, D-090).** Settings → Appearance → Pane focus animation offers None, Border Pulse, Glow, Flash, Trace (default) and Spotlight. The default Layout previews the choice on two small sample panes and saves paneFocusAnimation in app settings. None disables the effect. Spotlight dims the other visible panes and uses Glow when only one pane is visible.
+**Accepted (D-085, D-090).** Settings → Appearance → Pane focus animation offers None, Border Pulse, Glow, Flash, Trace (default) and Spotlight. The default Layout previews the choice on two small sample panes and saves paneFocusAnimation in app settings. Clicking or keyboard-activating either sample replays the selected effect with that sample as the destination (D-119). Verified click replay, restart, keyboard activation, and the disabled None state with `node app/scripts/pane-focus.mjs`. None disables the effect. Spotlight dims the other visible panes and uses Glow when only one pane is visible.
 
 Animate the destination for 500 ms using the active Theme's accent or background. Agents, notification activation, directional navigation, tab and Space navigation, palette actions and explicit mod focus requests all qualify. Repeating a jump restarts the effect. Direct clicks animate by default, so **Hide direct pane clicks** starts unchecked (D-102). Clicking a terminal or header cancels the current effect. Only an unchecked toggle starts a new animation for that click. The animatePaneClicks preference defaults to true. Existing saved values take precedence. None disables the toggle and preserves its saved value. Leave passive refresh, restoration, typing and resizing quiet.
 

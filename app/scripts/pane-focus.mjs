@@ -46,6 +46,19 @@ try {
   await ev("k.dispatchAction('app.settings')");
   await wait("!!choice()");
   assert.equal(await ev('choice().value'), 'trace');
+  await ev(`window.previewButtons=()=>[...document.querySelectorAll('.plug-focus-preview button')];
+    window.previewEffects=()=>effects().filter(a=>a.effect.target.closest('.plug-focus-preview'));
+    previewButtons()[0].click()`);
+  await wait("previewEffects()[0]?.effect.target.closest('button')===previewButtons()[0]");
+  await ev("window.firstPreview=previewEffects()[0]; previewButtons()[0].click()");
+  await wait("previewEffects()[0] && previewEffects()[0]!==firstPreview && firstPreview.playState==='idle'");
+  await ev('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+  await ev('previewButtons()[1].focus()');
+  await wait('document.activeElement===previewButtons()[1]');
+  await cdp.key(' ', 'Space', 32);
+  await wait("previewEffects()[0]?.effect.target.closest('button')===previewButtons()[1]");
+  assert.equal(await ev('active()'), await ev('second'));
+
   assert.equal(await ev('clickToggle().closest("label").textContent.trim()'), 'Hide direct pane clicks');
   assert.equal(await ev('clickToggle().checked'), false);
   assert.deepEqual(await ev("[...document.querySelectorAll('.plug-appearance h3')].map(h=>h.textContent)"), ['Layout and theme','Pane focus','General']);
@@ -80,6 +93,7 @@ try {
     await ev(`choice().value='${effect}'; choice().dispatchEvent(new Event('change',{bubbles:true})); true`);
     await wait(`k.getState().settings.paneFocusAnimation==='${effect}'`);
     assert.equal(await ev('clickToggle().disabled'), effect === 'none');
+    assert.equal(await ev('previewButtons().every(button=>button.disabled)'), effect === 'none');
     if (effect !== 'none') await wait(`playing().includes('${effect}')`);
     await ev('api.openOverlay(null); true');
     await wait('!choice()');

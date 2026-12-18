@@ -89,3 +89,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-115 | 2026-12-17 | Apply the [theme hue shift](experience.md#themes-and-look) to the full theme palette, including open terminals. | Owner |
 | D-117 | 2026-12-17 | Restore the Plug icon to the left of Search in the [sidebar header](experience.md#default-shell). | Owner |
 | D-118 | 2026-12-17 | Keep [settings refreshes](experience.md#settings) visually stable, including Machines and plugin reloads. | Owner |
+| D-119 | 2026-12-17 | Replay the selected [pane focus animation](experience.md#pane-focus-animation) when an example pane is activated. | Owner |
