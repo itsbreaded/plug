@@ -35,6 +35,22 @@ try {
         await ev('api.setSettings({sidebarWidth:' + (width === 1280 ? 420 : 220) + '})');
         await sleep(240);
         await wait("document.querySelectorAll('.plug-space-count').length===2");
+        const rows = () => ev(`[...document.querySelectorAll('.plug-space')].map(row => {
+          const { top, height } = row.getBoundingClientRect();
+          return { top, height, nameTop: row.querySelector('.plug-space-name').getBoundingClientRect().top };
+        })`);
+        const withBadges = await rows();
+        await ev("api.openOverlay('settings:plugins')");
+        await wait("!!$(gear)");
+        await ev("$(gear).click()");
+        await wait("!!" + check);
+        await ev(check + '.click()');
+        await wait('!$(badge)');
+        assert.deepEqual(await rows(), withBadges, 'Jira badges must not shift Space rows');
+        await ev(check + '.click()');
+        await wait('document.querySelectorAll(badge).length===2');
+        await ev("api.openOverlay(null)");
+        assert.deepEqual(await rows(), withBadges);
         assert.ok(await ev(`[...document.querySelectorAll('.plug-space-count')].every(count =>
           getComputedStyle(count).backgroundColor === 'rgba(0, 0, 0, 0)')`), 'Space counts have no background');
         const positions = await ev(`[...document.querySelectorAll(badge)].map(b => ({

@@ -376,7 +376,7 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-mini-btn:disabled { opacity:.35; cursor:default; }
 .plug-machine-head .plug-status-dot { width:6px; height:6px; }
 .plug-machine-chevron { display:inline-flex; align-items:center; color:var(--plug-dim); flex:0 0 auto; }
-.plug-space { position:relative; min-height:30px; padding:5px 6px; gap:7px; user-select:none; }
+.plug-space { position:relative; min-height:30px; padding:4px 6px; gap:7px; user-select:none; }
 .plug-space[data-drop-position]::after { content:''; position:absolute; z-index:2; left:3px; right:3px; height:2px; border-radius:2px; background:var(--plug-accent); pointer-events:none; }
 .plug-space[data-drop-position="before"]::after { top:-3px; }
 .plug-space[data-drop-position="after"]::after { bottom:-3px; }

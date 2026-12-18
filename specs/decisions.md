@@ -153,3 +153,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-147 | 2026-12-17 | Extend Git with [Space repository and pane branch information](experience.md#git-information-in-spaces-and-panes). Show the directory name before the branch and omit zero upstream counts. | Owner |
 | D-148 | 2026-12-17 | Keep Git discovery, caching and refresh out of [Jira](mods.md#jira-pilot). Match ticket keys from Space and Tab names only. This narrows D-137. | Owner |
 | D-149 | 2026-12-17 | Plugins should remain [self-contained packages](mods.md#v1-package-formats-d-029). How plugins share implementations and avoid duplicate operations remains open in OQ-028. | Owner |
+| D-151 | 2026-12-17 | Keep [Space rows](experience.md#default-shell) vertically stable when Jira badges appear or disappear. | Owner |

@@ -14,6 +14,8 @@
 
 ## Jira and Space rows
 
+2026-12-17, D-151 (05, 07). Before the fix, enabling Ticket statuses increased both rows from 30 to 31 px and moved the second row down 1 px. Isolated Electron run plug-jira-mxskbcp5-nhsyv compared row tops, heights and name positions with statuses on, off and restored at 220 and 420 px sidebar widths. Both rows stayed aligned with 19 px badges.
+
 2026-12-17, D-143 (05). Isolated Electron run plug-jira-mxsiywby-58l1m captured Dev Testing and Main Development on inactive and selected rows at 420 and 220 px sidebar widths (1280 and 680 px windows). With synthetic agent counts the test measured a 7 px gap after the name, 19 px badge height and at most 8 px from the right row edge. Both sample statuses fit while long names truncate. The click and tooltip checks still pass. Build, typecheck, all 132 unit tests and the kernel contract passed.
 
 2026-12-17, D-136/D-137 (05). [Jira](../../app/packages/default-bundle/mods/jira/main.js) uses the ordinary plugin lifecycle, settings panel, encrypted secrets and broker. The herdr port exposed three gaps. A sidebar panel could not reach individual rows, a disabled list alone could not represent a new opt-in on upgrade, and plugins lacked an HTTPS browser action. The [authoring guide](../../app/MODDING.md#space-row-contributions) documents the shared solutions. Space snapshots lack branch names, so Jira uses the existing local and remote command APIs. A disconnected machine or missing Git falls through to Tabs.
