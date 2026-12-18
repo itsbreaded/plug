@@ -27,9 +27,23 @@ try {
     assert(await cdp.evaluate(panel + '.scrollWidth <= ' + panel + '.clientWidth'));
     await cdp.screenshot(join(run.screensDir, width + '.png'));
   }
-  writeFileSync(config, 'Host fresh\n HostName 192.0.2.2\n');
+  // Keep an unchanged row across a real disk refresh, even for one render.
+  await cdp.evaluate(`window.studioRow = [...document.querySelectorAll('.plug-machine-row')]
+    .find(row => row.textContent.includes('studio.example.org'));
+    window.refreshGap = false;
+    window.refreshObserver = new MutationObserver(() => {
+      if (!studioRow.isConnected || document.querySelector('.plug-machines').textContent.includes('Reading SSH config')) {
+        window.refreshGap = true;
+      }
+    });
+    refreshObserver.observe(document.querySelector('.plug-machines'), { childList:true, subtree:true });
+    true`);
+  writeFileSync(config, 'Host studio\n HostName studio.example.org\n Port 2222\nHost fresh\n HostName 192.0.2.2\n');
   await click('Refresh');
   await cdp.waitFor(panel + "?.innerText.includes('192.0.2.2:22')");
+  assert.equal(await cdp.evaluate('refreshObserver.disconnect(); refreshGap || !studioRow.isConnected'), false,
+    'Refresh unmounted the unchanged SSH row');
+  assert.equal(await cdp.evaluate(panel + ".innerText.includes('192.0.2.1:22')"), false);
   await click('Add machine');
   await cdp.waitFor(panel + "?.innerText.includes('Enter an SSH target')");
   // Simulate the remote rows in a disposable Layout. Never contact an SSH host.
@@ -41,6 +55,13 @@ try {
       { name: 'builder', host: 'linux', connected: true, version: updated ? '0.1.23' : '0.1.22' },
     ] };
     const fixtureAction = async (action, args) => {
+      if (action === 'machine.suggestions') {
+        if (window.delayScan) await new Promise((resolve, reject) => {
+          window.finishScan = resolve;
+          window.failScan = () => reject(new Error('Scan failed'));
+        });
+        return api.action(action);
+      }
       if (action === 'machine.updates') return updated ? [] : ['builder'];
       if (action === 'machine.update' && args.name === 'builder') {
         setUpdated(true);
@@ -48,7 +69,7 @@ try {
       }
       throw Error('Unexpected action ' + action);
     };
-  `).replaceAll("api.action('machine.update", "fixtureAction('machine.update");
+  `).replaceAll("api.action('machine.", "fixtureAction('machine.");
   assert(fixture.includes('const fixtureAction'));
   writeFileSync(join(run.appHome, 'layouts', 'machines-test.js'), fixture);
   await cdp.waitFor("window.__plug.getState().mods.layouts.some(l => l.id === 'machines-test')");
@@ -67,6 +88,28 @@ try {
     assert(await cdp.evaluate(panel + '.scrollWidth <= ' + panel + '.clientWidth'));
     await cdp.screenshot(join(run.screensDir, 'remote-' + width + '.png'));
   }
+  // Observe a deliberately delayed refresh and a retry after failure.
+  await cdp.waitFor(panel + "?.innerText.includes('studio.example.org')");
+  await cdp.evaluate(`window.delayScan = true;
+    window.refreshButton = document.querySelector('.plug-machines .plug-refresh');
+    window.manualForm = document.querySelector('.plug-machines section:last-child');
+    window.formTop = manualForm.getBoundingClientRect().top;
+    refreshButton.focus(); true`);
+  await click('Refresh');
+  await cdp.waitFor("!!window.finishScan && refreshButton.ariaBusy === 'true'");
+  await sleep(450);
+  assert.equal(await cdp.evaluate("document.activeElement === refreshButton && manualForm.getBoundingClientRect().top === formTop"), true);
+  assert.equal(await cdp.evaluate(panel + ".innerText.includes('Reading SSH config')"), false);
+  await cdp.screenshot(join(run.screensDir, 'refresh.png'));
+  await cdp.evaluate('failScan(); window.finishScan = null');
+  await cdp.waitFor(panel + ".innerText.includes('Scan failed')");
+  assert.equal(await cdp.evaluate(panel + ".innerText.includes('studio.example.org')"), true);
+  await click('Refresh');
+  await cdp.waitFor('!!window.finishScan');
+  writeFileSync(config, '');
+  await cdp.evaluate('window.delayScan = false; finishScan()');
+  await cdp.waitFor(panel + ".innerText.includes('No new hosts')");
+  assert.equal(await cdp.evaluate(panel + ".innerText.includes('Scan failed')"), false);
   await click('Update');
   await cdp.waitFor(panel + "?.innerText.includes('builder is connected on hc 0.1.23')");
   await cdp.waitFor(panel + "?.innerText.includes('the version was verified')");

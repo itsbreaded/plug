@@ -275,6 +275,10 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-search-trigger:focus-visible, .plug-btn:focus-visible, .plug-icon-btn:focus-visible, .plug-tab-close:focus-visible, .plug-pane-btn:focus-visible, .plug-tab:focus-visible, .plug-settings-tab:focus-visible, .plug-palette-item:focus-visible { outline:2px solid var(--plug-accent); outline-offset:-2px; }
 .plug-btn.danger { border-color:color-mix(in srgb, var(--plug-danger) 60%, var(--plug-border)); color:var(--plug-danger); }
 .plug-btn.small { padding:3px 8px; font-size:11px; }
+.plug-refresh { position:relative; }
+.plug-refresh::after { content:''; position:absolute; bottom:0; left:5px; right:5px; height:2px; background:var(--plug-accent); opacity:0; }
+.plug-refresh[aria-busy=true] { cursor:progress; }
+.plug-refresh[aria-busy=true]::after { opacity:1; transition:opacity 120ms 250ms; }
 .plug-btn.ghost { background:transparent; border-color:transparent; color:var(--plug-muted); }
 .plug-btn.ghost:hover { background:var(--plug-hover); color:var(--plug-foreground); }
 .plug-machine-list { border:1px solid var(--plug-border); border-radius:9px; background:var(--plug-raised); }
@@ -1501,6 +1505,7 @@ export default function createLayout(api) {
   function Machines({ world }) {
     const [suggestions, setSuggestions] = useState(null);
     const [scanError, setScanError] = useState('');
+    const [scanning, setScanning] = useState(true);
     const [updates, setUpdates] = useState([]);
     const [revision, refresh] = useState(0);
     const [busy, setBusy] = useState('');
@@ -1514,11 +1519,18 @@ export default function createLayout(api) {
     const versions = JSON.stringify(world.machines.map(m => [m.name, m.version]));
     useEffect(() => {
       let active = true;
-      setScanError('');
-      setSuggestions(null);
+      // Keep the last scan mounted so unchanged hosts retain their rows and focus.
+      setScanning(true);
       api.action('machine.suggestions').then(items => {
-        if (active) setSuggestions(items);
-      }, e => { if (active) setScanError(e.message); });
+        if (!active) return;
+        setSuggestions(items);
+        setScanError('');
+        setScanning(false);
+      }, e => {
+        if (!active) return;
+        setScanError(e.message || 'Could not read SSH config.');
+        setScanning(false);
+      });
       return () => { active = false; };
     }, [targets, revision]);
     useEffect(() => {
@@ -1602,17 +1614,22 @@ export default function createLayout(api) {
       ${updates.length > 0 && html`<div className="plug-hint">Update installs hc ${world.coreVersion} on the remote machine. Terminals keep running.</div>`}
       ${error && html`<div role="alert" className="plug-error-line">${error}</div>`}
       ${(busy || message) && html`<div role="status" className="plug-hint">${busy ? busy + '…' : message}</div>`}
-      </section><section><h3>From SSH config ${button('Refresh', () => refresh(n => n + 1))}</h3>
-      ${scanError ? html`<div className="plug-error-line">${scanError}</div>`
-        : suggestions?.length ? html`<div className="plug-machine-list">
+      </section><section><h3>From SSH config
+        <button type="button" className="plug-btn small plug-refresh" disabled=${!!busy}
+          aria-busy=${scanning} aria-disabled=${scanning || !!busy}
+          onClick=${() => { if (!scanning) refresh(n => n + 1); }}>Refresh</button>
+      </h3>
+      ${scanError && html`<div role="alert" className="plug-error-line">${scanError}</div>`}
+      ${suggestions?.length ? html`<div className="plug-machine-list">
           ${suggestions.map(s => html`<div key=${s.address} className="plug-machine-row">
             <div className="plug-list-row-main">
               <div className="plug-list-row-title">${s.alias}</div>
               <div className="plug-list-row-sub">${s.address}</div>
             </div>
-            ${button('Add', () => add(s.alias))}
+            <button type="button" className="plug-btn small" disabled=${!!busy || !!scanError}
+              aria-disabled=${scanning || !!busy || !!scanError} onClick=${() => { if (!scanning) add(s.alias); }}>Add</button>
           </div>`)}
-        </div>` : html`<div className="plug-hint">${suggestions ? 'No new hosts in ~/.ssh/config.' : 'Reading SSH config…'}</div>`}
+        </div>` : !scanError && html`<div className="plug-hint">${suggestions ? 'No new hosts in ~/.ssh/config.' : 'Reading SSH config…'}</div>`}
       </section><section><h3>Add manually</h3>
       <div className="plug-appearance-group plug-settings-pad">
       <div className="plug-form-grid">

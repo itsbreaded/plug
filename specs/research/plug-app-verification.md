@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Settings refresh stability
+
+2026-12-17, D-118. Before the fix, machines-check.mjs observed Refresh unmounting a host that was present in both scans. Isolated run plug-app-mxschkqb-jzbd4 passed the real config change and checked a deliberately delayed scan, stable focus and form position, a failed scan with retained rows and a successful retry to an empty list. Captured 650 and 1280 px views. The remote update fixture passed. In settings-check.mjs run plug-settings-mxsci02o-dacsc a paused plugin activation kept its active revision text and Reload focus until the replacement was ready. Diagnostics already replaces results on success.
+
 ## Plugin information
 
 2026-12-17, D-116. Isolated settings-check.mjs run plug-settings-mxsbwg7e-ez4kx verified all row icons, an enabled fixture with settings, the same popup from the settings header, a saved field after dismissal, disabled static information, Escape focus return, search, live theme change and both bundled reports. Captured 1280 and 680 px. Packaged startup-guidance.mjs run plug-guidance-mxsbw6kc-owkyx reached the exact introduction from the info icon and passed all 26 request checks. This replaces the older gear route for read-only reports.

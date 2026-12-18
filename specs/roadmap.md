@@ -16,6 +16,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
+- **D-118** [Settings refresh stability](research/plug-app-verification.md#settings-refresh-stability) verified in Machines and Plugins (07).
+
 - Verified the [Search bar logo](experience.md#default-shell) under D-117.
 
 - **D-116** [Plugin information](research/plug-app-verification.md#plugin-information) is accessible from the list and editor (05, 07, 11).
