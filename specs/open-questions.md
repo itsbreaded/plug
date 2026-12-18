@@ -116,6 +116,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Kernel boots regardless; fallback boot surface = one working terminal + error summary + Layout reset (D-088); errors also written to readable logs; repeated Plugin failures auto-disable the Plugin (state visible); `--safe-mode` loads kernel + fallback only. Details in `architecture.md` Recovery.
 
 ### OQ-014 — Live reload semantics
+**[Showcase proposal](mods.md#proposed-acceptance-checks).** Version Layout imports and assets together.
 **Status:** Resolved in part — D-028 and D-048 define reload and activation. D-055 and D-056 add the [v1 generation, failure, service handoff and rollback rules](mods.md#plugin). Automatic state migration and broader state preservation remain open.
 **Question:** What reloads when files change — a file, a whole mod, a layout? Does state survive (UI state in storage, not memory)? How are errors in the changed code handled? Watch directories continuously? Debounce? Is a restart ever needed (e.g., loader change)?
 **Proposed default:** Watch mod directories; on save reload the affected mod/layout; preserve stored state, not in-memory; capture errors and keep the previous working version if the new code fails to load; no approval, no restart for mod files.
@@ -156,6 +157,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Reference evidence (2026-12-17).** In the installed herdr mods, `multiagent-space-list/spaces.js` uses the first pane cwd or Space folder. Its `gitTail` suppresses redundant names and main/master, then shows nonzero up/down counts before Jira from `git rev-list --left-right --count HEAD...@{upstream}`. The header in `pane/main.js` shows the path without counts. The separate Git view in `multiagent-git/main.js` also displays counts.
 
 ### OQ-019 — Keybind model and default keymap
+**[Showcase proposal](mods.md#proposed-acceptance-checks).** Test active Layout commands and overlay focus.
 **Status:** Partially resolved · D-091 settles visual editing for supported actions. Additional contexts, prefix keys and final defaults remain open.
 **Implementation evidence:** [v1 plugin command routing](mods.md#plugin) supports owner-qualified and unique legacy bindings.
 **Question:** Adopt herdr-app's `keys.json` model (sections `global`, `terminal`, `mod:<name>`, `layout:<name>`; key → action string; `send:` for terminal bytes) and mirror its defaults? Add herdr/tmux prefix keys? Which actions must exist day one?
@@ -183,6 +185,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Mirror herdr's `new_cwd` policy and defaults exactly; a Space has a default directory used by new panes/tabs; explicit cwd overrides; missing directory handling follows herdr's behavior (to verify in research).
 
 ### OQ-024 — Theme format, inheritance, terminal palette
+**[Showcase proposal](mods.md#proposed-acceptance-checks).** Test reversible Layout appearance and independent terminal defaults.
 **Status:** Resolved in part — D-007 sets default inheritance; D-024/D-029 set v1 JSON tokens and CSS custom properties; D-037 covers live terminal retheming. Overrides, density/layout changes and whether UI colors should follow the terminal palette remain open.
 **Question:** Token-based themes (herdr-app JSON themes, MultiAgent's semantic token model) or arbitrary CSS? Are themes inherited by plugins by default with per-plugin overrides? Can themes change density/layout, or style only? Should the UI palette optionally follow the Ghostty terminal theme?
 **Proposed default:** Token-based semantic themes (colors, radius, shadows, typography, density scales) applied to Layout and inherited by plugins; plugins may consume tokens but not hardcode; an option to follow the terminal palette; no structural changes.
@@ -217,6 +220,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Id = directory name; user mod with the same id overrides bundled (with a visible indicator); Plugin enable state stored in kernel settings keyed by id; no required prefix, but docs recommend a namespace prefix.
 
 ### OQ-030 — Layout contract and plugin coupling
+**[Showcase proposal](mods.md#proposed-acceptance-checks).** Test desktop focus, Tab restoration and replaceable terminal status UI.
 **Status:** Open for the stable Layout/Plugin contract. D-136 requires both [Space row rendering options](mods.md#space-row-contributions). D-029 and D-055 document the [v1 hosted slots and placement](mods.md#layout).
 **Question:** What is the stable contract between Layouts and plugins (region/node ids, shared state keys)? Can plugins read/modify other plugins' state? How do layout changes avoid breaking plugins (herdr-app requires handling absent nodes and treats ids/shared keys as stable)?
 **Proposed default:** Layouts expose named regions with stable ids; plugins mount into regions and must degrade when absent; cross-mod shared state via an explicit kernel API with namespaced keys; changing a contract id is a breaking change with a check.
