@@ -170,7 +170,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Sections and contents in `experience.md`; global scope in v1; kernel store + schema registry; settings plugin renders; mods declare their own schema; herdr-app's settings (zoom, sounds, font ligatures, line height/cell width/scroll speed, contrast, appearance) as a starting set.
 
 ### OQ-021 — Notification behavior details
-**Status:** Open for the policy questions below. D-075 settles activation, dismissal and theme inheritance.
+**Status:** D-164 settles the shared [sound selector and preview](experience.md#notification-sounds). Per-event choices and the other policy questions below remain open. D-075 settles activation, dismissal and theme inheritance.
 **Question:** Beyond in-app + OS, click-to-focus and done/blocked events (D-011): notification history? Sound per event? Per-client seen/done semantics like herdr? What should happen when the window is minimized/unfocused — sound still plays? OS notification while app runs in background? Is a tray icon in scope?
 **Proposed default:** OS notification + in-app toast + history list; sounds configurable; click focuses the pane; herdr-style per-client done state; app must be running for notifications; tray/background native behavior open because it affects app lifecycle (OQ-022).
 

@@ -144,6 +144,14 @@ The current `keys.json` merges user `global` and `terminal` overrides with bundl
 - **Implementation status:** Plug routes reported Done, blocked, error and terminal exits to in-app toasts and shows a native notification when the window is unfocused. Both activation paths use the same renderer action. Configurable per-event sound alerts remain part of the target. See [verification](research/plug-app-verification.md#sidebar-and-notifications-2026-12-17).
 - **Proposed/open (OQ-021/OQ-022):** notification history, per-event sounds, per-client seen/done semantics, OS permission prompts, and minimized/tray/background behavior. The proposal is to require the app to be running.
 
+### Notification sounds
+
+**Accepted (D-164).** Settings → Appearance → General keeps the notification sound toggle and offers a tone selector with an adjacent Preview button. System preserves the native sound. Chime, Droplet and Pulse use short synthesized phrases. Preview works while muted and leaves the enabled setting alone. System preview shows a temporary local OS notification. Missing and unknown tone names use System.
+
+Custom sounds follow the existing unfocused OS notification path. Silence the native sound when playing a custom tone to avoid a double alert. The toggle mutes both paths and retains the chosen tone. Per-event choices remain open under OQ-021.
+
+**Verified 2026-12-18.** Windows `node app/scripts/settings-check.mjs` run `plug-settings-mxsnorvb-p0rpo` checked all three preview sequences through a muted Web Audio output, cleanup, saved choice, independent mute and 1280/620 px captures. The [routing test](../app/tests/notification-sounds.test.ts) covers native, custom and muted delivery. Offscreen tests suppress native notifications and cannot confirm audible OS playback.
+
 ## Pane focus animation
 
 **Accepted (D-085, D-090).** Settings → Appearance → Pane focus animation offers None, Border Pulse, Glow, Flash, Trace (default) and Spotlight. The default Layout previews the choice on two small sample panes and saves paneFocusAnimation in app settings. Clicking or keyboard-activating either sample replays the selected effect with that sample as the destination (D-119). With None, activating an example still moves the focus border immediately without playing an animation (D-123). Verified click replay, keyboard activation, and switching the None preview border with `node app/scripts/pane-focus.mjs`. Spotlight dims the other visible panes and uses Glow when only one pane is visible.

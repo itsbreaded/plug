@@ -1,3 +1,5 @@
+import { notificationTone } from '../../../shared/notification-sounds';
+import { playTone } from './notification-audio';
 import { closeTarget } from '../../../shared/close-target';
 import { reconcilePaneSlots } from './pane-slots';
 import type {
@@ -499,6 +501,10 @@ export class Kernel {
           void this.handleModsSnapshot(snapshot);
         }),
         this.bridge.onAppUpdate((appUpdate) => this.patch({ appUpdate })),
+        this.bridge.onNotificationSound((name) => {
+          const tone = notificationTone(name);
+          if (tone) void playTone(tone).catch(error => console.warn('Notification audio failed', error));
+        }),
         this.bridge.onNote((note) => {
           this.addToast(note);
         }),

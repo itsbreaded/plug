@@ -142,6 +142,8 @@ export interface PlugBridge {
   onAppUpdate(callback: (status: AppUpdateStatus) => void): () => void;
   onNote(callback: (note: ToastMessage) => void): () => void;
   onNoteFocus(callback: (note: ToastMessage) => void): () => void;
+  previewSystemSound(): Promise<void>;
+  onNotificationSound(callback: (tone: string) => void): () => void;
   dismissNativeNote(id: string): Promise<void>;
   onLog(callback: (entry: Record<string, unknown>) => void): () => void;
 }

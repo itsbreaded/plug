@@ -961,6 +961,24 @@ export default function createLayout(api) {
     return () => running.forEach(animation => animation.cancel());
   }
 
+  function NotificationTone({ value }) {
+    const selected = api.notificationSounds.includes(value) ? value : 'System';
+    const preview = () => api.previewNotificationSound(selected).catch(error =>
+      api.notify({ title: 'Cannot preview sound', body: error.message, tone: 'error' }));
+    return html`<div className="plug-appearance-row">
+      <label htmlFor="plug-sound-tone">Alert tone</label>
+      <div className="plug-focus-choice">
+        <select className="plug-select" id="plug-sound-tone" value=${selected}
+          onChange=${event => void api.setSettings({ sounds: { tone: event.currentTarget.value } })}>
+          ${api.notificationSounds.map(name => html`<option key=${name} value=${name}>${name}</option>`)}
+        </select>
+        <button type="button" className="plug-btn" aria-label="Preview notification sound"
+          title=${selected === 'System' ? 'Show a test system notification' : 'Preview sound'}
+          onClick=${preview}>Preview</button>
+      </div>
+    </div>`;
+  }
+
   function AppearancePicker({ label, items, selected, folder, onChange }) {
     const title = 'Open ' + label.toLowerCase() + 's folder';
     const id = 'plug-' + folder;
@@ -2784,7 +2802,7 @@ export default function createLayout(api) {
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations', '#plug-focus-choice'),
       setting('appearance', 'Hide direct pane clicks', 'Control focus animation on pointer clicks', 'mouse', '#plug-focus-clicks'),
       setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance', '#plug-userLayouts'),
-      setting('appearance', 'Notification sounds', 'Enable notification sounds', 'sounds audio alerts notifications appearance', '#plug-notification-sounds'),
+      setting('appearance', 'Notification sounds', 'Enable sounds, choose an alert tone and preview it', 'sounds audio alerts notifications appearance preview tone chime droplet pulse', '#plug-notification-sounds'),
       setting('appearance', 'Zoom', 'Change interface zoom', 'scale interface size appearance', '.plug-appearance-zoom'),
       setting('terminal', 'Terminal font family', 'Font used by terminal surfaces', 'font fonts mono monospace typography terminal', '.plug-font-trigger'),
       setting('terminal', 'Terminal font size', 'Font size for terminals', 'font px typography terminal', '#plug-font-size'),
@@ -2977,6 +2995,7 @@ export default function createLayout(api) {
                     Notification sounds
                     <input type="checkbox" id="plug-notification-sounds" checked=${!!settings.sounds?.enabled} onChange=${(e) => void api.setSettings({ sounds: { enabled: e.currentTarget.checked } })} />
                   </label>
+                  <${NotificationTone} value=${settings.sounds?.tone} />
                   <div className="plug-appearance-row">
                     Interface zoom
                     <div className="plug-appearance-zoom">

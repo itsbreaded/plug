@@ -160,7 +160,7 @@ export interface Settings {
   terminalFontFamily: string;
   sidebarWidth: number;
   sidebarCollapsed: boolean;
-  sounds: { enabled: boolean };
+  sounds: { enabled: boolean; tone?: string };
   disabledMods: string[];
   enabledPlugins?: string[];
   [key: string]: unknown;

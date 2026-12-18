@@ -1,3 +1,5 @@
+import { notificationTone, tones } from '../../../shared/notification-sounds';
+import { playTone } from './notification-audio';
 import { chordFromEvent } from './shortcut';
 import type {
   BootstrapInfo,
@@ -99,6 +101,8 @@ export interface LayoutApi extends LayoutPluginApi {
   TerminalPane: React.ComponentType<TerminalPaneProps>;
   bridge: typeof window.plug;
   // Reactive hooks
+  notificationSounds: string[];
+  previewNotificationSound(name: string): Promise<void>;
   assetUrl(url: URL, signal: AbortSignal): Promise<string>;
   useLayoutAppearance(options: LayoutAppearance): void;
   useLayoutCommand(name: string, run: () => void, shortcut?: string): void;
@@ -207,6 +211,11 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     html,
     h: React.createElement,
     TerminalPane,
+    notificationSounds: ['System', ...Object.keys(tones)],
+    previewNotificationSound(name) {
+      const tone = notificationTone(name);
+      return tone ? playTone(tone) : kernel.bridge.previewSystemSound();
+    },
     async assetUrl(url, signal) {
       const base = kernel.getState().mods.moduleBaseUrl;
       if (!base || !url.href.startsWith(base + '/')) throw Error('Expected a local mod asset');

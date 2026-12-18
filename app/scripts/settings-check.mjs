@@ -35,6 +35,48 @@ try {
   await ev("api.openOverlay('settings:appearance')");
   await wait("!!$('.plug-settings-search-input') && !!$('.plug-appearance')");
   assert.doesNotMatch(await ev("$('.plug-appearance').textContent"), /show sidebar/i);
+  // Exercise Web Audio without playing anything through the owner's speakers.
+  await ev(`window.originalAudio = AudioContext;
+    window.samples = [];
+    window.AudioContext = class extends originalAudio {
+      constructor() {
+        super();
+        const sink = this.createGain();
+        sink.gain.value = 0;
+        sink.connect(this.destination);
+        Object.defineProperty(this, 'destination', { value:sink });
+        this.notes = [];
+        samples.push(this);
+      }
+      createOscillator() {
+        const oscillator = super.createOscillator();
+        this.notes.push(oscillator);
+        return oscillator;
+      }
+    };
+    $('#plug-notification-sounds').click(); true`);
+  await wait("!api.getState().settings.sounds.enabled");
+  for (const [tone, notes] of [['Chime', [659,988]], ['Droplet',[1047,784,523]], ['Pulse',[440,440]]]) {
+    await ev(`$('#plug-sound-tone').value='${tone}'; $('#plug-sound-tone').dispatchEvent(new Event('change',{bubbles:true}))`);
+    await wait(`api.getState().settings.sounds.tone==='${tone}'`);
+    const before = await ev('samples.length');
+    await ev(`$('[aria-label="Preview notification sound"]').click()`);
+    await wait(`samples.length===${before + 1} && samples.at(-1).state==='closed'`);
+    assert.deepEqual(await ev('samples.at(-1).notes.map(note=>note.frequency.value)'), notes);
+    assert.equal(await ev('api.getState().settings.sounds.enabled'), false);
+  }
+  await ev("window.AudioContext=originalAudio; $('#plug-notification-sounds').click(); true");
+  await wait("api.getState().settings.sounds.enabled");
+  assert.deepEqual(await ev('api.bridge.getSettings().then(s=>s.sounds)'), { enabled:true, tone:'Pulse' });
+  for (const width of [1280, 620]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+    await ev("$('#plug-sound-tone').scrollIntoView({block:'nearest'})");
+    await sleep(150);
+    assert.equal(await ev("$('.plug-settings-content').scrollWidth - $('.plug-settings-content').clientWidth"), 0);
+    await cdp.screenshot(join(run.screensDir,'notification-tone-'+width+'.png'));
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  console.log('Notification tones passed');
   const search = async (query,first) => {
     await ev(`(() => {
       const input=$('.plug-settings-search-input');

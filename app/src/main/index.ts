@@ -1,3 +1,4 @@
+import { notificationAudio } from '../shared/notification-sounds';
 import { terminalWebUrl } from '../shared/terminal-link';
 import fs from 'node:fs';
 import { loadProgramNames } from './terminal-notes';
@@ -446,10 +447,12 @@ async function bootstrap(): Promise<void> {
     try {
       const settings = storage.getSettings();
       if (!backgroundTest && !mainWindow?.isFocused() && Notification.isSupported()) {
+        const { tone, silent } = notificationAudio(settings.sounds);
+        if (tone) send('plug:notification-sound', tone);
         const n = new Notification({
           title: toast.title,
           body: toast.body || '',
-          silent: !settings.sounds.enabled,
+          silent,
         });
         nativeNotes.get(toast.id)?.close();
         nativeNotes.set(toast.id, n);
@@ -696,6 +699,13 @@ async function bootstrap(): Promise<void> {
       if (event.sender === mainWindow?.webContents) pending.get(id)?.abort();
     });
     ipcMain.handle('plug:info', () => buildInfo());
+    ipcMain.handle('plug:preview-system-sound', () => {
+      if (backgroundTest) return;
+      if (!Notification.isSupported()) throw Error('System notifications are unavailable');
+      const preview = new Notification({ title: 'Plug sound preview', silent: false });
+      preview.show();
+      setTimeout(() => preview.close(), 2500);
+    });
     ipcMain.handle('plug:note-dismiss', (_event, id: string) => {
       const notification = nativeNotes.get(id);
       nativeNotes.delete(id);

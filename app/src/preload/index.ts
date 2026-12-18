@@ -138,6 +138,8 @@ const api: PlugBridge = {
   onAppUpdate: (callback) => subscribe<AppUpdateStatus>('plug:app-update:status', callback),
   onNote: (callback) => subscribe<ToastMessage>('plug:note', callback),
   onNoteFocus: (callback) => subscribe<ToastMessage>('plug:note-focus', callback),
+  previewSystemSound: () => ipcRenderer.invoke('plug:preview-system-sound'),
+  onNotificationSound: (callback) => subscribe<string>('plug:notification-sound', callback),
   dismissNativeNote: (id) => ipcRenderer.invoke('plug:note-dismiss', id),
   onLog: (callback) => subscribe<Record<string, unknown>>('plug:log', callback),
 };
