@@ -198,9 +198,13 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Broad public API covering those groups; no capability gates; direct Node-like capabilities allowed (D-008); typed SDK generated from one schema; everything goes through the kernel broker for stability/lifecycle, not for permission checks.
 
 ### OQ-028 — Plugin dependency and import model
-**Status:** Open for cross-mod imports and bare package resolution. [v1 authoring](../app/MODDING.md#package-dependencies) supports relative ESM files and prebuilt bundles.
+**Status:** D-149 establishes self-contained plugin packages. Sharing code, runtime dependencies and bare package resolution remain open. [v1 authoring](../app/MODDING.md#package-dependencies) supports relative ESM files and prebuilt bundles.
 **Question:** May a mod import another mod's code? Bundle its own dependencies? Use npm packages? herdr-app mods are self-contained (own folder only; copy shared engines; no cross-mod imports). The owner wants arbitrary code (subprocess, HTTP).
-**Proposed default:** Each mod is self-contained in its folder; bundled dependencies allowed; no imports from other mods; shared code is copied or published as a package the mod bundles. (Review with whatever runtime is chosen — OQ-T10.)
+**Question** How can independent plugins avoid maintaining divergent implementations and repeating expensive operations? What happens when a provider is disabled, unavailable or reloading?
+
+**Proposed default** Maintain reusable pure helpers in one source package and bundle them with each consumer. Avoid imports from another installed mod. Keep related features in one plugin when they require the same running service. For optional integrations, let one provider own the work, cache and refresh. Consumers subscribe to a versioned result and drop it on provider retirement. Never silently start another copy of the work. Defer a general API until two independent plugins need the same live result.
+
+**Acceptance example** Two consumers requesting the same checkout on the same machine share one in-flight read. Separate machines and linked worktrees remain distinct. Removing one consumer leaves the other working. Disabling the provider clears results and stops polling. Reload rejects late results and restores one subscription per consumer. Jira matching remains independent under D-148.
 
 ### OQ-029 — Naming, precedence, collisions, enable state
 **Status:** D-137 sets the [Jira default](mods.md#jira-pilot) to disabled. Open for the full naming/precedence policy; the current loader behavior is described in [Mods](mods.md#v1-package-formats-d-029).

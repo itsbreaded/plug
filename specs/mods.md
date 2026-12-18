@@ -83,6 +83,8 @@ A Theme applies to the Layout and is inherited by plugins by default (D-007). v1
 
 ## v1 package formats (D-029)
 
+**Accepted (D-149).** Keep each plugin self-contained as a package. See [OQ-028](open-questions.md#oq-028--plugin-dependency-and-import-model) for shared code and runtime dependencies.
+
 Paths are relative to either the [bundled directory](../app/packages/default-bundle) or the Plug app home:
 
 | Kind | Path | Format |
