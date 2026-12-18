@@ -386,6 +386,12 @@ The run on 2026-12-17 passed with hc 0.1.23 and Node 18.19.1. It covered existin
 
 The earlier fallback tests above describe the superseded behavior. In a disposable local core, the alternate-screen Node probe in `npm run test:themes` received `1b5b3f3939373b326e` after disabling mode 2031 and switching to light. Codex displayed the printable part as prompt input. With the fallback removed, the probe still received the dark report while subscribed. After disabling reports and switching to light it received only the test keystroke (`78`).
 
+### Windows Escape after pane switches
+
+2026-12-17, Windows working tree based on 1b7dd75. [Herdr desktop](https://github.com/herdrdev/herdr-app/blob/v0.1.21/src/terminal.rs) uses [Win32 key events](https://github.com/herdrdev/herdr-app/blob/v0.1.21/src/win32_keys.rs) because ConPTY can combine a lone Escape with the next key as Alt. Plug emitted a single 1b even with mode 9001 enabled. The original stuck dialog did not reproduce reliably in isolation.
+
+Offscreen Electron with disposable hc 0.1.23 and Codex CLI 0.179.0, temporary profile, local fixture provider and tui.fullscreen_transcript enabled. Opened /status, clicked inside the other terminal and back, then pressed Escape once. Session status closed with the Win32 down/up pair in one write, both with direct launch and via PowerShell. The owner also reported success. With PLUG_BACKGROUND_TEST=1, npm run test:selection -- --keys-only checks the split-pane click sequence, wire bytes and raw child Escape in the alternate screen. The contract and kernel boundary checks passed.
+
 ### Terminal keyboard focus (2026-12-17)
 
 In offscreen Electron with a disposable core and Codex CLI 0.178.0, Escape closed `/status` normally. Explicitly blurring the textarea with no selection left the document body as key target while the manager still tracked the active terminal. Before the fix Escape left Session status open. After recovery through WTerm, a single Escape returned to the prompt in both cases. The original trigger for focus loss in everyday use remains unknown.

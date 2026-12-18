@@ -7,6 +7,7 @@ import type { StoredVirtualGraphics, StoredVirtualImage } from './graphics-cache
 import { KittyVirtualTracker, type VirtualPlacement } from './kitty-virtual';
 import { PLACEHOLDER_DIACRITICS } from './placeholder-diacritics';
 import { WheelSteps, wheelUnits } from './wheel';
+import { Win32Input } from './win32-input';
 
 const PLACEHOLDER = 0x10eeee;
 const PLACEHOLDER_CHAR = String.fromCodePoint(PLACEHOLDER);
@@ -335,6 +336,7 @@ export class GhosttySurface {
   private wt: WTerm | null = null;
   private core: GhosttyCore | null = null;
   private themeQueryMatch = 0;
+  private readonly win32Input = new Win32Input();
   private inHuman = false;
   private deliverPreserveScroll = false;
   private mouseProtocol = false;
@@ -673,7 +675,7 @@ export class GhosttySurface {
         // pin, so a click in history reaches the child without snapping the viewport.
         const result = originalDeliver.call(
           this.wt,
-          data,
+          data === '\x1b' ? this.win32Input.escape(this.core!.kittyKeyboardFlags()) : data,
           this.deliverPreserveScroll || this.mouseProtocol,
         );
         if (intentionalReturn) {
@@ -1388,6 +1390,7 @@ export class GhosttySurface {
     if (!data.length) return;
     if (this.coldState === 'gated') this.lastInitialWriteAt = performance.now();
     this.scanColorSchemeQuery(data);
+    this.win32Input.observe(data);
     this.mayHavePlaceholders ||= data.includes(0xf4);
     this.virtualTracker.feed(data);
     this.keepInitialLive();

@@ -36,6 +36,7 @@ process.stdin.on('data', (bytes) => {
     process.stdout.write(${JSON.stringify(FIXTURE_CONTENT)});
     return;
   }
+  if (process.argv[1] === 'keys' && bytes.toString() === 'f') return process.stdout.write('\\x1b[?1049h');
   const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
   process.stdout.write('INPUT ' + hex + '\\r\\n');
 });`;
@@ -193,7 +194,7 @@ async function main() {
     }
     await cdp.waitFor(`!!document.querySelector('.plug-titlebar')`, { timeoutMs: 15000, label: 'shell' });
 
-    const argv = JSON.stringify(['node', '-e', FIXTURE_PROGRAM]);
+    const argv = JSON.stringify(['node', '-e', FIXTURE_PROGRAM, keysOnly ? 'keys' : 'selection']);
     const created = await cdp.evaluate(
       `window.plug.action('space.new', { name: 'Selection QA', folder: ${JSON.stringify(run.workDir)}, argv: ${argv} })`,
     );
@@ -229,6 +230,27 @@ async function main() {
       await keyEvent(cdp, KEY.Escape);
       await sleep(250);
       if (await inputCount(cdp, '1b') !== 1) throw new Error('Escape leaked after focus handoff');
+      // Exercise the same click round trip as a fullscreen TUI. Check both
+      // the wire encoding and the bytes the raw child actually receives.
+      await cdp.evaluate(`window.__plug.dispatchAction('pane.split:right', {argv: ${argv}})`);
+      await cdp.waitFor(`document.querySelectorAll('.plug-terminal-wrap textarea').length === 2`);
+      const fixture = `window.__plug.kernel.manager.records.get(${JSON.stringify(primary)}).surface`;
+      await cdp.evaluate(`window.plug.sendInput(${JSON.stringify(primary)}, [102])`);
+      await cdp.waitFor(`${fixture}.core.usingAltScreen()`, { label: 'fullscreen fixture' });
+      for (const side of [0, 1, 0]) {
+        const point = await cdp.evaluate(`(() => {
+          const r = document.querySelectorAll('.plug-terminal-wrap')[${side}].getBoundingClientRect();
+          return { x: r.left + 40, y: r.top + 40 };
+        })()`);
+        await clickAt(cdp, point.x, point.y);
+      }
+      await cdp.waitFor(`window.__plug.kernel.getActiveAddress() === ${JSON.stringify(primary)}`);
+      await cdp.evaluate(`window.escapeWrites = []; ${fixture}.onHumanInput(bytes => escapeWrites.push(new TextDecoder().decode(bytes))); true`);
+      await keyEvent(cdp, KEY.Escape);
+      await cdp.waitFor(`${fixture}.getState().joinedText.includes('INPUT 1b')`, { label: 'fullscreen Escape' });
+      const writes = await cdp.evaluate('escapeWrites');
+      const expected = process.platform === 'win32' ? '\x1b[27;1;27;1;0;1_\x1b[27;1;27;0;0;1_' : '\x1b';
+      if (writes.length !== 1 || writes[0] !== expected) throw new Error('Unexpected Escape ' + JSON.stringify(writes));
       console.log('PASS terminal first key and focus handoff');
       return;
     }
