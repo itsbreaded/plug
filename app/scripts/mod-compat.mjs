@@ -192,7 +192,20 @@ try {
     console.log('Conflict handling');
     await type("box('git-file-source')", 'carry draft');
     await wait("!!box('file-save')");
-    await ev("$('[data-compat] button').click()");
+    // Hold the next automatic manifest read so Reload lands during a poll.
+    await ev(`(() => {
+      const host = __plug.kernel.plugins.get('mod-compat').ctx.host;
+      const read = host.readText;
+      host.readText = async path => {
+        if (path.endsWith('/mod.json')) {
+          host.readText = read;
+          await new Promise(resolve => { window.finishPoll = resolve; });
+        }
+        return read(path);
+      };
+    })()`);
+    await wait("typeof window.finishPoll==='function'");
+    await ev("$('[data-compat] button').click();window.finishPoll()");
     await wait("document.body.innerText.includes('Save drafts before reloading')");
     await ev('$(\'.plug-dock-bar [aria-label="Close tool"]\').click()');
     await wait("!$('[data-compat]')");

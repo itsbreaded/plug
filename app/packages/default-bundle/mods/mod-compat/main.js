@@ -40,17 +40,21 @@ function Panel({ ctx, placement, adapter }) {
       timer,
       closed = false,
       busy = false,
+      force = false,
       retry = false;
     async function replace(manual = false) {
-      if (closed || busy) return;
+      if (closed) return;
+      // Upgrade a running poll to a manual reload without starting a second mount.
+      if (manual) force = true;
+      if (busy) return;
       busy = true;
       clearTimeout(timer);
       try {
-        if (current && !manual && !retry) {
+        if (current && !force && !retry) {
           let changed = false;
           for (const [file, source] of current.instance.files) {
             if (closed) return;
-            if ((await ctx.host.readText(root + '/' + file)) !== source) {
+            if ((await ctx.host.readText(root + '/' + file)) !== source || force) {
               changed = true;
               break;
             }
@@ -84,6 +88,7 @@ function Panel({ ctx, placement, adapter }) {
       } finally {
         candidate?.dispose();
         candidate = null;
+        force = false;
         busy = false;
         if (!closed && watch) timer = setTimeout(replace, 5000);
       }
