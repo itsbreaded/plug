@@ -25,6 +25,8 @@ The kernel writes local settings, keys, view and per-plugin JSON data atomically
 
 ## Session restoration
 
+**Accepted (D-120).** The Session Restoration information popup keeps the title and close control visible while its description and all terminal entries scroll together. Long names and paths wrap. Render the complete list without paging. Pair a themed dot with Enabled, Off, Finished or Unknown for terminal recovery. The indicator cannot confirm conversation recovery.
+
 Follow the [ongoing compatibility rule](herdr-core.md#harness-support-day-one-d-010) for every recovery path. Confirm a single recovery owner and no duplicate startup guidance when testing a new core or harness release.
 
 The [Windows direct-launch fixture](research/windows-session-recovery.md) covers native core recovery and the terminal lifecycle. Run it with `node app/scripts/session-recovery.mjs` from the repository root. Continue with shared-tree placement across two Plug Spaces, then the shell-child and abrupt-loss cases.

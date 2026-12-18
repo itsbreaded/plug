@@ -149,7 +149,11 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-plugin-info-button:hover, .plug-plugin-info-button:focus-visible { background:var(--plug-hover); color:var(--plug-accent); }
 dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 32px)); font:inherit; color:var(--plug-foreground); }
 dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
-.plug-plugin-info .plug-modal-body { font-size:13px; line-height:1.55; overflow-wrap:anywhere; }
+.plug-plugin-info .plug-modal-head { flex:none; }
+.plug-plugin-info .plug-modal-title { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.plug-plugin-info .plug-modal-close { flex:none; }
+.plug-plugin-info .plug-modal-body { font-size:13px; line-height:1.55; overflow-wrap:anywhere; overscroll-behavior:contain; }
+.plug-plugin-info .plug-modal-body .plug-modal-body { flex:none; overflow:visible; }
 .plug-plugin-info .plug-modal-body > * { flex-shrink:0; }
 .plug-plugin-info .plug-settings-pad, .plug-plugin-info .plug-modal-body .plug-modal-body { padding:0; }
 .plug-plugin-info .plug-modal-body p { margin:0; }

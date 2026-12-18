@@ -90,3 +90,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-117 | 2026-12-17 | Restore the Plug icon to the left of Search in the [sidebar header](experience.md#default-shell). | Owner |
 | D-118 | 2026-12-17 | Keep [settings refreshes](experience.md#settings) visually stable, including Machines and plugin reloads. | Owner |
 | D-119 | 2026-12-17 | Replay the selected [pane focus animation](experience.md#pane-focus-animation) when an example pane is activated. | Owner |
+| D-120 | 2026-12-17 | Use one continuous scrolling area for [Session Restoration](storage-and-restore.md#session-restoration), with compact rows, clear recovery indicators, wrapping text and no pagination. | Owner |

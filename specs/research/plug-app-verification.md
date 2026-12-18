@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Long recovery lists
+
+2026-12-17, D-120. Isolated recovery-list.mjs run plug-recovery-list-mxscpi6j-unooo exercised the recovery list component with 253 synthetic panes, a long plugin description and an unbroken folder name at 1280 × 800 and 440 × 540. All rows rendered together. Checked all four status labels, compact row height, the final row, fixed header, no horizontal overflow and dismissal. The settings-check.mjs run plug-settings-mxscplfn-b53vj also verified the bundled report with a disposable terminal.
+
 ## Settings refresh stability
 
 2026-12-17, D-118. Before the fix, machines-check.mjs observed Refresh unmounting a host that was present in both scans. Isolated run plug-app-mxschkqb-jzbd4 passed the real config change and checked a deliberately delayed scan, stable focus and form position, a failed scan with retained rows and a successful retry to an empty list. Captured 650 and 1280 px views. The remote update fixture passed. In settings-check.mjs run plug-settings-mxsci02o-dacsc a paused plugin activation kept its active revision text and Reload focus until the replacement was ready. Diagnostics already replaces results on success.
