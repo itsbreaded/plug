@@ -1,0 +1,7 @@
+{
+  "name": "plug-repo",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix app run dev --"
+  }
+}

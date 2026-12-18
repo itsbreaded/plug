@@ -152,16 +152,18 @@ export class AppStorage {
   readonly bundledDir: string;
   readonly dataDir: string;
   readonly logsDir: string;
+  private readonly viewFile: string;
   private logListeners = new Set<(entry: Record<string, unknown>) => void>();
   private logs: Record<string, unknown>[] = [];
   private pluginLogWrites: Promise<unknown> = Promise.resolve();
   readonly logFile: string;
 
-  constructor({ appHome, bundledDir }: { appHome: string; bundledDir: string }) {
+  constructor({ appHome, bundledDir, runtimeHome = appHome }: { appHome: string; bundledDir: string; runtimeHome?: string }) {
     this.appHome = appHome;
     this.bundledDir = bundledDir;
     this.dataDir = path.join(appHome, 'data');
-    this.logsDir = path.join(appHome, 'logs');
+    this.logsDir = path.join(runtimeHome, 'logs');
+    this.viewFile = path.join(runtimeHome, 'view.json');
     this.logFile = path.join(this.logsDir, 'plug.log');
     for (const dir of [
       appHome,
@@ -301,8 +303,9 @@ export class AppStorage {
   }
 
   getView(): LocalView {
-    const file = path.join(this.appHome, 'view.json');
-    const raw = readJsonFile(file);
+    const raw = readJsonFile(this.viewFile) ?? (this.viewFile !== path.join(this.appHome, 'view.json')
+      ? readJsonFile(path.join(this.appHome, 'view.json'))
+      : null);
     const view: LocalView = {
       activeSpace: null,
       spaces: {},
@@ -327,7 +330,7 @@ export class AppStorage {
 
   setView(view: unknown): LocalView {
     if (!isPlainObject(view)) throw new TypeError('view must be an object');
-    writeJsonAtomic(path.join(this.appHome, 'view.json'), view);
+    writeJsonAtomic(this.viewFile, view);
     return this.getView();
   }
 

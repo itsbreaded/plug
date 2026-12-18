@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Shared development profile
+
+2026-12-17, D-134 (06). With the checkout-local marker enabled, plain npm run dev from the repository root opened a disposable stand-in for the installed profile and connected to that profile's core. Run plug-dev-mxsgin1a-3nlsr read and updated the shared settings, seeded its private view from the shared view, and preserved the shared view on write. Its Chromium lock and automation endpoint were separate. Closing dev left the shared core running. Run plug-dev-mxsgio4p-sq6hx verified that npm run dev -- --isolated bypasses the marker and starts a distinct core. Both runs exited without cache errors.
+
 ## Sidebar drag controls
 
 2026-12-17, D-133 (07). The isolated `app/scripts/sidebar-drag.mjs` run checked both sidebar states at 1400 and 940 px with a live terminal. Each header exposes Search and Settings. Dragging collapsed, expanded and resized the sidebar, and reduced motion disabled the width animation.

@@ -83,7 +83,16 @@ node runner.mjs refusal      # four isolation refusal cases -> results/isolation
 node runner.mjs contract     # renderer boundary + default layout boot -> results/contract.json
 ```
 
-`npm run dev` can run alongside installed Plug. It starts with a fresh app home and its own herdr-core, and stops that core when Electron closes. The dev run directory is printed at launch.
+By default, `npm run dev` from the repository root or `app/` starts with a fresh app home and a dedicated herdr-core. It can run alongside installed Plug and stops the dedicated core when Electron closes.
+
+To use your installed Plug profile every time you run `npm run dev` from this checkout, create the local marker from `app/` in PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Path .runs -Force | Out-Null
+New-Item -ItemType File -Path .runs/use-installed-profile -Force | Out-Null
+```
+
+Plug then uses your normal app home (or `PLUG_HOME`) and normal core connection. The two windows share Spaces, terminals, settings files, mods, and plugin data. Each dev launch uses its own Electron profile and cache, window state, local view, credentials, logs and automation endpoint. The dev view starts from the installed profile's saved view. Reopening an app loads the latest shared settings and key bindings. Use `npm run dev -- --isolated` for a one-off isolated launch, or remove the marker to restore the default. The marker lives in the ignored `.runs` directory.
 
 For remote tests, the local isolated core adds a machine with a dedicated remote `HC_SESSION`
 (e.g. `plug-rem-<suffix>`); remote tests use a disposable `/tmp/plug-omp-<suffix>` directory and stop

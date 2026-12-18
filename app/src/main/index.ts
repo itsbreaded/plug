@@ -50,6 +50,7 @@ const electronClipboard = clipboard as unknown as HostClipboardApi;
 
 interface ParsedArgs {
   appHome: string | null;
+  devRuntimeHome: string | null;
   windowState: string | null;
   safeMode: boolean;
   noBundledMods: boolean;
@@ -64,6 +65,7 @@ function parseArgs(argv: string[]): ParsedArgs {
   };
   return {
     appHome: get('app-home'),
+    devRuntimeHome: get('dev-runtime-home'),
     windowState: get('window-state'),
     safeMode: argv.includes('--safe-mode'),
     noBundledMods: argv.includes('--no-bundled-mods'),
@@ -99,9 +101,15 @@ const appHome = manifest
   : process.env.PLUG_HOME
     ? path.resolve(process.env.PLUG_HOME)
     : path.join(os.homedir(), '.config', 'plug');
+// Honor the shared-profile launcher only for a Vite development session.
+const devRuntimeHome = !args.appHome && !app.isPackaged && process.env.ELECTRON_RENDERER_URL && args.devRuntimeHome
+  ? path.resolve(args.devRuntimeHome)
+  : null;
+const runtimeHome = devRuntimeHome ?? appHome;
+const backgroundTest = process.env.PLUG_BACKGROUND_TEST === '1' && (isolated || (devRuntimeHome && args.testMode));
 const windowStatePath = args.windowState
   ? path.resolve(args.windowState)
-  : path.join(appHome, 'window-state.json');
+  : path.join(runtimeHome, 'window-state.json');
 
 if (isolationFailure) {
   console.error('[plug] isolation refusal:', isolationFailure);
@@ -237,7 +245,7 @@ if (!isolationFailure) {
 
 async function bootstrap(): Promise<void> {
   app.setName('Plug');
-  const electronHome = path.join(appHome, 'electron');
+  const electronHome = path.join(runtimeHome, 'electron');
   fs.mkdirSync(electronHome, { recursive: true });
   app.setPath('userData', electronHome);
   app.setPath('sessionData', electronHome);
@@ -247,11 +255,11 @@ async function bootstrap(): Promise<void> {
     return;
   }
 
-  const storage = new AppStorage({ appHome, bundledDir });
+  const storage = new AppStorage({ appHome, bundledDir, runtimeHome });
   const harnessStartup = new HarnessStartup(path.dirname(process.execPath), path.join(bundledDir, 'mods', 'harness-support', 'startup.json'), () =>
     !args.safeMode && !args.noBundledMods && !(storage.getSettings().disabledMods ?? []).some((id) =>
       id === 'harness-support' || id === 'plugin:harness-support'));
-  const secrets = new PluginSecretsStore(path.join(appHome, 'secrets-v1'), {
+  const secrets = new PluginSecretsStore(path.join(runtimeHome, 'secrets-v1'), {
     available: async () => {
       // The async Linux API may use a fallback provider. The Windows and macOS
       // implementations have OS-backed providers on supported releases.
@@ -277,7 +285,7 @@ async function bootstrap(): Promise<void> {
     pipePath: endpoint,
     expectedCoreId,
     clipboardReader: () => hostClipboard.read(),
-    automationHome: appHome,
+    automationHome: runtimeHome,
     prepareLocalLaunch: (argv, env) => harnessStartup.prepare(argv, env),
   });
   world.setLogSink((entry) => storage.log(entry));
@@ -336,7 +344,7 @@ async function bootstrap(): Promise<void> {
     else window.close();
     return { windowId: params.windowId };
   });
-  const automation: AutomationServer = new AutomationServer(appHome, app.getVersion(),
+  const automation: AutomationServer = new AutomationServer(runtimeHome, app.getVersion(),
     path.join(appRoot, 'out', 'automation', 'pipe.cjs'), dispatcher.dispatch);
   const send = (channel: string, payload: unknown) => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -425,7 +433,7 @@ async function bootstrap(): Promise<void> {
     send('plug:note', toast);
     try {
       const settings = storage.getSettings();
-      if (!(isolated && process.env.PLUG_BACKGROUND_TEST === '1') && !mainWindow?.isFocused() && Notification.isSupported()) {
+      if (!backgroundTest && !mainWindow?.isFocused() && Notification.isSupported()) {
         const n = new Notification({
           title: toast.title,
           body: toast.body || '',
@@ -497,7 +505,7 @@ async function bootstrap(): Promise<void> {
         nodeIntegration: false,
         sandbox: true,
         webSecurity: true,
-        ...(isolated && process.env.PLUG_BACKGROUND_TEST === '1' ? { backgroundThrottling: false, offscreen: true } : {}),
+        ...(backgroundTest ? { backgroundThrottling: false, offscreen: true } : {}),
         additionalArguments: args.testMode ? ['--plug-test-mode'] : [],
       },
     });
@@ -530,11 +538,11 @@ async function bootstrap(): Promise<void> {
     mainWindow.once('ready-to-show', () => {
       windowStateReady = true;
       if (placement.maximized) mainWindow?.maximize();
-      if (!isolated || process.env.PLUG_BACKGROUND_TEST !== '1') mainWindow?.show();
+      if (!backgroundTest) mainWindow?.show();
     });
     mainWindow.webContents.setWindowOpenHandler(({ url, frameName }) => {
       if (url !== 'about:blank' || !/^plug-panel-[a-f0-9-]{36}$/.test(frameName)) return { action: 'deny' };
-      const background = isolated && process.env.PLUG_BACKGROUND_TEST === '1';
+      const background = backgroundTest;
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
@@ -946,6 +954,7 @@ async function bootstrap(): Promise<void> {
   });
   logs('app', 'started', {
     appHome,
+    runtimeHome,
     isolated,
     endpoint,
     safeMode: args.safeMode,
