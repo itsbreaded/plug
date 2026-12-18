@@ -339,8 +339,9 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-agent-icon { width:16px; height:16px; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; background:var(--plug-raised); color:var(--plug-muted); border:1px solid var(--plug-border); }
 .plug-agent-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
 .plug-agent-title { font-size:11.5px; color:var(--plug-foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.plug-agent-detail { font-size:10px; color:var(--plug-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.plug-agent-machine { font-size:9.5px; color:var(--plug-dim); flex:0 0 auto; max-width:62px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-agent-subtitle { display:flex; align-items:baseline; gap:5px; min-width:0; }
+.plug-agent-detail { flex:1; min-width:0; font-size:10px; color:var(--plug-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-agent-machine { font-size:9.5px; color:var(--plug-dim); flex:0 1 auto; min-width:0; max-width:48%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-agent-age { font-size:9.5px; color:var(--plug-dim); flex:0 0 auto; }
 .plug-agent-mark { flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:14px; gap:4px; }
 .plug-agent-mark.blocked { padding:1px 4px; border-radius:4px; background:color-mix(in srgb, var(--plug-blocked) 16%, transparent); color:var(--plug-blocked); font-size:9px; font-weight:600; white-space:nowrap; }
@@ -1314,9 +1315,11 @@ export default function createLayout(api) {
                   <span className="plug-agent-icon"><${Icon} name="terminal" size=${11} /></span>
                   <span className="plug-agent-main">
                     <span className="plug-agent-title">${row.label}</span>
-                    <span className="plug-agent-detail">${row.spaceName}${row.detail ? ` · ${row.detail}` : ''}</span>
+                    <span className="plug-agent-subtitle">
+                      <span className="plug-agent-detail">${row.spaceName}${row.detail ? ` · ${row.detail}` : ''}</span>
+                      ${row.machine ? html`<span className="plug-agent-machine">${row.machine}</span>` : null}
+                    </span>
                   </span>
-                  ${row.machine ? html`<span className="plug-agent-machine">${row.machine}</span>` : null}
                   ${row.age ? html`<span className="plug-agent-age">${row.age}</span>` : null}
                   <span className=${`plug-agent-mark ${row.state}`}>
                     <${AgentStatus} tone=${row.state} />

@@ -4,6 +4,8 @@
 
 ## Default shell
 
+**Accepted (D-111).** Agents rows show the remote machine name on the second line beside the Space and agent details. The first line gives that space to the agent title. Verified with a remote agent on a separate isolated core at 1400 and 940 pixels. Local rows omit the machine label.
+
 **Accepted (D-110).** A pane header and its Agents row show the same terminal ID and details. The pane header tooltip stays close to the pointer. Verified at two window widths.
 
 **Accepted (D-109).** Pane headers blend into the terminal background without a separate border. The status icon sits on the right and uses the same shape and color as Agents. The pane actions expand beside it on header hover or keyboard focus. Verified in isolated Electron at 1400 and 940 pixels with `node app/scripts/working-motion.mjs`. The test checks hidden actions, hover and keyboard reveal, matching idle rings, event delivery, and synchronized terminal output from a fixture.
