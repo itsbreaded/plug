@@ -126,9 +126,10 @@ try {
   };
   if (!process.argv.includes('--peer-only')) {
     await wait("!!box('workspace-source-control')");
-    await ev('$(\'.plug-dock-bar [aria-label="Toggle expanded tool"]\').click()');
+    assert.equal(await ev("!!$('.plug-dock-bar')"), false);
+    await click('workspace-expand');
     await wait("!!$('.plug-dock.expanded')");
-    await ev('$(\'.plug-dock-bar [aria-label="Toggle expanded tool"]\').click()');
+    await click('workspace-expand');
     await wait("!$('.plug-dock.expanded')");
     await click('source-changes-sample.txt');
     await wait("document.body.innerText.includes('before') && document.body.innerText.includes('after')");
@@ -162,9 +163,7 @@ try {
     await click('mode-History');
     await wait("document.body.innerText.includes('Initial')");
     await click('mode-Working Tree');
-    await ev(
-      "const mode=$('[data-compat] select'); mode.value='Explorer';mode.dispatchEvent(new Event('change',{bubbles:true}))",
-    );
+    await click('workspace-explorer');
     await click('explorer-sample.txt');
     await wait("box('git-file-source')?.value?.trim()==='after edit'");
     await capture('explorer');
@@ -205,9 +204,14 @@ try {
       };
     })()`);
     await wait("typeof window.finishPoll==='function'");
-    await ev("$('[data-compat] button').click();window.finishPoll()");
+    assert.ok(
+      await ev(
+        "__plug.kernel.getPluginPalette().some(p=>p.pluginId==='mod-compat' && p.command==='reload-active')",
+      ),
+    );
+    await ev("__plug.kernel.runPluginCommand('reload-active',{},'mod-compat');window.finishPoll()");
     await wait("document.body.innerText.includes('Save drafts before reloading')");
-    await ev('$(\'.plug-dock-bar [aria-label="Close tool"]\').click()');
+    await click('workspace-close');
     await wait("!$('[data-compat]')");
     writeFileSync(join(folder, 'sample.txt'), 'while away');
     await ev(

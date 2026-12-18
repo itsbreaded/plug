@@ -2,12 +2,10 @@ import { choices } from './catalog.js';
 import { settings } from './settings.js';
 import { herdr, session } from './herdr.js';
 
-let active;
-// Each adapter mounts a package and returns {title, render, files} for this tool.
+let active, reloadActive;
 function Panel({ ctx, placement, adapter }) {
   const { React: R } = ctx;
   const h = R.createElement;
-  const reload = R.useRef(null);
   const [, refresh] = R.useReducer((n) => n + 1, 0);
   const [error, report] = R.useState('');
   const [mod, setMod] = R.useState(null);
@@ -93,13 +91,14 @@ function Panel({ ctx, placement, adapter }) {
         if (!closed && watch) timer = setTimeout(replace, 5000);
       }
     }
-    reload.current = () => replace(true);
+    const reload = () => replace(true);
+    reloadActive = reload;
     replace(true);
     return () => {
       closed = true;
       clearTimeout(timer);
       if (active === current?.instance) active = null;
-      reload.current = null;
+      if (reloadActive === reload) reloadActive = null;
       candidate?.dispose();
       current?.cx.dispose();
     };
@@ -127,52 +126,32 @@ function Panel({ ctx, placement, adapter }) {
       'data-compat': name,
       style: { display: 'flex', flexDirection: 'column', height: '100%', width: '100%', minWidth: 0 },
     },
-    placement.dock.header(
-      h(
-        R.Fragment,
-        null,
-        name === 'multiagent-git' &&
-          h(
-            'select',
-            {
-              style: { width: 122, maxWidth: '36%' },
-              className: 'plug-select',
-              'aria-label': 'Open mode',
-              value: '',
-              disabled: !mod,
-              onChange: (e) => mod.openMode(e.target.value),
-            },
-            h('option', { value: '', disabled: true }, 'Open mode'),
-            ...['Explorer', 'Source Control', 'Obsidian'].map((mode) => h('option', { key: mode }, mode)),
-          ),
-        h(
-          'button',
-          {
-            className: 'plug-btn small',
-            onClick: () => reload.current?.(),
-            title: 'Reload ' + root + ' · Experimental · Changes are live',
-          },
-          'Reload',
-        ),
-      ),
-    ),
     issue && h('div', { role: 'alert', style: { color: 'var(--plug-danger)', padding: 6 } }, issue),
     body,
   );
 }
 export default {
-  commands: Object.fromEntries(
-    ['find', 'repositories', 'next-repo', 'prev-repo', 'stage-all', 'unstage-all', 'commit'].map((name) => [
-      name,
-      {
-        title: 'Files & Git · ' + name.replaceAll('-', ' '),
-        run() {
-          if (!active) throw Error('Open Files & Git first');
-          active.command(name);
-        },
+  commands: {
+    'reload-active': {
+      title: 'Reload active herdr mod',
+      run() {
+        if (!reloadActive) throw Error('Open a herdr mod first');
+        return reloadActive();
       },
-    ]),
-  ),
+    },
+    ...Object.fromEntries(
+      ['find', 'repositories', 'next-repo', 'prev-repo', 'stage-all', 'unstage-all', 'commit'].map((name) => [
+        name,
+        {
+          title: 'Files & Git · ' + name.replaceAll('-', ' '),
+          run() {
+            if (!active) throw Error('Open Files & Git first');
+            active.command(name);
+          },
+        },
+      ]),
+    ),
+  },
   panels: {
     'settings.plugin': { render: settings },
     compat: {

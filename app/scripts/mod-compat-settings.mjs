@@ -92,7 +92,9 @@ try {
   await wait("document.body.innerText.includes('First package')");
   await ev("q('.plug-tools .plug-tab-add').click(); tools()[1].click()");
   await wait("document.body.innerText.includes('Second package')");
-  await ev('q(\'.plug-dock-bar [aria-label="Close tool"]\').click()');
+  assert.equal(await ev("!!q('.plug-dock-bar')"), false);
+  await ev("q('.plug-tools .plug-tab-add').click();tools()[1].click()");
+  await wait("!q('.plug-dock')");
   for (let i = 0; i < 9; i++) await ev('api.tabNew(__plug.kernel.getActiveContext().spaceEntry.key,null)');
   await wait(
     "document.querySelectorAll('[role=tab]').length===10 && !!q('.plug-tab-strip [aria-label=\"All tabs\"]')",
@@ -261,7 +263,7 @@ try {
       assert.ok(!row.includes(Buffer.from('ff54bdff', 'hex')), 'Terminal focus leaked over the dock');
       assert.ok(!row.includes(Buffer.from('694487ff', 'hex')), 'Splitter leaked over the dock');
     }
-    await ev("q('.plug-dock-bar button:last-child').click()");
+    await ev("q('.plug-tools .plug-tab-add').click();tools()[13].click()");
     await wait("!q('.plug-dock')");
   }
   console.log('Discovery, switching, dock resize and toolbar overflow passed');

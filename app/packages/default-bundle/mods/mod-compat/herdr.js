@@ -399,16 +399,10 @@ export async function herdr(ctx, cx, root, folder, placement) {
   view.init?.({}, cx);
   preserveDrafts(view, JSON.stringify([root, tab, machine]), cx);
   return {
-    title: manifest.title,
     files,
     dirty: () =>
       view.drafts instanceof Map &&
       [...view.drafts.values()].some((doc) => doc.saving || view.editor?.dirty?.(doc)),
-    openMode(mode) {
-      cx.check();
-      api.setShared('multiagent-git.modeRequest', { mode, at: Date.now() });
-      cx.notify();
-    },
     command(name) {
       cx.check();
       if (!resolveCommand) throw Error('Mod is not waiting for a command');
