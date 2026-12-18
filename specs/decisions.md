@@ -160,3 +160,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-153 | 2026-12-17 | Find and jump to Settings entries and named Spaces and panes from the [command palette](experience.md#command-palette). | Owner |
 | D-155 | 2026-12-18 | Show [live terminal titles](experience.md#default-shell) in pane headers, Agents and the command palette so Codex's title animation follows core events. | Owner |
 | D-156 | 2026-12-18 | Support [hc subagents](subagents.md) and present helpers in Plug's Agents sidebar following herdr-app desktop. | Owner |
+| D-157 | 2026-12-18 | Resolve OQ-043 by matching herdr-app desktop for [explicit terminal kill and ordinary close](subagents.md#focus-peek-and-lifetime). | Owner |

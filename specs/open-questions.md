@@ -9,7 +9,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 ## herdr-core and sharing
 
 ### OQ-043 — Explicit helper tree termination
-**Status:** Open. Only blocks expanding explicit kill behavior in [subagents](subagents.md#focus-peek-and-lifetime).
+**Status:** Resolved by D-157. Follow [desktop termination semantics](subagents.md#focus-peek-and-lifetime).
 **Question:** Should Plug's explicit terminal kill also terminate otherwise surviving hidden descendants, as the desktop command does, or should a separate command offer that behavior?
 **Proposed default:** Keep existing single-target kill and core lifetime behavior. Offer a separately named tree action only after approval, listing affected terminals and stopping traversal at a pane or `herdr.space` label. Revalidate every identity and placement before acting and report partial failure. [Reference](research/herdr-notes.md#subagent-terminals-and-desktop-helpers).
 
