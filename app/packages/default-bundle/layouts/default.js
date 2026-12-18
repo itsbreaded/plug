@@ -246,7 +246,7 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-btn:disabled { opacity:.55; cursor:not-allowed; filter:none; }
 .plug-btn.primary { background:var(--plug-accent); border-color:var(--plug-accent); color:var(--plug-background); font-weight:600; }
 .plug-btn.primary:hover { filter:brightness(1.08); }
-.plug-btn:focus-visible, .plug-icon-btn:focus-visible, .plug-tab-close:focus-visible, .plug-pane-btn:focus-visible, .plug-tab:focus-visible, .plug-settings-tab:focus-visible, .plug-palette-item:focus-visible { outline:2px solid var(--plug-accent); outline-offset:-2px; }
+.plug-search-trigger:focus-visible, .plug-btn:focus-visible, .plug-icon-btn:focus-visible, .plug-tab-close:focus-visible, .plug-pane-btn:focus-visible, .plug-tab:focus-visible, .plug-settings-tab:focus-visible, .plug-palette-item:focus-visible { outline:2px solid var(--plug-accent); outline-offset:-2px; }
 .plug-btn.danger { border-color:color-mix(in srgb, var(--plug-danger) 60%, var(--plug-border)); color:var(--plug-danger); }
 .plug-btn.small { padding:3px 8px; font-size:11px; }
 .plug-btn.ghost { background:transparent; border-color:transparent; color:var(--plug-muted); }
@@ -282,11 +282,10 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 @keyframes plug-pulse { 0%,100% { opacity:.55; } 50% { opacity:1; } }
 .plug-sidebar-top { display:flex; align-items:center; gap:4px; height:38px; min-height:38px; padding:4px 8px; -webkit-app-region:no-drag; }
 .plug-sidebar-top button { -webkit-app-region:no-drag; }
-.plug-search-trigger { flex:1; min-width:0; display:flex; align-items:center; gap:6px; height:30px; padding:0 8px; border-radius:7px; border:1px solid var(--plug-border); background:var(--plug-background); color:var(--plug-dim); cursor:pointer; font-size:11px; text-align:left; }
+.plug-search-trigger { flex:1; min-width:0; display:flex; align-items:center; gap:6px; height:30px; padding:0 8px; border-radius:7px; border:0; background:var(--plug-background); color:var(--plug-dim); cursor:pointer; font-size:11px; text-align:left; }
 .plug-search-logo { width:16px; height:16px; border-radius:4px; display:block; object-fit:cover; flex:0 0 auto; }
-.plug-search-trigger:hover { border-color:color-mix(in srgb, var(--plug-accent) 45%, var(--plug-border)); color:var(--plug-muted); }
+.plug-search-trigger:hover { color:var(--plug-muted); }
 .plug-search-trigger span { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.plug-search-trigger kbd { flex:0 0 auto; font-family:var(--plug-font-ui); font-size:9px; color:var(--plug-dim); border:1px solid var(--plug-border); border-radius:4px; padding:1px 4px; white-space:nowrap; }
 .plug-sidebar-panels { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
 .plug-sidebar-panel { display:flex; flex-direction:column; min-height:0; min-width:0; }
 .plug-sidebar-panel.spaces { flex:0 0 var(--plug-spaces-percent, 56%); min-height:80px; overflow:auto; padding:0 8px 8px; }
@@ -1155,7 +1154,6 @@ export default function createLayout(api) {
         <button type="button" className="plug-search-trigger" title=${shortcutHint('Search or run', 'app.palette')} onClick=${() => api.openOverlay('palette')}>
           <img className="plug-search-logo" src="./icon.png" alt="" />
           <span>Search or run</span>
-          ${shortcutFor('app.palette') && html`<kbd>${shortcutFor('app.palette')}</kbd>`}
         </button>
         <button type="button" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
         <button type="button" className="plug-icon-btn" title=${shortcutHint('Collapse sidebar', 'sidebar.toggle')} onClick=${() => void api.dispatchAction('sidebar.toggle')}><${Icon} name="sidebar" size=${15} /></button>

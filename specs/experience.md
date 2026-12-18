@@ -4,6 +4,8 @@
 
 ## Default shell
 
+- **Accepted (D-097)** The expanded sidebar shows **Search or run** without a border or inline shortcut label. The command palette key binding remains available. Verified in isolated Electron at 1400 and 940 pixels, including opening the palette by clicking the control.
+
 - **Implemented:** the default Layout and light/dark Themes ship as mods. No Plugin is bundled (D-031); the plugin starter is separate. The normal shell is herdr-like: a unified top row with **Search or run**, Settings, tabs and window controls (D-032/D-037/D-038). There is no bottom status bar or separate help menu; `app.help` opens key bindings in Settings. Remaining visual direction is tracked in OQ-008/OQ-035; decisions already made on the shipped shell stand.
 - **Spaces:** the data hierarchy is Machines → Spaces → Tabs → Panes (D-005). The default sidebar shows Machines and Spaces; the tab bar and pane area show Tabs and Panes separately. Machine rows show connection status and agent counts, can collapse, and offer Add Space; Space rows can close and pulse when working (D-032). The parity target includes create/rename/close at the Space, Tab and Pane levels, splitting, zoom, move/reorder, and choosing a Space directory (OQ-023 for cwd policy).
 - **Agents:** Blocked/Done/Working/Idle groups, idle collapsed by default; working spinners on agent rows and tabs; clicking a Done agent focuses its pane and clears Done (D-032). Keep herdr parity as the target for recognition, naming, status rollups and per-client seen/done behavior; the complete [harness support layer](herdr-core.md#harness-support-day-one-d-010) and notification semantics remain open (OQ-005, OQ-021).
