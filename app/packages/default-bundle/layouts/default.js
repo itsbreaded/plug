@@ -282,7 +282,7 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 @keyframes plug-pulse { 0%,100% { opacity:.55; } 50% { opacity:1; } }
 .plug-sidebar-top { display:flex; align-items:center; gap:4px; height:38px; min-height:38px; padding:4px 8px; -webkit-app-region:no-drag; }
 .plug-sidebar-top button { -webkit-app-region:no-drag; }
-.plug-search-bar { display:flex; align-items:center; flex:1; min-width:0; height:30px; padding-right:2px; border-radius:7px; background:var(--plug-background); }
+.plug-search-bar { display:flex; align-items:center; flex:1; min-width:0; box-sizing:border-box; height:30px; padding-right:2px; border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-background); }
 .plug-search-bar .plug-icon-btn { flex:none; }
 .plug-search-trigger { flex:1; min-width:0; display:flex; align-items:center; height:100%; padding:0 8px; border-radius:7px; border:0; background:transparent; color:var(--plug-dim); cursor:pointer; font-size:11px; text-align:left; }
 .plug-search-trigger:hover { color:var(--plug-muted); }
