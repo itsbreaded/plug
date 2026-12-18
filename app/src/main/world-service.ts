@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { notificationProgram } from './terminal-notes';
 import { olderCore, updateMachine } from './machine-update';
 import { sshSuggestions } from './ssh-config';
 import os from 'node:os';
@@ -204,22 +205,26 @@ export class WorldService extends EventEmitter {
   private readonly channelToAddress = new Map<number, string>();
   private readonly unclaimed = new Map<number, Buffer[]>();
   private unclaimedBytes = 0;
-  private readonly lastActivity = new Map<string, string>();
+  private readonly programNames: ReadonlyMap<string, string>;
+  private readonly lastActivity = new Map<string, { sig: string; program?: string; created?: number }>();
   private hasSnapshot = false;
   private snapshot: WorldSnapshot;
   private docCache = new Map<string, unknown>();
   private logSink: (entry: Record<string, unknown>) => void = () => {};
 
   constructor({
+    programNames,
     pipePath,
     expectedCoreId,
     clipboardReader,
   }: {
+    programNames?: ReadonlyMap<string, string>;
     pipePath: string;
     expectedCoreId?: string | null;
     clipboardReader: ClipboardReader;
   }) {
     super();
+    this.programNames = programNames ?? new Map();
     this.pipePath = pipePath;
     this.expectedCoreId = expectedCoreId || null;
     this.clipboardReader = clipboardReader;
@@ -509,24 +514,26 @@ export class WorldService extends EventEmitter {
       const statusState = t.status?.state ? String(t.status.state) : '';
       const sig = `${t.state || ''}:${statusState}:${t.reason || ''}`;
       const previous = this.lastActivity.get(t.address);
-      this.lastActivity.set(t.address, sig);
-      if (!this.hasSnapshot || previous === undefined || previous === sig) continue;
+      // Some updates omit the app, and core may clear status at exit.
+      const sameTerminal = previous && previous.created === t.created_ms;
+      const program = notificationProgram(t, this.programNames)
+        ?? (sameTerminal && !t.status?.app && (statusState || t.state === 'finished') ? previous.program : undefined);
+      this.lastActivity.set(t.address, { sig, program, created: t.created_ms });
+      if (!this.hasSnapshot || previous === undefined || previous.sig === sig) continue;
       if (
         t.state === 'live' &&
         (statusState === 'done' || statusState === 'blocked' || statusState === 'error')
       ) {
-        const label = t.status?.label || t.status?.title || t.title || t.name || t.id;
+        const event = statusState === 'done' ? 'finished' : statusState === 'blocked' ? 'needs attention' : 'reported an error';
         this.emit('terminal-note', {
           address: t.address,
-          title: `Terminal ${t.id}: ${statusState}`,
-          body: typeof label === 'string' ? label : '',
+          title: `${program ?? 'Agent'} ${event}`,
           tone: statusState === 'blocked' || statusState === 'error' ? 'warning' : 'success',
         });
       } else if (t.state === 'finished') {
         this.emit('terminal-note', {
           address: t.address,
-          title: `Terminal ${t.id} exited`,
-          body: t.reason ? `Reason: ${t.reason}` : 'Program ended',
+          title: `${program ?? 'Terminal'} exited`,
           tone: 'info',
         });
       }

@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Harness notification titles
+
+2026-12-17, D-107. Isolated app/scripts/sidebar-notifications.mjs run plug-sidebar-mxsatv66-hr9m2 showed “Codex finished” alone at 1120 and 620 px and verified click-to-focus and dismissal. Tests in terminal-notes.test.ts cover done, blocked, error, exit, missing app, aliases and remote routing. Windows receives the same title and empty body. Native banners and Windows activation remain unverified because background tests suppress OS notifications.
+
 ## Startup guidance
 
 2026-12-17, Windows, hc 0.1.23. Built with `npm.cmd --prefix app run build` and scripts/build-portable.mjs in a private packaging directory. Ran `node app/scripts/startup-guidance.mjs <portable folder> <Claude directory> <Copilot directory> <OpenCode directory>`. Local npm Pi and Codex were on PATH. The other binaries came from temporary unpacking of @anthropic-ai/claude-code-win32-x64@2.1.352, @github/copilot-win32-x64@1.0.128 and opencode-windows-x64@1.19.6 with npm pack --ignore-scripts. The ordinary PATH had only VS Code's Copilot shim, no working Claude CLI and no OpenCode. No global installs.

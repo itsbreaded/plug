@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { loadProgramNames } from './terminal-notes';
 import os from 'node:os';
 import path from 'node:path';
 import type { BootstrapInfo, ModSnapshot, ToastMessage } from '@plug/sdk';
@@ -241,6 +242,8 @@ async function bootstrap(): Promise<void> {
     storage.log({ area, event, ...data });
   };
   const world = new WorldService({
+    programNames: args.noBundledMods || args.safeMode ? undefined
+      : loadProgramNames(path.join(bundledDir, 'mods', 'harness-support', 'names.json')),
     pipePath: endpoint,
     expectedCoreId,
     clipboardReader: () => hostClipboard.read(),

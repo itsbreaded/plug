@@ -1069,7 +1069,7 @@ export class Kernel {
       return;
     }
     const terminal = terminalForAddress(this.state.world, address);
-    if (terminal) this.addToast({ title: `Terminal ${terminal.id} is not in an open pane`, tone: 'info' });
+    if (terminal) this.addToast({ title: 'This terminal is not in an open pane', tone: 'info' });
   }
 
   getActiveContext(): ActiveContext {

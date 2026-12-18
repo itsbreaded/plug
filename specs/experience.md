@@ -61,6 +61,8 @@ The current `keys.json` merges user `global` and `terminal` overrides with bundl
 
 ## Notifications — Accepted + open (D-011, OQ-021)
 
+- **D-107.** Show just the harness type and event in both notification surfaces, for example “Codex finished” or “Claude Code needs attention”. Omit nicknames, terminal IDs and free-form titles. Use Agent for an unidentified reporter and Terminal for an unidentified exit. Preserve the address for activation and the Pane and Agent hover tooltips.
+
 - **Required:** the bundled UI provides in-app and OS notifications, with settings. Events follow herdr: at least agent done and blocked, plus other events herdr notifies on. Clicking a notification focuses the originating pane.
 - **Implementation status:** the app has in-app and native notification primitives; those do not establish full bundled agent-event delivery or click-to-focus parity. Configurable sound alerts remain part of the target.
 - **Proposed/open (OQ-021/OQ-022):** notification history, per-event sounds, per-client seen/done semantics, OS permission prompts, and minimized/tray/background behavior. The proposal is to require the app to be running.
