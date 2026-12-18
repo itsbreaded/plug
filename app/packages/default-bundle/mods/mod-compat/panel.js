@@ -28,7 +28,7 @@ async function asset(path, binary) {
   return { code: 0, stdout: url.split(',')[1] };
 }
 
-export function plugin(id, views, standalone) {
+export function plugin(id, views, standalone, resumeHome) {
   const enabled = (name) => Object.hasOwn(views, name);
   const start = (ctx, cx, root, folder, placement) =>
     mount(ctx, cx, root, folder, placement, {
@@ -36,6 +36,7 @@ export function plugin(id, views, standalone) {
       child: start,
       enabled,
       asset,
+      resumeHome,
       missing: (name) => 'Missing imported dialog: ' + name,
     });
   function Panel({ ctx, name, placement }) {

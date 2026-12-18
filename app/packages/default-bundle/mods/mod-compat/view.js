@@ -175,9 +175,8 @@ export async function mount(ctx, cx, root, folder, placement, services) {
   function guestPath(path) {
     const prefix = cache.home + '/mods/multiagent-session-resume/kit/';
     if (typeof path === 'string' && path.startsWith(prefix) && enabled('multiagent-session-resume')) {
-      if (asset) throw Error('Session installer scripts are not included in the imported package.');
       const name = path.slice(prefix.length);
-      if (['install.ps1', 'install.py'].includes(name))
+      if (!asset && ['install.ps1', 'install.py'].includes(name))
         return directory + '/multiagent-session-resume/kit/' + name;
     }
     return path;
@@ -403,7 +402,10 @@ export async function mount(ctx, cx, root, folder, placement, services) {
       cx.check();
       return writeText(ctx.host, path, text, expected, cx.check);
     },
-    appHome: () => cache.home,
+    appHome: () =>
+      (name === 'multiagent-session-resume' || name === 'multiagent-tabs') && services.resumeHome
+        ? services.resumeHome
+        : cache.home,
     notify: (title, body) => {
       cx.check();
       ctx.notify(String(title?.title ?? title), title?.body ?? body);
@@ -623,6 +625,12 @@ export async function mount(ctx, cx, root, folder, placement, services) {
               style: {
                 position: placement.tree ? 'fixed' : 'absolute',
                 inset: placement.tree ? '8%' : 0,
+                outline: 'none',
+                ...(placement.tree && {
+                  borderRadius: 8,
+                  border: '1px solid var(--plug-border)',
+                  boxShadow: '0 12px 42px #0009',
+                }),
                 background: 'var(--plug-background)',
                 zIndex: 20,
                 overflow: 'auto',

@@ -1,11 +1,152 @@
 // Shared by the generated Layout only. The editable tree follows this function.
-export function layout(api, id, initial, theme) {
+export function layout(api, id, initial, theme, terminal = {}) {
   const { React: R, TerminalPane } = api,
     h = R.createElement;
+  function Palette({ colors }) {
+    const [query, search] = R.useState('');
+    const [selected, select] = R.useState(0);
+    const [error, report] = R.useState('');
+    const list = R.useRef(null);
+    const terms = query.toLowerCase().trim().split(/\s+/);
+    const entries = api.getPaletteItems().filter((item) => {
+      const text = [item.title, item.words, item.group].join(' ').toLowerCase();
+      return terms.every((term) => text.includes(term));
+    });
+    const index = Math.min(selected, entries.length - 1);
+    R.useLayoutEffect(() => {
+      list.current?.children[index]?.scrollIntoView({ block: 'nearest' });
+    }, [index, query]);
+    const close = () => api.openOverlay(null);
+    async function run(item) {
+      if (!item) return;
+      try {
+        await item.run();
+        if (api.getState().overlay === 'palette') close();
+      } catch (e) {
+        report(e.message);
+      }
+    }
+    function key(event) {
+      if (event.isComposing) return;
+      event.stopPropagation();
+      if (event.key === 'Escape') close();
+      else if (event.key === 'Enter') void run(entries[index]);
+      else if (['ArrowUp', 'ArrowDown'].includes(event.key) && entries.length)
+        select((index + (event.key === 'ArrowUp' ? -1 : 1) + entries.length) % entries.length);
+      else return;
+      event.preventDefault();
+    }
+    return h(
+      'div',
+      {
+        style: {
+          position: 'fixed',
+          inset: 0,
+          zIndex: 100,
+          background: '#0006',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'start',
+          paddingTop: '10vh',
+        },
+        onMouseDown: (e) => {
+          if (e.target === e.currentTarget) close();
+        },
+      },
+      h(
+        'section',
+        {
+          role: 'dialog',
+          'aria-label': 'Command palette',
+          onKeyDown: key,
+          style: {
+            width: 'min(560px,94vw)',
+            background: colors.surface,
+            border: '1px solid ' + colors.border,
+            borderRadius: 9,
+            padding: 8,
+            boxShadow: '0 12px 42px #0006',
+          },
+        },
+        h('input', {
+          autoFocus: true,
+          role: 'combobox',
+          'aria-label': 'Search or run',
+          'aria-controls': 'commands',
+          'aria-expanded': true,
+          'aria-activedescendant': index >= 0 ? 'command-' + index : undefined,
+          value: query,
+          placeholder: 'Search or run',
+          onChange: (e) => {
+            search(e.target.value);
+            select(0);
+            report('');
+          },
+          style: {
+            boxSizing: 'border-box',
+            width: '100%',
+            borderRadius: 5,
+            border: '1px solid ' + colors.accent,
+            outline: 'none',
+            background: colors.background,
+            color: colors.foreground,
+            padding: 10,
+            font: 'inherit',
+          },
+        }),
+        error && h('div', { role: 'alert', style: { color: colors.danger } }, error),
+        h(
+          'div',
+          {
+            id: 'commands',
+            role: 'listbox',
+            ref: list,
+            style: { maxHeight: '60vh', overflowY: 'auto', marginTop: 6 },
+          },
+          entries.length
+            ? entries.map((item, i) =>
+                h(
+                  'div',
+                  {
+                    key: i,
+                    id: 'command-' + i,
+                    role: 'option',
+                    'aria-selected': index === i,
+                    onMouseDown: (e) => e.preventDefault(),
+                    onClick: () => run(item),
+                    onMouseMove: () => select(i),
+                    style: {
+                      display: 'flex',
+                      gap: 10,
+                      justifyContent: 'space-between',
+                      cursor: 'pointer',
+                      padding: '7px 10px',
+                      borderRadius: 4,
+                      background: index === i ? colors.selected : 'transparent',
+                    },
+                  },
+                  item.title,
+                  h('span', { style: { color: colors.muted } }, item.group),
+                ),
+              )
+            : 'No matching commands',
+        ),
+      ),
+    );
+  }
   return function ImportedLayout() {
-    api.useKernelState();
+    const state = api.useKernelState();
     const colors = api.useTheme();
-    api.useLayoutAppearance({ theme, fontSize: initial.font_size });
+    api.useLayoutAppearance({ ...terminal, theme, fontSize: initial.font_size });
+    const button = {
+      WebkitAppRegion: 'no-drag',
+      border: '1px solid ' + colors.border,
+      background: colors.surface,
+      color: colors.foreground,
+      padding: '3px 8px',
+      borderRadius: 4,
+      cursor: 'pointer',
+    };
     const active = api.getActiveContext(),
       tab = active.tabEntry,
       space = active.spaceEntry;
@@ -170,19 +311,23 @@ export function layout(api, id, initial, theme) {
           'button',
           {
             className: 'plug-btn small',
-            style: {
-              WebkitAppRegion: 'no-drag',
-              border: '1px solid ' + colors.border,
-              background: colors.surface,
-              color: colors.foreground,
-              padding: '3px 8px',
-              borderRadius: 4,
-              cursor: 'pointer',
-            },
+            style: button,
             onClick: () => api.setSettings({ layout: 'default' }),
           },
           'Default layout',
         ),
+        theme &&
+          state.themeId !== theme &&
+          h(
+            'button',
+            {
+              style: { ...button, marginLeft: 8 },
+              'data-import-theme': theme,
+              title: 'Set ' + theme + ' as your Plug theme',
+              onClick: () => api.setSettings({ theme }),
+            },
+            'Use imported theme',
+          ),
       ),
       !ready &&
         h(
@@ -206,6 +351,7 @@ export function layout(api, id, initial, theme) {
               )
             : 'Waiting for ' + id + ' views. If unavailable, check Plugins from the default layout.',
         ),
+      state.overlay === 'palette' && h(Palette, { colors }),
       space ? render(tree.root) : h('button', { onClick: () => api.spaceNew({}) }, 'New space'),
     );
   };

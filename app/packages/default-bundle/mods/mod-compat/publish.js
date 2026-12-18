@@ -126,6 +126,35 @@ export function publish(fs, path, { userHome, token, source, id, files, packages
       for (const area of ['frame', 'icons'])
         copy(path.join(source.root, area), path.join(dir, 'assets', area));
     }
+    // Resume scans use the same package-local kit from both Tabs and the dialog.
+    // Only copy the published inputs. Never include records, caches or user config.
+    if (packages.includes('multiagent-session-resume')) {
+      const base = path.join(source.mods, 'multiagent-session-resume', 'kit');
+      const kit = path.join(dir, 'assets', 'mods', 'multiagent-session-resume', 'kit');
+      for (const file of [
+        'manifest.json',
+        'install.ps1',
+        'install.py',
+        'src/hook.ps1',
+        'src/resume.ps1',
+        'src/session_resume.py',
+        'src/shell-init.sh',
+        'src/omp-hook.ts',
+        'src/pi-hook.ts',
+      ]) {
+        const input = path.join(base, file);
+        if (!fs.existsSync(input)) continue;
+        if (!fs.lstatSync(input).isFile() || !within(base, fs.realpathSync(input)))
+          throw Error('Expected a local Session Resume kit file.');
+        const output = path.join(kit, file);
+        mkdir(path.dirname(output));
+        create(output, fs.readFileSync(input));
+      }
+      create(
+        path.join(dir, 'resume-path.js'),
+        'export default ' + JSON.stringify(path.join(dir, 'assets')) + ';\n',
+      );
+    }
     // Publish discovery files last. Never truncate existing user work.
     if (files.theme) create(path.join(target, 'themes', id + '.json'), files.theme);
     if (files.layout) create(path.join(target, 'layouts', id + '.js'), files.layout);

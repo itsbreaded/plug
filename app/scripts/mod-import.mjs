@@ -113,6 +113,32 @@ try {
       await wait("!q('[data-region=" + region + "]')?.offsetWidth");
       if (!main) {
         await wait("api.getState().themeId==='imported-layout-multiagent-jira'");
+        await ev("q('[data-gpui=sheet-search]').click()");
+        await wait("!!q('[role=combobox]')");
+        await ev(
+          `(()=>{const el=q('[role=combobox]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'cyberpunk');el.dispatchEvent(new Event('input',{bubbles:true}))})()`,
+        );
+        await wait("q('#commands [role=option]')?.textContent.toLowerCase().includes('cyberpunk')");
+        await cdp.screenshot(join(run.screensDir, 'palette.png'));
+        await ev(
+          "q('[role=combobox]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))",
+        );
+        await wait("api.getState().themeId==='cyberpunk' && !!q('[data-import-theme]') && !q('#commands')");
+        await ev("q('[data-import-theme]').click()");
+        await wait("api.getState().themeId==='imported-layout-multiagent-jira'&& !q('[data-import-theme]')");
+        await ev("q('[data-gpui=session-resume-toggle]').click()");
+        await wait("!!q('[data-gpui=session-resume]')");
+        await wait("q('[data-gpui=session-resume]')?.innerText.includes('Scan complete.')");
+        await ev("q('[data-gpui=btn-rescan]').click()");
+        await wait("q('[data-gpui=session-resume]')?.innerText.includes('Scan complete.')");
+        assert.ok(
+          await ev(
+            "q('[data-gpui=session-resume]').textContent.includes('imported-layout-multiagent-jira/assets/mods/multiagent-session-resume/kit')",
+          ),
+        );
+        await cdp.screenshot(join(run.screensDir, 'resume.png'));
+        await ev("q('[data-gpui=session-resume] [data-gpui=btn-close]').click()");
+        await wait("!q('[data-gpui=session-resume]')");
         await ev("q('[data-gpui=jira-main-toggle]').click()");
         await wait("q('[data-region=jira-view]')?.offsetWidth>0");
         await ev("q('[data-gpui=jira-main-toggle]').click()");
@@ -142,7 +168,7 @@ try {
 } catch (error) {
   console.error(
     await app?.cdp.evaluate(
-      "({text:document.body.innerText.replace(/ +/g,' ').slice(-650),errors:__plug.kernel.getState().pluginErrors})",
+      "({resume:q('[data-gpui=session-resume]')?.innerText.slice(0,340),text:document.body.innerText.replace(/ +/g,' ').slice(-650),errors:__plug.kernel.getState().pluginErrors})",
     ),
   );
   throw error;

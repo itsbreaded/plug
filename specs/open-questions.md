@@ -219,6 +219,8 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Question:** How are mod ids/names determined (directory name?), what happens when user and bundled mods share an id (user overrides? both loaded?), are prefixes required (herdr-app requires custom mods to be prefixed), and where does Plugin enable/disable state live?
 **Proposed default:** Id = directory name; user mod with the same id overrides bundled (with a visible indicator); Plugin enable state stored in kernel settings keyed by id; no required prefix, but docs recommend a namespace prefix.
 
+**Repeat imports (open).** [Editable imports](mods.md#editable-desktop-imports) currently refuse collisions. Should a repeat import create a separate copy or update unchanged generated files? Proposed default is a separately named copy of the layout, companion and theme together, preserving edits and the current selection.
+
 ### OQ-030 — Layout contract and plugin coupling
 **[Showcase scope accepted under D-163](mods.md#showcase-acceptance-checks).** Test desktop focus, Tab restoration and replaceable terminal status UI.
 **Status:** Open for the stable Layout/Plugin contract. D-136 requires both [Space row rendering options](mods.md#space-row-contributions). D-029 and D-055 document the [v1 hosted slots and placement](mods.md#layout).

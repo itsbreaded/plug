@@ -95,6 +95,22 @@ it('collects repeated placements, pane headers and transitive dialogs once and p
     fs.writeFileSync(path.join(dir, 'main.js'), 'my edits');
     expect(install).toThrow('already exists');
     expect(fs.readFileSync(path.join(dir, 'main.js'), 'utf8')).toBe('my edits');
+    const resume = 'multiagent-session-resume';
+    const kit = path.join(source.mods, resume, 'kit');
+    fs.mkdirSync(kit, { recursive: true });
+    fs.writeFileSync(path.join(kit, 'manifest.json'), '{}');
+    fs.writeFileSync(path.join(kit, 'install.ps1'), 'fixture');
+    fs.writeFileSync(path.join(kit, 'records.json'), 'private');
+    const plugin = await plan(host, { ...source, plugin: [resume] }, 'plugin', resume, async () => '');
+    publish(fs, path, { ...plugin, userHome: home, token });
+    const imported = path.join(home, 'mods', plugin.id);
+    expect(fs.readdirSync(path.join(imported, 'assets', 'mods', resume, 'kit')).sort()).toEqual([
+      'install.ps1',
+      'manifest.json',
+    ]);
+    expect(fs.readFileSync(path.join(imported, 'resume-path.js'), 'utf8')).toContain(
+      JSON.stringify(path.join(imported, 'assets')),
+    );
     source.plugin.splice(1, 1);
     await expect(build()).rejects.toThrow('Missing layout mod');
   } finally {

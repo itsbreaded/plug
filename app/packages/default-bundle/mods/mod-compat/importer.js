@@ -86,9 +86,16 @@ export async function plan(host, source, kind, name, readTemplate = template) {
     }
     visit(root);
     const linked = validName(root.theme) && source.theme.includes(root.theme);
+    let terminal = {};
     if (linked || root.colors) {
       const raw = linked ? await readTheme(root.theme) : {};
-      files.theme = json(theme({ ...raw, colors: { ...raw.colors, ...root.colors } }));
+      const colors = { ...raw.colors, ...root.colors };
+      files.theme = json(theme({ ...raw, colors }));
+      terminal = {
+        background: colors.terminal_background ?? raw.background,
+        foreground: colors.terminal_foreground ?? raw.foreground,
+        cursor: raw.cursor,
+      };
     }
     if (root.theme && !linked)
       notes.add('Theme ' + root.theme + ' was unavailable. Check the fallback colors.');
@@ -100,6 +107,8 @@ export async function plan(host, source, kind, name, readTemplate = template) {
       JSON.stringify(queue.size ? id : null) +
       ', tree, ' +
       (files.theme ? JSON.stringify(id) : 'undefined') +
+      ', ' +
+      JSON.stringify(terminal) +
       ');\n';
     notes.add(
       'Check resizing, window chrome, shortcuts and layout options. The tree uses the saved defaults.',
@@ -139,6 +148,13 @@ export async function plan(host, source, kind, name, readTemplate = template) {
       'vendor/LICENSE',
     ])
       files[file] = await readTemplate(file);
+    const resume = packages.includes('multiagent-session-resume');
+    if (resume) {
+      imports.push("import resumeHome from './resume-path.js';");
+      notes.add(
+        'Session Resume uses the local kit under assets/mods/multiagent-session-resume. Update resume-path.js if moving this plugin. Installing hooks requires an explicit action in Resume.',
+      );
+    }
     files['main.js'] =
       "import {plugin} from './panel.js';\n" +
       imports.join('\n') +
@@ -148,9 +164,10 @@ export async function plan(host, source, kind, name, readTemplate = template) {
       entries.join(',\n') +
       '\n}, ' +
       JSON.stringify(kind === 'plugin' ? name : null) +
+      (resume ? ', resumeHome' : '') +
       ');\n';
     notes.add(
-      'Review host commands, shortcuts, dynamic dialogs and external services before relying on them. Credentials, settings and installer scripts were not imported.',
+      'Review host commands, shortcuts, dynamic dialogs and external services before relying on them. Credentials and settings were not imported.',
     );
     files['MIGRATION.md'] =
       '# ' +
