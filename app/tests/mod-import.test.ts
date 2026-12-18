@@ -54,6 +54,7 @@ it('collects repeated placements, pane headers and transitive dialogs once and p
       theme: [],
     };
     const root = {
+      colors: { background: '#010203', foreground: '#abcdef' },
       type: 'row',
       children: [
         { type: 'block', content: { mod: 'bar', props: { part: 'top' } } },
@@ -89,12 +90,27 @@ it('collects repeated placements, pane headers and transitive dialogs once and p
     expect(install).toThrow('already exists');
     expect(fs.readFileSync(layout, 'utf8')).toBe('custom');
     expect(fs.existsSync(dir)).toBe(false);
-    fs.unlinkSync(layout);
+    const themeFile = path.join(home, 'themes', result.id + '.json');
+    expect(fs.existsSync(themeFile)).toBe(false);
+    fs.renameSync(layout, path.join(base, 'original.js'));
     install();
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'mod.json'), 'utf8')).enabledByDefault).toBe(false);
     fs.writeFileSync(path.join(dir, 'main.js'), 'my edits');
     expect(install).toThrow('already exists');
     expect(fs.readFileSync(path.join(dir, 'main.js'), 'utf8')).toBe('my edits');
+    fs.writeFileSync(layout, 'custom layout');
+    fs.writeFileSync(themeFile, 'custom theme');
+    fs.renameSync(dir, path.join(base, 'saved-plugin'));
+    fs.renameSync(layout, path.join(base, 'saved.js'));
+    expect(install).toThrow('already exists');
+    expect(fs.existsSync(dir)).toBe(false);
+    expect(fs.existsSync(layout)).toBe(false);
+    fs.renameSync(themeFile, path.join(base, 'saved.json'));
+    install();
+    expect(fs.readFileSync(layout, 'utf8')).toBe(result.files.layout);
+    expect(fs.readFileSync(path.join(base, 'saved-plugin', 'main.js'), 'utf8')).toBe('my edits');
+    expect(fs.readFileSync(path.join(base, 'saved.js'), 'utf8')).toBe('custom layout');
+    expect(fs.readFileSync(path.join(base, 'saved.json'), 'utf8')).toBe('custom theme');
     const resume = 'multiagent-session-resume';
     const kit = path.join(source.mods, resume, 'kit');
     fs.mkdirSync(kit, { recursive: true });

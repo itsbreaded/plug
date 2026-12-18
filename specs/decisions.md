@@ -184,3 +184,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-178 | 2026-12-18 | Align the right edge of the remote machine name beneath the existing timestamp in [Agents rows](experience.md#default-shell). Extends D-111. | Owner |
 | D-179 | 2026-12-18 | Support [editable Herdr imports](mods.md#editable-desktop-imports) for whole layouts with their dependent mods, individual mods and themes. The goal is working Plug files that users and external agents can change independently after migration. Extends D-177. | Owner |
 | D-180 | 2026-12-18 | Keep [imported layouts, plugins and themes](mods.md#editable-desktop-imports) exclusively in user storage. Never publish imports into a bundle. | Owner |
+| D-181 | 2026-12-18 | [Repeat imports](mods.md#editable-desktop-imports) must refuse existing destinations. Leave backups and moving files to the user or their external AI before retrying. Resolves the repeat import part of OQ-029. | Owner |

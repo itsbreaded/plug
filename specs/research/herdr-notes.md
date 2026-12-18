@@ -68,6 +68,8 @@ The installed Files & Git package checked on 2026-12-18 differs from a90e453 in 
 
 ### Editable import exercise
 
+D-181. The [collision test](../../app/tests/mod-import.test.ts) exercises a customized layout, companion plugin and theme in a disposable profile. It moves each destination externally, checks that a remaining collision still blocks the import and verifies that retrying after all three moves preserves the backed-up edits.
+
 2026-12-18, spec 05, D-179 and D-180. The [import exercise](../../app/scripts/mod-import.mjs) uses a disposable profile, separate core and copied desktop inputs. Static translation accepted all 34 installed packages. The four saved layouts are terminals, main, win98 and multiagent-jira. The latter has six distinct directly placed packages, two Jira placements and sixteen packages including referenced dialogs. Some icons are loaded from other packages without a JavaScript import. Copy the referenced artwork too.
 
 Run `plug-import-mxtd9c0m-sqepu` moved the copied source offline and disabled Mod Compatibility. An edit to the generated Files module changed the row identifier used to open a sample file. Changes and Files & Git displayed the Git change. Each layout enabled its own companion and rendered a core pane at 1280 and 680 pixels. Main opened and closed Files. Multiagent Jira used the imported palette, toggled Files & Git and switched between the Jira page and the workspace. The standalone Atom One Dark theme applied. This did not test Jira authentication, installers, every dialog or keyboard shortcuts. Next exercise command and shortcut routing against the translated views.
