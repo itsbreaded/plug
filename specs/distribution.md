@@ -47,4 +47,6 @@ The [Windows build](https://github.com/itsbreaded/plug/actions/runs/50258221024)
 
 ## Desktop v0.1.9
 
-2026-12-18. Prepare all three desktop packages with the opt-in [Mod Compatibility plugin](mods.md#experimental-mod-compatibility). Verify the public Windows upgrade from v0.1.8 and native Unix package replacement.
+2026-12-18. [v0.1.9](https://github.com/itsbreaded/plug/releases/tag/v0.1.9) shipped the opt-in [Mod Compatibility plugin](mods.md#experimental-mod-compatibility) at 672119e. The Windows portable build passed the isolated Files & Git exercise locally and with a disposable peer. The [Windows](https://github.com/itsbreaded/plug/actions/runs/50323178612), [Unix](https://github.com/itsbreaded/plug/actions/runs/50323178351) and [spec](https://github.com/itsbreaded/plug/actions/runs/50323178433) checks passed before tagging.
+
+The [release workflow](https://github.com/itsbreaded/plug/actions/runs/50325781125) published once after retrying a Mac runner allocation timeout. The installer, blockmap, latest.yml, Linux x64 Debian package and Apple Silicon ZIP matched GitHub's digests. The installer also matched the public feed's SHA-512. On Windows, v0.1.8 installed v0.1.9 through Search, verified 46 bundled files and relaunched with the same home. Linux and Mac passed native replacement and restart tests using local feeds. Both selected their public package for v0.1.8 and declined v0.1.9 as current. Installed Unix upgrades from the public feed and interactive Linux authorization remain unverified.
