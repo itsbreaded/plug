@@ -1,5 +1,11 @@
 # Product
 
+## Public product tour
+
+**Accepted (D-160).** The [README](../README.md) shows shipped features, installation and the actual UI. Use the [README refresh skill](../.agents/skills/plug-readme/SKILL.md) after visible changes. Capture an isolated workspace with fictional activity and review every image and link before publication. Keep reference notes portable and exclude personal paths, hosts, credentials and session identifiers from tracked examples.
+
+**Evidence.** On 2026-12-18 the Windows Electron demo rendered six Spaces, five agent rows and three active panes. Run `plug-showcase-mxsmgejk-j1c53` produced the reviewed workspace, command palette and plugin settings captures at double resolution. The gallery check verified the PNGs and repository links.
+
 ## One line
 
 A customizable alternative to **herdr-app desktop**: an Electron client of herdr-core with a stable Ghostty terminal and a normal UI loaded at runtime as mods. The kernel owns the minimal recovery UI (D-021).

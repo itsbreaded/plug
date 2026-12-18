@@ -1,0 +1,4 @@
+interface:
+  display_name: "Plug README"
+  short_description: "Capture Plug in Electron and refresh its README"
+  default_prompt: "Use $plug-readme to refresh the README with current screenshots and features."

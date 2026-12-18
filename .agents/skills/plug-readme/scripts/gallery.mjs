@@ -1,0 +1,33 @@
+// Run with a reviewed showcase run ID to refresh the gallery, or no arguments to check it.
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../../../../', import.meta.url));
+const gallery = join(root, 'docs', 'screenshots');
+const run = process.argv[2];
+if (run) assert.match(run, /^plug-showcase-[a-z0-9]+-[a-z0-9]+$/);
+const source = run ? join(root, 'app', '.runs', run, 'screens') : gallery;
+const readme = readFileSync(join(root, 'README.md'), 'utf8');
+assert.doesNotMatch(readme, /(?:[A-Z]:[\\/](?!\/)|file:\/\/|~[\\/]|\/(?:home|users)\/|\.runs[\\/]|--git-dir|\\\\\.\\pipe)/i);
+const files = ['workspace', 'palette', 'plugins'].map(scene => {
+  const file = scene + '.png';
+  assert.ok(readme.includes('docs/screenshots/' + file), file + ' is missing from README');
+  const data = readFileSync(join(source, file));
+  assert.equal(data.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  const w = data.readUInt32BE(16), h = data.readUInt32BE(20);
+  assert.ok(w >= 1000 && h >= 400 && data.length > 10000, file + ' is unexpectedly small');
+  console.log(file, w, h);
+  return { file, data };
+});
+if (run) {
+  mkdirSync(gallery, { recursive: true });
+  for (const { file, data } of files) writeFileSync(join(gallery, file), data);
+}
+for (const [, link] of readme.matchAll(/(?:\]\(|(?:src|href)=")([^")]+)[")]/g)) {
+  if (link.startsWith('https://')) continue;
+  const file = link.split('#')[0];
+  assert.ok(!file.startsWith('/') && !file.includes('..') && existsSync(resolve(root, file)), link);
+}
+console.log('README paths and gallery passed');
