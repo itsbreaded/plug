@@ -1,0 +1,98 @@
+import type { WorldSnapshot } from '@plug/sdk';
+import { describe, expect, it, vi } from 'vitest';
+import { AutomationDispatcher } from '../src/main/automation-dispatch';
+import { WorldService } from '../src/main/world-service';
+import { methods, validate } from '../src/shared/automation';
+
+const fixture = () => {
+  const service = new WorldService({ pipePath: 'fixture', clipboardReader: async () => ({ hasText: false, text: '', hasImage: false, imagePng: null }) });
+  const doc = (machine: string | null) => ({
+    machine, spaces: [{ id: 's', tabs: [{ id: 't', root: { id: 'p', type: 'block' as const, content: { terminal: 't1' } } }] }],
+  });
+  const snapshot: WorldSnapshot = {
+    connected: true, coreId: 'core', coreVersion: 'fixture', machines: [{ name: 'remote', connected: true }],
+    docs: [doc(null), doc('remote')], terminals: [], updatedAt: 0,
+  };
+  vi.spyOn(service, 'getSnapshot').mockReturnValue(snapshot);
+  const action = vi.spyOn(service, 'action').mockResolvedValue({ ok: true });
+  const render = vi.fn(async (): Promise<unknown> => ({ machine: 'remote', spaceId: 's', tabId: 't', paneId: 'p' }));
+  const dispatch = new AutomationDispatcher(service, render, () => 'fixture', () => ({})).dispatch;
+  const context = { caller: {}, signal: new AbortController().signal, emit: vi.fn(), started: vi.fn() };
+  return { service, snapshot, dispatch, context, action, render };
+};
+
+describe('automation targeting', () => {
+  it('inherits the caller directory only on the matching machine', async () => {
+    const { dispatch, context, action } = fixture();
+    const caller = { ...context, caller: { paneId: 'p', terminal: 't1' } };
+    await dispatch('space.create', {}, caller);
+    expect(action).toHaveBeenLastCalledWith('space.new', expect.objectContaining({
+      source: { spaceId: 's', tabId: 't', paneId: 'p', address: 't1' },
+    }));
+    await dispatch('tab.create', { machine: 'remote', spaceId: 's' }, caller);
+    expect(action).toHaveBeenLastCalledWith('tab.new', expect.objectContaining({ source: undefined }));
+  });
+
+  it('requires disambiguation for colliding IDs and preserves machine scope', async () => {
+    const { dispatch, context, action } = fixture();
+    await expect(dispatch('pane.close', { paneId: 'p' }, context)).rejects.toMatchObject({ code: 'ambiguous_target' });
+    expect(action).not.toHaveBeenCalled();
+    await dispatch('pane.close', { paneId: 'p', machine: 'remote' }, context);
+    expect(action).toHaveBeenCalledWith('pane.close', expect.objectContaining({ machine: 'remote', terminal: 'remote/t1' }));
+  });
+
+  it('refuses stale caller context and recognizes explicit focused selection', async () => {
+    const { dispatch, context } = fixture();
+    const stale = { ...context, caller: { paneId: 'p', terminal: 't0' } };
+    await expect(dispatch('pane.current', { current: true }, stale)).rejects.toMatchObject({ code: 'target_gone' });
+    await expect(dispatch('pane.current', {}, stale)).rejects.toMatchObject({ code: 'target_gone' });
+    await expect(dispatch('pane.current', { focused: true }, stale)).resolves.toMatchObject({ terminal: 'remote/t1' });
+    await expect(dispatch('pane.current', { current: true }, { ...context, caller: { paneId: 'p', terminal: 't1' } }))
+      .resolves.toMatchObject({ terminal: 't1' });
+  });
+
+  it('checks presence against initial state and cancels a future wait', async () => {
+    const { dispatch, context } = fixture();
+    await expect(dispatch('events.wait', { paneId: 'p', machine: null, present: true }, context))
+      .resolves.toMatchObject({ present: true, target: { terminal: 't1' } });
+    const controller = new AbortController();
+    const promise = dispatch('events.wait', { family: 'tab' }, { ...context, signal: controller.signal });
+    controller.abort();
+    await expect(promise).rejects.toMatchObject({ code: 'cancelled' });
+  });
+
+  it('refuses a remote prompt without routing to local delivery', async () => {
+    const { dispatch, context, service } = fixture();
+    const send = vi.spyOn(service, 'automationTerminal');
+    await expect(dispatch('agent.prompt', { machine: 'remote', paneId: 'p', sessionId: 'expected', text: 'fixture' }, context))
+      .rejects.toMatchObject({ code: 'unavailable', details: { inputWritten: false } });
+    expect(send).not.toHaveBeenCalled();
+    expect(context.started).not.toHaveBeenCalled();
+  });
+
+  it('writes no keys to a replacement shell at the address of a previously reported agent', async () => {
+    const { dispatch, context, service, snapshot, render } = fixture();
+    const old = { machine: null, spaceId: 's', tabId: 't', paneId: 'p', terminal: 't1', sessionId: 'old', fresh: true };
+    render.mockResolvedValueOnce([old]);
+    snapshot.terminals = [{ machine: null, id: 't1', address: 't1', labels: {}, argv: ['powershell.exe'], state: 'live' }];
+    const send = vi.spyOn(service, 'automationTerminal').mockResolvedValue({ delivered: true });
+    await expect(dispatch('agent.send_keys', { machine: null, paneId: 'p', keys: ['enter'] }, context))
+      .rejects.toMatchObject({ code: 'unavailable', details: { inputWritten: false } });
+    expect(send).not.toHaveBeenCalled();
+    expect(context.started).not.toHaveBeenCalled();
+    await dispatch('pane.send_keys', { machine: null, paneId: 'p', keys: ['enter'] }, context);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ terminal: 't1' }), 'keys', ['enter'], context.signal, context.started);
+  });
+
+  it.each(['literal\r', 'literal\n', 'literal\t', '\x1b[200~literal', '\x9bliteral', 'one\u2028two'])(
+    'rejects control-bearing literal input before writes', async (text) => {
+      const { dispatch, context, service } = fixture();
+      const send = vi.spyOn(service, 'automationTerminal');
+      const params = { machine: null, paneId: 'p', text };
+      expect(() => validate(methods['pane.send_text'].params, params)).toThrow('Invalid params.text');
+      await expect(dispatch('pane.send_text', params, context)).rejects.toMatchObject({ code: 'invalid_params' });
+      expect(send).not.toHaveBeenCalled();
+      expect(context.started).not.toHaveBeenCalled();
+    },
+  );
+});

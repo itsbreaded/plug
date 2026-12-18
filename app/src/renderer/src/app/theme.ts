@@ -61,7 +61,10 @@ const REQUIRED_COLORS = [
 const REQUIRED_KEYS = [...REQUIRED_COLORS, 'ansi'] as const;
 
 function isColor(value: unknown): value is string {
-  return typeof value === 'string' && /^(#[0-9a-f]{3,8}|rgba?\([^)]*\)|transparent)$/i.test(value.trim());
+  if (typeof value !== 'string') return false;
+  const color = value.trim();
+  if (/^(#[0-9a-f]{3,4}|#[0-9a-f]{6}(?:[0-9a-f]{2})?|transparent)$/i.test(color)) return true;
+  return /^rgba?\([^)]+\)$/i.test(color) && (typeof CSS === 'undefined' || CSS.supports('color', color));
 }
 
 export function validateTheme(raw: unknown): ThemeTokens {

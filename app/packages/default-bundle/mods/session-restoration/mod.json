@@ -1,0 +1,5 @@
+{
+  "id": "session-restoration",
+  "title": "Session Restoration",
+  "description": "Terminal recovery after restart. Conversation recovery depends on the agent."
+}

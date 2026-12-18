@@ -1,11 +1,23 @@
-import type { WorldSnapshot } from '@plug/sdk';
+import type { TerminalReadOptions, TerminalSelection, TerminalText, WorldSnapshot } from '@plug/sdk';
 import type { StreamAttachResult } from '@shared/bridge';
 import {
   GhosttySurface,
+  type RetainedVirtualGraphics,
   type SurfaceScrollAnchor,
   type SurfaceSelectionState,
   type SurfaceTheme,
 } from '../../terminal/ghostty-surface';
+import {
+  deleteTerminalGraphics,
+  loadTerminalGraphics,
+  saveTerminalGraphics,
+} from '../../terminal/graphics-cache';
+import {
+  type GridSize,
+  resolvePreservedGrid,
+  shouldAwaitFirstPaint,
+  shouldDeferFit,
+} from './viewport-geometry';
 
 export interface Appearance {
   fontFamily: string;
@@ -48,6 +60,11 @@ interface SelectionGesture {
   mouseTracking: number;
 }
 
+interface PendingChunk {
+  channel: number;
+  data: Uint8Array;
+}
+
 interface SurfaceRecord {
   address: string;
   surface: GhosttySurface;
@@ -55,11 +72,15 @@ interface SurfaceRecord {
   attached: boolean;
   attachInFlight: boolean;
   streamMeta: StreamAttachResult | null;
-  pending: Uint8Array[];
+  pending: PendingChunk[];
   writeQueue: Promise<void>;
   container: HTMLElement | null;
   resizeObserver: ResizeObserver | null;
   fitScheduled: boolean;
+  /** Timestamp of the previous observed container resize. */
+  lastObserverFitAt: number | null;
+  /** Pending fit after a transient or drastic shrink has settled. */
+  fitSettleTimer: number | null;
   disposed: boolean;
   error: string | null;
   onError: ((message: string | null) => void) | null;
@@ -86,6 +107,10 @@ interface SurfaceRecord {
   /** Mount generation whose geometry was last fitted. */
   fittedMountGeneration: number;
   cleanup: Array<() => void>;
+  graphicsRestored: boolean;
+  graphicsPersistPending: boolean;
+  graphicsPersistRunning: boolean;
+  graphicsCleared: boolean;
 }
 
 function asUint8Array(data: Uint8Array | ArrayBuffer | number[] | ArrayLike<number>): Uint8Array {
@@ -102,7 +127,7 @@ export class TerminalManager {
   private readonly records = new Map<string, SurfaceRecord>();
   /** The only record allowed to own DOM focus and the stream FOCUS frame. */
   private focusOwner: string | null = null;
-  private readonly globalPending = new Map<string, Uint8Array[]>();
+  private readonly globalPending = new Map<string, PendingChunk[]>();
   private readonly hiddenPool: HTMLDivElement;
   private readonly appearance: () => Appearance;
   private readonly isActiveTerminal: (address: string) => boolean;
@@ -115,10 +140,13 @@ export class TerminalManager {
   } | null = null;
   private readonly writeClipboard: (text: string) => Promise<boolean>;
   private readonly liveAddresses = new Set<string>();
-  private readonly startupRemoteAddresses = new Set<string>();
   private readonly allAddresses = new Set<string>();
+  private readonly terminalCreatedAt = new Map<string, number | undefined>();
   private readonly listeners = new Set<() => void>();
-  private readonly pendingScrollRestore = new Map<string, number>();
+  private readonly pendingReplacement = new Map<
+    string,
+    { fromBottom: number; graphics: RetainedVirtualGraphics }
+  >();
   private connected = false;
   private disposed = false;
   private clipboardAttempts = 0;
@@ -153,10 +181,10 @@ export class TerminalManager {
     window.addEventListener('mouseup', this.onChildRelease, true);
     window.addEventListener('blur', this.onWindowBlur);
     window.plug.onStreamData((event) => {
-      this.handleData(event.address, asUint8Array(event.data));
+      this.handleData(event.address, event.channel, asUint8Array(event.data));
     });
     window.plug.onStreamClosed((event) => {
-      this.handleStreamClosed(event.address, event.reason);
+      this.handleStreamClosed(event.address, event.channel, event.reason);
     });
   }
 
@@ -223,23 +251,24 @@ export class TerminalManager {
     }
   }
 
-  updateWorld(snapshot: WorldSnapshot, startup = false): void {
+  updateWorld(snapshot: WorldSnapshot): void {
     const wasConnected = this.connected;
     this.connected = snapshot.connected;
     this.liveAddresses.clear();
     this.allAddresses.clear();
+    this.terminalCreatedAt.clear();
     for (const terminal of snapshot.terminals) {
       this.allAddresses.add(terminal.address);
-      if (terminal.state !== 'finished') {
-        this.liveAddresses.add(terminal.address);
-        if (startup && terminal.machine) this.startupRemoteAddresses.add(terminal.address);
-      }
+      this.terminalCreatedAt.set(terminal.address, terminal.created_ms);
+      if (terminal.state !== 'finished') this.liveAddresses.add(terminal.address);
     }
     for (const [address, record] of [...this.records]) {
       if (!this.allAddresses.has(address) && record.initialized) {
         // Terminal vanished from herdr-core (closed elsewhere); release the emulator.
         if (this.focusOwner === address) this.focusOwner = null;
+        record.graphicsCleared = true;
         this.disposeRecord(record, false);
+        void deleteTerminalGraphics(address).catch(() => {});
         continue;
       }
       if (
@@ -271,9 +300,15 @@ export class TerminalManager {
         fontFamily: appearance.fontFamily,
         fontSize: appearance.fontSize,
         theme: appearance.theme,
+        onGraphicsChange: () => {
+          const current = this.records.get(address);
+          if (current?.surface === surface) this.scheduleGraphicsPersist(current);
+        },
       });
       container.appendChild(surface.element);
-      const pendingRestore = this.pendingScrollRestore.get(address) ?? null;
+      const replacement = this.pendingReplacement.get(address);
+      if (replacement) surface.restoreVirtualGraphics(replacement.graphics);
+      const pendingRestore = replacement?.fromBottom || null;
       const created: SurfaceRecord = {
         address,
         surface,
@@ -286,6 +321,8 @@ export class TerminalManager {
         container,
         resizeObserver: null,
         fitScheduled: false,
+        lastObserverFitAt: null,
+        fitSettleTimer: null,
         disposed: false,
         error: null,
         onError: opts.onError ?? null,
@@ -314,9 +351,13 @@ export class TerminalManager {
         mountGeneration: 0,
         fittedMountGeneration: -1,
         cleanup: [],
+        graphicsRestored: replacement !== undefined,
+        graphicsPersistPending: false,
+        graphicsPersistRunning: false,
+        graphicsCleared: false,
       };
       record = created;
-      this.pendingScrollRestore.delete(address);
+      this.pendingReplacement.delete(address);
       this.records.set(address, created);
       this.wireSurface(created);
       const globalPending = this.globalPending.get(address);
@@ -333,14 +374,21 @@ export class TerminalManager {
         record.fittedMountGeneration = -1;
         if (!record.scrollRestore && !(record.initialLive && record.awaitingFirstPaint)) {
           // Keep the position captured before unmount: the hidden host may have re-clamped.
-          record.scrollRestore = record.viewport
-            ? {
-                scrollTop: record.viewport.scrollTop,
-                scrollback: record.viewport.scrollback,
-                inputSeq: record.viewport.inputSeq,
-                anchor: record.viewport.anchor,
-              }
-            : { fromBottom: 0, inputSeq: record.surface.getScrollInputSeq() };
+          const viewport = record.viewport;
+          if (viewport?.anchor) {
+            record.scrollRestore = {
+              scrollTop: viewport.scrollTop,
+              scrollback: viewport.scrollback,
+              inputSeq: viewport.inputSeq,
+              anchor: viewport.anchor,
+            };
+            viewport.anchor = null;
+          } else {
+            record.scrollRestore = {
+              fromBottom: viewport?.fromBottom ?? 0,
+              inputSeq: viewport?.inputSeq ?? record.surface.getScrollInputSeq(),
+            };
+          }
         }
         record.container = container;
         container.appendChild(record.surface.element);
@@ -381,6 +429,10 @@ export class TerminalManager {
     record.onError = null;
     record.resizeObserver?.disconnect();
     record.resizeObserver = null;
+    if (record.fitSettleTimer !== null) {
+      window.clearTimeout(record.fitSettleTimer);
+      record.fitSettleTimer = null;
+    }
     if (record.surface.element.parentElement === container) {
       this.hiddenPool.appendChild(record.surface.element);
     }
@@ -594,13 +646,28 @@ export class TerminalManager {
       const roughRows = Math.max(5, Math.min(120, Math.floor((rect.height || 520) / 17)));
       await surface.init({ cols: roughCols, rows: roughRows });
       if (record.disposed) return;
-      record.initialized = true;
-      if (record.initialLive) {
-        // Cold first content: fit the usable host before replay, and keep WTerm's follow-end
-        // pin on until the first content frame lands (or genuine viewport input cancels it).
-        surface.beginInitialLive();
-        this.fit(record);
+      if (!record.graphicsRestored) {
+        const stored = await loadTerminalGraphics(
+          record.address,
+          this.terminalCreatedAt.get(record.address),
+        ).catch(() => null);
+        if (record.disposed) return;
+        if (stored) {
+          await surface.restorePersistedGraphics(stored).catch(() => {});
+          if (record.disposed) return;
+          record.graphicsRestored = true;
+        }
       }
+      record.initialized = true;
+      if (record.container) this.observeContainer(record, record.container);
+      if (record.initialLive) {
+        // Cold first content: keep WTerm's follow-end pin on until the first content frame
+        // lands (or genuine viewport input cancels it).
+        surface.beginInitialLive();
+      }
+      // Every new record attaches with measured pane geometry, including saved-history
+      // reattaches. Rough init dimensions must not become the preserved-grid baseline.
+      this.fit(record);
       // Re-parent if the layout moved the terminal while the emulator was loading.
       const target = record.container;
       if (target && surface.element.parentElement !== target) target.appendChild(surface.element);
@@ -625,59 +692,125 @@ export class TerminalManager {
     record.resizeObserver?.disconnect();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      this.scheduleFit(record);
+      // ResizeObserver runs after layout and before paint. Fit now and let the surface
+      // commit its resize render synchronously so no frame mixes the old grid with the
+      // new container height. Rapid history drags still coalesce via the 70 ms timer.
+      this.fit(record, false, true);
     });
     observer.observe(container);
+    const probe = record.surface.element.querySelector('.term-size-probe');
+    if (probe) observer.observe(probe);
     record.resizeObserver = observer;
   }
 
   private scheduleFit(record: SurfaceRecord): void {
-    if (record.fitScheduled || record.disposed || !record.initialized) return;
+    if (!record.initialized) return;
+    // Output can request scroll restoration on every write. A pending
+    // geometry timer already owns the next fit and will resume restoration.
+    if (record.fitScheduled || record.disposed || record.fitSettleTimer !== null) return;
     record.fitScheduled = true;
     requestAnimationFrame(() => {
       record.fitScheduled = false;
-      this.fit(record);
+      if (record.fitSettleTimer === null) this.fit(record);
     });
   }
 
-  private fit(record: SurfaceRecord): void {
-    if (record.disposed || !record.initialized) return;
-    const container = record.container;
-    if (!container) return;
-    const rect = container.getBoundingClientRect();
-    if (rect.width < 10 || rect.height < 10) return;
-    const [cellW, cellH] = record.surface.getCellSize();
-    if (!cellW || !cellH) return;
-    const cols = Math.max(10, Math.min(500, Math.floor(rect.width / cellW)));
-    const rows = Math.max(3, Math.min(300, Math.floor(rect.height / cellH)));
-    if (record.startupFit?.cols === cols && record.startupFit.rows === rows) {
-      record.fittedMountGeneration = record.mountGeneration;
-      this.scheduleScrollRestore(record);
+  private fit(record: SurfaceRecord, settled = false, fromObserver = false): void {
+    const size = this.measureFit(record);
+    if (!size) return;
+    const { cols, rows } = size;
+    const current = { cols: record.surface.cols, rows: record.surface.rows };
+    // A history reader must not reflow on every frame of a window drag: each
+    // reflow rebuilds the renderer and moves the scrollbar and reading anchor.
+    // Wait for the drag to settle, then apply one resize through the content anchor.
+    // Only repeated container resizes during a drag debounce; attach, mount and
+    // single layout transitions stay immediate so they are not delayed or shifted.
+    const now = performance.now();
+    const rapidObserver =
+      fromObserver &&
+      record.lastObserverFitAt !== null &&
+      now - record.lastObserverFitAt < 80;
+    if (fromObserver) record.lastObserverFitAt = now;
+    const historyReading = rapidObserver && cols !== current.cols && record.surface.isReadingHistory();
+    // Layout transitions can expose a momentarily tiny host (remount, window
+    // switch, split/close). Feeding that to WTerm and the PTY makes a running
+    // TUI redraw for a handful of rows, and growing back does not repaint it;
+    // the screen then sits at the top of a full pane. Confirm a drastic shrink
+    // after the layout settles, while growth applies immediately.
+    const drastic = shouldDeferFit(current, { cols, rows }, settled);
+    if (!settled && (historyReading || drastic)) {
+      if (record.fitSettleTimer !== null) window.clearTimeout(record.fitSettleTimer);
+      record.fitSettleTimer = window.setTimeout(
+        () => {
+          record.fitSettleTimer = null;
+          if (!record.disposed && record.initialized) this.fit(record, true);
+        },
+        drastic ? 150 : 70,
+      );
       return;
     }
-    record.startupFit = null;
-    record.surface.element.classList.remove('plug-preserved-grid');
-    if (cols !== record.surface.cols || rows !== record.surface.rows) {
+    // A recovered host cancels a pending tiny fit immediately.
+    if (record.fitSettleTimer !== null) {
+      window.clearTimeout(record.fitSettleTimer);
+      record.fitSettleTimer = null;
+    }
+    if (record.startupFit?.cols === cols && record.startupFit.rows === rows) {
+      record.surface.resize(current.cols, current.rows);
+    } else {
+      record.startupFit = null;
+      record.surface.element.classList.remove('plug-preserved-grid');
+      // Even with the same grid, a settled fit can restore a viewport the browser
+      // clamped while the host geometry was in flux.
       record.surface.resize(cols, rows);
     }
     record.fittedMountGeneration = record.mountGeneration;
     this.scheduleScrollRestore(record);
   }
 
+  private measureFit(record: SurfaceRecord): GridSize | null {
+    if (record.disposed || !record.initialized) return null;
+    const container = record.container;
+    if (!container) return null;
+    const rect = container.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return null;
+    const el = record.surface.element;
+    const style = getComputedStyle(el);
+    // client size excludes borders and reserved scrollbar space, but includes padding.
+    const width = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    // Compare the preserved grid with the normal pane fit. Its own horizontal
+    // scrollbar disappears on release and must not itself trigger a release.
+    const normalHeight = el.classList.contains('plug-preserved-grid')
+      ? el.offsetHeight - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth)
+      : el.clientHeight;
+    const height = normalHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    if (!(width > 0 && height > 0)) return null;
+    const [cellW, cellH] = record.surface.getCellSize();
+    if (!cellW || !cellH) return null;
+    return {
+      // A settled narrow pane must not send an invisible right margin to the PTY.
+      // Keep room for one double-width character. Transient shrinks defer in fit().
+      cols: Math.max(2, Math.min(500, Math.floor(width / cellW))),
+      rows: Math.max(1, Math.min(300, Math.floor(height / cellH))),
+    };
+  }
+
   private captureViewport(record: SurfaceRecord): void {
-    // React can remove the host before effect cleanup. Keep the last visible position.
-    if (!record.container?.isConnected || record.scrollRestore) return;
+    // React can remove the host before effect cleanup. Read the surface from its mount
+    // container even if detached; an unmounted record has no live host to sample.
+    if (record.disposed || record.scrollRestore || !record.container) return;
     const viewport = record.surface.getScrollState();
     if (!viewport.clientHeight) return;
+    // While clamped, the DOM can be at the end even though the reader is in history.
+    const pending = record.surface.copyPendingAnchor();
     const previousAnchor = record.viewport?.anchor ?? null;
-    record.viewport = viewport.atBottom
+    record.viewport = viewport.atBottom && !pending
       ? null
       : {
           scrollTop: viewport.scrollTop,
           fromBottom: viewport.fromBottom,
           scrollback: record.surface.getScrollbackCount(),
           inputSeq: record.surface.getScrollInputSeq(),
-          anchor: record.surface.createScrollAnchor(),
+          anchor: pending ?? record.surface.createScrollAnchor(),
         };
     if (record.viewport) record.initialLive = false;
     previousAnchor?.dispose();
@@ -686,6 +819,14 @@ export class TerminalManager {
   private cancelScrollRestore(record: SurfaceRecord): void {
     if (record.scrollRestoreFrame !== null) cancelAnimationFrame(record.scrollRestoreFrame);
     record.scrollRestoreFrame = null;
+  }
+
+  private disposeScrollRestore(record: SurfaceRecord): void {
+    if (record.scrollRestore && 'anchor' in record.scrollRestore) {
+      record.scrollRestore.anchor?.dispose();
+      record.scrollRestore.anchor = null;
+    }
+    record.scrollRestore = null;
   }
 
   private scheduleScrollRestore(record: SurfaceRecord): void {
@@ -718,7 +859,7 @@ export class TerminalManager {
         }
         if (record.surface.getScrollInputSeq() !== inputSeq) {
           // A newer user gesture owns the viewport; never let an older intent override it.
-          record.scrollRestore = null;
+          this.disposeScrollRestore(record);
           this.captureViewport(record);
           return;
         }
@@ -736,22 +877,23 @@ export class TerminalManager {
     const address = record.address;
     try {
       const display = record.surface.getDisplayFacts();
-      const cols = record.surface.cols;
-      const rows = record.surface.rows;
-      const preserveSize = !record.receivedPaint && this.startupRemoteAddresses.has(address);
-      if (preserveSize) record.startupFit = { cols, rows };
+      const requestFit = this.measureFit(record);
+      // A deferred shrink means the surface may still hold an earlier size;
+      // the request must describe the pane the terminal is about to occupy.
+      const cols = requestFit?.cols ?? record.surface.cols;
+      const rows = requestFit?.rows ?? record.surface.rows;
+      const history = record.receivedPaint ? 0 : 1000;
       const meta = await window.plug.attachTerminal({
         address,
         cols,
         rows,
         display,
-        history: record.receivedPaint ? 0 : 1000,
-        preserveSize,
+        history,
       });
-      this.startupRemoteAddresses.delete(address);
       record.attachInFlight = false;
       if (record.disposed) {
-        void window.plug.detachTerminal(address).catch(() => {});
+        // A replacement record may own the address now; never detach its stream.
+        if (!this.records.has(address)) void window.plug.detachTerminal(address).catch(() => {});
         return;
       }
       if (record.receivedPaint && !meta.alreadyAttached && !record.scrollRestore) {
@@ -759,29 +901,32 @@ export class TerminalManager {
         // instead of rebuilding a rows-from-bottom position that has already drifted.
         this.captureViewport(record);
         const viewport = record.viewport;
-        record.scrollRestore = viewport?.anchor
-          ? {
-              scrollTop: viewport.scrollTop,
-              scrollback: viewport.scrollback,
-              inputSeq: viewport.inputSeq,
-              anchor: viewport.anchor,
-            }
-          : {
-              fromBottom: viewport?.fromBottom ?? 0,
-              inputSeq: viewport?.inputSeq ?? record.surface.getScrollInputSeq(),
-            };
+        if (viewport?.anchor) {
+          record.scrollRestore = {
+            scrollTop: viewport.scrollTop,
+            scrollback: viewport.scrollback,
+            inputSeq: viewport.inputSeq,
+            anchor: viewport.anchor,
+          };
+          viewport.anchor = null;
+        } else {
+          record.scrollRestore = {
+            fromBottom: viewport?.fromBottom ?? 0,
+            inputSeq: viewport?.inputSeq ?? record.surface.getScrollInputSeq(),
+          };
+        }
       }
-      record.awaitingFirstPaint = !meta.alreadyAttached;
+      record.awaitingFirstPaint = shouldAwaitFirstPaint(meta.alreadyAttached, record.receivedPaint);
       record.streamMeta = meta;
       record.attached = true;
       record.retries = 0;
       if (record.error) this.setError(record, null);
       record.lastSentCols = meta.cols || cols;
       record.lastSentRows = meta.rows || rows;
-      if (record.startupFit) {
-        const preserved = meta.cols !== cols || meta.rows !== rows;
-        if (!preserved) record.startupFit = null;
-        record.surface.element.classList.toggle('plug-preserved-grid', preserved);
+      const preservedGrid = resolvePreservedGrid(meta, { cols, rows }, requestFit, record.startupFit);
+      if (preservedGrid) {
+        record.startupFit = preservedGrid.startupFit;
+        record.surface.element.classList.toggle('plug-preserved-grid', preservedGrid.preserved);
       }
       if (
         meta.cols &&
@@ -826,19 +971,20 @@ export class TerminalManager {
     }, 700);
   }
 
-  private handleData(address: string, data: Uint8Array): void {
+  private handleData(address: string, channel: number, data: Uint8Array): void {
     if (!data.length) return;
     const record = this.records.get(address);
     if (!record) {
       const list = this.globalPending.get(address) ?? [];
-      list.push(data);
+      list.push({ channel, data });
       this.globalPending.set(address, list);
       return;
     }
     if (!record.attached || !record.initialized) {
-      record.pending.push(data);
+      record.pending.push({ channel, data });
       return;
     }
+    if (record.streamMeta?.channel !== channel) return;
     this.queueWrite(record, data, true);
   }
 
@@ -846,7 +992,11 @@ export class TerminalManager {
     if (!record.pending.length) return;
     const chunks = record.pending;
     record.pending = [];
-    for (const chunk of chunks) this.queueWrite(record, chunk);
+    const channel = record.streamMeta?.channel;
+    if (channel === undefined) return;
+    for (const chunk of chunks) {
+      if (chunk.channel === channel) this.queueWrite(record, chunk.data);
+    }
   }
 
   private traceColdFrames(record: SurfaceRecord): void {
@@ -854,7 +1004,14 @@ export class TerminalManager {
     const surface = record.surface;
     let lastGeometry = '';
     let previousRows = '';
-    const frames: { ms: number; top: number; max: number; cols: number; rows: number; contentChanged: boolean }[] = [];
+    const frames: {
+      ms: number;
+      top: number;
+      max: number;
+      cols: number;
+      rows: number;
+      contentChanged: boolean;
+    }[] = [];
     const sample = () => {
       if (record.disposed || !surface.element.isConnected || performance.now() - start >= 2500) {
         console.info(`plug:viewport-trace ${JSON.stringify({ address: record.address, frames })}`);
@@ -875,7 +1032,14 @@ export class TerminalManager {
           const geometry = `${viewport.scrollTop}:${max}:${surface.cols}:${surface.rows}`;
           const contentChanged = visible !== previousRows;
           if (geometry !== lastGeometry || contentChanged) {
-            frames.push({ ms: Math.round(performance.now() - start), top: viewport.scrollTop, max, cols: surface.cols, rows: surface.rows, contentChanged });
+            frames.push({
+              ms: Math.round(performance.now() - start),
+              top: viewport.scrollTop,
+              max,
+              cols: surface.cols,
+              rows: surface.rows,
+              contentChanged,
+            });
           }
           lastGeometry = geometry;
           previousRows = visible;
@@ -888,6 +1052,7 @@ export class TerminalManager {
 
   private queueWrite(record: SurfaceRecord, data: Uint8Array, live = false): void {
     const stream = record.streamMeta;
+    if (!stream) return;
     const mount = record.mountGeneration;
     const drag = this.childDrag;
     const userDrag = () => drag !== null && drag === this.childDrag && drag.stream === stream &&
@@ -922,7 +1087,7 @@ export class TerminalManager {
         if (record.disposed || record.streamMeta !== stream) return;
         this.scheduleScrollRestore(record);
         try {
-          await window.plug.creditStream(record.address, data.byteLength);
+          await window.plug.creditStream(record.address, stream.channel, data.byteLength);
         } catch (e) {
           // Stream may have closed between write and credit; dropping credit is safe.
           if (!/not attached|not connected/i.test(e instanceof Error ? e.message : String(e))) {
@@ -937,9 +1102,10 @@ export class TerminalManager {
       });
   }
 
-  private handleStreamClosed(address: string, reason: unknown): void {
+  private handleStreamClosed(address: string, channel: number | undefined, reason: unknown): void {
     const record = this.records.get(address);
     if (!record) return;
+    if (channel !== undefined && record.streamMeta && record.streamMeta.channel !== channel) return;
     const wasAttached = record.attached;
     record.attached = false;
     record.streamMeta = null;
@@ -1002,6 +1168,29 @@ export class TerminalManager {
     return record.surface.getSelectionState();
   }
 
+  readSelection(address: string): TerminalSelection {
+    const record = this.records.get(address);
+    if (!record || record.disposed) return { status: 'unavailable', address, reason: 'missing' };
+    if (!record.initialized) return { status: 'unavailable', address, reason: 'initializing' };
+    if (!record.container?.isConnected) return { status: 'unavailable', address, reason: 'unmounted' };
+    return { status: 'ready', address, instanceId: record.surface.instanceId, ...record.surface.getSelectionState() };
+  }
+
+  readText(address: string, options?: TerminalReadOptions): TerminalText {
+    const record = this.records.get(address);
+    if (!record || record.disposed) return { status: 'unavailable', address, reason: 'missing' };
+    if (!record.initialized) return { status: 'unavailable', address, reason: 'initializing' };
+    return record.surface.readText(address, options);
+  }
+
+  scrollRows(address: string, rows: number): number | null {
+    const record = this.records.get(address);
+    if (!record?.initialized || !record.container?.isConnected || record.disposed) return null;
+    const current = record.surface.getScrollState();
+    record.surface.setScrollTop(current.scrollTop + rows * record.surface.getCellSize()[1]);
+    return record.surface.getScrollState().scrollTop;
+  }
+
   getSelectionOwner(): string | null {
     for (const record of this.records.values()) {
       if (record.disposed || !record.container?.isConnected) continue;
@@ -1042,9 +1231,14 @@ export class TerminalManager {
     return { copied: false, reason: 'failed' };
   }
 
+  /** A DOM blur can leave the page as the key target without a focus handoff. */
+  getInputOwner(): string | null {
+    return this.hasActiveGesture() ? null : this.focusOwner;
+  }
+
   restoreInputAndHandleKey(address: string, event: KeyboardEvent): boolean {
     const record = this.records.get(address);
-    if (!record || record.disposed || record.gesture) return false;
+    if (!record || record.disposed || this.hasActiveGesture()) return false;
     if (!record.container?.isConnected || !record.initialized) return false;
     return record.surface.focusAndHandleKeyDown(event);
   }
@@ -1061,6 +1255,11 @@ export class TerminalManager {
     const record = this.records.get(address);
     if (!record || record.disposed) return false;
     if (!record.container?.isConnected) return false;
+    if (record.attachInFlight) return false;
+    if (record.retryTimer !== null) {
+      window.clearTimeout(record.retryTimer);
+      record.retryTimer = null;
+    }
     this.captureViewport(record);
     const fromBottom =
       record.scrollRestore && 'fromBottom' in record.scrollRestore
@@ -1069,13 +1268,61 @@ export class TerminalManager {
     try {
       await window.plug.detachTerminal(address);
     } catch {}
-    if (record.disposed) return false;
+    if (record.disposed || this.records.get(address) !== record) return false;
+    if (!record.container?.isConnected) {
+      record.attached = false;
+      record.streamMeta = null;
+      record.focusSent = null;
+      void this.attachStream(record);
+      return false;
+    }
     const { container, onError } = record;
     onError?.(null);
-    if (fromBottom > 0) this.pendingScrollRestore.set(address, fromBottom);
+    const graphics = record.surface.captureVirtualGraphics();
+    await this.persistGraphicsNow(record);
+    if (record.disposed || this.records.get(address) !== record) return false;
+    if (!record.container?.isConnected) {
+      record.attached = false;
+      record.streamMeta = null;
+      record.focusSent = null;
+      void this.attachStream(record);
+      return false;
+    }
     this.disposeRecord(record, false);
-    if (container?.isConnected) this.mount(address, container, onError ? { onError } : {});
+    if (container.isConnected) {
+      this.pendingReplacement.set(address, { fromBottom, graphics });
+      this.mount(address, container, onError ? { onError } : {});
+    }
     return true;
+  }
+
+  private scheduleGraphicsPersist(record: SurfaceRecord): void {
+    if (record.disposed) return;
+    record.graphicsPersistPending = true;
+    if (record.graphicsPersistRunning) return;
+    record.graphicsPersistRunning = true;
+    void (async () => {
+      try {
+        while (record.graphicsPersistPending && !record.disposed) {
+          record.graphicsPersistPending = false;
+          await this.persistGraphicsNow(record);
+        }
+      } finally {
+        record.graphicsPersistRunning = false;
+      }
+    })();
+  }
+
+  private async persistGraphicsNow(record: SurfaceRecord): Promise<void> {
+    if (record.graphicsCleared) return;
+    try {
+      const graphics = await record.surface.capturePersistedGraphics();
+      if (record.graphicsCleared) return;
+      await saveTerminalGraphics(record.address, {
+        ...graphics,
+        createdMs: this.terminalCreatedAt.get(record.address),
+      });
+    } catch {}
   }
 
   private disposeRecord(record: SurfaceRecord, detach: boolean): void {
@@ -1088,14 +1335,13 @@ export class TerminalManager {
     if (record.retryTimer !== null) window.clearTimeout(record.retryTimer);
     record.retryTimer = null;
     this.cancelScrollRestore(record);
-    if (record.scrollRestore && 'anchor' in record.scrollRestore) {
-      record.scrollRestore.anchor?.dispose();
-      record.scrollRestore.anchor = null;
-    }
+    this.disposeScrollRestore(record);
     record.viewport?.anchor?.dispose();
     if (record.viewport) record.viewport.anchor = null;
     record.resizeObserver?.disconnect();
     record.resizeObserver = null;
+    if (record.fitSettleTimer !== null) window.clearTimeout(record.fitSettleTimer);
+    record.fitSettleTimer = null;
     for (const fn of record.cleanup) {
       try {
         fn();

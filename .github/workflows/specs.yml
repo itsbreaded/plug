@@ -1,0 +1,24 @@
+name: Spec lifecycle
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm.cmd --prefix app ci --ignore-scripts --no-audit --no-fund
+      - run: npm.cmd --prefix app run check:specs
+        env:
+          SPEC_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}

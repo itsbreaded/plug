@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
+
+const run = prepareRun({ prefix: 'plug-plugin-host' });
+run.env.PLUG_BACKGROUND_TEST = '1';
+const server = createServer((req, res) => {
+  res.writeHead(req.headers.authorization === 'Bearer fixture' ? 200 : 401);
+  res.end('ISSUE-42');
+});
+let iso, host;
+function install(id, code) {
+  const dir = join(run.appHome, 'mods', id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(join(dir, 'mod.json'), JSON.stringify({ id }));
+  fs.writeFileSync(join(dir, 'main.js'), code);
+}
+try {
+  iso = await startIsolatedCore(run);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  install('a-stalled', 'await new Promise(() => {}); export default {};');
+  install('review', `
+    export default {
+      async activate(ctx) {
+        const path = ${JSON.stringify(join(run.workDir, 'plan.md'))};
+        await ctx.host.writeText(path, 'draft');
+        const plan = await ctx.host.readText(path);
+        const response = await ctx.host.request({url:'http://127.0.0.1:${server.address().port}',headers:{Authorization:'Bearer fixture'}});
+        const proc = await ctx.host.run(${JSON.stringify(process.execPath)}, ['-e', 'console.log(42)']);
+        window.result = [plan, response.status, response.body, proc.code, proc.stdout.trim()];
+        const id = setInterval(() => window.ticks = (window.ticks || 0) + 1, 25);
+        return () => { clearInterval(id); window.cleaned = true; };
+      },
+      commands: {
+        'review.send': {
+          title: 'Send review',
+          async run({ api, args }) {
+            await api.bridge.sendInput(api.getActiveAddress(), new TextEncoder().encode(args));
+          }
+        }
+      },
+      panels: {
+        'status.right': {
+          render(ctx) {
+            const [draft, setDraft] = ctx.React.useState('Plan');
+            const [popup, setPopup] = ctx.React.useState(null);
+            const open = () => {
+              const win = ctx.openWindow({ title: 'Review' });
+              window.popup = win;
+              win.addEventListener('pagehide', () => setPopup(null));
+              setPopup(win);
+            };
+            return popup ? ctx.createPortal(ctx.html\`<button onClick=\${() => setDraft('Reviewed')}>\${draft}</button>\`, popup.document.body)
+              : ctx.html\`<button id="review" className="plug-btn" onClick=\${open}>\${draft}</button>\`;
+          }
+        }
+      }
+    };
+  `);
+  host = await launchApp(run);
+  const {cdp} = host;
+  const wait = (expression) => cdp.waitFor(expression, {label:expression, timeoutMs:7000});
+  await wait("document.querySelector('#review') && window.ticks > 1");
+  const base = await cdp.evaluate("(async () => (await window.plug.info()).moduleBaseUrl)()");
+  fs.writeFileSync(join(run.appHome, 'private.json'), '{}');
+  assert.equal((await fetch(base + '/user/private.json')).status, 403);
+  assert.equal((await fetch(base + '/user/mods/%2e%2e%2fprivate.json')).status, 403);
+  assert.equal((await fetch(base + '/user/mods/review/main.js')).status, 200);
+  assert.deepEqual(await cdp.evaluate('window.result'), ['draft',200,'ISSUE-42',0,'42']);
+  await cdp.evaluate("window.plug.action('space.new',{name:'Review'})");
+  await wait('Object.values(window.__plug.terminalStates().surfaces).some(s=>s.attached)');
+  await cdp.evaluate(`window.__plug.dispatchAction('review.send','echo REVIEW_SENT\\r')`);
+  await wait("Object.values(window.__plug.terminalStates().surfaces).some(s=>s.state.joinedText.includes('REVIEW_SENT'))");
+  for (const width of [1280, 760]) {
+    await cdp.evaluate(`window.plugTest.setWindowSize(${width},720)`);
+    await sleep(350);
+    await cdp.screenshot(join(run.screensDir, width + '.png'));
+  }
+  await cdp.evaluate("document.querySelector('#review').click()");
+  await wait("window.popup?.document.body.innerText === 'Plan'");
+  assert.ok(await cdp.evaluate("!window.popup.require && !window.popup.plug"));
+  await cdp.evaluate("window.popup.document.querySelector('button').click()");
+  await wait("window.popup.document.body.innerText === 'Reviewed'");
+  await cdp.evaluate("window.popup.close()");
+  await wait("document.querySelector('#review')?.innerText === 'Reviewed'");
+  install('other', 'export default {activate(){window.extra=true}}');
+  await wait('window.extra');
+  assert.equal(await cdp.evaluate("document.querySelector('#review').innerText"), 'Reviewed');
+  install('review', 'export default { activate() {throw Error("Bad edit")} }');
+  await wait("window.__plug.getState().pluginErrors.review?.includes('Bad edit')");
+  assert.equal(await cdp.evaluate("document.querySelector('#review').innerText"), 'Reviewed');
+  await cdp.evaluate("document.querySelector('#review').click()");
+  await wait("window.popup && !window.popup.closed");
+  install('review', 'export default {activate(){window.reloaded=true;return ()=>{window.stopped=true}}}');
+  await wait('window.reloaded && window.cleaned && window.popup.closed');
+  const ticks = await cdp.evaluate('window.ticks');
+  await sleep(100);
+  assert.equal(await cdp.evaluate('window.ticks'), ticks);
+  await cdp.evaluate("window.__plug.setSettings({disabledMods:['plugin:review']})");
+  await wait('window.stopped');
+  install('slow', 'export default { async activate(ctx) { await new Promise(r => window.resume = r); window.cancelled = ctx.signal.aborted; return () => {window.disposed = true} } }');
+  await wait('!!window.resume');
+  fs.unlinkSync(join(run.appHome, 'mods', 'slow', 'mod.json'));
+  await wait("!window.__plug.getState().mods.plugins.some(p => p.id === 'slow')");
+  await sleep(250);
+  await cdp.evaluate("window.resume()");
+  await wait('window.cancelled && window.disposed');
+  assert.ok(await cdp.evaluate('Object.values(window.__plug.terminalStates().surfaces).some(s=>s.attached)'));
+  await host.close();
+  host = await launchApp(run, {testMode:false});
+  assert.ok(await host.cdp.evaluate('!window.__plug && !window.plugTest && !!window.plug'));
+  console.log('Plugin broker, windows, lifecycle and debug boundary passed', run.screensDir);
+} catch (error) {
+  console.error(host?.getOutput().err.slice(-1200));
+  throw error;
+} finally {
+  await host?.close();
+  server.close();
+  if (iso) await stopIsolatedCore(run);
+}

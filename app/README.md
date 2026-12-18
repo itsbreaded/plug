@@ -1,8 +1,12 @@
 # Plug desktop (`app/`)
 
+Working on this code? Read the repository [agent instructions](../AGENTS.md) and [spec lifecycle](../specs/README.md#spec-lifecycle) first. Run `npm.cmd run check:specs` here before handoff.
+
 Plug is a moddable Electron desktop client for **herdr-core** (`hc`). It renders real terminal
 sessions with a Ghostty/libghostty-backed surface and shares the `herdr-app` document in herdr-core
 with **herdr-app desktop**, so terminals and Spaces created in either app appear in both.
+
+The Windows portable distribution includes `bin\plug.exe` for scripts and coding agents. See [CLI usage](AUTOMATION.md), the [agent skill](skills/plug/SKILL.md), and the [parity tracker](../specs/automation-parity.md).
 
 The app is migrated to one stack: TypeScript strict, npm workspaces, electron-vite/Vite, React 19,
 CSS custom-property theme tokens, Vitest, Biome, and pinned dependencies.
@@ -24,6 +28,14 @@ CSS custom-property theme tokens, Vitest, Biome, and pinned dependencies.
 | herdr-core (`hc`) used for verification | 0.1.23, protocol generation 1 |
 | Host verified | Windows 10.0.26300 x64 |
 
+## Languages and platform dependencies
+
+- TypeScript and TSX implement the app and SDK. JavaScript implements browser-loaded mods, startup policy, test runners, and build tooling. HTML and CSS define the UI.
+- The Windows build uses Node 26 to embed a shared console launcher for the CLI and harness shims. The named-pipe helper runs in bundled Electron and uses the prebuilt `koffi` Win32 x64 binding. Install npm optional dependencies for packaging. The build and portable app have no .NET build or runtime dependency.
+- The packaged Ghostty WebAssembly file is an upstream build artifact. The Rust patch under `spike/windows-terminal-engine` is historical experiment material. Neither introduces a Rust build requirement for Plug. PowerShell and Git Bash are used by Windows fixtures and shell examples.
+
+Get owner approval before introducing a new programming or scripting language. See [contributing rules](../AGENTS.md#changes).
+
 ## Install, run and build
 
 ```sh
@@ -40,8 +52,10 @@ npm run portable       # builds dist/Plug-win32-x64/Plug.exe (no installer)
 `\\.\pipe\herdr-core-<USERNAME>-<HC_SESSION|default>.sock` with herdr-core's alphanumeric username
 rule). It does not copy or edit herdr-app's home. For a reproducible portable launch, run
 `dist/Plug-win32-x64/Plug.exe` after `npm run portable`; the portable folder carries Electron,
-`resources/app`, the built renderer/main/preload, app icon resources (`resources/icon.png`/`icon.ico`), the bundled default bundle and its two runtime
-Node modules (`chokidar`, `readdirp`).
+`resources/app`, the built renderer/main/preload, app icon resources (`resources/icon.png`/`icon.ico`), the bundled default bundle and its runtime
+Node modules (`chokidar`, `readdirp` and the Win32 binding). It also carries the Node console launcher,
+about 96 MiB on Windows x64. The CLI and OMP shim share the executable through a hard link when
+the output filesystem supports it. A copy or archive can store both entries separately.
 
 ### Safety: isolated runs for tests and development
 
@@ -161,7 +175,8 @@ window-state.json      last main-window bounds and maximized state
 layouts/<name>.js      user Layout mods (ESM: export default createLayout(api); optional css/title/description)
 mods/<id>/mod.json     user Plugin mods + main.js
 themes/<name>.json     user Theme mods (token JSON)
-data/<plugin>.json     per-plugin durable storage via API/ctx.storage
+data/plugins-v1/       per-plugin durable JSON via ctx.storage
+secrets-v1/            OS-encrypted credentials via ctx.secrets
 logs/plug.log          JSON-lines kernel/action/mod log
 electron/              Electron userData/cache for this app home
 ```
@@ -185,9 +200,9 @@ template (`packages/mod-template`).
   thumbnail, transcript pixels, scroll, live resize/move and fresh reattach; local Windows OMP
   19.7.0 passes the same matrix with the installed binary.
 - Plugin API currently exposes React/htm, kernel actions/state hooks, per-plugin storage, settings,
-  notifications, palette/commands and the `sidebar.extra`/`status.right` panel slots. Detached
-  windows, arbitrary filesystem/subprocess APIs and general key-action registration are not yet
-  exposed; mods are trusted renderer ESM behind the broker API.
+  notifications, palette/commands and the `sidebar.extra`/`status.right` panel slots. [Plugin services](MODDING.md#plugin-services)
+  include activation, native child windows, local text files, HTTP and subprocesses. Run
+  `npm run test:plugins` after building to exercise the broker with a disposable core.
 - No auto-disable after repeated crashes yet: failures are contained/reported and can be disabled
   from recovery or Settings → Mods. `--safe-mode` / `--no-bundled-mods` are available.
 - Theme switching updates the shell/chrome immediately and new terminal surfaces use the new

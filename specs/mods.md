@@ -16,11 +16,22 @@ Bundled defaults and user mods use the same format and loader. See [management](
 
 A Layout defines the app shell, not the per-Space pane arrangement. It hosts kernel-owned terminal surfaces and presents the [shared Space tree and app-local view](herdr-core.md#sharing-with-herdr-app-desktop).
 
+Layouts can apply adjacent slot weights together with `setWeights(tabKey, weightsByNodeId)` in one local view update. The single-node `setWeight(tabKey, nodeId, weight)` remains supported.
+
 - **Accepted (D-022):** derive a Layout without overwriting its source. **Proposed (OQ-007/OQ-011):** start with an independent copy under a new id and record its source id/version. Source updates never rewrite derivatives. If inheritance is added, define base version selection, overrides, missing-base behavior and upgrades first. Neither approach may duplicate or replace Spaces, Tabs or running terminals.
-- **Implemented in v1 (D-029):** the initial panel slots are `sidebar.extra` and `status.right`. Stable named regions/shared keys, plugin references (installed versus carried by a Layout), and missing-plugin behavior remain open (OQ-011, OQ-030). The [reference notes](research/herdr-notes.md) describe herdr-app's layout contract, not Plug's.
+- **Implemented in v1 (D-029, D-055):** Layouts advertise supported slots and menu targets, provide placement context, and choose how to present contributions. The default Layout supports `sidebar.extra`, `status.right`, `workspace.bottom`, `workspace.tab`, `workspace.overlay`, `terminal.decoration`, and the `space`, `pane` and `tab` menus. Plugin tabs are local views and leave the active terminal viewport mounted; menu actions carry the originating placement. Decorative layers are inert and pointer transparent. Context menus attach to pane headers and tab chrome, leaving terminal mouse routing intact. The broader shared Layout contract remains open (OQ-030).
 - See [Storage and restore](storage-and-restore.md) for persistence and the proposal to make restoration independent of the active Layout (OQ-012).
 
 ## Plugin
+
+### Plugin settings pages
+
+**Accepted (D-094, D-116).** The default Layout owns the plugin list and navigation to each available editor. A plugin can contribute either or both of the following:
+
+- Declare `settings` fields for standard controls. Plug renders the fields and saves their values by plugin ID and field key. The plugin owns the labels, defaults, and how values affect its behavior.
+- Supply a panel in the `settings.plugin` slot for a custom editor. The plugin owns how that editor validates and saves its values. It can use the same scoped `ctx.getSetting` and `ctx.setSetting` API or its own storage. Plug hosts the panel inside the existing error boundary and retires it with the plugin generation.
+
+Clicking a gear shows only the selected plugin’s contributions. Only enabled plugins contributing controls show a gear. Opening settings leaves the plugin’s enabled state under the user’s control.
 
 **Accepted (D-116).** Use the first line of a plugin description as its summary and show all paragraphs in the themed information dialog. Resolve optional read-only `plugin.info` panels by plugin ID through the existing panel lifecycle. Disabled plugins retain static information without running code. See [Settings](experience.md#settings).
 
@@ -34,7 +45,15 @@ Plugins are not limited to display. They may use any code, including (accepted, 
 - taking annotations and sending them to an agent through herdr-core (plannotator-style)
 - file access, herdr-core access, terminal read/send/status
 
-The v1 renderer broker does not expose arbitrary filesystem/subprocess APIs, custom key-action registration or detached windows; see [current limits](../app/MODDING.md#current-limits). **Accepted (D-009):** a docked plugin view must be able to pop out into its own OS window. Detachment/state sharing (OQ-025), the full API (OQ-027), imports/dependencies (OQ-028) and reload state (OQ-014) remain open.
+**Accepted (D-048, D-049)** Plugins can activate independently of mounted panels, use local text files, HTTP and subprocesses, and control [detached windows](architecture.md#windows).
+
+**Implemented (D-055)** Runtime imports and activation run independently of Layout startup. A change to watched file paths or contents gives the plugin a new directory URL generation. Repeated filesystem notifications and saves of identical content preserve the generation, including failed generations. Relative imports and assets within the package follow that generation, and unrelated plugins retain their instance and panel state. The loader serves current files to late requests, so generations are module cache identities. A failed import or activation and an invalid existing manifest or missing entry retain the last working instance. An explicit manifest `id` must be a nonblank string. Only an omitted `id` defaults to the package directory name. Removing the manifest, disabling the plugin, or changing to a different valid ID removes the prior instance. Attempts at a failed generation are suppressed until the package changes, is re-enabled or is deliberately retried.
+
+**Accepted (D-056)** `activate(ctx)` can prepare candidate state while the previous instance is still live. Put exclusive work in `start(ctx)`, after the predecessor has been aborted and its cleanup has finished. The broker rejects new managed operations from retired contexts and removes their subscriptions. Cleanup can await draining work and close resources. Persist state while the instance is live. Failed or timed-out cleanup blocks the next start and produces a diagnostic. The outgoing mod can set `cleanupTimeoutMs` (default 5000). A later successful cleanup permits a deliberate retry or a new relevant edit. If `start` fails after takeover, its cleanup must succeed before Plug restarts the previous working revision once. `rollbackOnStartFailure: false` opts out. If the rollback fails, Plug leaves the service stopped and surfaces the error with a manual retry. Service delivery and retry idempotency belong to the mod.
+
+**Implemented (D-055)** Palette entries and menus dispatch within their contributing owner. Keymaps accept `plugin:<encoded-owner>:<encoded-command>`, with each segment encoded using `encodeURIComponent`. Built-in actions have priority in unqualified bindings. A unique unqualified plugin command still works; duplicates produce an ambiguity report. Settings resolve a stored own field, explicit fallback, declaration default, then undefined, including during candidate activation. See [kernel storage](storage-and-restore.md#kernel-storage) for persistence.
+
+**Implemented (D-055)** The SDK provides read-only access to initialized Ghostty surfaces by full terminal address. Reads describe the selected physical row range in the live grid, retained buffer or current viewport, with wrap metadata and local history only. Selection returns ownership and availability without moving focus, writing clipboard data or issuing core stream operations. The host also offers shell-free streaming subprocesses with lifecycle cleanup. The settings manager shows active and failed revisions and can retry one plugin. Lifecycle and scanner diagnostics are recorded in the app-home log. See [the guide](../app/MODDING.md) for contracts and examples.
 
 ## Theme
 
@@ -49,7 +68,7 @@ Paths are relative to either the [bundled directory](../app/packages/default-bun
 | Kind | Path | Format |
 |---|---|---|
 | Layout | `layouts/<id>.js` | ESM default `createLayout(api)` export; optional `css`, `title`, `description` exports |
-| Plugin | `mods/<id>/mod.json` + `main.js` | JSON manifest and ESM default contribution object (`commands`, `palette`, `panels`, `settings`) |
+| Plugin | `mods/<id>/mod.json` + `main.js` | JSON manifest and ESM default contribution object (`activate`, `start`, `commands`, `palette`, `panels`, `menus`, `settings`) |
 | Theme | `themes/<id>.json` | JSON tokens |
 
 See [authoring examples](../app/MODDING.md) and the [plugin starter](../app/packages/mod-template). The default bundle ships no plugin (D-031). Mods are portable drop-in files/folders that can be zipped to share (D-008, D-016); the broader archive/state-export and update rules are not settled (OQ-006, OQ-007). In the current loader a user mod with the same id overrides the bundled mod; the full naming, collision and enable-state policy remains open (OQ-029).
@@ -75,3 +94,5 @@ See [reference notes](research/herdr-notes.md) for herdr-app's declarative layou
 **Accepted (D-084).** The Layout owns the popup, anchor, focus and built-in actions. Plugins own their optional actions, discovery, dialogs and effects. The default Layout supports static menus and asynchronous contributions on `menu.space`. Pass the clicked machine and Space key. Show the built-in items immediately and append results from each enabled provider independently. Ignore late results after dismissal, retargeting or retirement. An absent or disabled provider contributes nothing, including no error row. Disabling the owner also retires its open dialog.
 
 The [Git Worktrees plugin](../app/packages/default-bundle/mods/git-worktrees/menu.js) owns repository discovery, checkout selection, creation, recovery and Space reuse or launch. The Layout and runtime services must not name the provider or implement its workflow. See the [plugin guide](../app/MODDING.md#space-menu-actions) and [verification](research/plug-app-verification.md#worktree-plugin-boundary).
+
+The local host API exposes `realpath` for absolute filesystem paths. The Git provider uses it for [local worktree removal checks](automation.md).

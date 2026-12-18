@@ -22,7 +22,7 @@ function packaged(version: string) {
   probe.mockReturnValue({ status: 0, stdout: version });
 }
 
-describe('Harness Support startup guidance', () => {
+describe('Plug Startup Instructions startup guidance', () => {
   it('uses the same introduction in the preview, prompt and instruction file', () => {
     const file = new URL('../packages/default-bundle/mods/harness-support/startup/plug.instructions.md', import.meta.url);
     expect(readFileSync(file, 'utf8').trim()).toBe(introduction);

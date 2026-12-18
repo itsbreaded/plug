@@ -28,6 +28,7 @@ Review passes by another agent (or a human) after the initial specs and after ma
    - Questions for the owner: add/update OQs, with proposed defaults.
    - Decisions the owner makes: add `D-nnn` to `decisions.md`, mark any resolved OQs, update specs that referenced them.
    - Update the review file's resolution log with what was done (commit/decision/OQ) as findings are closed.
+   - Apply the [spec lifecycle](../README.md#spec-lifecycle) to affected [delivery rows](../roadmap.md#delivery-register). Link open blockers and reconcile earlier summaries with the resolution log. A fixed finding closes only its own scope.
 
 ## Findings that block
 

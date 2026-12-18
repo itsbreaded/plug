@@ -1,5 +1,9 @@
 export const title = 'Default';
 export const description = 'Baseline Plug shell: Spaces sidebar, tabs, split panes, palette, settings, machines and recovery-friendly terminal panes.';
+export const pluginSlots = [
+  'sidebar.extra', 'status.right', 'workspace.bottom', 'workspace.tab',
+  'workspace.overlay', 'settings.plugin', 'plugin.info', 'terminal.decoration', 'menu.pane', 'menu.tab', 'menu.space',
+];
 
 export const css = `
 .plug-shell { display:flex; flex:1; min-height:0; min-width:0; background:var(--plug-background); color:var(--plug-foreground); }
@@ -67,19 +71,31 @@ export const css = `
 .plug-topbar-right { margin-left:auto; display:flex; align-items:center; gap:4px; }
 .plug-topbar-title { font-size:11px; color:var(--plug-dim); max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:6px; }
 .plug-work-body { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; background:var(--plug-background); }
+.plug-work-content { flex:1; min-height:0; min-width:0; position:relative; display:flex; flex-direction:column; }
+.plug-terminal-workspace { flex:1; min-height:0; display:flex; flex-direction:column; }
+.plug-plugin-tab-view { position:absolute; inset:0; z-index:6; overflow:auto; background:var(--plug-background); }
+.plug-plugin-bottom { flex:0 1 auto; max-height:40%; min-height:25px; overflow:auto; border-top:1px solid var(--plug-border); background:var(--plug-chrome); }
+.plug-plugin-bottom > summary { padding:5px 10px; cursor:pointer; }
+.plug-plugin-bottom-content { display:grid; gap:6px; padding:2px 10px 8px; }
+.plug-plugin-modal-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; border-bottom:1px solid var(--plug-border); }
+.plug-plugin-modal-body { padding:12px; overflow:auto; }
+.plug-plugin-decoration { position:absolute; inset:0; z-index:2; pointer-events:none; overflow:hidden; }
+.plug-plugin-menu { position:fixed; display:grid; gap:4px; min-width:min(165px, 90vw); max-width:min(280px, 90vw); max-height:50vh; overflow:auto; padding:6px; border:1px solid var(--plug-border); border-radius:6px; background:var(--plug-chrome); }
+.plug-plugin-menu > button { text-align:left; }
+.plug-plugin-menu[aria-label="Space actions"] { width:min(220px, 90vw); grid-auto-rows:max-content; scrollbar-gutter:stable; }
 .plug-workspace { flex:1; min-height:0; min-width:0; display:flex; padding:0; gap:0; }
 .plug-split { display:flex; flex:1; min-width:0; min-height:0; }
 .plug-split.row { flex-direction:row; }
 .plug-split.column { flex-direction:column; }
 .plug-split-child { min-width:0; min-height:0; display:flex; flex-basis:0; }
-.plug-splitter { flex:0 0 auto; background:transparent; position:relative; z-index:10; }
+.plug-splitter { touch-action:none; flex:0 0 auto; background:transparent; position:relative; z-index:10; }
 .plug-split.row > .plug-splitter { width:6px; margin:0 -3px; cursor:col-resize; }
 .plug-split.column > .plug-splitter { height:6px; margin:-3px 0; cursor:row-resize; }
 .plug-splitter::after { content:''; position:absolute; background:var(--plug-resize); pointer-events:none; transition:background-color .12s; }
 .plug-split.row > .plug-splitter::after { left:50%; width:1px; top:0; bottom:0; }
 .plug-split.column > .plug-splitter::after { top:50%; height:1px; left:0; right:0; }
 .plug-splitter:hover::after, .plug-splitter:active::after, .plug-splitter.dragging::after { background:var(--plug-resize-hover); }
-.plug-pane { position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; border-radius:0; border:0; background:var(--plug-background); overflow:hidden; }
+.plug-pane { container-type:inline-size; position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; border-radius:0; border:0; background:var(--plug-background); overflow:hidden; }
 .plug-pane::after { content:''; position:absolute; inset:1px; z-index:40; border:1px solid transparent; border-top-left-radius:var(--plug-focus-tl,0px); border-top-right-radius:var(--plug-focus-tr,0px); border-bottom-right-radius:var(--plug-focus-br,0px); border-bottom-left-radius:var(--plug-focus-bl,0px); pointer-events:none; }
 .plug-pane.dragging-source { opacity:.55; }
 .plug-pane-header { cursor:grab; user-select:none; }
@@ -212,6 +228,13 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
   .plug-pane-actions { transition:none; }
 }
 .plug-pane-btn { width:21px; height:21px; font-size:12px; }
+@container (max-width: 155px) {
+  .plug-pane-header { gap:0; padding:0 3px; }
+  .plug-pane-header > :not(.plug-pane-tools) { display:none; }
+  .plug-pane-actions { min-width:0; }
+  .plug-pane-buttons { justify-content:flex-end; }
+  .plug-pane-btn { flex:0 1 21px; min-width:0; padding:0; }
+}
 .plug-pane-body { flex:1; min-height:0; min-width:0; position:relative; display:flex; }
 .plug-pane-body > * { flex:1; min-width:0; }
 .plug-empty-state { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; color:var(--plug-muted); padding:24px; text-align:center; }
@@ -220,7 +243,8 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-statusbar { display:flex; align-items:center; gap:12px; height:25px; min-height:25px; padding:0 10px; background:var(--plug-chrome); border-top:1px solid var(--plug-border); color:var(--plug-dim); font-size:10px; white-space:nowrap; overflow:hidden; }
 .plug-status-item { display:inline-flex; align-items:center; gap:5px; min-width:0; }
 .plug-status-item strong { color:var(--plug-muted); font-weight:550; }
-.plug-status-right { margin-left:auto; display:flex; align-items:center; gap:8px; flex:0 0 auto; }
+.plug-status-right { display:flex; align-items:center; gap:8px; max-width:40%; overflow:auto; }
+.plug-status-right:empty { display:none; }
 .plug-status-optional { flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; }
 .plug-status-btn { border:none; background:transparent; color:inherit; cursor:pointer; padding:0; font-size:10px; }
 .plug-status-btn:hover { color:var(--plug-foreground); }
@@ -333,6 +357,7 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-panel-head { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:8px 6px 4px; color:var(--plug-dim); font-size:10px; font-weight:650; text-transform:uppercase; letter-spacing:.09em; flex:0 0 auto; }
 .plug-panel-head .plug-panel-count { font-size:10px; font-weight:500; letter-spacing:0; color:var(--plug-dim); }
 .plug-machine { display:flex; flex-direction:column; gap:1px; margin-bottom:4px; }
+.plug-machine .plug-space-list { gap:1px; }
 .plug-machine-head { display:flex; align-items:center; gap:6px; height:28px; padding:0 6px; border-radius:6px; color:var(--plug-dim); cursor:pointer; font-size:11px; user-select:none; min-width:0; }
 .plug-machine-head:hover { background:var(--plug-hover); color:var(--plug-muted); }
 .plug-machine-main { display:flex; align-items:center; gap:6px; min-width:0; flex:1; }
@@ -343,7 +368,10 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-mini-btn:disabled { opacity:.35; cursor:default; }
 .plug-machine-head .plug-status-dot { width:6px; height:6px; }
 .plug-machine-chevron { display:inline-flex; align-items:center; color:var(--plug-dim); flex:0 0 auto; }
-.plug-space { min-height:30px; padding:5px 6px; gap:7px; }
+.plug-space { position:relative; min-height:30px; padding:5px 6px; gap:7px; user-select:none; }
+.plug-space[data-drop-position]::after { content:''; position:absolute; z-index:2; left:3px; right:3px; height:2px; border-radius:2px; background:var(--plug-accent); pointer-events:none; }
+.plug-space[data-drop-position="before"]::after { top:-3px; }
+.plug-space[data-drop-position="after"]::after { bottom:-3px; }
 .plug-space .plug-space-close { margin-left:auto; }
 .plug-space-name { flex:0 1 auto; font-size:12px; font-weight:500; }
 .plug-space-mark { width:9px; height:9px; border-radius:3px; flex:0 0 auto; }
@@ -363,16 +391,30 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-agent-row:hover .plug-agent-pin { opacity:1; }
 .plug-agent-row:hover .plug-agent-age > span { visibility:hidden; }
 .plug-agent-row.active { background:var(--plug-selected); border-color:color-mix(in srgb, var(--plug-accent) 35%, transparent); }
-.plug-agent-icon { width:16px; height:16px; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; background:var(--plug-raised); color:var(--plug-muted); border:1px solid var(--plug-border); }
+.plug-program-icon { display:block; flex:none; object-fit:contain; }
+.plug-agent-row .plug-program-icon, .plug-pane.active .plug-program-icon { color:var(--plug-foreground); }
 .plug-agent-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
 .plug-agent-title { font-size:11.5px; color:var(--plug-foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-agent-subtitle { display:flex; align-items:baseline; gap:5px; min-width:0; }
 .plug-agent-detail { flex:1; min-width:0; font-size:10px; color:var(--plug-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-agent-machine { font-size:9.5px; color:var(--plug-dim); flex:0 1 auto; min-width:0; max-width:48%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.plug-agent-age { font-size:9.5px; color:var(--plug-dim); flex:0 0 auto; }
+.plug-agent-age { font-size:9.5px; color:var(--plug-dim); flex:0 0 auto; position:relative; }
 /* Reuse the timestamp width and the row's 22px minimum content height. */
 .plug-agent-age .plug-agent-pin { inset:50% 0 auto; height:22px; transform:translateY(-50%); }
 .plug-agent-age .plug-agent-pin > svg { width:100%; height:100%; }
+.plug-agent-age > span { display:block; }
+.plug-agent-pin { position:absolute; inset:0; width:100%; padding:0; border:0; background:transparent; color:var(--plug-foreground); display:grid; place-items:center; cursor:pointer; opacity:0; }
+.plug-agent-pin > svg { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:none; }
+.plug-agent-pin:focus-visible { opacity:1; }
+.plug-agent-age:has(.plug-agent-pin:focus-visible) > span { visibility:hidden; }
+.plug-agent-primary { color:inherit; background:transparent; border:0; padding:0; font:inherit; text-align:left; cursor:pointer; }
+.plug-agent-sort { margin-left:auto; }
+.plug-agent-sort:focus-visible { outline:2px solid var(--plug-accent); outline-offset:1px; }
+.plug-agent-sort[aria-expanded="true"] { background:var(--plug-selected); color:var(--plug-foreground); }
+.plug-agent-sort-menu { inset:auto; margin:0; padding:4px; min-width:132px; border:1px solid var(--plug-border); border-radius:6px; background:var(--plug-chrome); color:var(--plug-foreground); }
+.plug-agent-sort-menu:popover-open { display:grid; gap:2px; }
+.plug-agent-sort-menu > button { justify-content:flex-start; text-align:left; }
+.plug-agent-sort-menu > [aria-checked="true"] { background:var(--plug-selected); color:var(--plug-foreground); }
 .plug-agent-mark { flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:14px; gap:4px; }
 .plug-agent-mark.blocked { padding:1px 4px; border-radius:4px; background:color-mix(in srgb, var(--plug-blocked) 16%, transparent); color:var(--plug-blocked); font-size:9px; font-weight:600; white-space:nowrap; }
 .plug-agent-status { width:14px; height:14px; display:inline-grid; place-items:center; flex:none; color:var(--plug-dim); }
@@ -391,6 +433,86 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 @media (max-width: 880px) { .plug-form-grid, .plug-help-grid { grid-template-columns:1fr; } .plug-status-optional { display:none; } }
 @media (max-width: 640px) { .plug-topbar-title { display:none; } .plug-sidebar-footer .plug-form-row { gap:4px; } }
 `;
+
+// Marks and tint choices come from herdr-app's defaults/programs.json.
+const harnesses = new Map();
+const colored = new Set(['amp', 'antigravity', 'claude', 'codex', 'crush', 'kimi', 'kiro', 'pig']);
+
+for (const [icon, ...aliases] of [
+  ['amp', 'amp-local'],
+  ['antigravity', 'agy', 'antigravity-cli'],
+  ['claude', 'claude-code', 'claude code'],
+  ['codex'],
+  ['command-code', 'commandcode', 'command code'],
+  ['copilot', 'github-copilot', 'ghcs'],
+  ['crush'],
+  ['cursor', 'agent', 'cursor-agent'],
+  ['dsh-tui'],
+  ['gemini', 'gemini-cli'],
+  ['goose'],
+  ['grok', 'grok-build'],
+  ['hermes', 'hermes-agent'],
+  ['kimi', 'kimi-code', 'kimi code', 'kimicodecli'],
+  ['kiro', 'kiro-cli'],
+  ['mastracode'],
+  ['muse', 'muse-code', 'muse-cli'],
+  ['omp', 'oh-my-pi'],
+  ['opencode', 'open-code'],
+  ['pi'],
+  ['pig'],
+  ['prime-agent', 'prime', 'prime agent'],
+  ['qoder', 'qodercli', 'qoderclicn', 'qodercn'],
+]) {
+  for (const name of [icon, ...aliases]) harnesses.set(name, icon);
+}
+
+// These harnesses are recognized without a dedicated mark in herdr-app.
+for (const name of [
+  'cline', 'devin', 'devin-cli', 'devin cli', 'droid', 'kilo', 'kilo-code', 'kilo code',
+  'letta', 'letta-code', 'letta code', 'maki', 'qwen', 'qwen-code', 'qwen code',
+]) harnesses.set(name, 'agent');
+
+const shells = new Set(['bash', 'cmd', 'dash', 'fish', 'nu', 'powershell', 'pwsh', 'sh', 'zsh']);
+const interpreters = new Set(['bun', 'bunx', 'deno', 'node', 'npm', 'npx', 'pnpm', 'python', 'python3', 'uv', 'uvx', 'yarn']);
+
+function basename(value) {
+  return (value || '').trim().toLowerCase().split(/[\\/]/).pop().replace(/\.(?:exe|cmd|bat|ps1)$/, '');
+}
+
+function launchedHarness(argv) {
+  const command = basename(argv[0]);
+  if (interpreters.has(command)) {
+    for (const arg of argv.slice(1)) {
+      if (arg.startsWith('-')) continue;
+      const icon = harnesses.get(basename(arg).replace(/\.(?:[cm]?js|ts|py)$/, ''));
+      if (icon) return icon;
+    }
+  }
+  if (shells.has(command)) {
+    // herdr-app passes a quoted executable to PowerShell or positional arguments to a login shell.
+    if (argv[1] === '-NoExit' && argv[2] === '-Command' && argv.length === 4) {
+      const quoted = /^\s*&\s*'((?:[^']|'')+)'(?:\s|$)/.exec(argv[3]);
+      return quoted ? harnesses.get(basename(quoted[1].replace(/''/g, "'"))) : undefined;
+    }
+    if (argv.length > 4 && /^-\w*c$/.test(argv[1])
+      && (argv[2].includes('"$@"') || argv[2].startsWith('command $argv[2..]; exec $argv[1] '))) {
+      return launchedHarness(argv.slice(4));
+    }
+  }
+  return harnesses.get(command);
+}
+
+function terminalProgram(terminal) {
+  if (!terminal) return null;
+  const { status } = terminal;
+  const argv = Array.isArray(terminal.argv) ? terminal.argv : [];
+  const app = typeof status?.app === 'string' ? status.app.trim().toLowerCase() : '';
+  const reported = Boolean(app || status?.state || status?.kind);
+  const harness = app ? harnesses.get(app.replace(/^herdr:/, '')) || 'agent' : launchedHarness(argv);
+  const icon = harness || (reported ? 'agent' : null)
+    || (!argv.length || shells.has(basename(argv[0])) ? 'shell' : 'program');
+  return { icon, tint: !colored.has(icon), agent: Boolean(harness || reported), reported };
+}
 
 export default function createLayout(api) {
   const { React, html, TerminalPane } = api;
@@ -420,6 +542,7 @@ export default function createLayout(api) {
     settings: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>`,
     sidebar: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 4v16"/></svg>`,
     search: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>`,
+    sort: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h16M4 12h11M4 19h6"/></svg>`,
     terminal: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></svg>`,
   };
 
@@ -441,7 +564,15 @@ export default function createLayout(api) {
   }
 
 
-  const AGENT_PROGRAM_RE = /(?:^|[\\/])(omp|claude|codex|copilot|cursor-agent|opencode|pi|droid|devin|kimi|kilo|hermes|qoder|qwen|gemini|cline|amp|kiro|maki|crush|prime|muse|command-code)(?:\.exe|\.cmd|\.bat)?$/i;
+  function ProgramIcon({ program, size = 14 }) {
+    if (!program) return null;
+    const src = `./harness-icons/${program.icon}.svg`;
+    return program.tint
+      ? html`<span className="plug-program-icon" data-program-icon=${program.icon} aria-hidden="true"
+          style=${{ width: size, height: size, backgroundColor: 'currentColor', mask: `url("${src}") center / contain no-repeat` }} />`
+      : html`<img className="plug-program-icon" data-program-icon=${program.icon} src=${src}
+          width=${size} height=${size} alt="" />`;
+  }
   const SPACE_MARKS = ['--plug-ansi-6', '--plug-ansi-3', '--plug-ansi-4', '--plug-ansi-5', '--plug-ansi-2', '--plug-ansi-1'];
 
   function readLocal(key, fallback) {
@@ -463,10 +594,7 @@ export default function createLayout(api) {
     return `var(${SPACE_MARKS[hash % SPACE_MARKS.length]})`;
   }
   function isAgentTerminal(terminal) {
-    if (!terminal || terminal.state === 'finished') return false;
-    if (terminal.status && (terminal.status.state || terminal.status.app || terminal.status.kind)) return true;
-    const argv = Array.isArray(terminal.argv) ? terminal.argv : [];
-    return argv.some((arg) => AGENT_PROGRAM_RE.test(String(arg)));
+    return terminal?.state !== 'finished' && terminalProgram(terminal)?.agent === true;
   }
   function isWorkingAgent(terminal) {
     return isAgentTerminal(terminal) && H.statusTone(terminal.status) === 'working';
@@ -586,10 +714,6 @@ export default function createLayout(api) {
     return short || 'Empty space';
   }
 
-  function tabAggregateTone(world, machine, tab) {
-    return aggregateTone(world, machine, H.listPanes(tab.root));
-  }
-
   function spaceAggregateTone(world, entry) {
     const panes = [];
     for (const tab of entry.space.tabs) panes.push(...H.listPanes(tab.root));
@@ -605,23 +729,34 @@ export default function createLayout(api) {
     return out;
   }
 
+  function findLayoutNode(node, id) {
+    if (!node) return null;
+    if (node.id === id) return node;
+    if (node.type === 'block') return null;
+    for (const child of node.children || []) {
+      const hit = findLayoutNode(child, id);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
   function applySwapPair(root, a, b) {
     if (!root || !a || !b || a === b) return root;
-    const placement = new Map();
-    const walk = (node) => {
-      if (node.type === 'block') {
-        placement.set(node.id, node);
-        return;
-      }
-      for (const child of node.children || []) walk(child);
+    const nodeA = findLayoutNode(root, a);
+    const nodeB = findLayoutNode(root, b);
+    if (!nodeA || !nodeB) return root;
+    const movedTo = (node, slot) => {
+      const next = { ...node };
+      if (slot.size !== undefined) next.size = { ...slot.size };
+      else delete next.size;
+      return next;
     };
-    walk(root);
-    if (!placement.has(a) || !placement.has(b)) return root;
-    const first = placement.get(a);
-    placement.set(a, placement.get(b));
-    placement.set(b, first);
+    const replacementA = movedTo(nodeB, nodeA);
+    const replacementB = movedTo(nodeA, nodeB);
     const replace = (node) => {
-      if (node.type === 'block') return placement.get(node.id) || node;
+      if (node.id === a) return replacementA;
+      if (node.id === b) return replacementB;
+      if (node.type === 'block') return node;
       return { ...node, children: (node.children || []).map(replace) };
     };
     return replace(root);
@@ -629,27 +764,15 @@ export default function createLayout(api) {
 
   function containsPaneId(node, paneId) {
     if (!node) return false;
-    if (node.type === 'block') return node.id === paneId;
+    if (node.id === paneId) return true;
+    if (node.type === 'block') return false;
     return (node.children || []).some((child) => containsPaneId(child, paneId));
-  }
-
-  function findPaneBlock(node, paneId) {
-    if (!node) return null;
-    if (node.type === 'block') return node.id === paneId ? node : null;
-    for (const child of node.children || []) {
-      const hit = findPaneBlock(child, paneId);
-      if (hit) return hit;
-    }
-    return null;
   }
 
   function detachPaneBlock(node, paneId) {
     if (!node) return { node: null, detached: null, found: false };
-    if (node.type === 'block') {
-      return node.id === paneId
-        ? { node: null, detached: node, found: true }
-        : { node, detached: null, found: false };
-    }
+    if (node.id === paneId) return { node: null, detached: node, found: true };
+    if (node.type === 'block') return { node, detached: null, found: false };
     let found = false;
     let detached = null;
     const children = [];
@@ -668,7 +791,12 @@ export default function createLayout(api) {
       }
     }
     if (!found) return { node, detached: null, found: false };
-    if (children.length === 1) return { node: children[0], detached, found: true };
+    if (children.length === 0) return { node: null, detached, found: true };
+    if (children.length === 1) {
+      const promoted = { ...children[0] };
+      promoted.size = node.size ? { ...node.size } : { weight: 1 };
+      return { node: promoted, detached, found: true };
+    }
     return { node: { ...node, children }, detached, found: true };
   }
 
@@ -676,25 +804,21 @@ export default function createLayout(api) {
     if (!node) return { node: null, inserted: false };
     const splitType = direction === 'left' || direction === 'right' ? 'row' : 'column';
     const before = direction === 'left' || direction === 'up';
-    if (node.type === 'block') {
-      if (node.id !== targetId) return { node, inserted: false };
+    if (node.id === targetId) {
+      const slotSize = node.size ? { ...node.size } : { weight: 1 };
+      const targetChild = { ...node, size: { ...(node.size || {}), weight: 1 } };
+      const movedChild = { ...block, size: { ...(block.size || {}), weight: 1 } };
       return {
         node: {
           id: newContainerId,
           type: splitType,
-          children: before ? [block, node] : [node, block],
+          size: slotSize,
+          children: before ? [movedChild, targetChild] : [targetChild, movedChild],
         },
         inserted: true,
       };
     }
-    if (node.type === splitType) {
-      const idx = (node.children || []).findIndex((child) => child.type === 'block' && child.id === targetId);
-      if (idx >= 0) {
-        const children = [...node.children];
-        children.splice(before ? idx : idx + 1, 0, block);
-        return { node: { ...node, children }, inserted: true };
-      }
-    }
+    if (node.type === 'block') return { node, inserted: false };
     for (let i = 0; i < (node.children || []).length; i++) {
       const child = node.children[i];
       if (!containsPaneId(child, targetId)) continue;
@@ -709,7 +833,7 @@ export default function createLayout(api) {
 
   function applyMoveOp(root, sourceId, targetId, direction, opIndex) {
     if (!root || !sourceId || !targetId || sourceId === targetId) return root;
-    if (!findPaneBlock(root, sourceId) || !findPaneBlock(root, targetId)) return root;
+    if (!findLayoutNode(root, sourceId) || !findLayoutNode(root, targetId)) return root;
     const detached = detachPaneBlock(root, sourceId);
     if (!detached.found || !detached.node || !detached.detached) return root;
     const newContainerId = `nlocal-${opIndex}-${direction}-${sourceId}-${targetId}`;
@@ -718,7 +842,9 @@ export default function createLayout(api) {
   }
 
   function applyLocalLayout(root, tabKeyValue, view) {
-    let out = root;
+    const override = view?.layoutOverrides?.[tabKeyValue];
+    const signature = JSON.stringify(H.listPanes(root).map((pane) => [pane.id, pane.content.terminal]).sort());
+    let out = override?.signature === signature ? override.root : root;
     const rawOps = view && view.layoutOps && typeof view.layoutOps === 'object' && !Array.isArray(view.layoutOps)
       ? view.layoutOps
       : null;
@@ -736,6 +862,14 @@ export default function createLayout(api) {
     if (Array.isArray(legacySwaps)) out = applyLocalSwaps(out, legacySwaps);
     return out;
   }
+
+  const PluginMenu = React.createContext(null);
+  const MarkAgentSeen = React.createContext(null);
+  const sameView = (first, second) => first?.pluginId === second?.pluginId && first?.contributionId === second?.contributionId;
+  const activePlacement = (active) => ({
+    machine: active.machine, spaceKey: active.spaceEntry?.key, tabKey: active.tabEntry?.tabKey,
+    paneId: active.pane?.id, address: active.address ?? undefined, active: true,
+  });
 
   const focusEffects = { none: 'None', pulse: 'Border Pulse', glow: 'Glow', flash: 'Flash', trace: 'Trace', spotlight: 'Spotlight' };
   const focusEffect = value => Object.hasOwn(focusEffects, value) ? value : 'trace';
@@ -866,6 +1000,13 @@ export default function createLayout(api) {
     const drag = dragContext?.drag || null;
     const terminal = H.terminalForAddress(world, address);
     const isActive = activePaneId === node.id && tabEntry.tabKey === api.getActiveContext().tabEntry?.tabKey;
+    const showMenu = React.useContext(PluginMenu);
+    const markAgentSeen = React.useContext(MarkAgentSeen);
+    const placement = {
+      placementId: JSON.stringify([tabEntry.tabKey, node.id]), machine, spaceKey: spaceEntry.key,
+      tabKey: tabEntry.tabKey, paneId: node.id, address: address ?? undefined, active: isActive,
+    };
+    const decorations = address ? api.renderPluginPanels('terminal.decoration', placement) : [];
     const title = terminal?.title || terminal?.name || (address ? address.split('/').pop() : '') || node.id;
     const cwd = terminal?.cwd || spaceEntry.space.folder || '';
     const program = terminalProgram(terminal);
@@ -876,9 +1017,11 @@ export default function createLayout(api) {
     const focus = () => api.focusPane(spaceEntry.key, tabEntry.tab.id, node.id, 'pointer');
     const activate = () => api.activatePane(spaceEntry.key, tabEntry.tab.id, node.id);
     const paneRef = React.useRef(null);
+    const cancelDrag = useRef(null);
+    useEffect(() => () => cancelDrag.current?.(), [node.id, tabEntry.tabKey]);
     React.useEffect(() => {
       const el = paneRef.current;
-      if (!el) return;
+      if (!el || !isActive) return;
       let frame = 0;
       const updateRadii = () => {
         cancelAnimationFrame(frame);
@@ -921,6 +1064,8 @@ export default function createLayout(api) {
       if (event.target && typeof event.target.closest === 'function' && event.target.closest('button, input, textarea, select')) return;
       event.preventDefault();
       focus();
+      cancelDrag.current?.();
+      const pointer = event.pointerId;
       const sourceId = node.id;
       const tabKey = tabEntry.tabKey;
       const titleText = String(title);
@@ -929,6 +1074,7 @@ export default function createLayout(api) {
       let active = false;
       const last = { targetId: null, zone: null };
       const onMove = (ev) => {
+        if (ev.pointerId !== pointer) return;
         if (!active && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
         if (!active) {
           active = true;
@@ -965,6 +1111,9 @@ export default function createLayout(api) {
         });
       };
       const finishDrag = () => {
+        cancelDrag.current = null;
+        window.removeEventListener('blur', finishDrag);
+        window.removeEventListener('pointercancel', onCancel);
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
         window.removeEventListener('keydown', onKey);
@@ -979,7 +1128,9 @@ export default function createLayout(api) {
           finishDrag();
         }
       };
-      const onUp = () => {
+      const onCancel = (ev) => { if (ev.pointerId === pointer) finishDrag(); };
+      const onUp = (ev) => {
+        if (ev.pointerId !== pointer) return;
         const targetId = last.targetId;
         const zone = last.zone;
         finishDrag();
@@ -988,6 +1139,9 @@ export default function createLayout(api) {
           api.focusPane(spaceEntry.key, tabEntry.tab.id, sourceId, 'pointer');
         }
       };
+      cancelDrag.current = finishDrag;
+      window.addEventListener('blur', finishDrag);
+      window.addEventListener('pointercancel', onCancel);
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
       window.addEventListener('keydown', onKey);
@@ -1012,6 +1166,15 @@ export default function createLayout(api) {
       ref=${paneRef}
       className=${`plug-pane ${isActive ? 'active' : ''} ${drag && drag.sourceId === node.id ? 'dragging-source' : ''} ${isDropTarget ? 'drop-target' : ''}`}
       data-plug-pane-id=${node.id}
+      onPointerDownCapture=${(event) => {
+        if (event.button === 0 && !event.target.closest('.plug-pane-actions')) markAgentSeen(address);
+      }}
+      onFocusCapture=${(event) => {
+        if (event.target.closest('.plug-terminal-wrap')) markAgentSeen(address);
+      }}
+      onKeyDownCapture=${(event) => {
+        if (event.target.closest('.plug-terminal-wrap')) markAgentSeen(address);
+      }}
       onMouseDown=${(event) => {
         if (event.button !== 0) return;
         const target = event.target instanceof Element ? event.target : null;
@@ -1029,7 +1192,9 @@ export default function createLayout(api) {
         data-plug-tooltip-anchor="near"
         title=${tooltip}
         onPointerDown=${startPaneDrag}
+        onContextMenu=${(event) => showMenu?.(event, 'pane', placement)}
       >
+        <${ProgramIcon} program=${program} />
         <span className="plug-pane-title">${title}</span>
         <span className="plug-pane-cwd">${H.shortPath(cwd)}</span>
         <span className="plug-pane-tools">
@@ -1048,6 +1213,7 @@ export default function createLayout(api) {
         ${address
           ? html`<${TerminalPane} address=${address} active=${isActive} />`
           : modPane || html`<div className="plug-empty-state"><span>No terminal bound to this pane.</span></div>`}
+        ${decorations.length ? html`<div className="plug-plugin-decoration" aria-hidden="true" inert>${decorations}</div>` : null}
       </div>
       <${FocusLayer} />
       ${isDropTarget
@@ -1060,36 +1226,67 @@ export default function createLayout(api) {
     </div>`;
   }
 
-  function Splitter({ orientation, tabKeyValue, node, children, index }) {
+  function Splitter({ orientation, tabKeyValue, children, index }) {
     const view = api.useView();
     const aId = children[index].id;
     const bId = children[index + 1].id;
-    const weightOf = (id) => view.weights[`${tabKeyValue}:${id}`] ?? 1;
+    const cancel = useRef(null);
+    useEffect(() => () => cancel.current?.(), [tabKeyValue, orientation, aId, bId]);
+    const weightOf = (child) => {
+      const raw = view.weights[`${tabKeyValue}:${child.id}`] ?? child.size?.weight ?? 1;
+      return Number.isFinite(raw) && raw > 0 ? raw : 1;
+    };
     const onPointerDown = (event) => {
+      if (event.button !== 0 || cancel.current) return;
       event.preventDefault();
-      const parent = event.currentTarget.parentElement;
-      if (!parent) return;
-      const rect = parent.getBoundingClientRect();
-      const totalPx = orientation === 'row' ? rect.width : rect.height;
+      const bar = event.currentTarget;
+      const pointer = event.pointerId;
+      const size = orientation === 'row' ? 'width' : 'height';
+      const totalPx = bar.previousElementSibling.getBoundingClientRect()[size] +
+        bar.nextElementSibling.getBoundingClientRect()[size];
       if (totalPx < 10) return;
       const start = orientation === 'row' ? event.clientX : event.clientY;
-      const container = event.currentTarget;
-      const wa = weightOf(aId);
-      const wb = weightOf(bId);
-      const totalW = Math.max(0.2, wa + wb);
-      const move = (ev) => {
-        const delta = ((orientation === 'row' ? ev.clientX : ev.clientY) - start) / totalPx * totalW;
-        const nextA = Math.max(0.15, Math.min(totalW - 0.15, wa + delta));
-        api.setWeight(tabKeyValue, aId, nextA);
-        api.setWeight(tabKeyValue, bId, totalW - nextA);
+      const wa = weightOf(children[index]);
+      const wb = weightOf(children[index + 1]);
+      const totalW = Math.max(0.001, wa + wb);
+      const minA = totalW * 0.1;
+      const maxA = totalW * 0.9;
+      let next = wa;
+      let applied = wa;
+      let frame = null;
+      const commit = () => {
+        frame = null;
+        if (applied === next || !bar.isConnected) return;
+        applied = next;
+        api.setWeights(tabKeyValue, { [aId]: next, [bId]: totalW - next });
       };
-      const up = () => {
+      const move = (ev) => {
+        if (ev.pointerId !== pointer) return;
+        const delta = ((orientation === 'row' ? ev.clientX : ev.clientY) - start) / totalPx * totalW;
+        next = Math.max(minA, Math.min(maxA, wa + delta));
+        if (frame === null) frame = requestAnimationFrame(commit);
+      };
+      const cleanup = () => {
+        if (frame !== null) cancelAnimationFrame(frame);
+        cancel.current = null;
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
-        container.classList.remove('dragging');
+        window.removeEventListener('pointercancel', abort);
+        window.removeEventListener('blur', cleanup);
+        bar.classList.remove('dragging');
       };
+      const abort = (ev) => { if (ev.pointerId === pointer) cleanup(); };
+      const up = (ev) => {
+        if (ev.pointerId !== pointer) return;
+        cleanup();
+        commit();
+      };
+      cancel.current = cleanup;
+      bar.classList.add('dragging');
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', abort);
+      window.addEventListener('blur', cleanup);
     };
     return html`<div className="plug-splitter" onPointerDown=${onPointerDown} />`;
   }
@@ -1102,14 +1299,23 @@ export default function createLayout(api) {
       </div>`;
     }
     const children = node.children || [];
-    const weightOf = (child) => view.weights[`${tabEntry.tabKey}:${child.id}`] ?? child.size?.weight ?? 1;
+    const weightOf = (child) => {
+      const raw = view.weights[`${tabEntry.tabKey}:${child.id}`] ?? child.size?.weight ?? 1;
+      return Number.isFinite(raw) && raw > 0 ? raw : 1;
+    };
+    const weights = children.map(weightOf);
+    const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
     const pieces = [];
     children.forEach((child, idx) => {
-      pieces.push(html`<div key=${child.id} className="plug-split-child" style=${{ flexGrow: weightOf(child) }}>
+      const grow = totalWeight > 0 ? (weights[idx] ?? 1) / totalWeight : 1 / children.length;
+      // Keep each DOM slot stationary. Moving a keyed scroll container resets
+      // Chromium scrollTop without a mount callback to restore the reader.
+      // The terminal manager preserves emulator identity by address.
+      pieces.push(html`<div key=${idx} className="plug-split-child" style=${{ flexGrow: grow }}>
         <${SplitView} node=${child} machine=${machine} spaceEntry=${spaceEntry} tabEntry=${tabEntry} activePaneId=${activePaneId} />
       </div>`);
       if (idx < children.length - 1) {
-        pieces.push(html`<${Splitter} key=${`split-${child.id}`} orientation=${node.type} tabKeyValue=${tabEntry.tabKey} node=${node} children=${children} index=${idx} />`);
+        pieces.push(html`<${Splitter} key=${`split-${child.id}`} orientation=${node.type} tabKeyValue=${tabEntry.tabKey} children=${children} index=${idx} />`);
       }
     });
     return html`<div className=${`plug-split ${node.type}`}>${pieces}</div>`;
@@ -1149,13 +1355,16 @@ export default function createLayout(api) {
           const address = H.paneAddress(entry.machine, pane);
           if (!address) continue;
           const terminal = H.terminalForAddress(world, address);
-          if (!isAgentTerminal(terminal)) continue;
+          const program = terminalProgram(terminal);
+          if (!program?.agent || terminal.state === 'finished') continue;
           const state = agentState(terminal, seenDone);
           rows.push({
             address,
+            program,
             terminal,
             state,
-            stamp: terminal.status_ms ?? terminal.turn ?? 0,
+            activity: terminal.status_ms ?? terminal.created_ms ?? 0,
+            pinned: Boolean(terminal.labels?.['herdr.pinned']),
             ...agentLabels(terminal, address),
             spaceKey: entry.key,
             spaceName,
@@ -1166,21 +1375,172 @@ export default function createLayout(api) {
         }
       }
     }
-    rows.sort((a, b) => (b.stamp || 0) - (a.stamp || 0));
+    rows.sort((a, b) => b.activity - a.activity || a.address.localeCompare(b.address));
     return rows;
   }
 
-  function Sidebar({ collapsed, active, onNewSpace, onRenameSpace }) {
+  const agentSortChoices = [['recent', 'Recent activity'], ['space', 'By Space']];
+
+  function AgentSort({ grouping, onChange }) {
+    const popup = useRef(null);
+    const trigger = useRef(null);
+    const [open, setOpen] = useState(false);
+    const id = React.useId();
+    const label = agentSortChoices.find(([value]) => value === grouping)?.[1] ?? 'Recent activity';
+    const close = () => {
+      popup.current.hidePopover();
+      trigger.current.focus();
+    };
+    const toggle = () => {
+      const menu = popup.current;
+      if (menu.matches(':popover-open')) {
+        close();
+        return;
+      }
+      const anchor = trigger.current.getBoundingClientRect();
+      menu.showPopover({ source: trigger.current });
+      const { width, height } = menu.getBoundingClientRect();
+      menu.style.left = `${Math.max(4, Math.min(anchor.right - width, window.innerWidth - width - 4))}px`;
+      menu.style.top = `${anchor.bottom + height + 4 <= window.innerHeight ? anchor.bottom + 4 : Math.max(4, anchor.top - height - 4)}px`;
+      menu.querySelector('[aria-checked="true"]')?.focus();
+    };
+    const navigate = (event) => {
+      const items = [...popup.current.querySelectorAll('[role="menuitemradio"]')];
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+        return;
+      }
+      if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const current = items.indexOf(event.target);
+      const index = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+        : (current + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
+      items[index]?.focus();
+    };
+    return html`<${React.Fragment}><button ref=${trigger} type="button" className="plug-mini-btn plug-agent-sort"
+      title=${`Sort agents · ${label}`} aria-label=${`Sort agents, ${label}`}
+      aria-haspopup="menu" aria-expanded=${open} aria-controls=${id} onClick=${toggle}>
+      <${Icon} name="sort" size=${13} />
+    </button>
+    <div ref=${popup} id=${id} className="plug-agent-sort-menu" role="menu" popover="auto" aria-label="Sort agents"
+      onToggle=${event => setOpen(event.newState === 'open')} onKeyDown=${navigate}>
+      ${agentSortChoices.map(([value, title]) => html`<button key=${value} type="button" className="plug-btn small"
+        role="menuitemradio" tabIndex=${-1} aria-checked=${grouping === value} onClick=${() => { onChange(value); close(); }}>
+        ${title}
+      </button>`)}
+    </div><//>`;
+  }
+
+  function Sidebar({ collapsed, active, seenDone, onNewSpace, onRenameSpace, onCloseSpace }) {
     const world = api.useWorld();
+    const showMenu = React.useContext(PluginMenu);
+    const markAgentSeen = React.useContext(MarkAgentSeen);
     const spaces = H.listSpaces(world);
     const panelsRef = useRef(null);
+    const spaceDrag = useRef(null);
+    const suppressSpaceClick = useRef(false);
+    const [spaceDrop, setSpaceDrop] = useState(null);
     const [spacesPercent, setSpacesPercent] = useState(() => {
       const saved = Number(readLocal('plug.sidebar.spacesPercent', 56));
       return Number.isFinite(saved) ? Math.max(10, Math.min(90, saved)) : 56;
     });
     const [foldedMachines, setFoldedMachines] = useState(() => new Set(readLocal('plug.sidebar.foldedMachines', [])));
     const [collapsedSections, setCollapsedSections] = useState(() => ({ blocked: false, done: false, working: false, idle: true, ...readLocal('plug.agents.collapsed', {}) }));
-    const [seenDone, setSeenDone] = useState(() => readLocal('plug.agents.seenDone', {}));
+    const [grouping, setGrouping] = useState(() => readLocal('plug.agents.grouping', 'recent'));
+    const [spaceColors, setSpaceColors] = useState(() => readLocal('plug.spaces.colors', {}));
+    const pinWrites = useRef(new Map());
+    const pinFocus = useRef(null);
+    React.useLayoutEffect(() => {
+      const pending = pinFocus.current;
+      if (!pending || document.activeElement !== document.body) return;
+      const button = [...(panelsRef.current?.querySelectorAll('[data-agent-pin]') || [])]
+        .find((item) => item.dataset.agentPin === pending);
+      button?.focus({ preventScroll: true });
+      pinFocus.current = null;
+    });
+
+    function clearSpaceDrag() {
+      spaceDrag.current = null;
+      setSpaceDrop(null);
+    }
+
+    useEffect(() => {
+      if (collapsed) return;
+      const cancel = (event) => {
+        if (!spaceDrag.current || (event.type === 'keydown' && event.key !== 'Escape')) return;
+        if (event.type === 'keydown' && spaceDrag.current.started) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+        clearSpaceDrag();
+      };
+      window.addEventListener('keydown', cancel, true);
+      window.addEventListener('blur', cancel);
+      window.addEventListener('pointermove', updateSpaceDrag);
+      window.addEventListener('pointerup', endSpaceDrag);
+      window.addEventListener('pointercancel', endSpaceDrag);
+      return () => {
+        window.removeEventListener('keydown', cancel, true);
+        window.removeEventListener('blur', cancel);
+        window.removeEventListener('pointermove', updateSpaceDrag);
+        window.removeEventListener('pointerup', endSpaceDrag);
+        window.removeEventListener('pointercancel', endSpaceDrag);
+        clearSpaceDrag();
+      };
+    }, [collapsed]);
+
+    function startSpaceDrag(event, machine) {
+      suppressSpaceClick.current = false;
+      if (!event.isPrimary || event.button !== 0 || event.pointerType === 'touch' || event.target.closest('button')) return;
+      const row = event.target.closest('.plug-space');
+      if (!row) return;
+      spaceDrag.current = {
+        row, list: event.currentTarget, machine, pointerId: event.pointerId, x: event.clientX, y: event.clientY, started: false,
+      };
+    }
+
+    function spaceDropAt(drag, x, y) {
+      if (document.elementFromPoint(x, y)?.closest('.plug-space-list') !== drag.list) return null;
+      const rows = [...drag.list.children];
+      const from = rows.indexOf(drag.row);
+      if (from < 0) return null;
+      const index = rows.findIndex((row) => {
+        const rect = row.getBoundingClientRect();
+        return y < rect.top + rect.height / 2;
+      });
+      const gap = index < 0 ? rows.length : index;
+      if (gap === from || gap === from + 1) return null;
+      const target = gap === rows.length ? rows[gap - 1] : rows[gap];
+      return { key: target.dataset.spaceKey, targetId: target.dataset.spaceId, position: index < 0 ? 'after' : 'before' };
+    }
+
+    function updateSpaceDrag(event) {
+      const drag = spaceDrag.current;
+      if (drag?.pointerId !== event.pointerId) return;
+      if (!drag.started && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+      drag.started = true;
+      suppressSpaceClick.current = true;
+      drag.last = [event.clientX, event.clientY];
+      showSpaceDrop(spaceDropAt(drag, ...drag.last));
+    }
+
+    function showSpaceDrop(drop) {
+      setSpaceDrop((previous) => previous?.key === drop?.key && previous?.position === drop?.position ? previous : drop);
+    }
+
+    function endSpaceDrag(event) {
+      const drag = spaceDrag.current;
+      if (drag?.pointerId !== event.pointerId) return;
+      const drop = event.type === 'pointerup' && drag.started ? spaceDropAt(drag, event.clientX, event.clientY) : null;
+      clearSpaceDrag();
+      if (!drop) return;
+      void api.action('space.move', {
+        machine: drag.machine, spaceId: drag.row.dataset.spaceId, targetId: drop.targetId, position: drop.position,
+      }).catch((error) => api.notify({ title: 'Could not reorder Spaces', body: String(error), tone: 'error' }));
+    }
+
     if (collapsed) {
       return html`<div className="plug-sidebar-content">
         <div className="plug-rail">
@@ -1223,11 +1583,7 @@ export default function createLayout(api) {
       writeLocal('plug.agents.collapsed', next);
     };
     const clickAgent = (row) => {
-      if (row.state === 'done') {
-        const next = { ...seenDone, [row.address]: row.stamp };
-        setSeenDone(next);
-        writeLocal('plug.agents.seenDone', next);
-      }
+      markAgentSeen(row.address);
       api.focusTerminalAddress(row.address);
     };
     const startPanelResize = (event) => {
@@ -1252,12 +1608,38 @@ export default function createLayout(api) {
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
     };
+    const unpinned = agentRows.filter((row) => !row.pinned);
     const sections = [
-      { id: 'blocked', label: 'Blocked', items: agentRows.filter((r) => r.state === 'blocked') },
-      { id: 'done', label: 'Done', items: agentRows.filter((r) => r.state === 'done') },
-      { id: 'working', label: 'Working', items: agentRows.filter((r) => r.state === 'working') },
-      { id: 'idle', label: 'Idle', items: agentRows.filter((r) => r.state === 'idle') },
+      { id: 'pinned', label: 'Pinned', items: agentRows.filter((row) => row.pinned) },
+      ...(grouping === 'space'
+        ? spaces.map((entry) => ({
+          id: `space:${entry.key}`,
+          label: spaces.some((other) => other.key !== entry.key && spaceTitle(other.space) === spaceTitle(entry.space))
+            ? `${spaceTitle(entry.space)} · ${entry.machine || 'Local'}${entry.space.folder ? ` · ${entry.space.folder}` : ''}`
+            : spaceTitle(entry.space),
+          items: unpinned.filter((row) => row.spaceKey === entry.key),
+        }))
+        : [['blocked', 'Blocked'], ['done', 'Done'], ['working', 'Working'], ['idle', 'Idle']]
+          .map(([id, label]) => ({ id, label, items: unpinned.filter((row) => row.state === id) }))),
     ];
+    const togglePin = async (event, row) => {
+      event.stopPropagation();
+      if (event.currentTarget.matches(':focus-visible')) pinFocus.current = row.address;
+      const previous = pinWrites.current.get(row.address);
+      const pinned = !(previous?.pinned ?? row.pinned);
+      const promise = (previous?.promise ?? Promise.resolve()).then(async () => {
+        try {
+          await api.action('terminal.pin', { address: row.address, pinned });
+          const destination = pinned ? 'pinned' : grouping === 'space' ? `space:${row.spaceKey}` : row.state;
+          setCollapsedSections((current) => current[destination] ? { ...current, [destination]: false } : current);
+        } catch (error) {
+          api.notify({ title: pinned ? 'Could not pin agent' : 'Could not unpin agent', body: String(error), tone: 'error' });
+        }
+      });
+      pinWrites.current.set(row.address, { pinned, promise });
+      await promise;
+      if (pinWrites.current.get(row.address)?.promise === promise) pinWrites.current.delete(row.address);
+    };
     return html`<div className="plug-sidebar-content">
       <div className="plug-sidebar-top">
         <div className="plug-search-bar">
@@ -1270,10 +1652,13 @@ export default function createLayout(api) {
         </div>
       </div>
       <div className="plug-sidebar-panels" ref=${panelsRef} style=${{ '--plug-spaces-percent': `${spacesPercent}%` }}>
-      <div className="plug-sidebar-panel spaces">
+      <div className="plug-sidebar-panel spaces" onScroll=${() => {
+        const drag = spaceDrag.current;
+        if (drag?.last) showSpaceDrop(spaceDropAt(drag, ...drag.last));
+      }}>
         <div className="plug-panel-head">
           <span>Spaces</span>
-          <button type="button" className="plug-mini-btn" title="New space" onClick=${() => onNewSpace(null)}><${Icon} name="plus" size=${12} /></button>
+          <button type="button" className="plug-mini-btn" title="New space" onClick=${() => onNewSpace(active.machine)}><${Icon} name="plus" size=${12} /></button>
         </div>
         ${machineList.map((machine) => {
           const foldKey = machine.name ?? '__local__';
@@ -1287,7 +1672,7 @@ export default function createLayout(api) {
               tabIndex=${0}
               title=${machine.name ? `${machine.name} · ${machine.connected ? 'connected' : machine.state}` : 'This computer'}
               onClick=${() => toggleMachine(machine.name)}
-              onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleMachine(machine.name); } }}
+              onKeyDown=${(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleMachine(machine.name); } }}
             >
               <span className="plug-machine-main">
                 <${Icon} name=${machine.icon} size=${13} />
@@ -1306,28 +1691,49 @@ export default function createLayout(api) {
             </div>
             ${folded ? null : machineSpaces.length === 0
               ? html`<div className="plug-agents-empty">${machine.connected ? 'No spaces yet.' : 'Not connected.'}</div>`
-              : machineSpaces.map((entry) => {
+              : html`<div className="plug-space-list"
+                onPointerDown=${(event) => startSpaceDrag(event, machine.name)}
+                onClickCapture=${(event) => {
+                  if (!suppressSpaceClick.current || !event.detail) return;
+                  suppressSpaceClick.current = false;
+                  event.stopPropagation();
+                }}
+              >${machineSpaces.map((entry) => {
                   const isActive = active.spaceEntry?.key === entry.key;
                   const agentCountForSpace = countsBySpace.get(entry.key) || 0;
                   const working = workingBySpace.has(entry.key);
                   return html`<div
                     key=${entry.key}
                     className=${`plug-space ${isActive ? 'active' : ''}`}
+                    data-space-key=${entry.key}
+                    data-space-id=${entry.space.id}
+                    data-drop-position=${spaceDrop?.key === entry.key ? spaceDrop.position : undefined}
                     title=${entry.space.folder || entry.key}
+                    tabIndex=${0}
+                    onContextMenu=${(event) => showMenu?.(event, 'space', { entry, setSpaceColors, color: spaceColors[entry.key] })}
+                    onKeyDown=${(event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+                        showMenu?.(event, 'space', { entry, setSpaceColors, color: spaceColors[entry.key] });
+                      } else if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        api.selectSpace(entry.key);
+                      }
+                    }}
                     onClick=${() => api.selectSpace(entry.key)}
                     onDblClick=${() => onRenameSpace(entry)}
                   >
-                    <span className=${`plug-space-mark ${working ? 'working' : ''}`} style=${{ background: spaceMarkColor(entry.key) }} />
+                    <span className=${`plug-space-mark ${working ? 'working' : ''}`} style=${{ background: spaceColors[entry.key] ? `var(--plug-ansi-${spaceColors[entry.key]})` : spaceMarkColor(entry.key) }} />
                     <span className="plug-space-name">${spaceTitle(entry.space)}</span>
                     ${agentCountForSpace > 0 ? html`<span className="plug-space-count">${agentCountForSpace}</span>` : null}
                     <button
                       type="button"
                       className="plug-space-close"
                       title="Close space"
-                      onClick=${(e) => { e.stopPropagation(); api.selectSpace(entry.key); void api.dispatchAction('space.close'); }}
+                      onClick=${(e) => { e.stopPropagation(); onCloseSpace(entry); }}
                     >×</button>
                   </div>`;
-                })}
+                })}</div>`}
           </div>`;
         })}
       </div>
@@ -1335,6 +1741,8 @@ export default function createLayout(api) {
       <div className="plug-sidebar-panel agents">
         <div className="plug-panel-head">
           <span>Agents</span>
+          <${AgentSort} grouping=${grouping}
+            onChange=${value => { setGrouping(value); writeLocal('plug.agents.grouping', value); }} />
           ${agentRows.length > 0 ? html`<span className="plug-panel-count">${agentRows.length}</span>` : null}
         </div>
         ${agentRows.length === 0
@@ -1353,27 +1761,37 @@ export default function createLayout(api) {
                   <span className="plug-agent-section-count">${section.items.length}</span>
                   <span className="plug-agent-section-chevron"><${Icon} name=${closed ? 'chevron-right' : 'chevron-down'} size=${13} /></span>
                 </div>
-                ${closed ? null : section.items.map((row) => html`<button
+                ${closed ? null : section.items.map((row) => html`<div
                   key=${row.address}
-                  type="button"
                   className=${`plug-agent-row ${active.address === row.address ? 'active' : ''}`}
                   title=${terminalTooltip(row)}
                   onClick=${() => clickAgent(row)}
                 >
-                  <span className="plug-agent-icon"><${Icon} name="terminal" size=${11} /></span>
-                  <span className="plug-agent-main">
+                  <${ProgramIcon} program=${row.program} size=${15} />
+                  <button className="plug-agent-main plug-agent-primary" type="button">
                     <span className="plug-agent-title">${row.label}</span>
                     <span className="plug-agent-subtitle">
                       <span className="plug-agent-detail">${row.spaceName}${row.detail ? ` · ${row.detail}` : ''}</span>
                       ${row.machine ? html`<span className="plug-agent-machine">${row.machine}</span>` : null}
                     </span>
+                  </button>
+                  <span className="plug-agent-age">
+                    <span>${row.age || '—'}</span>
+                    <button type="button" className="plug-agent-pin" data-agent-pin=${row.address}
+                      aria-label=${row.pinned ? 'Unpin agent' : 'Pin agent'}
+                      title=${row.pinned ? 'Unpin agent' : 'Pin agent'}
+                      onClick=${(event) => void togglePin(event, row)}>
+                      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" aria-hidden="true">
+                        <path d="M6 2h4l-1 4 2 2v1H5V8l2-2-1-4Zm2 7v5" />
+                        ${row.pinned ? html`<path d="m2 2 12 12" />` : null}
+                      </svg>
+                    </button>
                   </span>
-                  ${row.age ? html`<span className="plug-agent-age">${row.age}</span>` : null}
                   <span className=${`plug-agent-mark ${row.state}`}>
                     <${AgentStatus} tone=${row.state} />
                     ${row.state === 'blocked' ? html`<span aria-hidden="true">Needs you</span>` : null}
                   </span>
-                </button>`)}
+                </div>`)}
               </div>`;
             })}
         ${api.renderPluginPanels('sidebar.extra')}
@@ -1382,22 +1800,25 @@ export default function createLayout(api) {
     </div>`;
   }
 
-  function TabBar({ active, onRenameTab }) {
+  function TabBar({ active, onRenameTab, pluginTabs, selectedPlugin, selectPlugin }) {
     const world = api.useWorld();
     const { spaceEntry, tabEntry } = active;
     const tabs = spaceEntry ? H.listTabs(spaceEntry) : [];
     const tabListRef = useRef(null);
+    const showMenu = React.useContext(PluginMenu);
     useEffect(() => {
       const el = tabListRef.current?.querySelector('.plug-tab.active');
       if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }, [tabEntry?.tab.id, tabs.length]);
-    if (!spaceEntry) {
-      return html`<div className="plug-tabs" role="tablist" />`;
-    }
     return html`<div className="plug-tabs" role="tablist" ref=${tabListRef}>
       ${tabs.map((tab, idx) => {
-        const isActive = tab.tab.id === tabEntry?.tab.id;
-        const tone = tabAggregateTone(world, spaceEntry.machine, tab.tab);
+        const isActive = !selectedPlugin && tab.tab.id === tabEntry?.tab.id;
+        const panes = H.listPanes(tab.tab.root);
+        const tone = aggregateTone(world, spaceEntry.machine, panes);
+        const programs = panes
+          .map((pane) => terminalProgram(H.terminalForAddress(world, H.paneAddress(spaceEntry.machine, pane))))
+          .filter(Boolean);
+        const program = programs.find((item) => item.reported) || programs.find((item) => item.agent) || programs[0];
         return html`<div
           key=${tab.tab.id}
           className=${`plug-tab ${isActive ? 'active' : ''}`}
@@ -1405,15 +1826,21 @@ export default function createLayout(api) {
           aria-selected=${isActive}
           tabIndex=${isActive ? 0 : -1}
           title=${tab.tab.name || `tab ${idx + 1}`}
-          onClick=${() => api.selectTab(spaceEntry.key, tab.tab.id)}
+          onClick=${() => { selectPlugin(null); api.selectTab(spaceEntry.key, tab.tab.id); }}
+          onContextMenu=${(event) => showMenu?.(event, 'tab', {
+            placementId: tab.tabKey, machine: spaceEntry.machine, spaceKey: spaceEntry.key,
+            tabKey: tab.tabKey, active: isActive,
+          })}
           onDblClick=${() => onRenameTab(spaceEntry, tab.tab)}
           onKeyDown=${(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
+              selectPlugin(null);
               api.selectTab(spaceEntry.key, tab.tab.id);
             }
           }}
         >
+          <${ProgramIcon} program=${program} />
           <span className="plug-tab-name">${tabTitle(tab.tab, idx)}</span>
           <span className=${'plug-tab-status' + (tone === 'working' ? ' plug-tab-working' : '')}>
             <${AgentStatus} tone=${tone} />
@@ -1428,7 +1855,12 @@ export default function createLayout(api) {
           >×</button>
         </div>`;
       })}
-      <button type="button" className="plug-tab-add" title=${shortcutHint('New tab', 'tab.new')} onClick=${() => void api.tabNew(spaceEntry.key, spaceEntry.machine)}>＋</button>
+      ${pluginTabs.map((view) => html`<button type="button" role="tab"
+        key=${JSON.stringify([view.pluginId, view.contributionId])}
+        className=${`plug-tab ${sameView(view, selectedPlugin) ? 'active' : ''}`}
+        aria-selected=${sameView(view, selectedPlugin)}
+        onClick=${() => selectPlugin(view)}>${view.title}</button>`)}
+      ${spaceEntry ? html`<button type="button" className="plug-tab-add" title=${shortcutHint('New tab', 'tab.new')} onClick=${() => void api.tabNew(spaceEntry.key, spaceEntry.machine)}>＋</button>` : null}
     </div>`;
   }
 
@@ -1443,6 +1875,7 @@ export default function createLayout(api) {
         { group: 'Plug', title: 'Open settings', words: 'settings preferences', run: () => api.openOverlay('settings') },
         { group: 'Plug', title: 'Open key bindings', words: 'help keys shortcuts bindings', run: () => api.openOverlay('settings:keys') },
         { group: 'Plug', title: 'New space', words: 'space new', run: () => void api.dispatchAction('space.new') },
+        { group: 'Plug', title: 'New space in folder', words: 'space directory folder', run: () => api.openOverlay('space-folder') },
         { group: 'Plug', title: 'New tab', words: 'tab new', run: () => void api.dispatchAction('tab.new') },
       ];
       return [...layoutItems, ...api.getPaletteItems()];
@@ -1483,7 +1916,7 @@ export default function createLayout(api) {
         lastGroup = item.group;
       }
       rows.push(html`<button
-        key=${`${item.group}:${item.title}:${idx}`}
+        key=${item.key ?? `${item.group}:${item.title}:${idx}`}
         type="button"
         className=${`plug-palette-item ${idx === selected ? 'selected' : ''}`}
         onMouseEnter=${() => setSelected(idx)}
@@ -1972,6 +2405,8 @@ export default function createLayout(api) {
     const { settings, world, mods } = state;
     const [tab, setTab] = useState('appearance');
     const [infoId, setInfoId] = useState(null);
+    const [settingsPluginId, setSettingsPluginId] = useState(null);
+    const pluginSettingsBack = useRef(null);
     const [query, setQuery] = useState('');
     const searchContent = useRef(null);
     const [keyFilter, setKeyFilter] = useState('');
@@ -1981,16 +2416,22 @@ export default function createLayout(api) {
     }, [tab, settingsOpen, fontDefaults]);
     const [fontFamily, setFontFamily] = useState(settings.terminalFontFamily);
     const [fontSize, setFontSize] = useState(String(settings.terminalFontSize));
+    const [diagnosticFilter, setDiagnosticFilter] = useState('');
+    const [pluginDiagnostics, setPluginDiagnostics] = useState([]);
     useEffect(() => {
       if (!settingsOpen) return;
       setInfoId(null);
       const forced = overlayName.includes(':') ? overlayName.slice(overlayName.indexOf(':') + 1) : '';
       if (['appearance', 'terminal', 'mods', 'plugins', 'machines', 'keys', 'about'].includes(forced)) setTab(forced === 'mods' ? 'appearance' : forced);
       setQuery('');
+      setSettingsPluginId(null);
       setKeyFilter('');
       setFontFamily(settings.terminalFontFamily);
       setFontSize(String(settings.terminalFontSize));
     }, [overlayName, settingsOpen]);
+    useEffect(() => {
+      if (settingsOpen && tab === 'plugins' && settingsPluginId && !query.trim()) pluginSettingsBack.current?.focus();
+    }, [settingsOpen, tab, settingsPluginId, query]);
     if (!settingsOpen) return null;
     const layouts = api.getEnabledLayouts();
     const themes = api.getEnabledThemes();
@@ -2003,6 +2444,16 @@ export default function createLayout(api) {
       onClick=${event => { event.currentTarget.focus(); setInfoId(plugin.id); }}>
       <${Icon} name="info" size=${16} />
     </button>`;
+    const pluginSettingsSlot = 'settings.plugin';
+    const pluginSettingsViews = api.getPluginViews(pluginSettingsSlot);
+    const selectedPlugin = mods.plugins.find(plugin => plugin.id === settingsPluginId);
+    const hasSettings = id => pluginSchemas.some(schema => schema.pluginId === id)
+      || pluginSettingsViews.some(view => view.pluginId === id);
+    const selectPluginSettings = (id) => {
+      setQuery('');
+      setTab('plugins');
+      setSettingsPluginId(id);
+    };
     const info = state.info;
     const sections = [
       ['appearance', 'Appearance'],
@@ -2041,7 +2492,13 @@ export default function createLayout(api) {
           [plugin.id, plugin.description, ...infoViews.filter(view => view.pluginId === plugin.id).map(view => view.title)].join(' ')),
         infoId: plugin.id,
       })),
-      ...pluginSchemas.map((s) => setting('plugins', `Plugin settings: ${s.title}`, s.pluginId, 'plugin settings preferences ' + s.fields.map(field=>field.label).join(' '))),
+      ...mods.plugins.filter(plugin => hasSettings(plugin.id))
+        .map(plugin => ({
+          ...setting('plugins', `Plugin settings: ${plugin.title}`, plugin.id,
+            [...pluginSettingsViews.filter(view => view.pluginId === plugin.id).map(view => view.title),
+              ...pluginSchemas.filter(schema => schema.pluginId === plugin.id).flatMap(schema => schema.fields.map(field=>field.label))].join(' ')),
+          pluginId: plugin.id,
+        })),
       setting('plugins', 'Open user mods', 'Open the user plugins folder', 'folder plugins mods'),
       setting('machines', 'From SSH config', 'Refresh suggestions from SSH hosts', 'discover auto detected configuration'),
       setting('machines', 'This computer', 'Local connection and hc version', 'herdr core'),
@@ -2064,7 +2521,8 @@ export default function createLayout(api) {
     const renderPluginList = (items) => html`<div className="plug-appearance-group">
       ${items.length === 0 ? html`<div className="plug-hint">No plugins discovered.</div>` : items.map((meta) => {
         const disabled = settings.disabledMods.includes(`plugin:${meta.id}`) || settings.disabledMods.includes(meta.id);
-        return html`<div key=${meta.id} className="plug-plugin-row">
+        const status = api.getPluginStatus(meta.id);
+        return html`<div key=${meta.id} className="plug-plugin-row" data-plugin-id=${meta.id}>
           <div className="plug-list-row-main">
             <div className="plug-list-row-title">
               <span>${meta.title}</span>
@@ -2073,7 +2531,22 @@ export default function createLayout(api) {
               ${meta.error ? html`<span className="plug-tag error">error</span>` : null}
             </div>
             <div className="plug-list-row-sub">${meta.description?.split('\n')[0] || meta.id}${meta.error ? ` · ${meta.error}` : ''}</div>
+            ${status ? html`<div className="plug-list-row-sub">
+              ${[status.active && `Active revision ${status.active}`, !status.active && status.pending && `Loading revision ${status.pending}`,
+                status.failed && `Failed revision ${status.failed}`].filter(Boolean).join(' · ')}
+              ${status.message ? html`<div className="plug-error-line">${status.message}</div>` : null}
+            </div>` : null}
           </div>
+          ${!disabled && hasSettings(meta.id) ? html`<button type="button" className="plug-btn small plug-plugin-gear" title=${`${meta.title} settings`}
+            aria-label=${`${meta.title} settings`} onClick=${() => selectPluginSettings(meta.id)}>
+            <${Icon} name="settings" size=${13} />
+          </button>` : null}
+          ${!disabled ? html`<button className="plug-btn small plug-refresh" type="button"
+            disabled=${!!meta.error} aria-busy=${!!status?.pending} aria-disabled=${!!status?.pending || !!meta.error} onClick=${async () => {
+              if (status?.pending) return;
+              const result = await api.reloadPlugin(meta.id);
+              if (result.status === 'ready') api.notify({ title: `${meta.title} reloaded`, tone: 'success' });
+            }}>Reload</button>` : null}
           <button
             type="button"
             className=${`plug-btn small ${disabled ? 'primary' : ''}`}
@@ -2083,7 +2556,7 @@ export default function createLayout(api) {
       })}
     </div>`;
     const renderPluginField = (pluginId, field) => {
-      const value = api.getPluginSetting(pluginId, field.key, field.default);
+      const value = api.getPluginSetting(pluginId, field.key);
       if (field.type === 'boolean') {
         return html`<label key=${`${pluginId}:${field.key}`} className="plug-form-row">
           <input type="checkbox" checked=${!!value} onChange=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.checked)} />
@@ -2129,7 +2602,7 @@ export default function createLayout(api) {
             type="button"
             className=${`plug-settings-tab ${tab === id && !normalizedQuery ? 'active' : ''}`}
             aria-current=${tab === id && !normalizedQuery ? 'page' : undefined}
-            onClick=${() => { setQuery(''); setKeyFilter(''); setTab(id); }}
+            onClick=${() => { setQuery(''); setKeyFilter(''); setTab(id); setSettingsPluginId(null); }}
           >${label}</button>`)}
         </aside>
         <main className="plug-settings-main">
@@ -2163,7 +2636,11 @@ export default function createLayout(api) {
                     key=${`${entry.section}:${entry.title}:${idx}`}
                     type="button"
                     className="plug-settings-result"
-                    onClick=${() => { if (entry.infoId) { setInfoId(entry.infoId); return; } setQuery(''); setKeyFilter(entry.actionName || ''); setTab(entry.section); }}
+                    onClick=${() => {
+                      if (entry.infoId) setInfoId(entry.infoId);
+                      else if (entry.pluginId) selectPluginSettings(entry.pluginId);
+                      else { setQuery(''); setKeyFilter(entry.actionName || ''); setTab(entry.section); setSettingsPluginId(null); }
+                    }}
                   >
                     <span className="plug-settings-result-title">${entry.title}</span>
                     <span className="plug-settings-result-sub">${entry.page ? entry.sub : entry.sectionName + ' · ' + entry.sub}</span>
@@ -2238,7 +2715,33 @@ export default function createLayout(api) {
             </div>` : null}
 
             ${!normalizedQuery && tab === 'plugins' ? html`<div className="plug-settings-page">
-              <section>
+              ${settingsPluginId ? html`<section aria-label=${selectedPlugin ? `${selectedPlugin.title} settings` : 'Plugin settings'}>
+                <h3><span className="plug-form-row">${selectedPlugin?.title || 'Plugin settings'}
+                    ${selectedPlugin && infoButton(selectedPlugin)}</span>
+                  <button type="button" ref=${pluginSettingsBack} className="plug-btn small" onClick=${() => {
+                    const id = settingsPluginId;
+                    setSettingsPluginId(null);
+                    requestAnimationFrame(() => document.querySelector(`.plug-plugin-row[data-plugin-id="${CSS.escape(id)}"] .plug-plugin-gear`)?.focus());
+                  }}>Back to plugins</button>
+                </h3>
+                ${pluginSchemas.filter(schema => schema.pluginId === settingsPluginId).map(schema => html`
+                  <div key=${schema.pluginId} className="plug-appearance-group plug-settings-pad">
+                    <div className="plug-form-grid">
+                      ${schema.fields.map(field => renderPluginField(schema.pluginId, field))}
+                    </div>
+                  </div>`)}
+                ${pluginSettingsViews.filter(view => view.pluginId === settingsPluginId).map(view => html`
+                  <div key=${view.contributionId} className="plug-appearance-group">
+                    ${api.renderPluginPanels(pluginSettingsSlot, {}, view)}
+                  </div>`)}
+                ${!pluginSchemas.some(schema => schema.pluginId === settingsPluginId)
+                  && !pluginSettingsViews.some(view => view.pluginId === settingsPluginId)
+                  ? html`<div className="plug-appearance-group plug-settings-pad plug-hint">${!selectedPlugin
+                    ? 'This plugin is unavailable.'
+                    : settings.disabledMods.includes(`plugin:${settingsPluginId}`) || settings.disabledMods.includes(settingsPluginId)
+                      ? 'Enable this plugin to access its settings.'
+                      : 'This plugin has no settings available.'}</div>` : null}
+              </section>` : html`<section>
                 <h3>Installed plugins
                   <span className="plug-form-row">
                     <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('userMods')}>User folder</button>
@@ -2246,15 +2749,7 @@ export default function createLayout(api) {
                   </span>
                 </h3>
                 ${renderPluginList(mods.plugins)}
-              </section>
-              ${pluginSchemas.map(schema => html`<section key=${schema.pluginId}>
-                <h3><span className="plug-form-row">${schema.title} ${infoButton({ id: schema.pluginId, title: schema.title })}</span></h3>
-                <div className="plug-appearance-group plug-settings-pad">
-                  <div className="plug-form-grid">
-                    ${schema.fields.map(field => renderPluginField(schema.pluginId, field))}
-                  </div>
-                </div>
-              </section>`)}
+              </section>`}
             </div>` : null}
 
             ${!normalizedQuery && tab === 'machines' ? html`<${Machines} world=${world} />` : null}
@@ -2302,7 +2797,20 @@ export default function createLayout(api) {
               </h3>
               <div className="plug-appearance-group plug-settings-pad">
                 <span className="plug-hint">${errors.length ? 'Mod and runtime errors (' + errors.length + ')' : 'No mod or runtime errors recorded.'}</span>
-            ${errors.map((err, i) => html`<div key=${`${err.path}:${i}`} className="plug-error-line"><strong>${err.path}</strong>: ${err.message}</div>`)}
+            <div className="plug-settings-actions">
+              <input className="plug-input" aria-label="Filter diagnostics by plugin or path"
+                placeholder="Filter diagnostics" value=${diagnosticFilter} onInput=${(e) => setDiagnosticFilter(e.currentTarget.value)} />
+              <button type="button" className="plug-btn small" onClick=${async () => {
+                const diag = await api.bridge.diagnostics();
+                setPluginDiagnostics(diag.logs.filter((event) => event.event === 'plugin-lifecycle').slice(-100).reverse());
+              }}>Load plugin events</button>
+            </div>
+            ${errors.filter((err) => err.path.toLowerCase().includes(diagnosticFilter.toLowerCase()))
+              .map((err, i) => html`<div key=${`${err.path}:${i}`} className="plug-error-line"><strong>${err.path}</strong>: ${err.message}</div>`)}
+            ${pluginDiagnostics.filter((event) => event.id.toLowerCase().includes(diagnosticFilter.toLowerCase()))
+              .map((event, i) => html`<div key=${i} className="plug-list-row-sub">
+                ${event.t} · ${event.id} · ${event.source} · rev ${event.generation} · ${event.stage} ${event.outcome} ${event.message}
+              </div>`)}
               </div>
             </section>
           </div>` : null}
@@ -2328,10 +2836,7 @@ export default function createLayout(api) {
       setBusy(true);
       setError('');
       try {
-        const active = api.getActiveContext();
-        const focusedTerminal = H.terminalForAddress(world, active.address);
-        const blankFolder = !machine && focusedTerminal?.cwd ? focusedTerminal.cwd : undefined;
-        await api.spaceNew({ name: name.trim(), folder: folder.trim() || blankFolder, machine: machine || null });
+        await api.spaceNew({ name: name.trim(), folder: folder.trim() || undefined, machine: machine || null, inherit: true });
         onClose();
       } catch (e) {
         setError(String(e && e.message ? e.message : e));
@@ -2418,6 +2923,38 @@ export default function createLayout(api) {
     </div>`;
   }
 
+  function ConfirmSpaceClose({ entry, close }) {
+    const [busy, setBusy] = useState(false);
+    return html`<div className="plug-overlay center" onMouseDown=${(event) => {
+      if (!busy && event.target === event.currentTarget) close();
+    }} onKeyDown=${(event) => {
+      if (event.key === 'Escape' && !busy) { event.stopPropagation(); close(); }
+    }}>
+      <section className="plug-modal narrow" role="dialog" aria-modal="true" aria-label="Close Space">
+        <div className="plug-modal-head"><span className="plug-modal-title">Close ${spaceTitle(entry.space)}?</span></div>
+        <div className="plug-modal-body">Terminals in this Space will end.</div>
+        <div className="plug-modal-foot">
+          <button type="button" className="plug-btn" autoFocus disabled=${busy} onClick=${close}>Cancel</button>
+          <button type="button" className="plug-btn danger" disabled=${busy} onClick=${async () => {
+            setBusy(true);
+            try {
+              const closeMembers = H.listTabs(entry).flatMap((tab) => H.listPanes(tab.tab.root)
+                .map((pane) => [tab.tab.id, pane.id, H.paneAddress(entry.machine, pane)])).sort();
+              const result = await api.action('space.close', { machine: entry.machine, spaceId: entry.space.id, closeMembers });
+              if (result.cleanupFailures?.length) {
+                api.notify({ title: 'Some terminals could not be closed', body: result.cleanupFailures.join(', '), tone: 'warning' });
+              }
+              close();
+            } catch (error) {
+              api.notify({ title: 'Could not close Space', body: String(error), tone: 'error' });
+              setBusy(false);
+            }
+          }}>Close Space</button>
+        </div>
+      </section>
+    </div>`;
+  }
+
   function DefaultLayout() {
     const world = api.useWorld();
     const settings = api.useSettings();
@@ -2432,11 +2969,124 @@ export default function createLayout(api) {
       return playFocus(shell.current?.querySelector('.plug-workspace'), focusEffect(settings.paneFocusAnimation));
     }, [paneFocusRequest, settings.paneFocusAnimation, settings.animatePaneClicks]);
     const active = api.getActiveContext();
-    const [newSpaceOpen, setNewSpaceOpen] = useState(false);
-    const [newSpaceMachine, setNewSpaceMachine] = useState('');
     const [renameTarget, setRenameTarget] = useState(null);
     const [dragWidth, setDragWidth] = useState(null);
     const sidebarDrag = useRef(null);
+    const [selectedView, setSelectedView] = useState(null);
+    const [menu, setMenu] = useState(null);
+    const menuPopup = useRef(null);
+    const [closeTarget, setCloseTarget] = useState(null);
+    const [contributions, setContributions] = useState(null);
+    const { pluginRevision } = api.useKernelState();
+    const [seenDone, setSeenDone] = useState(() => readLocal('plug.agents.seenDone', {}));
+    const markAgentSeen = React.useCallback((address) => {
+      if (!address) return;
+      const terminal = H.terminalForAddress(api.getState().world, address);
+      if (!isAgentTerminal(terminal) || agentState(terminal) !== 'done') return;
+      const stamp = terminal.status_ms ?? terminal.turn ?? 0;
+      setSeenDone((current) => current[address] === stamp ? current : { ...current, [address]: stamp });
+    }, []);
+    useEffect(() => writeLocal('plug.agents.seenDone', seenDone), [seenDone]);
+    const overlayName = api.useOverlay();
+    const notificationFocus = api.useNotificationFocus();
+    const lastNotificationFocus = useRef(notificationFocus);
+    React.useLayoutEffect(() => {
+      if (lastNotificationFocus.current === notificationFocus) return;
+      lastNotificationFocus.current = notificationFocus;
+      markAgentSeen(api.getActiveContext().address);
+      setSelectedView(null);
+      setMenu(null);
+      setRenameTarget(null);
+      setCloseTarget(null);
+    }, [notificationFocus, markAgentSeen]);
+    const activeTabKey = active.tabEntry?.tabKey;
+    const pluginTabs = api.getPluginViews('workspace.tab');
+    const selectedPlugin = selectedView?.tabKey === activeTabKey
+      ? pluginTabs.find((view) => sameView(view, selectedView?.view)) : undefined;
+    const overlay = api.getPluginOverlay();
+    const overlayViews = overlay ? api.renderPluginPanels('workspace.overlay', activePlacement(active), overlay) : [];
+    const overlayView = overlay && api.getPluginViews('workspace.overlay').find((view) => sameView(view, overlay));
+    const overlayTitle = overlayView?.title;
+    const bottom = api.renderPluginPanels('workspace.bottom', activePlacement(active));
+    const closeMenu = () => {
+      setMenu(null);
+      if (menu?.origin?.isConnected) menu.origin.focus({ preventScroll: true });
+    };
+    const currentSpace = (key) => H.listSpaces(api.getState().world).find((entry) => entry.key === key);
+    const spacePlacement = menu?.target === 'space' && !menu.colors ? menu.placement : null;
+    const placementFor = ({ entry }) => ({ machine: entry.machine, spaceKey: entry.key });
+    const spaceMenuItems = () => {
+      const { entry, setSpaceColors, color } = menu.placement;
+      if (!currentSpace(entry.key)) return [];
+      if (menu.colors) return [['Cyan', 6], ['Yellow', 3], ['Blue', 4], ['Magenta', 5], ['Green', 2], ['Red', 1]]
+        .map(([title, hue]) => ({
+          key: hue, title, hue, checked: color === hue,
+          run: () => setSpaceColors((previous) => {
+            const next = { ...previous, [entry.key]: hue };
+            writeLocal('plug.spaces.colors', next);
+            return next;
+          }),
+        }));
+      return [
+        { key: 'rename', title: 'Rename', run: () => { const live = currentSpace(entry.key); if (live) openRenameSpace(live); } },
+        { key: 'color', title: 'Color →', submenu: true, run: () => setMenu({ ...menu, colors: true }) },
+        { key: 'close', title: 'Close', run: () => setCloseTarget(currentSpace(entry.key)) },
+        ...api.getPluginMenu('space', placementFor(menu.placement)),
+        ...(contributions?.placement === spacePlacement && contributions.revision === pluginRevision ? contributions.items : []),
+      ];
+    };
+    const menuItems = !menu ? []
+      : menu.target === 'space' ? spaceMenuItems() : api.getPluginMenu(menu.target, menu.placement);
+    const showMenu = (event, target, placement) => {
+      if (target !== 'space' && !api.getPluginMenu(target, placement).length) return;
+      event.preventDefault();
+      const rect = event.currentTarget.getBoundingClientRect();
+      setMenu({
+        origin: target === 'space' ? event.currentTarget : document.activeElement,
+        target, placement,
+        x: event.type === 'keydown' ? rect.left : event.clientX,
+        y: event.type === 'keydown' ? rect.bottom : event.clientY,
+      });
+    };
+    useEffect(() => {
+      if (selectedView && !selectedPlugin) setSelectedView(null);
+    }, [selectedView, selectedPlugin]);
+    useEffect(() => {
+      if (!spacePlacement || overlayName) return;
+      const controller = new AbortController();
+      const items = [];
+      api.loadPluginMenu('space', placementFor(spacePlacement), controller.signal, (batch) => {
+        if (controller.signal.aborted) return;
+        items.push(...batch);
+        setContributions({ placement: spacePlacement, revision: pluginRevision, items: [...items] });
+      });
+      return () => controller.abort();
+    }, [spacePlacement, overlayName, pluginRevision]);
+    useEffect(() => {
+      if (!menu) return;
+      if (overlayName || !menuItems.length) { setMenu(null); return; }
+      menuPopup.current?.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+    }, [menu, Boolean(menuItems.length), overlayName]);
+    React.useLayoutEffect(() => {
+      const popup = menuPopup.current;
+      if (!menu || !popup) return;
+      const position = () => {
+        popup.style.maxHeight = '';
+        const { width, height } = popup.getBoundingClientRect();
+        const top = Math.max(4, Math.min(menu.y, window.innerHeight - height - 4));
+        popup.style.left = `${Math.max(4, Math.min(menu.x, window.innerWidth - width - 4))}px`;
+        popup.style.top = `${top}px`;
+        if (menu.target === 'space') popup.style.maxHeight = `min(50vh, ${window.innerHeight - top - 4}px)`;
+      };
+      position();
+      const observer = menu.target === 'space' ? null : new ResizeObserver(position);
+      observer?.observe(popup);
+      window.addEventListener('resize', position);
+      return () => {
+        observer?.disconnect();
+        window.removeEventListener('resize', position);
+      };
+    }, [menu]);
     const railWidth = 44;
     const minSidebarWidth = 190;
     const maxSidebarWidth = 460;
@@ -2487,15 +3137,17 @@ export default function createLayout(api) {
     const openRenameSpace = (entry) => setRenameTarget({ kind: 'space', machine: entry.machine, id: entry.space.id, name: entry.space.name || '' });
     const openRenameTab = (entry, tab) => setRenameTarget({ kind: 'tab', machine: entry.machine, spaceId: entry.space.id, id: tab.id, name: tab.name || '' });
     const openNewSpace = (machine) => {
-      setNewSpaceMachine(machine || '');
-      setNewSpaceOpen(true);
+      void api.spaceNew({ machine, inherit: true }).catch((error) =>
+        api.notify({ title: 'Could not create Space', body: String(error), tone: 'error' }));
     };
     const activeTab = active.tabEntry;
     const activeSpace = active.spaceEntry;
-    return html`<div className="plug-shell" ref=${shell}>
+    return html`<${MarkAgentSeen.Provider} value=${markAgentSeen}><${PluginMenu.Provider} value=${showMenu}><div className="plug-shell" ref=${shell}>
       <aside className=${`plug-sidebar${collapsed ? ' collapsed' : ''}${dragWidth !== null ? ' resizing' : ''}`}
         style=${{ width: `${width}px` }}>
         <${Sidebar}
+          seenDone=${seenDone}
+          onCloseSpace=${setCloseTarget}
           collapsed=${dragWidth === null ? collapsed : dragWidth < collapseAt}
           active=${active}
           onNewSpace=${openNewSpace}
@@ -2507,10 +3159,16 @@ export default function createLayout(api) {
       </aside>
       <div className="plug-work">
         <div className="plug-topbar">
-          <${TabBar} active=${active} onRenameTab=${openRenameTab} />
+          <${TabBar} active=${active} onRenameTab=${openRenameTab}
+            pluginTabs=${pluginTabs} selectedPlugin=${selectedPlugin}
+            selectPlugin=${(view) => setSelectedView(view ? { view, tabKey: activeTabKey } : null)} />
           <div className="plug-topbar-drag" aria-hidden="true" />
+          <div className="plug-status-right">${api.renderPluginPanels('status.right')}</div>
         </div>
         <div className="plug-work-body">
+          <div className="plug-work-content">
+          <div className="plug-terminal-workspace" inert=${!!selectedPlugin}
+            style=${selectedPlugin ? { visibility: 'hidden' } : undefined}>
           ${activeTab
             ? html`<${Workspace} active=${active} />`
             : html`<div className="plug-empty-state">
@@ -2529,14 +3187,75 @@ export default function createLayout(api) {
                   : null}
                 ${!world.connected && world.error ? html`<button type="button" className="plug-btn" onClick=${() => void api.dispatchAction('mod.reload')}>Reload mods</button>` : null}
               </div>`}
+          </div>
+          ${selectedPlugin ? html`<div className="plug-plugin-tab-view" role="tabpanel">
+            ${api.renderPluginPanels('workspace.tab', activePlacement(active), selectedPlugin)}
+          </div>` : null}
+          </div>
+          ${bottom.length ? html`<details className="plug-plugin-bottom" open><summary>Plugin panels</summary>
+            <div className="plug-plugin-bottom-content">${bottom}</div>
+          </details>` : null}
         </div>
       </div>
       <${PaletteModal} />
       <${SettingsModal} />
-      ${newSpaceOpen ? html`<${NewSpaceModal} initialMachine=${newSpaceMachine} onClose=${() => setNewSpaceOpen(false)} />` : null}
+      ${overlayView?.unframed ? overlayViews : overlayViews.length ? html`<div className="plug-overlay" onKeyDown=${(event) => {
+        if (event.key !== 'Tab') return;
+        const items = [...event.currentTarget.querySelectorAll('button, input, textarea, select, a[href], [tabindex="0"]')]
+          .filter((element) => !element.disabled && element.getClientRects().length);
+        const index = items.indexOf(document.activeElement);
+        if (index < 0 || (event.shiftKey ? index === 0 : index === items.length - 1)) {
+          event.preventDefault();
+          items[event.shiftKey ? items.length - 1 : 0]?.focus();
+        }
+      }} onMouseDown=${(e) => {
+        if (e.target === e.currentTarget) api.openOverlay(null);
+      }}>
+        <section className="plug-modal" role="dialog" aria-modal="true"
+          aria-label=${overlayTitle}
+          data-plug-overlay-focus tabIndex="-1">
+          <div className="plug-plugin-modal-head">
+            <strong>${overlayTitle}</strong>
+            <button className="plug-btn small" type="button" onClick=${() => api.openOverlay(null)}>Close</button>
+          </div>
+          <div className="plug-plugin-modal-body">${overlayViews}</div>
+        </section>
+      </div>` : null}
+      ${menu && menuItems.length && !overlayName ? html`<div className="plug-overlay" style=${{ background: 'transparent' }}
+        onMouseDown=${(event) => { if (event.target === event.currentTarget) closeMenu(); }}
+        onKeyDown=${(event) => {
+          if (event.key === 'Escape') { event.stopPropagation(); closeMenu(); }
+          if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            const items = [...event.currentTarget.querySelectorAll('button:not(:disabled)')];
+            const index = items.indexOf(document.activeElement);
+            items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+            event.preventDefault();
+          }
+        }}>
+        <div className="plug-plugin-menu" ref=${menuPopup} role="menu" aria-label=${menu.target === 'space' ? 'Space actions' : 'Plugin actions'}>
+          ${menuItems.map((item) => html`<button key=${item.key} className=${`plug-btn small ${item.key === 'close' ? 'danger' : ''}`} type="button"
+            role=${item.hue ? 'menuitemradio' : 'menuitem'} aria-checked=${item.hue ? item.checked : undefined}
+            disabled=${Boolean(item.disabled)}
+            aria-haspopup=${item.submenu ? 'menu' : undefined}
+            onClick=${() => { if (!item.submenu) closeMenu(); void item.run(); }}>
+            ${item.hue ? html`<span className="plug-space-mark" style=${{ background: `var(--plug-ansi-${item.hue})` }} />` : null}
+            ${item.title}${item.checked ? ' ✓' : ''}
+          </button>`)}
+        </div>
+      </div>` : null}
+      ${overlayName === 'space-folder' ? html`<${NewSpaceModal} initialMachine=${active.machine || ''} onClose=${() => api.openOverlay(null)} />` : null}
       ${renameTarget ? html`<${RenameModal} target=${renameTarget} onClose=${() => setRenameTarget(null)} />` : null}
-    </div>`;
+      ${closeTarget ? html`<${ConfirmSpaceClose} entry=${closeTarget} close=${() => setCloseTarget(null)} />` : null}
+    </div></${PluginMenu.Provider}></${MarkAgentSeen.Provider}>`;
   }
 
+  DefaultLayout.effectiveArrangement = applyLocalLayout;
+  DefaultLayout.paneRects = (key) => {
+    const workspace = [...document.querySelectorAll('[data-plug-tab-key]')].find((el) => el.dataset.plugTabKey === key);
+    return [...(workspace?.querySelectorAll('[data-plug-pane-id]') ?? [])].flatMap((el) => {
+      const { left, right, top, bottom, width, height } = el.getBoundingClientRect();
+      return width > 0 && height > 0 ? [{ id: el.dataset.plugPaneId, left, right, top, bottom }] : [];
+    });
+  };
   return DefaultLayout;
 }

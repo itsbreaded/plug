@@ -1,16 +1,34 @@
+import type { TerminalReadOptions, TerminalText } from '@plug/sdk';
 import type { CellData, TerminalCore } from '@wterm/core';
 import { WTerm } from '@wterm/dom';
 import { GhosttyCore } from '@wterm/ghostty';
 import { normalizeBytes, TerminalSurfaceError, validateSurface } from './contract';
+import type { StoredVirtualGraphics, StoredVirtualImage } from './graphics-cache';
 import { KittyVirtualTracker, type VirtualPlacement } from './kitty-virtual';
 import { PLACEHOLDER_DIACRITICS } from './placeholder-diacritics';
+import { WheelSteps, wheelUnits } from './wheel';
 
 const PLACEHOLDER = 0x10eeee;
+const PLACEHOLDER_CHAR = String.fromCodePoint(PLACEHOLDER);
 const DIACRITIC_INDEX = new Map<number, number>(PLACEHOLDER_DIACRITICS.map((cp, i) => [cp, i]));
 const GRAPHICS_CANVAS_BUDGET = 32 * 1024 * 1024;
-
+const FLAG_DIM = 0x02;
 const FLAG_REVERSE = 0x20;
 const FLAG_INVISIBLE = 0x40;
+
+// WTerm 0.6.1 uses span opacity for SGR 2 and rejects dim cells from its
+// full-row background fill. Ghostty supplies resolved RGB for explicit colors.
+// Blend only the displayed ink, leaving the original VT cell untouched.
+export function dimCellInk(cell: CellData, defaultInk: (reverse: boolean) => number): CellData {
+  if (!(cell.flags & FLAG_DIM)) return cell;
+  const reverse = Boolean(cell.flags & FLAG_REVERSE);
+  const paper = reverse ? cell.fgRgb : cell.bgRgb;
+  if (paper === undefined) return cell;
+  const ink = (reverse ? cell.bgRgb : cell.fgRgb) ?? defaultInk(reverse);
+  // Average packed RGB channels without carrying between adjacent bytes.
+  const blended = (ink & paper) + (((ink ^ paper) & 0xfefefe) >>> 1);
+  return { ...cell, flags: cell.flags & ~FLAG_DIM, [reverse ? 'bgRgb' : 'fgRgb']: blended };
+}
 
 function edgeBackground(cell: CellData, cols: number): string {
   if (cell.flags & FLAG_INVISIBLE) return '';
@@ -22,6 +40,51 @@ function edgeBackground(cell: CellData, cols: number): string {
     : '#' + rgb.toString(16).padStart(6, '0');
   // Overlap the final cell so canvas and CSS rounding cannot open a seam.
   return `linear-gradient(to right, transparent calc(${cols - 0.5} * var(--term-cell-width)), ${color} 0)`;
+}
+
+function isKittyPlaceholder(cell: CellData): boolean {
+  return cell.char === PLACEHOLDER || cell.chars?.startsWith(PLACEHOLDER_CHAR) === true;
+}
+
+export function readTerminalRows(
+  core: Pick<TerminalCore, 'getRows' | 'getCols' | 'getCell' | 'getScrollbackCount' |
+    'getScrollbackLineLen' | 'getScrollbackCell' | 'getRowMetadata' | 'getScrollbackRowMetadata'>,
+  historyRows: number,
+  offset: number,
+  totalRows: number,
+  { start, count = 256 }: TerminalReadOptions,
+) {
+  if (!Number.isSafeInteger(count) || count < 0 || (start !== undefined && (!Number.isSafeInteger(start) || start < 0)))
+    throw new TypeError('Expected a nonnegative terminal row range');
+  const limit = Math.min(count, 256);
+  const first = Math.min(totalRows, start ?? Math.max(0, totalRows - limit));
+  const end = Math.min(totalRows, first + limit);
+  const cols = core.getCols();
+  const historyOffset = (row: number) => historyRows - row - 1;
+  const metadata = (row: number) => row < historyRows
+    ? core.getScrollbackLineLen!(historyOffset(row)) <= cols
+      ? core.getScrollbackRowMetadata?.(historyOffset(row)) : undefined
+    : core.getRowMetadata?.(row - historyRows);
+  const rows: Array<{ text: string; wrapsToNext: boolean }> = [];
+  let characters = 0;
+  for (let index = first; index < end; index++) {
+    const row = index + offset;
+    const historical = row < historyRows;
+    const lineLength = historical ? core.getScrollbackLineLen!(historyOffset(row)) : cols;
+    const wrapsToNext = row + 1 < historyRows + core.getRows() &&
+      !!metadata(row)?.wrapsToNext && !!metadata(row + 1)?.continuesPrevious;
+    let text = '';
+    for (let col = 0; col < lineLength; col++) {
+      const cell = historical ? core.getScrollbackCell!(historyOffset(row), col) : core.getCell(row - historyRows, col);
+      if (cell?.width === 0 || cell?.spacerHead) continue;
+      text += !cell || isKittyPlaceholder(cell) ? ' ' : (cell.chars ?? String.fromCodePoint(cell.char || 32));
+      if (characters + text.length > 256 * 1024) return { start: first, rows, truncated: true };
+    }
+    if (!wrapsToNext) text = text.replace(/ +$/, '');
+    characters += text.length;
+    rows.push({ text, wrapsToNext });
+  }
+  return { start: first, rows, truncated: first > 0 || end < totalRows };
 }
 
 export interface SurfaceTheme {
@@ -69,9 +132,9 @@ function normalizePalette(palette: unknown): string[] {
 
 function themeColorInt(value: string | undefined, fallback: number): number {
   const text = String(value || '').trim();
-  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text);
+  const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}(?:[0-9a-f]{2})?)$/i.exec(text);
   if (hex) {
-    const raw = hex[1]!;
+    const raw = hex[1]!.slice(0, hex[1]!.length <= 4 ? 3 : 6);
     const full =
       raw.length === 3
         ? raw
@@ -81,12 +144,13 @@ function themeColorInt(value: string | undefined, fallback: number): number {
         : raw;
     return Number.parseInt(full, 16) & 0xffffff;
   }
-  const rgb = /^rgba?\(\s*([0-9.]+)[,\s]+([0-9.]+)[,\s]+([0-9.]+)/i.exec(text);
+  const rgb = /^rgba?\(\s*([0-9.]+%?)[,\s]+([0-9.]+%?)[,\s]+([0-9.]+%?)/i.exec(text);
   if (rgb) {
-    const r = Math.max(0, Math.min(255, Math.round(Number(rgb[1]))));
-    const g = Math.max(0, Math.min(255, Math.round(Number(rgb[2]))));
-    const b = Math.max(0, Math.min(255, Math.round(Number(rgb[3]))));
-    return (r << 16) | (g << 8) | b;
+    const channel = (value: string) => {
+      const n = value.endsWith('%') ? (Number.parseFloat(value) * 255) / 100 : Number(value);
+      return Math.max(0, Math.min(255, Math.round(n)));
+    };
+    return (channel(rgb[1]!) << 16) | (channel(rgb[2]!) << 8) | channel(rgb[3]!);
   }
   return fallback;
 }
@@ -100,6 +164,15 @@ export interface CellSize {
   0: number;
   1: number;
   length: number;
+}
+
+interface WTermRenderFrame {
+  followOutput: boolean;
+  clientHeight: number;
+  maxScrollTop: number;
+  scrollTop: number;
+  restoreScroll: boolean;
+  rowHeight: number;
 }
 
 // @wterm/dom keeps a few integration hooks private in its declarations even though the
@@ -118,7 +191,10 @@ interface WTermInternal {
   _deliverInput?: (data: string, preserveScroll?: boolean) => void;
   _scrollToBottom?: () => void;
   _scheduleRender?: () => void;
-  _measureRenderScroll: (frame: { followOutput: boolean; clientHeight: number; maxScrollTop: number }) => void;
+  _readRender: () => WTermRenderFrame | null;
+  _measureRenderScroll: (frame: WTermRenderFrame) => void;
+  _finishRender?: () => void;
+  _doRender?: () => void;
   _charWidth?: number;
   _rowHeight?: number;
   _shouldScrollToBottom?: boolean;
@@ -131,6 +207,7 @@ interface WTermInternal {
     focus?: (options?: { preventScroll?: boolean }) => void;
     handleKeyDown?: (event: KeyboardEvent) => void;
     handleMouse?: (event: MouseEvent, kind: string) => void;
+    positionTextarea?: () => void;
   };
   element: HTMLElement;
 }
@@ -138,6 +215,8 @@ interface WTermInternal {
 export interface SurfaceScrollAnchor {
   /** Row index from the oldest retained row at capture; diagnostics and fallbacks. */
   readonly index: number;
+  /** Pixels into the anchored row, negative when the viewport still shows top padding. */
+  readonly offset: number;
   /** Follows scrolling, reflow and eviction inside the core. Null once the row is pruned. */
   resolve(): { row: number; col: number } | null;
   dispose(): void;
@@ -154,6 +233,12 @@ interface CachedImage {
   canvas: HTMLCanvasElement;
   bytes: number;
   descriptor: { imageId: number; version: number; width: number; height: number };
+  blob?: Blob;
+}
+
+export interface RetainedVirtualGraphics {
+  images: Map<number, CachedImage>;
+  placements: VirtualPlacement[];
 }
 
 interface PrevPlaceholder {
@@ -250,18 +335,26 @@ export class GhosttySurface {
   private wt: WTerm | null = null;
   private core: GhosttyCore | null = null;
   private themeQueryMatch = 0;
-  private themeEnableMatch = 0;
-  private themeDisableMatch = 0;
-  private colorSchemeReportsEnabled = false;
   private inHuman = false;
   private deliverPreserveScroll = false;
   private mouseProtocol = false;
   private mouseHover = false;
+  private wheelCopies = 1;
+  private readonly wheelSteps = new WheelSteps();
   private scrollInputSeq = 0;
   /** One-shot cold presentation intent; owned here, never restarted by the manager. */
   private coldState: 'idle' | 'pending' | 'gated' | 'cancelled' = 'idle';
   private firstPaintCheckFrame: number | null = null;
-  private firstPaintChecks = 0;
+  /** A resize may change the core before synchronized output lets WTerm paint it. */
+  private resizeRestore: { fromBottom: number; trackedTop?: number | null } | null = null;
+  /** Keep the same cell even when a wrap continuation moves into the middle of a wider row. */
+  private readingAnchor: SurfaceScrollAnchor | null = null;
+  /** Settled reading position in rows from the live end; null follows output. */
+  private readingFromBottom: number | null = null;
+  private lastViewportTop = 0;
+  private lastViewportHeight = 0;
+  /** Scroll position applied programmatically; matching scroll events keep the anchor. */
+  private expectedScrollTop: number | null = null;
   private firstPaintStartedAt = 0;
   private lastInitialWriteAt = 0;
   private readonly humanListeners = new Set<
@@ -269,11 +362,23 @@ export class GhosttySurface {
   >();
   private readonly replyListeners = new Set<(bytes: Uint8Array) => void>();
   private readonly resizeListeners = new Set<(cols: number, rows: number) => void>();
-  private readonly virtualTracker = new KittyVirtualTracker();
+  private readonly onGraphicsChange?: () => void;
+  private retainedImages = new Map<number, CachedImage>();
+  private readonly virtualTracker = new KittyVirtualTracker(
+    (imageId) => {
+      if (imageId === null) this.retainedImages.clear();
+      else this.retainedImages.delete(imageId);
+      this.onGraphicsChange?.();
+    },
+    () => this.onGraphicsChange?.(),
+  );
   private virtualLayer: HTMLDivElement | null = null;
   private readonly virtualCanvases = new Map<string, HTMLCanvasElement>();
   private readonly virtualImageCache = new Map<string, CachedImage>();
   private virtualCacheBytes = 0;
+  // U+10EEEE starts with F4 in UTF-8. Keep this sticky across split writes,
+  // history and replay, even when placement metadata was omitted.
+  private mayHavePlaceholders = false;
   private virtualRenderScheduled = false;
   private virtualStats: VirtualStats = {
     groups: 0,
@@ -293,7 +398,14 @@ export class GhosttySurface {
     fontFamily = '"Cascadia Mono", "Consolas", "Courier New", monospace',
     fontSize = 14,
     theme = DEFAULT_SURFACE_THEME,
-  }: { fontFamily?: string; fontSize?: number; theme?: Partial<SurfaceTheme> } = {}) {
+    onGraphicsChange,
+  }: {
+    fontFamily?: string;
+    fontSize?: number;
+    theme?: Partial<SurfaceTheme>;
+    onGraphicsChange?: () => void;
+  } = {}) {
+    this.onGraphicsChange = onGraphicsChange;
     instanceSequence += 1;
     this.instanceId = `ghostty-${Date.now().toString(36)}-${instanceSequence}-${Math.random().toString(36).slice(2, 7)}`;
     this.fontFamily = fontFamily;
@@ -312,8 +424,17 @@ export class GhosttySurface {
     this.element.addEventListener('pointerdown', this.onUserPointerDown, true);
   }
 
-  private readonly onUserWheel = (): void => {
+  private isHorizontalPan(event: WheelEvent): boolean {
+    const el = this.element;
+    return Math.abs(event.deltaX) > Math.abs(event.deltaY) &&
+      el.classList.contains('plug-preserved-grid') && el.scrollWidth > el.clientWidth;
+  }
+
+  private readonly onUserWheel = (event: WheelEvent): void => {
+    if (this.isHorizontalPan(event)) return;
     this.scrollInputSeq += 1;
+    this.expectedScrollTop = null;
+    this.clearResizeAnchor();
     this.cancelColdGate();
   };
 
@@ -323,6 +444,8 @@ export class GhosttySurface {
     // A press past the content box is a scrollbar drag, which also owns the viewport.
     if (event.target === element && event.offsetX > element.clientWidth) {
       this.scrollInputSeq += 1;
+      this.expectedScrollTop = null;
+      this.clearResizeAnchor();
       this.cancelColdGate();
     }
   };
@@ -357,7 +480,6 @@ export class GhosttySurface {
   armColdFirstPaint(): void {
     if (this.disposed || this.coldState !== 'pending') return;
     this.coldState = 'gated';
-    this.firstPaintChecks = 0;
     this.firstPaintStartedAt = this.lastInitialWriteAt = performance.now();
     this.element.style.opacity = '0';
     this.scheduleFirstPaintCheck();
@@ -402,7 +524,6 @@ export class GhosttySurface {
     }
     const lastScreenRow = liveRows.length ? liveRows[liveRows.length - 1] : null;
     const screenAtBottom = lastScreenRow !== null && lastVisibleRow === lastScreenRow;
-    this.firstPaintChecks += 1;
     // Presentation readiness only: the committed viewport is the live end and its screen
     // occupies the bottom with core-matching edge rows. This is not proof the replay is
     // complete; later chunks advance the live viewport normally.
@@ -412,7 +533,9 @@ export class GhosttySurface {
     // multiple remote network turns. Batch short startup gaps, but bound the
     // wait so continuous output cannot prevent presenting a committed screen.
     const initialBurstReady = now - this.lastInitialWriteAt >= 100 || now - this.firstPaintStartedAt >= 250;
-    if ((committed && initialBurstReady) || (atBottom && this.firstPaintChecks >= 120)) {
+    // Never fall back to atBottom alone: a transient stale live-row layer can
+    // satisfy scrollTop == max while showing content that no longer matches the core.
+    if (committed && initialBurstReady) {
       this.revealColdFirstPaint();
       return;
     }
@@ -434,7 +557,9 @@ export class GhosttySurface {
     for (let col = 0; col < cols; col += 1) {
       const cell = core.getCell(row, col);
       if (!cell || cell.width === 0) continue;
-      text += cell.chars || (cell.char > 0 ? String.fromCodePoint(cell.char) : ' ');
+      text += isKittyPlaceholder(cell)
+        ? ' '
+        : cell.chars || (cell.char > 0 ? String.fromCodePoint(cell.char) : ' ');
     }
     return text.replace(/\s+$/, '');
   }
@@ -513,6 +638,7 @@ export class GhosttySurface {
     });
 
     const internal = internalWTerm(this.wt);
+    const surfaceWt = this.wt;
     const originalDeliver = internal._deliverInput;
     if (typeof originalDeliver !== 'function') {
       try {
@@ -535,33 +661,61 @@ export class GhosttySurface {
       this.inHuman = true;
       this.deliverPreserveScroll = preserveScroll === true;
       try {
+        const intentionalReturn = !this.deliverPreserveScroll && !this.mouseProtocol;
         // Typed or pasted input is an intentional return to live. A pending remount restore
         // must not pull the viewport back into history afterwards.
-        if (!this.deliverPreserveScroll && !this.mouseProtocol) {
+        if (intentionalReturn) {
           this.scrollInputSeq += 1;
+          this.clearResizeAnchor();
           this.cancelColdGate();
         }
         // Mouse reporting is protocol traffic too. Deliver it without WTerm's follow-end
         // pin, so a click in history reaches the child without snapping the viewport.
-        return originalDeliver.call(this.wt, data, this.deliverPreserveScroll || this.mouseProtocol);
+        const result = originalDeliver.call(
+          this.wt,
+          data,
+          this.deliverPreserveScroll || this.mouseProtocol,
+        );
+        if (intentionalReturn) {
+          this.readingFromBottom = null;
+          this.expectedScrollTop = null;
+        }
+        return result;
       } finally {
         this.inHuman = false;
         this.deliverPreserveScroll = false;
       }
     };
 
-    await this.wt.init();
+    // WTerm 0.6.1 unconditionally focuses its input in init(). If another
+    // pane owns focus this would blur it before the manager can intervene.
+    const wasInert = this.element.inert;
+    this.element.inert = true;
+    try {
+      await this.wt.init();
+    } finally {
+      this.element.inert = wasInert;
+    }
     const renderer = internal.renderer;
     const buildRowContent = renderer._buildRowContent.bind(renderer);
     renderer._buildRowContent = (row, getCell, lineLength, cursorCol, rowIndex) => {
       const cols = renderer.cols;
       let edge: CellData | undefined;
+      let defaults: ReturnType<GhosttyCore['getColorOverrides']> | undefined;
+      const defaultInk = (reverse: boolean) => {
+        defaults ??= this.core?.getColorOverrides() ?? {};
+        return reverse
+          ? defaults.background ?? themeColorInt(this.theme.background, 0x0b0f14)
+          : defaults.foreground ?? themeColorInt(this.theme.foreground, 0xe6edf3);
+      };
+      // Like herdr, blank the whole placeholder grapheme in the text pass, even
+      // when no image covers it. Graphics resolution still reads the original cells.
       buildRowContent(
         row,
         (col) => {
-          const cell = getCell(col);
+          const cell = dimCellInk(getCell(col), defaultInk);
           if (col + (cell.width ?? 1) === cols) edge = cell;
-          return cell;
+          return isKittyPlaceholder(cell) ? { ...cell, char: 0x20, chars: ' ' } : cell;
         },
         lineLength,
         cursorCol,
@@ -575,17 +729,103 @@ export class GhosttySurface {
         if (image || row.style.backgroundImage) row.style.backgroundImage = image;
       }
     };
+    const readRender = internal._readRender.bind(internal);
+    internal._readRender = () => {
+      const frame = readRender();
+      const pending = this.resizeRestore;
+      // A queued output or scroll render can run before ResizeObserver.
+      // A smaller client box alone must not turn live output into history.
+      if (frame && !pending && this.readingFromBottom === null &&
+          frame.clientHeight !== this.lastViewportHeight) {
+        frame.followOutput = true;
+        internal._shouldScrollToBottom = true;
+      }
+      if (!frame || !pending) return frame;
+      // Choose the history region before WTerm virtualizes it. Resolve here, not in
+      // resize(), because output can still move or evict rows before a held frame paints.
+      pending.trackedTop = this.readingAnchor
+        ? (this.anchorScrollTop(this.readingAnchor, frame.rowHeight, internal.element) ?? 0)
+        : null;
+      frame.scrollTop = this.resizeScrollTop(pending, frame.maxScrollTop, frame.rowHeight);
+      frame.restoreScroll = true;
+      frame.followOutput = false;
+      return frame;
+    };
     // WTerm normally measures actual scroll range only for image flow. Text replay
     // and reflow can also change the DOM range after its row-based estimate. Resolve
     // follow-end from the committed layout, before WTerm's scroll phase in this frame.
+    let followFrame = false;
     const measureRenderScroll = internal._measureRenderScroll.bind(internal);
     internal._measureRenderScroll = (frame) => {
-      if (frame.followOutput) {
-        frame.maxScrollTop = Math.max(0, internal.element.scrollHeight - frame.clientHeight);
-      } else {
+      // The hidden input is absolutely positioned at the terminal cursor and counts
+      // toward the scroll height. A clear/reflow (for example a TUI `/new`) can shrink
+      // the grid below a stale input offset, leaving the measured range taller than the
+      // content and the viewport parked past it until a click repositions the input.
+      // Re-anchor it to the committed screen before measuring this frame's range.
+      this.anchorInput();
+      const el = internal.element;
+      const pending = this.resizeRestore;
+      followFrame = frame.followOutput && !pending;
+      if (!frame.followOutput && !pending) {
         measureRenderScroll(frame);
+        return;
+      }
+      frame.maxScrollTop = Math.max(0, el.scrollHeight - frame.clientHeight);
+      if (pending) {
+        frame.scrollTop = this.resizeScrollTop(pending, frame.maxScrollTop, frame.rowHeight);
       }
     };
+    const finishRender = internal._finishRender?.bind(internal);
+    if (finishRender) {
+      internal._finishRender = () => {
+        finishRender();
+        if (this.wt !== surfaceWt) return;
+        const el = internal.element;
+        if (el.clientHeight === 0) return;
+        const rowHeight = internal._rowHeight || 18;
+        const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+        const pending = this.resizeRestore;
+        // Cursor positioning can extend the actual range after the scroll phase.
+        // Honor this frame's intent before learning a new anchor from the DOM.
+        if (followFrame && !pending && maxScrollTop - el.scrollTop >= 1) {
+          el.scrollTop = maxScrollTop;
+          internal._programmaticScrollTop = el.scrollTop;
+          internal._pinnedToBottom = internal._shouldScrollToBottom = true;
+        }
+        if (pending?.trackedTop !== undefined) {
+          // Finishing the render can reposition the input and change the actual range.
+          const desired = this.resizeScrollTop(pending, maxScrollTop, rowHeight);
+          if (Math.abs(el.scrollTop - desired) > 0.01) {
+            el.scrollTop = desired;
+            internal._programmaticScrollTop = el.scrollTop;
+          }
+          if (
+            pending.trackedTop !== null &&
+            pending.trackedTop - maxScrollTop >= 1 &&
+            this.getScrollbackCount() > 0
+          ) {
+            // A taller viewport can show the anchor but not put it at the top.
+            // Keep the original cell and restore it when the scroll range allows.
+            this.lastViewportTop = el.scrollTop;
+            this.lastViewportHeight = el.clientHeight;
+            internal._pinnedToBottom = false;
+            internal._shouldScrollToBottom = false;
+            return;
+          }
+          this.resizeRestore = null;
+          internal._pinnedToBottom = maxScrollTop - el.scrollTop < 5;
+          internal._shouldScrollToBottom = internal._pinnedToBottom;
+        } else if (this.preserveClampedReading(internal, maxScrollTop)) {
+          return;
+        }
+        this.updateReadingPosition(internal, maxScrollTop);
+        // Under continuous output the next RAF can already see newer core rows.
+        // Check readiness at the commit boundary while both layers still agree.
+        if (this.coldState === 'gated' && performance.now() - this.firstPaintStartedAt >= 250) {
+          this.checkColdFirstPaint();
+        }
+      };
+    }
     this.installMouseBoundary();
     try {
       this.wt.setThemeColors(this.themeColors());
@@ -666,21 +906,7 @@ export class GhosttySurface {
       try {
         this.wt.setThemeColors(this.themeColors());
       } catch {}
-      if (!this.colorSchemeReportsEnabled && (this.wt.bridge?.usingAltScreen?.() ?? false)) {
-        // A full-screen TUI that queried support before this build may still be
-        // running without mode 2031 enabled. Send the color-scheme report directly
-        // so it repaints now instead of requiring an agent restart. Main-screen
-        // shells are skipped so the report cannot leak into a command line.
-        const bg = themeColorInt(this.theme.background, 0x0b0f14);
-        const r = (bg >> 16) & 0xff;
-        const g = (bg >> 8) & 0xff;
-        const b = bg & 0xff;
-        const dark = 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
-        const report = `\x1b[?997;${dark ? 1 : 2}n`;
-        window.setTimeout(() => {
-          if (!this.disposed) this.emitReply(report);
-        }, 16);
-      }
+      // Ghostty handles mode 2031. Alternate-screen apps may treat unsolicited reports as typing.
       this.scheduleVirtualRender();
     }
   }
@@ -703,29 +929,143 @@ export class GhosttySurface {
     const layer = this.ensureVirtualLayer();
     if (!layer) return;
     const el = this.wt?.element || this.element;
-    this.onScroll = () => this.scheduleVirtualRender();
-    el.addEventListener('scroll', this.onScroll, { passive: true });
+    this.onScroll = () => {
+      // A scroll can expose or clamp a stale hidden-input offset; re-anchor before the
+      // next paint so the scroll range always ends at real terminal content.
+      this.anchorInput();
+      this.syncReadingAnchorFromScroll();
+      // Virtual canvases live inside the scrolling grid. Pure scrolling moves
+      // them with the text without changing any retained placement.
+    };
+    // Capture sees WTerm's programmatic scroll marker before its own scroll listener
+    // clears it; user scrolls (wheel, scrollbar drag, scripted scrollTop) have no marker.
+    el.addEventListener('scroll', this.onScroll, { passive: true, capture: true });
     this.onWheelCapture = (event: WheelEvent) => {
       const core = this.core;
-      const tracking = core?.mouseTracking ? core.mouseTracking() : 0;
-      if (tracking === 0) {
-        const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
-        const internal = this.wt ? internalWTerm(this.wt) : null;
-        const rowHeight = internal?._rowHeight || 18;
-        const scale = event.deltaMode === 1 ? rowHeight : event.deltaMode === 2 ? el.clientHeight : 1;
-        if (delta !== 0) {
-          el.scrollTop += delta * scale;
-          event.preventDefault();
-          event.stopPropagation();
-          this.scheduleVirtualRender();
+      if (!core || !this.wt || event.defaultPrevented || this.isHorizontalPan(event)) return;
+      const internal = internalWTerm(this.wt);
+      const max = Math.max(0, el.scrollHeight - el.clientHeight);
+      const local = max > 0 && (event.shiftKey || max - el.scrollTop > 5);
+      const route = local ? 'history' : core.mouseTracking() ? 'mouse' :
+        core.usingAltScreen() ? 'arrows' : 'history';
+      const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      if (horizontal && route !== 'mouse' && !event.shiftKey) return;
+      const delta = horizontal ? event.deltaX : event.deltaY;
+      if (!delta) return;
+      const [width, height] = this.getCellSize();
+      const across = horizontal && route === 'mouse';
+      const page = across ? this.cols : this.rows;
+      const units = wheelUnits(delta, event.deltaMode, page, across ? width : height,
+        navigator.platform.startsWith('Win') ? window.devicePixelRatio : 0);
+      const steps = this.wheelSteps.take(units, route, across, event.timeStamp, page);
+      // Own the event even while accumulating a fraction. WTerm's bubble
+      // listener would otherwise deliver a second, single-step report.
+      event.stopImmediatePropagation();
+      if (route === 'mouse' && steps) {
+        this.wheelCopies = Math.abs(steps);
+        try {
+          internal.input?.handleMouse?.(event, 'wheel');
+        } finally {
+          this.wheelCopies = 1;
         }
+        return;
       }
+      event.preventDefault();
+      if (!steps) return;
+      if (route === 'arrows') {
+        const arrow = (core.cursorKeysApp() ? '\x1bO' : '\x1b[') + (steps < 0 ? 'A' : 'B');
+        this.emitHuman(arrow.repeat(Math.abs(steps)), { preserveScroll: true });
+        return;
+      }
+      this.anchorInput();
+      this.expectedScrollTop = null;
+      el.scrollTop += steps * height;
+      this.readingFromBottom = this.anchorFromGap(el.scrollHeight - el.clientHeight, el.scrollTop, height);
+      internal._pinnedToBottom = this.readingFromBottom === null;
+      internal._shouldScrollToBottom = internal._pinnedToBottom;
     };
     el.addEventListener('wheel', this.onWheelCapture, { passive: false, capture: true });
   }
 
+  /**
+   * Rows hidden below the viewport, measured from the live end. Null means the viewport is
+   * following the live end. The threshold matches WTerm's own bottom-pin tolerance.
+   */
+  private anchorFromGap(maxScrollTop: number, scrollTop: number, rowHeight: number): number | null {
+    const gap = maxScrollTop - scrollTop;
+    if (gap < 5) return null;
+    return Math.max(0, gap / rowHeight);
+  }
+
+  /** Update the persistent anchor only for real, settled scroll changes. */
+  private syncReadingAnchorFromScroll(): void {
+    if (this.disposed || !this.wt) return;
+    const internal = internalWTerm(this.wt);
+    const el = internal.element;
+    if (el.clientHeight === 0) return;
+    const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+    const expected = this.expectedScrollTop ?? internal._programmaticScrollTop;
+    this.expectedScrollTop = null;
+    if (expected != null && Math.abs(el.scrollTop - expected) <= 1) return;
+    if (Math.abs(el.scrollTop - Math.min(this.lastViewportTop, maxScrollTop)) < 1) {
+      this.preserveClampedReading(internal, maxScrollTop);
+      return;
+    }
+    if (this.resizeRestore) {
+      // Native scrollbar changes do not necessarily dispatch pointerdown to the page.
+      // Cancel the stale resize, but wait for paint to capture a row in the new grid.
+      this.scrollInputSeq += 1;
+      this.clearResizeAnchor();
+      this.lastViewportTop = el.scrollTop;
+      this.lastViewportHeight = el.clientHeight;
+      this.readingFromBottom = this.anchorFromGap(
+        maxScrollTop,
+        el.scrollTop,
+        internal._rowHeight || 18,
+      );
+      return;
+    }
+    this.updateReadingPosition(internal, maxScrollTop);
+  }
+
+  private preserveClampedReading(internal: WTermInternal, maxScrollTop?: number): boolean {
+    const el = internal.element;
+    if (
+      this.readingFromBottom === null ||
+      !this.readingAnchor ||
+      el.clientHeight === this.lastViewportHeight
+    ) {
+      return false;
+    }
+    const max = maxScrollTop ?? Math.max(0, el.scrollHeight - el.clientHeight);
+    if (this.lastViewportTop - max < 1 || Math.abs(el.scrollTop - max) >= 1) return false;
+    // The browser clamped the old grid while the resize was still settling.
+    // That does not change which row the user was reading.
+    this.resizeRestore ??= { fromBottom: this.readingFromBottom };
+    internal._pinnedToBottom = false;
+    internal._shouldScrollToBottom = false;
+    return true;
+  }
+
+  private updateReadingPosition(internal: WTermInternal, maxScrollTop: number): void {
+    const el = internal.element;
+    this.lastViewportTop = el.scrollTop;
+    this.lastViewportHeight = el.clientHeight;
+    this.readingFromBottom = this.anchorFromGap(
+      maxScrollTop,
+      el.scrollTop,
+      internal._rowHeight || 18,
+    );
+    const next =
+      this.readingFromBottom === null ? null : this.trackViewportRow(internal, this.readingAnchor);
+    if (next !== this.readingAnchor) {
+      this.readingAnchor?.dispose();
+      this.readingAnchor = next;
+    }
+  }
+
   private scheduleVirtualRender(): void {
-    if (this.virtualRenderScheduled) return;
+    if (!this.mayHavePlaceholders || this.virtualRenderScheduled) return;
     this.virtualRenderScheduled = true;
     requestAnimationFrame(() => {
       this.virtualRenderScheduled = false;
@@ -735,6 +1075,84 @@ export class GhosttySurface {
         this.lastVirtualError = e instanceof Error ? e.stack || e.message : String(e);
       }
     });
+  }
+
+  captureVirtualGraphics(): RetainedVirtualGraphics {
+    const images = new Map<number, CachedImage>();
+    const placements: VirtualPlacement[] = [];
+    const visited = new Set<number>();
+    let bytes = 0;
+    for (const placement of this.virtualTracker.placements.values()) {
+      const { imageId } = placement;
+      if (!visited.has(imageId)) {
+        visited.add(imageId);
+        const image = this.imageCanvas(imageId) ?? this.retainedImages.get(imageId);
+        if (image && bytes + image.bytes <= GRAPHICS_CANVAS_BUDGET) {
+          images.set(imageId, image);
+          bytes += image.bytes;
+        }
+      }
+      if (images.has(imageId)) placements.push(placement);
+    }
+    return { images, placements };
+  }
+
+  restoreVirtualGraphics(graphics: RetainedVirtualGraphics): void {
+    this.retainedImages = graphics.images;
+    for (const placement of graphics.placements) {
+      this.virtualTracker.placements.set(`${placement.imageId}:${placement.placementId}`, placement);
+    }
+    this.scheduleVirtualRender();
+  }
+
+  async capturePersistedGraphics(): Promise<StoredVirtualGraphics> {
+    const { images, placements } = this.captureVirtualGraphics();
+    const storedImages: StoredVirtualImage[] = [];
+    for (const image of images.values()) {
+      const { canvas, descriptor } = image;
+      if (!image.blob) {
+        image.blob = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error('cannot encode Kitty image'));
+          }, 'image/png');
+        }).catch(() => undefined);
+      }
+      if (image.blob) storedImages.push({ ...descriptor, blob: image.blob });
+    }
+    return { images: storedImages, placements };
+  }
+
+  async restorePersistedGraphics(stored: StoredVirtualGraphics): Promise<void> {
+    const images = new Map<number, CachedImage>();
+    for (const item of stored.images) {
+      try {
+        const bitmap = await createImageBitmap(item.blob);
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = item.width;
+          canvas.height = item.height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) continue;
+          ctx.drawImage(bitmap, 0, 0);
+          images.set(item.imageId, {
+            canvas,
+            bytes: item.width * item.height * 4,
+            descriptor: {
+              imageId: item.imageId,
+              version: item.version,
+              width: item.width,
+              height: item.height,
+            },
+            blob: item.blob,
+          });
+        } finally {
+          bitmap.close();
+        }
+      } catch {}
+    }
+    if (this.disposed) return;
+    this.restoreVirtualGraphics({ images, placements: stored.placements });
   }
 
   private imageCanvas(imageId: number): CachedImage | null {
@@ -761,19 +1179,16 @@ export class GhosttySurface {
     rgba.set(data.rgba);
     ctx.putImageData(new ImageData(rgba, data.width, data.height), 0, 0);
     const bytes = data.width * data.height * 4;
-    if (this.virtualCacheBytes + bytes > GRAPHICS_CANVAS_BUDGET) {
-      const first = this.virtualImageCache.keys().next().value;
-      if (first) {
-        const old = this.virtualImageCache.get(first);
-        if (old) {
-          this.virtualImageCache.delete(first);
-          this.virtualCacheBytes -= old.bytes;
-        }
-      }
-    }
     const entry: CachedImage = { canvas, bytes, descriptor };
+    if (bytes > GRAPHICS_CANVAS_BUDGET) return entry;
+    for (const [oldKey, old] of this.virtualImageCache) {
+      if (this.virtualCacheBytes + bytes <= GRAPHICS_CANVAS_BUDGET) break;
+      this.virtualImageCache.delete(oldKey);
+      this.virtualCacheBytes -= old.bytes;
+    }
     this.virtualImageCache.set(key, entry);
     this.virtualCacheBytes += bytes;
+    this.onGraphicsChange?.();
     return entry;
   }
 
@@ -805,27 +1220,17 @@ export class GhosttySurface {
           prev = null;
           continue;
         }
-        let cps: number[] | null = null;
-        const placeholderChar = String.fromCodePoint(PLACEHOLDER);
-        if (cell.char === PLACEHOLDER || (cell.chars && cell.chars.includes(placeholderChar))) {
-          const text =
-            cell.chars && cell.chars.includes(placeholderChar) ? cell.chars : String.fromCodePoint(cell.char);
-          cps = [];
-          for (const ch of text) cps.push(ch.codePointAt(0) ?? 0);
-        }
-        if (!cps) {
-          prev = null;
-          continue;
-        }
-        const baseAt = cps.indexOf(PLACEHOLDER);
-        if (baseAt < 0) {
+        const text = cell.chars;
+        if (!isKittyPlaceholder(cell)) {
           prev = null;
           continue;
         }
         const marks: number[] = [];
-        for (let i = baseAt + 1; i < cps.length; i++) {
-          const idx = DIACRITIC_INDEX.get(cps[i] ?? 0);
-          if (idx !== undefined) marks.push(idx);
+        if (text?.startsWith(PLACEHOLDER_CHAR)) {
+          for (const mark of text.slice(PLACEHOLDER_CHAR.length)) {
+            const idx = DIACRITIC_INDEX.get(mark.codePointAt(0)!);
+            if (idx !== undefined) marks.push(idx);
+          }
         }
         const fg = (cell.fgRgb ?? 0) & 0xffffff;
         const underline = (cell.underlineRgb ?? 0) & 0xffffff;
@@ -887,12 +1292,13 @@ export class GhosttySurface {
     const missingImages: string[] = [];
     const imageCounts = new Set<string>();
     for (const [key, group] of groups) {
-      const placement: Partial<VirtualPlacement> =
-        this.virtualTracker.get(group.imageId, group.placementId) || {};
+      const tracked = this.virtualTracker.get(group.imageId, group.placementId);
+      const placement: Partial<VirtualPlacement> = tracked ?? {};
       const columns = placement.columns || group.maxCol + 1;
       const rowsCount = placement.rows || group.maxRow + 1;
       if (!columns || !rowsCount) continue;
-      const source = this.imageCanvas(group.imageId);
+      // Attach replay can contain the cells but omit the image transmission.
+      const source = this.imageCanvas(group.imageId) ?? this.retainedImages.get(group.imageId);
       if (!source) {
         missingImages.push(key);
         continue;
@@ -982,6 +1388,7 @@ export class GhosttySurface {
     if (!data.length) return;
     if (this.coldState === 'gated') this.lastInitialWriteAt = performance.now();
     this.scanColorSchemeQuery(data);
+    this.mayHavePlaceholders ||= data.includes(0xf4);
     this.virtualTracker.feed(data);
     this.keepInitialLive();
     // WTerm drains OSC effects synchronously inside write. Never retain a payload for diagnostics.
@@ -1003,27 +1410,16 @@ export class GhosttySurface {
    */
   private scanColorSchemeQuery(data: Uint8Array): void {
     const query = [0x1b, 0x5b, 0x3f, 0x32, 0x30, 0x33, 0x31, 0x24, 0x70];
-    const enable = [0x1b, 0x5b, 0x3f, 0x32, 0x30, 0x33, 0x31, 0x68];
-    const disable = [0x1b, 0x5b, 0x3f, 0x32, 0x30, 0x33, 0x31, 0x6c];
-    const advance = (pattern: number[], state: number, byte: number): number => {
-      if (byte === pattern[state]) return state + 1;
-      return byte === pattern[0] ? 1 : 0;
-    };
-    for (const byte of data) {
-      this.themeQueryMatch = advance(query, this.themeQueryMatch, byte);
+    for (let i = 0; i < data.length; i++) {
+      if (!this.themeQueryMatch) {
+        i = data.indexOf(0x1b, i);
+        if (i < 0) return;
+      }
+      const byte = data[i]!;
+      this.themeQueryMatch = byte === query[this.themeQueryMatch] ? this.themeQueryMatch + 1 : byte === 0x1b ? 1 : 0;
       if (this.themeQueryMatch === query.length) {
         this.themeQueryMatch = 0;
         this.emitReply('\x1b[?2031;2$y');
-      }
-      this.themeEnableMatch = advance(enable, this.themeEnableMatch, byte);
-      if (this.themeEnableMatch === enable.length) {
-        this.themeEnableMatch = 0;
-        this.colorSchemeReportsEnabled = true;
-      }
-      this.themeDisableMatch = advance(disable, this.themeDisableMatch, byte);
-      if (this.themeDisableMatch === disable.length) {
-        this.themeDisableMatch = 0;
-        this.colorSchemeReportsEnabled = false;
       }
     }
   }
@@ -1066,30 +1462,59 @@ export class GhosttySurface {
     }
   }
 
+  /** Give the manager an independent position while the viewport is clamped. */
+  copyPendingAnchor(): SurfaceScrollAnchor | null {
+    const anchor = this.readingAnchor;
+    if (!this.resizeRestore || !anchor || !this.core) return null;
+    const position = anchor.resolve();
+    const tracked = position && this.core.trackPosition(position);
+    if (!tracked) return null;
+    return {
+      index: position.row,
+      offset: anchor.offset,
+      resolve: () => tracked.resolve(),
+      dispose: () => tracked.dispose(),
+    };
+  }
+
   /**
    * Track the top visible retained row in the core. Core positions follow scrolling, reflow
    * and eviction, so repeated or blank rows keep their identity and a narrowed wrap does not
    * invalidate the anchor. Returns null at the live end (follow output) or without tracking.
    */
   createScrollAnchor(): SurfaceScrollAnchor | null {
-    const core = this.core;
-    if (this.disposed || !this.wt || !core || typeof core.trackPosition !== 'function') {
-      return null;
-    }
+    if (this.disposed || !this.wt) return null;
     const internal = internalWTerm(this.wt);
-    const element = internal.element;
-    const rowHeight = internal._rowHeight;
-    if (!rowHeight) return null;
-    if (element.scrollHeight - element.clientHeight - element.scrollTop < 5) return null;
-    const index = Math.max(0, Math.floor(element.scrollTop / rowHeight));
+    const el = internal.element;
+    if (el.scrollHeight - el.clientHeight - el.scrollTop < 5) return null;
+    return this.trackViewportRow(internal);
+  }
+
+  private trackViewportRow(
+    internal: WTermInternal,
+    reuse: SurfaceScrollAnchor | null = null,
+  ): SurfaceScrollAnchor | null {
+    const core = this.core;
+    const { element, _rowHeight: rowHeight } = internal;
+    if (!core || !rowHeight) return null;
+    const paddingTop = parseFloat(getComputedStyle(element).paddingTop) || 0;
+    const relative = element.scrollTop - paddingTop;
+    const index = Math.floor(Math.max(0, relative) / rowHeight);
+    const offset = relative - index * rowHeight;
+    if (reuse && Math.abs(offset - reuse.offset) < 1 && reuse.resolve()?.row === index) return reuse;
     const tracked = core.trackPosition({ row: index, col: 0 });
     if (!tracked) return null;
-    return { index, resolve: () => tracked.resolve(), dispose: () => tracked.dispose() };
+    return { index, offset, resolve: () => tracked.resolve(), dispose: () => tracked.dispose() };
   }
 
   /** Count of user viewport gestures; stale restores must not override a newer one. */
   getScrollInputSeq(): number {
     return this.scrollInputSeq;
+  }
+
+  /** Whether the settled viewport is reading retained history instead of following live output. */
+  isReadingHistory(): boolean {
+    return this.readingFromBottom !== null;
   }
 
   /**
@@ -1103,18 +1528,24 @@ export class GhosttySurface {
     anchor?: SurfaceScrollAnchor | null;
   }): void {
     if (this.disposed || !this.wt) return;
-    const rowHeight = internalWTerm(this.wt)._rowHeight || 18;
+    const internal = internalWTerm(this.wt);
+    const rowHeight = internal._rowHeight || 18;
     const anchor = viewport.anchor;
     if (anchor) {
-      const position = anchor.resolve();
+      const top = this.anchorScrollTop(anchor, rowHeight, internal.element);
+      if (top !== null && top > internal.element.scrollHeight - internal.element.clientHeight &&
+          this.getScrollbackCount() > 0) {
+        this.clearResizeAnchor();
+        this.readingAnchor = anchor;
+        this.readingFromBottom = 0;
+        this.resizeRestore = { fromBottom: 0 };
+        internal._pinnedToBottom = internal._shouldScrollToBottom = false;
+        internal._scheduleRender?.();
+        return;
+      }
       anchor.dispose();
       // The core reports null when the tracked row was pruned or its screen was replaced.
-      if (position) {
-        const subRow = Math.min(rowHeight - 1, Math.max(0, viewport.scrollTop - anchor.index * rowHeight));
-        this.setScrollTop(Math.max(0, position.row) * rowHeight + subRow);
-      } else {
-        this.setScrollTop(0);
-      }
+      this.setScrollTop(top ?? 0);
       return;
     }
     // Core without position tracking: compensate retained rows evicted from the oldest end.
@@ -1125,6 +1556,7 @@ export class GhosttySurface {
   /** Restore a history viewport measured in rows from the live end. 0 follows output. */
   setScrollFromBottom(rowsFromBottom: number): void {
     if (this.disposed || !this.wt) return;
+    this.clearResizeAnchor();
     const internal = internalWTerm(this.wt);
     const el = internal.element;
     const rowHeight = internal._rowHeight || 18;
@@ -1140,6 +1572,7 @@ export class GhosttySurface {
   /** Restore an absolute history-viewport offset captured while the pane was hidden. */
   setScrollTop(scrollTop: number): void {
     if (this.disposed || !this.wt) return;
+    this.clearResizeAnchor();
     const internal = internalWTerm(this.wt);
     const el = internal.element;
     const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
@@ -1151,6 +1584,8 @@ export class GhosttySurface {
     internal.element.scrollTop = target;
     const actual = internal.element.scrollTop;
     const atBottom = maxScrollTop - actual < 5;
+    this.expectedScrollTop = actual;
+    this.updateReadingPosition(internal, maxScrollTop);
     // WTerm uses the pin for the next write, and ignores its own scroll event.
     if (!atBottom && (this.coldState === 'pending' || this.coldState === 'gated')) {
       this.cancelColdGate();
@@ -1159,32 +1594,79 @@ export class GhosttySurface {
     internal._shouldScrollToBottom = atBottom;
     internal._programmaticScrollTop = actual;
     internal._scheduleRender?.();
-    this.scheduleVirtualRender();
   }
 
   resize(cols: number, rows: number): void {
     if (this.disposed || !this.initialized || !this.wt) return;
     assertInteger(cols, 'cols');
     assertInteger(rows, 'rows');
-    if (this.cols === cols && this.rows === rows) return;
-    this.cols = cols;
-    this.rows = rows;
-    if (this.wt.cols !== cols || this.wt.rows !== rows) {
-      const viewport = this.getScrollState();
-      const cold = this.coldState === 'pending' || this.coldState === 'gated';
-      this.wt.resize(cols, rows);
-      if (cold || viewport.atBottom) {
-        // The scroll range still describes the old grid until WTerm renders. Carry
-        // live intent into that commit instead of scrolling against stale geometry.
-        const internal = internalWTerm(this.wt);
-        internal._pinnedToBottom = true;
-        internal._shouldScrollToBottom = true;
-        internal._pendingResizeScrollTop = null;
-      } else {
-        this.setScrollFromBottom(viewport.fromBottom);
+    const internal = internalWTerm(this.wt);
+    if (this.wt.cols === cols && this.wt.rows === rows) {
+      // A drag can end at its starting size without reflowing the grid at all.
+      if (!this.resizeRestore && !this.preserveClampedReading(internal)) {
+        // A sub-row shrink increases the DOM range without changing PTY size.
+        const el = internal.element;
+        if (this.readingFromBottom === null && el.clientHeight !== this.lastViewportHeight) {
+          // Growth may have clamped scrollTop. Record that top immediately so
+          // its delayed scroll event cannot masquerade as a gesture on shrink.
+          this.scrollToBottom();
+        }
+        return;
       }
-      this.scheduleVirtualRender();
+    } else {
+      const cold = this.coldState === 'pending' || this.coldState === 'gated';
+      // The host can already have resized and clamped scrollTop. Use the last
+      // committed reading position, not an anchor sampled from that transient DOM.
+      const fromBottom = cold ? null : this.readingFromBottom;
+      if (fromBottom === null) this.clearResizeAnchor();
+      else this.resizeRestore ??= { fromBottom };
+      this.wt.resize(cols, rows);
+      // Carry the follow intent into the render; WTerm's resize reads stale geometry.
+      internal._pinnedToBottom = fromBottom === null;
+      internal._shouldScrollToBottom = fromBottom === null;
     }
+    const following = this.readingFromBottom === null && !this.resizeRestore;
+    // ResizeObserver/fit runs before the frame's paint; commit the renderer setup and
+    // scroll now so the old grid never paints against the new container height.
+    internal._doRender?.();
+    if (following && this.readingFromBottom !== null) this.scrollToBottom();
+    this.scheduleVirtualRender();
+  }
+
+  /** CSS scrollTop that places the anchored row back at the viewport top. */
+  private anchorScrollTop(
+    anchor: SurfaceScrollAnchor,
+    rowHeight: number,
+    element: HTMLElement,
+  ): number | null {
+    const position = anchor.resolve();
+    if (!position) return null;
+    const paddingTop = parseFloat(getComputedStyle(element).paddingTop) || 0;
+    return paddingTop + position.row * rowHeight + anchor.offset;
+  }
+
+  private resizeScrollTop(
+    pending: NonNullable<GhosttySurface['resizeRestore']>,
+    maxScrollTop: number,
+    rowHeight: number,
+  ): number {
+    const top = pending.trackedTop ?? maxScrollTop - pending.fromBottom * rowHeight;
+    return Math.max(0, Math.min(top, maxScrollTop));
+  }
+
+  private clearResizeAnchor(): void {
+    this.readingAnchor?.dispose();
+    this.readingAnchor = null;
+    this.resizeRestore = null;
+    if (this.wt) internalWTerm(this.wt)._pendingResizeScrollTop = null;
+  }
+
+  /** Re-anchor WTerm's hidden cursor input; its absolute offset counts toward scrollHeight. */
+  private anchorInput(): void {
+    if (this.disposed || !this.wt) return;
+    try {
+      internalWTerm(this.wt).input?.positionTextarea?.();
+    } catch {}
   }
 
   focus(): void {
@@ -1216,7 +1698,7 @@ export class GhosttySurface {
       const internal = this.wt ? internalWTerm(this.wt) : null;
       const cw = internal?._charWidth;
       const ch = internal?._rowHeight;
-      if (cw && ch) return [Math.round(cw * 100) / 100, Math.round(ch * 100) / 100];
+      if (cw && ch) return [cw, ch];
       const rect = this.element.getBoundingClientRect();
       const cols = this.core ? this.core.getCols() : this.wt ? this.wt.cols : this.cols;
       const rows = this.core ? this.core.getRows() : this.wt ? this.wt.rows : this.rows;
@@ -1349,7 +1831,13 @@ export class GhosttySurface {
     data: Uint8Array | number[] | ArrayBuffer | string,
     meta?: { preserveScroll?: boolean },
   ): void {
-    const bytes = normalizeBytes(data);
+    let bytes = normalizeBytes(data);
+    if (this.wheelCopies > 1) {
+      // Batch the encoded report, including binary X10, into one stream write.
+      const batch = new Uint8Array(bytes.length * this.wheelCopies);
+      for (let i = 0; i < this.wheelCopies; i++) batch.set(bytes, i * bytes.length);
+      bytes = batch;
+    }
     for (const cb of this.humanListeners) {
       try {
         cb(bytes, meta);
@@ -1428,6 +1916,30 @@ export class GhosttySurface {
     };
   }
 
+  readText(address: string, options: TerminalReadOptions = {}): TerminalText {
+    const core = this.core;
+    if (this.disposed || !core || !this.wt) return { status: 'unavailable', address, reason: 'initializing' };
+    const area = options.area ?? 'screen';
+    if (area !== 'screen' && area !== 'retained' && area !== 'viewport') throw new TypeError('Unknown terminal read area');
+    const buffer = core.usingAltScreen() ? 'alternate' : 'primary';
+    const historyRows = buffer === 'alternate' ? 0 : core.getScrollbackCount();
+    let offset = area === 'retained' ? 0 : historyRows;
+    let totalRows = area === 'retained' ? historyRows + core.getRows() : core.getRows();
+    if (area === 'viewport') {
+      const { element, _rowHeight: height } = internalWTerm(this.wt);
+      if (!element.isConnected || !height || !element.clientHeight)
+        return { status: 'unavailable', address, reason: 'unmounted' };
+      const padding = parseFloat(getComputedStyle(element).paddingTop) || 0;
+      const top = Math.max(0, element.scrollTop - padding);
+      offset = Math.min(historyRows, Math.floor(top / height));
+      totalRows = Math.min(historyRows + core.getRows() - offset, Math.ceil((top % height + element.clientHeight) / height));
+    }
+    return {
+      status: 'ready', address, instanceId: this.instanceId, buffer, area, totalRows, historyRows,
+      ...readTerminalRows(core, historyRows, offset, totalRows, options),
+    };
+  }
+
   hasSelection(): boolean {
     return this.getSelectionState().owns;
   }
@@ -1480,6 +1992,7 @@ export class GhosttySurface {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.clearResizeAnchor();
     this.initialized = false;
     if (this.firstPaintCheckFrame !== null) cancelAnimationFrame(this.firstPaintCheckFrame);
     this.firstPaintCheckFrame = null;
@@ -1489,7 +2002,7 @@ export class GhosttySurface {
     try {
       const el = this.wt?.element;
       if (el && this.onWheelCapture) el.removeEventListener('wheel', this.onWheelCapture, true);
-      if (el && this.onScroll) el.removeEventListener('scroll', this.onScroll);
+      if (el && this.onScroll) el.removeEventListener('scroll', this.onScroll, true);
     } catch {}
     try {
       this.virtualLayer?.remove();
@@ -1497,6 +2010,7 @@ export class GhosttySurface {
     this.virtualLayer = null;
     this.virtualCanvases.clear();
     this.virtualImageCache.clear();
+    this.retainedImages.clear();
     try {
       this.wt?.destroy();
     } catch {}

@@ -186,8 +186,11 @@ async function main() {
     iso = await startIsolatedCore(run);
     host = await launchApp(run, { testMode: true });
     const cdp = host.cdp;
-    await cdp.evaluate('window.plugTest.saveClipboard()');
-    clipboardSaved = true;
+    const keysOnly = process.argv.includes('--keys-only');
+    if (!keysOnly) {
+      await cdp.evaluate('window.plugTest.saveClipboard()');
+      clipboardSaved = true;
+    }
     await cdp.waitFor(`!!document.querySelector('.plug-titlebar')`, { timeoutMs: 15000, label: 'shell' });
 
     const argv = JSON.stringify(['node', '-e', FIXTURE_PROGRAM]);
@@ -206,6 +209,29 @@ async function main() {
       { timeoutMs: 15000, label: 'primary fixture output' },
     );
     await sleep(500);
+
+    if (keysOnly) {
+      await focusTerminal(cdp, primary);
+      for (const [key, hex] of [[KEY.Escape, '1b'], [KEY.x, '78']]) {
+        await cdp.evaluate('document.activeElement.blur()');
+        await cdp.waitFor('document.activeElement === document.body', { label: 'page owns key' });
+        await keyEvent(cdp, key);
+        await sleep(250);
+        const text = await cdp.evaluate(`window.__plug.terminalStates().surfaces[${JSON.stringify(primary)}].state.joinedText`);
+        const inputs = text.split('\n').map(line => line.trim()).filter(line => line.startsWith('INPUT '));
+        if (inputs.at(-1) !== 'INPUT ' + hex || inputs.length !== (key === KEY.Escape ? 1 : 2)) {
+          throw new Error('Unexpected child input ' + JSON.stringify(inputs));
+        }
+      }
+      await cdp.evaluate("document.body.appendChild(document.createElement('button')).focus()");
+      await keyEvent(cdp, KEY.Escape);
+      await cdp.evaluate('document.activeElement.blur()');
+      await keyEvent(cdp, KEY.Escape);
+      await sleep(250);
+      if (await inputCount(cdp, '1b') !== 1) throw new Error('Escape leaked after focus handoff');
+      console.log('PASS terminal first key and focus handoff');
+      return;
+    }
 
     // ---- Inactive split pane selection + explicit copy while input is blurred ----
     await cdp.evaluate('window.__plug.dispatchAction("pane.split:right")');

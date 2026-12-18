@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -54,12 +55,61 @@ function readLayoutMeta(file: string): {
   }
 }
 
-function readJson(file: string): { ok: true; value: unknown } | { ok: false; error: string } {
+function readJson(file: string): { ok: true; value: unknown; text: string } | { ok: false; error: string } {
   try {
-    return { ok: true, value: JSON.parse(fs.readFileSync(file, 'utf8')) };
+    const text = fs.readFileSync(file, 'utf8');
+    return { ok: true, value: JSON.parse(text), text };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+function ignoreModPath(file: string): boolean {
+  const base = path.basename(file);
+  return base === 'node_modules' || base === '.git' || base.endsWith('.tmp') || base.startsWith('plug.log');
+}
+
+async function packageFingerprint(folder: string, manifest: string): Promise<string> {
+  const root = await fs.promises.realpath(folder);
+  const files: Array<[string, string]> = [];
+  async function visit(directory: string, prefix: string, ancestors: Set<string>): Promise<void> {
+    for (const entry of await fs.promises.readdir(directory, { withFileTypes: true })) {
+      if (ignoreModPath(entry.name)) continue;
+      const relative = prefix + entry.name;
+      if (relative === 'mod.json') continue;
+      let target = path.join(directory, entry.name);
+      let type: fs.Dirent | fs.Stats = entry;
+      if (entry.isSymbolicLink()) {
+        try {
+          target = await fs.promises.realpath(target);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT' || (error as NodeJS.ErrnoException).code === 'ELOOP')
+            continue;
+          throw error;
+        }
+        const fromRoot = path.relative(root, target);
+        if (fromRoot === '..' || fromRoot.startsWith('..' + path.sep) || path.isAbsolute(fromRoot)) continue;
+        type = await fs.promises.stat(target);
+      }
+      if (type.isDirectory() && !ancestors.has(target)) {
+        await visit(target, relative + '/', new Set([...ancestors, target]));
+      } else if (type.isFile()) {
+        const bytes = createHash('sha256');
+        for await (const chunk of fs.createReadStream(target)) bytes.update(chunk);
+        files.push([relative, bytes.digest('hex')]);
+      }
+    }
+  }
+  await visit(root, '', new Set([root]));
+  files.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  return createHash('sha256').update(JSON.stringify([manifest, files])).digest('hex');
+}
+
+interface ScannedPackage {
+  meta: ModMeta;
+  fingerprint: string;
+  manifest: string;
+  invalid?: boolean;
 }
 
 function listFiles(dir: string, ext: string): string[] {
@@ -93,12 +143,17 @@ export class ModsService {
   private readonly skipAll: boolean;
   private readonly onSnapshot: (snapshot: ModSnapshot, reason: string) => void;
   private readonly log: (event: string, data?: Record<string, unknown>) => void;
+  private readonly legacyStorage: (ids: Iterable<string>) => ModSnapshot['errors'];
   private server: http.Server | null = null;
   private watcher: FSWatcher | null = null;
   private moduleBaseUrl = '';
   private revision = 0;
   private snapshot: ModSnapshot;
   private debounce: NodeJS.Timeout | null = null;
+  private readonly changedPackages = new Set<string>();
+  private validPackages = new Map<string, ScannedPackage>();
+  private scanTail: Promise<unknown> = Promise.resolve();
+  private readonly missingAssets = new Set<string>();
 
   constructor({
     bundledDir,
@@ -107,6 +162,7 @@ export class ModsService {
     skipAll = false,
     onSnapshot,
     log,
+    legacyStorage = () => [],
   }: {
     bundledDir: string;
     userDir: string;
@@ -114,6 +170,7 @@ export class ModsService {
     skipAll?: boolean;
     onSnapshot: (snapshot: ModSnapshot, reason: string) => void;
     log: (event: string, data?: Record<string, unknown>) => void;
+    legacyStorage?: (ids: Iterable<string>) => ModSnapshot['errors'];
   }) {
     this.bundledDir = bundledDir;
     this.userDir = userDir;
@@ -121,6 +178,7 @@ export class ModsService {
     this.skipAll = skipAll;
     this.onSnapshot = onSnapshot;
     this.log = log;
+    this.legacyStorage = legacyStorage;
     this.snapshot = {
       layouts: [],
       plugins: [],
@@ -143,22 +201,8 @@ export class ModsService {
 
   async start(): Promise<ModSnapshot> {
     await this.startServer();
-    if (this.skipAll) {
-      this.snapshot = {
-        ...this.scan(),
-        layouts: [],
-        plugins: [],
-        themes: [],
-        errors: [],
-        moduleBaseUrl: this.moduleBaseUrl,
-      };
-      this.onSnapshot(this.snapshot, 'start');
-      return this.snapshot;
-    }
-    this.snapshot = this.scan();
-    this.onSnapshot(this.snapshot, 'start');
-    this.startWatcher();
-    return this.snapshot;
+    if (!this.skipAll) this.startWatcher();
+    return this.rescan('start');
   }
 
   async stop(): Promise<void> {
@@ -168,6 +212,7 @@ export class ModsService {
       await this.watcher.close();
       this.watcher = null;
     }
+    await this.scanTail;
     if (this.server) {
       const server = this.server;
       this.server = null;
@@ -177,6 +222,7 @@ export class ModsService {
 
   private startServer(): Promise<void> {
     if (this.server) return Promise.resolve();
+    const prefix = `/modules/${randomUUID()}/`;
     const server = http.createServer((req, res) => {
       try {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -190,7 +236,6 @@ export class ModsService {
           res.end(JSON.stringify({ ok: true }));
           return;
         }
-        const prefix = '/modules/';
         if (!url.pathname.startsWith(prefix)) {
           res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
           res.end('not found');
@@ -220,23 +265,38 @@ export class ModsService {
           res.end('not found');
           return;
         }
-        const root = path.resolve(source === 'user' ? this.userDir : this.bundledDir);
-        const resolved = path.resolve(root, rel);
-        const inside =
-          process.platform === 'win32'
-            ? resolved.toLowerCase().startsWith(`${root.toLowerCase()}${path.sep}`)
-            : resolved.startsWith(`${root}${path.sep}`);
-        if (!inside) {
-          res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
-          res.end('forbidden');
+        const root = source === 'user' ? this.userDir : this.bundledDir;
+        const parts = rel.split('/');
+        // Put the URL generation ahead of the existing asset route. This keeps
+        // unversioned links and ordinary subdirectory names valid.
+        const versioned = /^~gen-\d+$/.test(parts[0] ?? '') && parts[1] === 'mods' && parts.length > 3;
+        if (versioned) parts.shift();
+        const area = parts[0];
+        if (
+          !area ||
+          !['layouts', 'themes', 'mods'].includes(area) ||
+          parts.some((part) => !part || part === '.' || part === '..' || /[\\:]/.test(part))
+        ) {
+          res.writeHead(403).end();
           return;
         }
+        let resolved: string;
         let stat: fs.Stats;
         try {
+          const base = fs.realpathSync(root);
+          resolved = fs.realpathSync(path.join(base, ...parts));
+          const relative = path.relative(path.join(base, area, ...(versioned ? [parts[1]!] : [])), resolved);
+          if (path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)) {
+            res.writeHead(403).end();
+            return;
+          }
           stat = fs.statSync(resolved);
         } catch {
-          res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-          res.end('not found');
+          if (versioned && this.missingAssets.size < 100 && !this.missingAssets.has(rest)) {
+            this.missingAssets.add(rest);
+            this.log('plugin-asset-missing', { source, file: parts.join('/').slice(0, 1024), generation: rest.match(/\/~gen-(\d+)\//)?.[1] });
+          }
+          res.writeHead(404).end();
           return;
         }
         if (!stat.isFile()) {
@@ -256,7 +316,9 @@ export class ModsService {
           res.end();
           return;
         }
-        fs.createReadStream(resolved).pipe(res);
+        fs.createReadStream(resolved)
+          .on('error', () => res.destroy())
+          .pipe(res);
       } catch (e) {
         res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' });
         res.end(e instanceof Error ? e.message : String(e));
@@ -272,7 +334,7 @@ export class ModsService {
           return;
         }
         this.server = server;
-        this.moduleBaseUrl = `http://127.0.0.1:${addr.port}/modules`;
+        this.moduleBaseUrl = `http://127.0.0.1:${addr.port}${prefix.slice(0, -1)}`;
         resolve();
       });
     });
@@ -290,40 +352,49 @@ export class ModsService {
       ignoreInitial: true,
       persistent: true,
       awaitWriteFinish: { stabilityThreshold: 80, pollInterval: 25 },
-      ignored: (p: string) => {
-        const base = path.basename(p);
-        return (
-          base === 'node_modules' || base === '.git' || base.endsWith('.tmp') || base.startsWith('plug.log')
-        );
-      },
+      ignored: ignoreModPath,
     });
     const schedule = (event: string, file: string) => {
       this.log('mods-change', { event, file });
+      for (const root of roots) {
+        const modsDir = path.join(root, 'mods');
+        const relative = path.relative(modsDir, path.resolve(file));
+        if (!relative || path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep))
+          continue;
+        this.changedPackages.add(path.join(modsDir, relative.split(path.sep)[0]!));
+      }
       clearTimeout(this.debounce ?? undefined);
       this.debounce = setTimeout(() => {
         this.debounce = null;
-        try {
-          this.rescan('watch');
-        } catch (e) {
+        void this.rescan('watch').catch((e) => {
           this.log('mods-rescan-failed', { error: e instanceof Error ? e.message : String(e) });
-        }
+        });
       }, 90);
     };
     this.watcher.on('add', (file) => schedule('add', file));
     this.watcher.on('change', (file) => schedule('change', file));
     this.watcher.on('unlink', (file) => schedule('unlink', file));
+    this.watcher.on('addDir', (file) => schedule('addDir', file));
+    this.watcher.on('unlinkDir', (file) => schedule('unlinkDir', file));
     this.watcher.on('error', (e) =>
       this.log('mods-watch-error', { error: e instanceof Error ? e.message : String(e) }),
     );
   }
 
-  rescan(reason: string): ModSnapshot {
-    this.snapshot = this.scan();
-    this.onSnapshot(this.snapshot, reason);
-    return this.snapshot;
+  rescan(reason: string, pluginId?: string): Promise<ModSnapshot> {
+    const next = this.scanTail.then(async () => {
+      const changedPackages = new Set(this.changedPackages);
+      this.changedPackages.clear();
+      this.missingAssets.clear();
+      this.snapshot = await this.scan(changedPackages, reason === 'manual' ? pluginId ?? true : false);
+      this.onSnapshot(this.snapshot, reason);
+      return this.snapshot;
+    });
+    this.scanTail = next.catch(() => {});
+    return next;
   }
 
-  private scan(): ModSnapshot {
+  private async scan(changedPackages: Set<string>, reload: boolean | string): Promise<ModSnapshot> {
     if (this.skipAll || (this.skipBundled && !fs.existsSync(this.userDir))) {
       return {
         layouts: [],
@@ -340,6 +411,17 @@ export class ModsService {
     const layouts = new Map<string, ModMeta>();
     const plugins = new Map<string, ModMeta>();
     const themes = new Map<string, ModMeta>();
+    const validPackages = new Map<string, ScannedPackage>();
+    const addPlugin = (meta: ModMeta) => {
+      const duplicate = plugins.get(meta.id);
+      if (duplicate) {
+        errors.push({
+          path: meta.file ?? meta.id,
+          message: `Plugin ID "${meta.id}" also declared at ${duplicate.file}`,
+        });
+      }
+      plugins.set(meta.id, meta);
+    };
 
     const sources: Array<{ source: 'bundled' | 'user'; root: string }> = [];
     if (!this.skipBundled) sources.push({ source: 'bundled', root: this.bundledDir });
@@ -396,19 +478,31 @@ export class ModsService {
         const manifestPath = path.join(folder, 'mod.json');
         if (!fs.existsSync(manifestPath)) continue;
         const parsed = readJson(manifestPath);
+        const previous = this.validPackages.get(folder);
+        const invalid = (message: string, detail = message) => {
+          errors.push({ path: manifestPath, message });
+          if (previous) {
+            validPackages.set(folder, { ...previous, invalid: true });
+            addPlugin({ ...previous.meta, error: detail });
+          }
+        };
         if (!parsed.ok) {
-          errors.push({ path: manifestPath, message: parsed.error });
+          invalid(parsed.error);
           continue;
         }
         const manifest = parsed.value;
         if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
-          errors.push({ path: manifestPath, message: 'mod.json must be an object' });
+          invalid('mod.json must be an object');
           continue;
         }
-        const id =
-          'id' in manifest && typeof manifest.id === 'string' && manifest.id.trim()
-            ? manifest.id.trim()
-            : dir;
+        let id = dir;
+        if (Object.hasOwn(manifest, 'id') && 'id' in manifest) {
+          if (typeof manifest.id !== 'string' || !manifest.id.trim()) {
+            invalid('mod.json id must be a nonblank string when present');
+            continue;
+          }
+          id = manifest.id.trim();
+        }
         const title =
           'title' in manifest && typeof manifest.title === 'string' && manifest.title.trim()
             ? manifest.title.trim()
@@ -420,8 +514,10 @@ export class ModsService {
         const version =
           'version' in manifest && typeof manifest.version === 'string' ? manifest.version : undefined;
         const mainFile = path.join(folder, 'main.js');
-        if (!fs.existsSync(mainFile)) {
-          errors.push({ path: manifestPath, message: 'plugin has no main.js' });
+        const missing = !fs.existsSync(mainFile);
+        if (missing) {
+          invalid('plugin has no main.js', 'missing main.js');
+          if (previous) continue;
         }
         let palette: ModMeta['palette'];
         if ('palette' in manifest && Array.isArray(manifest.palette)) {
@@ -443,7 +539,19 @@ export class ModsService {
               words: typeof p.words === 'string' ? p.words : undefined,
             }));
         }
-        plugins.set(id, {
+        const force = reload === true || reload === id;
+        let fingerprint = previous?.fingerprint;
+        if (!missing && (!previous || previous.invalid || previous.manifest !== parsed.text ||
+          changedPackages.has(folder) || force)) {
+          try {
+            fingerprint = await packageFingerprint(folder, parsed.text);
+          } catch (error) {
+            invalid(`Cannot read plugin package: ${error instanceof Error ? error.message : String(error)}`);
+            continue;
+          }
+        }
+        const changed = !previous || previous.fingerprint !== fingerprint || force;
+        const meta: ModMeta = {
           id,
           kind: 'plugin',
           name: dir,
@@ -451,15 +559,21 @@ export class ModsService {
           description,
           version,
           source,
-          url: `${this.moduleBaseUrl}/${source}/mods/${encodeURIComponent(dir)}/main.js?v=${mtimeTag(mainFile)}`,
+          url: changed
+            ? `${this.moduleBaseUrl}/${source}/~gen-${this.revision + 1}/mods/${encodeURIComponent(dir)}/main.js`
+            : previous.meta.url,
           file: folder,
-          error: fs.existsSync(mainFile) ? null : 'missing main.js',
+          error: missing ? 'missing main.js' : null,
           palette,
-        });
+        };
+        if (fingerprint !== undefined) validPackages.set(folder, { meta, fingerprint, manifest: parsed.text });
+        addPlugin(meta);
       }
     }
 
     const sortMeta = (m: Map<string, ModMeta>) => [...m.values()].sort((a, b) => a.id.localeCompare(b.id));
+    this.validPackages = validPackages;
+    errors.push(...this.legacyStorage([...validPackages.values()].map(({ meta }) => meta.id)));
     return {
       layouts: sortMeta(layouts),
       plugins: sortMeta(plugins),

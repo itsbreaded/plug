@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useKernel } from './context';
 
 export interface TerminalPaneProps {
@@ -14,7 +14,8 @@ export function TerminalPane({ address, active = false, className = '' }: Termin
   const [error, setError] = useState<string | null>(null);
   const state = useSyncExternalStore(kernel.subscribe, () => kernel.getState());
 
-  useEffect(() => {
+  // Mount before the focus frame and capture scroll state before React removes the host.
+  useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     let alive = true;

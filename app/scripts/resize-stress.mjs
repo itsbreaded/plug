@@ -1,0 +1,621 @@
+// Repeated vertical window resizing stress test against a disposable Electron/core run.
+// Covers history reading, live-follow output, wrapped lines and synchronized full-screen TUI
+// output. Every check uses real parent-window resizes in a fresh isolated app home.
+import {
+  appDir,
+  launchApp,
+  prepareRun,
+  resultsDir,
+  sleep,
+  startIsolatedCore,
+  stopIsolatedCore,
+} from './lib-run.mjs';
+import { join } from 'node:path';
+import fs from 'node:fs';
+
+const checks = {};
+const evidence = {};
+function check(name, pass, detail) {
+  checks[name] = pass ? true : { pass: false, detail: detail ?? null };
+  if (!pass) console.error('FAIL', name, JSON.stringify(detail ?? null));
+}
+
+const HISTORY_FIXTURE = String.raw`
+const out = (s) => process.stdout.write(s);
+let text = '';
+for (let i = 0; i < 1400; i += 1) {
+  if (i % 40 === 20) text += 'WRAP ' + String(i).padStart(4, '0') + ' ' + 'x'.repeat(260) + '\r\n';
+  else text += 'LINE ' + String(i).padStart(4, '0') + '\r\n';
+}
+out(text + 'LINE_END\r\n');
+process.stdin.setRawMode(true);
+process.stdin.resume();
+let count = 0;
+process.stdin.on('data', (bytes) => {
+  for (const byte of bytes) {
+    if (byte === 0x72) {
+      for (let i = 0; i < 8; i += 1) out('MORE ' + String(count++) + '\r\n');
+      out('MORE_END\r\n');
+    }
+  }
+});
+`;
+
+const TUI_FIXTURE = String.raw`
+const out = (s) => process.stdout.write(s);
+out('\x1b[?1049h\x1b[?25l');
+let frame = 0;
+let width = 78;
+const draw = () => {
+  frame += 1;
+  const lines = [];
+  lines.push('TUI_HEADER');
+  lines.push('TUI_FRAME ' + String(frame).padStart(4, '0'));
+  for (let i = 0; i < 22; i += 1) {
+    lines.push(('tui row ' + String(i).padStart(2, '0') + ' ').padEnd(width, '.'));
+  }
+  lines.push('TUI_FOOTER');
+  // DEC 2026 synchronized output: the frame must never expose a half-drawn screen.
+  out('\x1b[?2026h\x1b[H\x1b[2J' + lines.join('\r\n') + '\x1b[?2026l');
+};
+draw();
+const timer = setInterval(draw, 35);
+process.stdin.setRawMode(true);
+process.stdin.resume();
+process.stdin.on('data', () => {});
+process.on('exit', () => clearInterval(timer));
+`;
+
+const wait = (ms) => sleep(ms);
+
+async function setupTerminal(cdp, name, fixture) {
+  const ctx = 'window.__plug.kernel.getActiveContext()';
+  await cdp.evaluate(`window.__plug.kernel.getApi().spaceNew({ name: ${JSON.stringify(`Stress ${name}`)} })`);
+  await cdp.waitFor(`${ctx}.spaceEntry?.space.name === ${JSON.stringify(`Stress ${name}`)}`, {
+    label: `stress space ${name}`,
+  });
+  const address = await cdp.evaluate(`(async () => {
+    const { spaceEntry, machine } = ${ctx};
+    const result = await window.plug.action('tab.new', {
+      spaceId: spaceEntry.space.id,
+      machine,
+      argv: ${JSON.stringify(['node', '-e', fixture])},
+    });
+    return result.terminal.address;
+  })()`);
+  const addr = JSON.stringify(address);
+  await cdp.waitFor(`window.__plug.getState().world.terminals.some((t) => t.address === ${addr})`, {
+    label: `stress terminal ${name} in world`,
+  });
+  await cdp.evaluate(`window.__plug.dispatchAction('tab.next')`);
+  const surface = `window.__plug.terminalStates().surfaces[${addr}]`;
+  await cdp.waitFor(`${surface}?.attached`, { timeoutMs: 20000, label: `stress terminal ${name} attached` });
+  const wrap = `.plug-terminal-wrap[data-plug-terminal-address="${address}"]`;
+  const page = `(() => {
+    const w = document.querySelector(${JSON.stringify(`${wrap} .wterm`)});
+    const s = ${surface};
+    const cell = s.state.cell;
+    const wrapEl = document.querySelector(${JSON.stringify(wrap)});
+    const box = wrapEl ? wrapEl.getBoundingClientRect() : null;
+    const rows = w ? [...w.querySelectorAll('.term-row')].filter((row) => {
+      const b = row.getBoundingClientRect();
+      return b.height > 0 && b.bottom > box.top + 2 && b.top < box.bottom - 2;
+    }) : [];
+    const texts = rows.map((row) => row.textContent.trim()).filter(Boolean);
+    const max = w ? w.scrollHeight - w.clientHeight : 0;
+    return {
+      cols: s.state.cols,
+      rows: s.state.rows,
+      cellH: cell[1],
+      clientH: w ? w.clientHeight : 0,
+      clientW: w ? w.clientWidth : 0,
+      scrollTop: w ? w.scrollTop : 0,
+      max,
+      gap: max - (w ? w.scrollTop : 0),
+      fromBottom: (max - (w ? w.scrollTop : 0)) / cell[1],
+      atBottom: max - (w ? w.scrollTop : 0) < 5,
+      scrollback: s.state.scrollbackCount,
+      visibleCount: texts.length,
+      firstOffset: rows[0]?.getBoundingClientRect().top - box.top,
+      first: texts[0] || '',
+      last: texts[texts.length - 1] || '',
+      joined: texts.join('\\n'),
+    };
+  })()`;
+  return { address, addr, surface, wrap, page, ctx };
+}
+
+async function snapshot(cdp, term) {
+  return cdp.evaluate(term.page);
+}
+
+async function setSize(cdp, width, height) {
+  const size = await cdp.evaluate(`window.plugTest.setWindowSize(${width}, ${height})`);
+  if (!size.ok || size.width !== width || size.height !== height) {
+    throw new Error('Window refused ' + width + 'x' + height + ' ' + JSON.stringify(size));
+  }
+}
+
+async function installFrameProbe(cdp, address) {
+  await cdp.evaluate(`(() => {
+    window.__resizeStressProbe = {
+      address: ${JSON.stringify(address)},
+      active: true,
+      samples: [],
+      mismatches: [],
+      observer: null,
+    };
+    const flush = (force) => {
+      const probe = window.__resizeStressProbe;
+      if (!probe || !probe.active) return;
+      const wrap = document.querySelector('.plug-terminal-wrap[data-plug-terminal-address="' + probe.address + '"]');
+      const w = wrap?.querySelector('.wterm');
+      if (!wrap || !w) return;
+      const surface = window.__plug.terminalStates().surfaces[probe.address];
+      const cell = surface?.state?.cell;
+      const host = wrap.querySelector('.plug-terminal-host') || wrap;
+      const box = host.getBoundingClientRect();
+      // RAF precedes ResizeObserver. Sample changed boxes in the observer instead
+      // of recording the old grid before the browser has even delivered the resize.
+      if (force) probe.observedHeight = box.height;
+      if (!force && probe.observedHeight !== box.height) return;
+      const expectedRows = cell ? Math.floor((w.clientHeight - parseFloat(getComputedStyle(w).paddingTop) - parseFloat(getComputedStyle(w).paddingBottom)) / cell[1]) : 0;
+      const mismatched = !!(cell && surface && surface.state.rows !== expectedRows);
+      if (force && mismatched) {
+        probe.mismatches.push({
+          t: Math.round(performance.now()),
+          rows: surface.state.rows,
+          expected: expectedRows,
+          clientH: w.clientHeight,
+        });
+      }
+
+      const rows = [...w.querySelectorAll('.term-row')].filter((row) => {
+        const b = row.getBoundingClientRect();
+        return b.height > 0 && b.bottom > box.top + 2 && b.top < box.bottom - 2;
+      });
+      const texts = rows.map((row) => row.textContent.trim()).filter(Boolean);
+      const max = w.scrollHeight - w.clientHeight;
+      const instance = window.__plug.kernel.manager.records.get(probe.address).surface;
+      const sample = {
+        observed: force,
+        anchor: instance.readingFromBottom,
+        pinned: instance.wt._pinnedToBottom,
+        follow: instance.wt._shouldScrollToBottom,
+        lastHeight: instance.lastViewportHeight,
+        t: Math.round(performance.now()),
+        top: w.scrollTop,
+        max,
+        gap: max - w.scrollTop,
+        clientH: w.clientHeight,
+        rows: texts.length,
+        first: texts[0] || '',
+        last: texts[texts.length - 1] || '',
+        head: texts.some((text) => text.startsWith('TUI_HEADER')),
+      };
+      probe.samples.push(sample);
+      if (probe.samples.length > 6000) probe.samples.shift();
+    };
+    const wrap = document.querySelector('.plug-terminal-wrap[data-plug-terminal-address="' + ${JSON.stringify(address)} + '"]');
+    const host = wrap?.querySelector('.plug-terminal-host') || wrap;
+    if (host) {
+      // Registered after the manager's observer on the same host, so it runs after
+      // the synchronous fit in the same pre-paint ResizeObserver phase.
+      const observer = new ResizeObserver(() => flush(true));
+      observer.observe(host);
+      window.__resizeStressProbe.observer = observer;
+    }
+    const tick = () => {
+      const probe = window.__resizeStressProbe;
+      if (!probe || !probe.active) return;
+      flush(false);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  })()`);
+}
+
+async function stopFrameProbe(cdp) {
+  return cdp.evaluate(`(() => {
+    const probe = window.__resizeStressProbe;
+    if (!probe) return { samples: [], mismatches: [] };
+    probe.active = false;
+    probe.observer?.disconnect();
+    const out = { samples: probe.samples, mismatches: probe.mismatches };
+    probe.samples = [];
+    probe.mismatches = [];
+    return out;
+  })()`);
+}
+
+const VERTICAL_STEPS = [
+  640, 600, 610, 600, 650, 700, 660, 610, 600, 615, 605, 630, 690, 720, 680, 620,
+  600, 660, 710, 670, 610, 600, 610, 650, 700, 730, 690, 630, 600, 610, 660, 640,
+];
+
+async function runHistoryStress(cdp) {
+  const term = await setupTerminal(cdp, 'history', HISTORY_FIXTURE);
+  await cdp.waitFor(`(${term.surface}?.state?.joinedText || '').includes('LINE_END')`, {
+    timeoutMs: 25000,
+    label: 'history fixture output',
+  });
+  const originalWindow = await cdp.evaluate('[innerWidth, innerHeight]');
+  await setSize(cdp, 1040, 700);
+  await wait(350);
+
+  // Put the terminal into wrapped history, then verify repeated vertical cycles keep the
+  // same top content and intra-row offset, including when the visible row count changes.
+  const target = await cdp.evaluate(`(() => {
+    const w = document.querySelector(${JSON.stringify(`${term.wrap} .wterm`)});
+    w.scrollTop = (w.scrollHeight - w.clientHeight) * 0.42;
+    return w.scrollTop;
+  })()`);
+  await wait(250);
+  const baseline = await snapshot(cdp, term);
+  check(
+    'historyBaseline',
+    !baseline.atBottom && baseline.fromBottom > 50 && baseline.visibleCount > 5 && baseline.first.startsWith('LINE'),
+    { target, baseline: { ...baseline, joined: undefined } },
+  );
+
+  await cdp.evaluate(`(() => {
+    const surface = window.__plug.kernel.manager.records.get(${term.addr}).surface;
+    const render = surface.renderVirtualPlaceholders.bind(surface);
+    window.__kittyScans = 0;
+    surface.renderVirtualPlaceholders = () => { window.__kittyScans++; render(); };
+  })()`);
+  await installFrameProbe(cdp, term.address);
+  const keepsTop = (sample) => sample.first === baseline.first &&
+    Math.abs(sample.firstOffset - baseline.firstOffset) <= 1;
+  const drift = [];
+  const cycleFailures = [];
+  const rounds = 6;
+  for (let round = 0; round < rounds; round += 1) {
+    if (round % 2 === 0) {
+      // Include consecutive changes smaller than a single cell.
+      for (let i = 0; i < 18; i += 1) {
+        const h = i === 17 ? 600 : VERTICAL_STEPS[(round * 7 + i) % VERTICAL_STEPS.length];
+        await setSize(cdp, 1040, h);
+        await wait([18, 24, 30, 22, 28][i % 5]);
+      }
+      await wait(220);
+      const burst = await snapshot(cdp, term);
+      if (!keepsTop(burst)) {
+        drift.push({
+          round,
+          kind: 'burst',
+          fromBottom: burst.fromBottom,
+          base: baseline.fromBottom,
+          top: burst.scrollTop,
+        });
+      }
+      await setSize(cdp, 1040, 700);
+      await wait(140);
+    } else {
+      // Discrete settled resizes: every single step must keep the exact top content
+      // anchor, with no gradual accumulation across extended sizing.
+      for (let i = 0; i < 16; i += 1) {
+        const h = VERTICAL_STEPS[(round * 7 + i) % VERTICAL_STEPS.length];
+        await setSize(cdp, 1040, h);
+        await wait(130);
+        const sample = await snapshot(cdp, term);
+        if (!keepsTop(sample)) {
+          drift.push({
+            round,
+            i,
+            h,
+            fromBottom: sample.fromBottom,
+            base: baseline.fromBottom,
+            top: sample.scrollTop,
+          });
+        }
+      }
+      await setSize(cdp, 1040, 700);
+      await wait(140);
+    }
+    const settled = await snapshot(cdp, term);
+    if (
+      Math.abs(settled.fromBottom - baseline.fromBottom) > 0.05 ||
+      Math.abs(settled.scrollTop - baseline.scrollTop) > 1 ||
+      Math.abs(settled.gap - baseline.gap) > 1
+    ) {
+      cycleFailures.push({
+        round,
+        settled: {
+          fromBottom: settled.fromBottom,
+          scrollTop: settled.scrollTop,
+          gap: settled.gap,
+        },
+        baseline: {
+          fromBottom: baseline.fromBottom,
+          scrollTop: baseline.scrollTop,
+          gap: baseline.gap,
+        },
+      });
+    }
+  }
+  // At the original terminal dimensions the exact top line returns with the frozen anchor.
+  const finalState = await snapshot(cdp, term);
+  const probeResult = await stopFrameProbe(cdp);
+  await setSize(cdp, originalWindow[0], originalWindow[1]);
+  await wait(200);
+  const probeSamples = probeResult.samples;
+  const blankFrames = probeSamples.filter((s) => s.rows === 0);
+  const jumpFrames = probeSamples.filter((s) => s.gap < 5 && baseline.gap > 50);
+  evidence.history = {
+    layoutMismatches: probeResult.mismatches.slice(0, 5),
+    baseline: { ...baseline, joined: undefined },
+    final: { ...finalState, joined: undefined },
+    drift: drift.slice(0, 12),
+    driftCount: drift.length,
+    cycleFailures: cycleFailures.slice(0, 8),
+    probeFrames: probeSamples.length,
+    blankFrames: blankFrames.slice(0, 5),
+    jumpToBottomFrames: jumpFrames.slice(0, 5),
+  };
+  check('historyNoAnchorDrift', drift.length === 0, evidence.history.drift);
+  check('historyCyclesReturnExactly', cycleFailures.length === 0, evidence.history.cycleFailures);
+  check(
+    'historyFinalPositionStable',
+    Math.abs(finalState.fromBottom - baseline.fromBottom) <= 0.05 &&
+      Math.abs(finalState.scrollTop - baseline.scrollTop) <= 1 &&
+      finalState.joined.includes(baseline.first),
+    {
+      final: { ...finalState, joined: undefined },
+      baseline: { ...baseline, joined: undefined },
+      expectedTop: baseline.first,
+    },
+  );
+  check(
+    'historyNoBlankOrJumpFrames',
+    probeSamples.length >= 100 && blankFrames.length === 0 && jumpFrames.length === 0 && probeResult.mismatches.length === 0,
+    {
+      probeFrames: probeSamples.length,
+      blank: blankFrames.slice(0, 3),
+      jumps: jumpFrames.slice(0, 3),
+      mismatches: probeResult.mismatches.slice(0, 3),
+    },
+  );
+  // Force the browser to clamp a history position, hide the pane while it looks
+  // live, then return before shrinking. The original row must still be owned.
+  await setSize(cdp, 1040, 600);
+  await wait(250);
+  const rec = `window.__plug.kernel.manager.records.get(${term.addr})`;
+  await cdp.evaluate(`${rec}.surface.setScrollFromBottom(2)`);
+  await wait(100);
+  const before = await snapshot(cdp, term);
+  await setSize(cdp, 1040, 710);
+  await wait(200);
+  const clamped = await snapshot(cdp, term);
+  // Force the same horizontal overflow as an oversized preserved remote grid.
+  // Compare the normal fit before/after without sending a resize to the child.
+  const pan = await cdp.evaluate(`(() => {
+    const manager = window.__plug.kernel.manager;
+    const record = ${rec};
+    const surface = record.surface;
+    const el = surface.element;
+    const fit = manager.measureFit(record);
+    const seq = surface.getScrollInputSeq();
+    const spacer = document.createElement('div');
+    spacer.style.cssText = 'position:absolute;left:0;top:0;width:200%;height:1px';
+    el.classList.add('plug-preserved-grid');
+    el.appendChild(spacer);
+    try {
+      const withBar = manager.measureFit(record);
+      const overflow = el.scrollWidth - el.clientWidth;
+      const wheel = new WheelEvent('wheel', {deltaX: 40, bubbles: true, cancelable: true});
+      el.dispatchEvent(wheel);
+      return { fit, withBar, overflow, prevented: wheel.defaultPrevented,
+        seqChanged: seq !== surface.getScrollInputSeq(), reading: surface.isReadingHistory() };
+    } finally {
+      spacer.remove();
+      el.classList.remove('plug-preserved-grid');
+    }
+  })()`);
+  check('horizontalPanKeepsHistory', pan.overflow > 0 && !pan.prevented && !pan.seqChanged && pan.reading, pan);
+  check('preservedScrollbarKeepsFit', pan.fit.rows === pan.withBar.rows && pan.fit.cols === pan.withBar.cols, pan);
+  await cdp.evaluate(`window.__plug.dispatchAction('tab.next')`);
+  await cdp.waitFor(`!${rec}.container`, {label: 'clamped history hidden'});
+  await cdp.evaluate(`window.__plug.dispatchAction('tab.next')`);
+  await cdp.waitFor(`!!${rec}.container && !${rec}.scrollRestore`, {label: 'clamped history resumed'});
+  await setSize(cdp, 1040, 600);
+  await wait(250);
+  const after = await snapshot(cdp, term);
+  check('clampedTabRestoresRow', !before.atBottom && clamped.atBottom &&
+    before.first === after.first && Math.abs(before.scrollTop - after.scrollTop) <= 1,
+    [before, clamped, after].map(({first, gap, scrollTop}) => ({first, gap, scrollTop})));
+  check('textOnlySkipsKittyScan', await cdp.evaluate('window.__kittyScans === 0'));
+  for (const width of [1200, 940]) {
+    await setSize(cdp, width, 700);
+    await wait(300);
+    const size = await snapshot(cdp, term);
+    const fits = await cdp.evaluate(`(() => {
+      const s = ${rec}.surface;
+      const el = s.element;
+      const css = getComputedStyle(el);
+      const [cw, ch] = s.getCellSize();
+      return s.cols === Math.floor((el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)) / cw)
+        && s.rows === Math.floor((el.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom)) / ch);
+    })()`);
+    check('contentFits' + width, fits && size.visibleCount > 5, [size.cols, size.rows]);
+    await cdp.screenshot(join(resultsDir, 'resize-history-' + width + '.png'));
+  }
+  await setSize(cdp, originalWindow[0], originalWindow[1]);
+  await wait(200);
+  await cdp.evaluate(`window.__plug.dispatchAction('tab.close')`);
+  await wait(150);
+}
+
+async function runLiveStress(cdp) {
+  const term = await setupTerminal(cdp, 'live', HISTORY_FIXTURE);
+  await cdp.waitFor(`(${term.surface}?.state?.joinedText || '').includes('LINE_END')`, {
+    timeoutMs: 25000,
+    label: 'live fixture output',
+  });
+  await setSize(cdp, 1040, 720);
+  await wait(300);
+  const baseline = await snapshot(cdp, term);
+  check(
+    'liveBaselineAtBottom',
+    baseline.atBottom && baseline.visibleCount > 5 && baseline.last.includes('LINE_END'),
+    { ...baseline, joined: undefined },
+  );
+  await installFrameProbe(cdp, term.address);
+  const failures = [];
+  for (let round = 0; round < 6; round += 1) {
+    for (let i = 0; i < 14; i += 1) {
+      const h = VERTICAL_STEPS[(round * 5 + i) % VERTICAL_STEPS.length];
+      await setSize(cdp, 1040, h);
+      await wait(i % 3 === 0 ? 25 : 55);
+      await cdp.waitFor(`window.__resizeStressProbe.observedHeight === document.querySelector(${JSON.stringify(term.wrap + ' .plug-terminal-host')}).getBoundingClientRect().height`, {timeoutMs: 1000, label: 'pre-paint resize delivery'});
+      if (i === 6) await cdp.evaluate(`window.plug.sendInput(${term.addr}, [114])`);
+      const sample = await snapshot(cdp, term);
+      if (!sample.atBottom) failures.push({ round, i, h, atBottom: sample.atBottom, gap: sample.gap });
+    }
+    await wait(180);
+    await cdp.waitFor(`(${term.surface}?.state?.joinedText || '').includes('MORE ${round * 8 + 7}\\n')`, {
+      timeoutMs: 5000,
+      label: 'live output marker',
+    });
+    const settled = await snapshot(cdp, term);
+    if (!settled.atBottom || !settled.joined.includes('MORE ' + (round * 8 + 7) + '\nMORE_END')) {
+      failures.push({ round, settled: { atBottom: settled.atBottom, gap: settled.gap, rows: settled.visibleCount } });
+    }
+  }
+  const probeResult = await stopFrameProbe(cdp);
+  const probeSamples = probeResult.samples;
+  const blankFrames = probeSamples.filter((s) => s.rows === 0);
+  const detached = probeSamples.filter((sample) => sample.gap >= 5);
+  check('liveEveryPaintFollows', probeSamples.length > 80 && !detached.length, detached.slice(0, 5));
+  evidence.live = {
+    layoutMismatches: probeResult.mismatches.slice(0, 5),
+    failures: failures.slice(0, 10),
+    failureCount: failures.length,
+    probeFrames: probeSamples.length,
+    blankFrames: blankFrames.slice(0, 5),
+  };
+  check('liveFollowsAcrossRepeatedResizes', failures.length === 0, evidence.live.failures);
+  check(
+    'liveNoBlankFrames',
+    blankFrames.length === 0 && probeResult.mismatches.length === 0,
+    { blank: evidence.live.blankFrames, mismatches: probeResult.mismatches.slice(0, 3) },
+  );
+  await cdp.evaluate(`window.__plug.dispatchAction('tab.close')`);
+  await wait(150);
+}
+
+async function runTuiStress(cdp) {
+  const term = await setupTerminal(cdp, 'tui', TUI_FIXTURE);
+  await cdp.waitFor(`(${term.surface}?.state?.joinedText || '').includes('TUI_HEADER')`, {
+    timeoutMs: 15000,
+    label: 'tui fixture frame',
+  });
+  await setSize(cdp, 1040, 700);
+  await wait(300);
+  await installFrameProbe(cdp, term.address);
+  const failures = [];
+  for (let round = 0; round < 8; round += 1) {
+    const delays = [20, 28, 38, 52, 72];
+    for (let i = 0; i < 16; i += 1) {
+      const h = VERTICAL_STEPS[(round * 11 + i) % VERTICAL_STEPS.length];
+      await setSize(cdp, 1040, h);
+      await wait(delays[i % delays.length]);
+      if (i % 5 === 0) {
+        const sample = await snapshot(cdp, term);
+        if (sample.visibleCount === 0 || !sample.joined.includes('TUI_')) {
+          failures.push({ round, i, h, rows: sample.visibleCount, top: sample.joined.slice(0, 80) });
+        }
+      }
+    }
+  }
+  await setSize(cdp, 1040, 700);
+  await wait(250);
+  const finalState = await snapshot(cdp, term);
+  const probeResult = await stopFrameProbe(cdp);
+  const probeSamples = probeResult.samples;
+  const blankFrames = probeSamples.filter((s) => s.rows === 0);
+  const missingHeader = probeSamples.filter((s) => s.rows > 20 && !s.head);
+  const jumpFrames = probeSamples.filter((s) => s.gap > 5);
+  evidence.tui = {
+    layoutMismatches: probeResult.mismatches.slice(0, 5),
+    final: { ...finalState, joined: undefined },
+    failures: failures.slice(0, 10),
+    failureCount: failures.length,
+    probeFrames: probeSamples.length,
+    blankFrames: blankFrames.slice(0, 5),
+    missingHeader: missingHeader.slice(0, 5),
+    jumpFrames: jumpFrames.slice(0, 5),
+  };
+  check('tuiStaysVisibleAcrossRepeatedResizes', failures.length === 0, evidence.tui.failures);
+  check(
+    'tuiNoArtifactFrames',
+    probeSamples.length >= 128 && blankFrames.length === 0 &&
+      missingHeader.length === 0 &&
+      jumpFrames.length === 0 &&
+      probeResult.mismatches.length === 0,
+    {
+      blank: blankFrames.slice(0, 3),
+      missingHeader: missingHeader.slice(0, 3),
+      jumps: jumpFrames.slice(0, 3),
+      mismatches: probeResult.mismatches.slice(0, 3),
+    },
+  );
+  check(
+    'tuiFinalFrameIntact',
+    finalState.visibleCount > 20 &&
+      finalState.joined.includes('TUI_HEADER') &&
+      finalState.joined.includes('TUI_FOOTER') &&
+      finalState.atBottom,
+    { ...finalState, joined: undefined },
+  );
+  await cdp.evaluate(`window.__plug.dispatchAction('tab.close')`);
+  await wait(150);
+}
+
+async function main() {
+  const run = prepareRun({ prefix: 'plug-resize-stress' });
+  let core;
+  let host;
+  try {
+    core = await startIsolatedCore(run);
+    host = await launchApp(run, { testMode: true });
+    const { cdp } = host;
+    await cdp.waitFor(`!!window.__plug?.kernel?.manager && !!document.querySelector('.plug-shell')`, {
+      timeoutMs: 20000,
+      label: 'Plug stress shell',
+    });
+    const only = process.argv.slice(2);
+    if (only.some((arg) => !['--history', '--live', '--tui'].includes(arg))) {
+      throw new Error('Expected --history, --live or --tui');
+    }
+    if (!only.length || only.includes('--history')) await runHistoryStress(cdp);
+    if (!only.length || only.includes('--live')) await runLiveStress(cdp);
+    if (!only.length || only.includes('--tui')) await runTuiStress(cdp);
+    const pass = Object.values(checks).every((value) => value === true);
+    const report = {
+      checkedAt: new Date().toISOString(),
+      runId: run.runId,
+      app: appDir,
+      pass,
+      checks,
+      evidence,
+      versions: core.versions,
+    };
+    fs.mkdirSync(resultsDir, { recursive: true });
+    const suffix = only.map((arg) => arg.slice(1)).join('');
+    const file = join(resultsDir, 'resize-stress' + suffix + '.json');
+    fs.writeFileSync(join(run.runDir, 'resize-stress.json'), JSON.stringify(report, null, 2));
+    fs.writeFileSync(file, JSON.stringify(report, null, 2));
+    console.log(JSON.stringify({ pass, checks }, null, 2));
+    console.log('Report:', file);
+    if (!pass) process.exitCode = 1;
+  } finally {
+    if (host) await host.close();
+    if (core) stopIsolatedCore(run);
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

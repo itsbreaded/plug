@@ -16,6 +16,45 @@ The other 11 integration targets have no verified Windows direct, shell or resum
 
 2026-12-17. The installed herdr-app.exe embeds the Settings code. machineRow gates Update with olderCore(remote, local), then machineAction runs hc machine update NAME. The TUI source in C:/Code/herdr/src/update.rs updates Herdr itself. Local hc 0.1.23 help confirms the remote command restarts the remote core while terminals keep running. The CLI in C:/Code/herdr-core/crates/herdr-core/src/cli/machine.rs looks up the saved name and installs through the saved target and session. Piped success returns machine and version. The hc schema exposes machine.rename(machine, new_name) and machine.rm(machine), with no update RPC.
 
+## Space creation and sidebar evidence
+
+Source review on 2026-12-17. These observations come from code and test cases. No live desktop session was driven.
+
+- herdr-app at [11ca88ff, Spaces mod](https://github.com/herdrdev/herdr-app/blob/11ca88ff7f968cf7bb6503b9707893ebb7b53bef/defaults/mods/spaces/main.js#L408) passes an explicit machine on the machine plus and [no arguments on the header plus](https://github.com/herdrdev/herdr-app/blob/11ca88ff7f968cf7bb6503b9707893ebb7b53bef/defaults/mods/spaces/main.js#L566). [Command defaults](https://github.com/herdrdev/herdr-app/blob/11ca88ff7f968cf7bb6503b9707893ebb7b53bef/src/commands.rs#L32-L41) distinguish person and script. [Launch code](https://github.com/herdrdev/herdr-app/blob/11ca88ff7f968cf7bb6503b9707893ebb7b53bef/src/window.rs#L3123-L3210) checks the focused terminal's machine before inheriting its directory. See also `track_folders` at 2808, `folder_for` at 2926 and [home fallback and machine tests](https://github.com/herdrdev/herdr-app/blob/11ca88ff7f968cf7bb6503b9707893ebb7b53bef/src/window.rs#L4175-L4225).
+- Herdr TUI at `fc0f99a5`, `src/app/creation.rs` and `src/app/api/workspaces.rs` test `workspace_create_follows_focused_pane_cwd_not_first_tab_root`, prioritizes the selected Tab's focused Pane. Its fallback includes workspace identity and configurable `new_cwd`. The desktop is the closer reference for the two plus buttons. Stock `hc --skill` distinguishes JSON launch `cwd` and current `foreground.cwd` in `get`.
+- The read-only desktop home at `a90e453`, `vendor/herdr/0.1.20/mods/sheet-side/menus.js` and `spaces.js`, shows Git-sensitive actions and the six-color palette (ANSI indices 6, 3, 4, 5, 2, 1). The [desktop worktree mod](https://github.com/herdrdev/herdr-app/blob/11ca88ff7f968cf7bb6503b9707893ebb7b53bef/defaults/mods/worktree/main.js) uses first-terminal location, defaults to `~/.herdr/worktrees`, distinguishes existing branches from new branches off HEAD, and selects a matching open checkout by machine and deepest path.
+- Plug baseline before D-070 implementation: `default.js` opens `NewSpaceModal` from both plus buttons. `store.ts` uses a local launch cwd for New Space and saved folder for New Tab. `world-service.ts` uses launch cwd for splits and strips all trailing separators, including filesystem roots. The local `git-worktrees` provider's open command creates a Space without checking for an existing match.
+
+## Agents pinning and grouping evidence
+
+Source review on 2026-12-17. The read-only desktop home at `a90e453` selects vendor version 0.1.20. In `vendor/herdr/0.1.20/mods/sheet-side/agents.js`, `AgentList.row` swaps elapsed time for Pin or Unpin on whole-row hover and stops click propagation. `writePin` serializes writes per terminal using the core label `herdr.pinned`, with `1` to pin and an empty value to clear. `rows` partitions pins into a leading Pinned section. Priority sorts by status urgency, then tracked status-change time and agent sequence. The alternate view uses Space sections. In `main.js`, `agentList` places the sort control in the Agents heading.
+
+The Plug baseline in `app/packages/default-bundle/layouts/default.js` renders status groups and derives the row age from `status_ms` with `created_ms` as fallback. It currently has no pin toggle or grouping selector. D-074 uses the timestamp alone as the hover target and requires the icon to share its center. Installed `hc schema` exposes `terminal.label` for setting or removing labels. This review exercised source and schema only.
+
+## Windows prompt submission (2026-12-17)
+
+- Herdr's `src/app/api/agents.rs` uses a 300 ms delay and two harness exceptions. Commit `871ff8b9` (#3961) adds a mode-encoded Right Arrow after the Windows Codex paste so Codex finishes buffering before Enter. A longer sleep alone failed under ConPTY lag. GitHub Copilot receives focus gained before input because it can ignore Enter after focus loss. The OpenCode test preserves live bracketed paste for text like `A != B`. No other harness-specific keys appear in this submission function.
+- Checked `hc --skill`, `hc send --help`, `hc schema` and herdr-core tag v0.1.23 at `d2148434`. In `crates/herdr-core/src/input.rs`, direct sends and first tasks use live DEC 2004, paste, a default 200 ms gap and CR. Templates can change the gap and submit key. Automatic parent notifications in `notes.rs` have a separate fixed gap and CR. Neither path sends a Codex boundary or Copilot focus. Plug does not observe the delivery transaction. Never infer one from matching rendered text or add an unconditional second Enter.
+- On a verified disposable Windows core a raw Node PTY requesting DEC 2004 and 1004 received `\x1b[200~message A != B\x1b[201~` then CR 201 ms later via `hc send`. This measures the stock byte sequence only. It does not establish how a live harness interpreted the input.
+- In a second isolated session with `HC_DRAFT_MS=16500`, Plug's CoreClient sent one typed character through a writable attach, then requested `terminal.send` with a 26-second deadline. Core acknowledged after 16,729 ms with `started: null`, beyond the standard 15-second RPC timeout. This confirms the longer wait and does not prove turn start.
+- The manual recommends putting the first task in `hc run`, checking `first_message.sent`, and inspecting the screen after an uncertain result. Codex launches under hc need `--no-daemon` to keep commands inside hc. Local Codex 0.178.0 exposes that flag. Preserve explicit shell argv.
+- In v0.1.23, the stock send transaction chooses the paste mode and its single submit key under core's draft gate. It has no caller-supplied focus report, boundary key, or expected conversation ID. Named keys use the separate quiet-time path without the submitting draft guard. Raw viewer input has neither an exclusive lease nor a session condition. `terminal.get` reports the program and foreground process, which can outlive an agent conversation. The 7501 status schema has no durable conversation identifier. Core has a separate startup quiet check for Pi because it can report before its interactive composer is ready. Splitting the work across these APIs cannot reliably preserve drafts or bind the sequence to the intended session.
+- A native Codex 0.178.0 probe used a disposable profile and a local Responses fixture. A deliberate test submission sent a paste and mode-encoded Right Arrow, paused and sent Enter. The local fixture received the intended single-line Unicode prompt. The multiline input also produced a request, but one line break was removed before the request body. This probe bypasses the public prompt preflight inside its owned fixture and does not establish a safe production path. [Codex Responses provider configuration](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
+
+### Upstream prompt delivery tracker
+
+| Upstream | Observation and Plug disposition |
+|---|---|
+| [Issue #8](https://github.com/herdrdev/herdr-core/issues/8) | Open Windows Codex report. The bundled Plug policy records Herdr's Right Arrow before the submit delay. Stock direct sends and notes remain outside that policy. |
+| [PR #397](https://github.com/herdrdev/herdr-core/pull/397) | Open proposal for ordered keys in a terminal's template. It would help template launches and notes, while a runtime Plug prompt still needs draft, session and pre-submit status guards. |
+| [Issue #661](https://github.com/herdrdev/herdr-core/issues/661) | Backlog report of stalls on Codex 0.178.0 even with paste-burst detection disabled and when trying a delayed Enter. Plug never automatically adds Enter or retries. |
+| [Issue #168](https://github.com/herdrdev/herdr-core/issues/168) | Open report that an already-working recipient satisfies core's start predicate. Plug's start acknowledgement requires evidence of a new turn. |
+| [Issue #208](https://github.com/herdrdev/herdr-core/issues/208) | Open request for a send that leaves existing or unknown drafts alone. Plug preflight refuses to use an unguarded byte path. |
+| [Issue #608](https://github.com/herdrdev/herdr-core/issues/608) | Backlog proposal for one status-and-foreground-identity condition. A foreground PID must still be tied to the intended conversation. |
+| [PR #667](https://github.com/herdrdev/herdr-core/pull/667) | Open proposal to recheck blocked, status and liveness after paste and just before submit. This is a separate requirement from reserving a draft before paste. |
+| [PR #284](https://github.com/herdrdev/herdr-core/pull/284) | Open proposal for a negotiated no-submit paste. A paste-only request still lacks a protected draft reservation and an atomic follow-up submit. Older remotes can ignore new request fields, so capability checks must be for the actual execution endpoint. |
+| [Issue #332](https://github.com/herdrdev/herdr-core/issues/332) | Open Pi remapped-submit report. Installed core exposes a per-terminal template submit key. The Plug policy respects an observed key rather than appending Enter. |
+
 Facts here were checked by reading the sources on 2026-12-15 (owner's machine, Windows). They are evidence, not requirements. Re-verify only when a reference changes. Commands used: `hc --version`, `hc schema`, reading `C:\Code\herdr` docs/source, `git --git-dir=C:\Code\herdr-app show HEAD:<path>`, reading `C:\Code\multiagent`.
 
 References are **read-only** — never modify them.
@@ -47,6 +86,7 @@ The next day, [isolated desktop verification](plug-app-verification.md#shared-ap
 - **Plugins** (docs/next/.../plugins.mdx): executable workflow packages — directory with `herdr-plugin.toml` manifest + commands; language-agnostic (Bash, JS, Lua, Rust…); Herdr owns installation, manifest validation, keybindings, terminal panes, events, invocation context, socket access; manifest declares actions, events, terminal panes (overlay/popup/split/tab/zoomed), link handlers; plugins call back via the herdr CLI (`HERDR_BIN_PATH`) or socket API. **No native non-terminal plugin UI; runtime action registration not part of plugin v1.** No sandbox — ordinary code as the user. GitHub-topic marketplace (`herdr-plugin`). Cash: "Herdr keeps a lean core; plugins extend workflows". Not our mod model, but confirms the owner's preference for a lean core.
 - **Layout** (`src/layout.rs`): BSP tiling tree for panes inside a workspace (split, resize, swap, close, restore from saved tree). The TUI server owns workspaces/layout state; this app's Spaces are described by the owner as the same structure, but herdr-core itself has no such API (see §1).
 - The TUI's plugins/marketplace are not our mod system; the harness support layer is the part we need parity with.
+- **Kitty Unicode placeholders:** `src/pane/terminal.rs` (`ghostty_buffer_symbol_into`, `render_blanks_kitty_unicode_placeholders_when_graphics_enabled`) blanks the entire `U+10EEEE`-led grapheme in its text pass when graphics are enabled, independent of whether an image covers the cell. Graphics resolution reads the original terminal cells.
 
 ## 3. herdr-app home (`C:\Code\herdr-app`, bare git repo)
 
@@ -63,6 +103,12 @@ The next day, [isolated desktop verification](plug-app-verification.md#shared-ap
 - **Interface/settings**: the owner refers to herdr's management with Layout / Theme / Plugin categories. The config repo contains layouts, themes, mods and their rules; it does not itself show the in-app settings code.
 - The home repo inspection did not establish the desktop sharing mechanism. The later isolated runtime verification, not the home repo, resolved OQ-001/OQ-002 (D-026).
 
+### Desktop harness icons
+
+The TUI checkout at `fc0f99a5` defines harness identities and aliases in `src/detect/manifests` and draws status glyphs in its UI. The desktop program marks, color choices, and fallback glyphs come from [herdr-app's program registry](https://github.com/herdrdev/herdr-app/blob/11ca88ff7f968cf7bb6503b9707893ebb7b53bef/defaults/programs.json) and [SVG bundle](https://github.com/herdrdev/herdr-app/tree/11ca88ff7f968cf7bb6503b9707893ebb7b53bef/defaults/icons). The shipped Agents, sheet-tabs and sheet-pane mods render these marks independently of lifecycle indicators. Tabs prefer a reporting agent over the first pane. The desktop's new-agent menu and specialized terminal layouts also consume the registry.
+
+`hc schema` exposes terminal launch arguments and the 7501 status report, including its `app` identity. Plug uses those fields for icons in its default Layout. A bundled mark can therefore appear from a known launch command before any status arrives. A harness started from an interactive shell needs to report its identity for this lookup. Plug's 26 SVGs match the upstream Git blobs, and the upstream icon notices ship beside them.
+
 ## 4. MultiAgent (`C:\Code\multiagent`)
 
 - Owner's earlier Electron app (package `multiagent` v0.3.66, MIT, author Chris Haniszewski). README: desktop workspace for Claude Code, Codex, OpenCode and shell sessions; tiling terminal, persistent project layouts, searchable agent history, embedded browser via MCP; Windows/macOS/Linux; not extensible from the ground up (per the owner).
@@ -75,7 +121,68 @@ The next day, [isolated desktop verification](plug-app-verification.md#shared-ap
 
 - **OQ-001/OQ-002:** the initial schema and home repo inspection did not establish desktop terminal scoping or shared Spaces/Tabs/pane state. Later isolated desktop verification resolved both (D-026).
 - **OQ-005:** enumerate herdr's detection manifests and integration install targets to scope the port; check whether integration hooks can report to herdr-core/our app without fighting herdr TUI installs.
-- **OQ-012:** map herdr's TUI session restoration onto herdr-core `keep`/OSC 7577 and the new app's bundled behavior.
+- **OQ-012:** resolved by D-061. See [session recovery evidence](#session-recovery-evidence).
 - **OQ-009:** inspecting a herdr-app theme JSON and layout `content` nodes was proposed before choosing a format. Plug's v1 format was subsequently accepted in D-029.
 
 See [open questions](../open-questions.md) for current status.
+
+## Wheel input
+
+In herdr-app v0.1.21 the [Windows handler](https://github.com/herdrdev/herdr-app/blob/v0.1.21/vendor/gpui-pre-windows/src/events.rs#L576) scales wheel ticks by the Windows line setting. The [terminal](https://github.com/herdrdev/herdr-app/blob/v0.1.21/src/terminal.rs#L1254) routes whole steps to mouse reports, alternate-screen arrows or history. [Codex 0.178.0](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/tui/src/app/owned_transcript.rs#L186) defaults to one transcript row per report. WTerm 0.6.1's `InputHandler.handleMouse` emits one report independent of distance.
+
+[Chromium on Windows](https://github.com/chromium/chromium/blob/main/ui/events/blink/web_input_event_builders_win.cc) converts system wheel lines to 100 pixels per three lines. [Blink](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/events/wheel_event.cc) divides pixel deltas by device pixel ratio. Plug reverses that conversion for Windows pixel input. Browser wheel events do not reliably distinguish physical wheels from precision devices. The Electron test injects wheel distances and inspects outgoing bytes before PTY processing.
+
+## External automation inventory
+
+2026-12-17, read-only checkout `C:\Code\herdr` at `fc0f99a5`. Extracted 102 operation names from `src/api/schema.rs` (define_operations). The flags describe presentation impact and client-shell admission. Presence here does not establish CLI exposure or runtime availability on Windows. Compare this list on upgrades. The table in `docs/next/website/src/content/docs/socket-api.mdx` omits operations including command invocation and selection reads.
+
+| Prefix | Suffixes (ping stands alone) |
+|---|---|
+| `ping` | ping |
+| `server` | stop, live_handoff, reload_config, ssh_agent.register, agent_manifests, reload_agent_manifests |
+| `notification` | show |
+| `product_announcement` | dismiss |
+| `release_notes` | dismiss |
+| `command` | invoke |
+| `client` | window_title.set, window_title.clear |
+| `client_shell` | surface.set |
+| `session` | snapshot |
+| `workspace` | create, list, get, focus, rename, move, move_block, report_metadata, close |
+| `worktree` | list, create, open, remove |
+| `tab` | create, list, get, focus, rename, move, close |
+| `agent` | list, get, read, explain, send_keys, rename, view.set, view.clear, focus, start, prompt, wait |
+| `pane` | split, swap, move, zoom, layout, process_info, neighbor, edges, focus_direction, resize, scroll, clear, edit_scrollback, selection.read, copy_motion, copy_search, list, current, get, focus, input.set, link.activate, link.resolve, rename, send_text, send_keys, send_input, read, report_agent, report_agent_session, report_metadata, clear_agent_authority, release_agent, close, wait_for_output |
+| `layout` | export, apply, set_split_ratio |
+| `popup` | close |
+| `events` | subscribe, wait |
+| `integration` | list, install, uninstall |
+| `plugin` | link, list, unlink, enable, disable, action.list, action.invoke, log.list, pane.open, pane.focus, pane.close |
+
+- In the same docs directory, `cli-reference.mdx` documents caller IDs, old ID aliases after moves, and opt-in focus for create/split. Check `src/cli/workspace_bindings.rs` for the CLI-to-request fixtures. Do not extrapolate defaults to move. In `src/api/schema/panes.rs`, PaneMoveParams has a true CLI default and a serde boolean default when omitted.
+- `src/api/schema/panes.rs` describes layout roots and paths for ratios. `src/api/schema/events.rs` separates event filters from output waits with source, lines, matching, ANSI stripping and timeout. The socket docs describe newline-delimited JSON, Windows named pipes and terminating a lagged stream with `events_lost`.
+- `src/api/schema/agents.rs` targets a pane for start and returns agent/session information. `src/app/custom_commands.rs` handles custom invocation. These are separate from plugin action invocation.
+- Installed `hc 0.1.23`, checked with `hc --version`, `hc --help` and `hc schema`. Terminal I/O and waits, files, machine operations, documents and event subscriptions exist. There are no Space, Tab, Pane or UI methods. See [Plug mapping and test plan](../automation.md). No live session calls.
+
+### Plug automation characterization
+
+- The pinned Herdr revision is `fc0f99a5c54e40e60270c4f91c20ebaef03bb924`. Its Windows listener applies an explicit protected DACL at creation in `src/platform/windows.rs`. The Plug endpoint needs its own access check and a packaged access test.
+- The installed core schema enumerates 36 methods. `terminal.send` pastes and submits with Enter. `terminal.wait` with `output` checks new printed text and may return for blocked, error or exit. Plug's proposed wait also checks already present text and reports its own distinct outcomes. `terminal.attach` with `observe` does not type or resize. Plug's current byte input requires a writable attached stream, so input to a never-mounted pane still needs isolated verification.
+- A direct RPC probe through Plug's `CoreClient` used `prepareRun` and `startIsolatedCore` from `app/scripts/lib-run.mjs` to verify a disposable core. `terminal.run` preserved a working directory with a space and a Unicode character, and preserved an argument with spaces, a Unicode argument, an embedded quote and an empty argument. The child received the supplied `PLUG_PANE_ID` and a core-provided `HC_TERMINAL_ID` matching its address. A separate `argv: ["npm.cmd", "--version"]` launch printed `11.6.4`. The probe stopped its test core afterward. This exercises core launch independently of the future Plug CLI parser.
+- The bare desktop configuration at `a90e453d978ede6efcd798d22b74cafed12bafc4` calls `space.move` and `tab.move` from its vendored 0.1.20 sidebar and Tab mods. In herdr-app's [model](https://github.com/herdrdev/herdr-app/blob/11ca88ff7f968cf7bb6503b9707893ebb7b53bef/src/model.rs), `move_space` limits a move to the source machine's positions. The [document mirror](https://github.com/herdrdev/herdr-app/blob/11ca88ff7f968cf7bb6503b9707893ebb7b53bef/src/mirror.rs) captures that machine's Spaces in vector order and restores them in the same order. Plug uses that existing array for sidebar moves under D-060. Tab move round-trip behavior remains unverified. Herdr's `pane.move` contract includes moves to existing Tabs, new Tabs and new Workspaces. Plug's current renderer pane move is a local same-Tab operation.
+- An isolated Plug run with two separately verified core endpoints moved a Space in each machine. Before/after `doc.get` reads confirmed that only the reordered machine's array changed, with terminal bindings and extra raw fields preserved. An adjacent no-op, a cross-machine drop and Escape kept the document version unchanged. The insertion line matched each active Theme's accent at 1280px and 720px.
+- Plug's current renderer split waits for a WorldService reply and checks the active Tab and Pane before focusing the split result. This comparison cannot distinguish a selection that moved away and then returned. The automation focus guard needs to track selection changes across the operation. WorldService serializes shared document retries per machine, while split and create currently suppress cleanup errors. The [automated failure checks](../automation.md#delivery-and-verification) cover the missing outcome evidence.
+
+### OMP startup discovery
+
+The installed OMP 19.7.0 CLI accepts `--append-system-prompt` for an ordinary session. Its `render-system` subcommand does not accept this launch option, so the packaged check records the first request made by the native harness to a local fixture instead. The Windows shim enables it for the verified OMP version on fresh runs. Explicit resume, control commands and a user-supplied append option pass through. The shim does not write the harness's prompt, settings, instructions or hook files. The known startup inventory is the union of the two support lists in the pinned Herdr checkout's `agents.mdx`. Only OMP 19.7.0 has native startup evidence so far. [OMP system-prompt documentation](https://github.com/can1357/oh-my-pi/blob/main/docs/system-prompt-customization.md)
+
+## Session recovery evidence
+
+2026-12-17. Source and schema inspection only. See [delivery and acceptance](../storage-and-restore.md#delivery-and-acceptance) for the required runtime experiments.
+
+- Local `hc --version` returned 0.1.23. `hc --help` distinguishes server stop (park kept terminals for next start) from restart. `hc schema` exposes keep, identity, foreground, timestamps and status. Terminal.records contains additional OSC 7501 reports, not private resume commands. Plug already sends keep in [WorldService.runTerminal](../../app/src/main/world-service.ts). Do not infer successful registration from the API.
+- The [OSC 7577 proposal](https://control-codes.page/proposals/osc-7577/) is at revision 0.5. See core v0.1.23 [protocol test vectors](https://github.com/herdrdev/herdr-core/blob/v0.1.23/crates/herdr-core/src/resume/protocol.rs) and [ownership checks](https://github.com/herdrdev/herdr-core/blob/v0.1.23/crates/herdr-core/src/resume.rs). OSC7577_TOKEN authenticates PID, Unix time, encoded argument vector and optional absolute cwd, or clear. Test vectors accept clock skew through 60 seconds and reject 61. Owner identity and ancestry matter. The [Windows helper](https://github.com/herdrdev/herdr-core/blob/v0.1.23/crates/herdr-core/src/platform/windows_resume.rs) accepts pwsh or powershell with core's prompt hook or only -NoLogo, -NoProfile and -NoExit options. Test custom shells separately. [Upstream integration tests](https://github.com/herdrdev/herdr-core/blob/v0.1.23/crates/herdr-core/tests/resume.rs) are Unix-gated.
+- [Pi](https://docs.earendil.com/pi/latest/terminal-setup) documents replacement, clear, fork, non-default directories and restrictions. Local Pi 1.10.0 includes program-resume-reporter.js. Installed OMP contains OSC7577_TOKEN and [upstream changelog](https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/CHANGELOG.md) entries about launcher identity, cwd and --restore. These establish candidate support only.
+- [Codex Windows issue 68099](https://github.com/openai/codex/issues/68099) was open. [Upstream reporter](https://github.com/openai/codex/blob/main/codex-rs/tui/src/app/terminal_resume.rs) checks cfg!(unix). Local 0.178.0 codex.ps1 invokes bin/codex.js which skips execve on Windows and deletes OSC7577_TOKEN before spawn. Do not bypass that isolation. [Claude Code request 112408](https://github.com/anthropics/claude-code/issues/112408) was open. [Rex](https://www.superlogical.com/rex/docs/features/session-restore) documents a Claude hook. Neither proves a usable hook transport on Windows.
+- [Herdr TUI restore table](https://herdr.dev/tui/docs/session-state/) supplies integration versions and commands. Its Pi and OMP assets under src/integration/assets check HERDR_ENV, HERDR_SOCKET_PATH and HERDR_PANE_ID. Installing a TUI hook alone does not establish core reporting. The read-only herdr-app reference at a90e453 has mods/multiagent-session-resume/kit with a manifest, per-terminal records, PowerShell and Python helpers. Review its lifecycle handling. Avoid concurrent startup replay. docs/mods/multiagent-hibernate.md describes claims, last-session selection and pane replacement. Those latter two behaviors violate D-061's identity and placement requirements.
+- [OSC 26](https://docs.otty.sh/vt/osc/osc-26) and [OSC 88](https://docs.otty.sh/vt/osc/osc-88) are separate Otty proposals. [OSC 7](https://ghostty.org/docs/vt/osc/7) and [OSC 133](https://ghostty.org/docs/install/release-notes/1-3-0) provide shell context without a durable conversation target.

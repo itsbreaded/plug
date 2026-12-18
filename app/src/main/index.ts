@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { loadProgramNames } from './terminal-notes';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import type { BootstrapInfo, ModSnapshot, ToastMessage } from '@plug/sdk';
@@ -12,10 +13,13 @@ import {
   Notification,
   nativeImage,
   screen,
+  safeStorage,
   shell,
 } from 'electron';
-import type { DiagnosticsSnapshot } from '../shared/bridge';
+import type { DiagnosticsSnapshot, PluginDiagnostic, ProcessRequest, SecretRequest } from '../shared/bridge';
 import { getEnv, type IsolationManifest, verifyIsolation } from './isolation';
+import { invokeHost, PluginProcessHost } from './plugin-host';
+import { PluginSecretsStore, waitForWindowsCredentialKey } from './plugin-secrets';
 import { ModsService } from './mods-service';
 import { AppStorage } from './storage';
 import {
@@ -26,6 +30,11 @@ import {
   writeWindowState,
 } from './window-state';
 import { WorldService } from './world-service';
+import { AutomationDispatcher } from './automation-dispatch';
+import { AutomationServer } from './automation-server';
+import { HarnessStartup } from './harness-startup';
+import { AutomationError } from '../shared/automation-error';
+import { record, type RendererCall } from '../shared/automation';
 
 interface HostClipboardApi {
   read(): Promise<Array<{ types: string[]; getType(type: string): Promise<Blob> }>>;
@@ -235,6 +244,23 @@ async function bootstrap(): Promise<void> {
   }
 
   const storage = new AppStorage({ appHome, bundledDir });
+  const harnessStartup = new HarnessStartup(path.dirname(process.execPath), path.join(bundledDir, 'mods', 'harness-support', 'startup.json'), () =>
+    !args.safeMode && !args.noBundledMods && !(storage.getSettings().disabledMods ?? []).some((id) =>
+      id === 'harness-support' || id === 'plugin:harness-support'));
+  const secrets = new PluginSecretsStore(path.join(appHome, 'secrets-v1'), {
+    available: async () => {
+      // The async Linux API may use a fallback provider. The Windows and macOS
+      // implementations have OS-backed providers on supported releases.
+      return (process.platform === 'win32' || process.platform === 'darwin') &&
+        await safeStorage.isAsyncEncryptionAvailable();
+    },
+    encrypt: async (value) => {
+      const encrypted = await safeStorage.encryptStringAsync(value);
+      if (process.platform === 'win32') await waitForWindowsCredentialKey(app.getPath('userData'));
+      return encrypted;
+    },
+    decrypt: (value) => safeStorage.decryptStringAsync(value),
+  });
   const hostClipboard = new HostClipboard();
   const endpoint = manifest ? manifest.socketPath : defaultPipePath();
   const expectedCoreId = manifest ? manifest.coreId : null;
@@ -247,10 +273,67 @@ async function bootstrap(): Promise<void> {
     pipePath: endpoint,
     expectedCoreId,
     clipboardReader: () => hostClipboard.read(),
+    automationHome: appHome,
+    prepareLocalLaunch: (argv, env) => harnessStartup.prepare(argv, env),
   });
   world.setLogSink((entry) => storage.log(entry));
 
   let mainWindow: BrowserWindow | null = null;
+  const ownedWindows = new Map<number, BrowserWindow>();
+  const renderRequests = new Map<string, (result?: unknown) => void>();
+  const invokeRenderer = (call: RendererCall, signal: AbortSignal): Promise<unknown> => new Promise((resolve, reject) => {
+    if (!mainWindow || mainWindow.isDestroyed() || signal.aborted) {
+      reject(new AutomationError('unavailable', 'Renderer is unavailable'));
+      return;
+    }
+    const id = randomUUID();
+    const web = mainWindow.webContents;
+    const finish = (result?: unknown) => {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort', cancel);
+      renderRequests.delete(id);
+      if (!record(result)) reject(new AutomationError('unavailable', 'Renderer did not acknowledge the operation'));
+      else if (record(result.error)) reject(new AutomationError(String(result.error.code), String(result.error.message), record(result.error.details) ? result.error.details : undefined));
+      else resolve(result.value);
+    };
+    const cancel = () => {
+      if (!web.isDestroyed()) web.send('plug:automation:cancel', id);
+      finish();
+    };
+    const timeout = setTimeout(cancel, 5000);
+    signal.addEventListener('abort', cancel, { once: true });
+    renderRequests.set(id, finish);
+    web.send('plug:automation:request', { id, call });
+  });
+  const dispatcher = new AutomationDispatcher(world, invokeRenderer, () => automation.instance, (method, params) => {
+    if (method === 'api.schema') {
+      try { return JSON.parse(fs.readFileSync(path.join(appRoot, 'out', 'automation', 'parity.json'), 'utf8')); }
+      catch { return null; }
+    }
+    if (method === 'doctor') return harnessStartup.status();
+    if (method === 'mod.guide') return {
+      layouts: path.join(appHome, 'layouts'), mods: path.join(appHome, 'mods'), themes: path.join(appHome, 'themes'),
+      authoring: path.join(appRoot, 'MODDING.md'), templates: path.join(appRoot, 'packages', 'mod-template'),
+      skill: path.join(appRoot, 'skills', 'plug', 'SKILL.md'),
+    };
+    if (method === 'window.list') return [...ownedWindows.values()].map((window) => ({ id: window.id, title: window.getTitle() }));
+    if (method === 'notification.show') {
+      send('plug:note', { id: randomUUID(), title: String(params.title).slice(0, 400), body: String(params.body ?? '').slice(0, 2048) });
+      return { shown: true };
+    }
+    if (method.startsWith('client.window_title.')) {
+      if (!mainWindow || mainWindow.isDestroyed()) throw new AutomationError('unavailable', 'Main window is unavailable');
+      mainWindow.setTitle(method.endsWith('.clear') ? 'Plug' : String(params.title).slice(0, 400));
+      return { title: mainWindow.getTitle() };
+    }
+    const window = ownedWindows.get(Number(params.windowId));
+    if (!window || window.isDestroyed()) throw new AutomationError('target_gone', 'Owned window is unavailable');
+    if (method === 'window.focus') window.focus();
+    else window.close();
+    return { windowId: params.windowId };
+  });
+  const automation: AutomationServer = new AutomationServer(appHome, app.getVersion(),
+    path.join(appRoot, 'out', 'automation', 'pipe.cjs'), dispatcher.dispatch);
   const send = (channel: string, payload: unknown) => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     try {
@@ -270,12 +353,20 @@ async function bootstrap(): Promise<void> {
   };
 
   const mods = new ModsService({
+    legacyStorage: (ids) => storage.legacyPluginStorage(ids),
     bundledDir,
     userDir: path.join(appHome),
     skipBundled: args.noBundledMods,
     skipAll: args.safeMode,
     onSnapshot: (snapshot, reason) => {
+      const previousErrors = new Set(modSnapshot.errors.map((error) => JSON.stringify(error)));
+      for (const error of snapshot.errors) {
+        if (!previousErrors.has(JSON.stringify(error))) {
+          storage.log({ event: 'mods-scan-error', path: error.path.slice(0, 1024), message: error.message.slice(0, 1024) }, true);
+        }
+      }
       modSnapshot = snapshot;
+      dispatcher.localChange('provider.changed', { revision: snapshot.revision });
       logs('mods', 'snapshot', { reason, revision: snapshot.revision, errors: snapshot.errors.length });
       send('plug:mods', snapshot);
     },
@@ -286,6 +377,7 @@ async function bootstrap(): Promise<void> {
     const snap = world.getSnapshot();
     return {
       appHome,
+      userHome: isolated ? appHome : os.homedir(),
       bundledDir,
       isolated,
       safeMode: args.safeMode || args.noBundledMods,
@@ -308,13 +400,18 @@ async function bootstrap(): Promise<void> {
 
   const broadcastSnapshot = (snapshot: unknown) => send('plug:world', snapshot);
   world.on('snapshot', broadcastSnapshot);
-  world.on('stream-data', (event: { address: string; data: Buffer }) => {
-    send('plug:stream-data', { address: event.address, data: new Uint8Array(event.data) });
+  world.on('stream-data', (event: { address: string; channel: number; data: Buffer }) => {
+    send('plug:stream-data', {
+      address: event.address,
+      channel: event.channel,
+      data: new Uint8Array(event.data),
+    });
   });
-  world.on('stream-closed', (event: { address: string; reason: unknown }) => {
+  world.on('stream-closed', (event: { address: string; channel?: number; reason: unknown }) => {
     send('plug:stream-closed', event);
   });
   world.on('stream-resize', (event: unknown) => send('plug:stream-resize', event));
+  const nativeNotes = new Map<string, Notification>();
   world.on('terminal-note', (note: Partial<ToastMessage>) => {
     const toast: ToastMessage = {
       ...note,
@@ -324,17 +421,27 @@ async function bootstrap(): Promise<void> {
     send('plug:note', toast);
     try {
       const settings = storage.getSettings();
-      if (!mainWindow?.isFocused() && Notification.isSupported()) {
+      if (!(isolated && process.env.PLUG_BACKGROUND_TEST === '1') && !mainWindow?.isFocused() && Notification.isSupported()) {
         const n = new Notification({
           title: toast.title,
           body: toast.body || '',
           silent: !settings.sounds.enabled,
         });
+        nativeNotes.get(toast.id)?.close();
+        nativeNotes.set(toast.id, n);
+        const forget = () => {
+          if (nativeNotes.get(toast.id) === n) nativeNotes.delete(toast.id);
+        };
+        n.on('close', forget);
+        n.on('failed', forget);
         n.on('click', () => {
+          forget();
+          n.close();
           if (mainWindow) {
             if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.show();
             mainWindow.focus();
-            send('plug:note-focus', { address: toast.terminalAddress });
+            send('plug:note-focus', toast);
           }
         });
         n.show();
@@ -348,11 +455,14 @@ async function bootstrap(): Promise<void> {
     logs('world', 'connection', info && typeof info === 'object' ? (info as Record<string, unknown>) : {});
   });
 
-  const windowAllowed = (url: string): boolean => {
-    const devUrl = process.env.ELECTRON_RENDERER_URL;
-    if (devUrl && url.startsWith(devUrl)) return true;
-    if (url.startsWith('file://')) return true;
-    return false;
+  const pending = new Map<string, AbortController>();
+  const processes = new Map<string, { instance: string; process: PluginProcessHost }>();
+  const cancelPending = () => {
+    for (const finish of renderRequests.values()) finish();
+    for (const request of pending.values()) request.abort();
+    pending.clear();
+    for (const { process } of processes.values()) process.cancel();
+    processes.clear();
   };
 
   const createWindow = async (): Promise<void> => {
@@ -383,8 +493,14 @@ async function bootstrap(): Promise<void> {
         nodeIntegration: false,
         sandbox: true,
         webSecurity: true,
+        ...(isolated && process.env.PLUG_BACKGROUND_TEST === '1' ? { backgroundThrottling: false, offscreen: true } : {}),
         additionalArguments: args.testMode ? ['--plug-test-mode'] : [],
       },
+    });
+    mainWindow.webContents.on('render-process-gone', cancelPending);
+    mainWindow.webContents.on('destroyed', cancelPending);
+    mainWindow.webContents.on('did-start-navigation', (details) => {
+      if (details.isMainFrame && !details.isSameDocument) cancelPending();
     });
     let windowStateReady = false;
     let windowStateTimer: NodeJS.Timeout | null = null;
@@ -410,12 +526,27 @@ async function bootstrap(): Promise<void> {
     mainWindow.once('ready-to-show', () => {
       windowStateReady = true;
       if (placement.maximized) mainWindow?.maximize();
-      mainWindow?.show();
+      if (!isolated || process.env.PLUG_BACKGROUND_TEST !== '1') mainWindow?.show();
     });
-    mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    mainWindow.webContents.on('will-navigate', (event, url) => {
-      if (!windowAllowed(url)) event.preventDefault();
+    mainWindow.webContents.setWindowOpenHandler(({ url, frameName }) => {
+      if (url !== 'about:blank' || !/^plug-panel-[a-f0-9-]{36}$/.test(frameName)) return { action: 'deny' };
+      const background = isolated && process.env.PLUG_BACKGROUND_TEST === '1';
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          show: !background, autoHideMenuBar: true,
+          webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true, webSecurity: true },
+        },
+      };
     });
+    mainWindow.webContents.on('did-create-window', child => {
+      ownedWindows.set(child.id, child);
+      child.once('closed', () => ownedWindows.delete(child.id));
+      child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      child.webContents.on('will-navigate', event => event.preventDefault());
+    });
+    // Only the host loads documents into the privileged renderer.
+    mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
     mainWindow.on('move', scheduleWindowState);
     mainWindow.on('resize', scheduleWindowState);
     mainWindow.on('maximize', () => {
@@ -451,7 +582,97 @@ async function bootstrap(): Promise<void> {
   };
 
   const registerIpc = (): void => {
+    ipcMain.on('plug:automation:reply', (event, payload: unknown) => {
+      if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame || !record(payload) || typeof payload.id !== 'string') return;
+      renderRequests.get(payload.id)?.(payload.result);
+    });
+    const isMainFrame = (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) =>
+      event.sender === mainWindow?.webContents && event.senderFrame === event.sender.mainFrame;
+    ipcMain.handle('plug:plugin-process', async (event, instance: string, handle: string, request: ProcessRequest) => {
+      if (!isMainFrame(event) || typeof instance !== 'string' || typeof handle !== 'string' || !request)
+        throw new Error('Invalid plugin process request');
+      const entry = processes.get(handle);
+      if (request.kind === 'start') {
+        if (entry) throw new Error('Plugin process already exists');
+        const process = new PluginProcessHost(request);
+        processes.set(handle, { instance, process });
+        try {
+          await process.ready();
+        } catch (error) {
+          processes.delete(handle);
+          process.cancel();
+          throw error;
+        }
+        return;
+      }
+      if (!entry && request.kind === 'cancel') return;
+      if (!entry || entry.instance !== instance) throw new Error('Plugin process is unavailable');
+      const { process } = entry;
+      try {
+        switch (request.kind) {
+          case 'read': return await process.read();
+          case 'complete': return await process.complete();
+          case 'write':
+            if (!(request.bytes instanceof Uint8Array)) throw new TypeError('Expected process input bytes');
+            return await process.write(request.bytes);
+          case 'end': return await process.write();
+          case 'cancel':
+            process.cancel();
+            await process.closed;
+            processes.delete(handle);
+            return;
+          default: throw new Error('Unknown plugin process operation');
+        }
+      } finally {
+        if (process.readFinished && process.completionRequested) processes.delete(handle);
+      }
+    });
+    ipcMain.handle('plug:plugin-secret', (event, id: string, request: SecretRequest) => {
+      if (!isMainFrame(event)) throw new Error('Invalid plugin credential request');
+      return secrets.use(id, request);
+    });
+    const diagnosticEvents = new Set<string>();
+    let diagnosticWindow = 0;
+    ipcMain.on('plug:plugin-diagnostic', (event, record: PluginDiagnostic) => {
+      if (!isMainFrame(event) || !record || typeof record.id !== 'string' ||
+        !['bundled', 'user'].includes(record.source) || typeof record.generation !== 'string' ||
+        !['import', 'activate', 'start', 'cleanup', 'rollback', 'command', 'render', 'event', 'reload', 'plugin'].includes(record.stage) ||
+        !['error', 'ready', 'info'].includes(record.outcome)) return;
+      if (Date.now() >= diagnosticWindow) {
+        diagnosticWindow = Date.now() + 10_000;
+        diagnosticEvents.clear();
+      }
+      const clean = (value: string, size: number) => value.slice(0, size).replace(/[\x00-\x1f\x7f]/g, ' ');
+      const item = {
+        event: 'plugin-lifecycle', id: clean(record.id, 256), source: record.source,
+        generation: clean(record.generation, 80), stage: record.stage, outcome: record.outcome,
+        message: typeof record.message === 'string' ? clean(record.message, 1024) : undefined,
+      };
+      const key = JSON.stringify(item);
+      if (diagnosticEvents.size >= 100 || diagnosticEvents.has(key)) return;
+      diagnosticEvents.add(key);
+      storage.log(item, true);
+    });
+    ipcMain.handle('plug:host', async (event, id, operation) => {
+      if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame ||
+          typeof id !== 'string' || pending.has(id)) throw new Error('Invalid plugin request');
+      const controller = new AbortController();
+      pending.set(id, controller);
+      try {
+        return await invokeHost(operation, controller.signal);
+      } finally {
+        if (pending.get(id) === controller) pending.delete(id);
+      }
+    });
+    ipcMain.on('plug:host:cancel', (event, id) => {
+      if (event.sender === mainWindow?.webContents) pending.get(id)?.abort();
+    });
     ipcMain.handle('plug:info', () => buildInfo());
+    ipcMain.handle('plug:note-dismiss', (_event, id: string) => {
+      const notification = nativeNotes.get(id);
+      nativeNotes.delete(id);
+      notification?.close();
+    });
     ipcMain.handle('plug:window:minimize', () => {
       mainWindow?.minimize();
       return { ok: true };
@@ -493,18 +714,27 @@ async function bootstrap(): Promise<void> {
       fs.mkdirSync(target, { recursive: true });
       return shell.openPath(target);
     });
+    let settingsRevision = 0;
     ipcMain.handle('plug:settings:get', (_event, defaultsOnly) => storage.getSettings(defaultsOnly === true));
     ipcMain.handle('plug:settings:set', (_event, patch: unknown) => {
       if (!patch || typeof patch !== 'object' || Array.isArray(patch))
         throw new TypeError('settings patch must be an object');
       const next = storage.setSettings(patch as Record<string, unknown>);
       logs('settings', 'set', { keys: Object.keys(patch as Record<string, unknown>) });
-      return next;
+      return { settings: next, revision: ++settingsRevision };
     });
+    ipcMain.handle('plug:plugin-setting:set', (_event, id: string, key: string, value: unknown) => ({
+      settings: storage.setPluginSetting(id, key, value),
+      revision: ++settingsRevision,
+    }));
     ipcMain.handle('plug:keys:get', (_event, defaultsOnly) => storage.getKeys(defaultsOnly === true));
     ipcMain.handle('plug:keys:set', (_event, keys: unknown) => storage.setKeys(keys));
     ipcMain.handle('plug:view:get', () => storage.getView());
-    ipcMain.handle('plug:view:set', (_event, view: unknown) => storage.setView(view));
+    ipcMain.handle('plug:view:set', (_event, view: unknown) => {
+      const saved = storage.setView(view);
+      dispatcher.localChange('view.changed', { activeSpace: saved.activeSpace });
+      return saved;
+    });
     ipcMain.handle('plug:plugin-data:get', (_event, id: unknown) => {
       if (typeof id !== 'string' || !id) throw new TypeError('plugin id must be a string');
       return pluginData.get(id);
@@ -519,6 +749,7 @@ async function bootstrap(): Promise<void> {
         args && typeof args === 'object' && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
       logs('action', name, { args: safeArgs });
       try {
+        if (name === 'harness.startup.coverage') return harnessStartup.status();
         const result = await world.action(name, safeArgs);
         return result ?? null;
       } catch (e) {
@@ -527,8 +758,10 @@ async function bootstrap(): Promise<void> {
       }
     });
     ipcMain.handle('plug:mods:get', () => modSnapshot);
-    ipcMain.handle('plug:mods:reload', () => {
-      const snap = mods.rescan('manual');
+    ipcMain.handle('plug:mods:reload', (_event, pluginId: unknown) => {
+      if (pluginId !== undefined && (typeof pluginId !== 'string' || !pluginId))
+        throw new TypeError('Expected a plugin ID');
+      const snap = mods.rescan('manual', pluginId);
       return snap;
     });
     ipcMain.handle('plug:terminal:attach', async (_event, opts: unknown) => {
@@ -539,7 +772,6 @@ async function bootstrap(): Promise<void> {
         rows?: unknown;
         display?: unknown;
         history?: unknown;
-        preserveSize?: unknown;
       };
       if (typeof o.address !== 'string' || !o.address) throw new TypeError('address required');
       return world.attachTerminal(o.address, {
@@ -547,7 +779,6 @@ async function bootstrap(): Promise<void> {
         rows: Number(o.rows),
         display: o.display,
         history: o.history === undefined ? undefined : Number(o.history),
-        preserveSize: o.preserveSize === true,
       });
     });
     ipcMain.handle('plug:terminal:detach', (_event, address: unknown) => {
@@ -601,9 +832,12 @@ async function bootstrap(): Promise<void> {
     });
     ipcMain.handle('plug:terminal:credit', (_event, payload: unknown) => {
       if (!payload || typeof payload !== 'object') throw new TypeError('credit payload required');
-      const p = payload as { address?: unknown; bytes?: unknown };
+      const p = payload as { address?: unknown; channel?: unknown; bytes?: unknown };
       if (typeof p.address !== 'string') throw new TypeError('address required');
-      world.credit(p.address, Number(p.bytes));
+      if (typeof p.channel !== 'number' || !Number.isInteger(p.channel)) {
+        throw new TypeError('channel must be an integer');
+      }
+      world.credit(p.address, p.channel, Number(p.bytes));
       return { ok: true };
     });
     ipcMain.handle('plug:clipboard:write-text', async (_event, text: unknown) => {
@@ -635,12 +869,25 @@ async function bootstrap(): Promise<void> {
         const snap = await hostClipboard.read();
         return { hasText: snap.hasText, text: snap.text, hasImage: snap.hasImage };
       });
+      ipcMain.handle('plug:test:window-size', (_event, width: unknown, height: unknown) => {
+        if (!mainWindow || mainWindow.isDestroyed()) return { ok: false };
+        const w = Math.round(Number(width));
+        const h = Math.round(Number(height));
+        if (!Number.isFinite(w) || !Number.isFinite(h) || w < 10 || h < 10) {
+          return { ok: false };
+        }
+        mainWindow.setContentSize(Math.max(MIN_WINDOW_WIDTH, w), Math.max(MIN_WINDOW_HEIGHT, h));
+        const [actualWidth, actualHeight] = mainWindow.getContentSize();
+        return { ok: true, width: actualWidth, height: actualHeight };
+      });
     }
   };
 
   let quitting = false;
   app.on('before-quit', (event) => {
     if (quitting) return;
+    cancelPending();
+    automation.stop();
     world.stop();
     void mods.stop();
     if (hostClipboard.hasSaved()) {
@@ -677,6 +924,10 @@ async function bootstrap(): Promise<void> {
   await mods.start();
   world.start();
   await createWindow();
+  void automation.start().catch((error) => {
+    automation.stop();
+    logs('automation', 'endpoint-unavailable', { message: error instanceof Error ? error.message : 'Endpoint failed' });
+  });
   logs('app', 'started', {
     appHome,
     isolated,

@@ -166,11 +166,13 @@ export type LocalPaneOp =
   | { type: 'swap'; a: string; b: string };
 
 export interface LocalView {
+  layoutOverrides?: Record<string, { signature: string; root: LayoutNode }>;
   activeSpace: string | null;
   spaces: Record<string, string>;
   focused: Record<string, string>;
   zoomed: Record<string, string | null>;
   weights: Record<string, number>;
+  previousFocused?: Record<string, string>;
   sidebarWidth?: number;
   sidebarCollapsed?: boolean;
   layoutOps?: Record<string, LocalPaneOp[]>;
@@ -185,6 +187,7 @@ export interface KeyMap {
 }
 
 export interface BootstrapInfo {
+  userHome?: string;
   appHome: string;
   bundledDir: string;
   isolated: boolean;
@@ -216,16 +219,209 @@ export interface PluginSettingsField {
   options?: Array<{ label: string; value: string }>;
 }
 
+export interface PluginHttpRequest {
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+}
+export interface PluginHost {
+  realpath(path: string): Promise<string>;
+  readText(path: string): Promise<string>;
+  writeText(path: string, text: string): Promise<void>;
+  request(
+    options: PluginHttpRequest,
+  ): Promise<{ status: number; headers: Record<string, string>; body: string }>;
+  run(file: string, args?: string[], cwd?: string): Promise<{ stdout: string; stderr: string; code: number }>;
+  spawn(file: string, args?: string[], options?: { cwd?: string }): Promise<PluginProcess>;
+}
+
+export interface PluginProcessChunk {
+  stream: 'stdout' | 'stderr';
+  bytes: Uint8Array;
+}
+
+export interface PluginProcessExit {
+  code: number | null;
+  signal: string | null;
+}
+
+export interface PluginProcess {
+  /** Single consumer, in observed arrival order across both streams. */
+  output: AsyncIterable<PluginProcessChunk>;
+  completed: Promise<PluginProcessExit>;
+  write(bytes: Uint8Array): Promise<void>;
+  end(): Promise<void>;
+  cancel(): Promise<void>;
+}
+
+export interface PluginSecrets {
+  get(name: string): Promise<string | undefined>;
+  set(name: string, value: string): Promise<void>;
+  has(name: string): Promise<boolean>;
+  delete(name: string): Promise<void>;
+}
+
+export type TerminalReadUnavailable = {
+  status: 'unavailable';
+  address: string;
+  reason: 'missing' | 'initializing' | 'unmounted';
+};
+
+export type TerminalSelection = TerminalReadUnavailable | {
+  status: 'ready';
+  address: string;
+  instanceId: string;
+  owns: boolean;
+  pending: boolean;
+  available: boolean;
+  text: string;
+};
+
+export interface TerminalReadOptions {
+  area?: 'screen' | 'retained' | 'viewport';
+  /** Zero-based offset within the selected area. Omit to read the newest rows. */
+  start?: number;
+  count?: number;
+}
+
+export type TerminalText = TerminalReadUnavailable | {
+  status: 'ready';
+  address: string;
+  instanceId: string;
+  buffer: 'primary' | 'alternate';
+  area: NonNullable<TerminalReadOptions['area']>;
+  start: number;
+  totalRows: number;
+  historyRows: number;
+  truncated: boolean;
+  rows: Array<{ text: string; wrapsToNext: boolean }>;
+};
+
+export interface PluginTerminalReader {
+  selection(address: string): TerminalSelection;
+  read(address: string, options?: TerminalReadOptions): TerminalText;
+}
+
+export interface PluginContext {
+  pluginId: string;
+  signal: AbortSignal;
+  onCleanup(cleanup: PluginCleanup): void;
+  host: PluginHost;
+  terminal: PluginTerminalReader;
+  secrets: PluginSecrets;
+  log(message: string): void;
+  views: {
+    slots(): readonly string[];
+    openOverlay(contributionId: string): boolean;
+    closeOverlay(): void;
+  };
+  openWindow(options?: { title?: string; width?: number; height?: number }): Window;
+  createPortal: typeof import('react-dom').createPortal;
+  React: typeof import('react');
+  html(strings: TemplateStringsArray, ...values: unknown[]): import('react').ReactElement;
+  api: {
+    getState(): { world: WorldSnapshot; settings: Settings; view: LocalView; theme: ThemeTokens };
+    getActiveAddress(): string | null;
+    userHome(): string | undefined;
+    listSpaces(): Array<{ key: string; machine: MachineRef; space: SpaceDoc; terminals: TerminalInfo[] }>;
+    selectSpace(key: string): void;
+    spaceNew(opts: { folder: string; machine: MachineRef }): Promise<unknown>;
+    invokeCommand(id: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>;
+    getPaletteItems(): Array<{ title: string; words?: string; group: string; run(): void | Promise<void> }>;
+    useWorld(): WorldSnapshot;
+    useTheme(): ThemeTokens;
+    action(name: string, args?: Record<string, unknown>): Promise<unknown>;
+    dispatchAction(name: string, args?: unknown): Promise<void>;
+    bridge: {
+      onWorld(callback: (world: WorldSnapshot) => void): () => void;
+      sendInput(address: string, bytes: Uint8Array | number[]): Promise<{ ok: boolean }>;
+    };
+  };
+  storage: { get(): Promise<unknown>; set(value: unknown): Promise<unknown> };
+  getSetting(key: string, fallback?: unknown): unknown;
+  setSetting(key: string, value: unknown): Promise<void>;
+  notify(title: string, body?: string, tone?: ToastMessage['tone']): void;
+}
+
 export interface PluginCommand {
   title: string;
-  run(ctx: unknown): unknown | Promise<unknown>;
+  automation?: {
+    method?: string;
+    resultKey?: string;
+    description: string;
+    target: 'space' | 'tab' | 'pane' | null;
+    effects: string[];
+    input: Record<string, unknown>;
+    output: Record<string, unknown>;
+  };
+  run(ctx: PluginContext & { args?: unknown; placement?: PluginPlacement }): unknown | Promise<unknown>;
+}
+
+export interface PluginPlacement {
+  placementId?: string;
+  machine?: MachineRef;
+  spaceKey?: string;
+  tabKey?: string;
+  paneId?: string;
+  address?: string;
+  active?: boolean;
+}
+
+export interface PluginPanel {
+  unframed?: boolean;
+  slot?: string;
+  title?: string;
+  render(ctx: PluginContext, placement: PluginPlacement): unknown;
+}
+
+export interface PluginMenuItem {
+  target: string;
+  title: string;
+  command: string;
+  args?: Json;
+}
+
+export interface PluginViewRef {
+  pluginId: string;
+  contributionId: string;
+}
+
+export type PluginReloadResult =
+  | { status: 'ready'; generation: string }
+  | { status: 'failed'; message: string }
+  | { status: 'missing' | 'disabled' | 'superseded' };
+
+export interface MenuAction {
+  title: string;
+  run?(): void | Promise<void>;
+}
+
+export interface LayoutPluginApi {
+  loadPluginMenu(target: string, placement: PluginPlacement, signal: AbortSignal,
+    append: (items: Array<MenuAction & { key: string; disabled: boolean }>) => void): void;
+  getPluginViews(slot: string): Array<PluginViewRef & { title: string; unframed?: boolean }>;
+  getPluginOverlay(): PluginViewRef | null;
+  getPluginMenu(target: string, placement: PluginPlacement): Array<{ key: string; title: string; run(): Promise<void> }>;
+  renderPluginPanels(slot: string, placement?: PluginPlacement, view?: PluginViewRef): import('react').ReactNode[];
+  reloadPlugin(id: string): Promise<PluginReloadResult>;
+  getPluginStatus(id: string): { active?: string; failed?: string; pending?: string; message?: string };
 }
 
 export interface PluginModule {
+  activate?(ctx: PluginContext): void | PluginCleanup | Promise<void | PluginCleanup>;
+  start?(ctx: PluginContext): void | PluginCleanup | Promise<void | PluginCleanup>;
+  cleanupTimeoutMs?: number;
+  rollbackOnStartFailure?: boolean;
   title?: string;
   description?: string;
   commands?: Record<string, PluginCommand>;
   palette?: Array<{ title: string; command: string; args?: unknown; words?: string }>;
-  panels?: Record<string, { render(ctx: unknown): unknown }>;
+  panels?: Record<string, PluginPanel>;
+  menus?: PluginMenuItem[];
+  provideMenu?(ctx: PluginContext, target: string, placement: PluginPlacement, signal: AbortSignal):
+    MenuAction[] | Promise<MenuAction[]>;
   settings?: PluginSettingsField[];
 }
+
+export type PluginCleanup = () => void | Promise<void>;

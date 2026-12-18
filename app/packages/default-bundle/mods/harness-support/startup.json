@@ -1,0 +1,34 @@
+{
+  "windows": [
+    {
+      "harness": "omp",
+      "sourceExecutable": "omp.exe",
+      "verifiedVersion": "19.7.0",
+      "nativeMechanism": "append_system_prompt"
+    },
+    {
+      "harness": "pi",
+      "sourceExecutable": "pi.exe",
+      "verifiedVersion": "1.10.0",
+      "nativeMechanism": "append_system_prompt"
+    },
+    {
+      "harness": "claude",
+      "sourceExecutable": "claude.exe",
+      "verifiedVersion": "2.1.352",
+      "nativeMechanism": "append_system_prompt"
+    },
+    {
+      "harness": "copilot",
+      "sourceExecutable": "copilot.exe",
+      "verifiedVersion": "1.0.128",
+      "nativeMechanism": "custom_instructions_dirs"
+    },
+    {
+      "harness": "opencode",
+      "sourceExecutable": "opencode.exe",
+      "verifiedVersion": "1.19.6",
+      "nativeMechanism": "config_instructions"
+    }
+  ]
+}

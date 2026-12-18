@@ -345,9 +345,11 @@ export async function launchApp(run, options = {}) {
   await cdp.send('Runtime.enable');
   await cdp.send('Page.enable');
   try {
-    await cdp.send('Page.bringToFront').catch(() => {});
+    if (run.env.PLUG_BACKGROUND_TEST !== '1') await cdp.send('Page.bringToFront').catch(() => {});
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
-    await waitForRenderer(cdp, child, () => err);
+    if (options.testMode === false) {
+      await cdp.waitFor("!!document.querySelector('.plug-shell, .plug-recovery')", {label: 'normal renderer'});
+    } else await waitForRenderer(cdp, child, () => err);
   } catch (e) {
     try {
       cdp.close();

@@ -2,6 +2,14 @@
 
 Canonical instructions for every agent (and human) working in this repository. Read this before touching anything.
 
+## Agent responsibility
+
+The agent doing the work owns documentation and status through handoff. Assume no later human maintenance pass. Follow the read order below, then apply the [spec lifecycle](specs/README.md#spec-lifecycle) on every task.
+
+1. **Before editing**, inspect `git status --short` and the [delivery register](specs/roadmap.md#delivery-register). Identify affected spec numbers, current evidence, open blockers and the next acceptance check. Reconcile stale entries you discover in scope.
+2. **While working**, update the owning spec, register row and linked tracker with the code. Follow the [file placement rules](specs/README.md#where-changes-belong). Re-read shared files before edits and preserve concurrent work. Another agent's changes cannot count as your documentation.
+3. **Before handing off or finishing**, run `npm.cmd --prefix app run check:specs` from the repository root. Fix drift, report the affected IDs, state, checks and gaps, and leave an actionable next step for incomplete work. Apply the verification rules below. Do not hand documentation cleanup to the owner.
+
 ## What we are building
 
 A Windows-first Electron client of **herdr-core**, targeting **herdr-app desktop** interoperability. Ghostty/libghostty, kitty images and cross-machine SSH; normal UI is runtime-loaded. The external harness edits mod files, and the app loads changes live. Consider cross-OS portability without imposing a non-Windows release gate.
@@ -51,12 +59,15 @@ These come from decisions the owner has made (see `decisions.md`). They are bind
 - When code exists: unit/contract tests, the kernel-boundary check, and an isolated in-app run for UI changes (exercise the reported symptom after the last edit; screenshots at full and narrow widths where visual).
 - Never claim a result you did not observe. State the commands you ran and what happened.
 - Record non-obvious discoveries in `specs/research/` or the relevant spec in the same change.
+- A documentation check alone cannot verify product behavior.
 
 ### Review passes
 
 Another agent may review the specs. Reviewers follow [specs/reviews/README.md](specs/reviews/README.md): they write findings to `specs/reviews/YYYY-MM-DD-<scope>.md` using the template, verify claims against the references, add/raise OQs, and **never silently change accepted decisions**. Findings are then worked out as normal small changes referencing their `F-nn` IDs. A Blocker finding pauses work that depends on that part of the spec.
 
 ### Changes
+
+- Get the owner's approval before adding a programming or scripting language to project-owned source, build tooling, or tests. Record approved additions in the decision register.
 
 - **Commit completed work before handoff** unless the owner explicitly asks to leave it uncommitted. Group by feature or fix. Include its tests, spec, delivery status and evidence together. Separate independent changes, mechanical moves and unrelated refactors. Give each commit a descriptive subject.
 - Compare against the starting worktree and index. Stage only your paths or hunks, including new files. Inspect the staged diff and run the relevant checks before committing. Preserve other agents' staged and unstaged work. Never sweep the checkout into a commit, discard others' edits or push without authorization.

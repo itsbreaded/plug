@@ -46,20 +46,24 @@ try {
         for (let i = 0; i < text.length; i++) n = Math.imul(n ^ text.charCodeAt(i), 16777619);
         return n >>> 0;
       };
+      const visibleText = () => {
+        const box = viewport.getBoundingClientRect();
+        const rows = [...viewport.querySelectorAll('.term-row')].filter(row => {
+          const bounds = row.getBoundingClientRect();
+          return bounds.height > 0 && bounds.bottom > box.top + 2 && bounds.top < box.bottom - 2;
+        });
+        return { rows, text: rows.map(row => row.textContent).join('\\n') };
+      };
       let writes = 0;
       const started = performance.now();
       const sample = () => {
         if (!running) return;
         if (surface.element.style.opacity !== '0' && writes) {
-          const box = viewport.getBoundingClientRect();
-          const rows = [...viewport.querySelectorAll('.term-row')].filter(row => {
-            const bounds = row.getBoundingClientRect();
-            return bounds.height > 0 && bounds.bottom > box.top + 2 && bounds.top < box.bottom - 2;
-          });
-          const text = rows.map(row => row.textContent).join('\\n');
-          if (text.trim()) {
+          const visible = visibleText();
+          if (visible.text.trim()) {
             const frame = { ms: Math.round(performance.now() - started), writes, top: viewport.scrollTop,
-              max: viewport.scrollHeight - viewport.clientHeight, rowCount: rows.length, fingerprint: hash(text) };
+              max: viewport.scrollHeight - viewport.clientHeight, rowCount: visible.rows.length,
+              fingerprint: hash(visible.text) };
             const last = frames.at(-1);
             if (!last || last.top !== frame.top || last.max !== frame.max || last.fingerprint !== frame.fingerprint) frames.push(frame);
           }
@@ -77,15 +81,34 @@ try {
         writes++;
       }
       await new Promise(resolve => setTimeout(resolve, 650));
-      return { writes, frames, settled: surface.getScrollState() };
+      const settledVisible = visibleText();
+      return {
+        writes,
+        frames,
+        settled: surface.getScrollState(),
+        settledFingerprint: hash(settledVisible.text),
+        settledRowCount: settledVisible.rows.length,
+      };
     } finally {
       running = false;
       surface.dispose();
       container.remove();
     }
   })(${JSON.stringify(capture)})`);
+  const last = report.frames.at(-1);
+  report.checks = {
+    allWrites: report.writes === capture.parts.length,
+    everyFrameAtLiveEnd:
+      report.frames.length > 0 && report.frames.every(frame => frame.max - frame.top < 5),
+    settledAtLiveEnd:
+      report.settled.atBottom &&
+      report.settled.scrollHeight - report.settled.clientHeight - report.settled.scrollTop < 5,
+    settledMatchesLastFrame:
+      !!last && last.fingerprint === report.settledFingerprint && last.rowCount > 0,
+  };
+  report.pass = Object.values(report.checks).every(Boolean);
   console.log(JSON.stringify(report, null, 2));
-  if (!report.frames.length) process.exitCode = 1;
+  if (!report.pass) process.exitCode = 1;
 } finally {
   if (host) await host.close();
   if (core) stopIsolatedCore(run);

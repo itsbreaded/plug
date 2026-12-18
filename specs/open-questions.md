@@ -8,6 +8,11 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 
 ## herdr-core and sharing
 
+### OQ-041 — Windows prompt delivery outside Plug
+**Status:** Resolved by D-067. No exception to D-025. See [Plug prompt delivery](automation.md#harness-aware-prompt-delivery).
+**Question:** Allow a separate delivery-only build of herdr-core to test the Windows Codex and GitHub Copilot fixes for direct sends, first tasks and parent notes?
+**Proposed default:** Test a separate build against disposable terminals only. Leave the installed and running core unchanged. Preserve ordering, draft holds, blocked checks, explicit submit keys and ordinary shell behavior. See [delivery evidence](research/herdr-notes.md#windows-prompt-submission-2026-12-17).
+
 ### OQ-001 — App identity and shared terminals in herdr-core
 **Status:** Resolved — see D-026 and the [desktop sharing mechanism](herdr-core.md#sharing-with-herdr-app-desktop). Raw CLI label adoption and finished-terminal visibility remain under OQ-017.
 **Question:** How does herdr-app desktop scope terminals, and how can plug match that visibility rule (D-020)? Which `hc` CLI terminals, if any, are visible in that scope?
@@ -30,7 +35,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** One Machine per Space (hierarchy literal); cross-machine work is separate Spaces under the same sidebar. Confirm because mixed Spaces would change the data model and sidebar.
 
 ### OQ-005 — Harness support layer: ownership and port shape
-**Status:** Open · blocks day-1 harness parity (and boundary)
+**Status:** Resolved by D-061 and D-065.
 **Question:** herdr's harness layer (detection manifests for ~20+ harnesses, integration installers writing hooks into harness configs, session identity/resume, blocked rules) lives in the herdr TUI, not herdr-core. Where does it live here — bundled core plugin or kernel — and how much is ported directly from herdr's source/config? How do integrations report without colliding with herdr TUI installs?
 **Why it matters:** D-010 makes it day one. It is policy/business logic (belongs in a bundled mod by the boundary rule) but every Layout needs it, and it may need kernel events/storage. Kernel API design depends on it.
 **Proposed default:** A bundled **harness support** plugin using kernel events/storage and herdr-core reports; port herdr's detection rules and integration installer behavior, sharing integration files where safe. Kernel only carries raw OSC 7501/status and events.
@@ -59,7 +64,8 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 
 ### OQ-006 — Kernel storage service
 **Status:** Open beyond the shared/local split set by D-026. D-028/D-029 do not settle the durable per-mod storage contract.
-**Implementation evidence:** JSON settings/keys/view/log files and per-plugin storage (`data/<plugin>.json`) exist under the Plug app home; data survives disable/reload. See [app-home layout](../app/README.md#app-home-layout) and [storage proposal](storage-and-restore.md). Export/reset/remove semantics remain undecided.
+**Implementation evidence:** The [v1 storage contract](storage-and-restore.md#kernel-storage) covers exact-ID plugin data, settings fields, explicit legacy recovery and encrypted credentials. Export/reset/remove semantics remain undecided.
+**Legacy recovery:** An unverified legacy filename is preserved and never assigned automatically. Explicit recovery is available when the owner identifies the file. Whether to offer additional migration UI remains open.
 **Question:** Should the kernel ship a durable per-mod storage service (key/value + files), and with what semantics (disable/remove keeps data, zip excludes state, reset, kernel's own settings namespace)? Or do mods own their files? Where do data and settings live?
 **Why it matters:** D-014 says the kernel *may* provide native storage (owner tentative). Layout persistence, session bookkeeping, settings, keybinds and plugin state all need somewhere to live; ad-hoc per-mod files make portability and recovery harder. If shared Spaces state must live in herdr-core documents (OQ-002), this service may wrap that.
 **Proposed default:** Yes — private durable per-mod store (key/value + folder) with the semantics in `storage-and-restore.md`; kernel never interprets contents; kernel settings use the same mechanism.
@@ -84,7 +90,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 
 ### OQ-010 — Ratify the kernel charter
 **Status:** Open · full charter not ratified; the accepted terminal, runtime and recovery boundaries apply to v1.
-**Question:** [Architecture](architecture.md#kernel-charter--proposed-oq-010) proposes the kernel-owned list and the "kernel must not own" list, plus the mechanism-vs-policy split. Confirm, remove, or add items. Grey areas: harness layer (OQ-005), machine management, default keymap, event/status ownership. The original terminal drawing/hosting question is covered by D-003/D-025.
+**Question:** [Architecture](architecture.md#kernel-charter--proposed-oq-010) proposes the kernel-owned list and the "kernel must not own" list, plus the mechanism-vs-policy split. Confirm, remove, or add items. Grey areas: machine management, default keymap, event/status ownership. The original terminal drawing/hosting question is covered by D-003/D-025.
 **Why it matters:** This is the boundary the owner wants strict from the beginning. The exact list determines what a mod can replace and what is stable.
 **Proposed default:** As written in `architecture.md`. Normal product UI is mod-owned; minimal kernel recovery UI is the accepted exception (D-021).
 
@@ -94,7 +100,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Layout declares regions (stable ids) and mounts installed plugins/views by name with props; a layout may also come with bundled plugin files; a missing plugin renders an empty/placeholder region rather than failing the layout; plugins are installed independently and reusable across layouts.
 
 ### OQ-012 — Session restoration semantics (after restart)
-**Status:** Open · blocks session restore
+**Status:** Resolved by D-061. See [session restoration](storage-and-restore.md#session-restoration) and its implementation gates.
 **Question:** Confirm the after-restart behavior: should harness sessions be relaunched automatically using their resume info, in their old panes? What about terminals that are not harnesses, terminals with no resume info, and remote machines? Does `keep`/OSC 7577 cover it? Is restoration independent of the active Layout? Auto or prompted?
 **Why it matters:** D-014 makes it bundled, but the owner did not answer the detailed scenarios. herdr-core `keep` recovers with OSC 7577 resume command or a shell; integrations supply resume info.
 **Proposed default:** As `storage-and-restore.md`: reattach when core is alive; after core/machine restart auto-resume harnesses with resume info in their old spots; other terminals come back as empty shells in place; ordinary exits never resurrect; closed terminals stay closed; remote live cores reattach; independent of Layout; auto, no prompt.
@@ -105,7 +111,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Kernel boots regardless; fallback boot surface = one working terminal + error summary + Layout reset (D-088); errors also written to readable logs; repeated Plugin failures auto-disable the Plugin (state visible); `--safe-mode` loads kernel + fallback only. Details in `architecture.md` Recovery.
 
 ### OQ-014 — Live reload semantics
-**Status:** Resolved in part — D-028 settles watched directories, live reload and failure handling for v1; see [runtime loading](architecture.md#runtime-loading-and-live-reload). Plugin state preservation and ordering across multiple edits are not settled.
+**Status:** Resolved in part — D-028 and D-048 define reload and activation. D-055 and D-056 add the [v1 generation, failure, service handoff and rollback rules](mods.md#plugin). Automatic state migration and broader state preservation remain open.
 **Question:** What reloads when files change — a file, a whole mod, a layout? Does state survive (UI state in storage, not memory)? How are errors in the changed code handled? Watch directories continuously? Debounce? Is a restart ever needed (e.g., loader change)?
 **Proposed default:** Watch mod directories; on save reload the affected mod/layout; preserve stored state, not in-memory; capture errors and keep the previous working version if the new code fails to load; no approval, no restart for mod files.
 
@@ -138,16 +144,18 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 
 ### OQ-019 — Keybind model and default keymap
 **Status:** Partially resolved · D-091 settles visual editing for supported actions. Additional contexts, prefix keys and final defaults remain open.
+**Implementation evidence:** [v1 plugin command routing](mods.md#plugin) supports owner-qualified and unique legacy bindings.
 **Question:** Adopt herdr-app's `keys.json` model (sections `global`, `terminal`, `mod:<name>`, `layout:<name>`; key → action string; `send:` for terminal bytes) and mirror its defaults? Add herdr/tmux prefix keys? Which actions must exist day one?
 **Proposed default:** Adopt the herdr-app model and action names where they exist (`space.*`, `tab.*`, `pane.*`, `agent.*`, `layout.switch`, `mod.open`, `app.palette`, `app.settings`, `terminal.copy/paste/search`), use its default keymap as the starting point, and allow user overrides in `keys.json` edited through the settings UI.
 
 ### OQ-020 — Settings structure and scope
 **Status:** Partially resolved. [D-093](architecture.md#bundled-settings) settles the level of detail in bundled controls. The settings inventory, scope and ownership remain open.
+**Implementation evidence:** The [v1 plugin field resolver](mods.md#plugin) exposes consistent defaults without materializing them in user settings.
 **Question:** What settings exist, where, and at what scope (global vs per-machine vs per-Space)? Is there one settings file plus mod-declared schemas? Which settings are kernel-owned (rendered by the settings plugin) versus plugin-owned?
 **Proposed default:** Sections and contents in `experience.md`; global scope in v1; kernel store + schema registry; settings plugin renders; mods declare their own schema; herdr-app's settings (zoom, sounds, font ligatures, line height/cell width/scroll speed, contrast, appearance) as a starting set.
 
 ### OQ-021 — Notification behavior details
-**Status:** Open · blocks notifications feature
+**Status:** Open for the policy questions below. D-075 settles activation, dismissal and theme inheritance.
 **Question:** Beyond in-app + OS, click-to-focus and done/blocked events (D-011): notification history? Sound per event? Per-client seen/done semantics like herdr? What should happen when the window is minimized/unfocused — sound still plays? OS notification while app runs in background? Is a tray icon in scope?
 **Proposed default:** OS notification + in-app toast + history list; sounds configurable; click focuses the pane; herdr-style per-client done state; app must be running for notifications; tray/background native behavior open because it affects app lifecycle (OQ-022).
 
@@ -157,7 +165,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Single main window + detached windows under one app instance; closing the main window quits the UI (terminals persist in herdr-core); no tray in v1 unless OQ-021 requires it.
 
 ### OQ-023 — Space working-directory policy
-**Status:** Open · blocks Space creation UX
+**Status:** Resolved in part by D-070 and D-128. [Default creation and missing-directory behavior](space-actions.md#directory-resolution) can proceed. The remaining questions concern optional TUI-style policy settings and where to display or edit the saved Space folder.
 **Question:** D-005 says Spaces follow herdr's logic and have a chosen directory. herdr's config has `new_cwd` (`follow` default that inherits from source pane/workspace, `home`, `current`, fixed path) and explicit `--cwd` wins. Confirm we implement the same rules/defaults? Where is a Space's directory shown/edited? What happens when it no longer exists?
 **Proposed default:** Mirror herdr's `new_cwd` policy and defaults exactly; a Space has a default directory used by new panes/tabs; explicit cwd overrides; missing directory handling follows herdr's behavior (to verify in research).
 
@@ -167,22 +175,22 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Token-based semantic themes (colors, radius, shadows, typography, density scales) applied to Layout and inherited by plugins; plugins may consume tokens but not hardcode; an option to follow the terminal palette; no structural changes.
 
 ### OQ-025 — Detached-window model
-**Status:** Open · blocks window/plugin API
+**Status:** Resolved for v1 under D-049. Mod authors own these choices within the [window host lifetime](architecture.md#windows).
 **Question:** Which surfaces can detach — any plugin view/panel? How does a view detach (plugin declares it detachable, or the Layout/user can pop any panel out)? How is state shared between docked and detached? What happens on layout switch, plugin reload, or main-window close?
-**Proposed default:** Any plugin view can be hosted docked or in a detached window through the kernel window host; state lives in the plugin/kernel store, not in the window; the user can detach a plugin panel via its chrome or a command; closing the main window closes all; plugin reload updates all instances.
+**Original proposal (superseded by D-049):** Any plugin view can be hosted docked or in a detached window through the kernel window host; state lives in the plugin/kernel store, not in the window; the user can detach a plugin panel via its chrome or a command; closing the main window closes all; plugin reload updates all instances.
 
 ### OQ-026 — Mod manager UI
-**Status:** Resolved in part. D-088 settles [file discovery and management](mods.md#management-ui).
+**Status:** Resolved in part. D-088 settles [file discovery and management](mods.md#management-ui). D-055 covers per-plugin retry and diagnostics.
 **Question:** Which additional Plugin installation and diagnostic actions belong in Settings?
 **Proposed default:** Keep existing Plugin controls, source labels and diagnostics. Add Plugins through their folders.
 
 ### OQ-027 — Plugin API surface
-**Status:** Open for the full SDK. D-029 sets the v1 broker and contribution shape; see [current authoring API](../app/MODDING.md).
+**Status:** Open for the full SDK. D-029, D-048, D-049 and D-055 define the [current authoring API](../app/MODDING.md).
 **Question:** What exactly can a plugin call? Confirm the grouped surface: terminals (host surface, read/send/status), spaces/tabs/panes (read/act), agents/status, machines, notifications, commands/palette, keybindings, settings, storage, theme, windows/detached, events, direct process/HTTP/files/herdr-core access.
 **Proposed default:** Broad public API covering those groups; no capability gates; direct Node-like capabilities allowed (D-008); typed SDK generated from one schema; everything goes through the kernel broker for stability/lifecycle, not for permission checks.
 
 ### OQ-028 — Plugin dependency and import model
-**Status:** Open · blocks how mods are built/loaded
+**Status:** Open for cross-mod imports and bare package resolution. [v1 authoring](../app/MODDING.md#package-dependencies) supports relative ESM files and prebuilt bundles.
 **Question:** May a mod import another mod's code? Bundle its own dependencies? Use npm packages? herdr-app mods are self-contained (own folder only; copy shared engines; no cross-mod imports). The owner wants arbitrary code (subprocess, HTTP).
 **Proposed default:** Each mod is self-contained in its folder; bundled dependencies allowed; no imports from other mods; shared code is copied or published as a package the mod bundles. (Review with whatever runtime is chosen — OQ-T10.)
 
@@ -192,7 +200,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Id = directory name; user mod with the same id overrides bundled (with a visible indicator); Plugin enable state stored in kernel settings keyed by id; no required prefix, but docs recommend a namespace prefix.
 
 ### OQ-030 — Layout contract and plugin coupling
-**Status:** Open for the stable Layout/Plugin contract; D-029 documents the initial panel slots.
+**Status:** Open for the stable Layout/Plugin contract. D-029 and D-055 document the [v1 hosted slots and placement](mods.md#layout).
 **Question:** What is the stable contract between Layouts and plugins (region/node ids, shared state keys)? Can plugins read/modify other plugins' state? How do layout changes avoid breaking plugins (herdr-app requires handling absent nodes and treats ids/shared keys as stable)?
 **Proposed default:** Layouts expose named regions with stable ids; plugins mount into regions and must degrade when absent; cross-mod shared state via an explicit kernel API with namespaced keys; changing a contract id is a breaking change with a check.
 
@@ -200,6 +208,21 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Status:** Open · non-blocking
 **Question:** Which MultiAgent UI should be reused/adapted: theme token model and values (`src/renderer/src/styles/theme.ts`), SettingsPanel components/patterns, CommandPalette, shared overlay/menu styles, `.ui-control` form styling, detached-window chrome?
 **Proposed default:** Reuse the token approach and settings/palette patterns as the visual base for the default bundle where the stack allows; port, don't fork-and-drag code blindly; no runtime dependency on MultiAgent. D-019.
+
+### OQ-038 — External automation contract
+**Status:** Resolved by D-062.
+**Question:** Should Plug use its own protocol and CLI, and which commands should be available with mods disabled?
+**Proposed default:** Adopt the [v1 handoff](automation.md) with a local per-home broker, core inspection and structural actions available without mods, and explicit registration for mod commands. Target behavioral parity without guaranteeing Herdr wire compatibility. Related to OQ-010 and OQ-027.
+
+### OQ-039 — Scope of automation beyond Herdr
+**Status:** Resolved by D-063.
+**Question:** Which of the additional workflows belong in the first release?
+**Proposed default:** Include machine selection in the first slice. The first release includes command discovery, semantic UI inspection, validated theme/Layout/settings actions, targeting existing mod-owned child views under D-049, and bounded diagnostics. Defer recipes, ensure and batch until single operations are reliable. Independent terminal windows, Tab detachment and background launch depend on OQ-022. See [additional workflows](automation.md#additional-workflows).
+
+### OQ-040 — Automation operations without a desktop equivalent
+**Status:** Resolved by D-064.
+**Question:** How should Plug handle Herdr operations with no verified desktop representation or no corresponding runtime service?
+**Proposed default:** Preserve D-026 and D-036. Reuse the D-060 single-Space move and verify its CLI/desktop round trip. Verify Space block moves and Tab moves separately before exposing them. Report missing capabilities explicitly. Treat Herdr server stop, live handoff and SSH-agent registration as infrastructure exceptions. Map TUI presentation operations where a Plug provider offers equivalent behavior.
 
 ### OQ-037 — Terminal clipboard defaults
 **Status:** D-081 resolves local and fullscreen drag copying. Only middle-click paste remains open.
@@ -251,7 +274,7 @@ Some v1 choices are accepted below; any remaining choices are open or deferred. 
 
 ### OQ-T08 — Observability and error reporting for the owner and harness
 **Status:** Resolved in part — D-021/D-028 require diagnostics and surfaced mod failures; the full observability contract remains open.
-**Implementation evidence:** v1 writes JSON lines to `<appHome>/logs/plug.log` and surfaces diagnostics in Settings → About and `window.__plug.diagnostics()`; there is no crash-report service. See [app verification](research/plug-app-verification.md).
+**Implementation evidence:** v1 writes JSON lines to `<appHome>/logs/plug.log`, including [plugin lifecycle diagnostics](../app/MODDING.md#diagnostics-and-reload), and surfaces them in Settings → About. The full crash-report service remains open.
 **Question:** What logs/error records exist, where they are written, and how the harness can read them (file location/format) to diagnose a mod it just wrote. Kernel log vs per-mod log; crash reports; reload results.
 
 ### OQ-T09 — Packaging, distribution, auto-update

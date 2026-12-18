@@ -1,0 +1,106 @@
+import { expect, it, vi } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
+import { realpath } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import provider from '../packages/default-bundle/mods/git-worktrees/main.js';
+
+it('reports an acknowledged Git add with its destination after a failed verification', async () => {
+  const run = vi.fn()
+    .mockResolvedValueOnce({ code: 0, stdout: '', stderr: '' })
+    .mockRejectedValueOnce(new Error('post-add lookup failed'));
+  const result = await provider.commands['worktree.create'].run({
+    args: { repo: 'C:/repo', path: 'C:\\trees\\sub\\..\\topic', branch: 'topic' },
+    signal: new AbortController().signal,
+    host: { run },
+  });
+  expect(result).toEqual({ path: 'C:/trees/topic', branch: 'topic', verificationPending: true });
+  expect(run.mock.calls.filter(([, args]) => args.includes('add'))).toEqual([
+    ['git', ['-C', 'C:/repo', 'worktree', 'add', '-b', 'topic', '--', 'C:/trees/topic']],
+  ]);
+});
+
+function gitFixture() {
+  const home = mkdtempSync(join(tmpdir(), 'plug-worktree-review-'));
+  const repo = join(home, 'repo');
+  mkdirSync(repo);
+  const run = vi.fn((file, args) => {
+    const result = spawnSync(file, args, { encoding: 'utf8', windowsHide: true });
+    if (result.error) throw result.error;
+    return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+  });
+  const git = (...args: string[]) => {
+    const result = run('git', ['-C', repo, ...args]);
+    expect(result.code, result.stderr).toBe(0);
+    return result.stdout.trim();
+  };
+  const commit = (message: string) => git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+    '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-m', message);
+  git('init', '--quiet');
+  commit('tag commit');
+  return { home, repo, run, git, commit, dispose: () => rmSync(home, { recursive: true, force: true }) };
+}
+
+it('refuses a deleted previewed branch when a same-name tag points at different code', async () => {
+  const fixture = gitFixture();
+  try {
+    const { git, repo, home, run, commit } = fixture;
+    git('tag', 'stale');
+    commit('branch commit');
+    git('branch', 'stale');
+    expect(git('rev-parse', 'refs/tags/stale')).not.toBe(git('rev-parse', 'refs/heads/stale'));
+    const ctx = { signal: new AbortController().signal, host: { run } };
+    const preview = await provider.commands['worktree.prepare'].run({ ...ctx, args: { repo, branch: 'stale', root: home } });
+    expect(preview).toMatchObject({ branch: null, expectedBranch: 'stale', ref: 'stale' });
+    git('branch', '-D', 'stale');
+    expect(await provider.commands['worktree.create'].run({
+      ...ctx, args: { repo, path: preview.path, ref: preview.ref, expectedBranch: preview.expectedBranch },
+    })).toEqual({ error: 'branch_changed' });
+    expect(run.mock.calls.filter(([, args]) => args[2] === 'worktree' && args[3] === 'add')).toHaveLength(0);
+    expect(git('worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1);
+    expect(await provider.commands['worktree.create'].run({
+      ...ctx, args: { repo, path: preview.path, ref: 'refs/tags/stale' },
+    })).toMatchObject({ branch: null, head: git('rev-parse', 'refs/tags/stale') });
+  } finally { fixture.dispose(); }
+});
+
+it('keeps the intended branch and destination if Git reports a detached checkout after add', async () => {
+  const responses = ['', '', '/repo/.git\n', '', '/repo/.git\n', '/trees/topic\n',
+    'worktree /repo\0HEAD a\0branch refs/heads/main\0\0worktree /trees/topic\0HEAD b\0detached\0\0'];
+  const run = vi.fn(async () => ({ code: 0, stdout: responses.shift(), stderr: '' }));
+  expect(await provider.commands['worktree.create'].run({
+    args: { repo: '/repo', path: '/trees/topic', ref: 'topic', expectedBranch: 'topic' },
+    signal: new AbortController().signal, host: { run },
+  })).toEqual({ path: '/trees/topic', branch: 'topic', verificationPending: true, verificationError: 'branch_changed' });
+});
+
+it.runIf(process.platform === 'win32')('refuses local removal through either spelling of an active checkout junction', async () => {
+  const fixture = gitFixture();
+  try {
+    const { home, repo, run, git } = fixture;
+    const checkout = join(home, 'checkout');
+    const junction = join(home, 'alias');
+    git('worktree', 'add', '-b', 'topic', checkout);
+    mkdirSync(join(checkout, 'sub'));
+    symlinkSync(checkout, junction, 'junction');
+    const cases = [
+      { spaces: [{ folder: junction }], terminals: [] },
+      { spaces: [], terminals: [{ machine: null, state: 'live', cwd: join(junction, 'sub') }] },
+      { spaces: [], terminals: [{ machine: null, state: 'live', cwd: repo, raw: { foreground: { cwd: join(junction, 'sub') } } }] },
+    ];
+    for (const path of [checkout, junction]) {
+      for (const { spaces, terminals } of cases) {
+        const result = await provider.commands['worktree.remove'].run({
+          args: { repo, path }, signal: new AbortController().signal, host: { run, realpath },
+          api: { getState: () => ({ world: { connected: true, docs: [{ machine: null, spaces }], terminals } }) },
+        });
+        expect(result).toEqual({ error: 'conflict' });
+      }
+    }
+    expect(run.mock.calls.filter(([, args]) => args[2] === 'worktree' && args[3] === 'remove')).toHaveLength(0);
+    expect(await provider.commands['worktree.remove'].run({
+      args: { repo, path: checkout, machine: 'peer' }, signal: new AbortController().signal, host: { run, realpath },
+    })).toEqual({ error: 'unavailable' });
+  } finally { fixture.dispose(); }
+});

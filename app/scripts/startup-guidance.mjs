@@ -142,7 +142,7 @@ try {
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     ${info}.click();
   })`);
-  assert.equal(readyOnOpen, true, 'Missing coverage when Harness Support opened');
+  assert.equal(readyOnOpen, true, 'Missing coverage when Plug Startup Instructions opened');
   const coverage = call(['integration', 'list']);
   assert.equal(coverage.length, 27);
   assert.deepEqual(coverage.filter(row => row.startup === 'direct_and_shell').map(row => row.harness).sort(),

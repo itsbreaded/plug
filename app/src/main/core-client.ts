@@ -29,7 +29,7 @@ export interface CoreClientOptions {
 interface PendingEntry {
   resolve: (value: any) => void;
   reject: (error: Error) => void;
-  timer: NodeJS.Timeout;
+  cleanup: () => void;
 }
 
 export class CoreClient extends EventEmitter {
@@ -178,7 +178,7 @@ export class CoreClient extends EventEmitter {
     this.framed = false;
     this.closed = true;
     for (const entry of this.pending.values()) {
-      clearTimeout(entry.timer);
+      entry.cleanup();
       entry.reject(new Error('core connection closed'));
     }
     this.pending.clear();
@@ -216,7 +216,7 @@ export class CoreClient extends EventEmitter {
       if (msg.id !== undefined && this.pending.has(msg.id)) {
         const entry = this.pending.get(msg.id)!;
         this.pending.delete(msg.id);
-        clearTimeout(entry.timer);
+        entry.cleanup();
         if (msg.error) {
           const err = new Error(msg.error.message || 'rpc error') as Error & { rpc?: RpcErrorPayload };
           err.rpc = msg.error;
@@ -260,22 +260,32 @@ export class CoreClient extends EventEmitter {
     }
   }
 
-  request<T = any>(method: string, params: unknown = {}, timeoutMs = this.requestTimeoutMs): Promise<T> {
+  request<T = any>(method: string, params: unknown = {}, deadline: number | AbortSignal = this.requestTimeoutMs): Promise<T> {
     if (!this.isConnected) return Promise.reject(new Error('core not connected'));
     const id = this.nextId++;
     return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        if (!this.pending.has(id)) return;
-        this.pending.delete(id);
-        reject(new Error(`rpc timeout: ${method}`));
-      }, timeoutMs);
-      if (typeof timer.unref === 'function') timer.unref();
-      this.pending.set(id, { resolve: resolve as (v: any) => void, reject, timer });
+      // Cancelling observation cannot retract a request already written to core.
+      let cleanup: () => void;
+      if (typeof deadline === 'number') {
+        const timer = setTimeout(() => {
+          if (this.pending.delete(id)) reject(new Error(`rpc timeout: ${method}`));
+        }, deadline);
+        timer.unref?.();
+        cleanup = () => clearTimeout(timer);
+      } else {
+        deadline.throwIfAborted();
+        const abort = () => {
+          if (this.pending.delete(id)) reject(deadline.reason);
+        };
+        deadline.addEventListener('abort', abort, { once: true });
+        cleanup = () => deadline.removeEventListener('abort', abort);
+      }
+      this.pending.set(id, { resolve: resolve as (v: any) => void, reject, cleanup });
       let frame: Buffer;
       try {
         frame = encodeFrame(0, KIND.DATA, JSON.stringify({ jsonrpc: '2.0', id, method, params }));
       } catch (e) {
-        clearTimeout(timer);
+        cleanup();
         this.pending.delete(id);
         reject(e instanceof Error ? e : new Error(String(e)));
         return;
@@ -283,7 +293,7 @@ export class CoreClient extends EventEmitter {
       try {
         this.socket!.write(frame);
       } catch (e) {
-        clearTimeout(timer);
+        cleanup();
         this.pending.delete(id);
         reject(e instanceof Error ? e : new Error(String(e)));
       }

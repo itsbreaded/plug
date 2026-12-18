@@ -1,0 +1,31 @@
+# Plug automation
+
+Build the portable distribution with `npm.cmd run build` and `npm.cmd run portable`. Launch `dist\Plug-win32-x64\Plug.exe` and run `dist\Plug-win32-x64\bin\plug.exe` from a separate console. Add the distribution's `bin` directory to the console's `PATH` to use the short command.
+
+```powershell
+$plug = '.\dist\Plug-win32-x64\bin\plug.exe'
+& $plug api schema --json
+& $plug api schema --live --json
+$space = & $plug space create --cwd C:\Code\demo --name Demo --json | ConvertFrom-Json
+if ($LASTEXITCODE) { throw $space.error.message }
+$job = & $plug pane split --pane $space.result.paneId --direction right --ratio 0.65 --json -- npm.cmd test | ConvertFrom-Json
+if ($LASTEXITCODE) { throw $job.error.message }
+& $plug pane read --pane $job.result.paneId --lines 50
+& $plug pane focus --pane $job.result.paneId
+```
+
+`--app-home` takes precedence over `PLUG_HOME`. The default is `~/.config/plug`. A missing or stale record returns exit 3. Use `--current` in a Plug-created local terminal to target its originating pane. Use `--focused` for the selected UI target. Close requires a selector. Pass `--machine local` for the local core or use the registered machine name.
+
+```powershell
+& $plug events subscribe --family pane --json
+& $plug pane wait-for-output --pane $job.result.paneId --match 'tests passed' --timeout-ms 20000
+@{ paneId = $job.result.paneId; source = 'core'; lines = 20 } |
+    ConvertTo-Json -Compress | & $plug api call pane.read --stdin --json
+```
+
+JSON output uses a `result` or structured `error` envelope. Exit codes are 0 for success, 2 for bad arguments, 3 for endpoint or protocol failure, 4 for target failure, 5 for conflict or unavailable capability, 6 for timeout or cancellation, and 1 for other failures, including uncertain or partial effects. Inspect a fresh snapshot after uncertain mutations or an interrupted subscription. `pane.run` reports delivery to the terminal. Observe the output or program status for the process outcome.
+
+For an agent prompt, use `plug agent prompt --pane <id> --session-id <session> --text <text> --json` when live capabilities list guarded prompt delivery. Stock hc 0.1.23 reports this capability as unavailable because it cannot enforce both the draft and session guards for an ordered harness-specific submission.
+
+Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. The [parity tracker](../specs/automation-parity.md) records verified behavior and gaps.
+

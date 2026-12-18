@@ -37,85 +37,58 @@ function intOf(map: Map<string, string>, key: string, fallback = 0): number {
 }
 
 export class KittyVirtualTracker {
-  private buf = new Uint8Array(0);
+  // Only control fields are needed here. Ghostty owns the image payload.
+  private readonly header = new Uint8Array(1024);
+  private length = 0;
+  private prefix = 0;
+  private payload = false;
+  private escape = false;
   readonly placements = new Map<string, VirtualPlacement>();
 
+  constructor(
+    private readonly invalidateImage?: (imageId: number | null) => void,
+    private readonly onPlacementsChanged?: () => void,
+  ) {}
+
   feed(data: Uint8Array): void {
-    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-    if (!bytes.length) return;
-    if (this.buf.length) {
-      const merged = new Uint8Array(this.buf.length + bytes.length);
-      merged.set(this.buf, 0);
-      merged.set(bytes, this.buf.length);
-      this.buf = merged;
-    } else {
-      this.buf = bytes.slice();
+    for (let i = 0; i < data.length; i++) {
+      if (this.prefix === 0) {
+        i = data.indexOf(0x1b, i);
+        if (i < 0) return;
+        this.prefix = 1;
+        continue;
+      }
+      const byte = data[i]!;
+      if (this.prefix < 3) {
+        const expected = this.prefix === 1 ? 0x5f : 0x47;
+        this.prefix = byte === expected ? this.prefix + 1 : byte === 0x1b ? 1 : 0;
+        continue;
+      }
+      if (byte === 0x07 || (this.escape && byte === 0x5c)) {
+        const control = decodeAscii(this.header.subarray(0, this.length));
+        this.prefix = this.length = 0;
+        this.payload = this.escape = false;
+        this.command(parseControl(control));
+        continue;
+      }
+      this.escape = byte === 0x1b;
+      if (byte === 0x3b) this.payload = true;
+      if (!this.payload && !this.escape && this.length < this.header.length) {
+        this.header[this.length++] = byte;
+      }
     }
-    if (this.buf.length > 2 * 1024 * 1024) this.buf = this.buf.subarray(this.buf.length - 65536);
-    this.scan();
   }
 
-  private scan(): void {
-    let pos = 0;
-    const buf = this.buf;
-    while (pos < buf.length) {
-      let start = -1;
-      for (let i = pos; i + 2 < buf.length; i++) {
-        if (buf[i] === 0x1b && buf[i + 1] === 0x5f && buf[i + 2] === 0x47) {
-          start = i;
-          break;
-        }
-      }
-      if (start < 0) {
-        pos = Math.max(pos, buf.length - 2);
-        break;
-      }
-      let end = -1;
-      let after = -1;
-      for (let i = start + 3; i < buf.length; i++) {
-        if (buf[i] === 0x07) {
-          end = i;
-          after = i + 1;
-          break;
-        }
-        if (buf[i] === 0x1b && i + 1 < buf.length && buf[i + 1] === 0x5c) {
-          end = i;
-          after = i + 2;
-          break;
-        }
-      }
-      if (end < 0) {
-        pos = start;
-        break;
-      }
-      this.command(buf.subarray(start + 3, end));
-      pos = after;
-    }
-    this.buf = buf.subarray(pos);
-  }
-
-  private command(bytes: Uint8Array): void {
-    let semi = -1;
-    const limit = Math.min(bytes.length, 1024);
-    for (let i = 0; i < limit; i++) {
-      if (bytes[i] === 0x3b) {
-        semi = i;
-        break;
-      }
-    }
-    const ctrlBytes = semi >= 0 ? bytes.subarray(0, semi) : bytes.subarray(0, limit);
-    let ctrl: Map<string, string>;
-    try {
-      ctrl = parseControl(decodeAscii(ctrlBytes));
-    } catch {
-      return;
-    }
-    const action = ctrl.get('a');
-    if (!action) return;
+  private command(ctrl: Map<string, string>): void {
+    const action = ctrl.get('a') ?? 't';
+    const imageId = intOf(ctrl, 'i', 0);
+    if ((action === 't' || action === 'T') && imageId) this.invalidateImage?.(imageId);
     if (action === 'd') {
       const d = ctrl.get('d') || '';
-      const imageId = intOf(ctrl, 'i', 0);
+      if (d === 'A') this.invalidateImage?.(null);
+      if (d === 'I' && imageId) this.invalidateImage?.(imageId);
       const placementId = intOf(ctrl, 'p', -1);
+      let changed = false;
       for (const [key, p] of [...this.placements]) {
         const byImage = (d === 'i' || d === 'I') && p.imageId === imageId;
         const byPlacement =
@@ -123,14 +96,17 @@ export class KittyVirtualTracker {
           p.placementId === placementId &&
           (imageId === 0 || p.imageId === imageId);
         const all = d === 'a' || d === 'A';
-        if (all || byImage || byPlacement) this.placements.delete(key);
+        if (all || byImage || byPlacement) {
+          this.placements.delete(key);
+          changed = true;
+        }
       }
+      if (changed) this.onPlacementsChanged?.();
       return;
     }
     if (action !== 'p' && action !== 'T') return;
     const virtual = ctrl.get('U') === '1';
     if (!virtual) return;
-    const imageId = intOf(ctrl, 'i', 0);
     if (!imageId) return;
     const placementId = intOf(ctrl, 'p', 0);
     const key = `${imageId}:${placementId}`;
@@ -146,6 +122,7 @@ export class KittyVirtualTracker {
       sourceWidth: Math.max(0, intOf(ctrl, 'w', 0)),
       sourceHeight: Math.max(0, intOf(ctrl, 'h', 0)),
     });
+    this.onPlacementsChanged?.();
   }
 
   get(imageId: number, placementId: number): VirtualPlacement | null {

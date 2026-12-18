@@ -7,7 +7,8 @@ import type {
   ToastMessage,
   WorldSnapshot,
 } from '@plug/sdk';
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
+import { wireError, type RendererCall } from '../shared/automation';
 import type {
   DiagnosticsSnapshot,
   PlugBridge,
@@ -51,6 +52,34 @@ function subscribe<T>(channel: string, callback: (payload: T) => void): () => vo
 }
 
 const api: PlugBridge = {
+  onAutomation: (callback) => {
+    const active = new Map<string, AbortController>();
+    const unsub = subscribe<{ id: string; call: RendererCall }>('plug:automation:request', ({ id, call }) => {
+      const controller = new AbortController();
+      active.set(id, controller);
+      void Promise.resolve().then(() => callback(call, (handler) => {
+        if (controller.signal.aborted) handler();
+        else controller.signal.addEventListener('abort', handler, { once: true });
+      })).then(
+        (result) => ipcRenderer.send('plug:automation:reply', { id, result }),
+        (error) => ipcRenderer.send('plug:automation:reply', { id, error: wireError(error) }),
+      ).finally(() => active.delete(id));
+    });
+    const stop = subscribe<string>('plug:automation:cancel', (id) => active.get(id)?.abort());
+    return () => {
+      unsub();
+      stop();
+      for (const controller of active.values()) controller.abort();
+    };
+  },
+  setPageZoom: (factor) => {
+    webFrame.setZoomFactor(Number.isFinite(factor) ? Math.min(1.6, Math.max(0.7, factor)) : 1);
+  },
+  hostCall: (id, operation) => ipcRenderer.invoke('plug:host', id, operation),
+  hostCancel: (id) => ipcRenderer.send('plug:host:cancel', id),
+  pluginProcess: (instance, handle, request) => ipcRenderer.invoke('plug:plugin-process', instance, handle, request),
+  pluginSecret: (id, request) => ipcRenderer.invoke('plug:plugin-secret', id, request),
+  pluginDiagnostic: (record) => ipcRenderer.send('plug:plugin-diagnostic', record),
   info: () => ipcRenderer.invoke('plug:info') as Promise<BootstrapInfo>,
   windowMinimize: () => ipcRenderer.invoke('plug:window:minimize') as Promise<{ ok: boolean }>,
   windowToggleMaximize: () =>
@@ -62,7 +91,8 @@ const api: PlugBridge = {
   diagnostics: () => ipcRenderer.invoke('plug:diagnostics') as Promise<DiagnosticsSnapshot>,
   openFolder: (kind) => ipcRenderer.invoke('plug:open-folder', kind) as Promise<string>,
   getSettings: (defaultsOnly = false) => ipcRenderer.invoke('plug:settings:get', defaultsOnly) as Promise<Settings>,
-  setSettings: (patch) => ipcRenderer.invoke('plug:settings:set', patch) as Promise<Settings>,
+  setSettings: (patch) => ipcRenderer.invoke('plug:settings:set', patch),
+  setPluginSetting: (id, key, value) => ipcRenderer.invoke('plug:plugin-setting:set', id, key, value),
   getKeys: (defaultsOnly = false) => ipcRenderer.invoke('plug:keys:get', defaultsOnly) as Promise<KeyMap>,
   setKeys: (keys) => ipcRenderer.invoke('plug:keys:set', keys) as Promise<KeyMap>,
   getView: () => ipcRenderer.invoke('plug:view:get') as Promise<LocalView>,
@@ -71,7 +101,7 @@ const api: PlugBridge = {
   setPluginData: (id, value) => ipcRenderer.invoke('plug:plugin-data:set', id, value) as Promise<unknown>,
   action: (name, args) => ipcRenderer.invoke('plug:action', name, args ?? {}) as Promise<unknown>,
   getMods: () => ipcRenderer.invoke('plug:mods:get') as Promise<ModSnapshot>,
-  reloadMods: () => ipcRenderer.invoke('plug:mods:reload') as Promise<ModSnapshot>,
+  reloadMods: (pluginId) => ipcRenderer.invoke('plug:mods:reload', pluginId) as Promise<ModSnapshot>,
   attachTerminal: (opts) => ipcRenderer.invoke('plug:terminal:attach', opts) as Promise<StreamAttachResult>,
   detachTerminal: (address) =>
     ipcRenderer.invoke('plug:terminal:detach', address) as Promise<{ ok: boolean }>,
@@ -89,8 +119,8 @@ const api: PlugBridge = {
     ipcRenderer.invoke('plug:terminal:focus', { address, focused }) as Promise<{ ok: boolean }>,
   sendFacts: (address, facts) =>
     ipcRenderer.invoke('plug:terminal:facts', { address, facts }) as Promise<{ ok: boolean }>,
-  creditStream: (address, bytes) =>
-    ipcRenderer.invoke('plug:terminal:credit', { address, bytes }) as Promise<{ ok: boolean }>,
+  creditStream: (address, channel, bytes) =>
+    ipcRenderer.invoke('plug:terminal:credit', { address, channel, bytes }) as Promise<{ ok: boolean }>,
   writeClipboardText: (text) =>
     ipcRenderer.invoke('plug:clipboard:write-text', text) as Promise<{ ok: boolean }>,
   onWorld: (callback) => subscribe<WorldSnapshot>('plug:world', callback),
@@ -100,6 +130,8 @@ const api: PlugBridge = {
   onStreamResize: (callback) =>
     subscribe<{ address: string; cols: number; rows: number }>('plug:stream-resize', callback),
   onNote: (callback) => subscribe<ToastMessage>('plug:note', callback),
+  onNoteFocus: (callback) => subscribe<ToastMessage>('plug:note-focus', callback),
+  dismissNativeNote: (id) => ipcRenderer.invoke('plug:note-dismiss', id),
   onLog: (callback) => subscribe<Record<string, unknown>>('plug:log', callback),
 };
 
@@ -118,6 +150,12 @@ if (process.argv.includes('--plug-test-mode')) {
         hasText: boolean;
         text: string;
         hasImage: boolean;
+      }>,
+    setWindowSize: (width, height) =>
+      ipcRenderer.invoke('plug:test:window-size', width, height) as Promise<{
+        ok: boolean;
+        width?: number;
+        height?: number;
       }>,
   };
   contextBridge.exposeInMainWorld('plugTest', testApi);

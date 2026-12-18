@@ -98,45 +98,54 @@ export function findPaneByTerminal(
   return null;
 }
 
+export function validSplitRatio(ratio: number | undefined): number {
+  if (typeof ratio !== 'number' || !Number.isFinite(ratio)) return 0.5;
+  return Math.min(0.9, Math.max(0.1, ratio));
+}
+
 export function splitPaneNode(
   node: LayoutNode,
   targetPaneId: string,
   direction: 'right' | 'down',
   newBlock: PaneBlock,
   newContainerId: string,
+  ratio?: number,
 ): LayoutNode | null {
   const containerType = direction === 'right' ? 'row' : 'column';
-  if (isBlock(node)) {
-    if (node.id !== targetPaneId) return null;
-    const left = cloneNode(node);
-    left.size = { ...(left.size ?? {}), weight: 1 };
-    newBlock.size = { weight: 1 };
-    return {
-      id: newContainerId,
-      type: containerType,
-      children: [left, newBlock],
-    };
-  }
-  const idx = node.children.findIndex((c) => c.id === targetPaneId && isBlock(c));
-  if (idx >= 0 && node.type === containerType) {
-    const copy = cloneNode(node);
-    const child = copy.children[idx]!;
-    child.size = { ...(child.size ?? {}), weight: 1 };
-    newBlock.size = { weight: 1 };
-    copy.children.splice(idx + 1, 0, newBlock);
-    return copy;
-  }
-  const childIndex = node.children.findIndex((c) => {
-    if (isBlock(c)) return c.id === targetPaneId;
-    return findPane(c, targetPaneId) !== null;
-  });
-  if (childIndex < 0) return null;
-  const child = node.children[childIndex]!;
-  const replacement = splitPaneNode(child, targetPaneId, direction, newBlock, newContainerId);
-  if (!replacement) return null;
-  const copy = cloneNode(node);
-  copy.children[childIndex] = replacement;
-  return copy;
+  const splitRatio = validSplitRatio(ratio);
+  const firstWeight = splitRatio === 0.5 ? 1 : splitRatio * 2;
+  const secondWeight = splitRatio === 0.5 ? 1 : (1 - splitRatio) * 2;
+
+  const replace = (current: LayoutNode): LayoutNode | null => {
+    if (isBlock(current)) {
+      if (current.id !== targetPaneId) return null;
+      const target = cloneNode(current);
+      const added = cloneNode(newBlock);
+      const slotSize = target.size ? { ...target.size } : { weight: 1 };
+      target.size = { ...(target.size ?? {}), weight: firstWeight };
+      added.size = { ...(added.size ?? {}), weight: secondWeight };
+      return {
+        id: newContainerId,
+        type: containerType,
+        size: slotSize,
+        children: [target, added],
+      };
+    }
+    for (const [index, child] of current.children.entries()) {
+      const replacement = replace(child);
+      if (!replacement) continue;
+      if (current.children.length === 1) {
+        if (current.size) replacement.size = { ...current.size };
+        return replacement;
+      }
+      const children = [...current.children];
+      children[index] = replacement;
+      return { ...current, children };
+    }
+    return null;
+  };
+
+  return replace(node);
 }
 
 export function removePaneNode(
@@ -146,10 +155,9 @@ export function removePaneNode(
   if (isBlock(node)) {
     return node.id === paneId ? { node: null, removed: node } : { node, removed: null };
   }
-  const copy = cloneNode(node);
   let removed: PaneBlock | null = null;
   const kept: LayoutNode[] = [];
-  for (const child of copy.children) {
+  for (const child of node.children) {
     if (removed) {
       kept.push(child);
       continue;
@@ -164,8 +172,11 @@ export function removePaneNode(
   }
   if (!removed) return { node, removed: null };
   if (kept.length === 0) return { node: null, removed };
-  copy.children = kept;
-  return { node: copy, removed };
+  if (kept.length === 1) {
+    const promoted = { ...kept[0]!, size: node.size ? { ...node.size } : { weight: 1 } };
+    return { node: promoted, removed };
+  }
+  return { node: { ...node, children: kept }, removed };
 }
 
 export function swapPaneNodes(
@@ -173,32 +184,30 @@ export function swapPaneNodes(
   idA: string,
   idB: string,
 ): { node: LayoutNode; swapped: boolean } {
-  if (isBlock(node)) {
-    if (node.id === idA || node.id === idB) {
-      const copy = cloneNode(node);
-      copy.id = node.id === idA ? idB : idA;
-      return { node: copy, swapped: true };
+  if (idA === idB) return { node, swapped: false };
+  const paneA = findPane(node, idA);
+  const paneB = findPane(node, idB);
+  if (!paneA || !paneB) return { node, swapped: false };
+
+  // Move each pane (identity and content) to the other pane's cell; keep the
+  // cell's slot size so swapping panes preserves split ratios like herdr.
+  const movedTo = (pane: PaneBlock, slot: PaneBlock): PaneBlock => {
+    const next = cloneNode(pane);
+    if (slot.size) next.size = { ...slot.size };
+    else delete next.size;
+    return next;
+  };
+  const replacementA = movedTo(paneB, paneA);
+  const replacementB = movedTo(paneA, paneB);
+  const replace = (current: LayoutNode): LayoutNode => {
+    if (isBlock(current)) {
+      if (current.id === idA) return replacementA;
+      if (current.id === idB) return replacementB;
+      return current;
     }
-    return { node, swapped: false };
-  }
-  const copy = cloneNode(node);
-  let changed = false;
-  for (let i = 0; i < copy.children.length; i++) {
-    const child = copy.children[i]!;
-    if (isBlock(child) && (child.id === idA || child.id === idB)) {
-      const next = cloneNode(child);
-      next.id = child.id === idA ? idB : idA;
-      copy.children[i] = next;
-      changed = true;
-    } else {
-      const result = swapPaneNodes(child, idA, idB);
-      if (result.swapped) {
-        copy.children[i] = result.node;
-        changed = true;
-      }
-    }
-  }
-  return { node: changed ? copy : node, swapped: changed };
+    return { ...current, children: current.children.map(replace) };
+  };
+  return { node: replace(node), swapped: true };
 }
 
 export function terminalIdsInTab(tab: TabDoc): string[] {

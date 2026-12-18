@@ -1,22 +1,40 @@
+import { reconcilePaneSlots } from './pane-slots';
 import type {
   BootstrapInfo,
   KeyMap,
+  LayoutNode,
   LocalPaneOp,
   LocalView,
   ModMeta,
   ModSnapshot,
   PluginCommand,
+  PluginContext,
+  PluginHost,
+  PluginMenuItem,
+  LayoutPluginApi,
   PluginModule,
+  PluginPanel,
+  PluginPlacement,
+  PluginReloadResult,
   PluginSettingsField,
+  PluginViewRef,
   Settings,
   ThemeTokens,
   ToastMessage,
   WorldSnapshot,
 } from '@plug/sdk';
 import type { ComponentType } from 'react';
+import { createPortal } from 'react-dom';
+import type { HostOperation, PluginDiagnostic, SecretRequest } from '../../../shared/bridge';
+import { AutomationError } from '../../../shared/automation-error';
+import { record as isAutomationRecord, validate, type RendererCall, type Schema } from '../../../shared/automation';
 import { TerminalManager } from '../terminal/terminal-manager';
 import type { LayoutApi } from './api';
-import { applyTheme, FALLBACK_THEME, shiftThemeHue, validateTheme } from './theme';
+import { directions, neighbor, parseArrangement, type Direction, type PaneRect } from './automation-layout';
+import { PluginLifetime, waitForPluginRetirement } from './plugin-lifetime';
+import { openPluginProcess } from './plugin-process';
+import { applyTheme, FALLBACK_THEME, shiftThemeHue, themeCssVariables, validateTheme } from './theme';
+import { installTooltips } from './tooltip';
 import {
   type ActiveContext,
   findPaneByAddress,
@@ -43,7 +61,13 @@ export interface LayoutState {
   keptOld: boolean;
   loading: boolean;
   nonce: number;
+  pluginSlots?: string[];
 }
+
+type LayoutAutomation = {
+  effectiveArrangement?: (root: LayoutNode, tabKey: string, view: LocalView) => LayoutNode;
+  paneRects?: (tabKey: string) => PaneRect[];
+};
 
 export interface UiToast extends ToastMessage {
   id: string;
@@ -53,6 +77,7 @@ export interface KernelState {
   /** Transient request identity also distinguishes repeated jumps to the same pane. */
   paneFocusRequest?: { source: 'navigation' | 'pointer' | 'cancel' };
   ready: boolean;
+  notificationFocus: number;
   fatalError: string | null;
   info: BootstrapInfo | null;
   world: WorldSnapshot;
@@ -71,28 +96,19 @@ export interface KernelState {
   logs: Array<Record<string, unknown>>;
 }
 
-export interface PluginContext {
-  pluginId: string;
-  api: LayoutApi;
-  React: unknown;
-  html: unknown;
-  storage: {
-    get(): Promise<unknown>;
-    set(value: unknown): Promise<unknown>;
-  };
-  getSetting(key: string, fallback?: unknown): unknown;
-  setSetting(key: string, value: unknown): Promise<void>;
-  notify(title: string, body?: string, tone?: ToastMessage['tone']): void;
-}
-
 interface LoadedPlugin {
   id: string;
   url: string;
+  meta: ModMeta;
   module: PluginModule;
   ctx: PluginContext;
+  controller: AbortController;
+  lifetime: PluginLifetime;
+  redact(message: string): string;
 }
 
 interface PaletteItem {
+  key?: string;
   title: string;
   words?: string;
   group: string;
@@ -128,6 +144,7 @@ const DEFAULT_VIEW: LocalView = {
   focused: {},
   zoomed: {},
   weights: {},
+  previousFocused: {},
   settled: {},
 };
 
@@ -153,6 +170,22 @@ function clone<T>(value: T): T {
   return structuredClone(value);
 }
 
+function viewWeight(view: LocalView, tabKeyValue: string, nodeId: string): number | undefined {
+  const value = view.weights[`${tabKeyValue}:${nodeId}`];
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function swapWeightKeys(view: LocalView, tabKeyValue: string, first: string, second: string): void {
+  const keyA = `${tabKeyValue}:${first}`;
+  const keyB = `${tabKeyValue}:${second}`;
+  const a = view.weights[keyA];
+  const b = view.weights[keyB];
+  if (b === undefined) delete view.weights[keyA];
+  else view.weights[keyA] = b;
+  if (a === undefined) delete view.weights[keyB];
+  else view.weights[keyB] = a;
+}
+
 function isDisabled(settings: Settings, kind: string, id: string): boolean {
   const list = Array.isArray(settings.disabledMods) ? settings.disabledMods : [];
   return list.includes(`${kind}:${id}`) || list.includes(id);
@@ -163,10 +196,30 @@ function normalizePluginModule(raw: unknown): PluginModule {
     throw new Error('plugin module default export must be an object');
   const record: Record<string, unknown> = { ...raw };
   const module: PluginModule = {};
+  if (typeof record.provideMenu === 'function') module.provideMenu = record.provideMenu as PluginModule['provideMenu'];
+  if (record.activate !== undefined) {
+    if (typeof record.activate !== 'function') throw new Error('activate must be a function');
+    module.activate = record.activate as PluginModule['activate'];
+  }
+  if (record.start !== undefined) {
+    if (typeof record.start !== 'function') throw new Error('start must be a function');
+    module.start = record.start as PluginModule['start'];
+  }
+  if (record.cleanupTimeoutMs !== undefined) {
+    if (typeof record.cleanupTimeoutMs !== 'number' || !Number.isSafeInteger(record.cleanupTimeoutMs) ||
+      record.cleanupTimeoutMs < 1 || record.cleanupTimeoutMs > 2_147_483_647)
+      throw new Error('cleanupTimeoutMs must be a positive timer duration in milliseconds');
+    module.cleanupTimeoutMs = record.cleanupTimeoutMs;
+  }
+  if (record.rollbackOnStartFailure !== undefined) {
+    if (typeof record.rollbackOnStartFailure !== 'boolean')
+      throw new Error('rollbackOnStartFailure must be a boolean');
+    module.rollbackOnStartFailure = record.rollbackOnStartFailure;
+  }
   if (typeof record.title === 'string') module.title = record.title;
   if (typeof record.description === 'string') module.description = record.description;
   if (record.commands && typeof record.commands === 'object' && !Array.isArray(record.commands)) {
-    const commands: Record<string, PluginCommand> = {};
+    const commands: Record<string, PluginCommand> = Object.create(null);
     for (const [key, value] of Object.entries(record.commands as Record<string, unknown>)) {
       if (!value || typeof value !== 'object') continue;
       const cmd = { ...value } as Record<string, unknown>;
@@ -175,6 +228,13 @@ function normalizePluginModule(raw: unknown): PluginModule {
         title: typeof cmd.title === 'string' ? cmd.title : key,
         run: cmd.run as PluginCommand['run'],
       };
+      const advertisement = cmd.automation;
+      if (isAutomationRecord(advertisement) && typeof advertisement.description === 'string' &&
+        [null, 'space', 'tab', 'pane'].includes(advertisement.target as string | null) &&
+        Array.isArray(advertisement.effects) && advertisement.effects.every((effect) => typeof effect === 'string') &&
+        isAutomationRecord(advertisement.input) && isAutomationRecord(advertisement.output)) {
+        commands[key].automation = structuredClone(advertisement) as PluginCommand['automation'];
+      }
     }
     module.commands = commands;
   }
@@ -185,19 +245,32 @@ function normalizePluginModule(raw: unknown): PluginModule {
       .map((p) => ({
         title: p.title as string,
         command: p.command as string,
-        args: p.args,
+        args: p.args === undefined ? undefined : JSON.parse(JSON.stringify(p.args)),
         words: typeof p.words === 'string' ? p.words : undefined,
       }));
   }
   if (record.panels && typeof record.panels === 'object' && !Array.isArray(record.panels)) {
-    const panels: Record<string, { render(ctx: unknown): unknown }> = {};
-    for (const [slot, value] of Object.entries(record.panels as Record<string, unknown>)) {
+    const panels: Record<string, PluginPanel> = Object.create(null);
+    for (const [id, value] of Object.entries(record.panels as Record<string, unknown>)) {
       if (!value || typeof value !== 'object') continue;
       const panel = { ...value } as Record<string, unknown>;
       if (typeof panel.render !== 'function') continue;
-      panels[slot] = { render: panel.render as (ctx: unknown) => unknown };
+      panels[id] = {
+        slot: typeof panel.slot === 'string' ? panel.slot : id,
+        title: typeof panel.title === 'string' ? panel.title : undefined,
+        unframed: panel.unframed === true,
+        render: panel.render as PluginPanel['render'],
+      };
     }
     module.panels = panels;
+  }
+  if (Array.isArray(record.menus)) {
+    module.menus = record.menus
+      .filter((item): item is PluginMenuItem => !!item && typeof item === 'object' &&
+        typeof item.target === 'string' && typeof item.title === 'string' && typeof item.command === 'string')
+      .map(({ target, title, command, args }) => ({
+        target, title, command, args: args === undefined ? undefined : JSON.parse(JSON.stringify(args)),
+      }));
   }
   if (Array.isArray(record.settings)) {
     const fields: PluginSettingsField[] = [];
@@ -239,18 +312,26 @@ function messageOf(e: unknown): string {
 }
 
 export class Kernel {
+  private selectionEpoch = 0;
+  getSelectionEpoch(): number { return this.selectionEpoch; }
   readonly bridge: typeof window.plug;
   readonly manager: TerminalManager;
   private state: KernelState;
   private readonly listeners = new Set<() => void>();
   private api: LayoutApi | null = null;
+  private readonly loading = new Map<string, { url: string; controller: AbortController; completion?: Promise<void> }>();
   private readonly plugins = new Map<string, LoadedPlugin>();
+  private readonly workingPlugins = new Map<string, Pick<LoadedPlugin, 'meta' | 'module'>>();
   private readonly pluginErrors = new Map<string, string>();
+  private readonly failedPlugins = new Map<string, string>();
+  private readonly retiring = new Map<string, { done: Promise<void>; timeout?: number }>();
   private themeLoadedUrl = '';
   private baseTheme = FALLBACK_THEME;
   private readonly pendingThemeHues = new Map<string, { value: number }>();
   private themeHueTimer: number | undefined;
   private savingThemeHue = false;
+  private themeRequest = 0;
+  private settingsRevision = 0;
   private layoutLoadSeq = 0;
   private layoutTarget = '';
   private viewPersistTimer: number | null = null;
@@ -262,6 +343,7 @@ export class Kernel {
     this.bridge = bridge;
     this.state = {
       ready: false,
+      notificationFocus: 0,
       fatalError: null,
       info: null,
       world: clone(DEFAULT_WORLD),
@@ -365,10 +447,28 @@ export class Kernel {
     this.patch({ toasts: this.state.toasts.filter((t) => t.id !== id) });
   }
 
+  activateNote(note: ToastMessage): void {
+    if (note.terminalAddress) {
+      const pane = findPaneByAddress(this.state.world, note.terminalAddress);
+      if (pane) {
+        this.patch({ overlay: null, notificationFocus: this.state.notificationFocus + 1 });
+        const key = tabKeyOf(pane.spaceKey, pane.tabId);
+        if (this.state.view.zoomed[key] && this.state.view.zoomed[key] !== pane.paneId) {
+          this.updateView((view) => { view.zoomed[key] = null; return view; });
+        }
+        this.focusPane(pane.spaceKey, pane.tabId, pane.paneId, true);
+      }
+    }
+    if (note.id) {
+      this.dismissToast(note.id);
+      void this.bridge.dismissNativeNote(note.id).catch(() => {});
+    }
+  }
+
   private applyZoom(zoom: unknown): void {
-    const n = typeof zoom === 'number' && Number.isFinite(zoom) ? Math.min(1.6, Math.max(0.7, zoom)) : 1;
-    const root = document.documentElement as HTMLElement & { style: CSSStyleDeclaration & { zoom?: string } };
-    root.style.zoom = String(n);
+    // WTerm writes DOMRect measurements back as CSS lengths. Page zoom keeps
+    // those measurements in the same units as clientWidth and clientHeight.
+    window.plug.setPageZoom(typeof zoom === 'number' ? zoom : 1);
   }
 
   async boot(): Promise<void> {
@@ -376,6 +476,15 @@ export class Kernel {
     this.booted = true;
     try {
       this.worldUnsubs.push(
+        this.bridge.onAutomation(async (call, subscribeAbort) => {
+          const controller = new AbortController();
+          subscribeAbort(() => controller.abort());
+          try { return { value: await this.automation(call, controller.signal) }; }
+          catch (error) {
+            if (error instanceof AutomationError) return { error: { code: error.code, message: error.message, details: error.details } };
+            throw error;
+          }
+        }),
         this.bridge.onWorld((snapshot) => {
           this.handleWorldSnapshot(snapshot);
         }),
@@ -385,6 +494,7 @@ export class Kernel {
         this.bridge.onNote((note) => {
           this.addToast(note);
         }),
+        this.bridge.onNoteFocus((note) => this.activateNote(note)),
         this.bridge.onStreamClosed((event) => {
           // manager already listens directly; nothing else required here.
           void event;
@@ -411,10 +521,10 @@ export class Kernel {
         mods,
       };
       this.applyZoom(settings.zoom);
-      this.manager.updateWorld(world, true);
+      this.manager.updateWorld(world);
       this.emit();
       await this.reconcileTheme();
-      await this.reconcilePlugins();
+      this.reconcilePlugins();
       await this.reconcileLayout();
       this.patch({ ready: true });
       this.focusActiveTerminal();
@@ -427,6 +537,11 @@ export class Kernel {
     window.clearTimeout(this.themeHueTimer);
     this.themeHueTimer = undefined;
     void this.saveThemeHues();
+    for (const load of this.loading.values()) load.controller.abort();
+    this.loading.clear();
+    for (const plugin of this.plugins.values()) this.stopPlugin(plugin);
+    this.plugins.clear();
+    this.workingPlugins.clear();
     for (const unsub of this.worldUnsubs) unsub();
     this.worldUnsubs = [];
     for (const timer of this.toastTimers.values()) window.clearTimeout(timer);
@@ -436,22 +551,105 @@ export class Kernel {
   }
 
   handleWorldSnapshot(snapshot: WorldSnapshot): void {
+    const previousWorld = this.state.world;
     const previousAddress = this.getActiveAddress();
+    const view = clone(this.state.view);
+    let viewChanged = false;
+    const oldTabs = new Map(
+      listSpaces(previousWorld)
+        .flatMap(listTabs)
+        .map((tab) => [tab.tabKey, tab]),
+    );
+    const activeTab = this.getActiveContext().tabEntry?.tabKey;
+    const hadFocus = document.activeElement?.closest('.plug-terminal-wrap') != null;
+    let refocus = false;
+    const liveTabKeys = new Set<string>();
+    for (const entry of listSpaces(snapshot)) {
+      for (const tab of listTabs(entry)) {
+        const key = tab.tabKey;
+        liveTabKeys.add(key);
+        const oldTab = oldTabs.get(key);
+        if (oldTab && reconcilePaneSlots(view, key, oldTab.tab.root, tab.tab.root)) {
+          viewChanged = true;
+          if (key === activeTab && hadFocus) refocus = true;
+        }
+        const panes = listPanes(tab.tab.root);
+        const focusedId = view.focused[key];
+        if (focusedId && !panes.some((p) => p.id === focusedId)) {
+          const oldPanes = oldTab ? listPanes(oldTab.tab.root) : [];
+          const closingIndex = oldPanes.findIndex((p) => p.id === focusedId);
+          const history = view.previousFocused?.[key];
+          let next: string | null =
+            history && history !== focusedId && panes.some((p) => p.id === history) ? history : null;
+          if (!next && oldPanes.length > 1) {
+            const neighbor =
+              oldPanes[closingIndex + 1]?.id ??
+              (closingIndex > 0 ? oldPanes[closingIndex - 1]?.id : undefined);
+            if (neighbor && panes.some((p) => p.id === neighbor)) next = neighbor;
+          }
+          if (!next) next = panes[0]?.id ?? null;
+          if (next) view.focused[key] = next;
+          else delete view.focused[key];
+          if (view.previousFocused) delete view.previousFocused[key];
+          viewChanged = true;
+        }
+        const zoomedId = view.zoomed[key];
+        if (zoomedId && !panes.some((p) => p.id === zoomedId)) {
+          view.zoomed[key] = null;
+          viewChanged = true;
+        }
+      }
+    }
+    // A missing machine snapshot can be temporary. Retire local geometry only
+    // when the same machine reports a document without a previously known tab.
+    for (const space of listSpaces(previousWorld)) {
+      if (!snapshot.connected || !snapshot.docs.some((doc) => doc.machine === space.machine && !doc.error))
+        continue;
+      for (const { tabKey } of listTabs(space)) {
+        if (liveTabKeys.has(tabKey)) continue;
+        delete view.previousFocused?.[tabKey];
+        delete view.layoutOps?.[tabKey];
+        delete view.layoutOverrides?.[tabKey];
+        for (const key of Object.keys(view.weights)) {
+          if (key.startsWith(tabKey + ':')) delete view.weights[key];
+        }
+        viewChanged = true;
+      }
+    }
+    for (const key of Object.keys(view.focused)) {
+      if (!liveTabKeys.has(key)) {
+        delete view.focused[key];
+        viewChanged = true;
+      }
+    }
+    for (const key of Object.keys(view.zoomed)) {
+      if (!liveTabKeys.has(key)) {
+        delete view.zoomed[key];
+        viewChanged = true;
+      }
+    }
     this.manager.updateWorld(snapshot);
-    this.patch({ world: snapshot });
+    if (viewChanged) {
+      this.state = { ...this.state, world: snapshot, view };
+      this.emit();
+      this.scheduleViewPersist();
+    } else {
+      this.patch({ world: snapshot });
+    }
     const nextAddress = this.getActiveAddress();
     if (previousAddress && previousAddress !== nextAddress) {
       this.manager.clearSelection(previousAddress);
     }
-    if (nextAddress && previousAddress !== nextAddress) {
+    if (nextAddress && (previousAddress !== nextAddress || refocus)) {
       this.focusActiveTerminal();
     }
   }
 
   async handleModsSnapshot(snapshot: ModSnapshot): Promise<void> {
+    if (snapshot.revision <= this.state.mods.revision) return;
     this.patch({ mods: snapshot });
+    this.reconcilePlugins();
     await this.reconcileTheme();
-    await this.reconcilePlugins();
     await this.reconcileLayout();
   }
 
@@ -515,13 +713,14 @@ export class Kernel {
       foreground: theme.foreground,
       cursor: theme.accent || theme.foreground,
       selectionBg:
-        theme.selectionBg ||
-        `color-mix(in srgb, ${theme.accent || theme.foreground} 32%, transparent)`,
+        theme.selectionBg || `color-mix(in srgb, ${theme.accent || theme.foreground} 32%, transparent)`,
       palette: Array.isArray(theme.ansi) ? [...theme.ansi] : undefined,
     });
   }
 
   async reconcileTheme(force = false): Promise<void> {
+    // Even returning to the already applied theme supersedes pending loads.
+    const request = ++this.themeRequest;
     const { meta, id } = this.themeMeta(this.state.settings, this.state.mods);
     if (!meta) {
       if (force || this.state.themeId !== 'kernel-fallback') {
@@ -534,11 +733,13 @@ export class Kernel {
       const response = await fetch(meta.url, { cache: 'no-store' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const raw: unknown = await response.json();
+      if (request !== this.themeRequest) return;
       const theme = validateTheme(raw);
       if (theme.name === undefined) theme.name = meta.title;
       this.themeLoadedUrl = meta.url;
       this.applyThemeAppearance(theme, id);
     } catch (e) {
+      if (request !== this.themeRequest) return;
       const message = `Theme "${id}" failed: ${messageOf(e)}`;
       this.addToast({ title: 'Theme error', body: message, tone: 'error' });
       // Keep the previously working theme applied and roll the selection back so the UI
@@ -548,96 +749,404 @@ export class Kernel {
           this.state.themeId && this.state.themeId !== 'kernel-fallback' ? this.state.themeId : 'dark';
         try {
           const rolled = await this.bridge.setSettings({ theme: previous });
-          this.state = { ...this.state, settings: rolled };
-          this.emit();
+          if (request !== this.themeRequest) return;
+          this.applySettingsWrite(rolled);
         } catch {}
       }
     }
   }
 
-  private createPluginContext(pluginId: string): PluginContext {
+  private createPluginContext(
+    meta: ModMeta,
+    signal: AbortSignal,
+    fields: PluginSettingsField[] | undefined,
+    redact: (message: string) => string,
+    sensitive: Set<string>,
+    lifetime: PluginLifetime,
+  ): PluginContext {
+    const pluginId = meta.id;
+    const instance = crypto.randomUUID();
+    const api = this.api!;
+    const call = async <K extends HostOperation['kind']>(
+      operation: HostOperation & { kind: K },
+    ): Promise<Awaited<ReturnType<PluginHost[K]>>> => {
+      signal.throwIfAborted();
+      const id = crypto.randomUUID();
+      const cancel = () => this.bridge.hostCancel(id);
+      signal.addEventListener('abort', cancel, { once: true });
+      try {
+        const result = await this.bridge.hostCall(id, operation);
+        signal.throwIfAborted();
+        return result as Awaited<ReturnType<PluginHost[K]>>;
+      } finally {
+        signal.removeEventListener('abort', cancel);
+      }
+    };
+    const secret = async (request: SecretRequest) => {
+      signal.throwIfAborted();
+      if (request.kind === 'set' && request.value) sensitive.add(request.value);
+      const value = await this.bridge.pluginSecret(pluginId, request);
+      signal.throwIfAborted();
+      if (typeof value === 'string' && value) sensitive.add(value);
+      return value;
+    };
     return {
       pluginId,
-      api: this.api!,
-      React: this.api?.React,
-      html: this.api?.html,
-      storage: {
-        get: () => this.bridge.getPluginData(pluginId),
-        set: (value) => this.bridge.setPluginData(pluginId, value),
+      onCleanup: (cleanup) => { signal.throwIfAborted(); lifetime.register(cleanup); },
+      api: {
+        getState: () => {
+          signal.throwIfAborted();
+          const { world, settings, view, theme } = this.state;
+          return clone({ world, settings, view, theme });
+        },
+        userHome: () => { signal.throwIfAborted(); return api.info()?.userHome; },
+        selectSpace: (key) => { signal.throwIfAborted(); api.selectSpace(key); },
+        spaceNew: (opts) => { signal.throwIfAborted(); return api.spaceNew(opts); },
+        invokeCommand: (id, args, request) => {
+          signal.throwIfAborted();
+          return api.invokePluginCommand(pluginId, id, args, request ? AbortSignal.any([request, signal]) : signal);
+        },
+        listSpaces: () => {
+          signal.throwIfAborted();
+          const { world } = this.state;
+          return clone(listSpaces(world).map((entry) => ({
+            key: entry.key, machine: entry.machine, space: entry.space,
+            terminals: listTabs(entry).flatMap(({ tab }) => listPanes(tab.root))
+              .flatMap((pane) => terminalForAddress(world, paneAddress(entry.machine, pane)) ?? []),
+          })));
+        },
+        getActiveAddress: () => { signal.throwIfAborted(); return api.getActiveAddress(); },
+        useWorld: () => {
+          const world = api.useWorld();
+          return api.React.useMemo(() => clone(world), [world]);
+        },
+        useTheme: () => {
+          const theme = api.useTheme();
+          return api.React.useMemo(() => clone(theme), [theme]);
+        },
+        getPaletteItems: () => api.getPaletteItems().map((item) => ({
+          ...item,
+          run: async () => { signal.throwIfAborted(); await item.run(); },
+        })),
+        action: async (name, args) => { signal.throwIfAborted(); return api.action(name, args); },
+        dispatchAction: async (name, args) => { signal.throwIfAborted(); await this.dispatchAction(name, args, signal); },
+        bridge: {
+          sendInput: async (address, bytes) => {
+            signal.throwIfAborted();
+            return this.bridge.sendInput(address, bytes);
+          },
+          onWorld: (callback) => {
+            signal.throwIfAborted();
+            const unsubscribe = this.bridge.onWorld((world) => {
+              if (signal.aborted) return;
+              void Promise.resolve().then(() => {
+                if (!signal.aborted) return callback(world);
+              }).catch((error) => {
+                if (!signal.aborted) this.pluginDiagnostic(meta, 'event', 'error', redact(messageOf(error)));
+              });
+            });
+            let subscribed = true;
+            const stop = () => {
+              if (!subscribed) return;
+              subscribed = false;
+              signal.removeEventListener('abort', stop);
+              unsubscribe();
+            };
+            signal.addEventListener('abort', stop, { once: true });
+            return stop;
+          },
+        },
       },
-      getSetting: (key: string, fallback?: unknown) => {
-        const raw = this.state.settings.pluginSettings;
-        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-          const values = (raw as Record<string, unknown>)[pluginId];
-          if (values && typeof values === 'object' && !Array.isArray(values)) {
-            const found = (values as Record<string, unknown>)[key];
-            if (found !== undefined) return found;
+      signal,
+      React: api.React,
+      html: api.html,
+      createPortal,
+      openWindow: ({ title = pluginId, width = 800, height = 600 } = {}) => {
+        signal.throwIfAborted();
+        const child = window.open(
+          'about:blank',
+          'plug-panel-' + crypto.randomUUID(),
+          `popup,width=${Math.round(width)},height=${Math.round(height)}`,
+        );
+        if (!child) throw new Error('Could not open plugin window');
+        child.document.title = title;
+        const disposeTooltips = installTooltips(child);
+        let tooltipTheme: ThemeTokens | undefined;
+        const syncTooltipTheme = () => {
+          if (tooltipTheme === this.state.theme) return;
+          tooltipTheme = this.state.theme;
+          for (const [key, value] of Object.entries(themeCssVariables(tooltipTheme))) {
+            child.document.documentElement.style.setProperty(key, value);
           }
-        }
-        return fallback;
+        };
+        syncTooltipTheme();
+        const unsubscribe = this.subscribe(syncTooltipTheme);
+        const close = () => child.close();
+        signal.addEventListener('abort', close, { once: true });
+        child.addEventListener('pagehide', () => {
+          signal.removeEventListener('abort', close);
+          unsubscribe();
+          disposeTooltips();
+        }, { once: true });
+        return child;
       },
-      setSetting: async (key: string, value: unknown) => {
-        const raw = this.state.settings.pluginSettings;
-        const all: Record<string, Record<string, unknown>> = {};
-        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-          for (const [pid, vals] of Object.entries(raw as Record<string, unknown>)) {
-            if (vals && typeof vals === 'object' && !Array.isArray(vals)) {
-              all[pid] = { ...(vals as Record<string, unknown>) };
+      host: {
+        realpath: (path) => call({ kind: 'realpath', path }),
+        readText: (path) => call({ kind: 'readText', path }),
+        writeText: (path, text) => call({ kind: 'writeText', path, text }),
+        request: (options) => {
+          for (const [name, value] of Object.entries(options.headers ?? {})) {
+            if (/authorization|cookie|token|key/i.test(name) && value) {
+              sensitive.add(value);
+              const token = /^(?:Bearer|Basic)\s+(.+)$/i.exec(value)?.[1];
+              if (token) sensitive.add(token);
             }
           }
-        }
-        all[pluginId] = { ...(all[pluginId] ?? {}), [key]: value };
-        await this.setSettings({ pluginSettings: all });
+          return call({ kind: 'request', options });
+        },
+        run: (file, args = [], cwd) => call({ kind: 'run', file, args, cwd }),
+        spawn: (file, args = [], options = {}) =>
+          openPluginProcess(this.bridge.pluginProcess, signal, lifetime, instance, file, args, options.cwd),
       },
+      terminal: {
+        selection: (address) => { signal.throwIfAborted(); return this.manager.readSelection(address); },
+        read: (address, options) => { signal.throwIfAborted(); return this.manager.readText(address, options); },
+      },
+      secrets: {
+        get: async (name) => await secret({ kind: 'get', name }) as string | undefined,
+        set: async (name, value) => { await secret({ kind: 'set', name, value }); },
+        has: async (name) => await secret({ kind: 'has', name }) === true,
+        delete: async (name) => { await secret({ kind: 'delete', name }); },
+      },
+      log: (message) => {
+        signal.throwIfAborted();
+        this.pluginDiagnostic(meta, 'plugin', 'info', redact(String(message)));
+      },
+      views: {
+        slots: () => [...(this.state.layout?.pluginSlots ?? [])],
+        openOverlay: (contributionId) => {
+          signal.throwIfAborted();
+          if (!this.state.layout?.pluginSlots?.includes('workspace.overlay') ||
+            this.plugins.get(pluginId)?.ctx.signal !== signal ||
+            !this.getPluginPanels('workspace.overlay').some((view) =>
+              view.pluginId === pluginId && view.contributionId === contributionId)) return false;
+          this.setOverlay(`plugin:${JSON.stringify([pluginId, contributionId])}`);
+          return true;
+        },
+        closeOverlay: () => {
+          signal.throwIfAborted();
+          if (this.getPluginOverlay()?.pluginId === pluginId) this.setOverlay(null);
+        },
+      },
+      storage: {
+        get: async () => {
+          signal.throwIfAborted();
+          const value = await this.bridge.getPluginData(pluginId);
+          signal.throwIfAborted();
+          return value;
+        },
+        set: async (value) => { signal.throwIfAborted(); return this.bridge.setPluginData(pluginId, value); },
+      },
+      getSetting: (key, fallback) => {
+        signal.throwIfAborted();
+        return this.getPluginSetting(pluginId, key, fallback, fields ?? []);
+      },
+      setSetting: async (key, value) => { signal.throwIfAborted(); await this.setPluginSetting(pluginId, key, value); },
       notify: (title, body, tone) => {
+        signal.throwIfAborted();
         this.addToast({ title, body, tone });
       },
     };
   }
 
-  async reconcilePlugins(): Promise<void> {
+  private stopPlugin(plugin: LoadedPlugin): void {
+    plugin.controller.abort();
+  }
+
+  private publishPlugins(): void {
+    const overlay = this.getPluginOverlay();
+    this.patch({
+      ...(overlay && !this.getPluginPanels('workspace.overlay').some((view) =>
+        view.pluginId === overlay.pluginId && view.contributionId === overlay.contributionId) ? { overlay: null } : {}),
+      pluginErrors: Object.fromEntries(this.pluginErrors),
+      pluginRevision: this.state.pluginRevision + 1,
+    });
+  }
+
+  // Imports and activation must never hold up Layout or terminal startup.
+  reconcilePlugins(defer = new Set<string>()): void {
     if (!this.api) return;
-    const desired = this.state.mods.plugins.filter(
-      (p) => !isDisabled(this.state.settings, 'plugin', p.id) && !p.error,
+    const desired = new Map(
+      this.state.mods.plugins
+        .filter((p) => !isDisabled(this.state.settings, 'plugin', p.id))
+        .map((p) => [p.id, p]),
     );
-    const desiredIds = new Set(desired.map((p) => p.id));
-    for (const id of [...this.plugins.keys()]) {
-      if (!desiredIds.has(id)) this.plugins.delete(id);
+    for (const [id, load] of this.loading) {
+      if (!desired.get(id)?.error && desired.get(id)?.url === load.url) continue;
+      this.loading.delete(id);
+      load.controller.abort();
     }
     let changed = false;
-    for (const meta of desired) {
-      const existing = this.plugins.get(meta.id);
-      if (existing && existing.url === meta.url) continue;
-      try {
-        const mod = await importModule(`${meta.url}&pluginLoad=${Date.now()}`);
-        const pluginModule = normalizePluginModule(mod.default);
-        const ctx = this.createPluginContext(meta.id);
-        this.plugins.set(meta.id, { id: meta.id, url: meta.url, module: pluginModule, ctx });
-        this.pluginErrors.delete(meta.id);
-        changed = true;
-      } catch (e) {
-        const message = `Plugin "${meta.id}" failed: ${messageOf(e)}`;
-        this.pluginErrors.set(meta.id, message);
-        if (existing) {
-          // Keep the last working module active; surface the failed save.
-          this.addToast({ title: 'Plugin reload failed', body: message, tone: 'error' });
-        } else {
-          this.addToast({ title: 'Plugin load failed', body: message, tone: 'error' });
-        }
-        changed = true;
-      }
+    for (const [id, plugin] of this.plugins) {
+      if (desired.has(id)) continue;
+      this.plugins.delete(id);
+      this.stopPlugin(plugin);
+      changed = true;
     }
-    for (const id of [...this.pluginErrors.keys()]) {
-      if (!desiredIds.has(id)) {
+    for (const id of this.pluginErrors.keys()) {
+      if (!desired.has(id)) {
         this.pluginErrors.delete(id);
         changed = true;
       }
     }
-    if (changed || this.state.pluginRevision === 0) {
-      this.patch({
-        pluginErrors: Object.fromEntries(this.pluginErrors),
-        pluginRevision: this.state.pluginRevision + 1,
+    for (const id of this.failedPlugins.keys()) {
+      if (!desired.has(id)) this.failedPlugins.delete(id);
+    }
+    for (const id of this.workingPlugins.keys()) {
+      if (!desired.has(id)) this.workingPlugins.delete(id);
+    }
+    if (changed) this.publishPlugins();
+    for (const meta of desired.values()) {
+      if (defer.has(meta.id) || meta.error || this.failedPlugins.get(meta.id) === meta.url ||
+        this.plugins.get(meta.id)?.url === meta.url || this.loading.get(meta.id)?.url === meta.url)
+        continue;
+      const controller = new AbortController();
+      const attempt: { url: string; controller: AbortController; completion?: Promise<void> } = { url: meta.url, controller };
+      this.loading.set(meta.id, attempt);
+      attempt.completion = this.loadPlugin(meta, controller);
+    }
+  }
+
+  private redactPluginMessage(meta: ModMeta, sensitive: Set<string>, message: string): string {
+      for (const value of [...sensitive].sort((a, b) => b.length - a.length)) message = message.split(value).join('[redacted]');
+      return message.replace(/https?:\/\/[^\s]+/gi, (raw) => {
+        try {
+          const url = new URL(raw);
+          if (url.origin === new URL(meta.url).origin) return url.pathname.split('/').slice(4).join('/');
+        } catch {}
+        return '[URL redacted]';
+      }).slice(0, 1024);
+  }
+
+  private createPlugin(meta: ModMeta, module: PluginModule, attempt: AbortSignal): {
+    plugin: LoadedPlugin; unlink: () => void;
+  } {
+    attempt.throwIfAborted();
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    attempt.addEventListener('abort', abort, { once: true });
+    const sensitive = new Set<string>();
+    const redact = (message: string) => this.redactPluginMessage(meta, sensitive, message);
+    const { signal } = controller;
+    const lifetime = new PluginLifetime(signal, (error) =>
+      this.pluginDiagnostic(meta, 'cleanup', 'error', redact(messageOf(error))));
+    const ctx = this.createPluginContext(meta, signal, module.settings, redact, sensitive, lifetime);
+    return {
+      plugin: { id: meta.id, url: meta.url, meta, module, ctx, controller, lifetime, redact },
+      unlink: () => attempt.removeEventListener('abort', abort),
+    };
+  }
+
+  private async startPlugin(plugin: LoadedPlugin): Promise<void> {
+    const { id, module, ctx, lifetime } = plugin;
+    const start = Promise.resolve().then(async () => {
+      ctx.signal.throwIfAborted();
+      lifetime.register(await module.start?.(ctx));
+    });
+    const done = lifetime.retired(start);
+    this.retiring.set(id, { done, timeout: module.cleanupTimeoutMs });
+    void done.then(() => {
+      if (this.retiring.get(id)?.done === done) this.retiring.delete(id);
+    }, () => {});
+    await start;
+    ctx.signal.throwIfAborted();
+  }
+
+  private async rollbackPlugin(previous: Pick<LoadedPlugin, 'meta' | 'module'>, signal: AbortSignal): Promise<void> {
+    const retiring = this.retiring.get(previous.meta.id);
+    if (retiring) await waitForPluginRetirement(retiring.done, signal, retiring.timeout);
+    const { plugin, unlink } = this.createPlugin(previous.meta, previous.module, signal);
+    try {
+      plugin.lifetime.register(await plugin.module.activate?.(plugin.ctx));
+      signal.throwIfAborted();
+      await this.startPlugin(plugin);
+      this.plugins.set(plugin.id, plugin);
+      this.pluginDiagnostic(previous.meta, 'rollback', 'ready');
+    } catch (error) {
+      this.stopPlugin(plugin);
+      throw new Error(plugin.redact(messageOf(error)));
+    } finally {
+      unlink();
+    }
+  }
+
+  private async loadPlugin(meta: ModMeta, controller: AbortController): Promise<void> {
+    const { id, url } = meta;
+    const { signal } = controller;
+    let stage: PluginDiagnostic['stage'] = 'import';
+    let candidate: ReturnType<Kernel['createPlugin']> | undefined;
+    let previous: Pick<LoadedPlugin, 'meta' | 'module'> | undefined;
+    try {
+      const mod = await importModule(url);
+      if (signal.aborted) return;
+      const module = normalizePluginModule(mod.default);
+      stage = 'activate';
+      candidate = this.createPlugin(meta, module, signal);
+      const { plugin } = candidate;
+      plugin.lifetime.register(await module.activate?.(plugin.ctx));
+      if (signal.aborted) return;
+      previous = this.workingPlugins.get(id);
+      const active = this.plugins.get(id);
+      if (active) {
+        this.stopPlugin(active);
+        this.plugins.delete(id);
+        this.publishPlugins();
+      }
+      const retiring = this.retiring.get(id);
+      if (retiring) {
+        stage = 'cleanup';
+        await waitForPluginRetirement(retiring.done, signal, retiring.timeout);
+      }
+      signal.throwIfAborted();
+      stage = 'start';
+      await this.startPlugin(plugin);
+      signal.throwIfAborted();
+      this.pluginErrors.delete(id);
+      this.failedPlugins.delete(id);
+      this.plugins.set(id, plugin);
+      this.workingPlugins.set(id, { meta, module });
+      this.pluginDiagnostic(meta, 'reload', 'ready');
+    } catch (e) {
+      if (signal.aborted) return;
+      const detail = candidate?.plugin.redact(messageOf(e)) ?? this.redactPluginMessage(meta, new Set(), messageOf(e));
+      this.failedPlugins.set(id, url);
+      this.pluginDiagnostic(meta, stage, 'error', detail);
+      if (candidate) this.stopPlugin(candidate.plugin);
+      let message = `Plugin "${id}" failed: ${detail}`;
+      if (stage === 'start' && previous && candidate?.plugin.module.rollbackOnStartFailure !== false) {
+        try {
+          await this.rollbackPlugin(previous, signal);
+          if (signal.aborted) return;
+          message += ' · Previous revision restarted';
+        } catch (error) {
+          if (signal.aborted) return;
+          const rollbackError = messageOf(error);
+          this.pluginDiagnostic(previous.meta, 'rollback', 'error', rollbackError);
+          message += ` · Rollback failed: ${rollbackError}`;
+        }
+      }
+      this.pluginErrors.set(id, message);
+      this.addToast({
+        title: this.plugins.has(id) ? 'Plugin reload failed' : 'Plugin load failed',
+        body: message,
+        tone: 'error',
       });
+    } finally {
+      candidate?.unlink();
+      if (this.loading.get(id)?.controller === controller) {
+        this.loading.delete(id);
+        this.publishPlugins();
+      }
     }
   }
 
@@ -667,6 +1176,7 @@ export class Kernel {
       const message = `Layout "${this.state.settings.layout}" is unavailable.`;
       this.layoutTarget = '';
       this.patch({
+        ...(this.getPluginOverlay() ? { overlay: null } : {}),
         layout: {
           id: this.state.settings.layout,
           url: '',
@@ -731,14 +1241,18 @@ export class Kernel {
         throw new Error('layout factory did not return a React component');
       }
       const css = typeof mod.css === 'string' ? mod.css : '';
+      const pluginSlots = Array.isArray(mod.pluginSlots)
+        ? mod.pluginSlots.filter((value): value is string => typeof value === 'string') : undefined;
       if (this.layoutTarget !== targetKey) return;
       this.applyLayoutCss(css);
       this.patch({
+        ...(this.getPluginOverlay() && !pluginSlots?.includes('workspace.overlay') ? { overlay: null } : {}),
         layout: {
           id: meta.id,
           url: meta.url,
           Component: component as ComponentType,
           css,
+          pluginSlots,
           error: null,
           keptOld: false,
           loading: false,
@@ -772,17 +1286,75 @@ export class Kernel {
     }
   }
 
-  getPluginPanels(slot: string): Array<{ pluginId: string; render: () => unknown }> {
-    const out: Array<{ pluginId: string; render: () => unknown }> = [];
+  getPluginPanels(slot: string, placement: PluginPlacement = {}, ref?: PluginViewRef) {
+    const out = [];
     for (const plugin of this.plugins.values()) {
-      const panel = plugin.module.panels?.[slot];
-      if (!panel) continue;
-      out.push({
-        pluginId: plugin.id,
-        render: () => panel.render(plugin.ctx),
-      });
+      if (plugin.ctx.signal.aborted || (ref && ref.pluginId !== plugin.id)) continue;
+      for (const [id, panel] of Object.entries(plugin.module.panels ?? {})) {
+        if (panel.slot !== slot || (ref && ref.contributionId !== id)) continue;
+        out.push({
+          pluginId: plugin.id,
+          contributionId: id,
+          title: panel.title ?? plugin.module.title ?? plugin.meta.title,
+          unframed: panel.unframed,
+          url: plugin.url,
+          render: () => plugin.ctx.signal.aborted ? null : panel.render(plugin.ctx, { ...placement }),
+        });
+      }
     }
     return out;
+  }
+
+  getPluginOverlay(): PluginViewRef | null {
+    if (!this.state.overlay?.startsWith('plugin:')) return null;
+    try {
+      const [pluginId, contributionId] = JSON.parse(this.state.overlay.slice(7));
+      return typeof pluginId === 'string' && typeof contributionId === 'string' ? { pluginId, contributionId } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  loadPluginMenu: LayoutPluginApi['loadPluginMenu'] = (target, placement, signal, append) => {
+    for (const plugin of this.plugins.values()) {
+      const provide = plugin.module.provideMenu;
+      if (!provide) continue;
+      const lifetime = AbortSignal.any([signal, plugin.ctx.signal]);
+      const current = () => !lifetime.aborted && this.plugins.get(plugin.id) === plugin;
+      void Promise.resolve().then(() => current() ? provide(plugin.ctx, target, { ...placement }, lifetime) : [])
+        .then((items) => {
+          if (!current() || !Array.isArray(items)) return;
+          const actions = items.flatMap((item, index) => {
+            if (typeof item?.title !== 'string' || !item.title) return [];
+            const run = item.run;
+            return [{
+              key: JSON.stringify([plugin.id, 'async', index]), title: item.title,
+              disabled: typeof run !== 'function',
+              run: async () => {
+                if (!current() || !run) return;
+                try { await run(); }
+                catch (error) { if (!plugin.ctx.signal.aborted) this.reportPluginError(plugin.id, messageOf(error), 'command'); }
+              },
+            }];
+          });
+          if (actions.length) append(actions);
+        }).catch((error) => {
+          if (current()) this.reportPluginError(plugin.id, messageOf(error), 'command');
+        });
+    }
+  };
+
+  getPluginMenu(target: string, placement: PluginPlacement) {
+    return [...this.plugins.values()].flatMap((plugin) => (plugin.module.menus ?? [])
+      .filter((item) => item.target === target && plugin.module.commands?.[item.command])
+      .map((item, index) => ({
+        key: JSON.stringify([plugin.id, index]),
+        title: item.title,
+        run: async () => {
+          if (this.plugins.get(plugin.id) === plugin)
+            await this.runPluginCommand(item.command, item.args, plugin.id, placement);
+        },
+      })));
   }
 
   getPluginSettingsSchemas(): Array<{ pluginId: string; title: string; fields: PluginSettingsField[] }> {
@@ -798,33 +1370,55 @@ export class Kernel {
     return out;
   }
 
-  getPluginSetting(pluginId: string, key: string, fallback?: unknown): unknown {
+  getPluginSetting(
+    pluginId: string,
+    key: string,
+    fallback?: unknown,
+    fields = this.plugins.get(pluginId)?.module.settings,
+  ): unknown {
     const raw = this.state.settings.pluginSettings;
-    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    if (raw && typeof raw === 'object' && !Array.isArray(raw) && Object.hasOwn(raw, pluginId)) {
       const values = (raw as Record<string, unknown>)[pluginId];
-      if (values && typeof values === 'object' && !Array.isArray(values)) {
-        const found = (values as Record<string, unknown>)[key];
-        if (found !== undefined) return found;
+      if (values && typeof values === 'object' && !Array.isArray(values) && Object.hasOwn(values, key)) {
+        return (values as Record<string, unknown>)[key];
       }
     }
-    return fallback;
+    return fallback === undefined ? fields?.find((field) => field.key === key)?.default : fallback;
   }
 
   async setPluginSetting(pluginId: string, key: string, value: unknown): Promise<void> {
-    const raw = this.state.settings.pluginSettings;
-    const all: Record<string, Record<string, unknown>> = {};
-    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-      for (const [pid, vals] of Object.entries(raw as Record<string, unknown>)) {
-        if (vals && typeof vals === 'object' && !Array.isArray(vals)) {
-          all[pid] = { ...(vals as Record<string, unknown>) };
-        }
-      }
+    try {
+      this.applySettingsWrite(await this.bridge.setPluginSetting(pluginId, key, value));
+    } catch (e) {
+      this.addToast({ title: 'Settings failed', body: messageOf(e), tone: 'error' });
+      throw e;
     }
-    all[pluginId] = { ...(all[pluginId] ?? {}), [key]: value };
-    await this.setSettings({ pluginSettings: all });
   }
 
-  reportPluginError(pluginId: string, message: string): void {
+  private applySettingsWrite({ settings, revision }: Awaited<ReturnType<Window['plug']['setSettings']>>): void {
+    if (revision <= this.settingsRevision) return;
+    this.settingsRevision = revision;
+    this.patch({ settings });
+    this.applyThemeAppearance();
+  }
+
+  private pluginDiagnostic(
+    meta: ModMeta, stage: PluginDiagnostic['stage'], outcome: PluginDiagnostic['outcome'], message?: string,
+  ): void {
+    this.bridge.pluginDiagnostic({ id: meta.id, source: meta.source, generation: this.pluginGeneration(meta.url), stage, outcome, message });
+  }
+
+  private pluginGeneration(url: string): string {
+    return /\/~gen-(\d+)\//.exec(url)?.[1] ?? '';
+  }
+
+  reportPluginError(pluginId: string, message: string, stage: PluginDiagnostic['stage'] = 'render', url?: string): void {
+    const plugin = this.plugins.get(pluginId);
+    if (url && plugin?.url !== url) return;
+    if (plugin) {
+      message = plugin.redact(message);
+      this.pluginDiagnostic(plugin.meta, stage, 'error', message);
+    }
     const full = `Plugin "${pluginId}" runtime error: ${message}`;
     if (this.pluginErrors.get(pluginId) === full) return;
     this.pluginErrors.set(pluginId, full);
@@ -832,23 +1426,32 @@ export class Kernel {
     this.addToast({ title: 'Plugin error contained', body: full, tone: 'error' });
   }
 
-  async runPluginCommand(commandId: string, args?: unknown, owner?: string): Promise<boolean> {
-    for (const plugin of this.plugins.values()) {
-      if (owner && plugin.id !== owner) continue;
-      const command = plugin.module.commands?.[commandId];
-      if (!command) continue;
-      try {
-        const ctx = plugin.ctx as unknown as Record<string, unknown>;
-        await command.run({
-          ...(args && typeof args === 'object' ? (args as Record<string, unknown>) : {}),
-          ...ctx,
-        });
-      } catch (e) {
-        this.reportPluginError(plugin.id, messageOf(e));
-      }
+  async runPluginCommand(commandId: string, args?: unknown, owner?: string, placement?: PluginPlacement): Promise<boolean> {
+    const matches = owner === undefined
+      ? [...this.plugins.values()].filter((plugin) => plugin.module.commands?.[commandId])
+      : [this.plugins.get(owner)];
+    if (matches.length > 1) {
+      this.addToast({
+        title: 'Ambiguous plugin command',
+        body: `${commandId} is registered by ${matches.map((plugin) => plugin?.id).join(', ')}`,
+        tone: 'error',
+      });
       return true;
     }
-    return false;
+    const plugin = matches[0];
+    const command = plugin?.module.commands?.[commandId];
+    if (!plugin || !command || plugin.ctx.signal.aborted) return false;
+    try {
+      await command.run({
+        ...(args && typeof args === 'object' ? (args as Record<string, unknown>) : {}),
+        ...plugin.ctx,
+        args,
+        placement,
+      });
+    } catch (e) {
+      if (!plugin.ctx.signal.aborted) this.reportPluginError(plugin.id, messageOf(e), 'command');
+    }
+    return true;
   }
 
   getPluginCommands(): Array<{ id: string; title: string; pluginId: string }> {
@@ -870,28 +1473,16 @@ export class Kernel {
   }> {
     const out: Array<{ title: string; command: string; args?: unknown; words?: string; pluginId: string }> =
       [];
-    const seen = new Set<string>();
-    for (const meta of this.state.mods.plugins) {
-      if (isDisabled(this.state.settings, 'plugin', meta.id) || meta.error) continue;
-      if (!this.plugins.has(meta.id)) continue;
-      for (const entry of meta.palette ?? []) {
-        const key = `${entry.command}|${JSON.stringify(entry.args ?? null)}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push({ ...entry, pluginId: meta.id });
-      }
-    }
     for (const plugin of this.plugins.values()) {
-      for (const entry of plugin.module.palette ?? []) {
-        const key = `${entry.command}|${JSON.stringify(entry.args ?? null)}`;
+      const seen = new Set<string>();
+      const palette = [...(plugin.meta.palette ?? []), ...(plugin.module.palette ?? [])];
+      for (const entry of palette) {
+        const key = JSON.stringify([entry.command, entry.args === undefined ? [] : [entry.args]]);
         if (seen.has(key)) continue;
         seen.add(key);
         out.push({ ...entry, pluginId: plugin.id });
       }
-      const paletteCommands = new Set([
-        ...(plugin.module.palette ?? []).map((p) => p.command),
-        ...(this.state.mods.plugins.find((m) => m.id === plugin.id)?.palette ?? []).map((p) => p.command),
-      ]);
+      const paletteCommands = new Set(palette.map((p) => p.command));
       for (const [id, command] of Object.entries(plugin.module.commands ?? {})) {
         if (paletteCommands.has(id)) continue;
         out.push({ title: command.title || id, command: id, pluginId: plugin.id });
@@ -910,16 +1501,23 @@ export class Kernel {
 
   async setSettings(patch: Record<string, unknown>): Promise<Settings> {
     try {
-      const next = await this.bridge.setSettings(patch);
-      this.state = { ...this.state, settings: next };
+      const previous = this.state.settings;
+      this.applySettingsWrite(await this.bridge.setSettings(patch));
+      const next = this.state.settings;
       if ('zoom' in patch) this.applyZoom(next.zoom);
-      this.emit();
+      if ('disabledMods' in patch) {
+        const enabled = this.state.mods.plugins.filter(({ id }) =>
+          isDisabled(previous, 'plugin', id) && !isDisabled(next, 'plugin', id));
+        this.reconcilePlugins(new Set(enabled.map(({ id }) => id)));
+        for (const { id } of enabled) {
+          void this.reloadPlugin(id);
+        }
+      }
       if ('layout' in patch) {
         await this.reconcileLayout();
         this.focusActiveTerminal();
       }
       if ('theme' in patch) await this.reconcileTheme();
-      if ('disabledMods' in patch) await this.reconcilePlugins();
       return next;
     } catch (e) {
       this.addToast({ title: 'Settings failed', body: messageOf(e), tone: 'error' });
@@ -965,10 +1563,53 @@ export class Kernel {
     }
   }
 
+  async reloadPlugin(id: string): Promise<PluginReloadResult> {
+    try {
+      const snapshot = await this.bridge.reloadMods(id);
+      await this.handleModsSnapshot(snapshot);
+      const meta = snapshot.plugins.find((plugin) => plugin.id === id);
+      if (!meta) return { status: 'missing' };
+      if (isDisabled(this.state.settings, 'plugin', id)) return { status: 'disabled' };
+      if (meta.error) return { status: 'failed', message: meta.error };
+      const pending = this.loading.get(id);
+      if (pending?.url === meta.url) {
+        await new Promise<void>((resolve) => {
+          const signal = pending.controller.signal;
+          const done = () => {
+            signal.removeEventListener('abort', done);
+            resolve();
+          };
+          if (signal.aborted) done();
+          else signal.addEventListener('abort', done, { once: true });
+          void pending.completion?.then(done);
+        });
+      }
+      if (this.plugins.get(id)?.url === meta.url) return { status: 'ready', generation: this.pluginGeneration(meta.url) };
+      if (this.failedPlugins.get(id) === meta.url)
+        return { status: 'failed', message: this.pluginErrors.get(id) ?? 'Plugin failed to load' };
+      return { status: 'superseded' };
+    } catch (error) {
+      return { status: 'failed', message: messageOf(error) };
+    }
+  }
+
+  getPluginStatus(id: string) {
+    const active = this.plugins.get(id);
+    const failed = this.failedPlugins.get(id);
+    const pending = this.loading.get(id);
+    return {
+      active: active && !active.ctx.signal.aborted ? this.pluginGeneration(active.url) : undefined,
+      failed: failed ? this.pluginGeneration(failed) : undefined,
+      pending: pending ? this.pluginGeneration(pending.url) : undefined,
+      message: this.pluginErrors.get(id),
+    };
+  }
+
   reportLayoutError(message: string): void {
     const layout = this.state.layout;
     if (!layout) return;
     this.patch({
+      ...(this.getPluginOverlay() ? { overlay: null } : {}),
       layout: {
         ...layout,
         Component: null,
@@ -994,7 +1635,11 @@ export class Kernel {
 
   updateView(mutator: (view: LocalView) => LocalView, source?: 'navigation' | 'pointer' | 'cancel'): void {
     const previousAddress = this.getActiveAddress();
+    const previousView = this.state.view;
     const next = mutator(clone(this.state.view));
+    if (previousView.activeSpace !== next.activeSpace ||
+      JSON.stringify(previousView.spaces) !== JSON.stringify(next.spaces) ||
+      JSON.stringify(previousView.focused) !== JSON.stringify(next.focused)) this.selectionEpoch++;
     this.state = { ...this.state, view: next, paneFocusRequest: source ? { source } : this.state.paneFocusRequest };
     const nextAddress = this.getActiveAddress();
     if (previousAddress && previousAddress !== nextAddress) {
@@ -1002,6 +1647,225 @@ export class Kernel {
     }
     this.emit();
     this.scheduleViewPersist();
+  }
+
+  private async automation({ method, target, params }: RendererCall, signal: AbortSignal): Promise<unknown> {
+    if (signal.aborted) throw new AutomationError('cancelled', 'Renderer request was cancelled');
+    if (!this.state.ready) throw new AutomationError('unavailable', 'Renderer is starting');
+    if (method === 'selection') {
+      const { spaceEntry, tabEntry, pane, machine, address } = this.getActiveContext();
+      return { epoch: this.selectionEpoch, machine, spaceId: spaceEntry?.space.id ?? null,
+        tabId: tabEntry?.tab.id ?? null, paneId: pane?.id ?? null, terminal: address,
+        zoom: tabEntry ? this.state.view.zoomed[tabEntry.tabKey] ?? null : null };
+    }
+    if (method === 'command.list' || method === 'plugin.action.list') {
+      return [...this.plugins.values()].filter((plugin) => !plugin.ctx.signal.aborted && (!params.owner || plugin.id === params.owner))
+        .flatMap((plugin) => Object.entries(plugin.module.commands ?? {}).flatMap(([id, command]) =>
+          command.automation ? [{ ...command.automation, owner: plugin.id, id, available: true }] : []));
+    }
+    if (method === 'command.invoke' || method === 'plugin.action.invoke') {
+      return this.invokeAdvertisedCommand(params, target, signal);
+    }
+    if (method === 'plugin.list') return this.state.mods.plugins.map((mod) => ({
+      id: mod.id, title: mod.title, version: mod.version, enabled: !isDisabled(this.state.settings, 'plugin', mod.id),
+      active: this.plugins.has(mod.id), hasError: !!this.state.pluginErrors?.[mod.id],
+    }));
+    if (method === 'plugin.log.list') return this.state.logs.filter((entry) => entry.event === 'plugin-lifecycle' &&
+      (params.owner === undefined || entry.id === params.owner)).slice(-Math.max(1, Number(params.lines ?? 50))).map((entry) => ({
+        t: entry.t, pluginId: entry.id, stage: entry.stage, outcome: entry.outcome,
+      }));
+    if (method === 'plugin.enable' || method === 'plugin.disable') {
+      const id = String(params.owner);
+      if (!this.state.mods.plugins.some((item) => item.id === id)) throw new AutomationError('target_gone', 'Plugin is absent');
+      if (isDisabled(this.state.settings, 'plugin', id) === (method === 'plugin.enable')) await this.toggleMod('plugin', id);
+      return { owner: id, enabled: !isDisabled(this.state.settings, 'plugin', id) };
+    }
+    if (method.startsWith('plugin.pane.')) {
+      const owner = String(params.owner);
+      const contribution = String(params.contribution);
+      const plugin = this.plugins.get(owner);
+      if (!plugin || plugin.ctx.signal.aborted) throw new AutomationError('unavailable', 'Plugin is unavailable');
+      if (method === 'plugin.pane.close') {
+        const overlay = this.getPluginOverlay();
+        if (overlay?.pluginId !== owner || overlay.contributionId !== contribution) {
+          throw new AutomationError('target_gone', 'Plugin overlay is not open');
+        }
+        plugin.ctx.views.closeOverlay();
+      } else if (!plugin.ctx.views.openOverlay(contribution)) {
+        throw new AutomationError('unavailable', 'Layout does not expose the requested plugin overlay');
+      }
+      return { owner, contribution };
+    }
+    if (method === 'ui.inspect') return { layout: this.state.layout?.id ?? null, theme: this.state.settings.theme, overlay: this.state.overlay };
+    if (method === 'server.reload_config') {
+      const previous = this.state.settings;
+      const settings = await this.bridge.getSettings();
+      this.patch({ settings });
+      this.applyZoom(settings.zoom);
+      await this.handleModsSnapshot(await this.bridge.reloadMods());
+      return { reloaded: true, layoutChanged: previous.layout !== settings.layout, themeChanged: previous.theme !== settings.theme };
+    }
+    if (method === 'ui.settings.set' && isAutomationRecord(params.patch)) {
+      const settings = await this.setSettings(params.patch);
+      return { applied: Object.fromEntries(Object.keys(params.patch).map((key) => [key, settings[key]])) };
+    }
+    if (method === 'ui.theme.set' || method === 'ui.layout.set') {
+      const kind = method === 'ui.theme.set' ? 'theme' : 'layout';
+      const id = String(params.name);
+      const catalog = kind === 'theme' ? this.state.mods.themes : this.state.mods.layouts;
+      if (!catalog.some((item) => item.id === id && !item.error)) throw new AutomationError('target_gone', 'Requested mod is unavailable');
+      const settings = await this.setSettings({ [kind]: id });
+      return { id: settings[kind] };
+    }
+    if (method === 'popup.close') {
+      const wasOpen = this.state.overlay !== null;
+      this.setOverlay(null);
+      return { closed: wasOpen };
+    }
+    if (!target) throw new AutomationError('target_gone', 'Selection is unavailable');
+    const key = spaceKey(target.machine, target.spaceId);
+    const entry = findSpaceEntry(this.state.world, key);
+    const tab = entry?.space.tabs.find((item) => item.id === target.tabId);
+    const pane = tab && listPanes(tab.root).find((item) => item.id === target.paneId);
+    if (!entry || (target.tabId && !tab) ||
+      (target.paneId && (!pane || paneAddress(target.machine, pane) !== target.terminal))) {
+      throw new AutomationError('target_gone', 'Target no longer matches the renderer');
+    }
+    if (method.endsWith('.focus')) {
+      if (params.epoch !== undefined && params.epoch !== this.selectionEpoch) return { focused: false, reason: 'selection_changed' };
+      if (method === 'space.focus') this.selectSpace(key);
+      else if (method === 'tab.focus' && tab) this.selectTab(key, tab.id);
+      else if (pane && tab) this.focusPane(key, tab.id, pane.id);
+      return { ...target, focused: true };
+    }
+    if ((method === 'pane.read' || method === 'pane.selection.read') && target.terminal) {
+      const result = method === 'pane.read'
+        ? this.manager.readText(target.terminal, { area: 'viewport', count: Number(params.lines ?? 50) })
+        : this.manager.readSelection(target.terminal);
+      if (result.status !== 'ready') throw new AutomationError('unavailable', 'Terminal surface is unavailable');
+      return { ...result, ...('rows' in result ? { text: result.rows.map((row) => row.text + (row.wrapsToNext ? '' : '\n')).join('') } : {}),
+        source: 'visible', terminal: target.terminal };
+    }
+    if (method === 'pane.scroll' && target.terminal) {
+      const scrollTop = this.manager.scrollRows(target.terminal, Number(params.delta));
+      if (scrollTop === null) throw new AutomationError('unavailable', 'Terminal surface is not mounted');
+      return { ...target, scrollTop };
+    }
+    if (!tab) throw new AutomationError('unavailable', 'Tab geometry is unavailable');
+    const tabKey = tabKeyOf(key, tab.id);
+    const layout = this.state.layout?.Component as LayoutAutomation | undefined;
+    if (method === 'pane.zoom' && pane) {
+      const active = this.state.view.zoomed[tabKey] === pane.id;
+      if (active !== params.zoom) this.toggleZoom(key, tab.id, pane.id);
+      return { ...target, zoom: params.zoom };
+    }
+    if ((method === 'pane.swap' || method === 'pane.move') && pane) {
+      const peer = listPanes(tab.root).find((item) => item.id === params.targetId);
+      if (!peer || peer.id === pane.id) throw new AutomationError('target_gone', 'Peer Pane is unavailable in this Tab');
+      this.movePane(tabKey, pane.id, peer.id, method === 'pane.swap' ? 'center' : params.direction as 'up' | 'down' | 'left' | 'right');
+      return { ...target, peerId: peer.id };
+    }
+    if (method === 'pane.neighbor' || method === 'pane.edges' || method === 'pane.focus_direction') {
+      if (!pane || !layout?.paneRects) throw new AutomationError('unavailable', 'Layout does not provide mounted Pane geometry');
+      const rects = layout.paneRects(tabKey);
+      if (method === 'pane.edges') return { ...target, edges: Object.fromEntries(directions.map((direction) => [direction, neighbor(rects, pane.id, direction)])) };
+      const paneId = neighbor(rects, pane.id, params.direction as Direction);
+      if (method === 'pane.focus_direction') {
+        if (!paneId || !listPanes(tab.root).some((item) => item.id === paneId)) {
+          throw new AutomationError('target_gone', 'No Pane in that direction');
+        }
+        this.focusPane(key, tab.id, paneId);
+      }
+      return { ...target, neighborId: paneId };
+    }
+    if (!layout?.effectiveArrangement) throw new AutomationError('unavailable', 'Layout does not provide an effective arrangement');
+    if (method === 'layout.apply') {
+      const next = parseArrangement(params.arrangement, tab.root);
+      const signature = JSON.stringify(listPanes(tab.root).map((item) => [item.id, item.content.terminal]).sort());
+      this.updateView((view) => {
+        (view.layoutOverrides ??= {})[tabKey] = { root: next.root, signature };
+        delete view.layoutOps?.[tabKey];
+        if (view.swaps && typeof view.swaps === 'object') delete (view.swaps as Record<string, unknown>)[tabKey];
+        for (const id of Object.keys(view.weights)) if (id.startsWith(`${tabKey}:`)) delete view.weights[id];
+        view.zoomed[tabKey] = next.zoom;
+        if (next.selection) view.focused[tabKey] = next.selection;
+        else delete view.focused[tabKey];
+        return view;
+      });
+      return { ...target, applied: true };
+    }
+    const root = layout.effectiveArrangement(tab.root, tabKey, this.state.view);
+    const weights = (node: LayoutNode): number => viewWeight(this.state.view, tabKey, node.id) ?? node.size?.weight ?? 1;
+    const tree = (node: LayoutNode): unknown => node.type === 'block' ? { paneId: node.id, weight: weights(node) } :
+      { id: node.id, axis: node.type, weight: weights(node), children: node.children.map(tree) };
+    if (method === 'pane.layout' || method === 'layout.export') return {
+      ...target, version: 1, root: tree(root), zoom: this.state.view.zoomed[tabKey] ?? null, selection: this.state.view.focused[tabKey] ?? null,
+    };
+    if (method === 'layout.set_split_ratio' || method === 'pane.resize') {
+      const find = (node: LayoutNode): LayoutNode | undefined => {
+        if (node.id === params.containerId) return node;
+        if (node.type !== 'block') for (const child of node.children) {
+          const result = find(child);
+          if (result) return result;
+        }
+      };
+      const node = find(root);
+      if (!node || node.type === 'block' || node.children.length !== 2) throw new AutomationError('unavailable', 'Target is not a binary split');
+      const [first, second] = node.children;
+      if (!first || !second) throw new AutomationError('unavailable', 'Split children are unavailable');
+      const total = weights(first) + weights(second);
+      const ratio = method === 'pane.resize' ? Math.min(0.9, Math.max(0.1, weights(first) / total + Number(params.delta))) : Number(params.ratio);
+      this.setWeights(tabKey, { [first.id]: total * ratio, [second.id]: total * (1 - ratio) });
+      return { ...target, root: tree(root), ratio };
+    }
+    throw new AutomationError('unavailable', 'The active Layout does not provide this operation');
+  }
+
+  async invokeAdvertisedCommand(params: Record<string, unknown>, target: RendererCall['target'], signal: AbortSignal): Promise<unknown> {
+    const owner = String(params.owner);
+    const id = String(params.command);
+    const plugin = this.plugins.get(owner);
+    const command = plugin && Object.hasOwn(plugin.module.commands ?? {}, id) ? plugin.module.commands?.[id] : undefined;
+    const advertisement = command?.automation;
+    if (!plugin || !command || !advertisement || plugin.ctx.signal.aborted) {
+      throw new AutomationError('unavailable', 'Advertised command is unavailable');
+    }
+    if (advertisement.target && (!target ||
+      (advertisement.target === 'tab' && !target.tabId) || (advertisement.target === 'pane' && !target.paneId))) {
+      throw new AutomationError('invalid_params', 'Command requires an explicit target');
+    }
+    validate(advertisement.input as Schema, params.args ?? null, 'args');
+    const combined = AbortSignal.any([signal, plugin.ctx.signal]);
+    const key = target && spaceKey(target.machine, target.spaceId);
+    const placement = target && key ? { machine: target.machine, spaceKey: key,
+      tabKey: target.tabId ? tabKeyOf(key, target.tabId) : undefined,
+      paneId: target.paneId, address: target.terminal ?? undefined } : undefined;
+    let cancel: () => void = () => {};
+    try {
+      const retired = new Promise<never>((_, reject) => {
+        cancel = () => reject(new AutomationError(plugin.ctx.signal.aborted ? 'provider_retired' : 'cancelled', 'Command provider or request ended'));
+        if (combined.aborted) cancel();
+        else combined.addEventListener('abort', cancel, { once: true });
+      });
+      const output = await Promise.race([retired, Promise.resolve().then(() => {
+        combined.throwIfAborted();
+        return command.run({ ...plugin.ctx, signal: combined, args: params.args, placement });
+      })]);
+      if (combined.aborted || this.plugins.get(owner) !== plugin) throw new AutomationError('provider_retired', 'Command provider retired');
+      try {
+        const encoded = JSON.stringify(output ?? null);
+        if (encoded === undefined) throw new Error('Not JSON');
+        const value: unknown = JSON.parse(encoded);
+        validate(advertisement.output as Schema, value, 'result');
+        return value;
+      } catch { throw new AutomationError('invalid_result', 'Command result violates its advertised JSON contract'); }
+    } catch (error) {
+      if (error instanceof AutomationError) throw error;
+      this.reportPluginError(owner, messageOf(error), 'command');
+      throw new AutomationError('command_failed', 'Plugin command failed');
+    } finally {
+      combined.removeEventListener('abort', cancel);
+    }
   }
 
   focusActiveTerminal(): void {
@@ -1039,13 +1903,20 @@ export class Kernel {
   }
 
   focusPane(spaceKeyValue: string, tabId: string, paneId: string, focusTerminal = true, source: 'navigation' | 'pointer' = 'navigation'): void {
+    const key = tabKeyOf(spaceKeyValue, tabId);
+    const tabEntry = this.findTabInWorld(this.state.world, key);
     const active = this.getActiveContext();
     const request = source === 'pointer' && active.tabEntry?.tabKey === tabKeyOf(spaceKeyValue, tabId) &&
       active.pane?.id === paneId ? 'cancel' : source;
     this.updateView((view) => {
+      const previous = resolveActivePane(tabEntry, view.focused[key])?.id;
       view.activeSpace = spaceKeyValue;
       view.spaces[spaceKeyValue] = tabId;
-      view.focused[tabKeyOf(spaceKeyValue, tabId)] = paneId;
+      if (previous && previous !== paneId) {
+        view.previousFocused = view.previousFocused || {};
+        view.previousFocused[key] = previous;
+      }
+      view.focused[key] = paneId;
       const zoomKey = tabKeyOf(spaceKeyValue, tabId);
       if (view.zoomed[zoomKey] && view.zoomed[zoomKey] !== paneId) view.zoomed[zoomKey] = null;
       return view;
@@ -1065,17 +1936,34 @@ export class Kernel {
 
   toggleZoom(spaceKeyValue: string, tabId: string, paneId: string): void {
     const key = tabKeyOf(spaceKeyValue, tabId);
+    const tabEntry = this.findTabInWorld(this.state.world, key);
     this.updateView((view) => {
+      const previous = resolveActivePane(tabEntry, view.focused[key])?.id;
+      if (previous && previous !== paneId) {
+        view.previousFocused = view.previousFocused || {};
+        view.previousFocused[key] = previous;
+      }
       view.zoomed[key] = view.zoomed[key] === paneId ? null : paneId;
       view.focused[key] = paneId;
       return view;
     });
+    this.focusActiveTerminal();
   }
 
   setWeight(tabKeyValue: string, nodeId: string, weight: number): void {
-    const w = Math.max(0.15, Math.min(8, weight));
+    this.setWeights(tabKeyValue, { [nodeId]: weight });
+  }
+
+  setWeights(tabKeyValue: string, weights: Record<string, number>): void {
+    const changes: Record<string, number> = {};
+    for (const [id, weight] of Object.entries(weights)) {
+      const key = `${tabKeyValue}:${id}`;
+      const value = Number.isFinite(weight) ? Math.max(0.001, Math.min(1e6, weight)) : 1;
+      if (this.state.view.weights[key] !== value) changes[key] = value;
+    }
+    if (!Object.keys(changes).length) return;
     this.updateView((view) => {
-      view.weights[`${tabKeyValue}:${nodeId}`] = w;
+      Object.assign(view.weights, changes);
       return view;
     });
   }
@@ -1088,31 +1976,50 @@ export class Kernel {
   ): void {
     if (!sourcePaneId || !targetPaneId || sourcePaneId === targetPaneId) return;
     if (!['up', 'down', 'left', 'right', 'center'].includes(direction)) return;
+    const tabEntry = this.findTabInWorld(this.state.world, tabKeyValue);
+    const targetPane = tabEntry ? listPanes(tabEntry.tab.root).find((p) => p.id === targetPaneId) : null;
+    const targetSlotWeight =
+      viewWeight(this.state.view, tabKeyValue, targetPaneId) ?? targetPane?.size?.weight ?? 1;
     this.updateView((view) => {
       const raw = view.layoutOps;
       const all: Record<string, LocalPaneOp[]> =
         raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
       const list = Array.isArray(all[tabKeyValue]) ? [...all[tabKeyValue]!] : [];
-      list.push(
-        direction === 'center'
-          ? { type: 'swap', a: sourcePaneId, b: targetPaneId }
-          : {
-              type: 'move',
-              source: sourcePaneId,
-              target: targetPaneId,
-              direction: direction as 'up' | 'down' | 'left' | 'right',
-            },
-      );
-      all[tabKeyValue] = list;
-      view.layoutOps = all;
-      view.focused[tabKeyValue] = sourcePaneId;
-      view.zoomed[tabKeyValue] = null;
-      if (direction !== 'center') {
+      if (direction === 'center') {
+        list.push({ type: 'swap', a: sourcePaneId, b: targetPaneId });
+        swapWeightKeys(view, tabKeyValue, sourcePaneId, targetPaneId);
+      } else {
+        const wrapperId = `nlocal-${list.length}-${direction}-${sourcePaneId}-${targetPaneId}`;
+        list.push({
+          type: 'move',
+          source: sourcePaneId,
+          target: targetPaneId,
+          direction: direction as 'up' | 'down' | 'left' | 'right',
+        });
+        view.weights[`${tabKeyValue}:${wrapperId}`] = targetSlotWeight;
         view.weights[`${tabKeyValue}:${sourcePaneId}`] = 1;
         view.weights[`${tabKeyValue}:${targetPaneId}`] = 1;
       }
+      all[tabKeyValue] = list;
+      view.layoutOps = all;
+      const previous = resolveActivePane(tabEntry, view.focused[tabKeyValue])?.id;
+      if (previous && previous !== sourcePaneId) {
+        view.previousFocused = view.previousFocused || {};
+        view.previousFocused[tabKeyValue] = previous;
+      }
+      view.focused[tabKeyValue] = sourcePaneId;
+      view.zoomed[tabKeyValue] = null;
       return view;
     });
+    this.focusActiveTerminal();
+  }
+
+  private findTabInWorld(world: WorldSnapshot, tabKeyValue: string): ActiveContext['tabEntry'] {
+    for (const entry of listSpaces(world)) {
+      const tab = listTabs(entry).find((t) => t.tabKey === tabKeyValue);
+      if (tab) return tab;
+    }
+    return null;
   }
 
   focusTerminalAddress(address: string): void {
@@ -1152,35 +2059,49 @@ export class Kernel {
     const a = activeEl.getBoundingClientRect();
     const acx = a.left + a.width / 2;
     const acy = a.top + a.height / 2;
-    let best: { id: string; score: number } | null = null;
+    let best: { id: string; edge: number; overlap: number; center: number } | null = null;
     for (const el of panes) {
       const id = el.dataset.plugPaneId;
       if (!id || id === paneId) continue;
       const r = el.getBoundingClientRect();
       const cx = r.left + r.width / 2;
       const cy = r.top + r.height / 2;
-      const dx = cx - acx;
-      const dy = cy - acy;
-      let primary = 0;
+      let aligned = false;
+      let edge = 0;
       let overlap = 0;
-      if (direction === 'left' && r.right <= a.left + 4) {
-        primary = -dx;
+      let center = 0;
+      if (direction === 'left') {
+        aligned = r.right <= a.left + 4;
+        edge = Math.max(0, a.left - r.right);
         overlap = Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top);
-      } else if (direction === 'right' && r.left >= a.right - 4) {
-        primary = dx;
+        center = Math.abs(cy - acy);
+      } else if (direction === 'right') {
+        aligned = r.left >= a.right - 4;
+        edge = Math.max(0, r.left - a.right);
         overlap = Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top);
-      } else if (direction === 'up' && r.bottom <= a.top + 4) {
-        primary = -dy;
+        center = Math.abs(cy - acy);
+      } else if (direction === 'up') {
+        aligned = r.bottom <= a.top + 4;
+        edge = Math.max(0, a.top - r.bottom);
         overlap = Math.min(a.right, r.right) - Math.max(a.left, r.left);
-      } else if (direction === 'down' && r.top >= a.bottom - 4) {
-        primary = dy;
+        center = Math.abs(cx - acx);
+      } else if (direction === 'down') {
+        aligned = r.top >= a.bottom - 4;
+        edge = Math.max(0, r.top - a.bottom);
         overlap = Math.min(a.right, r.right) - Math.max(a.left, r.left);
+        center = Math.abs(cx - acx);
       } else {
         continue;
       }
-      if (primary <= 0) continue;
-      const score = primary - Math.max(0, overlap) * 0.01;
-      if (!best || score < best.score) best = { id, score };
+      if (!aligned || overlap <= 1) continue;
+      const better =
+        !best ||
+        edge < best.edge - 0.5 ||
+        (Math.abs(edge - best.edge) <= 0.5 && overlap > best.overlap + 0.5) ||
+        (Math.abs(edge - best.edge) <= 0.5 &&
+          Math.abs(overlap - best.overlap) <= 0.5 &&
+          center < best.center);
+      if (better) best = { id, edge, overlap, center };
     }
     return best?.id ?? null;
   }
@@ -1227,15 +2148,18 @@ export class Kernel {
       );
     }
     for (const entry of this.getPluginPalette()) {
-      add(
-        'Mods',
-        entry.title,
-        async () => {
-          const handled = await this.runPluginCommand(entry.command, entry.args);
-          if (!handled) await this.dispatchAction(entry.command, entry.args);
+      const plugin = this.plugins.get(entry.pluginId);
+      items.push({
+        group: 'Mods',
+        title: entry.title,
+        words: entry.words,
+        key: JSON.stringify([entry.pluginId, entry.command, entry.args === undefined ? [] : [entry.args]]),
+        run: async () => {
+          if (!plugin || this.plugins.get(entry.pluginId) !== plugin || plugin.ctx.signal.aborted) return;
+          const handled = await this.runPluginCommand(entry.command, entry.args, entry.pluginId);
+          if (!handled) await this.dispatchBuiltinAction(entry.command, entry.args);
         },
-        entry.words,
-      );
+      });
     }
     add('Mods', 'Reload mods and themes', () => this.refreshMods(), 'reload mods');
     add(
@@ -1249,38 +2173,31 @@ export class Kernel {
     return items;
   }
 
-  async dispatchAction(actionString: string, args?: unknown): Promise<void> {
-    const colon = actionString.indexOf(':');
-    const name = colon >= 0 ? actionString.slice(0, colon) : actionString;
-    const arg = colon >= 0 ? actionString.slice(colon + 1) : '';
-    if (name === 'plugin') {
-      const [owner, command] = arg.split(':');
-      if (owner && command && await this.runPluginCommand(decodeURIComponent(command), args, decodeURIComponent(owner))) return;
+  async dispatchAction(actionString: string, args?: unknown, signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
+    if (actionString.startsWith('plugin:')) {
+      const parts = actionString.slice(7).split(':');
+      try {
+        if (parts.length !== 2 || !parts[0] || !parts[1]) throw new Error();
+        const [owner, command] = parts.map(decodeURIComponent);
+        if (await this.runPluginCommand(command!, args, owner)) return;
+      } catch {}
       this.addToast({ title: 'Plugin command unavailable', body: actionString, tone: 'error' });
       return;
     }
-    if (await this.runPluginCommand(actionString, args)) return;
+    await this.dispatchBuiltinAction(actionString, args, true);
+  }
+
+  private async dispatchBuiltinAction(actionString: string, args?: unknown, allowPlugin = false): Promise<void> {
+    const colon = actionString.indexOf(':');
+    const name = colon >= 0 ? actionString.slice(0, colon) : actionString;
+    const arg = colon >= 0 ? actionString.slice(colon + 1) : '';
     const ctx = this.getActiveContext();
     const { spaceEntry, tabEntry, pane, machine, address: activeAddress } = ctx;
     try {
       switch (name) {
         case 'space.new': {
-          const activeTerminal = terminalForAddress(this.state.world, activeAddress);
-          const result = (await this.bridge.action('space.new', {
-            machine: machine ?? null,
-            folder: activeTerminal?.cwd && machine === null ? activeTerminal.cwd : undefined,
-          })) as { spaceId?: string; tabId?: string; paneId?: string } | null;
-          if (result?.spaceId) {
-            const skey = spaceKey(machine, result.spaceId);
-            this.updateView((view) => {
-              view.activeSpace = skey;
-              if (result.tabId) view.spaces[skey] = result.tabId;
-              if (result.tabId && result.paneId) view.focused[tabKeyOf(skey, result.tabId)] = result.paneId;
-              if (result.tabId) view.zoomed[tabKeyOf(skey, result.tabId)] = null;
-              return view;
-            });
-            this.focusActiveTerminal();
-          }
+          await this.getApi()?.spaceNew({ machine, inherit: true });
           break;
         }
         case 'space.close': {
@@ -1319,22 +2236,7 @@ export class Kernel {
         }
         case 'tab.new': {
           if (!spaceEntry) return;
-          const result = (await this.bridge.action('tab.new', {
-            machine: spaceEntry.machine,
-            spaceId: spaceEntry.space.id,
-            folder: spaceEntry.space.folder || undefined,
-          })) as { tabId?: string; paneId?: string } | null;
-          if (result?.tabId) {
-            const key = tabKeyOf(spaceEntry.key, result.tabId);
-            this.updateView((view) => {
-              view.activeSpace = spaceEntry.key;
-              view.spaces[spaceEntry.key] = result.tabId!;
-              if (result.paneId) view.focused[key] = result.paneId;
-              view.zoomed[key] = null;
-              return view;
-            });
-            this.focusActiveTerminal();
-          }
+          await this.getApi()?.tabNew(spaceEntry.key, spaceEntry.machine);
           break;
         }
         case 'tab.close': {
@@ -1378,8 +2280,7 @@ export class Kernel {
         case 'pane.split': {
           if (!spaceEntry || !tabEntry || !pane) return;
           const direction = arg === 'down' ? 'down' : 'right';
-          const requestedArgv =
-            args && typeof args === 'object' && 'argv' in args ? args.argv : undefined;
+          const requestedArgv = args && typeof args === 'object' && 'argv' in args ? args.argv : undefined;
           const argv = Array.isArray(requestedArgv)
             ? requestedArgv.filter((item): item is string => typeof item === 'string')
             : undefined;
@@ -1390,9 +2291,17 @@ export class Kernel {
             paneId: pane.id,
             direction,
             ...(argv && argv.length > 0 ? { argv } : {}),
-          })) as { paneId?: string } | null;
-          if (result?.paneId) {
+          })) as { paneId?: string; containerId?: string } | null;
+          // Geometry follows the authoritative snapshot. A delayed command
+          // reply must not take focus back from a newer pane or tab selection.
+          if (
+            result?.paneId &&
+            this.getActiveContext().pane?.id === pane.id &&
+            this.getActiveContext().tabEntry?.tabKey === tabEntry.tabKey
+          ) {
             this.updateView((view) => {
+              view.previousFocused = view.previousFocused || {};
+              view.previousFocused[tabEntry.tabKey] = pane.id;
               view.focused[tabEntry.tabKey] = result.paneId!;
               view.zoomed[tabEntry.tabKey] = null;
               return view;
@@ -1409,11 +2318,7 @@ export class Kernel {
             tabId: tabEntry.tab.id,
             paneId: pane.id,
           });
-          this.updateView((view) => {
-            if (view.focused[tabEntry.tabKey] === pane.id) delete view.focused[tabEntry.tabKey];
-            if (view.zoomed[tabEntry.tabKey] === pane.id) view.zoomed[tabEntry.tabKey] = null;
-            return view;
-          });
+          // Snapshot reconciliation promotes the sibling and resolves focus.
           break;
         }
         case 'pane.zoom': {
@@ -1449,8 +2354,10 @@ export class Kernel {
             list.push({ type: 'swap', a: pane.id, b: neighbor });
             all[tabEntry.tabKey] = list;
             view.layoutOps = all;
+            swapWeightKeys(view, tabEntry.tabKey, pane.id, neighbor);
             return view;
           });
+          this.focusActiveTerminal();
           break;
         }
         case 'sidebar.toggle': {
@@ -1559,6 +2466,7 @@ export class Kernel {
           await this.bridge.openFolder('userMods');
           break;
         default:
+          if (allowPlugin && await this.runPluginCommand(actionString, args)) return;
           throw new Error(`unknown action: ${actionString}`);
       }
     } catch (e) {

@@ -1,0 +1,142 @@
+import { Guidance, prepareGuidance } from './guidance.mjs';
+import { promptAdmission, promptPolicy } from './prompt.mjs';
+
+function reportedAgents(world, machine) {
+  const results = [];
+  const terminals = new Map(world.terminals.map((terminal) => [terminal.address, terminal]));
+  const visit = (node, parent) => {
+    if (node.type !== 'block') {
+      for (const child of node.children) visit(child, parent);
+      return;
+    }
+    if (!node.content.terminal) return;
+    const address = parent.machine ? `${parent.machine}/${node.content.terminal}` : node.content.terminal;
+    const terminal = terminals.get(address);
+    const status = terminal?.status;
+    if (!terminal || terminal.state === 'finished' || typeof status?.app !== 'string' || !status.app) return;
+    results.push({ ...parent, paneId: node.id, terminal: address, harness: status.app,
+      state: status.state ?? null, kind: status.kind ?? null, source: 'osc7501',
+      reportedAt: terminal.status_ms ?? null, sessionId: null, fresh: world.connected && !parent.stale,
+      submit: typeof terminal.raw?.submit === 'string' ? terminal.raw.submit : null,
+      pasteGapMs: Number.isSafeInteger(terminal.raw?.paste_gap_ms) ? terminal.raw.paste_gap_ms : null,
+      promptAvailable: false, promptUnavailableReason: 'guarded_prompt_transport_unavailable' });
+  };
+  for (const doc of world.docs) {
+    if (machine !== undefined && doc.machine !== machine) continue;
+    for (const space of doc.spaces) for (const tab of space.tabs) {
+      visit(tab.root, { machine: doc.machine, spaceId: space.id, tabId: tab.id, stale: !!doc.error });
+    }
+  }
+  return results;
+}
+
+const harnesses = [
+  'claude', 'codex', 'copilot', 'cursor', 'opencode', 'pi', 'omp', 'droid', 'devin', 'kimi',
+  'kilo', 'hermes', 'qodercli', 'qwen', 'letta', 'mastracode', 'grok', 'antigravity-cli', 'amp',
+  'kiro', 'maki', 'gemini', 'cline', 'command-code', 'crush', 'muse', 'prime-agent',
+];
+
+function startupCoverage(machine, startup) {
+  return harnesses.map((harness) => {
+    const automatic = machine === null ? startup?.automatic?.find((item) => item.harness === harness) : null;
+    return {
+      machine, harness, version: automatic?.verifiedVersion ?? null,
+      nativeMechanism: automatic?.nativeMechanism ?? null,
+      startup: automatic ? 'direct_and_shell' : 'manual',
+      resume: automatic ? 'preserve_existing_session' : 'unverified',
+      recoveryHook: 'unmanaged',
+      reason: machine !== null ? 'remote_boundary' : automatic ? null
+        : harness === 'codex' && startup?.cliPackaged ? 'startup_hook_requires_trust' : startup?.reason ?? 'native_context_unverified',
+      fallback: machine === null ? 'Ask the agent to run plug --skill in a local Plug terminal' : 'Use the local Plug CLI with --machine',
+    };
+  });
+}
+
+function StartupCoverageDialog({ ctx }) {
+  const { html } = ctx;
+  return html`<div className="plug-overlay center" onMouseDown=${event => {
+    if (event.target === event.currentTarget) ctx.views.closeOverlay();
+  }}>
+    <section className="plug-modal narrow" role="dialog" aria-modal="true" aria-label="Harness startup coverage">
+      <div className="plug-modal-head"><span className="plug-modal-title">Harness startup coverage</span></div>
+      <div className="plug-modal-body">
+        <${Guidance} ctx=${ctx} coverage=${startupCoverage} />
+      </div>
+      <div className="plug-modal-foot"><button className="plug-btn" data-plug-overlay-focus onClick=${ctx.views.closeOverlay}>Close</button></div>
+    </section>
+  </div>`;
+}
+
+export default {
+  activate: prepareGuidance,
+  panels: {
+    guidance: {
+      slot: 'plugin.info', title: 'Startup guidance',
+      render: ctx => ctx.html`<${Guidance} ctx=${ctx} coverage=${startupCoverage} />`,
+    },
+    'startup.coverage': {
+      slot: 'workspace.overlay', unframed: true,
+      render: ctx => ctx.html`<${StartupCoverageDialog} ctx=${ctx} />`,
+    },
+  },
+  commands: {
+    'agent.prompt.capability': {
+      title: 'Inspect prompt delivery capability',
+      automation: {
+        description: 'Explain preflight and required transport for a reported agent',
+        target: 'pane', effects: [],
+        input: { type: 'object', properties: {
+          sessionId: { type: 'string' }, platform: { type: 'string' },
+        }, required: ['sessionId', 'platform'], additionalProperties: false },
+        output: { type: 'object' },
+      },
+      run(ctx) {
+        const agent = reportedAgents(ctx.api.getState().world, ctx.placement.machine).find((item) =>
+          item.paneId === ctx.placement.paneId && item.terminal === ctx.placement.address);
+        const reason = promptAdmission(agent, ctx.args.sessionId);
+        if (reason && reason !== 'session_identity_unavailable') return { available: false, reason };
+        return {
+          available: false,
+          reason: 'guarded_prompt_transport_unavailable',
+          missing: [
+            ...(!agent.sessionId ? ['session_identity'] : []),
+            'session_fence', 'draft_reservation', 'ordered_submission',
+          ],
+          policy: promptPolicy(agent.harness, ctx.args.platform, agent),
+        };
+      },
+    },
+    'agent.list': {
+      title: 'List reported agents',
+      automation: {
+        description: 'List agent state reported through OSC 7501',
+        target: null, effects: [],
+        input: { type: 'object', properties: { machine: { anyOf: [{ type: 'string' }, { type: 'null' }] } }, additionalProperties: false },
+        output: { type: 'array', items: { type: 'object' } },
+      },
+      run(ctx) { return reportedAgents(ctx.api.getState().world, ctx.args?.machine); },
+    },
+    'integration.list': {
+      title: 'List harness startup coverage',
+      automation: {
+        description: 'Report verified native context support and manual discovery fallback',
+        target: null, effects: [],
+        input: { type: 'object', properties: { machine: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+          startup: { type: 'object' } }, required: ['machine'], additionalProperties: false },
+        output: { type: 'array', items: { type: 'object' } },
+      },
+      run(ctx) {
+        if (ctx.args == null) {
+          if (!ctx.views.openOverlay('startup.coverage')) {
+            ctx.notify('Harness startup coverage', 'Run plug integration list to see coverage.', 'info');
+          }
+          return [];
+        }
+        const { machine, startup } = ctx.args;
+        if (machine !== null && !ctx.api.getState().world.machines.some((entry) => entry.name === machine)) return [];
+        return startupCoverage(machine, startup);
+      },
+    },
+  },
+};
+

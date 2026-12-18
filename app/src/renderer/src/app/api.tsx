@@ -2,6 +2,7 @@ import { chordFromEvent } from './shortcut';
 import type {
   BootstrapInfo,
   KeyMap,
+  LayoutPluginApi,
   LocalView,
   ModMeta,
   ModSnapshot,
@@ -22,6 +23,8 @@ import {
   listSpaces as listSpacesUtil,
   listTabs as listTabsUtil,
   paneAddress as paneAddressUtil,
+  resolveActivePane,
+  resolveActiveTab,
   spaceKey,
   statusTone as statusToneUtil,
   tabKeyOf,
@@ -29,6 +32,7 @@ import {
 } from './world-utils';
 
 export interface PaletteEntry {
+  key?: string;
   title: string;
   words?: string;
   group: string;
@@ -38,6 +42,7 @@ export interface PaletteEntry {
 interface PluginBoundaryProps {
   kernel: Kernel;
   pluginId: string;
+  url: string;
   children?: React.ReactNode;
 }
 
@@ -52,6 +57,7 @@ class PluginErrorBoundary extends Component<PluginBoundaryProps, { error: string
     this.props.kernel.reportPluginError(
       this.props.pluginId,
       error instanceof Error ? error.message : String(error),
+      'render', this.props.url,
     );
   }
 
@@ -76,7 +82,7 @@ function PluginPanelHost({ render }: { render: () => unknown }): React.ReactElem
 
 export type PaneDropDirection = 'up' | 'down' | 'left' | 'right' | 'center';
 
-export interface LayoutApi {
+export interface LayoutApi extends LayoutPluginApi {
   React: typeof React;
   html: (strings: TemplateStringsArray, ...values: unknown[]) => React.ReactElement;
   h: typeof React.createElement;
@@ -90,13 +96,15 @@ export interface LayoutApi {
   useTheme(): ThemeTokens;
   useMods(): ModSnapshot;
   useOverlay(): string | null;
+  useNotificationFocus(): number;
   useToasts(): UiToast[];
   // State/actions
   getState(): KernelState;
   info(): BootstrapInfo | null;
   action(name: string, args?: Record<string, unknown>): Promise<unknown>;
+  invokePluginCommand(owner: string, command: string, args: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
   dispatchAction(actionString: string, args?: unknown): Promise<void>;
-  spaceNew(opts?: { name?: string; folder?: string; machine?: string | null }): Promise<unknown>;
+  spaceNew(opts?: { name?: string; folder?: string; machine?: string | null; inherit?: boolean }): Promise<unknown>;
   tabNew(
     spaceKeyValue: string,
     machine: string | null,
@@ -111,6 +119,7 @@ export interface LayoutApi {
   activatePane(spaceKeyValue: string, tabId: string, paneId: string): void;
   focusPane(spaceKeyValue: string, tabId: string, paneId: string, source?: 'navigation' | 'pointer'): void;
   toggleZoom(spaceKeyValue: string, tabId: string, paneId: string): void;
+  setWeights(tabKeyValue: string, weights: Record<string, number>): void;
   setWeight(tabKeyValue: string, nodeId: string, weight: number): void;
   movePane(
     tabKeyValue: string,
@@ -154,7 +163,6 @@ export interface LayoutApi {
     words?: string;
     pluginId: string;
   }>;
-  renderPluginPanels(slot: string): React.ReactNode[];
   getPluginSettingsSchemas(): Array<{ pluginId: string; title: string; fields: PluginSettingsField[] }>;
   getPluginSetting(pluginId: string, key: string, fallback?: unknown): unknown;
   setPluginSetting(pluginId: string, key: string, value: unknown): Promise<void>;
@@ -189,19 +197,27 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     useTheme: () => useSyncExternalStore(kernel.subscribe, () => kernel.getState().theme),
     useMods: () => useKernelStore(kernel).mods,
     useOverlay: () => useKernelStore(kernel).overlay,
+    useNotificationFocus: () => useKernelStore(kernel).notificationFocus,
     useToasts: () => useKernelStore(kernel).toasts,
     getState: () => kernel.getState(),
     info: () => kernel.getState().info,
     action: (name, args) => kernel.bridge.action(name, args ?? {}),
+    invokePluginCommand: (owner, command, args, signal) => kernel.invokeAdvertisedCommand({ owner, command, args }, undefined, signal),
     dispatchAction: (actionString, args) => kernel.dispatchAction(actionString, args),
     spaceNew: async (opts = {}) => {
       const machine = opts.machine ?? null;
+      const focusEpoch = kernel.getSelectionEpoch();
+      const active = kernel.getActiveContext();
+      const source = opts.inherit && active.machine === machine && active.address && active.spaceEntry && active.tabEntry && active.pane
+        ? { spaceId: active.spaceEntry.space.id, tabId: active.tabEntry.tab.id, paneId: active.pane.id, address: active.address }
+        : undefined;
       const result = (await kernel.bridge.action('space.new', {
         machine,
         name: opts.name,
         folder: opts.folder,
+        source,
       })) as { spaceId?: string; tabId?: string; paneId?: string } | null;
-      if (result?.spaceId) {
+      if (result?.spaceId && kernel.getSelectionEpoch() === focusEpoch) {
         const skey = spaceKey(machine, result.spaceId);
         kernel.updateView((view) => {
           view.activeSpace = skey;
@@ -216,13 +232,21 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     },
     tabNew: async (spaceKeyValue, machine, opts = {}) => {
       const parsed = kernel.parseSpaceKey(spaceKeyValue);
+      const focusEpoch = kernel.getSelectionEpoch();
+      const { world, view } = kernel.getState();
+      const entry = listSpacesUtil(world).find((item) => item.key === spaceKeyValue) ?? null;
+      const tab = resolveActiveTab(entry, view.spaces[spaceKeyValue]);
+      const pane = resolveActivePane(tab, tab ? view.focused[tab.tabKey] : undefined);
+      const address = paneAddressUtil(machine, pane);
+      const source = tab && pane && address ? { spaceId: parsed.spaceId, tabId: tab.tab.id, paneId: pane.id, address } : undefined;
       const result = (await kernel.bridge.action('tab.new', {
         machine,
         spaceId: parsed.spaceId,
         name: opts.name,
         folder: opts.folder,
+        source,
       })) as { tabId?: string; paneId?: string } | null;
-      if (result?.tabId) {
+      if (result?.tabId && kernel.getSelectionEpoch() === focusEpoch) {
         const tkey = tabKeyOf(spaceKeyValue, result.tabId);
         kernel.updateView((view) => {
           view.activeSpace = spaceKeyValue;
@@ -261,6 +285,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
       kernel.focusPane(spaceKeyValue, tabId, paneId, false, 'pointer'),
     focusPane: (spaceKeyValue, tabId, paneId, source) => kernel.focusPane(spaceKeyValue, tabId, paneId, true, source),
     toggleZoom: (spaceKeyValue, tabId, paneId) => kernel.toggleZoom(spaceKeyValue, tabId, paneId),
+    setWeights: (tabKeyValue, weights) => kernel.setWeights(tabKeyValue, weights),
     setWeight: (tabKeyValue, nodeId, weight) => kernel.setWeight(tabKeyValue, nodeId, weight),
     movePane: (tabKeyValue, sourcePaneId, targetPaneId, direction) =>
       kernel.movePane(tabKeyValue, sourcePaneId, targetPaneId, direction),
@@ -297,18 +322,27 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     dismissToast: (id) => kernel.dismissToast(id),
     getPaletteItems: () => kernel.getPaletteItems(),
     getPluginPalette: () => kernel.getPluginPalette(),
-    renderPluginPanels: (slot: string) =>
-      kernel.getPluginPanels(slot).map((panel, index) =>
+    getPluginViews: (slot) => kernel.getPluginPanels(slot).map(({ pluginId, contributionId, title, unframed }) => ({
+      pluginId, contributionId, title, unframed,
+    })),
+    getPluginOverlay: () => kernel.getPluginOverlay(),
+    loadPluginMenu: (target, placement, signal, append) => kernel.loadPluginMenu(target, placement, signal, append),
+    getPluginMenu: (target, placement) => kernel.getPluginMenu(target, placement),
+    renderPluginPanels: (slot, placement, view) =>
+      kernel.getPluginPanels(slot, placement, view).map((panel) =>
         React.createElement(
           PluginErrorBoundary,
           {
-            key: `${panel.pluginId}:${slot}:${index}:${kernel.getState().pluginRevision}`,
+            key: JSON.stringify([panel.pluginId, panel.contributionId, placement?.placementId, panel.url]),
             kernel,
             pluginId: panel.pluginId,
+            url: panel.url,
           },
           React.createElement(PluginPanelHost, { render: panel.render }),
         ),
       ),
+    reloadPlugin: (id) => kernel.reloadPlugin(id),
+    getPluginStatus: (id) => kernel.getPluginStatus(id),
     getPluginSettingsSchemas: () => kernel.getPluginSettingsSchemas(),
     getPluginSetting: (pluginId, key, fallback) => kernel.getPluginSetting(pluginId, key, fallback),
     setPluginSetting: (pluginId, key, value) => kernel.setPluginSetting(pluginId, key, value),

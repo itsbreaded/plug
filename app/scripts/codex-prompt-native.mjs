@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { diagnosticSubmissionSteps, promptPolicy, submissionSteps } from '../packages/default-bundle/mods/harness-support/prompt.mjs';
+import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore, writeReport } from './lib-run.mjs';
+
+const exe = process.env.PLUG_TEST_CODEX_EXE;
+assert.ok(exe && fs.existsSync(exe), 'Set PLUG_TEST_CODEX_EXE to a local Codex executable');
+const run = prepareRun({ prefix: 'plug-codex-prompt' });
+const profile = join(run.runDir, 'codex-profile');
+const cli = join(appDir, 'dist', 'Plug-win32-x64', 'bin', 'plug.exe');
+const multiline = process.argv.includes('--multiline');
+const diagnostic = process.argv.includes('--diagnostic');
+assert.ok(!diagnostic || multiline, 'Use --diagnostic only with --multiline');
+const separator = multiline ? '\n' : ' ';
+const payload = ['Review the fixture only.', 'A != B and café. '.repeat(100).trimEnd(), 'End of native prompt fixture.'].join(separator);
+const calls = [];
+const model = http.createServer((request, response) => {
+  const chunks = [];
+  request.on('data', (chunk) => chunks.push(chunk));
+  request.on('end', () => {
+    if (request.url !== '/v1/responses') { response.writeHead(404).end(); return; }
+    calls.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+    const item = { id: 'msg_fixture', type: 'message', role: 'assistant', status: 'completed',
+      content: [{ type: 'output_text', text: 'Fixture received.', annotations: [] }] };
+    const envelope = { id: 'resp_fixture', object: 'response', created_at: 1,
+      model: 'fixture-model', output: [item], status: 'completed',
+      usage: { input_tokens: 100, output_tokens: 4, total_tokens: 104 } };
+    const events = [
+      { type: 'response.created', response: { ...envelope, status: 'in_progress', output: [] } },
+      { type: 'response.output_item.added', output_index: 0, item: { ...item, status: 'in_progress', content: [] } },
+      { type: 'response.output_text.delta', item_id: item.id, output_index: 0, content_index: 0, delta: 'Fixture received.' },
+      { type: 'response.output_item.done', output_index: 0, item },
+      { type: 'response.completed', response: envelope },
+    ];
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.end(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''));
+  });
+});
+
+const invoke = (args, input) => {
+  const result = spawnSync(cli, ['--app-home', run.appHome, '--json', ...args], {
+    env: run.env, input, encoding: 'utf8', timeout: 12000, windowsHide: true,
+  });
+  assert.equal(result.status, 0, result.stdout || result.stderr);
+  return JSON.parse(result.stdout).result;
+};
+
+let core;
+let host;
+let observed = false;
+let intact = false;
+let matchingRequests = 0;
+let version;
+let refusedByPolicy = false;
+try {
+  const policy = promptPolicy('codex', 'win32');
+  if (multiline && !diagnostic) {
+    assert.throws(() => submissionSteps(policy, payload, true), /preservation is unverified/);
+    refusedByPolicy = true;
+    throw new Error('Native multiline acceptance is blocked by the shared policy');
+  }
+  const harnessEnv = { ...run.env, CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only', PLUG_BACKGROUND_TEST: '1' };
+  run.env = harnessEnv;
+  fs.mkdirSync(profile);
+  await new Promise((resolve) => model.listen(0, '127.0.0.1', resolve));
+  fs.writeFileSync(join(profile, 'config.toml'), `model = "fixture-model"
+model_provider = "fixture"
+check_for_update_on_startup = false
+approval_policy = "never"
+sandbox_mode = "read-only"
+
+[projects.${JSON.stringify(run.workDir)}]
+trust_level = "trusted"
+
+[model_providers.fixture]
+name = "Plug Native Fixture"
+base_url = "http://127.0.0.1:${model.address().port}/v1"
+env_key = "PLUG_TEST_CODEX_TOKEN"
+wire_api = "responses"
+requires_openai_auth = false
+supports_websockets = false
+`);
+  version = spawnSync(exe, ['--version'], { env: harnessEnv, cwd: run.workDir, windowsHide: true, encoding: 'utf8', timeout: 5000 }).stdout.trim();
+  core = await startIsolatedCore(run);
+  host = await launchApp(run, { testMode: true, mode: 'codex-prompt' });
+  for (let i = 0; i < 50 && !fs.existsSync(join(run.appHome, 'automation-v1.json')); i++) await sleep(100);
+  const pane = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
+    cwd: run.workDir, argv: [exe, '--no-daemon'], focus: true, env: {
+      CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only',
+      OPENAI_BASE_URL: `http://127.0.0.1:${model.address().port}/v1`,
+    },
+  }));
+  const record = `window.__plug.kernel.manager.records.get(${JSON.stringify(pane.terminal)})`;
+  await host.cdp.waitFor(`Boolean(${record}?.surface?.core && /fixture-model|›/.test(${record}.surface.getState().joinedText))`,
+    { timeoutMs: 20000, label: 'native Codex prompt' });
+  const modes = await host.cdp.evaluate(`({ bracketed: ${record}.surface.core.bracketedPaste(),
+    cursorApplication: ${record}.surface.core.cursorKeysApp(), kitty: ${record}.surface.core.kittyKeyboardFlags?.() ?? 0 })`);
+  assert.ok(modes.bracketed, 'Native multiline fixture needs bracketed paste');
+  assert.ok((modes.kitty & ~1) === 0, 'Native fixture expected legacy or disambiguation-only cursor encoding');
+  assert.equal(calls.length, 0);
+  const right = modes.cursorApplication ? '\x1bOC' : '\x1b[C';
+  const steps = (diagnostic ? diagnosticSubmissionSteps : submissionSteps)(policy, payload, modes.bracketed);
+  let burst = '';
+  for (const step of steps) {
+    if (step.type === 'paste') burst += step.bracketedPaste ? `\x1b[200~${step.text}\x1b[201~` : step.text;
+    else if (step.type === 'key' && burst && step.key === 'right') burst += right;
+    else if (step.type === 'pause') {
+      assert.ok(burst);
+      invoke(['pane', 'send-input', '--pane', pane.paneId, '--bytes', Buffer.from(burst).toString('base64')]);
+      burst = '';
+      await sleep(step.ms);
+    } else if (step.type === 'guard') {
+      assert.equal(calls.length, 0, 'Fixture submitted before the planned submit key');
+    } else if (step.type === 'key') invoke(['pane', 'send-keys', '--pane', pane.paneId, '--keys', step.key]);
+    else assert.fail(`Unexpected Codex fixture step: ${step.type}`);
+  }
+  const userInput = (call) => (call.input ?? [])
+    .filter((entry) => entry.role === 'user').flatMap((entry) => typeof entry.content === 'string'
+      ? [entry.content] : (entry.content ?? []).flatMap((item) => item.text ? [item.text] : []));
+  const isPrompt = (item) => item.startsWith('Review the fixture only.') && item.endsWith('End of native prompt fixture.');
+  const findPrompt = () => calls.flatMap(userInput).find(isPrompt);
+  for (const end = Date.now() + 15000; !findPrompt() && Date.now() < end;) await sleep(100);
+  const submitted = findPrompt();
+  assert.ok(submitted, `No native prompt in ${calls.length} fixture request(s)`);
+  observed = true;
+  intact = submitted === payload;
+  await sleep(450);
+  matchingRequests = calls.filter((request) => userInput(request).some(isPrompt)).length;
+  assert.equal(matchingRequests, 1, 'Expected one native request for this submitted user prompt');
+  if (!diagnostic) assert.ok(intact, 'Native prompt differed from the exact payload');
+} finally {
+  await host?.close();
+  if (core) stopIsolatedCore(run);
+  model.closeAllConnections();
+  await new Promise((resolve) => model.close(resolve));
+  const file = writeReport(diagnostic ? 'codex-prompt-native-multiline-diagnostic.json' : multiline ? 'codex-prompt-native-multiline.json' : 'codex-prompt-native.json', {
+    observed, intact, multiline, diagnostic, acceptancePassed: !diagnostic && observed && intact && matchingRequests === 1,
+    refusedByPolicy, version, coreId: core?.manifest.coreId, fixtureRequests: calls.length, matchingRequests,
+  });
+  console.log(JSON.stringify({ observed, intact, version, file }));
+}

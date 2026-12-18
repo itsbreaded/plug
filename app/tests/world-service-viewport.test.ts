@@ -1,0 +1,191 @@
+import { Buffer } from 'node:buffer';
+import { describe, expect, it, vi } from 'vitest';
+import { WorldService } from '../src/main/world-service';
+
+interface MockFunction<Args extends unknown[] = unknown[], Result = unknown> {
+  (...args: Args): Result;
+  mock: { calls: Args[] };
+  mockImplementation(fn: (...args: Args) => Result): this;
+}
+
+interface FakeClient {
+  isConnected: boolean;
+  request: MockFunction<[string, Record<string, unknown>?], Promise<unknown>>;
+  credit: MockFunction<[number, number], void>;
+  closeStream: MockFunction<[number], void>;
+}
+
+interface StreamState {
+  address: string;
+  channel: number;
+  automaticInput: boolean;
+  cols: number;
+  rows: number;
+  pendingBytes: number;
+  maxPendingBytes: number;
+  startupCredit: number;
+  preservedSize: boolean;
+  traceUntil: number;
+}
+
+interface ServiceInternals {
+  client: FakeClient;
+  streams: Map<string, StreamState>;
+  channelToAddress: Map<number, string>;
+  newRemoteTerminals: Set<string>;
+  on(event: string, listener: (event: Record<string, unknown>) => void): void;
+  runTerminal(args: Record<string, unknown>): Promise<{ address: string }>;
+  killTerminalQuiet(address: string): Promise<void>;
+  onStreamData(channel: number, payload: Buffer): void;
+  onStreamClose(channel: number, reason: unknown): void;
+}
+
+function createService() {
+  const service = new WorldService({
+    pipePath: '\\\\.\\pipe\\plug-world-service-test',
+    clipboardReader: async () => ({ hasText: false, text: '', hasImage: false, imagePng: null }),
+  });
+  const client: FakeClient = {
+    isConnected: true,
+    request: vi.fn(),
+    credit: vi.fn(),
+    closeStream: vi.fn(),
+  };
+  const internals = service as unknown as ServiceInternals;
+  internals.client = client;
+  return { service, internals, client };
+}
+
+describe('remote attach preservation', () => {
+  it('deduplicates concurrent attaches and preserves a remote grid', async () => {
+    const { service, client } = createService();
+    const get = Promise.withResolvers<{ cols: number; rows: number }>();
+    client.request.mockImplementation((method: string) => {
+      if (method === 'terminal.get') return get.promise;
+      if (method === 'terminal.attach') {
+        return Promise.resolve({
+          channel: 11,
+          automatic_input: true,
+          resize_notifications: false,
+          terminal: { address: 'm/t1', cols: 80, rows: 30 },
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    const first = service.attachTerminal('m/t1', { cols: 100, rows: 40, history: 1000 });
+    const second = service.attachTerminal('m/t1', { cols: 100, rows: 40, history: 1000 });
+    expect(second).toBe(first);
+    get.resolve({ cols: 80, rows: 30 });
+    const [a, b] = await Promise.all([first, second]);
+    expect(a).toBe(b);
+    expect(a).toMatchObject({ channel: 11, cols: 80, rows: 30, preservedSize: true });
+    const attachCall = client.request.mock.calls.find(([method]) => method === 'terminal.attach');
+    expect(attachCall?.[1]).toMatchObject({ cols: 80, rows: 30, history: 1000 });
+    expect(client.credit).toHaveBeenCalledWith(11, 256 * 1024);
+  });
+
+  it('fits a detached remote terminal whose grid is the 200x120 headless default', async () => {
+    const { service, client } = createService();
+    client.request.mockImplementation((method: string) => {
+      if (method === 'terminal.get') return Promise.resolve({ cols: 200, rows: 120 });
+      if (method === 'terminal.attach') {
+        return Promise.resolve({
+          channel: 12,
+          automatic_input: true,
+          resize_notifications: false,
+          terminal: { address: 'm/t2', cols: 100, rows: 40 },
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    const meta = await service.attachTerminal('m/t2', { cols: 100, rows: 40, history: 1000 });
+    expect(meta).toMatchObject({ cols: 100, rows: 40, preservedSize: false });
+    const attachCall = client.request.mock.calls.find(([method]) => method === 'terminal.attach');
+    expect(attachCall?.[1]).toMatchObject({ cols: 100, rows: 40 });
+  });
+
+  it('rejects an attach that was detached while terminal.get was in flight', async () => {
+    const { service, client } = createService();
+    const get = Promise.withResolvers<{ cols: number; rows: number }>();
+    client.request.mockImplementation((method: string) => {
+      if (method === 'terminal.get') return get.promise;
+      return Promise.resolve({ channel: 13, terminal: { address: 'm/t3', cols: 80, rows: 30 } });
+    });
+    const attaching = service.attachTerminal('m/t3', { cols: 100, rows: 40, history: 1000 });
+    service.detachTerminal('m/t3');
+    get.resolve({ cols: 80, rows: 30 });
+    await expect(attaching).rejects.toThrow('terminal detached while attaching');
+    expect(
+      client.request.mock.calls.some(([method]) => method === 'terminal.attach'),
+    ).toBe(false);
+  });
+
+  it('removes a Plug-launched remote terminal from first-attach tracking when killed', async () => {
+    const { internals, client } = createService();
+    client.request.mockImplementation((method: string) => {
+      if (method === 'terminal.run') return Promise.resolve({ address: 'm/t4' });
+      return Promise.resolve(undefined);
+    });
+    await internals.runTerminal({ machine: 'm', labels: {} });
+    expect(internals.newRemoteTerminals.has('m/t4')).toBe(true);
+    await internals.killTerminalQuiet('m/t4');
+    expect(internals.newRemoteTerminals.has('m/t4')).toBe(false);
+  });
+});
+
+describe('stream credit accounting', () => {
+  it('retires startup credit first, ignores stale channels, and bounds credit', () => {
+    const { service, internals, client } = createService();
+    const stream: StreamState = {
+      address: 'm/t5',
+      channel: 21,
+      automaticInput: true,
+      cols: 80,
+      rows: 24,
+      pendingBytes: 1000,
+      maxPendingBytes: 1000,
+      startupCredit: 100,
+      preservedSize: false,
+      traceUntil: 0,
+    };
+    internals.streams.set('m/t5', stream);
+    service.credit('m/t5', 21, 50);
+    expect(stream.startupCredit).toBe(50);
+    expect(stream.pendingBytes).toBe(950);
+    expect(client.credit).not.toHaveBeenCalled();
+    service.credit('m/t5', 21, 200);
+    expect(stream.startupCredit).toBe(0);
+    expect(stream.pendingBytes).toBe(750);
+    expect(client.credit).toHaveBeenCalledWith(21, 150);
+    service.credit('m/t5', 99, 50);
+    expect(stream.pendingBytes).toBe(750);
+    expect(() => service.credit('m/t5', 21, 1000)).toThrow('exceeds pending consumed backlog');
+  });
+
+  it('tags stream-data with its channel and emits the channel on close', () => {
+    const { internals, client } = createService();
+    internals.streams.set('m/t6', {
+      address: 'm/t6',
+      channel: 31,
+      automaticInput: true,
+      cols: 80,
+      rows: 24,
+      pendingBytes: 0,
+      maxPendingBytes: 0,
+      startupCredit: 0,
+      preservedSize: false,
+      traceUntil: 0,
+    });
+    internals.channelToAddress.set(31, 'm/t6');
+    const data: Array<Record<string, unknown>> = [];
+    const closed: Array<Record<string, unknown>> = [];
+    internals.on('stream-data', (event) => data.push(event));
+    internals.on('stream-closed', (event) => closed.push(event));
+    internals.onStreamData(31, Buffer.from('abc'));
+    internals.onStreamClose(31, 'closed');
+    expect(data[0]).toMatchObject({ address: 'm/t6', channel: 31 });
+    expect(data[0]?.data).toEqual(Buffer.from('abc'));
+    expect(closed[0]).toMatchObject({ address: 'm/t6', channel: 31, reason: 'closed' });
+    expect(client.credit).not.toHaveBeenCalled();
+  });
+});

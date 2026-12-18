@@ -102,8 +102,47 @@ async function checkTerminalViewport(cdp, run) {
 
   await scroll(0.4);
   const history = await snapshot();
+  await cdp.evaluate(`(() => {
+    const manager = window.__plug.kernel.manager;
+    const address = ${addr};
+    const original = manager.attachStream.bind(manager);
+    window.__qaViewportAttachSizes = [];
+    manager.attachStream = (record) => {
+      if (record.address === address && !record.attached && !record.attachInFlight) {
+        window.__qaViewportAttachSizes.push([record.surface.cols, record.surface.rows]);
+      }
+      return original(record);
+    };
+    window.__qaViewportRestoreAttach = () => { manager.attachStream = original; };
+    return true;
+  })()`);
   const restored = await reattach(history.instance, 'a');
+  const attachGeometry = await cdp.evaluate(`(() => {
+    window.__qaViewportRestoreAttach();
+    const record = window.__plug.kernel.manager.records.get(${addr});
+    const el = record.surface.element;
+    const css = getComputedStyle(el);
+    const rect = {
+      width: el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight),
+      height: el.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom),
+    };
+    const [cellW, cellH] = record.surface.getCellSize();
+    return {
+      requested: window.__qaViewportAttachSizes[0] ?? null,
+      fitted: [
+        Math.max(2, Math.min(500, Math.floor(rect.width / cellW))),
+        Math.max(1, Math.min(300, Math.floor(rect.height / cellH))),
+      ],
+    };
+  })()`);
   check('freshReattachRestoresScroll', !history.atBottom && !restored.atBottom && Math.abs(restored.fromBottom - history.fromBottom) <= 2, { history, restored });
+  check(
+    'reattachFromHistoryUsesFittedGeometry',
+    attachGeometry.requested !== null &&
+      attachGeometry.requested[0] === attachGeometry.fitted[0] &&
+      attachGeometry.requested[1] === attachGeometry.fitted[1],
+    attachGeometry,
+  );
   await sendOutput('b');
   await waitOutput('b');
   const background = await snapshot();
@@ -165,10 +204,12 @@ process.stdin.setRawMode(true);
 process.stdin.resume();
 process.stdin.on('data', (bytes) => {
   const text = bytes.toString('binary');
-  if (text === 'q') { queries += 1; out('COUNTS n=' + queries + ' in=' + focusIn + ' out=' + focusOut + ' mouse=' + mouse + ' inputs=' + inputs + '\r\n'); return; }
+  if (text === 'q') { queries += 1; out('Q' + queries + ':' + [focusIn,focusOut,mouse,inputs].join(',') + '!' + '\r\n'); return; }
   if (text === 'm') { mouseOn = !mouseOn; out('\x1b[?' + (mouseOn ? '1000h' : '1000l') + '\x1b[?' + (mouseOn ? '1006h' : '1006l') + 'MOUSE ' + (mouseOn ? 'on' : 'off') + '\r\n'); return; }
   if (text === 'f') { focusOn = !focusOn; out('\x1b[?' + (focusOn ? '1004h' : '1004l') + 'FOCUS ' + (focusOn ? 'on' : 'off') + '\r\n'); return; }
   if (text === 'e') { out(print('EV', 2200) + 'EVICT_END\r\n'); return; }
+  if (text === '~') { out('\x1b[H\x1b[2J\x1b[3J' + 'CLEAR_MARK\r\n'); return; }
+  if (text === ';') { let block = ''; for (let i = 0; i < 260; i += 1) block += 'WRAP ' + String(i).padStart(4, '0') + ' ' + 'x'.repeat(90) + '\r\n'; out(block + 'WRAP_END\r\n'); return; }
   focusIn += (text.match(/\x1b\[I/g) || []).length;
   focusOut += (text.match(/\x1b\[O/g) || []).length;
   mouse += (text.match(/\x1b\[(?:M[\s\S]{3}|<\d+;\d+;\d+[Mm])/g) || []).length;
@@ -302,11 +343,11 @@ async function checkViewportFocus(cdp) {
   const countsOf = async (target) => {
     queries += 1;
     await send(target, 'q');
-    const marker = JSON.stringify(`COUNTS n=${queries} `);
+    const marker = JSON.stringify(`Q${queries}:`);
     await cdp.waitFor(`(${surfaceOf(target)}?.state?.joinedText || '').includes(${marker})`, { label: `fixture counters ${queries}` });
     return cdp.evaluate(`(() => {
       const text = ${surfaceOf(target)}?.state?.joinedText || '';
-      const match = text.match(/COUNTS n=${queries} in=(\\d+) out=(\\d+) mouse=(\\d+) inputs=(\\d+)/);
+      const match = text.match(/Q${queries}:(\\d+),(\\d+),(\\d+),(\\d+)!/);
       return match ? { in: Number(match[1]), out: Number(match[2]), mouse: Number(match[3]), inputs: Number(match[4]) } : null;
     })()`);
   };
@@ -744,6 +785,153 @@ async function checkViewportFocus(cdp) {
   const afterEvictionTyping = await snapshotOf(address);
   check('followingTerminalShowsNewestAfterEviction', afterEvictionTyping.atBottom, afterEvictionTyping);
 
+  // A full-screen TUI clears screen and scrollback on /new. After the pane reflowed,
+  // the hidden input's stale cursor offset must not keep the range taller than the
+  // new grid and park the viewport on blank space below the visible screen.
+  await scrollTo(address, 1);
+  await action('pane.split:right');
+  await cdp.waitFor(
+    `document.querySelectorAll('.plug-workspace .plug-terminal-wrap').length >= 2`,
+    { label: 'clear fixture split pane' },
+  );
+  await sleep(300);
+  await cdp.evaluate(`window.__plug.kernel.manager.focus(${addr})`);
+  await sleep(120);
+  await send(address, '~');
+  await cdp.waitFor(`(${surfaceOf(address)}?.state?.joinedText || '').includes('CLEAR_MARK')`, { label: 'cleared fixture output' });
+  await sleep(180);
+  const cleared = await cdp.evaluate(`(() => {
+    const w = document.querySelector(${JSON.stringify(`${wrapSelector(address)} .wterm`)});
+    const s = ${surfaceOf(address)};
+    const row = s.state.cell[1];
+    return {
+      top: w.scrollTop,
+      max: w.scrollHeight - w.clientHeight,
+      row,
+      visible: [...w.querySelectorAll('.term-row:not(.term-scrollback-row)')]
+        .some((rowEl) => rowEl.textContent.includes('CLEAR_MARK')),
+    };
+  })()`);
+  check(
+    'clearScrollbackAfterReflowKeepsLiveViewport',
+    cleared.top <= cleared.row && cleared.max <= cleared.row * 2 && cleared.visible,
+    cleared,
+  );
+
+  // A stale hidden-input offset must not extend the range far enough for a scroll to
+  // park below the terminal content; scrolling re-anchors the input and clamps.
+  const stale = await cdp.evaluate(`(async () => {
+    const w = document.querySelector(${JSON.stringify(`${wrapSelector(address)} .wterm`)});
+    const s = ${surfaceOf(address)};
+    const row = s.state.cell[1];
+    const textarea = w.querySelector('textarea');
+    textarea.style.top = '2000px';
+    const inflated = w.scrollHeight - w.clientHeight;
+    w.scrollTop = inflated;
+    for (let i = 0; i < 3; i += 1) await new Promise(requestAnimationFrame);
+    return { inflated, top: w.scrollTop, max: w.scrollHeight - w.clientHeight, row };
+  })()`);
+  check(
+    'staleHiddenInputCannotExtendScrollRange',
+    stale.inflated > stale.row * 2 && stale.max <= stale.row * 2,
+    stale,
+  );
+
+  // ---- Real parent-window resizes keep the reading position. ----
+  const originalWindowSize = await cdp.evaluate('[innerWidth, innerHeight]');
+  await cdp.evaluate('window.plugTest.setWindowSize(1040, 720)');
+  await sleep(250);
+  await send(address, ';');
+  await cdp.waitFor(`(${surfaceOf(address)}?.state?.joinedText || '').includes('WRAP_END')`, {
+    timeoutMs: 20000,
+    label: 'long-line resize fixture',
+  });
+  await scrollTo(address, 0.8);
+  await sleep(180);
+  const hit = ((await visibleRowsOf(address)) ?? [])
+    .slice(0, 10)
+    .map((text) => /^WRAP \d{4}/.exec(text))
+    .find(Boolean);
+  const resizeMarker = hit?.[0] ?? null;
+  const resizeFailures = [];
+  let resizeBase = null;
+  if (resizeMarker) {
+    const continuationOffset = 3;
+    const resizePosition = (place = false) => cdp.evaluate(`(() => {
+      const w = document.querySelector(${JSON.stringify(`${wrapSelector(address)} .wterm`)});
+      const s = ${surfaceOf(address)};
+      if (!w || !s) return null;
+      const marker = [...w.querySelectorAll('.term-scrollback-row')]
+        .find((row) => row.textContent.startsWith(${JSON.stringify(resizeMarker)}));
+      if (!marker) return null;
+      const row = marker.getBoundingClientRect();
+      const viewportY = w.getBoundingClientRect().top + w.clientTop;
+      if (${place}) {
+        // Start 3px into the second wrapped row, not at the line's unique prefix.
+        w.scrollTop += row.top - viewportY + row.height + ${continuationOffset};
+      }
+      return {
+        cols: s.state.cols,
+        rows: s.state.rows,
+        top: w.scrollTop,
+        atBottom: w.scrollHeight - w.clientHeight - w.scrollTop < 5,
+        markerY: marker.getBoundingClientRect().top - viewportY,
+        rowHeight: row.height,
+      };
+    })()`);
+    await resizePosition(true);
+    await sleep(180);
+    resizeBase = await resizePosition();
+    const keepsAnchor = (next) => next && resizeBase && !next.atBottom &&
+      // The same offset into the ASCII line can land in another physical row.
+      Math.abs(next.markerY + Math.floor(resizeBase.cols / next.cols) * next.rowHeight +
+        continuationOffset) <= 1;
+    if (!resizeBase || resizeBase.cols >= 100 || !keepsAnchor(resizeBase)) {
+      resizeFailures.push({ initialContinuation: resizeBase });
+    } else {
+      const steps = [
+        [1040, 650], [1040, 600], [1040, 650], [1040, 720], [1040, 800],
+        [1040, 720], [940, 720], [1100, 720], [1040, 720],
+      ];
+      let previous = resizeBase;
+      for (const [width, height] of steps) {
+        await cdp.evaluate(`window.plugTest.setWindowSize(${width}, ${height})`);
+        await sleep(180);
+        const next = await resizePosition();
+        if (!keepsAnchor(next) || (next.cols === previous?.cols && next.rows === previous?.rows)) {
+          resizeFailures.push({ width, height, next, previous });
+        }
+        previous = next;
+      }
+      if (!previous || Math.abs(previous.top - resizeBase.top) > 1) {
+        resizeFailures.push({ roundTrip: previous, base: resizeBase });
+      }
+
+      // Start with height-only changes to enter the settle window, then change
+      // width rapidly. The final size differs from the start, so it must fit.
+      let burstReflows = 0;
+      for (const [width, height] of [
+        [1040, 680], [1040, 640], [1040, 600], [1000, 600], [960, 620], [980, 660], [1000, 720],
+      ]) {
+        await cdp.evaluate(`window.plugTest.setWindowSize(${width}, ${height})`);
+        await sleep(25);
+        const cols = await cdp.evaluate(`window.__plug.kernel.manager.records.get(${addr}).surface.cols`);
+        if (cols !== resizeBase.cols) burstReflows += 1;
+      }
+      await sleep(250);
+      const settled = await resizePosition();
+      if (burstReflows > 0 || !keepsAnchor(settled) || settled.cols === resizeBase.cols) {
+        resizeFailures.push({ burstReflows, settled });
+      }
+    }
+  }
+  await cdp.evaluate(`window.plugTest.setWindowSize(${originalWindowSize[0]}, ${originalWindowSize[1]})`);
+  check(
+    'realWindowResizeKeepsHistoryPosition',
+    resizeMarker !== null && resizeFailures.length === 0,
+    { resizeMarker, resizeBase, resizeFailures },
+  );
+
   await action('tab.close');
   await cdp.waitFor(`${ctx}.address !== ${addr}`, { label: 'focus fixture tab closed' });
 }
@@ -1054,7 +1242,16 @@ async function checkColdGateGesture(cdp) {
     if (!surface) return false;
     const style = getComputedStyle(surface);
     return style.opacity !== '0' && style.visibility !== 'hidden' && style.display !== 'none';
-  })()`, { timeoutMs: 3000, label: 'steady stream revealed' });
+  })()`, { timeoutMs: 3000, label: 'steady stream revealed' }).catch(async error => {
+    console.log(await cdp.evaluate(`(() => {
+      const s = window.__plug.kernel.manager.records.get(${steadyAddr}).surface;
+      const el = s.element;
+      const rows = [...el.querySelectorAll('.term-row:not(.term-scrollback-row)')];
+      return [s.coldState, s.getScrollState(), s.rows, rows.length, rows[0]?.textContent, rows.at(-1)?.textContent,
+        s.coreRowText(0), s.coreRowText(s.rows-1), el.getBoundingClientRect().bottom, rows.at(-1)?.getBoundingClientRect().bottom];
+    })()`));
+    throw error;
+  });
   const steadyVisible = await surfaceVisible(steady);
   const steadyText = await cdp.evaluate(
     `(window.__plug.terminalStates().surfaces[${steadyAddr}]?.state?.joinedText || '').includes('LIVE ')`,
@@ -1392,6 +1589,9 @@ async function checkColdInputBeforeArm(cdp) {
     const b = wrap.getBoundingClientRect();
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   })()`);
+  await cdp.waitFor(`window.__plug.kernel.manager.records.get(${addr})?.surface?.coldState === 'pending'`, {
+    label: 'cold input pending before wheel',
+  });
   const preWheel = await cdp.evaluate(`(() => {
     const rec = window.__plug.kernel.manager.records.get(${addr});
     const wrap = document.querySelector(${JSON.stringify(wrapSel(address))});
@@ -1629,6 +1829,10 @@ async function checkAnchorRobustness(cdp) {
     await action('tab.next');
     await active(address);
     await waitText(address, 'AN_READY');
+    await cdp.waitFor(`(() => {
+      const record = window.__plug.kernel.manager.records.get(${addr});
+      return record?.surface.element.checkVisibility({opacityProperty:true}) && !record.scrollRestore;
+    })()`, { label: 'anchor fixture visible before scrolling' });
     return address;
   };
 
@@ -1814,6 +2018,22 @@ async function checkAnchorRobustness(cdp) {
       `window.__plug.kernel.manager.records.get(${JSON.stringify(address)})?.attached === true`,
       { timeoutMs: 8000, label: 'hidden reconnect attached' },
     );
+    await tabBack(address);
+    const idleAfter = await snapshot(address);
+    const rowsIdle = await rawRows(address);
+    check(
+      'hiddenReconnectIdleRestoresHistory',
+      placed !== null &&
+        before !== null &&
+        idleAfter !== null &&
+        !idleAfter.atBottom &&
+        before.instance === idleAfter.instance &&
+        rowsBefore !== null &&
+        rowsIdle !== null &&
+        rowsBefore.slice(0, 4).join('|') === rowsIdle.slice(0, 4).join('|'),
+      { placed, before, idleAfter, rowsBefore: rowsBefore?.slice(0, 4), rowsIdle: rowsIdle?.slice(0, 4) },
+    );
+    await tabAway(address);
     await send(address, '7');
     await waitText(address, 'LATE_DONE');
     await sleep(300);
@@ -1862,12 +2082,12 @@ async function checkViewportFocusOwnership(cdp) {
     const n = (querySeq.get(address) ?? 0) + 1;
     querySeq.set(address, n);
     await send(address, 'q');
-    await cdp.waitFor(`${textOf(address)}.includes(${JSON.stringify(`COUNTS n=${n} `)})`, {
+    await cdp.waitFor(`${textOf(address)}.includes(${JSON.stringify(`Q${n}:`)})`, {
       label: `focus counters ${address} ${n}`,
     });
     return cdp.evaluate(`(() => {
       const text = ${textOf(address)};
-      const match = text.match(/COUNTS n=${n} in=(\\d+) out=(\\d+) mouse=(\\d+) inputs=(\\d+)/);
+      const match = text.match(/Q${n}:(\\d+),(\\d+),(\\d+),(\\d+)!/);
       return match ? { in: Number(match[1]), out: Number(match[2]) } : null;
     })()`);
   };
@@ -2027,6 +2247,48 @@ async function checkViewportFocusOwnership(cdp) {
   await action('tab.close');
 }
 
+async function checkSplitDownDirection(cdp) {
+  const ctx = 'window.__plug.kernel.getActiveContext()';
+  await cdp.evaluate(`window.__plug.kernel.getApi().spaceNew({ name: 'QA Split Down' })`);
+  await cdp.waitFor(`${ctx}.spaceEntry?.space.name === 'QA Split Down'`, {
+    timeoutMs: 10000,
+    label: 'split-down Space',
+  });
+  await cdp.waitFor(`document.querySelectorAll('[data-plug-pane-id]').length === 1`, {
+    label: 'single split-down pane',
+  });
+  await cdp.evaluate(`window.__plug.dispatchAction('pane.split:down')`);
+  await cdp.waitFor(`document.querySelectorAll('[data-plug-pane-id]').length === 2`, {
+    timeoutMs: 10000,
+    label: 'split-down second pane',
+  });
+  await sleep(250);
+  const layout = await cdp.evaluate(`(() => {
+    const panes = [...document.querySelectorAll('[data-plug-pane-id]')].map((el) => {
+      const rect = el.getBoundingClientRect();
+      return { id: el.dataset.plugPaneId, x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    });
+    const splits = [...document.querySelectorAll('.plug-split')].map((el) => ({
+      className: el.className,
+      flexDirection: getComputedStyle(el).flexDirection,
+    }));
+    return { panes, splits };
+  })()`);
+  const [first, second] = layout.panes;
+  check(
+    'splitDownStacksPanesVertically',
+    first !== undefined &&
+      second !== undefined &&
+      Math.abs(first.x - second.x) < 2 &&
+      Math.abs(first.width - second.width) < 2 &&
+      second.y >= first.y + first.height - 2 &&
+      layout.splits.some(
+        (split) => split.className.includes('column') && split.flexDirection === 'column',
+      ),
+    layout,
+  );
+}
+
 async function main() {
   const run = prepareRun({ prefix: 'plug-qa' });
   let iso = null;
@@ -2060,6 +2322,7 @@ async function main() {
       await checkViewportFocus(cdp);
       await checkAnchorRobustness(cdp);
       await checkViewportFocusOwnership(cdp);
+      await checkSplitDownDirection(cdp);
       const pass = Object.values(checks).every((v) => v === true);
       const report = {
         checkedAt: new Date().toISOString(),
@@ -2110,7 +2373,7 @@ async function main() {
     check('noSideMainDivider', chrome.sidebarBorderRight === '0px', chrome);
     check('noTabsDivider', chrome.topbarBorderBottom === '0px', chrome);
     check('spacesAgentsDividerKept', chrome.spacesAgentsDivider && chrome.spacesAgentsDividerLine?.height === '1px' && chrome.spacesAgentsDividerLine?.color !== 'rgba(0, 0, 0, 0)', chrome);
-    check('notesPluginRemoved', !chrome.notesPlugin && chrome.pluginCount === 0, chrome);
+    check('notesPluginRemoved', !chrome.notesPlugin, chrome);
     check('noShortcutHelper', !chrome.shortcutsButton, chrome);
     check('scrollbarThemeTokens', !!chrome.scrollbar && !!chrome.scrollbarHover && !!chrome.resize && !!chrome.resizeHover && !!chrome.rootResize, chrome);
     check('thinSidebarResizeIndicator', chrome.sidebarIndicator === '1px', chrome);
@@ -2441,7 +2704,7 @@ async function main() {
       tabs: window.__plug.getState().world.docs.reduce((n, d) => n + d.spaces.reduce((m, s) => m + s.tabs.length, 0), 0),
       cwd: (() => { const a = window.__plug.kernel.getActiveContext(); return window.__plug.getState().world.terminals.find((t) => t.address === a.address)?.cwd || ''; })(),
     }))()`);
-    await cdp.evaluate(`document.querySelector('.plug-panel-head .plug-mini-btn')?.click()`);
+    await cdp.evaluate(`window.__plug.kernel.getApi().openOverlay('space-folder')`);
     await cdp.waitFor(`!!document.querySelector('.plug-modal.narrow')`, { label: 'new space modal open' });
     await cdp.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', code: 'KeyT', ctrlKey: true, shiftKey: true, bubbles: true }))`);
     await sleep(250);
@@ -2485,27 +2748,17 @@ async function main() {
         const address = ${scrollAddrJson};
         const surf = window.__plug.terminalStates().surfaces[address];
         const el = document.querySelector('.plug-terminal-wrap[data-plug-terminal-address="' + address + '"] .terminal-surface');
-        return { facts: surf?.state?.displayFacts || null, instanceId: surf?.instanceId || '', bgStyle: el ? getComputedStyle(el).backgroundColor : '', scrollbarVar: el ? el.style.getPropertyValue('--plug-scrollbar') : '' };
+        return { facts: surf?.state?.displayFacts || null, instanceId: surf?.instanceId || '', bgStyle: el ? getComputedStyle(el).backgroundColor : '', scrollbarVar: el ? getComputedStyle(el).getPropertyValue('--plug-scrollbar') : '' };
       })()`);
     const factsDarkBefore = await themeFacts();
     await cdp.evaluate(`window.__plug.setSettings({ theme: 'light' })`);
     await cdp.waitFor(`window.__plug.getState().themeId === 'light' && window.__plug.terminalStates().surfaces[${scrollAddrJson}]?.state?.displayFacts?.bg === '#f6f7f9'`, { timeoutMs: 6000, label: 'terminal retheme light' });
     await sleep(200);
     const factsLight = await themeFacts();
-    const colorSampleLight = await cdp.evaluate(`(() => {
-      const spans = [...document.querySelectorAll('.plug-terminal-wrap .wterm span')].filter((el) => el.textContent && el.textContent.trim());
-      return spans.slice(0, 24).map((el) => ({ text: el.textContent.trim().slice(0, 24), color: getComputedStyle(el).color, bg: getComputedStyle(el).backgroundColor, inline: el.getAttribute('style') || '' }));
-    })()`);
-    console.log('COLOR SAMPLE LIGHT', JSON.stringify(colorSampleLight));
     await cdp.evaluate(`window.__plug.setSettings({ theme: 'dark' })`);
     await cdp.waitFor(`window.__plug.getState().themeId === 'dark' && window.__plug.terminalStates().surfaces[${scrollAddrJson}]?.state?.displayFacts?.bg === '#0b0f14'`, { timeoutMs: 6000, label: 'terminal retheme dark' });
     await sleep(200);
     const factsDarkAfter = await themeFacts();
-    const colorSample = await cdp.evaluate(`(() => {
-      const spans = [...document.querySelectorAll('.plug-terminal-wrap .wterm span')].filter((el) => el.textContent && el.textContent.trim());
-      return spans.slice(0, 24).map((el) => ({ text: el.textContent.trim().slice(0, 24), color: getComputedStyle(el).color, bg: getComputedStyle(el).backgroundColor, inline: el.getAttribute('style') || '' }));
-    })()`);
-    console.log('COLOR SAMPLE AFTER DARK RESTORE', JSON.stringify(colorSample));
     const probeCmd = `node -e "process.stdin.setRawMode(true);process.stdin.resume();process.stdout.write(String.fromCharCode(27,91,63,50,48,51,49,36,112)+String.fromCharCode(27)+'[?2031hPROBE_READY\\r\\n');process.stdin.on('data',d=>{process.stdout.write('PROBE:'+Buffer.from(d).toString('hex')+'\\r\\n');if(d.includes(3))process.exit(0)})"\r`;
     const probeCmdJson = JSON.stringify(probeCmd);
     await cdp.evaluate(`(async () => { const a = ${scrollAddrJson}; await window.plug.sendInput(a, new TextEncoder().encode(${probeCmdJson})); })()`);
@@ -2519,8 +2772,7 @@ async function main() {
     await sleep(500);
     await cdp.evaluate(`(async () => { const a = ${scrollAddrJson}; await window.plug.sendInput(a, [3]); await new Promise((r) => setTimeout(r, 150)); await window.plug.sendInput(a, [13]); })()`);
     await sleep(600);
-    // An already-running TUI that missed the 2031 capability probe must still get a
-    // color-scheme report on theme change. It never sees the core's gated report.
+    // A full-screen app that disabled reports must receive no theme bytes.
     const fallbackCmd = `node -e "process.stdin.setRawMode(true);process.stdin.resume();process.stdout.write(String.fromCharCode(27)+'[?1049h'+String.fromCharCode(27)+'[?2031lFALLBACK_READY\\r\\n');process.stdin.on('data',d=>{process.stdout.write('FALLBACK:'+Buffer.from(d).toString('hex')+'\\r\\n');if(d.includes(3)){process.stdout.write(String.fromCharCode(27)+'[?1049l');process.exit(0)}})"\r`;
     const fallbackCmdJson = JSON.stringify(fallbackCmd);
     await cdp.evaluate(`(async () => { const a = ${scrollAddrJson}; await window.plug.sendInput(a, new TextEncoder().encode(${fallbackCmdJson})); })()`);
@@ -2529,7 +2781,7 @@ async function main() {
     await sleep(800);
     const fallbackText = await cdp.evaluate(`window.__plug.terminalStates().surfaces[${scrollAddrJson}]?.state?.joinedText || ''`);
     const fallbackLines = fallbackText.split('\n').filter((l) => /FALLBACK|997/.test(l));
-    check('colorSchemeFallbackWithoutMode', fallbackLines.some((l) => l.includes('FALLBACK:1b5b3f3939373b326e')), fallbackLines);
+    check('noColorSchemeReportWithoutMode', fallbackText.includes('FALLBACK_READY') && !fallbackText.includes('1b5b3f3939373b'), fallbackLines);
     await cdp.evaluate(`(async () => { const a = ${scrollAddrJson}; await window.plug.sendInput(a, [3]); await new Promise((r) => setTimeout(r, 250)); })()`);
     await cdp.evaluate(`window.__plug.setSettings({ theme: 'dark' })`);
     await sleep(400);

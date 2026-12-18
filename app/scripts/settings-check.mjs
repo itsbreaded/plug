@@ -1,9 +1,24 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 
 const run = prepareRun({ prefix:'plug-settings' });
 run.env.PLUG_BACKGROUND_TEST = '1';
+const fixturePlugin = join(run.appHome, 'mods', 'settings-fixture');
+mkdirSync(fixturePlugin, { recursive: true });
+writeFileSync(join(fixturePlugin, 'mod.json'), JSON.stringify({ id: 'settings-fixture', title: 'Settings fixture', description: 'Fixture summary.\nExtra fixture information.' }));
+writeFileSync(join(fixturePlugin, 'main.js'), `export default {
+  activate() { if (window.holdReload) return new Promise(resolve => { window.finishReload = resolve; }); },
+  settings: [{ key: 'sample', label: 'Sample setting', type: 'boolean', default: false }],
+  panels: {
+    preferences: {
+      slot: 'settings.plugin',
+      title: 'Fixture preferences',
+      render: ctx => ctx.React.createElement('p', { id: 'fixture-preferences' }, 'Fixture preferences')
+    }
+  }
+};`);
 await startIsolatedCore(run);
 let host;
 try {
@@ -45,7 +60,7 @@ try {
   await search('pane-focus','Pane focus animation');
   await search('keybindings','Key Bindings');
   await search('zoom','Zoom');
-  await search('startup guidance', 'About Harness Support');
+  await search('startup guidance', 'About Plug Startup Instructions');
   await ev(`window.infoHeights = new Set();
     window.infoObserver = new MutationObserver(() => {
       const dialog = $('dialog.plug-plugin-info[open]');
@@ -56,7 +71,7 @@ try {
   await ev("$('.plug-settings-result').click()");
   await wait("!!$('dialog.plug-plugin-info[open]') && $('dialog').textContent.includes('Manual guidance')");
   const heights = await ev("infoObserver.disconnect(); [...infoHeights]");
-  assert.equal(heights.length, 1, 'Harness Support changed height while opening: ' + heights);
+  assert.equal(heights.length, 1, 'Plug Startup Instructions changed height while opening: ' + heights);
   const initialTheme = await ev("api.getState().settings.theme");
   const oldSurface = await ev("getComputedStyle($('dialog')).backgroundColor");
   await ev("api.setSettings({theme:'cyberpunk'})");
@@ -126,6 +141,65 @@ try {
   console.log('Font picker passed');
   await ev("clickTab('Key Bindings')");
   await wait("!!$('.plug-key-cap')");
+  await ev("clickTab('Plugins')");
+  await wait("!!$('[data-plugin-id=settings-fixture]')");
+  const openGear = id => ev(`$('[data-plugin-id="${id}"]').querySelector('button[aria-label$=" settings"]').click()`);
+  const openInfo = async id => {
+    await ev(`$('[data-plugin-id="${id}"] .plug-plugin-info-button').click()`);
+    await wait("!!$('dialog.plug-plugin-info[open]')");
+  };
+  const closeInfo = async () => {
+    await ev("$('dialog.plug-plugin-info .plug-modal-close').click()");
+    await wait("!$('dialog.plug-plugin-info')");
+  };
+  assert.equal(await ev("[...document.querySelectorAll('.plug-plugin-row')].every(row => row.querySelector('.plug-plugin-info-button'))"), true);
+  assert.equal(await ev("document.querySelectorAll('.plug-plugin-gear').length"), 1);
+  await ev(`window.holdReload = true;
+    window.pluginRow = $('[data-plugin-id=settings-fixture]');
+    window.revisionText = pluginRow.innerText;
+    window.reloadButton = pluginRow.querySelector('.plug-refresh');
+    reloadButton.focus(); reloadButton.click(); true`);
+  await wait("!!window.finishReload && reloadButton.ariaBusy === 'true'");
+  assert.equal(await ev("pluginRow.innerText === revisionText && document.activeElement === reloadButton"), true);
+  await ev("window.holdReload = false; finishReload(); true");
+  await wait("reloadButton.ariaBusy === 'false' && pluginRow.innerText !== revisionText");
+  await openInfo('git-worktrees');
+  await wait("$('dialog').textContent.includes('stashing changes')");
+  await closeInfo();
+  await openInfo('harness-support');
+  await wait("$('dialog').textContent.includes('Manual guidance')");
+  await ev("$('dialog summary').click()");
+  await wait("$('dialog').innerText.includes('plug --skill')");
+  for (const width of [1280,680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+    await cdp.screenshot(join(run.screensDir,'info-'+width+'.png'));
+    assert.equal(await ev("$('dialog').scrollWidth - $('dialog').clientWidth"),0);
+  }
+  await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await wait("!$('dialog') && document.activeElement.getAttribute('aria-label')==='About Plug Startup Instructions'");
+  await openGear('settings-fixture');
+  await wait("!!$('#fixture-preferences') && $('.plug-settings-content').textContent.includes('Sample setting')");
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await cdp.screenshot(join(run.screensDir, 'plugin-settings-' + width + '.png'));
+    assert.equal(await ev("$('.plug-settings-content').scrollWidth - $('.plug-settings-content').clientWidth"), 0);
+  }
+  await ev("$('.plug-settings-content input[type=checkbox]').click()");
+  await wait("k.getState().settings.pluginSettings['settings-fixture'].sample === true");
+  await ev("$('.plug-settings-content h3 .plug-plugin-info-button').click()");
+  await wait("$('dialog')?.textContent.includes('Extra fixture information.')");
+  await closeInfo();
+  assert.equal(await ev("$('.plug-settings-content input[type=checkbox]').checked"), true);
+  await ev("$('.plug-settings-content h3 > button').click()");
+  await wait("document.activeElement.getAttribute('aria-label') === 'Settings fixture settings'");
+  await ev("$('[data-plugin-id=settings-fixture] button:last-child').click()");
+  await wait("$('[data-plugin-id=settings-fixture] button:last-child').textContent.trim() === 'Enable'");
+  await wait("!$('[data-plugin-id=settings-fixture] .plug-plugin-gear')");
+  await openInfo('settings-fixture');
+  await wait("$('dialog').textContent.includes('Extra fixture information.')");
+  await closeInfo();
+  await ev("clickTab('Key Bindings')");
   await wait("!$('.plug-key-cap').disabled");
   assert.equal(await ev("!!$('.plug-settings-content textarea') || $('.plug-settings-content').textContent.includes('keys.json')"),false);
   await ev(`window.keyRow=id=>$('[data-action="'+id+'"]');
@@ -179,6 +253,41 @@ try {
   await ev("$('.plug-shortcuts .primary').click()");
   await wait("api.getState().keys.global['ctrl-shift-p']==='app.palette'");
   assert.deepEqual(await ev("api.bridge.getKeys()"),await ev("api.bridge.getKeys(true)"));
+  await ev("clickTab('Plugins')");
+  await wait("Boolean($('[data-plugin-id=session-restoration]'))");
+  await openInfo('session-restoration');
+  await wait("$('dialog').textContent.includes('Terminal recovery')");
+  await ev("api.openOverlay(null); true");
+  await ev("api.spaceNew({name:'Recovery fixture'}); true");
+  await wait("k.getActiveContext().address != null");
+  await ev("api.openOverlay('settings:plugins'); true");
+  await wait("Boolean($('[data-plugin-id=session-restoration]'))");
+  await openInfo('session-restoration');
+  await wait("$('dialog li')?.textContent.includes('Enabled')");
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await cdp.screenshot(join(run.screensDir, 'session-restoration-' + width + '.png'));
+    assert.equal(await ev("$('.plug-settings-content').scrollWidth - $('.plug-settings-content').clientWidth"), 0);
+  }
+  await ev("api.openOverlay(null); true");
+  await ev("api.openOverlay('palette'); true");
+  await wait("[...document.querySelectorAll('.plug-palette-item')].some(item => item.textContent.includes('List harness startup coverage'))");
+  assert.equal(await ev("[...document.querySelectorAll('.plug-palette-item')].some(item => item.textContent.includes('Browse sessions'))"), false);
+  const coverage = await ev(`k.invokeAdvertisedCommand({
+    owner: 'harness-support', command: 'integration.list', args: {
+      machine: null, startup: { automatic: [{ harness: 'omp', verifiedVersion: '19.7.0', nativeMechanism: 'append_system_prompt' }] },
+    },
+  }, undefined, new AbortController().signal)`);
+  assert.equal(coverage.find(row => row.harness === 'omp')?.startup, 'direct_and_shell');
+  assert.equal(coverage.find(row => row.harness === 'codex')?.startup, 'manual');
+  await ev("[...document.querySelectorAll('.plug-palette-item')].find(item => item.textContent.includes('List harness startup coverage')).click()");
+  const coverageDialog = `document.querySelector('[role=dialog][aria-label="Harness startup coverage"]')`;
+  await wait(`${coverageDialog}?.textContent.includes('Manual guidance')`);
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await cdp.screenshot(join(run.screensDir, 'startup-coverage-' + width + '.png'));
+  }
+  await ev(`${coverageDialog}.querySelector('button').click(); true`);
   console.log('Shortcut editing passed');
 } finally {
   try { await host?.close(); } finally { stopIsolatedCore(run); }

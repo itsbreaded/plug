@@ -1,0 +1,5 @@
+{
+  "id": "harness-support",
+  "title": "Plug Startup Instructions",
+  "description": "Inject Plug instructions when a supported coding agent starts a new session.\nAgents learn how to find their pane, manage terminals, and extend Plug with mods. The Agents list and progress icons work with this plugin off."
+}

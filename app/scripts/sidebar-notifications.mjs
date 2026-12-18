@@ -1,0 +1,400 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { hcCommand, launchApp, prepareRun, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
+
+const run = prepareRun({ prefix: 'plug-sidebar' });
+run.env.PLUG_BACKGROUND_TEST = '1';
+const repo = join(run.runDir, 'repo');
+const childFolder = join(repo, 'child');
+mkdirSync(childFolder, { recursive: true });
+const git = (...args) => execFileSync('git', ['-C', repo, ...args], { windowsHide: true });
+git('init', '--quiet');
+git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '--quiet', '--allow-empty', '-m', 'fixture');
+const fixture = join(run.runDir, 'agent.cjs');
+writeFileSync(fixture, `
+  process.chdir(${JSON.stringify(childFolder)});
+  const report = (state) => process.stdout.write('\\x1b]7501;state=' + state + ':app=codex\\x07');
+  report('working');
+  process.stdin.setRawMode(true);
+  let input = '';
+  process.stdin.on('data', (data) => {
+    input = (input + data.toString()).slice(-64);
+    const state = input.match(/working|done/)?.[0];
+    if (state) { input = ''; report(state); }
+  });
+`);
+
+const remoteRun = prepareRun({ prefix: 'plug-side-peer' });
+let core, host, remoteCore;
+try {
+  core = await startIsolatedCore(run);
+  remoteCore = await startIsolatedCore(remoteRun);
+  assert.notEqual(remoteCore.manifest.coreId, core.manifest.coreId);
+  const connector = join(run.runDir, 'remote.cjs');
+  const remoteEnv = Object.fromEntries(Object.entries(remoteRun.env).filter(([key]) =>
+    /^(HC_SOCKET|HC_SESSION|XDG_CONFIG_HOME|XDG_STATE_HOME|XDG_DATA_HOME|XDG_RUNTIME_DIR|HOME|USERPROFILE|APPDATA|LOCALAPPDATA)$/i.test(key)));
+  writeFileSync(connector, `const child = require('node:child_process').spawn('hc.exe',
+    ['connect', '--session', ${JSON.stringify(remoteRun.session)}],
+    { env: { ...process.env, ...${JSON.stringify(remoteEnv)} }, stdio: 'inherit', windowsHide: true });
+    child.on('exit', code => { process.exitCode = code ?? 1; });`);
+  const added = hcCommand(['machine', 'add', '--via', `"${process.execPath}" "${connector}"`, '--name', 'remote-fixture',
+    '--session', remoteRun.session, '--temp', '--json'], run.env);
+  assert.equal(added.status, 0, added.stderr);
+  host = await launchApp(run, { testMode: true });
+  const ev = (expression) => host.cdp.evaluate(expression);
+  const wait = (expression, label) => host.cdp.waitFor(expression, { label, timeoutMs: 15000 });
+  await wait('!!document.querySelector(".plug-shell")', 'default shell');
+  await ev(`window.k=window.__plug.kernel;
+    window.ctx=()=>k.getActiveContext();
+    window.findButton=(text, parent=document)=>[...parent.querySelectorAll('button')].find(button=>button.textContent.trim()===text);
+    window.openSpaceMenu=(name,y=110)=>[...document.querySelectorAll('.plug-space')].find(row=>row.querySelector('.plug-space-name').textContent===name)
+      .dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:12,clientY:y}));
+    true`);
+  const created = await ev(`k.getApi().spaceNew(${JSON.stringify({
+    name: 'Agent',
+    folder: repo,
+  })})`);
+  const terminal = await ev(`window.plug.action('tab.new', ${JSON.stringify({
+    machine: null,
+    spaceId: created.spaceId,
+    name: 'Fixture',
+    folder: repo,
+    argv: [process.execPath, fixture],
+  })})`);
+  const agent = JSON.stringify(terminal.terminal.address);
+  await wait('!!document.querySelector(".plug-agent-row .working")', 'working agent');
+  await wait(`k.getState().world.terminals.find(item=>item.address===${agent})
+    ?.raw?.foreground?.cwd?.replaceAll('\\\\','/').toLowerCase()===${JSON.stringify(childFolder.replaceAll('\\', '/').toLowerCase())}`,
+  'core reports the fixture live cwd');
+  await ev(`k.focusTerminalAddress(${agent}); document.querySelector('.plug-panel-head button[title="New space"]').click(); true`);
+  await wait(`ctx().address && ctx().address!==${agent} && ctx().spaceEntry.space.id!==${JSON.stringify(created.spaceId)}`, 'immediate Space creation');
+  assert.equal(
+    await ev('k.getState().world.terminals.find(item=>item.address===ctx().address)?.cwd?.replaceAll("\\\\","/").toLowerCase()'),
+    childFolder.replaceAll('\\', '/').toLowerCase(),
+  );
+  const previous = await ev('ctx().address');
+  await wait('k.getState().world.machines.some(machine=>machine.name==="remote-fixture" && machine.connected)', 'separate remote core');
+  await ev(`document.querySelector('.plug-machine-head button[title="New space on remote-fixture"]').click(); true`);
+  await wait('ctx().machine==="remote-fixture"', 'machine plus creates on remote core');
+  assert.notEqual(await ev('k.getState().world.terminals.find(item=>item.address===ctx().address)?.cwd'), childFolder);
+  await ev(`k.focusTerminalAddress(${JSON.stringify(previous)}); true`);
+  const toggleGit = async (enabled) => {
+    await ev("k.getApi().toggleMod('plugin','git-worktrees')");
+    await wait("k.plugins.has('git-worktrees')===" + enabled, 'Git provider enabled=' + enabled);
+  };
+  await wait("k.plugins.has('git-worktrees')", 'Git plugin loaded');
+  await toggleGit(false);
+  await ev("openSpaceMenu('Agent'); true");
+  await wait('!!findButton("Rename")', 'base actions without Git');
+  assert.deepEqual(await ev("[...document.querySelectorAll('.plug-plugin-menu button')].map(b=>b.textContent.trim())"),
+    ['Rename', 'Color \u2192', 'Close']);
+  await toggleGit(true);
+  await wait('!!findButton("New worktree")', 'plugin contributes to open menu');
+  await ev('findButton("New worktree").click(); true');
+  await wait(`!!document.querySelector('[aria-label="Branch"]')`, 'plugin dialog');
+  await host.cdp.screenshot(join(run.runDir, 'plugin-dialog.png'));
+  await host.cdp.send('Emulation.setDeviceMetricsOverride', { width: 560, height: 700, deviceScaleFactor: 1, mobile: false });
+  await host.cdp.screenshot(join(run.runDir, 'plugin-dialog-narrow.png'));
+  await host.cdp.send('Emulation.clearDeviceMetricsOverride');
+  await toggleGit(false);
+  await wait(`!document.querySelector('[role="dialog"]') && !k.getState().overlay`, 'plugin dialog retired');
+  await toggleGit(true);
+  await ev(`{
+    const layout = k.getApi();
+    const invoke = layout.invokePluginCommand;
+    layout.invokePluginCommand = (...args) => new Promise((resolve, reject) => {
+      window.releaseGit = () => {
+        layout.invokePluginCommand = invoke;
+        invoke(...args).then(resolve, reject);
+      };
+    });
+    openSpaceMenu('Agent', window.innerHeight-8);
+  } true`);
+  await wait('!!window.releaseGit', 'Git discovery started');
+  const menuShape = `(() => {
+    const popup=document.querySelector('.plug-plugin-menu');
+    const buttons=[...popup.querySelectorAll('button')];
+    const {x,y,width}=popup.getBoundingClientRect();
+    return { labels:buttons.map(button=>button.textContent.trim()), anchor:{x,y,width},
+      immediate:buttons.slice(0,3).map(button=>button.getBoundingClientRect().toJSON()) };
+  })()`;
+  await ev('findButton("Color →").focus({preventScroll:true}); window.initialMenu=document.querySelector(".plug-plugin-menu"); true');
+  const firstMenu = await ev(menuShape);
+  assert.deepEqual(firstMenu.labels, ['Rename', 'Color →', 'Close']);
+  await ev('window.releaseGit(); true');
+  await wait('!!findButton("New worktree")', 'Git actions appended to the open menu');
+  await ev('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+  assert.deepEqual(await ev(menuShape), { ...firstMenu, labels: [...firstMenu.labels, 'New worktree', 'Open worktree'] });
+  assert.equal(await ev('window.initialMenu===document.querySelector(".plug-plugin-menu") && document.activeElement===findButton("Color →")'), true);
+  assert.equal(await ev('ctx().address'), previous);
+  await ev('findButton("Color →").click(); true');
+  await wait('!!findButton("Magenta")', 'color submenu');
+  await ev('findButton("Magenta").click(); openSpaceMenu("Agent"); true');
+  await wait('!!findButton("Rename")', 'Space rename command');
+  await ev('findButton("Rename").click(); true');
+  await wait('!!document.querySelector(".plug-modal input")', 'rename dialog');
+  await ev(`const input=document.querySelector('.plug-modal input');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Renamed');
+    input.dispatchEvent(new Event('input',{bubbles:true})); findButton('Save').click(); true`);
+  await wait('document.querySelector(".plug-space-list").textContent.includes("Renamed")', 'inactive Space renamed');
+  assert.equal(await ev('ctx().address'), previous);
+  await ev(`const row=[...document.querySelectorAll('.plug-space')].find(el=>el.querySelector('.plug-space-name').textContent==='Renamed');
+    row.focus(); row.dispatchEvent(new KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true,cancelable:true})); true`);
+  await wait('document.activeElement?.textContent.trim()==="Rename" && !!findButton("New worktree")', 'keyboard Space menu opens and focuses');
+  await ev('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true})); true');
+  await wait('document.activeElement?.textContent.trim()==="Color →"', 'Space menu arrow navigation');
+  await ev('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})); true');
+  await wait('document.activeElement?.querySelector(".plug-space-name")?.textContent==="Renamed"', 'Space menu restores row focus');
+
+  for (const [width, sidebarWidth] of [[1140, 264], [940, 190]]) {
+    await ev(`window.plugTest.setWindowSize(${width},720)`);
+    await ev(`k.getApi().setSettings({sidebarWidth:${sidebarWidth}})`);
+    await wait(`window.innerWidth===${width} && document.querySelector('.plug-sidebar').offsetWidth===${sidebarWidth}`, 'window and sidebar size');
+    const { root } = await host.cdp.send('DOM.getDocument');
+    const { nodeId } = await host.cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.plug-agent-row' });
+    const measure = () => ev(`(() => {
+      const slot=document.querySelector('.plug-agent-age'), icon=slot.querySelector('svg');
+      const center=(el)=>{const r=el.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2];};
+      const row=slot.closest('.plug-agent-row');
+      return { center:center(slot.firstElementChild), icon:center(icon), slotWidth:slot.getBoundingClientRect().width,
+        iconRect:icon.getBoundingClientRect().toJSON(),
+        neighbors:[...row.querySelectorAll('.plug-agent-title, .plug-agent-detail, .plug-agent-mark')]
+          .map(el=>el.getBoundingClientRect().toJSON()),
+        opacity:getComputedStyle(slot.querySelector('button')).opacity, time:getComputedStyle(slot.firstElementChild).visibility, row:slot.closest('.plug-agent-row').getBoundingClientRect().toJSON() };
+    })()`);
+    const before = await measure();
+    assert.equal(before.opacity, '0');
+    await host.cdp.screenshot(join(run.runDir, `sidebar-${width}-rest.png`));
+    await host.cdp.send('CSS.enable');
+    await host.cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+    const during = await measure();
+    assert.equal(during.opacity, '1');
+    assert.equal(during.time, 'hidden');
+    assert.deepEqual(before.row, during.row);
+    assert.ok(before.center.every((value, index) => Math.abs(value - during.icon[index]) < 0.1));
+    await host.cdp.screenshot(join(run.runDir, `sidebar-${width}-hover.png`));
+    await host.cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+    const after = await measure();
+    assert.equal(after.opacity, '0');
+    assert.equal(after.time, 'visible');
+    for (const timestamp of ['1m', '<1m', '999d']) {
+      await ev(`document.querySelector('.plug-agent-age > span').textContent=${JSON.stringify(timestamp)}; true`);
+      const rest = await measure();
+      await host.cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+      const hovered = await measure();
+      assert.equal(hovered.opacity, '1');
+      assert.deepEqual(hovered.neighbors, rest.neighbors);
+      assert.equal(hovered.iconRect.width, hovered.slotWidth);
+      assert.equal(hovered.iconRect.height, 22);
+      assert.ok(hovered.iconRect.top >= hovered.row.top && hovered.iconRect.bottom <= hovered.row.bottom);
+      console.log(`Pin slot at ${width}px with ${timestamp}: ${hovered.slotWidth}px`);
+      await host.cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+    }
+  }
+  await ev('document.querySelector(".plug-agent-pin").click(); true');
+  await wait('!!document.querySelector(".plug-agent-section-head.pinned")', 'agent pinned');
+  assert.equal(await ev('ctx().address'), previous);
+  await ev(`document.querySelector('.plug-agent-sort').click(); true`);
+  await wait(`document.querySelector('.plug-agent-sort-menu:popover-open [aria-checked="true"]').textContent.trim()==='Recent activity'`, 'sort menu selected choice');
+  await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key:'ArrowDown', bubbles:true, cancelable:true })); true`);
+  assert.equal(await ev('document.activeElement.textContent.trim()'), 'By Space');
+  await ev('document.activeElement.click(); true');
+  await wait('document.activeElement?.classList.contains("plug-agent-sort") && !document.querySelector(".plug-agent-sort-menu:popover-open")', 'sort menu restores focus');
+  assert.equal(await ev('document.querySelector(".plug-agent-section-head").classList.contains("pinned")'), true);
+  await ev('document.querySelector(".plug-agent-pin").click(); true');
+  await wait('!document.querySelector(".plug-agent-section-head.pinned") && !!document.querySelector(".plug-agent-row")', 'agent unpinned');
+  assert.equal(await ev('document.querySelector(".plug-agent-section-label").textContent'), 'Renamed');
+
+  await ev(`window.plug.sendInput(${agent},new TextEncoder().encode('done'))`);
+  await wait('!!document.querySelector(".plug-toast-action")', 'actionable terminal notification');
+  for (const theme of ['graphite-aqua', 'cyberpunk']) {
+    await ev(`k.getApi().setSettings({theme:${JSON.stringify(theme)}})`);
+    await wait(`document.querySelector('.plug-root').dataset.theme===${JSON.stringify(theme)}`, theme);
+    await ev(`document.querySelector('.plug-agent-sort').click(); true`);
+    await wait(`document.querySelector('.plug-agent-sort')?.getAttribute('aria-expanded') === 'true'`, 'themed sort menu');
+    assert.equal(await ev(`(() => {
+      const menu = document.querySelector('.plug-agent-sort-menu');
+      const swatch = document.createElement('span');
+      swatch.style.background = 'var(--plug-selected)';
+      menu.append(swatch);
+      const matches = getComputedStyle(menu.querySelector('[aria-checked="true"]')).backgroundColor === getComputedStyle(swatch).backgroundColor;
+      swatch.remove();
+      return matches;
+    })()`), true);
+    for (const width of [1120, 620]) {
+      await host.cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 760, deviceScaleFactor: 1, mobile: false });
+      // Reopen at the new anchor after the viewport changes.
+      await ev(`document.querySelector('.plug-agent-sort').click(); document.querySelector('.plug-agent-sort').click(); true`);
+      assert.equal(await ev(`(() => {
+        const rect = document.querySelector('.plug-agent-sort-menu:popover-open').getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+      })()`), true);
+      await host.cdp.screenshot(join(run.screensDir, `agents-sort-${theme}-${width}.png`));
+    }
+    await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key:'Escape', bubbles:true, cancelable:true })); true`);
+    await wait('!document.querySelector(".plug-agent-sort-menu:popover-open")', 'escape closes sort menu');
+    await host.cdp.send('Emulation.clearDeviceMetricsOverride');
+    assert.equal(await ev(`(() => {
+      const toast=document.querySelector('.plug-toast');
+      const reference=document.createElement('span');
+      reference.style.background='var(--plug-raised)';
+      toast.append(reference);
+      const matches=getComputedStyle(toast).backgroundColor===getComputedStyle(reference).backgroundColor;
+      reference.remove(); return matches;
+    })()`), true);
+  }
+  await ev('document.querySelector(".plug-toast-action").click(); true');
+  await wait(`ctx().address===${agent} && !document.querySelector(".plug-toast-action")`, 'notification focuses pane and dismisses');
+  await wait('document.activeElement?.closest("[data-plug-pane-id]")?.dataset.plugPaneId===ctx().pane?.id', 'terminal receives keyboard focus');
+  await ev(`document.querySelector('.plug-agent-sort').click();
+    [...document.querySelectorAll('.plug-agent-sort-menu [role="menuitemradio"]')]
+      .find(button => button.textContent.trim() === 'Recent activity').click(); true`);
+  await ev('k.focusActiveTerminal(); true');
+  await wait('document.activeElement?.closest("[data-plug-pane-id]")?.dataset.plugPaneId===ctx().pane?.id',
+    'terminal receives focus after testing the sort menu');
+  await wait('!document.querySelector(".plug-agent-section-head.done")', 'notification acknowledges Done');
+  await ev(`window.plug.sendInput(${agent},new TextEncoder().encode('working'))`);
+  await wait('!!document.querySelector(".plug-agent-section-head.working")', 'agent starts another turn');
+  await ev(`window.plug.sendInput(${agent},new TextEncoder().encode('done'))`);
+  await wait('!!document.querySelector(".plug-agent-section-head.done")', 'later completion appears in Done');
+  await ev(`document.activeElement.dispatchEvent(new PointerEvent('pointerdown',{button:0,bubbles:true})); true`);
+  await wait('!document.querySelector(".plug-agent-section-head.done") && !!document.querySelector(".plug-agent-section-head.idle")',
+    'clicking the already focused terminal acknowledges its current completion');
+  assert.equal(await ev(`k.getState().world.terminals.find(item=>item.address===${agent})?.status?.state`), 'done');
+
+  await ev('openSpaceMenu("Renamed"); true');
+  await wait('!!findButton("New worktree")', 'new worktree action');
+  await ev('findButton("New worktree").click(); true');
+  await wait('!!document.querySelector(\'[aria-label="Branch"]\')', 'branch form');
+  await ev(`const branch=document.querySelector('[aria-label="Branch"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(branch,'feature/sidebar');
+    branch.dispatchEvent(new Event('input',{bubbles:true})); true`);
+  await ev('findButton("Preview destination").click(); true');
+  assert.equal(await wait('findButton("Create worktree") ? "ready" : document.querySelector("[role=alert]")?.textContent', 'worktree destination preview'), 'ready');
+  await ev('findButton("Create worktree").click(); true');
+  await wait('ctx().spaceEntry?.space.folder?.includes("feature-sidebar")', 'worktree opened as a Space');
+  const checkout = await ev('ctx().address');
+  await ev('openSpaceMenu("Renamed"); true');
+  await wait('!!findButton("Open worktree")', 'open worktree action');
+  await ev('findButton("Open worktree").click(); true');
+  await wait('!![...document.querySelectorAll(\'[role="dialog"] button\')].find(el=>el.textContent.includes("feature/sidebar"))', 'existing worktree');
+  await ev(`[...document.querySelectorAll('[role="dialog"] button')].find(el=>el.textContent.includes("feature/sidebar")).click(); true`);
+  await wait('!document.querySelector(\'[role="dialog"]\')', 'existing worktree selected');
+  assert.equal(await ev('ctx().address'), checkout);
+  await ev('openSpaceMenu("Renamed"); true');
+  await wait('!!findButton("Close")', 'close Space menu item');
+  await ev('findButton("Close").click(); true');
+  await wait('!!findButton("Close Space")', 'confirm inactive Space close');
+  await ev('findButton("Close Space").click(); true');
+  await wait('!document.querySelector(".plug-space-list").textContent.includes("Renamed")', 'inactive Space closed');
+  assert.equal(await ev('ctx().address'), checkout);
+  assert.match(String(git('worktree', 'list')), /feature-sidebar/);
+  git('tag', 'deleted-preview');
+  git('branch', 'deleted-preview');
+  await ev('openSpaceMenu("child"); true');
+  await wait('!!findButton("New worktree")', 'branch deletion fixture menu');
+  await ev('findButton("New worktree").click(); true');
+  await wait('!!document.querySelector(\'[aria-label="Branch"]\')', 'branch deletion fixture form');
+  await ev(`{
+    const branch=document.querySelector('[aria-label="Branch"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(branch,'deleted-preview');
+    branch.dispatchEvent(new Event('input',{bubbles:true}));
+  } true`);
+  await ev('findButton("Preview destination").click(); true');
+  await wait('!!findButton("Create worktree")', 'existing branch previewed');
+  git('branch', '-D', 'deleted-preview');
+  await ev('findButton("Create worktree").click(); true');
+  await wait('document.querySelector("[role=alert]")?.textContent==="branch_changed"', 'deleted branch refused');
+  assert.equal(await ev('ctx().address'), checkout);
+  assert.doesNotMatch(String(git('worktree', 'list')), /deleted-preview/);
+  await ev('findButton("Cancel").click(); true');
+  for (const [suffix, rootSuffix] of [['plain', ''], ['trailing', '\\'], ['parent', '\\sub\\..']]) {
+    const root = join(run.runDir, `configured ${suffix}`);
+    mkdirSync(join(root, 'sub'), { recursive: true });
+    git('config', 'plug.worktreeRoot', root + rootSuffix);
+    const args = { repo, branch: `windows-${suffix}` };
+    const preview = await ev(`k.getApi().invokePluginCommand('git-worktrees','worktree.prepare',
+      ${JSON.stringify(args)},new AbortController().signal)`);
+    assert.equal(preview.path, join(root, 'repo', args.branch).replaceAll('\\', '/'));
+    const created = await ev(`k.getApi().invokePluginCommand('git-worktrees','worktree.create',
+      ${JSON.stringify({ ...args, path: preview.path })},new AbortController().signal)`);
+    assert.equal(created.branch, args.branch);
+    assert.equal(created.verificationPending, undefined);
+  }
+  const stalePath = join(run.runDir, 'stale checkout');
+  git('worktree', 'add', '-b', 'stale-fixture', stalePath);
+  await ev('openSpaceMenu("child"); true');
+  await wait('!!findButton("Open worktree")', 'chooser for stale checkout');
+  await ev('findButton("Open worktree").click(); true');
+  const staleButton = `[...document.querySelectorAll('[role="dialog"] button')].find(el=>el.textContent.includes("stale-fixture"))`;
+  await wait(`!!(${staleButton})`, 'stale checkout listed');
+  const beforeStale = await ev('({ address:ctx().address, count:k.getState().world.terminals.length })');
+  git('worktree', 'remove', stalePath);
+  mkdirSync(stalePath);
+  await ev(`(${staleButton}).click(); true`);
+  await wait('document.querySelector("[role=alert]")?.textContent==="target_gone"', 'stale checkout refused');
+  assert.deepEqual(await ev('({ address:ctx().address, count:k.getState().world.terminals.length })'), beforeStale);
+  await ev('findButton("Cancel").click(); true');
+  const remoteRepo = join(remoteRun.workDir, 'remote repo');
+  const remoteRoot = join(remoteRun.workDir, 'remote worktrees');
+  mkdirSync(remoteRepo, { recursive: true });
+  const remoteGit = (...args) => execFileSync('git', ['-C', remoteRepo, ...args], { windowsHide: true });
+  remoteGit('init', '--quiet');
+  remoteGit('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '--quiet', '--allow-empty', '-m', 'remote fixture');
+  remoteGit('config', 'plug.worktreeRoot', remoteRoot);
+  await ev(`{
+    const host = k.plugins.get('git-worktrees').ctx.host;
+    const run = host.run;
+    host.run = (file, args, cwd) => {
+      if (file === 'git') {
+        window.localGitForRemote = (window.localGitForRemote || 0) + 1;
+        throw new Error('Remote fixture must use machine.exec');
+      }
+      return run(file, args, cwd);
+    };
+  } true`);
+  await ev(`k.getApi().spaceNew(${JSON.stringify({ machine: 'remote-fixture', name: 'Remote repo', folder: remoteRepo })})`);
+  await wait('ctx().spaceEntry?.space.name==="Remote repo"', 'remote repository Space');
+  await ev('openSpaceMenu("Remote repo"); true');
+  await wait('!!findButton("New worktree")', 'remote Git menu');
+  await ev('findButton("New worktree").click(); true');
+  await wait('!!document.querySelector(\'[aria-label="Branch"]\')', 'remote branch form');
+  await ev(`{ const branch=document.querySelector('[aria-label="Branch"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(branch,'feature/remote');
+    branch.dispatchEvent(new Event('input',{bubbles:true})); } true`);
+  await ev('findButton("Preview destination").click(); true');
+  assert.equal(await wait('findButton("Create worktree") ? "ready" : document.querySelector("[role=alert]")?.textContent',
+    'remote worktree destination preview'), 'ready');
+  await ev('findButton("Create worktree").click(); true');
+  await wait('ctx().machine==="remote-fixture" && ctx().spaceEntry?.space.folder?.includes("feature-remote")',
+    'remote checkout opened on the repository machine');
+  const remoteCheckout = await ev('ctx().address');
+  assert.match(remoteCheckout, /^remote-fixture\//);
+  assert.match(String(remoteGit('worktree', 'list')), /remote worktrees.*feature-remote/);
+  await ev('openSpaceMenu("Remote repo"); true');
+  await wait('!!findButton("Open worktree")', 'remote Open worktree');
+  await ev('findButton("Open worktree").click(); true');
+  await wait('!![...document.querySelectorAll(\'[role="dialog"] button\')].find(el=>el.textContent.includes("feature/remote"))',
+    'remote worktree listing');
+  await ev(`[...document.querySelectorAll('[role="dialog"] button')].find(el=>el.textContent.includes("feature/remote")).click(); true`);
+  await wait('!document.querySelector(\'[role="dialog"]\')', 'remote checkout reused');
+  assert.equal(await ev('ctx().address'), remoteCheckout);
+  assert.equal(await ev('window.localGitForRemote || 0'), 0);
+  const calls = readFileSync(join(run.appHome, 'logs', 'plug.log'), 'utf8').trim().split('\n').map(JSON.parse)
+    .filter((record) => record.area === 'action' && record.event === 'machine.exec');
+  assert.ok(calls.every(({ args }) => args.machine === 'remote-fixture' && args.argv[0] === 'git'));
+  for (const expected of [['worktree', 'list'], ['check-ref-format', '--branch'], ['config', '--type=path'],
+    ['worktree', 'add'], ['rev-parse', '--show-prefix']]) {
+    assert.ok(calls.some(({ args }) => expected.every((part, index) => args.argv[3 + index] === part)), expected.join(' '));
+  }
+  assert.equal(calls.filter(({ args }) => args.argv[3] === 'worktree' && args.argv[4] === 'add').length, 1);
+  console.log('Verified sidebar, grouping, agent-row hover, live toast themes and notification focus:', run.runDir);
+} finally {
+  try { await host?.close(); }
+  finally {
+    try { if (core) stopIsolatedCore(run); }
+    finally { if (remoteCore) stopIsolatedCore(remoteRun); }
+  }
+}

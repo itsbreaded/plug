@@ -1,6 +1,6 @@
 # herdr-core integration
 
-**Status:** Integration requirements and the desktop sharing mechanism are **Accepted** (D-002, D-020, D-026). Machine, harness and other integration policies remain open. See [reference research](research/herdr-notes.md) and [implementation verification](research/plug-app-verification.md).
+**Status:** Integration requirements and the desktop sharing mechanism are **Accepted** (D-002, D-020, D-026). Harness provider ownership is accepted under D-065. Other integration choices remain open. See [reference research](research/herdr-notes.md) and [implementation verification](research/plug-app-verification.md).
 
 ## Accepted requirements
 
@@ -24,6 +24,10 @@ For protocol methods, events and fields, see [reference research](research/herdr
 **Accepted and verified (D-026; OQ-001/OQ-002):** Plug and herdr-app desktop read/write the core's `herdr-app` document (`doc.get` / `doc.set`) for the Spaces → Tabs → Panes tree and use `terminal.list` for live terminals. Structural creation/close updates shared state and propagates across clients. The document, not terminal `identity` (TERM_PROGRAM), provides the desktop scope. Plug must not create a second authoritative tree.
 
 Each client keeps its own app home. Plug records active Space/tab/pane focus, zoom, splitter weights and local pane operations (moves/swaps, D-036) in `view.json`. These actions never rewrite the shared document or herdr-app's local files. Layout mod selection, theme, settings and keybindings are also app-local. Structural splits and tabs that create terminals update the shared document; moving an existing pane locally does not.
+
+On shared snapshot changes, transfer local slot weights and move/swap references to the new wrapper when a pane splits and to the promoted child when a split collapses. Apply this once regardless of which client requested the change. Only discard a missing tab's geometry after a successful connected snapshot for its machine. A delayed split response must respect a newer focus selection.
+
+Space order is the order of entries in each machine's shared `herdr-app` document (D-060). A reorder moves one existing raw entry relative to another in the same document, preserving every other field. Resolve both IDs on each version-conflict retry.
 
 **Current limit (OQ-017):** herdr-app can adopt raw `hc` terminals by `herdr.space` / `herdr.tab` labels; Plug does not yet adopt labeled terminals outside the document. Finished-terminal and related visibility rules remain open. See [isolated parity evidence](research/plug-app-verification.md#shared-app-name-semantics-implemented-d-026).
 
@@ -50,6 +54,6 @@ herdr-core reports only what programs send via OSC 7501. The rest of "same harne
 - Some harnesses report state themselves (no install needed); others are detected by screen/process.
 - State rollups (pane → tab → space), per-client "done" badges, notifications on done/blocked, jump-to-blocked, agent naming, `wait`/`send` over the socket.
 
-This parity layer must be ported or reimplemented. Plug already displays OSC 7501 reports and recognizes some agent commands; that does not establish full parity. Ownership, port scope and coexistence with herdr's integration hooks remain open (OQ-005).
+This parity layer must be ported or reimplemented. Plug already displays OSC 7501 reports and recognizes some agent commands; that does not establish full parity. Bundled Plug Startup Instructions and Session Restoration have separate responsibilities under D-065 and D-096. Integrations share compatible manifests and installers and preserve existing hooks where coexistence is unverified.
 
-See [storage and restore](storage-and-restore.md) for bundled restoration semantics (D-014, OQ-012); [open questions](open-questions.md) also tracks working-directory policy (OQ-023) and the deferred herdr TUI plugin compatibility question (OQ-018).
+See [storage and restore](storage-and-restore.md) for bundled restoration semantics (D-014, D-061); [open questions](open-questions.md) also tracks working-directory policy (OQ-023) and the deferred herdr TUI plugin compatibility question (OQ-018).

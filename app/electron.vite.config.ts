@@ -8,7 +8,10 @@ export default defineConfig({
     resolve: { alias: { '@shared': resolve(__dirname, 'src/shared') } },
     build: {
       outDir: 'out/main',
-      rollupOptions: { input: resolve(__dirname, 'src/main/index.ts') },
+      rollupOptions: { input: {
+        index: resolve(__dirname, 'src/main/index.ts'),
+        'automation-cli': resolve(__dirname, 'src/main/automation-cli.ts'),
+      } },
     },
   },
   preload: {

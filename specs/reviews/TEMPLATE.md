@@ -17,6 +17,7 @@
 - [ ] Gaps (owner input, unanswered blocking OQs, ownership holes)
 - [ ] Testability
 - [ ] Links and file references
+- [ ] Delivery register, evidence, remaining gaps and prior findings reconciled
 
 ## Findings
 

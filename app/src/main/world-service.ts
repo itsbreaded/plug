@@ -3,6 +3,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { notificationProgram } from './terminal-notes';
 import { olderCore, updateMachine } from './machine-update';
 import { sshSuggestions } from './ssh-config';
+import { stat } from 'node:fs/promises';
 import os from 'node:os';
 import type {
   LayoutNode,
@@ -31,15 +32,15 @@ import {
   removePaneNode,
   splitPaneNode,
   swapPaneNodes,
-  terminalIdsInSpace,
-  terminalIdsInTab,
 } from './doc-tree';
+import { AutomationError } from '../shared/automation-error';
 
 export interface StreamMeta {
   address: string;
   channel: number;
   automaticInput: boolean;
   resizeNotifications: boolean;
+  preservedSize: boolean;
   cols: number;
   rows: number;
   terminal: RawTerminal | null;
@@ -112,6 +113,7 @@ interface StreamRecord {
   pendingBytes: number;
   maxPendingBytes: number;
   startupCredit: number;
+  preservedSize: boolean;
   traceUntil: number;
 }
 
@@ -126,7 +128,7 @@ type ClipboardReader = () => Promise<ClipboardSnapshot>;
 
 interface DocMutationOutcome<T> {
   changed: boolean;
-  value?: SpaceDocValue;
+  value?: unknown;
   result: T;
 }
 
@@ -159,7 +161,27 @@ function isConflictError(e: unknown): boolean {
   const data = rpc?.data;
   const kind = isRecord(data) ? data.kind : data;
   if (kind === 'conflict' || kind === 'version_conflict') return true;
-  return /conflict|version|stale/i.test(e.message);
+  return !!rpc && /conflict|version|stale/i.test(e.message);
+}
+
+function preserveDocumentFields(doc: SpaceDocValue, raw: unknown): unknown {
+  if (!isRecord(raw) || !Array.isArray(raw.spaces)) return doc;
+  const merge = <T extends { id: string }>(items: T[], original: unknown[], update: (item: T, fields: Record<string, unknown>) => unknown) => {
+    const byId = new Map(original.filter(isRecord).map((item) => [item.id, item]));
+    const known = new Set(original.filter(isRecord).filter((item) => Array.isArray(item.tabs) || isRecord(item.root)).map((item) => item.id));
+    return [
+      ...items.map((item) => update(item, byId.get(item.id) ?? {})),
+      ...original.filter((item) => !isRecord(item) || !known.has(item.id)),
+    ];
+  };
+  return {
+    ...raw,
+    spaces: merge(doc.spaces, raw.spaces, (space, fields) => ({
+      ...fields,
+      ...space,
+      tabs: merge(space.tabs, Array.isArray(fields.tabs) ? fields.tabs : [], (tab, original) => ({ ...original, ...tab })),
+    })),
+  };
 }
 
 function sanitizeDisplay(display: unknown): {
@@ -194,14 +216,12 @@ function bracketedPaste(text: string): Buffer {
   return Buffer.from(`\x1b[200~${text}\x1b[201~`, 'utf8');
 }
 
-function stripTrailingSlashes(folder: string): string {
-  return folder.replace(/[\\/]+$/, '');
-}
-
 export class WorldService extends EventEmitter {
   private readonly updatingMachines = new Set<string>();
   private readonly pipePath: string;
   private readonly expectedCoreId: string | null;
+  private readonly automationHome?: string;
+  private readonly prepareLocalLaunch?: (argv: string[] | undefined, env: Record<string, string>) => string[] | undefined;
   private readonly clipboardReader: ClipboardReader;
   private client: CoreClient | null = null;
   private stopped = true;
@@ -216,6 +236,10 @@ export class WorldService extends EventEmitter {
   private readonly docQueues = new Map<string, Promise<unknown>>();
   private readonly streams = new Map<string, StreamRecord>();
   private readonly channelToAddress = new Map<number, string>();
+  private readonly attachInFlight = new Map<string, Promise<StreamMeta>>();
+  private readonly detachEpochs = new Map<string, number>();
+  private readonly newRemoteTerminals = new Set<string>();
+  private readonly newRemoteTerminalSeen = new Map<string, number>();
   private readonly unclaimed = new Map<number, Buffer[]>();
   private unclaimedBytes = 0;
   private readonly programNames: ReadonlyMap<string, string>;
@@ -230,17 +254,23 @@ export class WorldService extends EventEmitter {
     pipePath,
     expectedCoreId,
     clipboardReader,
+    automationHome,
+    prepareLocalLaunch,
   }: {
     programNames?: ReadonlyMap<string, string>;
     pipePath: string;
     expectedCoreId?: string | null;
     clipboardReader: ClipboardReader;
+    automationHome?: string;
+    prepareLocalLaunch?: (argv: string[] | undefined, env: Record<string, string>) => string[] | undefined;
   }) {
     super();
     this.programNames = programNames ?? new Map();
     this.pipePath = pipePath;
     this.expectedCoreId = expectedCoreId || null;
     this.clipboardReader = clipboardReader;
+    this.automationHome = automationHome;
+    this.prepareLocalLaunch = prepareLocalLaunch;
     this.snapshot = {
       connected: false,
       coreId: null,
@@ -292,6 +322,12 @@ export class WorldService extends EventEmitter {
     }
     this.streams.clear();
     this.channelToAddress.clear();
+    for (const address of this.attachInFlight.keys()) {
+      this.detachEpochs.set(address, (this.detachEpochs.get(address) ?? 0) + 1);
+    }
+    this.attachInFlight.clear();
+    this.newRemoteTerminals.clear();
+    this.newRemoteTerminalSeen.clear();
     this.unclaimed.clear();
     this.unclaimedBytes = 0;
     const client = this.client;
@@ -476,10 +512,20 @@ export class WorldService extends EventEmitter {
     if (this.pollTimer) clearInterval(this.pollTimer);
     this.pollTimer = null;
     for (const stream of this.streams.values()) {
-      this.emit('stream-closed', { address: stream.address, reason: `core-disconnected:${reason}` });
+      this.emit('stream-closed', {
+        address: stream.address,
+        channel: stream.channel,
+        reason: `core-disconnected:${reason}`,
+      });
     }
     this.streams.clear();
     this.channelToAddress.clear();
+    for (const address of this.attachInFlight.keys()) {
+      this.detachEpochs.set(address, (this.detachEpochs.get(address) ?? 0) + 1);
+    }
+    this.attachInFlight.clear();
+    this.newRemoteTerminals.clear();
+    this.newRemoteTerminalSeen.clear();
     this.unclaimed.clear();
     this.unclaimedBytes = 0;
     this.snapshot = {
@@ -582,6 +628,16 @@ export class WorldService extends EventEmitter {
       };
     });
 
+    const liveAddresses = new Set(terminals.map((terminal) => terminal.address));
+    const now = Date.now();
+    for (const address of [...this.newRemoteTerminals]) {
+      const seen = this.newRemoteTerminalSeen.get(address) ?? 0;
+      if (!liveAddresses.has(address) && now - seen > 30_000) {
+        this.newRemoteTerminals.delete(address);
+        this.newRemoteTerminalSeen.delete(address);
+      }
+    }
+
     const docs: MachineDoc[] = [];
     const connectedMachines = machines.filter((m) => m.connected).map((m) => m.name);
     const [localDoc, ...remoteDocs] = await Promise.all([
@@ -641,13 +697,13 @@ export class WorldService extends EventEmitter {
       ) {
         const event = statusState === 'done' ? 'finished' : statusState === 'blocked' ? 'needs attention' : 'reported an error';
         this.emit('terminal-note', {
-          address: t.address,
+          terminalAddress: t.address,
           title: `${program ?? 'Agent'} ${event}`,
           tone: statusState === 'blocked' || statusState === 'error' ? 'warning' : 'success',
         });
       } else if (t.state === 'finished') {
         this.emit('terminal-note', {
-          address: t.address,
+          terminalAddress: t.address,
           title: `${program ?? 'Terminal'} exited`,
           tone: 'info',
         });
@@ -661,10 +717,11 @@ export class WorldService extends EventEmitter {
   private withDoc<T>(
     machine: string | null,
     mutate: (doc: SpaceDocValue, raw: unknown) => DocMutationOutcome<T>,
+    signal?: AbortSignal,
   ): Promise<T> {
     const key = machine || '';
     const previous = this.docQueues.get(key) ?? Promise.resolve();
-    const run = previous.catch(() => undefined).then(() => this.performDocMutation(machine, mutate));
+    const run = previous.catch(() => undefined).then(() => this.performDocMutation(machine, mutate, signal));
     this.docQueues.set(
       key,
       run.then(
@@ -678,34 +735,45 @@ export class WorldService extends EventEmitter {
   private async performDocMutation<T>(
     machine: string | null,
     mutate: (doc: SpaceDocValue, raw: unknown) => DocMutationOutcome<T>,
+    signal?: AbortSignal,
   ): Promise<T> {
     const client = this.client;
     if (!client?.isConnected) throw new Error('core not connected');
-    let lastError: unknown = null;
     for (let attempt = 0; attempt < 6; attempt++) {
+      signal?.throwIfAborted();
       const got = await client.request<RawDocResult>('doc.get', { name: 'herdr-app', on: machine || null });
-      const doc = normalizeDoc(got?.value);
-      const outcome = mutate(structuredClone(doc), got?.value);
+      signal?.throwIfAborted();
+      const doc = structuredClone(normalizeDoc(got?.value));
+      const outcome = mutate(doc, got?.value);
       if (!outcome.changed) {
         this.docCache.set(machine || '', got?.value ?? null);
         return outcome.result;
       }
+      const value = outcome.value === doc || outcome.value === undefined ? preserveDocumentFields(doc, got?.value) : outcome.value;
       try {
         await client.request('doc.set', {
           name: 'herdr-app',
           on: machine || null,
-          value: outcome.value ?? doc,
+          value,
           version: got?.version ?? 0,
         });
-        this.docCache.set(machine || '', outcome.value ?? doc);
+        this.docCache.set(machine || '', value);
         return outcome.result;
       } catch (e) {
-        lastError = e;
         if (isConflictError(e)) continue;
-        throw e;
+        if (isRecord(e) && e.rpc) throw e;
+        throw new AutomationError('outcome_unknown', 'Core did not acknowledge the shared document write', { stage: 'commit' });
       }
     }
-    throw lastError instanceof Error ? lastError : new Error('doc mutation conflicted repeatedly');
+    throw new AutomationError('conflict', 'Shared document changed repeatedly', { stage: 'commit' });
+  }
+
+  private async refreshAfterMutation(): Promise<boolean> {
+    try {
+      await this.refreshPromise?.catch(() => {});
+      await this.refresh();
+      return true;
+    } catch { return false; }
   }
 
   private async currentDocSpaces(machine: string | null): Promise<SpaceDoc[]> {
@@ -718,12 +786,14 @@ export class WorldService extends EventEmitter {
   private async runTerminal({
     machine,
     cwd,
+    inheritedCwd,
     labels,
     argv,
     env,
   }: {
     machine: string | null;
     cwd?: string;
+    inheritedCwd?: boolean;
     labels: Record<string, string>;
     argv?: string[];
     env?: Record<string, string>;
@@ -738,31 +808,127 @@ export class WorldService extends EventEmitter {
     };
     if (machine) params.on = machine;
     if (cwd) params.cwd = cwd;
+    const cleanEnv = Object.fromEntries(Object.entries(env ?? {}).filter(([key]) =>
+      !['PLUG', 'PLUG_CLI', 'PLUG_HOME', 'PLUG_PANE_ID', 'PLUG_SPACE_ID', 'PLUG_TAB_ID', 'HC_TERMINAL_ID'].includes(key.toUpperCase())));
+    if (!machine && this.automationHome && labels['plug.pane']) {
+      Object.assign(cleanEnv, {
+        PLUG_HOME: this.automationHome,
+        PLUG_PANE_ID: labels['plug.pane'],
+        PLUG_SPACE_ID: labels['plug.space'],
+        PLUG_TAB_ID: labels['plug.tab'],
+      });
+      if (this.prepareLocalLaunch) argv = this.prepareLocalLaunch(argv, cleanEnv);
+    }
     if (argv && argv.length) params.argv = argv;
-    if (env && Object.keys(env).length) params.env = env;
-    const run = await client.request<RawTerminal>('terminal.run', params);
+    if (Object.keys(cleanEnv).length) params.env = cleanEnv;
+    const launch = async () => {
+      try {
+        return await client.request<RawTerminal>('terminal.run', params);
+      } catch (error) {
+        const data = isRecord(error) && isRecord(error.rpc) && isRecord(error.rpc.data) ? error.rpc.data : null;
+        const message = data && typeof data.message === 'string' ? data.message : errorMessage(error);
+        if (inheritedCwd && cwd && cwd !== this.defaultFolder(machine) && data?.kind === 'spawn_failed' &&
+          /\(os error 267\)|\bENOTDIR\b/.test(message)) {
+          const home = this.defaultFolder(machine);
+          if (home) params.cwd = home;
+          else delete params.cwd;
+          return client.request<RawTerminal>('terminal.run', params);
+        }
+        throw error;
+      }
+    };
+    const run = await launch().catch((error: unknown) => {
+      if (isRecord(error) && error.rpc) {
+        const data = isRecord(error.rpc) && isRecord(error.rpc.data) ? error.rpc.data : {};
+        throw new AutomationError('launch_failed', 'Core rejected the terminal launch', { core: data });
+      }
+      throw new AutomationError('outcome_unknown', 'Core did not acknowledge terminal launch', { stage: 'launch' });
+    });
     if (!run || typeof run.address !== 'string') throw new Error('terminal.run returned no address');
+    if (machine) {
+      this.newRemoteTerminals.add(run.address);
+      this.newRemoteTerminalSeen.set(run.address, Date.now());
+    }
     return run;
   }
 
-  private async killTerminalQuiet(address: string): Promise<void> {
-    const client = this.client;
-    if (!client?.isConnected) return;
-    try {
-      await client.request('terminal.kill', { terminal: address });
-    } catch (e) {
-      this.log('kill-quiet-failed', { address, error: errorMessage(e) });
+  private async handleCreateFailure(
+    error: unknown, machine: string | null, spaceId: string, tabId: string, paneId: string, localId: string,
+  ): Promise<void> {
+    const terminal = qualifyAddress(machine, localId);
+    if (error instanceof AutomationError && error.code === 'outcome_unknown') {
+      const spaces = await this.currentDocSpaces(machine).catch(() => null);
+      const hit = spaces && findPaneInDoc({ spaces }, spaceId, tabId, paneId);
+      if (hit?.pane.content.terminal === localId) return;
+      throw new AutomationError('outcome_unknown', 'Launch confirmed but structure commit is unknown', {
+        stage: 'commit', launched: true, terminal, spaceId, tabId, paneId,
+      });
     }
+    const cleaned = await this.killTerminalQuiet(terminal);
+    throw new AutomationError('partial_effect', 'The program launched but the structure was not created', {
+      stage: 'commit', launched: true, terminal, cleaned, cause: error instanceof AutomationError ? error.code : 'rejected',
+    });
   }
 
-  private async killTerminals(addresses: string[]): Promise<void> {
-    for (const address of addresses) {
-      await this.killTerminalQuiet(address);
+  private async killTerminalQuiet(address: string): Promise<boolean> {
+    const client = this.client;
+    if (!client?.isConnected) return false;
+    try {
+      await client.request('terminal.kill', { terminal: address });
+      return true;
+    } catch (e) {
+      this.log('kill-quiet-failed', { address, error: errorMessage(e) });
+      return false;
+    } finally {
+      this.newRemoteTerminals.delete(address);
+      this.newRemoteTerminalSeen.delete(address);
     }
   }
 
   private terminalInfo(address: string): TerminalInfo | null {
     return this.snapshot.terminals.find((t) => t.address === address) ?? null;
+  }
+
+  async automationTerminal(
+    target: import('../shared/automation').Target,
+    operation: 'read' | 'keys' | 'input' | 'run',
+    value: number | string | string[] | Buffer,
+    signal: AbortSignal,
+    started: () => void,
+  ): Promise<unknown> {
+    const { machine, spaceId, tabId, paneId, terminal } = target;
+    const client = this.client;
+    if (!client?.isConnected) throw new AutomationError('unavailable', 'Core is disconnected');
+    const hit = findPaneInDoc({ spaces: await this.currentDocSpaces(machine) }, spaceId, tabId ?? '', paneId ?? '');
+    if (!terminal || !hit?.pane.content.terminal || qualifyAddress(machine, hit.pane.content.terminal) !== terminal) {
+      throw new AutomationError('target_gone', 'Pane binding changed');
+    }
+    signal.throwIfAborted();
+    if (operation === 'read') {
+      const output = await client.request<{ text?: string; output?: string }>('terminal.read', { terminal, lines: value });
+      const text = output.text ?? output.output ?? '';
+      return { source: 'core', terminal, lines: value, text: text.slice(-200000), truncated: text.length > 200000 };
+    }
+    if (operation === 'input' && !this.streams.has(terminal)) {
+      throw new AutomationError('unavailable', 'No writable terminal stream is attached');
+    }
+    started();
+    if (operation === 'keys' || operation === 'run') {
+      try {
+        // Core may hold a prompt for a draft beyond the ordinary RPC timeout.
+        if (operation === 'keys') await client.request('terminal.keys', { terminal, keys: value }, signal);
+        else await client.request('terminal.send', { terminal, text: value }, signal);
+      } catch (error) {
+        if (isRecord(error) && isRecord(error.rpc) && isRecord(error.rpc.data)) {
+          const kind = error.rpc.data.kind;
+          if (kind === 'blocked') throw new AutomationError('blocked', 'Resolve the pending dialog before sending input');
+          if (kind === 'not_found' || kind === 'finished') throw new AutomationError('target_gone', 'Terminal unavailable');
+        }
+        throw new AutomationError('outcome_unknown', 'Input may have arrived. Inspect the terminal before retrying');
+      }
+    }
+    if (operation === 'input') this.sendInput(terminal, value as Buffer);
+    return { terminal, delivered: true };
   }
 
   private defaultFolder(machine: string | null, requested?: string | null): string | undefined {
@@ -771,28 +937,83 @@ export class WorldService extends EventEmitter {
     return os.homedir();
   }
 
+  private spaceFolder(machine: string | null, spaceId: unknown) {
+    return this.snapshot.docs.find(doc => doc.machine === machine)?.spaces.find(s => s.id === spaceId)?.folder;
+  }
+
+  private async creationFolder(machine: string | null, requested: string | null, source: unknown, fallback?: string | null) {
+    if (requested) return requested;
+    let inherited = fallback;
+    if (isRecord(source)) {
+      const { spaceId, tabId, paneId, address } = source;
+      if (typeof address !== 'string' || parseAddress(address).machine !== machine) {
+        throw new AutomationError('target_gone', 'Creation source machine or address changed');
+      }
+      const verify = async () => {
+        const space = (await this.currentDocSpaces(machine)).find((entry) => entry.id === spaceId);
+        const tab = space?.tabs.find((entry) => entry.id === tabId);
+        const pane = tab && listPanes(tab.root).find((entry) => entry.id === paneId);
+        if (!pane?.content.terminal || qualifyAddress(machine, pane.content.terminal) !== address) {
+          throw new AutomationError('target_gone', 'Creation source pane changed');
+        }
+      };
+      const client = this.client;
+      if (!client?.isConnected) throw new Error('core not connected');
+      const terminal = await client.request<RawTerminal>('terminal.get', { terminal: address });
+      if (!terminal || terminal.address !== address || terminal.state === 'finished') {
+        throw new AutomationError('target_gone', 'Creation source terminal changed');
+      }
+      await verify();
+      inherited = terminalFolder(terminal) || this.spaceFolder(machine, spaceId) || fallback;
+    }
+    if (inherited && !machine) {
+      try {
+        if (!(await stat(inherited)).isDirectory()) inherited = null;
+      } catch (error) {
+        if (isRecord(error) && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) inherited = null;
+        else throw error;
+      }
+    }
+    return this.defaultFolder(machine, inherited);
+  }
+
   async action(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
     switch (name) {
       case 'space.new':
         return this.actionSpaceNew(args);
       case 'space.close':
-        return this.actionSpaceClose(args);
+        return this.closeStructure('space', args);
       case 'space.rename':
         return this.actionSpaceRename(args);
+      case 'space.move':
+        return this.actionSpaceMove(args);
       case 'tab.new':
         return this.actionTabNew(args);
       case 'tab.close':
-        return this.actionTabClose(args);
+        return this.closeStructure('tab', args);
       case 'tab.rename':
         return this.actionTabRename(args);
       case 'pane.split':
         return this.actionPaneSplit(args);
       case 'pane.close':
-        return this.actionPaneClose(args);
+        return this.closeStructure('pane', args);
       case 'pane.swap':
         return this.actionPaneSwap(args);
       case 'terminal.kill':
         return this.actionTerminalKill(args);
+      case 'terminal.pin': {
+        const address = argString(args, 'address');
+        const client = this.client;
+        if (!client?.isConnected) throw new Error('core not connected');
+        if (!this.snapshot.terminals.some((terminal) => terminal.address === address && terminal.state !== 'finished')) {
+          throw new Error('Agent is no longer available');
+        }
+        await client.request('terminal.label', {
+          terminal: address,
+          labels: { 'herdr.pinned': args.pinned === true ? '1' : '' },
+        });
+        return { ok: true, refreshed: await this.refreshAfterMutation() };
+      }
       case 'terminal.paste':
         return this.pasteInto(args, 'text');
       case 'terminal.paste_image':
@@ -840,6 +1061,26 @@ export class WorldService extends EventEmitter {
       }
       case 'machine.add':
         return this.actionMachineAdd(args);
+      case 'machine.exec': {
+        const machine = argString(args, 'machine');
+        const argv = args.argv;
+        if (!machine || !Array.isArray(argv) || !argv.length || argv.some((value) => typeof value !== 'string')) {
+          throw new AutomationError('invalid_params', 'Remote exec requires a machine and argument array');
+        }
+        const client = this.client;
+        if (!client?.isConnected || !this.snapshot.machines.some((entry) => entry.name === machine && entry.connected)) {
+          throw new AutomationError('unavailable', 'Remote machine is unavailable');
+        }
+        const timeout = args.write === true ? 60 : 10;
+        const result = await client.request<{
+          code: number | null; stdout: string; stderr: string; timed_out: boolean; truncated: boolean;
+        }>('machine.exec', { on: machine, argv, timeout }, (timeout + 5) * 1000);
+        return {
+          ...result,
+          stdout: Buffer.from(result.stdout, 'base64').toString('utf8'),
+          stderr: Buffer.from(result.stderr, 'base64').toString('utf8'),
+        };
+      }
       case 'machine.remove':
         return this.actionMachineRemove(args);
       case 'world.refresh':
@@ -851,10 +1092,12 @@ export class WorldService extends EventEmitter {
   }
 
   private async actionSpaceNew(args: Record<string, unknown>): Promise<unknown> {
+    if (args.automationSignal instanceof AbortSignal) args.automationSignal.throwIfAborted();
     const machine = argOptionalString(args, 'machine');
     const requestedFolder = argOptionalString(args, 'folder');
     const name = argString(args, 'name', '');
-    const folder = this.defaultFolder(machine, requestedFolder);
+    const folder = await this.creationFolder(machine, requestedFolder, args.source);
+    if (args.automationSignal instanceof AbortSignal) args.automationSignal.throwIfAborted();
     const argv = Array.isArray(args.argv)
       ? args.argv.filter((x): x is string => typeof x === 'string')
       : undefined;
@@ -869,6 +1112,7 @@ export class WorldService extends EventEmitter {
     const term = await this.runTerminal({
       machine,
       cwd: folder,
+      inheritedCwd: !requestedFolder,
       argv,
       env,
       labels: { 'plug.space': spaceId, 'plug.tab': tabId, 'plug.pane': paneId },
@@ -885,7 +1129,7 @@ export class WorldService extends EventEmitter {
         const space: SpaceDoc = {
           id: spaceId,
           name,
-          folder: stripTrailingSlashes(typeof term.cwd === 'string' ? term.cwd : folder || ''),
+          folder: typeof term.cwd === 'string' ? term.cwd : folder || '',
           tabs: [
             {
               id: tabId,
@@ -898,11 +1142,10 @@ export class WorldService extends EventEmitter {
         return { changed: true, value: doc, result: true };
       });
     } catch (e) {
-      await this.killTerminalQuiet(qualifyAddress(machine, localId));
-      throw e;
+      await this.handleCreateFailure(e, machine, spaceId, tabId, paneId, localId);
     }
-    await this.refresh();
-    return { spaceId, tabId, paneId, terminal: term };
+    const refreshed = await this.refreshAfterMutation();
+    return { spaceId, tabId, paneId, terminal: term, refreshed };
   }
 
   private async actionTabNew(args: Record<string, unknown>): Promise<unknown> {
@@ -921,12 +1164,15 @@ export class WorldService extends EventEmitter {
     const spaces = await this.currentDocSpaces(machine);
     const space = spaces.find((s) => s.id === spaceId);
     if (!space) throw new Error(`space not found: ${spaceId}`);
-    const folder = this.defaultFolder(machine, requestedFolder || space.folder || null);
+    if (args.automationSignal instanceof AbortSignal) args.automationSignal.throwIfAborted();
+    const folder = await this.creationFolder(machine, requestedFolder, args.source, this.spaceFolder(machine, spaceId) || space.folder);
+    if (args.automationSignal instanceof AbortSignal) args.automationSignal.throwIfAborted();
     const tabId = newId('tb');
     const paneId = newId('p');
     const term = await this.runTerminal({
       machine,
       cwd: folder,
+      inheritedCwd: !requestedFolder,
       argv,
       env,
       labels: { 'plug.space': spaceId, 'plug.tab': tabId, 'plug.pane': paneId },
@@ -947,11 +1193,10 @@ export class WorldService extends EventEmitter {
         return { changed: true, value: doc, result: true };
       });
     } catch (e) {
-      await this.killTerminalQuiet(qualifyAddress(machine, localId));
-      throw e;
+      await this.handleCreateFailure(e, machine, spaceId, tabId, paneId, localId);
     }
-    await this.refresh();
-    return { spaceId, tabId, paneId, terminal: term };
+    const refreshed = await this.refreshAfterMutation();
+    return { spaceId, tabId, paneId, terminal: term, refreshed };
   }
 
   private async actionPaneSplit(args: Record<string, unknown>): Promise<unknown> {
@@ -960,6 +1205,7 @@ export class WorldService extends EventEmitter {
     const tabId = argString(args, 'tabId');
     const paneId = argString(args, 'paneId');
     const direction = argString(args, 'direction', 'right') === 'down' ? 'down' : 'right';
+    const ratio = typeof args.ratio === 'number' ? args.ratio : undefined;
     const argv = Array.isArray(args.argv)
       ? args.argv.filter((x): x is string => typeof x === 'string')
       : undefined;
@@ -968,41 +1214,54 @@ export class WorldService extends EventEmitter {
     if (!tab) throw new Error(`tab not found: ${tabId}`);
     const target = listPanes(tab.root).find((p) => p.id === paneId);
     if (!target) throw new Error(`pane not found: ${paneId}`);
-    const targetTerminal = target.content.terminal
-      ? this.terminalInfo(qualifyAddress(machine, target.content.terminal))
-      : null;
+    if (args.automationSignal instanceof AbortSignal) {
+      args.automationSignal.throwIfAborted();
+      if (!target.content.terminal || qualifyAddress(machine, target.content.terminal) !== args.terminal) {
+        throw new AutomationError('target_gone', 'Split target binding changed before launch');
+      }
+    }
     const spaceFolder = spaces.find((s) => s.id === spaceId)?.folder || null;
-    const folder = this.defaultFolder(machine, targetTerminal?.cwd || spaceFolder);
+    const source = target.content.terminal
+      ? { spaceId, tabId, paneId, address: qualifyAddress(machine, target.content.terminal) }
+      : null;
+    const requestedFolder = argOptionalString(args, 'folder');
+    const folder = await this.creationFolder(machine, requestedFolder, source, spaceFolder);
+    if (args.automationSignal instanceof AbortSignal) args.automationSignal.throwIfAborted();
+    const env = isRecord(args.env) ? args.env as Record<string, string> : undefined;
     const newPaneId = newId('p');
     const newContainerId = newId('n');
     const term = await this.runTerminal({
       machine,
       cwd: folder,
+      inheritedCwd: !requestedFolder,
       argv,
+      env,
       labels: { 'plug.space': spaceId, 'plug.tab': tabId, 'plug.pane': newPaneId },
     });
     const localId = localTerminalId(String(term.address));
     try {
       await this.withDoc(machine, (doc) => {
         const hit = findTab(doc, spaceId, tabId);
-        if (!hit) throw new Error(`tab not found: ${tabId}`);
+        const binding = hit && listPanes(hit.tab.root).find((pane) => pane.id === paneId);
+        if (!hit || !binding || binding.content.terminal !== target.content.terminal) {
+          throw new AutomationError('target_gone', 'Split target moved or changed terminal');
+        }
         const newBlock: PaneBlock = {
           id: newPaneId,
           type: 'block',
           content: { terminal: localId },
           size: { weight: 1 },
         };
-        const next = splitPaneNode(hit.tab.root, paneId, direction, newBlock, newContainerId);
+        const next = splitPaneNode(hit.tab.root, paneId, direction, newBlock, newContainerId, ratio);
         if (!next) throw new Error(`pane not found: ${paneId}`);
         hit.tab.root = next;
         return { changed: true, value: doc, result: true };
       });
     } catch (e) {
-      await this.killTerminalQuiet(qualifyAddress(machine, localId));
-      throw e;
+      await this.handleCreateFailure(e, machine, spaceId, tabId, newPaneId, localId);
     }
-    await this.refresh();
-    return { spaceId, tabId, paneId: newPaneId, terminal: term };
+    const refreshed = await this.refreshAfterMutation();
+    return { spaceId, tabId, paneId: newPaneId, containerId: newContainerId, terminal: term, refreshed };
   }
 
   private pruneTerminalFromDoc(machine: string | null, localId: string): Promise<void> {
@@ -1035,67 +1294,71 @@ export class WorldService extends EventEmitter {
     });
   }
 
-  private async actionPaneClose(args: Record<string, unknown>): Promise<unknown> {
+  private async closeStructure(
+    kind: 'space' | 'tab' | 'pane',
+    args: Record<string, unknown>,
+  ): Promise<unknown> {
     const machine = argOptionalString(args, 'machine');
     const spaceId = argString(args, 'spaceId');
     const tabId = argString(args, 'tabId');
     const paneId = argString(args, 'paneId');
-    let terminalId: string | null = null;
-    await this.withDoc(machine, (doc) => {
-      const hit = findPaneInDoc(doc, spaceId, tabId, paneId);
-      if (!hit) return { changed: false, result: undefined };
-      terminalId = hit.pane.content.terminal || null;
-      const result = removePaneNode(hit.tab.root, paneId);
-      if (!result.removed) return { changed: false, result: undefined };
-      if (result.node) {
-        hit.tab.root = result.node;
-      } else {
-        hit.space.tabs = hit.space.tabs.filter((t) => t.id !== tabId);
-        if (hit.space.tabs.length === 0) {
-          doc.spaces = doc.spaces.filter((s) => s.id !== spaceId);
+    let original: string | undefined;
+    const removed = await this.withDoc(machine, (doc) => {
+      const space = doc.spaces.find((entry) => entry.id === spaceId);
+      const tab = space?.tabs.find((entry) => entry.id === tabId);
+      const pane = tab && findPaneInDoc(doc, spaceId, tabId, paneId)?.pane;
+      if (!space || (kind !== 'space' && !tab) || (kind === 'pane' && !pane)) {
+        throw new AutomationError('target_gone', 'Close target no longer exists');
+      }
+      const tabs = kind === 'space' ? space.tabs : [tab!];
+      const bindings = tabs.flatMap((entry) =>
+        (pane ? [pane] : listPanes(entry.root)).map((leaf) => ({
+          tabId: entry.id,
+          paneId: leaf.id,
+          terminal: leaf.content.terminal ?? null,
+        })),
+      );
+      const membership = JSON.stringify({
+        tabs: tabs.map((entry) => entry.id).sort(),
+        bindings: [...bindings].sort((a, b) => a.paneId.localeCompare(b.paneId)),
+      });
+      if (Array.isArray(args.closeMembers)) {
+        const liveMembers = bindings.map(({ tabId, paneId, terminal }) => [tabId, paneId,
+          terminal ? qualifyAddress(machine, terminal) : null]).sort();
+        if (JSON.stringify(liveMembers) !== JSON.stringify(args.closeMembers)) {
+          throw new AutomationError('conflict', 'Close target membership changed since lookup');
         }
       }
-      return { changed: true, value: doc, result: undefined };
-    });
-    if (terminalId) await this.killTerminalQuiet(qualifyAddress(machine, terminalId));
-    await this.refresh();
-    return { ok: true };
-  }
-
-  private async actionTabClose(args: Record<string, unknown>): Promise<unknown> {
-    const machine = argOptionalString(args, 'machine');
-    const spaceId = argString(args, 'spaceId');
-    const tabId = argString(args, 'tabId');
-    let terminals: string[] = [];
-    await this.withDoc(machine, (doc) => {
-      const hit = findTab(doc, spaceId, tabId);
-      if (!hit) return { changed: false, result: undefined };
-      terminals = terminalIdsInTab(hit.tab);
-      hit.space.tabs = hit.space.tabs.filter((t) => t.id !== tabId);
-      if (hit.space.tabs.length === 0) {
-        doc.spaces = doc.spaces.filter((s) => s.id !== spaceId);
+      if (original !== undefined && original !== membership) {
+        throw new AutomationError('conflict', 'Close target membership changed');
       }
-      return { changed: true, value: doc, result: undefined };
-    });
-    await this.killTerminals(terminals.map((id) => qualifyAddress(machine, id)));
-    await this.refresh();
-    return { ok: true };
-  }
-
-  private async actionSpaceClose(args: Record<string, unknown>): Promise<unknown> {
-    const machine = argOptionalString(args, 'machine');
-    const spaceId = argString(args, 'spaceId');
-    let terminals: string[] = [];
-    await this.withDoc(machine, (doc) => {
-      const space = doc.spaces.find((s) => s.id === spaceId);
-      if (!space) return { changed: false, result: undefined };
-      terminals = terminalIdsInSpace(space);
-      doc.spaces = doc.spaces.filter((s) => s.id !== spaceId);
-      return { changed: true, value: doc, result: undefined };
-    });
-    await this.killTerminals(terminals.map((id) => qualifyAddress(machine, id)));
-    await this.refresh();
-    return { ok: true };
+      original = membership;
+      const collapsed: string[] = [];
+      if (kind === 'pane') {
+        const next = removePaneNode(tab!.root, paneId);
+        if (next.node) tab!.root = next.node;
+        else {
+          space.tabs = space.tabs.filter((entry) => entry.id !== tabId);
+          collapsed.push(tabId);
+        }
+      }
+      if (kind === 'tab') space.tabs = space.tabs.filter((entry) => entry.id !== tabId);
+      if (kind === 'space' || !space.tabs.length) {
+        doc.spaces = doc.spaces.filter((entry) => entry.id !== spaceId);
+        if (kind !== 'space') collapsed.push(spaceId);
+      }
+      const retained = new Set(doc.spaces.flatMap((entry) => entry.tabs.flatMap((item) =>
+        listPanes(item.root).map((leaf) => leaf.content.terminal))));
+      const terminals = [...new Set(bindings.flatMap(({ terminal }) => terminal && !retained.has(terminal)
+        ? [qualifyAddress(machine, terminal)] : []))];
+      return { changed: true, value: doc, result: { bindings, collapsed, terminals } };
+    }, args.automationSignal instanceof AbortSignal ? args.automationSignal : undefined);
+    const cleanupFailures: string[] = [];
+    for (const terminal of removed.terminals) {
+      if (!(await this.killTerminalQuiet(terminal))) cleanupFailures.push(terminal);
+    }
+    const refreshed = await this.refreshAfterMutation();
+    return { ok: true, machine, spaceId, removed: removed.bindings, collapsed: removed.collapsed, cleanupFailures, refreshed };
   }
 
   private async actionSpaceRename(args: Record<string, unknown>): Promise<unknown> {
@@ -1104,12 +1367,40 @@ export class WorldService extends EventEmitter {
     const name = argString(args, 'name');
     await this.withDoc(machine, (doc) => {
       const space = doc.spaces.find((s) => s.id === spaceId);
-      if (!space) return { changed: false, result: undefined };
+      if (!space) throw new AutomationError('target_gone', 'Rename target no longer exists');
       space.name = name;
       return { changed: true, value: doc, result: undefined };
     });
     await this.refresh();
     return { ok: true };
+  }
+
+  private async actionSpaceMove(args: Record<string, unknown>): Promise<unknown> {
+    const machine = argOptionalString(args, 'machine');
+    const spaceId = argString(args, 'spaceId');
+    const targetId = argString(args, 'targetId');
+    const position = args.position;
+    if (!spaceId || !targetId || (position !== 'before' && position !== 'after')) {
+      throw new Error('space.move requires a source, target and insertion position');
+    }
+    const moved = await this.withDoc(machine, (doc, raw) => {
+      const from = doc.spaces.findIndex((space) => space.id === spaceId);
+      const target = doc.spaces.findIndex((space) => space.id === targetId);
+      const offset = position === 'after' ? 1 : 0;
+      const to = target + offset - Number(from < target);
+      if (from < 0 || target < 0 || from === target || from === to || !isRecord(raw) || !Array.isArray(raw.spaces)) {
+        return { changed: false, result: false };
+      }
+      // Keep desktop fields outside Plug's normalized view intact.
+      const spaces = [...raw.spaces];
+      const rawFrom = spaces.findIndex((space) => isRecord(space) && space.id === spaceId && Array.isArray(space.tabs));
+      const rawTarget = spaces.findIndex((space) => isRecord(space) && space.id === targetId && Array.isArray(space.tabs));
+      const [entry] = spaces.splice(rawFrom, 1);
+      spaces.splice(rawTarget + offset - Number(rawFrom < rawTarget), 0, entry);
+      return { changed: true, value: { ...raw, spaces }, result: true };
+    });
+    if (moved) await this.refresh();
+    return { ok: true, moved };
   }
 
   private async actionTabRename(args: Record<string, unknown>): Promise<unknown> {
@@ -1222,7 +1513,7 @@ export class WorldService extends EventEmitter {
 
   attachTerminal(
     address: string,
-    opts: { cols: number; rows: number; display?: unknown; history?: number; preserveSize?: boolean },
+    opts: { cols: number; rows: number; display?: unknown; history?: number },
   ): Promise<StreamMeta> {
     const existing = this.streams.get(address);
     if (existing) {
@@ -1231,6 +1522,7 @@ export class WorldService extends EventEmitter {
         channel: existing.channel,
         automaticInput: existing.automaticInput,
         resizeNotifications: false,
+        preservedSize: existing.preservedSize,
         cols: existing.cols,
         rows: existing.rows,
         terminal: null,
@@ -1238,6 +1530,23 @@ export class WorldService extends EventEmitter {
       };
       return Promise.resolve(meta);
     }
+    const pending = this.attachInFlight.get(address);
+    if (pending) return pending;
+    const epoch = this.detachEpochs.get(address) ?? 0;
+    let task: Promise<StreamMeta>;
+    task = this.performAttach(address, opts, epoch).finally(() => {
+      if (this.attachInFlight.get(address) === task) this.attachInFlight.delete(address);
+    });
+    task.catch(() => {});
+    this.attachInFlight.set(address, task);
+    return task;
+  }
+
+  private async performAttach(
+    address: string,
+    opts: { cols: number; rows: number; display?: unknown; history?: number },
+    epoch: number,
+  ): Promise<StreamMeta> {
     const cols = Math.trunc(Number(opts.cols));
     const rows = Math.trunc(Number(opts.rows));
     if (
@@ -1248,73 +1557,105 @@ export class WorldService extends EventEmitter {
       rows < 1 ||
       rows > 0xffff
     ) {
-      return Promise.reject(new RangeError('attach cols/rows must be integers in 1..65535'));
+      throw new RangeError('attach cols/rows must be integers in 1..65535');
     }
     const history = Math.max(0, Math.min(100000, Math.trunc(opts.history ?? 1000)));
     const client = this.client;
-    if (!client?.isConnected) return Promise.reject(new Error('core not connected'));
-    return (async () => {
-      const remote = parseAddress(address).machine !== null;
-      const current = opts.preserveSize && remote
+    if (!client?.isConnected) throw new Error('core not connected');
+    const remote = parseAddress(address).machine !== null;
+    // Remote terminals may arrive after the initial world snapshot. Preserve
+    // cold attaches unless this Plug process explicitly launched the program.
+    const current =
+      remote && history > 0 && !this.newRemoteTerminals.has(address)
         ? await client.request<RawTerminal>('terminal.get', { terminal: address })
         : null;
-      const attachCols = current?.cols || cols;
-      const attachRows = current?.rows || rows;
-      const response = await client.request<RawAttachResult>('terminal.attach', {
-        terminal: address,
-        cols: attachCols,
-        rows: attachRows,
-        display: sanitizeDisplay(opts.display),
-        history: Number.isFinite(history) ? history : 1000,
-        observe: false,
-        resize_notifications: false,
-        resumed: false,
-      });
-      if (!response || !Number.isInteger(response.channel) || response.channel <= 0) {
-        throw new Error('terminal.attach did not return a valid stream channel');
+    if ((this.detachEpochs.get(address) ?? 0) !== epoch) {
+      throw new Error('terminal detached while attaching');
+    }
+    // A detached remote terminal falls back to herdr-core's 200x120 headless
+    // grid. That is not a TUI layout to preserve: attaching at the pane
+    // dimensions lets the child repaint and avoids showing the blank tail.
+    const headlessGrid = current?.cols === 200 && current?.rows === 120;
+    const keepRemoteGrid = !!(current?.cols && current.rows) && !headlessGrid;
+    const attachCols = keepRemoteGrid ? (current?.cols ?? cols) : cols;
+    const attachRows = keepRemoteGrid ? (current?.rows ?? rows) : rows;
+    const response = await client.request<RawAttachResult>('terminal.attach', {
+      terminal: address,
+      cols: attachCols,
+      rows: attachRows,
+      display: sanitizeDisplay(opts.display),
+      history: Number.isFinite(history) ? history : 1000,
+      observe: false,
+      resize_notifications: false,
+      resumed: false,
+    });
+    if (!response || !Number.isInteger(response.channel) || response.channel <= 0) {
+      throw new Error('terminal.attach did not return a valid stream channel');
+    }
+    const channel = response.channel;
+    if ((this.detachEpochs.get(address) ?? 0) !== epoch) {
+      try {
+        client.closeStream(channel);
+      } catch {}
+      throw new Error('terminal detached while attaching');
+    }
+    this.newRemoteTerminals.delete(address);
+    this.newRemoteTerminalSeen.delete(address);
+    // A remote cold replay can exceed the initial 256 KiB wire window. Let it
+    // arrive without waiting for a renderer acknowledgement to cross SSH.
+    // Reclaim the extra credit as the renderer consumes the initial output;
+    // any unused remainder stays as bounded headroom for this stream's life.
+    const startupCredit = history > 0 && remote ? 256 * 1024 : 0;
+    const record: StreamRecord = {
+      address,
+      channel,
+      automaticInput: response.automatic_input !== false,
+      cols: response.terminal?.cols ?? attachCols,
+      rows: response.terminal?.rows ?? attachRows,
+      pendingBytes: 0,
+      maxPendingBytes: 0,
+      startupCredit,
+      preservedSize: keepRemoteGrid,
+      traceUntil: startupCredit && process.env.ELECTRON_RENDERER_URL ? Date.now() + 3000 : 0,
+    };
+    this.streams.set(address, record);
+    this.channelToAddress.set(channel, address);
+    if (startupCredit) client.credit(channel, startupCredit);
+    this.log('attached', {
+      address,
+      channel,
+      automaticInput: record.automaticInput,
+      cols: record.cols,
+      rows: record.rows,
+      requestedCols: cols,
+      requestedRows: rows,
+      preservedSize: record.preservedSize,
+      history,
+      startupCredit,
+    });
+    const buffered = this.unclaimed.get(channel);
+    if (buffered) {
+      this.unclaimed.delete(channel);
+      for (const chunk of buffered) {
+        this.unclaimedBytes -= chunk.length;
+        this.onStreamData(channel, chunk);
       }
-      const channel = response.channel;
-      // A remote cold replay can exceed the initial 256 KiB wire window. Let it
-      // arrive without waiting for a renderer acknowledgement to cross SSH.
-      // Reclaim the extra credit as the renderer consumes the initial output.
-      const startupCredit = history > 0 && remote ? 256 * 1024 : 0;
-      const record: StreamRecord = {
-        address,
-        channel,
-        automaticInput: response.automatic_input !== false,
-        cols: response.terminal?.cols ?? attachCols,
-        rows: response.terminal?.rows ?? attachRows,
-        pendingBytes: 0,
-        maxPendingBytes: 0,
-        startupCredit,
-        traceUntil: startupCredit && process.env.ELECTRON_RENDERER_URL ? Date.now() + 3000 : 0,
-      };
-      this.streams.set(address, record);
-      this.channelToAddress.set(channel, address);
-      if (startupCredit) client.credit(channel, startupCredit);
-      this.log('attached', { address, channel, automaticInput: record.automaticInput, cols: record.cols, rows: record.rows, requestedCols: cols, requestedRows: rows, history, startupCredit });
-      const buffered = this.unclaimed.get(channel);
-      if (buffered) {
-        this.unclaimed.delete(channel);
-        for (const chunk of buffered) {
-          this.unclaimedBytes -= chunk.length;
-          this.onStreamData(channel, chunk);
-        }
-      }
-      return {
-        address,
-        channel,
-        automaticInput: record.automaticInput,
-        resizeNotifications: response.resize_notifications === true,
-        cols: record.cols,
-        rows: record.rows,
-        terminal: response.terminal ?? null,
-        alreadyAttached: false,
-      };
-    })();
+    }
+    return {
+      address,
+      channel,
+      automaticInput: record.automaticInput,
+      resizeNotifications: response.resize_notifications === true,
+      preservedSize: record.preservedSize,
+      cols: record.cols,
+      rows: record.rows,
+      terminal: response.terminal ?? null,
+      alreadyAttached: false,
+    };
   }
 
   private closeStreamForAddress(address: string, reason: string): void {
+    this.detachEpochs.set(address, (this.detachEpochs.get(address) ?? 0) + 1);
     const stream = this.streams.get(address);
     if (!stream) return;
     this.streams.delete(address);
@@ -1322,7 +1663,7 @@ export class WorldService extends EventEmitter {
     try {
       if (this.client?.isConnected) this.client.closeStream(stream.channel);
     } catch {}
-    this.emit('stream-closed', { address, reason });
+    this.emit('stream-closed', { address, channel: stream.channel, reason });
   }
 
   detachTerminal(address: string): void {
@@ -1354,7 +1695,7 @@ export class WorldService extends EventEmitter {
     if (stream.traceUntil > Date.now()) {
       this.log('initial-stream-data', { address, channel, bytes: buf.length, pending: stream.pendingBytes });
     }
-    this.emit('stream-data', { address, data: buf });
+    this.emit('stream-data', { address, channel, data: buf });
   }
 
   private onStreamClose(channel: number, reason: unknown): void {
@@ -1370,7 +1711,7 @@ export class WorldService extends EventEmitter {
       this.streams.delete(address);
       this.channelToAddress.delete(channel);
     }
-    this.emit('stream-closed', { address, reason: reason ?? null });
+    this.emit('stream-closed', { address, channel, reason: reason ?? null });
   }
 
   hasStream(address: string): boolean {
@@ -1425,9 +1766,12 @@ export class WorldService extends EventEmitter {
     client.facts(stream.channel, facts);
   }
 
-  credit(address: string, bytes: number): void {
+  credit(address: string, channel: number, bytes: number): void {
     const stream = this.streams.get(address);
     if (!stream) throw new Error(`terminal is not attached: ${address}`);
+    // A late acknowledgement from an old channel must never consume the
+    // replacement stream's backlog or forward credit to its channel.
+    if (stream.channel !== channel) return;
     const client = this.client;
     if (!client?.isConnected) throw new Error('core not connected');
     const n = Math.trunc(Number(bytes));

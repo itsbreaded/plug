@@ -8,8 +8,10 @@ const bundle = (rel: string) => fileURLToPath(new URL(`../packages/default-bundl
 describe('theme tokens', () => {
   it('accepts the fallback theme and bundled themes', () => {
     expect(validateTheme(FALLBACK_THEME).background).toBe(FALLBACK_THEME.background);
-    for (const name of ['dark', 'light']) {
-      const raw = JSON.parse(fs.readFileSync(bundle(`themes/${name}.json`), 'utf8'));
+    const files = fs.readdirSync(bundle('themes')).filter((file) => file.endsWith('.json'));
+    expect(files).toEqual(expect.arrayContaining(['dark.json', 'light.json', 'cyberpunk.json', 'modern-dark.json', 'graphite-aqua.json']));
+    for (const file of files) {
+      const raw = JSON.parse(fs.readFileSync(bundle(`themes/${file}`), 'utf8'));
       const theme = validateTheme(raw);
       expect(theme.ansi).toHaveLength(16);
       expect(theme.background).toMatch(/^#/);

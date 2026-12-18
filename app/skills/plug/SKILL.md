@@ -1,0 +1,26 @@
+---
+name: plug
+description: Operate a running Plug desktop instance from a shell and extend it with live-loaded user mods. Use when working with Plug Spaces, Tabs, Panes, terminal output, or advertised mod commands.
+---
+
+# Operate Plug
+
+The Windows portable distribution puts the console CLI at `bin\plug.exe`. Use its full path if `plug` is unavailable in your shell. Select an app home with `--app-home` or `PLUG_HOME`. The CLI connects only to the selected running instance.
+
+Run `plug context --json` to distinguish your calling pane from the selected pane. Use `plug capabilities --json` or `plug api schema --live --json` to discover available operations. `plug session snapshot --json` shows machine freshness, the shared tree, and local selection. Prefer opaque IDs returned by Plug. Use `--current` for the calling terminal and `--focused` when you intend to follow the user's selection. From the local CLI, use `--machine <registered-name>` to target a remote machine. `plug doctor --json` checks discovery and provider status.
+
+```powershell
+$split = plug pane split --current --direction right --json -- npm.cmd test | ConvertFrom-Json
+if ($LASTEXITCODE) { throw $split.error.message }
+plug pane read --pane $split.result.paneId --lines 40
+plug pane wait-for-output --pane $split.result.paneId --match 'tests passed' --timeout-ms 20000
+```
+
+Create and split preserve focus by default. `pane.run` acknowledges delivery. Observe output or program status for the process outcome. `pane.send_text` and `pane.send_input` need a writable attached stream.
+
+For another agent's prompt, prefer `plug agent prompt --pane <id> --session-id <session> --text <text> --json` when live capabilities show it is available. Get the session identity from `plug agent get`. If guarded delivery is unavailable, report the reason and preserve the recipient's draft. After an uncertain delivery, inspect the target before deciding what to do. A submitted prompt and an observed turn start are separate outcomes.
+
+Close removes shared structure and ends its terminal programs. Resolve the intended IDs before using it. On `outcome_unknown` or `partial_effect`, inspect current state and confirmed effects before issuing another mutation. A failed split may already have launched its program. Resnapshot after a broken event stream.
+
+Use `plug mod guide --json` for paths to the selected app home's `mods` directory, templates, and authoring guide. Derive a copy to customize a bundled Layout. Find advertised commands with `plug command list --json`. Invoke them with `plug command invoke --owner <plugin> --command <id> --args <json>`. Follow [the authoring guide](../../MODDING.md) for plugin format, lifecycle and recovery.
+

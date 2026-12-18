@@ -188,14 +188,13 @@ function ToastHost(): React.ReactElement | null {
     <div className="plug-toasts" aria-live="polite">
       {state.toasts.map((toast) => {
         const activate = () => {
-          if (!toast.terminalAddress) return;
-          kernel.focusTerminalAddress(toast.terminalAddress);
-          kernel.dismissToast(toast.id);
+          kernel.activateNote(toast);
         };
         return (
-          <div key={toast.id} className={`plug-toast ${toast.tone || 'info'}`}>
+          <div key={toast.id} className={`plug-toast ${toast.tone || 'info'}`}
+            onClick={toast.terminalAddress ? activate : undefined}>
             {toast.terminalAddress ? (
-              <button type="button" className="plug-toast-text plug-toast-action" onClick={activate}>
+              <button type="button" className="plug-toast-text plug-toast-action">
                 <strong>{toast.title}</strong>
                 {toast.body ? <span>{toast.body}</span> : null}
               </button>
@@ -209,7 +208,7 @@ function ToastHost(): React.ReactElement | null {
               type="button"
               className="plug-toast-close"
               aria-label="Dismiss notification"
-              onClick={() => kernel.dismissToast(toast.id)}
+              onClick={(event) => { event.stopPropagation(); kernel.dismissToast(toast.id); }}
             >
               ×
             </button>
@@ -308,23 +307,25 @@ function useGlobalKeys(kernel: Kernel): void {
       const inTerminal = !!targetElement?.closest('.terminal-surface');
       if (!inTerminal && isEditableTarget(target)) return;
       const selectionOwner = kernel.manager.getSelectionOwner();
-      const terminalContext = inTerminal || !!selectionOwner;
+      // Recover only unclaimed page keys. A button, editor or another pane
+      // must never send input to a previously focused terminal.
+      const owner = target === document.body ? kernel.manager.getInputOwner() : null;
+      const restoreOwner = selectionOwner ?? (owner && owner === kernel.getActiveAddress() ? owner : null);
+      const terminalContext = inTerminal || !!restoreOwner;
       const plainEscape =
         event.key === 'Escape' &&
         !event.ctrlKey &&
         !event.metaKey &&
         !event.altKey &&
         !event.shiftKey;
-      if (plainEscape) {
-        if (selectionOwner && kernel.manager.hasSelection(selectionOwner)) {
-          event.preventDefault();
-          event.stopPropagation();
-          kernel.manager.clearSelection(selectionOwner);
-          if (!inTerminal) kernel.manager.focus(selectionOwner);
-        }
+      if (plainEscape && selectionOwner) {
+        event.preventDefault();
+        event.stopPropagation();
+        kernel.manager.clearSelection(selectionOwner);
+        if (!inTerminal) kernel.manager.focus(selectionOwner);
         return;
       }
-      const chord = chordFromEvent(event);
+      const chord = plainEscape ? null : chordFromEvent(event);
       const platform = typeof state.info?.platform === 'string' ? state.info.platform : '';
       const macSelectAll =
         terminalContext && platform.startsWith('darwin') && chord === 'meta-a';
@@ -342,9 +343,9 @@ function useGlobalKeys(kernel: Kernel): void {
         void kernel.dispatchAction(action);
         return;
       }
-      if (selectionOwner && !inTerminal) {
+      if (restoreOwner && !inTerminal) {
         if (isModifierKey(event.key)) return;
-        if (kernel.manager.restoreInputAndHandleKey(selectionOwner, event)) {
+        if (kernel.manager.restoreInputAndHandleKey(restoreOwner, event)) {
           // Default action inserts printable text into the now-focused input;
           // WTerm handles key sequences and suppresses their browser defaults.
           event.stopPropagation();
@@ -454,16 +455,28 @@ export function KernelRoot({ kernel }: { kernel: Kernel }): React.ReactElement {
     const active = document.activeElement;
     if (active instanceof HTMLElement) active.blur();
     const frame = window.requestAnimationFrame(() => {
-      const target = document.querySelector(
-        '.plug-settings-search-input, .plug-palette-input, .plug-overlay .plug-modal',
-      );
+      const target = state.overlay?.startsWith('plugin:')
+        ? document.querySelector('[data-plug-overlay-focus]')
+        : document.querySelector('.plug-settings-search-input, .plug-palette-input, .plug-overlay .plug-modal');
       if (target instanceof HTMLElement) {
         if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
         target.focus({ preventScroll: true });
       }
     });
-    return () => window.cancelAnimationFrame(frame);
-  }, [state.overlay]);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      if (!state.overlay?.startsWith('plugin:')) return;
+      window.requestAnimationFrame(() => {
+        const current = kernel.getState();
+        if (current.overlay || current.notificationFocus !== state.notificationFocus) return;
+        if (active instanceof HTMLElement && active.isConnected && active !== document.body) {
+          active.focus({ preventScroll: true });
+        } else {
+          kernel.focusActiveTerminal();
+        }
+      });
+    };
+  }, [kernel, state.overlay]);
   return (
     <KernelContext.Provider value={kernel}>
       <div className="plug-root" data-theme={state.themeId} style={rootThemeStyle}>

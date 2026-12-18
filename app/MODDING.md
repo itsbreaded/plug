@@ -17,17 +17,15 @@ with chokidar (90 ms debounce).
   app live. Theme tokens apply immediately; layout modules are re-imported and remounted while the
   kernel's `TerminalManager` reparents the existing live Ghostty surfaces (emulator instance ids stay
   the same). Plugin modules are re-imported and their commands/panels/settings re-register.
-- **Broken saves keep the previous working version**: a theme JSON error keeps the previous theme
+- **Broken saves keep the previous working version**. A theme JSON error keeps the previous theme
   applied and shows a toast; a layout import or render error keeps the old layout running with an
   error banner when possible, and a layout runtime crash falls back to the kernel recovery shell with
-  a working terminal; a plugin import error keeps the previous module if one was loaded; a plugin
-  panel crash is caught by its error boundary. Errors appear in Settings → About & Diagnostics, in
-  toasts/banners, and in `logs/plug.log`.
+  a working terminal. Plugin import, activation and manifest errors keep the previous instance
+  when available. Panel crashes are caught by their error boundary. See [diagnostics](#diagnostics-and-reload).
 - **Runtime boundary**: mods are renderer ESM loaded from the local loopback module server
-  (`http://127.0.0.1:<port>/modules/<bundled|user>/...`). They never run in Electron main. They reach
-  kernel capabilities through the broker API passed by the kernel; they have no Node, pipe or
-  arbitrary filesystem APIs. Inspect `layouts/default.js` and `packages/mod-template/` for working
-examples.
+  using per-launch URLs. Resolve assets relative to `import.meta.url`. Plugins run as trusted
+  renderer code with brokered access to local files, processes and network services. Install only
+  code you trust. Keep tokens out of served mod assets and plaintext settings.
 
 ## Layout mods
 
@@ -76,6 +74,11 @@ Key layout API surface:
 - extension points: `getPaletteItems()`, `getPluginPalette()`, `renderPluginPanels(slot)`,
   `getEnabledLayouts()`, `getEnabledThemes()`, `getPluginSettingsSchemas()`,
   `getPluginSetting`, `setPluginSetting`, `getDiagnosticsSummary()`, `openFolder(kind)`
+- extension placement: export `pluginSlots` as an array of supported names, and use
+  `getPluginViews(slot)`, `renderPluginPanels(slot, placement?, view?)`, `getPluginOverlay()`
+  and `getPluginMenu(target, placement)` to host contributions. A view reference carries
+  `pluginId` and `contributionId`. A placement can include `placementId`, `machine`,
+  `spaceKey`, `tabKey`, `paneId`, `address` and `active`.
 
 Terminal panes must be rendered through `TerminalPane` (the kernel owns the surface lifecycle and
 reparents existing emulators across layout remounts). Avoid recreating terminal emulators on layout
@@ -103,61 +106,55 @@ with:
 }
 ```
 
-`main.js` default-exports an object with any of `title`, `description`, `commands`, `palette`,
-`panels`, `settings`:
+An explicit `id` must be a nonblank string. Omit it to use the directory name.
+An invalid ID keeps an already running plugin under its previous identity and appears in Diagnostics.
+
+`main.js` default-exports an object with any of `activate`, `start`, `title`, `description`,
+`commands`, `palette`, `panels`, `menus` and `settings`.
 
 - `commands`: `{ [commandId]: { title, run(ctx) } }`. `run` receives the plugin context plus any
-  palette args. Exceptions are caught and reported as plugin errors.
+  palette args in `ctx.args`, including primitive values. Menu commands also receive
+  `ctx.placement`. To bind a key to a plugin command, use
+  `plugin:<encoded-owner>:<encoded-command>` in `keys.json`. For example, `plugin:my%2Fplugin:refresh`
+  targets `refresh` in `my/plugin`.
 - `palette`: palette entries (`title`, `command`, optional `args`, `words`) or the same entries in
   `mod.json`.
-- `panels`: `{ slot: { render(ctx) { return ReactElement } } }`. The default layout hosts
-  `sidebar.extra` and `status.right`; use `ctx.React`/`ctx.html` (htm) inside components. Panels are
-  wrapped in an error boundary.
+- `panels`: `{ contributionId: { slot, title, render(ctx, placement) } }`. The key doubles as
+  the slot when `slot` is omitted. Use `ctx.React` and `ctx.html` for the host React instance.
+  Panels render inside an error boundary.
+- `menus`: `[{ target: 'pane' | 'tab', title, command, args? }]`. The default Layout opens these
+  context menus from pane headers and tab chrome. Commands are resolved within the contributor.
 - `settings`: fields `{ key, label, type: string|number|boolean|select|textarea, default, options? }`.
   Values are stored in `settings.json` under `pluginSettings[<id>]`; the default layout renders
-  them under Settings → Plugin Settings.
+  them on the plugin’s page in Settings → Plugins, opened by its gear. Use a panel in the
+  `settings.plugin` slot for a custom editor that owns validation and persistence. It can use the same
+  `ctx.getSetting` and `ctx.setSetting` methods as declarative fields. Reads resolve the stored field, explicit fallback,
+  or declaration default in that order. Defaults are available during activation.
 
 Plugin `ctx` provides: `{ pluginId, api, React, html, storage: { get(), set(value) }, getSetting(key,
-fallback), setSetting(key, value), notify(title, body?, tone?) }`. `storage` persists to
-`data/<plugin>.json` in the app home; `setSetting` writes through the kernel settings store.
+fallback), setSetting(key, value), notify(title, body?, tone?) }`. See
+[the SDK](packages/plug-sdk/src/index.ts) for the typed interface.
 
-The default bundle intentionally ships no plugin; browser/plugin examples live in `packages/mod-template/`.
-To add a bundled plugin without touching the kernel, copy the template into
-`app/packages/default-bundle/mods/<id>/`, restart packaging/build or let the watcher pick it up in a
-running app; it appears in Settings → Plugins and can be disabled like any user plugin.
+### Advertised automation commands
 
-## Theme mods
+Give a plugin command an `automation` descriptor to expose it to `plug command list` and `plug command invoke`. Declare its description, effects, target (`space`, `tab`, `pane` or `null`), input and output schemas. The broker validates arguments and the JSON result. Use the command's `ctx.args` and resolved `ctx.placement`, and observe `ctx.signal` when awaiting work. A command can retire during reload. See the [template command](packages/mod-template/main.js) for a complete example and the [CLI guide](AUTOMATION.md) for invocation.
 
-Optional `workingIndicator` selects `spinner` (default) or `pulse` for both tabs and Agents. Both use `working` for color. `shadow` and `scrim` are optional colors for drop shadows and modal backdrops. `colorScheme` optionally sets `light` or `dark` for native controls.
+### Hosted views
 
-`themes/<id>.json` must be a JSON object with these color strings: `background`, `foreground`,
-`muted`, `dim`, `border`, `chrome`, `surface`, `raised`, `hover`, `selected`, `accent`, `working`,
-`blocked`, `done`, `danger`, `warning`, `scrollbar`, `scrollbarHover`, `resize`, `resizeHover`, and
-`ansi` (array of at least 16 color strings). `scrollbar`/`scrollbarHover` are optional (derived from
-foreground when omitted) and drive the global overlay scrollbars and terminal scrollbars across all
-child surfaces. `resize`/`resizeHover` are optional (derived from border/accent) and drive the thin
-1px sidebar and pane resize indicators. Optional
-`name` is shown as the theme title. Invalid JSON or missing/invalid tokens are rejected without
-replacing the currently applied theme. The kernel fallback theme is built in for zero-mod boot.
+| Default slot | Placement |
+|---|---|
+| `sidebar.extra` / `status.right` | Sidebar and status row |
+| `workspace.bottom` | Collapsible region below the workspace |
+| `workspace.tab` | Local tab labeled with the contribution title |
+| `workspace.overlay` | Dialog opened by `ctx.views.openOverlay(contributionId)` and closed by Escape or `ctx.views.closeOverlay()` |
+| `settings.plugin` | Editable plugin preferences |
+| `plugin.info` | Additional information below the plugin description |
+| `terminal.decoration` | Pointer-transparent layer next to each terminal; placement carries the address and pane ID |
 
-## Live edit workflow
-
-1. Run an isolated app (`node runner.mjs dev`, or `npm run test:live` for an automated pass).
-2. Edit a bundled or user theme/layout/plugin file in place. The watcher rescans and pushes a mod
-   snapshot to the renderer.
-3. Verify the visible UI/terminal updates with no restart; the live terminal keeps its emulator
-   instance id and content.
-4. Save a broken file to verify the previous working version stays up with an error toast/banner;
-   fix or delete the file to recover. `--safe-mode` disables all mods; Settings → Plugins controls individual plugins.
-
-Use the folder buttons in Settings → Appearance to add or remove layout JS and theme JSON files. The selectors update automatically.
-
-## Current limits
-
-This first bundle exposes the common extension points above. Detached plugin windows, arbitrary
-filesystem/subprocess APIs from plugin code, custom key-action registration and auto-disable after
-repeated crashes are not implemented yet; kernel recovery with terminal/diagnostics/disable actions,
-safe mode, error containment and live reload are implemented.
+`ctx.views.slots()` lists what the active Layout advertises. Use a different slot or offer a
+command when a Layout lacks a region. The Layout owns tab selection, region sizing, docking
+and dialog presentation. Plugin tabs do not change the shared terminal document. Cell-anchored
+geometry is a separate contract.
 
 ### Space menu actions
 
@@ -176,3 +173,194 @@ The [worktree example](packages/default-bundle/mods/git-worktrees/menu.js) uses
 ctx.api.userHome(), selectSpace(key) and spaceNew({ machine, folder }).
 A bundled provider may bind a named offline contract through automation.method and
 optionally select an output field with automation.resultKey. Duplicate bindings are unavailable.
+
+### Plugin services
+
+Use `activate(ctx)` to prepare and validate a candidate while the previous instance remains live.
+Use `start(ctx)` for exclusive timers, watchers or workers. Either hook may return a cleanup
+function. Register `ctx.onCleanup(fn)` before awaiting work that can fail. Cleanup may be async
+and can await active jobs. The signal aborts first. Persist state before retirement and check
+`ctx.signal` before applying delayed results. Managed writes already accepted finish at their
+owner. New calls from retired instances are rejected. Write integration jobs to tolerate retries.
+Set `cleanupTimeoutMs` on the module to change its five-second cleanup deadline.
+Failed or timed-out cleanup blocks takeover. After a failed `start`, Plug verifies cleanup
+and attempts one restart of the previous working revision. Set `rollbackOnStartFailure: false`
+to opt out. A failed rollback leaves the service stopped and available for manual retry.
+
+```js
+export default {
+  start(ctx) {
+    let timer;
+    let job;
+    const schedule = () => {
+      timer = setTimeout(() => {
+        job = inspect().finally(() => {
+          if (!ctx.signal.aborted) schedule();
+        });
+      }, 60_000);
+    };
+    async function inspect() {
+      const path = ctx.getSetting('planPath');
+      if (!path) return;
+      try {
+        const text = await ctx.host.readText(path);
+        if (!ctx.signal.aborted && text.includes('REVIEW')) ctx.notify('Review requested', path);
+      } catch (error) {
+        if (!ctx.signal.aborted) ctx.notify('Plan read failed', String(error), 'error');
+      }
+    }
+    ctx.onCleanup(async () => {
+      clearTimeout(timer);
+      await job;
+    });
+    schedule();
+  },
+  settings: [{ key: 'planPath', label: 'Local plan path', type: 'string' }],
+};
+```
+
+- `ctx.host.readText(path)` and `writeText(path, text)` use UTF-8 on the Plug host. Use absolute
+  paths. Writes create or replace file contents. A remote Space does not change the host.
+- `await ctx.host.request({url, headers: {Authorization: 'Bearer ' + token}})` returns
+  `{status, headers, body}`. Check the status before parsing JSON. Optional `method` and string
+  `body` support updates. HTTP(S) runs outside browser CORS rules with a 60-second timeout.
+- `await ctx.host.run('git', ['diff'], folder)` returns `{code, stdout, stderr}` at exit.
+  Arguments are literal. No shell or interactive stdin. Launch errors reject. File reads,
+  HTTP responses and each process output stream are limited to 8 MiB. Unloading aborts
+  outstanding calls and requests termination of the direct child. Descendants may survive.
+- `await ctx.host.spawn(file, argv, {cwd})` starts a shell-free child. Consume the single
+  `child.output` async iterable to receive ordered `{stream, bytes}` events. Read concurrently
+  with writes so output backpressure cannot hold up the child. Await each `child.write(bytes)`
+  before the next one. `child.end()` closes stdin, `child.cancel()` terminates the direct child,
+  and `child.completed` resolves with `{code, signal}` after process and stdio closure. A slow reader
+  pauses the streams. A write accepts up to 256 KiB; send larger input in chunks. Use a streaming
+  `TextDecoder` per stream when converting bytes to text. Unload and renderer teardown cancel children.
+- `ctx.api.getState().world` supplies terminal status. Return the unsubscribe function from
+  `ctx.api.bridge.onWorld(callback)` for a service that watches changes. After confirming
+  the target address, use `ctx.api.bridge.sendInput(address, new TextEncoder().encode(text))`
+  to send annotations to an attached terminal. Include a carriage return only to submit.
+- Services run while Plug is open. Timers may be throttled. Persist due times in `ctx.storage`
+  and handle missed runs and duplicate attempts in the mod.
+
+### Terminal reads
+
+Use the full address returned by the active context or terminal list.
+`ctx.terminal.selection(address)` returns selection text with `owns`, `pending` and `available`
+flags for an initialized mounted surface. `ctx.terminal.read(address, {area, start, count})`
+reads `screen` (live grid), `retained` (local history followed by the live grid), or `viewport`
+(rows at the current scroll offset). Offsets are zero-based within the selected area. The
+default reads the last available rows, capped at 256 rows and 256 Ki UTF-16 code units.
+Results include address, emulator instance ID, buffer kind, total rows, history rows and
+truncation. Rows are physical and carry `wrapsToNext`. History can be evicted between calls;
+alternate screens have no history of their own. A missing surface or unavailable viewport
+returns `status: 'unavailable'` with a reason.
+
+### Plugin data and credentials
+
+`ctx.storage` stores JSON values in `data/plugins-v1/` by exact plugin ID. Earlier
+`data/<plugin>.json` files are preserved. Settings → About shows candidate owners if a
+legacy filename matches an installed plugin. After identifying the actual owner, close
+Plug and recover the file from `app/` with
+`node scripts/recover-plugin-data.mjs "<absolute app home>" "<plugin ID>" "<legacy filename>"`.
+The recovery command keeps the original and refuses to replace different current data.
+
+Use `await ctx.secrets.set(name, token)` for credentials and
+`await ctx.secrets.get(name)` when constructing an authenticated request. `has(name)`
+checks whether an entry exists, and `delete(name)` verifies and removes it. A missing
+credential returns undefined; provider and ciphertext errors reject. Plug uses Electron
+OS-backed encryption on Windows and macOS. The ciphertext directory `secrets-v1/` is
+app-local; carry only code and assets in package archives.
+
+### Package dependencies
+
+The [starter](packages/mod-template/) imports a relative helper from its entry. A change
+to a watched package file reloads that package as one module graph. Saving identical
+content keeps the current generation. Publish browser ESM with
+`main.js` at the package root and keep emitted chunks and assets within the package. Bundle
+npm dependencies during authoring with your browser bundler, resolve asset URLs against
+`import.meta.url`, and put runtime React calls through `ctx.React`. Use `@plug/sdk` as a
+type-only import. Zip the built directory with `mod.json` and its runtime files. The loader
+does not install packages or resolve bare npm imports.
+
+For example, with esbuild available in the authoring project, run
+`esbuild src/main.ts --bundle --platform=browser --format=esm --splitting --outdir=dist --entry-names=main`.
+Copy `mod.json` and unbundled static assets into `dist/`, then install the contents as one mod
+folder. Change the starter's `greeting.js` to check live updates before adding a bundler.
+
+### Diagnostics and reload
+
+Use Settings → Plugins → Reload to retry one package, or call `await api.reloadPlugin(id)`
+from a Layout. The response reports readiness, failure, disable, removal or supersession.
+Settings → About can filter plugin errors by ID or path and load recent lifecycle events.
+`logs/plug.log` records bounded lifecycle messages with plugin ID, source, revision, stage
+and outcome. A mod may log a short non-sensitive message with `ctx.log(message)`.
+Missing assets identify the requested package file when the module loader can attribute it.
+
+### Detached views
+
+A plugin chooses its own window controls, content and state. The following panel moves its editor
+into a native window and returns it on close. Keeping the draft in the parent preserves edits.
+The child has its own document and styles. Use `ctx.api.useTheme()` for theme-aware content.
+
+```js
+export default {
+  panels: {
+    'sidebar.extra': {
+      render(ctx) {
+        const { React, html } = ctx;
+        const [win, setWin] = React.useState(null);
+        const [draft, setDraft] = React.useState('');
+        React.useEffect(() => () => win?.close(), [win]);
+        const open = () => {
+          const child = ctx.openWindow({ title: 'Review', width: 700, height: 500 });
+          child.addEventListener('pagehide', () => setWin(null), { once: true });
+          setWin(child);
+        };
+        const editor = html`<textarea value=${draft} onChange=${e => setDraft(e.target.value)} />`;
+        return win ? ctx.createPortal(editor, win.document.body)
+          : html`<div><button onClick=${open}>Pop out</button>${editor}</div>`;
+      },
+    },
+  },
+};
+```
+
+Windows close when their plugin instance unloads. To restore a window after reload, save its
+state and reopen it during activation. A service can also use the child document directly.
+
+The default bundle intentionally ships no plugin; browser/plugin examples live in `packages/mod-template/`.
+To add a bundled plugin without touching the kernel, copy the template into
+`app/packages/default-bundle/mods/<id>/`, restart packaging/build or let the watcher pick it up in a
+running app; it appears in Settings → Plugins and can be disabled like any user plugin.
+
+## Theme mods
+
+Optional `workingIndicator` selects `spinner` (default) or `pulse` for both tabs and Agents. Both use `working` for color. `shadow` and `scrim` are optional colors for drop shadows and modal backdrops. `colorScheme` optionally sets `light` or `dark` for native controls.
+
+`themes/<id>.json` must be a JSON object with these color strings: `background`, `foreground`,
+`muted`, `dim`, `border`, `chrome`, `surface`, `raised`, `hover`, `selected`, `accent`, `working`,
+`blocked`, `done`, `danger`, `warning`, `scrollbar`, `scrollbarHover`, `resize`, `resizeHover`, and
+`ansi` (array of at least 16 color strings). `scrollbar`/`scrollbarHover` are optional (derived from
+foreground when omitted) and drive the global overlay scrollbars. Terminal scrollbars derive their
+colors from the current terminal foreground. `resize`/`resizeHover` are optional (derived from border/accent) and drive the thin
+1px sidebar and pane resize indicators. Optional
+`name` is shown as the theme title. Invalid JSON or missing/invalid tokens are rejected without
+replacing the currently applied theme. The kernel fallback theme is built in for zero-mod boot.
+
+## Live edit workflow
+
+1. Run an isolated app (`node runner.mjs dev`, or `npm run test:live` for an automated pass).
+2. Edit a bundled or user theme/layout/plugin file in place. The watcher rescans and pushes a mod
+   snapshot to the renderer.
+3. Verify the visible UI/terminal updates with no restart; the live terminal keeps its emulator
+   instance id and content.
+4. Save a broken file to verify the previous working version stays up with an error toast/banner;
+   fix or delete the file to recover. `--safe-mode` disables all mods; Settings → Plugins controls individual plugins.
+
+Use the folder buttons in Settings → Appearance to add or remove layout JS and theme JSON files. The selectors update automatically.
+
+## Current limits
+
+General key-action registration and automatic quarantine after repeated crashes remain open.
+The renderer cache can retain old ESM generations until restart. A synchronous infinite loop
+can still hang the shared renderer.

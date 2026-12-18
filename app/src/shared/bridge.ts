@@ -3,6 +3,10 @@ import type {
   KeyMap,
   LocalView,
   ModSnapshot,
+  PluginHttpRequest,
+  PluginHost,
+  PluginProcessChunk,
+  PluginProcessExit,
   Settings,
   ToastMessage,
   WorldSnapshot,
@@ -13,6 +17,7 @@ export interface StreamAttachResult {
   channel: number;
   automaticInput: boolean;
   resizeNotifications: boolean;
+  preservedSize: boolean;
   cols: number;
   rows: number;
   terminal: unknown;
@@ -21,11 +26,13 @@ export interface StreamAttachResult {
 
 export interface StreamDataEvent {
   address: string;
+  channel: number;
   data: Uint8Array;
 }
 
 export interface StreamClosedEvent {
   address: string;
+  channel?: number;
   reason: unknown;
 }
 
@@ -36,7 +43,46 @@ export interface DiagnosticsSnapshot {
   errors: Array<{ path: string; message: string }>;
 }
 
+export interface SettingsWrite {
+  settings: Settings;
+  revision: number;
+}
+
+export type HostOperation =
+  | { kind: 'realpath'; path: string }
+  | { kind: 'readText'; path: string }
+  | { kind: 'writeText'; path: string; text: string }
+  | { kind: 'request'; options: PluginHttpRequest }
+  | { kind: 'run'; file: string; args: string[]; cwd?: string };
+
+export type ProcessRequest =
+  | { kind: 'start'; file: string; args: string[]; cwd?: string }
+  | { kind: 'write'; bytes: Uint8Array }
+  | { kind: 'read' | 'end' | 'cancel' | 'complete' };
+
+export type ProcessReply = PluginProcessChunk | PluginProcessExit | undefined;
+
+export type SecretRequest =
+  | { kind: 'set'; name: string; value: string }
+  | { kind: 'get' | 'has' | 'delete'; name: string };
+
+export interface PluginDiagnostic {
+  id: string;
+  source: 'bundled' | 'user';
+  generation: string;
+  stage: 'import' | 'activate' | 'start' | 'cleanup' | 'rollback' | 'command' | 'render' | 'event' | 'reload' | 'plugin';
+  outcome: 'error' | 'ready' | 'info';
+  message?: string;
+}
+
 export interface PlugBridge {
+  onAutomation(callback: (call: import('./automation').RendererCall, subscribeAbort: (handler: () => void) => void) => Promise<unknown>): () => void;
+  setPageZoom(factor: number): void;
+  hostCall(id: string, operation: HostOperation): Promise<Awaited<ReturnType<PluginHost[HostOperation['kind']]>>>;
+  hostCancel(id: string): void;
+  pluginProcess(instance: string, handle: string, request: ProcessRequest): Promise<ProcessReply>;
+  pluginSecret(id: string, request: SecretRequest): Promise<string | boolean | undefined>;
+  pluginDiagnostic(record: PluginDiagnostic): void;
   info(): Promise<BootstrapInfo>;
   windowMinimize(): Promise<{ ok: boolean }>;
   windowToggleMaximize(): Promise<{ ok: boolean; maximized: boolean }>;
@@ -49,7 +95,8 @@ export interface PlugBridge {
     kind: 'appHome' | 'userMods' | 'userLayouts' | 'userThemes' | 'logs' | 'bundled',
   ): Promise<string>;
   getSettings(defaultsOnly?: boolean): Promise<Settings>;
-  setSettings(patch: Record<string, unknown>): Promise<Settings>;
+  setSettings(patch: Record<string, unknown>): Promise<SettingsWrite>;
+  setPluginSetting(id: string, key: string, value: unknown): Promise<SettingsWrite>;
   getKeys(defaultsOnly?: boolean): Promise<KeyMap>;
   setKeys(keys: unknown): Promise<KeyMap>;
   getView(): Promise<LocalView>;
@@ -58,14 +105,13 @@ export interface PlugBridge {
   setPluginData(id: string, value: unknown): Promise<unknown>;
   action(name: string, args?: Record<string, unknown>): Promise<unknown>;
   getMods(): Promise<ModSnapshot>;
-  reloadMods(): Promise<ModSnapshot>;
+  reloadMods(pluginId?: string): Promise<ModSnapshot>;
   attachTerminal(opts: {
     address: string;
     cols: number;
     rows: number;
     display?: unknown;
     history?: number;
-    preserveSize?: boolean;
   }): Promise<StreamAttachResult>;
   detachTerminal(address: string): Promise<{ ok: boolean }>;
   sendInput(address: string, bytes: Uint8Array | number[]): Promise<{ ok: boolean }>;
@@ -73,7 +119,7 @@ export interface PlugBridge {
   resizeStream(address: string, cols: number, rows: number): Promise<{ ok: boolean }>;
   focusStream(address: string, focused: boolean): Promise<{ ok: boolean }>;
   sendFacts(address: string, facts: Record<string, unknown>): Promise<{ ok: boolean }>;
-  creditStream(address: string, bytes: number): Promise<{ ok: boolean }>;
+  creditStream(address: string, channel: number, bytes: number): Promise<{ ok: boolean }>;
   writeClipboardText(text: string): Promise<{ ok: boolean }>;
   onWorld(callback: (snapshot: WorldSnapshot) => void): () => void;
   onMods(callback: (snapshot: ModSnapshot) => void): () => void;
@@ -81,6 +127,8 @@ export interface PlugBridge {
   onStreamClosed(callback: (event: StreamClosedEvent) => void): () => void;
   onStreamResize(callback: (event: { address: string; cols: number; rows: number }) => void): () => void;
   onNote(callback: (note: ToastMessage) => void): () => void;
+  onNoteFocus(callback: (note: ToastMessage) => void): () => void;
+  dismissNativeNote(id: string): Promise<void>;
   onLog(callback: (entry: Record<string, unknown>) => void): () => void;
 }
 
@@ -90,6 +138,7 @@ export interface PlugTestBridge {
   setClipboardText(text: string): Promise<{ ok: boolean }>;
   setClipboardImagePng(base64Png: string): Promise<{ ok: boolean }>;
   readClipboard(): Promise<{ hasText: boolean; text: string; hasImage: boolean }>;
+  setWindowSize(width: number, height: number): Promise<{ ok: boolean; width?: number; height?: number }>;
 }
 
 declare global {

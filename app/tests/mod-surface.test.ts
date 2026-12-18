@@ -1,0 +1,141 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { CellData } from '@wterm/core';
+import { afterEach, describe, expect, it } from 'vitest';
+import { PluginSecretsStore } from '../src/main/plugin-secrets';
+import { AppStorage, pluginFileKey } from '../src/main/storage';
+import { PluginLifetime, waitForPluginRetirement } from '../src/renderer/src/app/plugin-lifetime';
+import { readTerminalRows } from '../src/renderer/terminal/ghostty-surface';
+
+const homes: string[] = [];
+function temporaryHome() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'plug-mod-surface-'));
+  homes.push(home);
+  return home;
+}
+
+afterEach(() => {
+  for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true });
+});
+
+describe('plugin persistence', () => {
+  it('uses exact identities and preserves unowned legacy and mismatched data', () => {
+    const appHome = temporaryHome();
+    const options = { appHome, bundledDir: appHome };
+    const storage = new AppStorage(options);
+    const legacy = path.join(storage.dataDir, 'issue_team.json');
+    fs.writeFileSync(legacy, '{broken');
+    const ids = ['issue/team', 'issue_team', 'ISSUE_TEAM', '予約', 'CON', '__proto__', '\ud800', '\ufffd'];
+    for (const id of ids) storage.setPluginData(id, id);
+    const reboot = new AppStorage(options);
+    for (const id of ids) expect(reboot.getPluginData(id)).toBe(id);
+    expect(reboot.legacyPluginStorage(ids)[0]?.message).toContain('issue/team, issue_team, ISSUE_TEAM');
+    expect(fs.readFileSync(legacy, 'utf8')).toBe('{broken');
+    const file = path.join(storage.dataDir, 'plugins-v1', `${pluginFileKey('issue/team')}.json`);
+    fs.writeFileSync(file, JSON.stringify({ version: 1, id: 'other', value: 1 }));
+    expect(() => reboot.setPluginData('issue/team', 2)).toThrow(/ownership/);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).value).toBe(1);
+    expect(() => reboot.recoverLegacyPluginData('recovered', 'issue_team.json')).toThrow();
+    fs.writeFileSync(legacy, JSON.stringify({ old: true }));
+    reboot.recoverLegacyPluginData('recovered', 'issue_team.json');
+    reboot.recoverLegacyPluginData('recovered', 'issue_team.json');
+    expect(reboot.getPluginData('recovered')).toEqual({ old: true });
+    expect(() => reboot.recoverLegacyPluginData('issue_team', 'issue_team.json')).toThrow(/already has data/);
+  });
+
+  it('writes individual JSON fields safely and recovers after a persistence failure', () => {
+    const appHome = temporaryHome();
+    const storage = new AppStorage({ appHome, bundledDir: appHome });
+    storage.setPluginSetting('__proto__', '__proto__', null);
+    storage.setPluginSetting('second', 'field', false);
+    storage.setPluginSetting('second', 'zero', 0);
+    storage.setPluginSetting('second', 'field', true);
+    expect(() => storage.setPluginSetting('second', 'field', undefined)).toThrow(/JSON/);
+    expect(storage.getSettings().pluginSettings).toEqual(JSON.parse('{"__proto__":{"__proto__":null},"second":{"field":true,"zero":0}}'));
+
+    const blockedHome = temporaryHome();
+    const blocked = new AppStorage({ appHome: blockedHome, bundledDir: blockedHome });
+    const target = path.join(blockedHome, 'settings.json');
+    fs.mkdirSync(target);
+    expect(() => blocked.setPluginSetting('a', 'key', 1)).toThrow();
+    fs.rmdirSync(target);
+    expect(blocked.setPluginSetting('a', 'key', 2).pluginSettings).toEqual({ a: { key: 2 } });
+  });
+
+  it('serializes credential rotation, scopes entries and preserves data when decrypt fails', async () => {
+    const home = temporaryHome();
+    let available = true;
+    let corrupt = false;
+    let rotate = false;
+    const provider = {
+      available: async () => available,
+      encrypt: async (value: string) => Buffer.from(`encrypted:${value}`),
+      decrypt: async (bytes: Buffer) => {
+        if (corrupt) throw Error('simulated provider error');
+        return { result: bytes.toString().slice(10), shouldReEncrypt: rotate };
+      },
+    };
+    const secrets = new PluginSecretsStore(home, provider);
+    await secrets.use('a', { kind: 'set', name: 'token', value: 'first' });
+    await secrets.use('b', { kind: 'set', name: 'token', value: 'second' });
+    rotate = true;
+    const [old] = await Promise.all([
+      secrets.use('a', { kind: 'get', name: 'token' }),
+      secrets.use('a', { kind: 'set', name: 'token', value: '' }),
+    ]);
+    expect(old).toBe('first');
+    const reboot = new PluginSecretsStore(home, provider);
+    expect(await reboot.use('a', { kind: 'get', name: 'token' })).toBe('');
+    available = false;
+    await expect(reboot.use('b', { kind: 'get', name: 'token' })).rejects.toThrow(/unavailable/);
+    expect(await reboot.use('a', { kind: 'has', name: 'missing' })).toBe(false);
+    available = true;
+    corrupt = true;
+    await expect(reboot.use('b', { kind: 'set', name: 'token', value: 'different' })).rejects.toThrow(/decrypted/);
+    corrupt = false;
+    expect(await reboot.use('b', { kind: 'get', name: 'token' })).toBe('second');
+    await reboot.use('b', { kind: 'delete', name: 'token' });
+    expect(await reboot.use('b', { kind: 'get', name: 'token' })).toBeUndefined();
+  });
+});
+
+it('awaits both registered and late service cleanup on retirement', async () => {
+  const controller = new AbortController();
+  const life = new PluginLifetime(controller.signal, () => {});
+  let order = '';
+  const early = Promise.withResolvers<void>();
+  const late = Promise.withResolvers<void>();
+  life.register(async () => { await early.promise; order += 'early '; });
+  const start = late.promise.then(() => life.register(() => { order += 'late '; }));
+  const retired = life.retired(start);
+  controller.abort();
+  early.resolve();
+  late.resolve();
+  await waitForPluginRetirement(retired, new AbortController().signal);
+  expect(order).toBe('early late ');
+});
+
+it('reads oldest-first retained rows, preserving graphemes and wrap pairs', () => {
+  const makeCell = (chars: string, width = 1): CellData =>
+    ({ char: chars.codePointAt(0) ?? 0, chars, width, fg: 256, bg: 256, flags: 0 });
+  const rows = [
+    [makeCell('文', 2), makeCell('', 0), makeCell('👩‍💻')],
+    [makeCell('é'), makeCell(String.fromCodePoint(0x10eeee)), makeCell('X')],
+    [makeCell('Z'), makeCell(' '), makeCell(' ')],
+  ];
+  const core = {
+    getRows: () => 1, getCols: () => 3, getScrollbackCount: () => 2,
+    getScrollbackLineLen: () => 3,
+    getScrollbackCell: (offset: number, col: number) => rows[1 - offset]![col]!,
+    getCell: (_row: number, col: number) => rows[2]![col]!,
+    getScrollbackRowMetadata: (offset: number) => ({ wrapsToNext: offset === 1, continuesPrevious: offset === 0 }),
+    getRowMetadata: () => ({ wrapsToNext: false, continuesPrevious: false }),
+  };
+  const result = readTerminalRows(core, 2, 0, 3, { start: 0, count: 2 });
+  expect(result).toEqual({
+    start: 0, truncated: true,
+    rows: [{ text: '文👩‍💻', wrapsToNext: true }, { text: 'é X', wrapsToNext: false }],
+  });
+  expect(readTerminalRows(core, 2, 2, 1, {}).rows).toEqual([{ text: 'Z', wrapsToNext: false }]);
+});

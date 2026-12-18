@@ -1,0 +1,452 @@
+import { EventEmitter } from 'node:events';
+import type { LayoutNode, WorldSnapshot } from '@plug/sdk';
+import { literalTerminalText, methods, providerMethods, protocol, record, validate, type Caller, type Method, type Params, type RendererCall, type Target } from '../shared/automation';
+import { AutomationError } from '../shared/automation-error';
+import type { AutomationDispatch } from './automation-server';
+import { listPanes, qualifyAddress } from './doc-tree';
+import type { WorldService } from './world-service';
+
+type Resource = Target & { name?: string; cwd?: string; stale: boolean };
+type Structure = { spaces: Resource[]; tabs: Resource[]; panes: Resource[] };
+type Change = { event: string; seq: number; data: Params };
+type Renderer = (call: RendererCall, signal: AbortSignal) => Promise<unknown>;
+type Context = Parameters<AutomationDispatch>[2];
+
+function providerBinding(commands: unknown, method: string) {
+  if (!Array.isArray(commands)) return;
+  const matches = commands.filter((item) => record(item) && item.method === method &&
+    typeof item.owner === 'string' && typeof item.id === 'string' && item.available === true);
+  if (matches.length !== 1) return;
+  const { owner, id, input, resultKey } = matches[0];
+  return { owner, id, resultKey, remote: record(input) && record(input.properties) && Object.hasOwn(input.properties, 'machine') };
+}
+
+function structure(world: WorldSnapshot): Structure {
+  const rows: Structure = { spaces: [], tabs: [], panes: [] };
+  for (const doc of world.docs) {
+    const stale = !world.connected || Boolean(doc.error);
+    for (const space of doc.spaces) {
+      const parent = { machine: doc.machine, spaceId: space.id, stale };
+      rows.spaces.push({ ...parent, name: space.name, cwd: space.folder });
+      for (const tab of space.tabs) {
+        const entry = { ...parent, tabId: tab.id };
+        rows.tabs.push({ ...entry, name: tab.name });
+        for (const pane of listPanes(tab.root)) {
+          rows.panes.push({ ...entry, paneId: pane.id,
+            terminal: pane.content.terminal ? qualifyAddress(doc.machine, pane.content.terminal) : null });
+        }
+      }
+    }
+  }
+  return rows;
+}
+
+function matches(row: Target, params: Params): boolean {
+  return ['machine', 'spaceId', 'tabId', 'paneId'].every((key) => !Object.hasOwn(params, key) ||
+    row[key as keyof Target] === params[key]);
+}
+
+function publicTree(node: LayoutNode): unknown {
+  return node.type === 'block'
+    ? { id: node.id, type: node.type, terminal: node.content.terminal, size: node.size?.weight }
+    : { id: node.id, type: node.type, size: node.size?.weight, children: node.children.map(publicTree) };
+}
+
+export class AutomationDispatcher {
+  private sequence = 0;
+  private readonly events = new EventEmitter();
+  private previous: WorldSnapshot;
+
+  constructor(private readonly world: WorldService, private readonly renderer: Renderer, private readonly instance: () => string,
+    private readonly host: (method: Method, params: Params) => unknown) {
+    this.previous = world.getSnapshot();
+    this.events.setMaxListeners(40);
+    world.on('snapshot', (next: WorldSnapshot) => this.onWorld(next));
+    world.on('stream-closed', ({ address }) => this.events.emit('output', address));
+    world.on('stream-data', ({ address }) => this.events.emit('output', address));
+  }
+
+  private publish(event: string, data: Params) {
+    this.events.emit('change', { event, seq: ++this.sequence, data } satisfies Change);
+  }
+
+  private onWorld(next: WorldSnapshot) {
+    const previous = this.previous;
+    this.previous = next;
+    const previousRows = structure(previous);
+    const currentRows = structure(next);
+    for (const scope of ['spaces', 'tabs', 'panes'] as const) {
+      const family = scope.slice(0, -1);
+      const key = (row: Resource) => JSON.stringify([row.machine, row.spaceId, row.tabId, row.paneId]);
+      const oldRows = new Map(previousRows[scope].map((row) => [key(row), row]));
+      const newRows = new Map(currentRows[scope].map((row) => [key(row), row]));
+      for (const [id, row] of newRows) {
+        const old = oldRows.get(id);
+        if (!row.stale && (!old || JSON.stringify(old) !== JSON.stringify(row))) this.publish(`${family}.${old ? 'changed' : 'created'}`, row);
+      }
+      for (const [id, row] of oldRows) {
+        const doc = next.docs.find((item) => item.machine === row.machine);
+        if (!newRows.has(id) && next.connected && doc && !doc.error) this.publish(`${family}.closed`, row);
+      }
+    }
+    if (next.connected !== previous.connected || JSON.stringify(next.machines.map(({ name, connected }) => [name, connected])) !==
+      JSON.stringify(previous.machines.map(({ name, connected }) => [name, connected]))) {
+      this.publish('machine.connectivity', { connected: next.connected });
+    }
+    const before = new Map(previous.terminals.map((item) => [item.address, item]));
+    for (const terminal of next.terminals) {
+      const prior = before.get(terminal.address);
+      if (prior?.state !== terminal.state || prior?.status_ms !== terminal.status_ms) {
+        this.publish('terminal.state', { machine: terminal.machine, terminal: terminal.address, state: terminal.state,
+          status: terminal.status?.state ?? null });
+      }
+    }
+    this.events.emit('output', null);
+  }
+
+  localChange(event: 'view.changed' | 'provider.changed', data: Params) {
+    this.publish(event, data);
+  }
+
+  private async local(context: Context): Promise<Params | null> {
+    const result = await this.renderer({ method: 'selection', params: {} }, context.signal).catch(() => null);
+    return record(result) ? result : null;
+  }
+
+  private async snapshot(context: Context) {
+    const local = await this.local(context);
+    const world = this.world.getSnapshot();
+    return {
+      instance: this.instance(), seq: this.sequence, connected: world.connected, local,
+      machines: [{ machine: null, connected: world.connected }, ...world.machines.map(({ name, connected, state }) => ({ machine: name, connected, state }))],
+      docs: world.docs.map((doc) => ({ machine: doc.machine, stale: !world.connected || Boolean(doc.error),
+        spaces: doc.spaces.map((space) => ({ id: space.id, name: space.name, cwd: space.folder,
+          tabs: space.tabs.map((tab) => ({ id: tab.id, name: tab.name, root: publicTree(tab.root) })) })) })),
+      ...structure(world),
+    };
+  }
+
+  private async context(context: Context) {
+    const rows = structure(this.world.getSnapshot());
+    let caller: Resource | null = null;
+    let callerStatus = 'absent';
+    try {
+      caller = this.caller(rows, context.caller);
+      if (caller) callerStatus = 'verified';
+    } catch { callerStatus = 'stale'; }
+    return { instance: this.instance(), caller, callerStatus, focused: await this.local(context) };
+  }
+
+  private async capabilities(context: Context) {
+    const commands = await this.renderer({ method: 'command.list', params: {} }, context.signal).catch(() => null);
+    const connected = this.world.getSnapshot().connected;
+    const providers = new Set(Array.isArray(commands) ? commands.flatMap((item) => record(item) && typeof item.owner === 'string' ? [item.owner] : []) : []);
+    return {
+      live: true, version: protocol, connected, commands, providers: ['kernel', ...providers],
+      parity: this.host('api.schema', {}),
+      methods: Object.fromEntries(Object.entries(methods).map(([name, descriptor]) => {
+        let reason: string | undefined;
+        if (descriptor.owner !== 'kernel' && commands === null) reason = 'renderer_unavailable';
+        else if ((name.startsWith('agent.') || name.startsWith('integration.')) && !providers.has('harness-support')) reason = 'harness_provider_unavailable';
+        else if (name === 'agent.prompt') reason = 'guarded_prompt_transport_unavailable';
+        else if (name === 'agent.send_keys') reason = 'guarded_agent_keys_transport_unavailable';
+        else if (Object.hasOwn(providerMethods, name) && !providerBinding(commands, name)) reason = 'provider_unavailable';
+        else if (!connected && (descriptor.effect === 'shared' || descriptor.effect === 'input')) reason = 'core_disconnected';
+        return [name, { ...descriptor, available: !reason, reason }];
+      })),
+      events: ['session.snapshot', 'space.created', 'space.changed', 'space.closed', 'tab.created', 'tab.changed',
+        'tab.closed', 'pane.created', 'pane.changed', 'pane.closed', 'terminal.state', 'machine.connectivity', 'view.changed', 'provider.changed'],
+    };
+  }
+
+  private caller(rows: Structure, caller: Caller): Resource | null {
+    if (!caller.paneId && !caller.terminal) return null;
+    const pane = rows.panes.find((item) => item.machine === null && !item.stale &&
+      item.paneId === caller.paneId && item.terminal === caller.terminal);
+    if (!pane) throw new AutomationError('target_gone', 'Calling Pane no longer matches its terminal');
+    return pane;
+  }
+
+  private async resolve(target: NonNullable<(typeof methods)[Method]['target']>, params: Params, context: Context, destructive: boolean): Promise<Resource> {
+    const rows = structure(this.world.getSnapshot());
+    const key = `${target}Id` as 'spaceId' | 'tabId' | 'paneId';
+    const explicit = params[key] !== undefined;
+    if (Number(explicit) + Number(params.current === true) + Number(params.focused === true) > 1) {
+      throw new AutomationError('invalid_params', 'Target ID, current and focused selectors are mutually exclusive');
+    }
+    if (destructive && !explicit && !params.current && !params.focused) {
+      throw new AutomationError('invalid_params', 'Close requires an explicit target selector');
+    }
+    let inherited: Params = {};
+    if (!explicit && params.focused !== true) {
+      const caller = this.caller(rows, context.caller);
+      if (caller) inherited = { [key]: caller[key], machine: caller.machine };
+      else if (params.current) throw new AutomationError('target_gone', 'There is no calling Pane');
+    }
+    if (!explicit && inherited[key] === undefined) {
+      const local = await this.local(context);
+      if (!local?.[key]) throw new AutomationError('target_gone', 'There is no selected target');
+      inherited = { [key]: local[key], machine: local.machine };
+    }
+    const group = rows[`${target}s`];
+    const found = group.filter((row) => matches(row, { ...params, ...inherited }) && matches(row, params));
+    if (found.length > 1) throw new AutomationError('ambiguous_target', 'Target ID matches more than one machine or parent');
+    const [entry] = found;
+    if (!entry) throw new AutomationError('target_gone', 'Target does not exist under the supplied parents');
+    if (entry.stale) throw new AutomationError('unavailable', 'Target machine data is stale', undefined, true);
+    return entry;
+  }
+
+  private awaitEvent(context: Context, params: Params, subscribe: boolean): Promise<unknown> {
+    const presence = typeof params.present === 'boolean';
+    if (presence && (params.family !== undefined || (!params.paneId && !params.tabId && !params.spaceId))) {
+      throw new AutomationError('invalid_params', 'Presence waits require a resource ID and no event family');
+    }
+    return new Promise((resolve, reject) => {
+      const seen: Change[] = [];
+      let ready = !subscribe;
+      let stopped = false;
+      let bytes = 0;
+      const stop = () => {
+        stopped = true;
+        this.events.off('change', receive);
+        context.signal.removeEventListener('abort', cancel);
+      };
+      const cancel = () => { stop(); reject(new AutomationError('cancelled', 'Event observation cancelled')); };
+      const evaluate = () => {
+        const world = this.world.getSnapshot();
+        const docs = world.docs.filter((doc) => !Object.hasOwn(params, 'machine') || doc.machine === params.machine);
+        if (!world.connected || !docs.length || docs.some((doc) => doc.error)) return;
+        const rows = structure(world);
+        const selected = params.paneId ? rows.panes : params.tabId ? rows.tabs : rows.spaces;
+        const found = selected.filter((row) => !row.stale && matches(row, params));
+        if (found.length > 1) { stop(); reject(new AutomationError('ambiguous_target', 'Presence target matches multiple resources')); }
+        else if (Boolean(found.length) === params.present) {
+          stop();
+          resolve({ seq: this.sequence, present: params.present, target: found[0] ?? null });
+        }
+      };
+      const receive = (change: Change) => {
+        if (presence) { evaluate(); return; }
+        if (typeof params.family === 'string' && change.event !== params.family && !change.event.startsWith(`${params.family}.`)) return;
+        if (!matches(change.data as Target, params)) return;
+        if (!subscribe) { stop(); resolve(change); return; }
+        if (ready) { context.emit(change.event, change.seq, change.data); return; }
+        bytes += Buffer.byteLength(JSON.stringify(change));
+        if (seen.length >= 256 || bytes > 1024 * 1024) {
+          stop();
+          reject(new AutomationError('events_lost', 'Too many events arrived while taking the snapshot'));
+        } else seen.push(change);
+      };
+      context.signal.addEventListener('abort', cancel, { once: true });
+      this.events.on('change', receive);
+      if (context.signal.aborted) return cancel();
+      if (presence) { evaluate(); return; }
+      if (subscribe) void this.snapshot(context).then((snapshot) => {
+        if (stopped || context.signal.aborted) return;
+        context.emit('session.snapshot', snapshot.seq, snapshot);
+        ready = true;
+        for (const change of seen) if (change.seq > snapshot.seq) context.emit(change.event, change.seq, change.data);
+      }, (error) => { stop(); reject(error); });
+    });
+  }
+
+  private async read(target: Resource, params: Params, context: Context): Promise<Params> {
+    if (params.source === 'visible') return await this.renderer({ method: 'pane.read', target, params }, context.signal) as Params;
+    return await this.world.automationTerminal(target, 'read', Number(params.lines ?? 50), context.signal, context.started) as Params;
+  }
+
+  private waitOutput(target: Resource, params: Params, context: Context) {
+    return new Promise((resolve, reject) => {
+      let running = false;
+      let done = false;
+      let again = false;
+      const cleanup = () => {
+        done = true;
+        clearInterval(timer);
+        this.events.off('output', check);
+        context.signal.removeEventListener('abort', cancel);
+      };
+      const cancel = () => { cleanup(); reject(new AutomationError('cancelled', 'Output wait cancelled')); };
+      const check = (address: string | null = null) => {
+        if (done) return;
+        if (address && address !== target.terminal) return;
+        if (running) { again = true; return; }
+        running = true;
+        void this.read(target, params, context).then((result) => {
+          if (typeof result.text === 'string') {
+            const offset = result.text.indexOf(String(params.match));
+            if (offset >= 0) {
+              cleanup();
+              resolve({ terminal: target.terminal, source: result.source, excerpt: result.text.slice(Math.max(0, offset - 120), offset + String(params.match).length + 120) });
+            }
+          }
+        }, (error) => { cleanup(); reject(error); }).finally(() => {
+          running = false;
+          if (again && !done && !context.signal.aborted) { again = false; check(); }
+        });
+      };
+      const timer = setInterval(check, 250);
+      this.events.on('output', check);
+      context.signal.addEventListener('abort', cancel, { once: true });
+      if (context.signal.aborted) cancel();
+      else check();
+    });
+  }
+
+  dispatch: AutomationDispatch = async (method, params, context) => {
+    const world = this.world.getSnapshot();
+    const descriptor = methods[method];
+    if (method.startsWith('window.') || method.startsWith('client.window_title.') || method === 'notification.show') {
+      if (descriptor.effect !== 'read') context.started();
+      return this.host(method, params);
+    }
+    switch (method) {
+      case 'ping': return { instance: this.instance(), connected: world.connected };
+      case 'api.schema':
+      case 'capabilities': return this.capabilities(context);
+      case 'context': return this.context(context);
+      case 'doctor': {
+        const status = await this.context(context);
+        const capabilities = await this.capabilities(context);
+        return { live: true, instance: status.instance, connected: capabilities.connected, callerStatus: status.callerStatus,
+          providers: capabilities.providers, startup: this.host(method, params) };
+      }
+      case 'mod.guide': return {
+        ...this.host(method, params) as Params,
+        live: true,
+        ui: await this.renderer({ method: 'ui.inspect', params: {} }, context.signal).catch(() => null),
+      };
+      case 'session.snapshot': return this.snapshot(context);
+      case 'events.wait': return this.awaitEvent(context, params, false);
+      case 'events.subscribe': return this.awaitEvent(context, params, true);
+      case 'space.list': return structure(world).spaces.filter((row) => matches(row, params));
+      case 'tab.list': return structure(world).tabs.filter((row) => matches(row, params));
+      case 'pane.list': return structure(world).panes.filter((row) => matches(row, params));
+    }
+    const commandTarget = (method === 'command.invoke' || method === 'plugin.action.invoke') && record(params.target)
+      ? params.target : undefined;
+    const scope = descriptor.target ?? (commandTarget?.paneId ? 'pane' : commandTarget?.tabId ? 'tab' : commandTarget?.spaceId ? 'space' : null);
+    if (commandTarget && !scope) throw new AutomationError('invalid_params', 'Command target requires an explicit resource ID');
+    const target = scope ? await this.resolve(scope, commandTarget ?? params, context, method.endsWith('.close')) : undefined;
+    context.signal.throwIfAborted();
+    if (method === 'space.get' || method === 'tab.get' || method === 'pane.get' || method === 'pane.current') return target;
+    if (method === 'pane.read') return this.read(target!, params, context);
+    if (method === 'pane.wait_for_output') return this.waitOutput(target!, params, context);
+    if (method === 'agent.send_keys') {
+      throw new AutomationError('unavailable', 'Stock core cannot bind keys to an agent session', {
+        reason: 'guarded_agent_keys_transport_unavailable', stage: 'preflight', inputWritten: false,
+      });
+    }
+    if (descriptor.owner === 'renderer') {
+      if (descriptor.effect !== 'read') context.started();
+      return this.renderer({ method, params, target }, context.signal);
+    }
+    if (descriptor.owner === 'provider') {
+      if (method === 'agent.prompt') {
+        const result = await this.renderer({ method: 'command.invoke', target, params: {
+          owner: 'harness-support', command: 'agent.prompt.capability',
+          args: { sessionId: params.sessionId, platform: target?.machine === null ? process.platform : 'unknown' },
+        } }, context.signal);
+        const details: Params = { ...(record(result) ? result : {}), stage: 'preflight', inputWritten: false };
+        if (details.reason === 'blocked') throw new AutomationError('blocked', 'Resolve the agent dialog before sending a prompt', details);
+        if (details.reason === 'target_gone') throw new AutomationError('target_gone', 'The agent session was replaced', details);
+        throw new AutomationError('unavailable', 'Guarded agent prompt delivery is unavailable for this target', details);
+      }
+      if (method === 'integration.list') {
+        const startup = this.host('doctor', {});
+        return this.renderer({ method: 'command.invoke', params: {
+          owner: 'harness-support', command: method, args: { machine: params.machine ?? null, startup },
+        } }, context.signal);
+      }
+      if (method.startsWith('agent.')) {
+        const scoped = target ? { machine: target.machine } : Object.hasOwn(params, 'machine') ? { machine: params.machine } : {};
+        const entries = await this.renderer({ method: 'command.invoke', params: {
+          owner: 'harness-support', command: 'agent.list', args: scoped,
+        } }, context.signal);
+        if (method === 'agent.list') return entries;
+        const entry = Array.isArray(entries) && entries.find((item) => item.paneId === target?.paneId && item.terminal === target?.terminal);
+        if (!entry?.fresh) throw new AutomationError('unavailable', 'Target has no fresh program report');
+        if (method === 'agent.get' || method === 'agent.explain') return entry;
+        if (method === 'agent.read') return this.read(target!, params, context);
+        context.started();
+        return this.renderer({ method: 'pane.focus', params: {}, target }, context.signal);
+      }
+      const commands = await this.renderer({ method: 'command.list', params: {} }, context.signal);
+      const provider = providerBinding(commands, method);
+      if (!provider) throw new AutomationError('unavailable', 'No unique enabled provider for this method');
+      const { machine, ...args } = params;
+      if (typeof machine === 'string') {
+        if (!provider.remote) throw new AutomationError('unavailable', 'Provider supports local operation only');
+        if (!world.connected || !world.machines.some((entry) => entry.name === machine && entry.connected)) {
+          throw new AutomationError('unavailable', 'Selected provider machine is unavailable');
+        }
+        args.machine = machine;
+      }
+      if (descriptor.effect !== 'read') context.started();
+      const result = await this.renderer({ method: 'command.invoke', params: { owner: provider.owner, command: provider.id, args } }, context.signal);
+      if (record(result) && typeof result.error === 'string') {
+        throw new AutomationError(result.error, 'Provider operation failed');
+      }
+      return typeof provider.resultKey === 'string' && record(result) ? result[provider.resultKey] : result;
+    }
+    if (descriptor.effect === 'input') {
+      let value = params.keys ?? params.text ?? params.bytes;
+      if (method === 'pane.send_input') {
+        const bytes = Buffer.from(String(value), 'base64');
+        if (bytes.toString('base64') !== value) throw new AutomationError('invalid_params', 'Invalid canonical base64');
+        value = bytes;
+      } else if (method === 'pane.send_text') {
+        validate(literalTerminalText, params.text, 'params.text');
+        value = Buffer.from(String(params.text), 'utf8');
+      }
+      const operation = method === 'pane.send_keys' ? 'keys' : method === 'pane.run' ? 'run' : 'input';
+      return this.world.automationTerminal(target!, operation, value as string | string[] | Buffer, context.signal, context.started);
+    }
+    const machine = target ? target.machine : (Object.hasOwn(params, 'machine') ? params.machine : this.caller(structure(world), context.caller)?.machine) ?? null;
+    if (!world.connected || (machine !== null && !world.machines.some((entry) => entry.name === machine && entry.connected))) {
+      throw new AutomationError('unavailable', 'Selected machine is unavailable');
+    }
+    let source;
+    if (!params.cwd && (method === 'space.create' || method === 'tab.create')) {
+      const rows = structure(world);
+      const local = params.focused === true ? await this.local(context) : null;
+      const pane = local ? rows.panes.find(p => p.machine === local.machine && p.spaceId === local.spaceId &&
+        p.tabId === local.tabId && p.paneId === local.paneId) :
+        rows.panes.find(p => p.machine === null && p.paneId === context.caller.paneId && p.terminal === context.caller.terminal);
+      if (pane?.terminal && pane.machine === machine && (!target || pane.spaceId === target.spaceId)) {
+        source = { spaceId: pane.spaceId, tabId: pane.tabId, paneId: pane.paneId, address: pane.terminal };
+      }
+    }
+    const epoch = params.focus === true ? (await this.local(context))?.epoch : undefined;
+    context.signal.throwIfAborted();
+    context.started();
+    const action = method === 'space.create' ? 'space.new' : method === 'tab.create' ? 'tab.new' : method;
+    const closeMembers = method.endsWith('.close') && target
+      ? structure(this.world.getSnapshot()).panes.filter((row) => matches(row, {
+        machine: target.machine, spaceId: target.spaceId, ...(target.tabId ? { tabId: target.tabId } : {}),
+        ...(target.paneId ? { paneId: target.paneId } : {}),
+      })).map((row) => [row.tabId, row.paneId, row.terminal]).sort() : undefined;
+    const binding = target ? { spaceId: target.spaceId, tabId: target.tabId, paneId: target.paneId, terminal: target.terminal } : {};
+    const result = await this.world.action(action, { ...params, ...binding, machine, folder: params.cwd, source,
+      automationSignal: context.signal, closeMembers });
+    if (!record(result)) return result;
+    if (Array.isArray(result.cleanupFailures) && result.cleanupFailures.length) {
+      throw new AutomationError('partial_effect', 'Shared structure was removed but some terminals could not be closed', result);
+    }
+    if (['space.create', 'tab.create', 'pane.split'].includes(method)) {
+      const created = { ...result, machine, terminal: record(result.terminal) ? result.terminal.address : null };
+      let focused = false;
+      let focusReason = 'background';
+      if (params.focus === true) {
+        focusReason = 'renderer_unavailable';
+        if (epoch !== undefined && !context.signal.aborted) {
+          const reply = await this.renderer({ method: 'pane.focus', params: { epoch }, target: created as Target }, context.signal).catch(() => null);
+          if (record(reply)) { focused = reply.focused === true; focusReason = String(reply.reason ?? 'selected'); }
+        }
+      }
+      return { ...created, focused, focusReason };
+    }
+    return result;
+  };
+}

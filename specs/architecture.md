@@ -40,7 +40,7 @@ This diagram shows the intended boundary, not a checklist of implemented service
 - **How the terminal is displayed is up to the Layout**; the terminal is not owned or drawn by mods (D-003, D-004).
 - **Normal product UI is mod-owned.** Bundled and user mods share a loader; see [Mods](mods.md) for the model and formats (D-007, D-029). The minimal [recovery UI](#recovery) is kernel-owned (D-021).
 - **Layout persistence and session restoration are bundled policy**, not kernel policy; the kernel may provide the storage mechanism (D-014, tentative).
-- **Harness parity is day one**; its ownership remains open. See [Harness support](herdr-core.md#harness-support-day-one-d-010) (D-010, OQ-005).
+- **Harness parity is day one.** Plug Startup Instructions owns startup guidance and exposes agent reports to automation. The Agents UI reads terminal status from core. Session Restoration owns recovery policy. See [Harness support](herdr-core.md#harness-support-day-one-d-010) (D-010, D-065, D-096).
 
 ### Bundled settings
 
@@ -73,7 +73,7 @@ The kernel owns, and only owns:
 
 The kernel does **not** own (proposed): any product UI; Spaces/Tabs/Panes arrangement and state; Layout (shell) definitions or persistence; session restoration policy; harness detection/integration/resume policy; default keymaps; notification policy or presentation (only event delivery and the OS-notification primitive); SSH config, machine suggestions, dedupe, machine UI, remote core version/update; the mod manager UI; themes; file/git explorer, Jira, annotation surfaces, etc.
 
-Grey areas still to settle in OQ-010: where the harness support layer lives (kernel vs bundled core plugin) — see OQ-005; whether machine management is a bundled plugin using kernel/hc APIs; whether the default keymap is bundled configuration.
+Grey areas still to settle in OQ-010: whether machine management is a bundled plugin using kernel/hc APIs; whether the default keymap is bundled configuration.
 
 ## Mechanism vs policy — Proposed split
 
@@ -82,7 +82,8 @@ Grey areas still to settle in OQ-010: where the harness support layer lives (ker
 | Terminal stream, drawing, images | herdr-core client + terminal subsystem | — (kernel) | D-003/OQ-031 |
 | Where/how a terminal appears | Surface hosting | Layout / space arrangement | D-003 |
 | Spaces, Tabs, pane arrangement | Core document access; the [shared/local state split](herdr-core.md#sharing-with-herdr-app-desktop) is accepted, but v1 kernel actions currently handle Spaces/Tabs/Panes | Bundled Spaces/Layout mod | OQ-010; D-026, D-036 |
-| Harness state | Raw OSC 7501/events from core | Detection, integrations, resume, Agents UI | OQ-005 |
+| Harness state | Raw OSC 7501/events from core | Agents UI and plugin automation | D-065, D-096 |
+| Session restoration | Terminal lifetime and native recovery in core | Session Restoration plugin | D-061, D-096 |
 | Notifications | Event delivery + OS notification primitive | When/what to notify, click target, sounds, settings | OQ-021 |
 | Storage | Per-mod durable store | What to store: layout persistence, settings, session restore | OQ-006, D-014 |
 | Keys | Capture + dispatch + action registry | Default keymap, keybind editor | OQ-019 |
@@ -101,11 +102,13 @@ Grey areas still to settle in OQ-010: where the harness support layer lives (ker
 
 ## Terminal subsystem
 
+- **Accepted and implemented:** the kernel owns the Ghostty/libghostty terminal surface, including Kitty virtual placements (`U=1` / `U+10EEEE`). xterm.js was rejected for v1; herdr-core is not patched, forked or modified (D-003, D-004, D-025; OQ-T02 resolved).
 - **Accepted (D-092)** On mixed-color terminal rows, extend only the final cell background into the unused fraction of a column. Preserve the selected tab, default-colored endings, and cursor size.
   WTerm 0.6.1 fills uniform rows only. The live canvas stops at the grid boundary, so use the final visible cell's resolved background for the remaining pixels. A wide character uses its leading cell. Clear the fill on reused rows and short history lines.
   Verified on the Windows working tree, 2026-12-17. From app/, `node scripts/row-edge.mjs` captured isolated Electron screenshots at 1400 and 940 pixels (100%, plus 110% and 90% respectively). The status tab fixture, default endings, wide and reverse cells and redraw passed. This used a VT fixture, without a live Codex session. Build, typecheck, unit, contract, dim and zoom checks passed.
-
-- **Accepted and implemented:** the kernel owns the Ghostty/libghostty terminal surface, including Kitty virtual placements (`U=1` / `U+10EEEE`). xterm.js was rejected for v1; herdr-core is not patched, forked or modified (D-003, D-004, D-025; OQ-T02 resolved).
+- **Accepted (D-051)** Faint text (SGR 2) on an explicit background dims only the foreground. A uniform full-width background fills the remaining fraction of a cell at the right edge, including in scrollback. Preserve intentional background changes within a row. WTerm 0.6.1 applies opacity to the whole span and excludes dim cells from its row fill. The surface blends the displayed ink with the background before drawing and leaves the VT data intact. Run `npm run test:dim` in `app/` to verify the pixels.
+- Kitty Unicode placeholder graphemes occupy their original cells but render as blanks in the text layer, including in scrollback and when no image pixels cover them. The graphics layer still resolves them as image placement data. The renderer skips retained-cell scans until a possible placeholder lead byte arrives. Pure viewport scrolling moves the existing canvases with their grid. The placement tracker streams control fields across writes and leaves payload decoding to Ghostty. The decoded canvas cache evicts oldest entries to stay within 32 MiB. See [F-04](reviews/2026-12-17-terminal-dom.md#f-04--major--text-scrolling-scheduled-full-retained-grid-scans) for remaining work.
+- Plug persists a bounded per-terminal copy of Kitty virtual image data and placement geometry in the app's local profile, keyed to the terminal's creation identity. A cold Plug launch restoring a running terminal, and an emulator replacement within the same process, can render replayed placeholder cells from this cache when the attach stream omits the image payloads. If Plug never received the payload, only the child retransmitting it can restore the image. Cache failures must not block terminal attachment.
 - The Layout decides placement, size, focus, visibility and framing through a surface handle. The kernel owns the live emulator and its scrollback and images. Switching or reloading a Layout must not dispose of the emulator or disconnect the terminal.
 - **Open (OQ-031):** the future engine-swapping and surface-versioning contract. The spike's fresh-emulator test adapter switch was a comparison tool, not a production feature.
 
@@ -117,14 +120,17 @@ The historical comparison used one isolated host, identical byte fixtures and st
 
 **Accepted and implemented (D-013, D-028):** one loader watches bundled and user directories with debounce. Active layouts, themes and plugins reload without restart or approval; active Layout reloads preserve live terminal surfaces. See [Recovery](#recovery) for failure handling, [mod authoring](../app/MODDING.md#live-edit-workflow) for the workflow and [OQ-014](open-questions.md#oq-014--live-reload-semantics) for unsettled state/order semantics.
 
+**Implemented (D-055)** The kernel owns plugin generation tracking, lifecycle handoff, diagnostic records and managed host operations. Layouts own docking, extension placement, menus and local views. Terminal inspection reads the existing renderer surface, while herdr-core remains the runtime owner. See [the plugin contract](mods.md#plugin) for these mechanisms and [storage](storage-and-restore.md#kernel-storage) for credential persistence.
+
 ## Persistence and restoration
 
 See [Storage and restore](storage-and-restore.md) for app-local persistence and bundled session policy, and [herdr-core integration](herdr-core.md#sharing-with-herdr-app-desktop) for the authoritative shared tree.
 
 ## Windows
 
-- **Accepted requirement (D-009):** the app has a main window and must support docked and detached plugin views. The latter is not implemented in v1; see [Plugin](mods.md#plugin).
-- **Proposed (OQ-025, OQ-022):** one main window with any number of detached windows, all under one kernel process model with shared state; whether multiple main windows/instances are allowed is open.
+- **Accepted requirement (D-009):** the app has a main window and must support docked and detached plugin views. [Plugins](mods.md#plugin) can open native child windows under D-049.
+- Under **D-049**, a mod can render directly into a blank child window or use a React portal. It chooses the interaction and state model. Each window belongs to a live plugin instance and ends with it or its parent renderer. A mod can persist state and reopen windows on activation. Multiple main windows and background operation remain open (OQ-022).
+- Ordinary launches omit the test kernel global. The host blocks document navigation and arbitrary popups. The loopback asset server uses a per-launch URL and serves only files within the canonical layouts, mods and themes trees. Trusted local file access uses the explicit host API.
 
 ## Recovery
 

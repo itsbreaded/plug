@@ -1,5 +1,7 @@
 # plug
 
+Agents start with [AGENTS.md](AGENTS.md#agent-responsibility). Every task includes keeping the [delivery register](specs/roadmap.md#delivery-register) and its evidence current.
+
 > Working name. Final product name, app id and package ids are open (OQ-033).
 
 A Windows-first, customizable alternative to **herdr-app desktop**: an Electron client of herdr-core with a stable terminal and a runtime-loaded UI (Layout, Plugin, Theme). The kernel owns minimal recovery UI.

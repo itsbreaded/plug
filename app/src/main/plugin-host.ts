@@ -1,0 +1,205 @@
+import { execFile, spawn } from 'node:child_process';
+import { open, realpath, writeFile } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
+import type { PluginProcessChunk, PluginProcessExit } from '@plug/sdk';
+import type { HostOperation, ProcessRequest } from '../shared/bridge';
+
+const maxBytes = 8 * 1024 * 1024;
+const outputWatermark = 256 * 1024;
+
+export class PluginProcessHost {
+  private readonly child;
+  private readonly queue: PluginProcessChunk[] = [];
+  private queuedBytes = 0;
+  private wakeReader?: () => void;
+  private failure?: Error;
+  private ended = false;
+  private cancelled = false;
+  private writing = false;
+  private readonly started: Promise<void>;
+  readonly closed: Promise<PluginProcessExit>;
+  readFinished = false;
+  completionRequested = false;
+
+  constructor({ file, args, cwd }: Extract<ProcessRequest, { kind: 'start' }>) {
+    if (typeof file !== 'string' || !file || !Array.isArray(args) ||
+      !args.every((arg) => typeof arg === 'string') || (cwd !== undefined && typeof cwd !== 'string'))
+      throw new TypeError('Invalid process arguments');
+    const child = this.child = spawn(file, args, { cwd, windowsHide: true, shell: false });
+    const receive = (stream: PluginProcessChunk['stream'], bytes: Buffer) => {
+      if (this.cancelled) return;
+      this.queue.push({ stream, bytes: new Uint8Array(bytes) });
+      this.queuedBytes += bytes.length;
+      if (this.queuedBytes >= outputWatermark) {
+        child.stdout.pause();
+        child.stderr.pause();
+      }
+      this.wakeReader?.();
+    };
+    child.stdout.on('data', (bytes) => receive('stdout', bytes));
+    child.stderr.on('data', (bytes) => receive('stderr', bytes));
+    // Write callbacks surface pipe failures to the caller.
+    child.stdin.on('error', () => {});
+    this.started = new Promise<void>((resolve, reject) => {
+      child.once('spawn', resolve);
+      child.on('error', (error: NodeJS.ErrnoException) => {
+        this.failure = new Error(`Plugin process failed (${error.code ?? 'unknown'})`);
+        reject(this.failure);
+      });
+    });
+    this.closed = new Promise((resolve) => {
+      child.once('close', (code, signal) => {
+        this.ended = true;
+        this.wakeReader?.();
+        resolve({ code, signal });
+      });
+    });
+  }
+
+  ready(): Promise<void> {
+    return this.started;
+  }
+
+  async read(): Promise<PluginProcessChunk | undefined> {
+    if (this.wakeReader) throw new Error('Plugin process already has a pending read');
+    while (!this.queue.length && !this.ended && !this.cancelled) {
+      await new Promise<void>((resolve) => { this.wakeReader = resolve; });
+      this.wakeReader = undefined;
+    }
+    this.ensureActive();
+    const chunk = this.queue.shift();
+    if (!chunk) {
+      this.readFinished = true;
+      return undefined;
+    }
+    this.queuedBytes -= chunk.bytes.byteLength;
+    if (this.queuedBytes < outputWatermark / 2) {
+      this.child.stdout.resume();
+      this.child.stderr.resume();
+    }
+    return chunk;
+  }
+
+  async complete(): Promise<PluginProcessExit> {
+    this.completionRequested = true;
+    const result = await this.closed;
+    this.ensureActive();
+    return result;
+  }
+
+  private ensureActive(): void {
+    if (this.cancelled) throw new Error('Plugin process cancelled');
+    if (this.failure) throw this.failure;
+  }
+
+  async write(bytes?: Uint8Array): Promise<void> {
+    this.ensureActive();
+    if (bytes !== undefined && (!(bytes instanceof Uint8Array) || bytes.byteLength > outputWatermark))
+      throw new TypeError('Expected a Uint8Array of at most 256 KiB');
+    if (this.writing || !this.child.stdin.writable) throw new Error('Plugin process stdin is busy or closed');
+    this.writing = true;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const stdin = this.child.stdin;
+        const done = (error?: Error | null) => {
+          stdin.off('close', closed);
+          stdin.off('error', done);
+          if (error) reject(new Error('Plugin process stdin failed'));
+          else resolve();
+        };
+        const closed = () => done(new Error('Plugin process stdin closed'));
+        stdin.once('close', closed);
+        stdin.once('error', done);
+        if (bytes === undefined) this.child.stdin.end(done);
+        else this.child.stdin.write(bytes, done);
+      });
+      this.ensureActive();
+    } finally {
+      this.writing = false;
+    }
+  }
+
+  cancel(): void {
+    if (this.cancelled) return;
+    this.cancelled = true;
+    this.queue.length = 0;
+    this.queuedBytes = 0;
+    this.wakeReader?.();
+    this.child.stdin.destroy();
+    this.child.stdout.destroy();
+    this.child.stderr.destroy();
+    if (this.child.exitCode === null && this.child.signalCode === null) this.child.kill('SIGKILL');
+  }
+}
+
+async function textFrom(chunks: AsyncIterable<Uint8Array>) {
+  const data: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of chunks) {
+    size += chunk.length;
+    if (size > maxBytes) throw new Error('Plugin response exceeds 8 MiB');
+    data.push(chunk);
+  }
+  return Buffer.concat(data).toString('utf8');
+}
+
+export async function invokeHost(op: HostOperation, signal: AbortSignal) {
+  signal.throwIfAborted();
+  switch (op.kind) {
+    case 'realpath':
+      if (typeof op.path !== 'string' || !isAbsolute(op.path)) throw new TypeError('Expected an absolute path');
+      return realpath(op.path);
+    case 'readText': {
+      if (typeof op.path !== 'string') throw new TypeError('Expected a file path');
+      const file = await open(op.path, 'r');
+      try {
+        if (!(await file.stat()).isFile()) throw new Error('Expected a regular file');
+        return await textFrom(file.createReadStream({ signal, autoClose: false }));
+      } finally {
+        await file.close();
+      }
+    }
+    case 'writeText':
+      if (typeof op.path !== 'string' || typeof op.text !== 'string')
+        throw new TypeError('Expected path and text');
+      return writeFile(op.path, op.text, { signal });
+    case 'request': {
+      const { url, method, headers, body } = op.options;
+      if (!['http:', 'https:'].includes(new URL(url).protocol)) throw new Error('Expected HTTP or HTTPS');
+      const response = await fetch(url, {
+        method,
+        headers,
+        body,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
+      });
+      return {
+        status: response.status,
+        headers: Object.fromEntries(response.headers),
+        body: response.body ? await textFrom(response.body) : '',
+      };
+    }
+    case 'run':
+      if (
+        typeof op.file !== 'string' ||
+        !Array.isArray(op.args) ||
+        !op.args.every((a) => typeof a === 'string') ||
+        (op.cwd !== undefined && typeof op.cwd !== 'string')
+      )
+        throw new TypeError('Invalid process arguments');
+      return new Promise<{ stdout: string; stderr: string; code: number }>((resolve, reject) => {
+        const child = execFile(
+          op.file,
+          op.args,
+          { cwd: op.cwd, signal, windowsHide: true, maxBuffer: maxBytes },
+          (error, stdout, stderr) => {
+            if (error && typeof error.code !== 'number')
+              reject(new Error('Process failed: ' + (error.code ?? error.signal ?? error.name)));
+            else resolve({ stdout, stderr, code: Number(error?.code ?? 0) });
+          },
+        );
+        child.stdin?.end();
+      });
+    default:
+      throw new Error('Unknown host operation');
+  }
+}

@@ -1,0 +1,584 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import { spawn, spawnSync } from 'node:child_process';
+import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { diagnosticSubmissionSteps, promptPolicy, submissionSteps } from '../packages/default-bundle/mods/harness-support/prompt.mjs';
+import {
+  appDir, Cdp, freePort, hcCommand, prepareRun, sleep, startIsolatedCore, stopIsolatedCore, writeReport,
+} from './lib-run.mjs';
+
+const run = prepareRun({ prefix: 'plug-automation' });
+const gitLocation = spawnSync('git', ['--exec-path'], { encoding: 'utf8', windowsHide: true }).stdout?.trim();
+const gitBin = gitLocation ? resolve(gitLocation, '..', '..', '..', 'bin') : null;
+if (gitBin && fs.existsSync(join(gitBin, 'sh.exe'))) {
+  const pathKey = Object.keys(run.env).find((key) => key.toLowerCase() === 'path') ?? 'PATH';
+  run.env[pathKey] = `${gitBin};${run.env[pathKey] ?? ''}`;
+}
+const dist = join(appDir, 'dist', 'Plug-win32-x64');
+const executable = join(dist, 'bin', 'plug.exe');
+const cli = (args, options = {}) => {
+  const child = spawnSync(executable, ['--app-home', run.appHome, '--json', ...args], {
+    encoding: 'utf8', timeout: 20000, windowsHide: true, env: run.env, ...options,
+  });
+  if (child.error) throw child.error;
+  assert.equal(child.stderr, '');
+  const reply = JSON.parse(child.stdout);
+  return { status: child.status, ...reply };
+};
+const call = (args, options) => {
+  const reply = cli(args, options);
+  assert.equal(reply.status, 0, JSON.stringify(reply));
+  return reply.result;
+};
+const startCli = (args) => {
+  const child = spawn(executable, ['--app-home', run.appHome, '--json', ...args], {
+    env: run.env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+  });
+  return { child, lines: createInterface({ input: child.stdout })[Symbol.asyncIterator]() };
+};
+const wait = async (fn, description) => {
+  const end = Date.now() + 20000;
+  while (Date.now() < end) {
+    const result = await fn();
+    if (result) return result;
+    await sleep(150);
+  }
+  throw new Error(`Timed out waiting for ${description}`);
+};
+
+async function protocolCheck(discovery) {
+  const socket = net.createConnection(discovery.endpoint);
+  const lines = createInterface({ input: socket })[Symbol.asyncIterator]();
+  const line = (id, method, params, v = 1) => JSON.stringify({ v, id, method, params }) + '\n';
+  try {
+    const hello = line('h', 'hello', { instance: discovery.instance, major: 1 });
+    socket.write(hello.slice(0, 15));
+    await sleep(25);
+    socket.write(hello.slice(15) + line('p', 'ping', {}));
+    assert.equal(JSON.parse((await lines.next()).value).id, 'h');
+    assert.equal(JSON.parse((await lines.next()).value).result.instance, discovery.instance);
+    socket.write(line('invalid', 'space.create', { unexpected: true }));
+    assert.equal(JSON.parse((await lines.next()).value).error.code, 'invalid_params');
+    socket.write(Buffer.alloc(1024 * 1024, 120));
+    assert.equal(JSON.parse((await lines.next()).value).error.code, 'invalid_params');
+  } finally { socket.destroy(); }
+  for (const [instance, version] of [['00000000-0000-0000-0000-000000000000', 1], [discovery.instance, 2]]) {
+    const bad = net.createConnection(discovery.endpoint);
+    try {
+      const badLines = createInterface({ input: bad })[Symbol.asyncIterator]();
+      bad.write(line('h', 'hello', { instance, major: version }, version));
+      assert.equal(JSON.parse((await badLines.next()).value).error.code, 'protocol_mismatch');
+    } finally { bad.destroy(); }
+  }
+}
+
+async function pipeBackpressureCheck(endpoint, pipeTool) {
+  const child = spawn(join(dist, 'Plug.exe'), [pipeTool, 'listen', endpoint], {
+    env: { ...run.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'],
+  });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const sockets = [];
+  const timeout = setTimeout(() => {
+    for (const socket of sockets) socket.destroy();
+    child.kill();
+  }, 10000);
+  const connect = async () => {
+    const socket = net.createConnection(endpoint);
+    // Keep the reader paused until after the other client has received its reply.
+    socket.pause();
+    sockets.push(socket);
+    const line = (await lines.next()).value;
+    assert.match(line, /^open \d+$/);
+    return { socket, id: line.split(' ')[1] };
+  };
+  const sendAndClose = (id, bytes) => {
+    child.stdin.write(`${id} ${bytes.toString('base64')}\n${id} \n`);
+  };
+  const receive = async (socket) => {
+    const chunks = [];
+    for await (const chunk of socket) chunks.push(chunk);
+    return Buffer.concat(chunks);
+  };
+  try {
+    assert.equal((await lines.next()).value, 'ready');
+    const slow = await connect();
+    const large = randomBytes(512 * 1024);
+    sendAndClose(slow.id, large);
+    const fast = await connect();
+    sendAndClose(fast.id, Buffer.from('second client'));
+    assert.equal((await receive(fast.socket)).toString(), 'second client');
+    assert.deepEqual(await receive(slow.socket), large);
+  } finally {
+    clearTimeout(timeout);
+    for (const socket of sockets) socket.destroy();
+    child.stdin.end();
+  }
+}
+
+let core;
+let remoteRun;
+let remoteCore;
+let app;
+let browser;
+let page;
+const checks = {};
+try {
+  assert.ok(fs.existsSync(executable), 'Build the portable app first');
+  assert.equal(cli(['ping']).status, 3);
+  const standaloneEnv = Object.fromEntries(Object.entries(run.env)
+    .filter(([key]) => !['PATH', 'NODE_OPTIONS', 'DOTNET_ROOT'].includes(key.toUpperCase())));
+  standaloneEnv.Path = join(process.env.SystemRoot, 'System32');
+  standaloneEnv.NODE_OPTIONS = '--require=plug-test-missing-preload';
+  standaloneEnv.DOTNET_ROOT = join(run.workDir, 'no-dotnet');
+  const offline = call(['api', 'schema'], { env: standaloneEnv });
+  assert.equal(offline.version, 1);
+  assert.equal(Object.keys(offline.parity).length, 102);
+  checks.offlineAndMissingInstance = true;
+  core = await startIsolatedCore(run);
+  const port = await freePort();
+  app = spawn(join(dist, 'Plug.exe'), [
+    `--app-home=${run.appHome}`, `--window-state=${join(run.runDir, 'window.json')}`, `--remote-debugging-port=${port}`,
+  ], { env: { ...run.env, PLUG_BACKGROUND_TEST: '1' }, cwd: dist, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  app.stderr.pipe(fs.createWriteStream(join(run.runDir, 'automation-electron.log')));
+  const file = join(run.appHome, 'automation-v1.json');
+  const info = await wait(() => fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')), 'owner-only discovery');
+  assert.equal(info.pid, app.pid);
+  assert.notEqual(info.endpoint, core.manifest.socketPath);
+  assert.equal(core.manifest.appHome, run.appHome);
+  assert.equal(core.manifest.session, run.session);
+  const pipeTool = join(dist, 'resources', 'app', 'out', 'automation', 'pipe.cjs');
+  const runPipeTool = (operation, target) => spawnSync(join(dist, 'Plug.exe'), [pipeTool, operation, target], {
+    env: { ...run.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', windowsHide: true, timeout: 10000,
+  });
+  for (const [operation, target] of [['audit-file', file], ['audit-pipe', info.endpoint]]) {
+    const audit = runPipeTool(operation, target);
+    assert.equal(audit.status, 0, audit.stderr);
+  }
+  const duplicate = runPipeTool('listen', info.endpoint);
+  assert.equal(duplicate.status, 1, duplicate.stderr);
+  assert.match(duplicate.stderr, /CreateNamedPipe failed \(Win32 5\)/);
+  assert.equal(duplicate.stdout, '');
+  checks.duplicatePipeListenerRejected = true;
+  await pipeBackpressureCheck(`${info.endpoint}-backpressure`, pipeTool);
+  checks.largePipeReplyDoesNotStallOtherClients = true;
+  await wait(() => call(['ping']).connected, 'core connection');
+  checks.endpointIsolation = true;
+  checks.ownerAclInPackagedEndpoint = true;
+  await protocolCheck(info);
+  assert.equal(call(['space', 'list']).length, 0);
+  checks.framingAndRejection = true;
+  const unicode = join(run.workDir, 'space café');
+  fs.mkdirSync(unicode);
+  const space = call(['space', 'create', '--machine', 'local', '--cwd', unicode, '--name', 'Demo']);
+  const powershell = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    '$reply = & $env:PLUG_TEST_CLI --app-home $env:PLUG_TEST_APP_HOME --json space list | ConvertFrom-Json; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; $reply.result[0].spaceId'],
+  { env: { ...run.env, PLUG_TEST_CLI: executable, PLUG_TEST_APP_HOME: run.appHome }, cwd: run.workDir, windowsHide: true, encoding: 'utf8', timeout: 10000 });
+  assert.equal(powershell.status, 0, powershell.stderr);
+  assert.equal(powershell.stdout.trim(), space.spaceId);
+  checks.powerShellRedirectedJson = true;
+  assert.equal(call(['space', 'get', '--space', space.spaceId]).cwd, unicode);
+  call(['space', 'rename', '--space', space.spaceId, '--name', 'Automation Demo']);
+  assert.equal(call(['space', 'get', '--space', space.spaceId]).name, 'Automation Demo');
+  assert.equal(call(['space', 'focus', '--space', space.spaceId]).focused, true);
+  call(['tab', 'rename', '--tab', space.tabId, '--name', 'Automation Tab']);
+  assert.equal(call(['tab', 'get', '--tab', space.tabId]).name, 'Automation Tab');
+  assert.equal(call(['tab', 'focus', '--tab', space.tabId]).focused, true);
+  const test = call(['pane', 'split', '--pane', space.paneId, '--direction', 'right', '--ratio', '0.65', '--',
+    process.execPath, '-e', 'console.log(JSON.stringify(process.argv.slice(1)));setTimeout(()=>{},20000)', 'a b', 'a"b', '']);
+  assert.equal(test.focused, false);
+  const output = await wait(() => {
+    const result = call(['pane', 'read', '--pane', test.paneId, '--lines', '30']);
+    return result.text.includes(JSON.stringify(['a b', 'a"b', ''])) && result;
+  }, 'exact argv from native console launcher');
+  assert.equal(output.terminal, test.terminal);
+  assert.equal(call(['pane', 'list', '--tab', space.tabId]).length, 2);
+  assert.equal(call(['pane', 'get', '--pane', test.paneId]).terminal, test.terminal);
+  assert.equal(call(['pane', 'focus', '--pane', test.paneId]).focused, true);
+  const current = call(['pane', 'current', '--focused']);
+  assert.equal(current.paneId, test.paneId);
+  assert.equal(call(['pane', 'current', '--current'], {
+    env: { ...run.env, PLUG_HOME: run.appHome, PLUG_PANE_ID: space.paneId, HC_TERMINAL_ID: space.terminal },
+  }).paneId, space.paneId);
+  assert.equal(cli(['pane', 'close']).status, 2);
+  assert.equal(cli(['pane', 'get', '--pane', 'missing']).status, 4);
+  const geometry = call(['layout', 'export', '--tab', space.tabId]);
+  assert.equal(geometry.root.children.length > 0, true);
+  const split = (node) => node.children?.length === 2 ? node : node.children?.map(split).find(Boolean);
+  const container = split(geometry.root);
+  assert.equal(call(['layout', 'set-split-ratio', '--tab', space.tabId, '--container-id', container.id, '--ratio', '0.6']).ratio, 0.6);
+  assert.equal(call(['api', 'call', 'layout.apply', '--stdin'], {
+    input: JSON.stringify({ tabId: space.tabId, arrangement: geometry }),
+  }).applied, true);
+  const pageUrl = await wait(async () => {
+    try {
+      const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      return targets.find((target) => target.type === 'page')?.webSocketDebuggerUrl;
+    } catch { return null; }
+  }, 'isolated renderer debugger');
+  page = new Cdp(pageUrl);
+  await page.connect();
+  await page.waitFor('document.querySelectorAll("[data-plug-pane-id]").length === 2', { label: 'two rendered panes' });
+  assert.equal(call(['pane', 'neighbor', '--pane', space.paneId, '--direction', 'right']).neighborId, test.paneId);
+  assert.equal(call(['pane', 'edges', '--pane', test.paneId]).edges.left, space.paneId);
+  assert.equal(call(['pane', 'focus-direction', '--pane', space.paneId, '--direction', 'right']).neighborId, test.paneId);
+  assert.equal(call(['pane', 'current', '--focused']).paneId, test.paneId);
+  assert.equal(call(['pane', 'zoom', '--pane', test.paneId, '--zoom']).zoom, true);
+  await page.waitFor('document.querySelectorAll("[data-plug-pane-id]").length === 1', { label: 'zoom selects one rendered pane' });
+  assert.equal(call(['pane', 'zoom', '--pane', test.paneId, '--no-zoom']).zoom, false);
+  await page.waitFor('document.querySelectorAll("[data-plug-pane-id]").length === 2', { label: 'unzoom restores both panes' });
+  assert.equal(call(['pane', 'read', '--pane', test.paneId, '--source', 'visible']).source, 'visible');
+  const shared = call(['session', 'snapshot']).docs;
+  const changed = call(['pane', 'resize', '--tab', space.tabId, '--container-id', container.id, '--delta', '0.05']);
+  assert.ok(Math.abs(changed.ratio - 0.70) < 0.001);
+  const originalOrder = call(['pane', 'layout', '--pane', test.paneId]).root;
+  call(['pane', 'swap', '--pane', test.paneId, '--peer', space.paneId]);
+  const swapped = call(['pane', 'layout', '--pane', test.paneId]).root;
+  assert.notDeepEqual(swapped, originalOrder);
+  call(['pane', 'move', '--pane', test.paneId, '--peer', space.paneId, '--direction', 'down']);
+  assert.notDeepEqual(call(['pane', 'layout', '--pane', test.paneId]).root, swapped);
+  assert.deepEqual(call(['session', 'snapshot']).docs, shared);
+  call(['api', 'call', 'layout.apply', '--stdin'], { input: JSON.stringify({ tabId: space.tabId, arrangement: geometry }) });
+  assert.equal(call(['events', 'wait', '--pane', test.paneId, '--present']).present, true);
+  checks.geometryTargetingAndLocalOwnership = true;
+  checks.readVisibleTerminal = true;
+  for (const width of [1240, 730]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
+    await sleep(200);
+    await page.screenshot(join(appDir, 'results', `automation-layout-${width}.png`));
+  }
+  await page.send('Emulation.clearDeviceMetricsOverride');
+  checks.layoutRoundTrip = true;
+  const watcher = startCli(['events', 'subscribe', '--family', 'tab']);
+  let tab;
+  try {
+    const initial = JSON.parse((await watcher.lines.next()).value);
+    assert.equal(initial.event, 'session.snapshot');
+    tab = call(['tab', 'create', '--space', space.spaceId, '--name', 'Tools']);
+    const event = JSON.parse((await watcher.lines.next()).value);
+    assert.equal(event.event, 'tab.created');
+    assert.ok(event.seq > initial.seq);
+    assert.equal(event.data.tabId, tab.tabId);
+  } finally {
+    watcher.child.kill();
+  }
+  checks.eventsSnapshotAndCommittedChange = true;
+  const viaPane = call(['tab', 'create', '--space', space.spaceId, '--', process.execPath, '-e',
+    'const child=require("node:child_process"); const reply=JSON.parse(child.execFileSync(process.argv[1],["pane","current","--current","--json"],{encoding:"utf8"}));console.log("CALLER:"+reply.result.paneId);setTimeout(()=>{},20000)', executable]);
+  const matched = call(['pane', 'wait-for-output', '--pane', viaPane.paneId, '--match', `CALLER:${viaPane.paneId}`]);
+  assert.ok(matched.excerpt.includes(viaPane.paneId));
+  assert.equal(call(['pane', 'current', '--focused']).paneId, test.paneId);
+  assert.equal(call(['tab', 'close', '--tab', viaPane.tabId]).cleanupFailures.length, 0);
+  checks.inheritedCallerAndOutputWait = true;
+  const inputFixture = call(['tab', 'create', '--space', space.spaceId, '--focus', '--', process.execPath, '-e',
+    'process.stdout.write(String.fromCharCode(27)+"]7501;state=working:app=fixture"+String.fromCharCode(7));process.stdin.setRawMode(true);process.stdin.on("data",d=>console.log("BYTE:"+d.toString("hex")));console.log("RAW_READY");setTimeout(()=>{},20000)']);
+  call(['pane', 'wait-for-output', '--pane', inputFixture.paneId, '--match', 'RAW_READY']);
+  await wait(() => {
+    const reply = cli(['pane', 'send-text', '--pane', inputFixture.paneId, '--text', 'literal']);
+    if (reply.status === 5) return false;
+    assert.equal(reply.status, 0, JSON.stringify(reply));
+    return true;
+  }, 'writable terminal stream');
+  call(['pane', 'wait-for-output', '--pane', inputFixture.paneId, '--match', 'BYTE:6c69746572616c']);
+  call(['pane', 'send-input', '--pane', inputFixture.paneId, '--bytes', 'AQI=']);
+  call(['pane', 'wait-for-output', '--pane', inputFixture.paneId, '--match', 'BYTE:0102']);
+  call(['pane', 'send-keys', '--pane', inputFixture.paneId, '--keys', 'esc']);
+  call(['pane', 'wait-for-output', '--pane', inputFixture.paneId, '--match', 'BYTE:1b']);
+  const agent = await wait(() => call(['agent', 'list']).find((entry) => entry.paneId === inputFixture.paneId), 'OSC report');
+  assert.equal(agent.harness, 'fixture');
+  assert.equal(agent.source, 'osc7501');
+  assert.equal(agent.sessionId, null);
+  assert.equal(call(['tab', 'close', '--tab', inputFixture.tabId]).cleanupFailures.length, 0);
+  checks.terminalInputBytes = true;
+  checks.reportedAgentSource = true;
+  const submitted = join(run.workDir, 'literal-line-submission.txt');
+  const lineReader = 'require("node:readline").createInterface({input:process.stdin,terminal:false}).on("line",line=>require("node:fs").appendFileSync(process.argv[1],line+"\\n"));console.log("LINE_READER_READY");setTimeout(()=>{},20000)';
+  const reader = call(['tab', 'create', '--space', space.spaceId, '--focus', '--', process.execPath, '-e', lineReader, submitted]);
+  call(['pane', 'wait-for-output', '--pane', reader.paneId, '--match', 'LINE_READER_READY']);
+  for (const ending of ['\r', '\n']) {
+    const reply = cli(['api', 'call', 'pane.send_text', '--stdin'], {
+      input: JSON.stringify({ paneId: reader.paneId, text: 'literal' + ending }),
+    });
+    assert.equal(reply.status, 2);
+  }
+  call(['pane', 'send-text', '--pane', reader.paneId, '--text', 'safe literal']);
+  await sleep(200);
+  assert.ok(!fs.existsSync(submitted));
+  const guardedKeys = cli(['agent', 'send-keys', '--pane', reader.paneId, '--keys', 'enter']);
+  assert.equal(guardedKeys.error.details.inputWritten, false);
+  assert.equal(call(['api', 'schema', '--live']).methods['agent.send_keys'].available, false);
+  assert.ok(!fs.existsSync(submitted));
+  call(['pane', 'send-input', '--pane', reader.paneId, '--bytes', 'DQ==']);
+  await wait(() => fs.existsSync(submitted), 'line submitted by explicit raw CR');
+  assert.equal(fs.readFileSync(submitted, 'utf8'), 'safe literal\n');
+  call(['tab', 'close', '--tab', reader.tabId]);
+  checks.literalInputAndAgentKeyGuards = true;
+  const transcript = (file) => fs.existsSync(file)
+    ? fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [];
+  const allBytes = (input) => Buffer.concat(input.map((part) => Buffer.from(part.hex, 'hex')));
+  const child = 'const fs=require("node:fs"),E=String.fromCharCode(27),B=String.fromCharCode(7);' +
+    'const report=(s)=>process.stdout.write(E+"]7501;state="+s+":app="+process.argv[2]+B);' +
+    'process.stdin.setRawMode(true);process.stdout.write(E+"[?2004h"+E+"[?1h"+E+"[?1004h");report("idle");' +
+    'process.stdin.on("data",b=>{fs.appendFileSync(process.argv[1],JSON.stringify({t:Date.now(),hex:b.toString("hex")})+"\\n");if(b.includes(3)||b.toString().includes("FIXTURE_DIALOG"))report("blocked");if(b.toString().includes("FIXTURE_BUSY"))report("working");if(b.toString().includes("FIXTURE_IDLE"))report("idle")});' +
+    'console.log("PROMPT_FIXTURE_READY");setTimeout(()=>{},25000)';
+  for (const harness of ['codex', 'github-copilot', 'opencode', 'pi']) {
+    const file = join(run.workDir, `prompt-${harness}.jsonl`);
+    let argv = [process.execPath, '-e', child, file, harness];
+    const remapped = harness === 'pi';
+    if (remapped) {
+      const dir = join(run.configDir, 'templates');
+      fs.mkdirSync(dir, { recursive: true });
+      const script = join(run.workDir, 'remapped-child.cjs');
+      fs.writeFileSync(script, 'process.argv.splice(1, 1);' + child);
+      const command = [process.execPath, script, file, harness].map((value) => '"' + value.replaceAll('\\', '/') + '"').join(' ');
+      fs.writeFileSync(join(dir, 'plug-remapped.md'), `---\ncommand: ${command}\nsubmit: ctrl+j\npaste_gap_ms: 450\n---\n`);
+      argv = ['plug-remapped'];
+    }
+    const fixture = call(['tab', 'create', '--space', space.spaceId, '--focus', '--', ...argv]);
+    call(['pane', 'wait-for-output', '--pane', fixture.paneId, '--match', 'PROMPT_FIXTURE_READY']);
+    await wait(() => call(['agent', 'list']).some((entry) => entry.paneId === fixture.paneId && entry.state === 'idle'), 'fresh idle agent status');
+    await sleep(200);
+    let offset = transcript(file).length;
+    const text = 'message A != B\nnext line';
+    const policy = promptPolicy(harness, 'win32', remapped ? { submit: 'ctrl+j', pasteGapMs: 450 } : {});
+    const prompt = cli(['agent', 'prompt', '--pane', fixture.paneId, '--session-id', 'unverified-session', '--text', text]);
+    assert.equal(prompt.status, 5);
+    assert.deepEqual(prompt.error.details.policy, policy);
+    assert.ok(prompt.error.details.missing.includes('draft_reservation'));
+    assert.equal(transcript(file).length, offset);
+    const pane = ['--pane', fixture.paneId];
+    // Exercise the policy bytes in a fixture that owns this terminal's input.
+    // The public prompt method intentionally cannot use these independent writes.
+    const steps = policy.multilineKnownUnsafe ? diagnosticSubmissionSteps(policy, text, true) :
+      submissionSteps(policy, text, true, { multilineVerified: true });
+    for (const step of steps) {
+      if (step.type === 'pause') await sleep(step.ms);
+      else if (step.type === 'guard') assert.equal(call(['agent', 'get', ...pane]).state, 'idle');
+      else if (step.type === 'key') call(['pane', 'send-keys', ...pane, '--keys', step.key]);
+      else {
+        const bytes = step.type === 'focus' ? '\x1b[I' : `\x1b[200~${step.text}\x1b[201~`;
+        call(['pane', 'send-input', ...pane, '--bytes', Buffer.from(bytes).toString('base64')]);
+      }
+    }
+    const observed = await wait(() => {
+      const entries = transcript(file).slice(offset);
+      return entries.at(-1)?.hex === (remapped ? '0a' : '0d') && entries;
+    }, `${harness} prompt and submit bytes`);
+    const expected = Buffer.from(`${policy.focusGained ? '\x1b[I' : ''}\x1b[200~${text}\x1b[201~${policy.afterPaste.length ? '\x1bOC' : ''}${remapped ? '\n' : '\r'}`);
+    assert.deepEqual(allBytes(observed), expected);
+    assert.ok(observed.at(-1).t - observed.at(-2).t >= 260);
+    if (harness === 'opencode') {
+      offset = transcript(file).length;
+      const transition = Buffer.from('\x1b[200~FIXTURE_DIALOG\x1b[201~');
+      call(['pane', 'send-input', ...pane, '--bytes', transition.toString('base64')]);
+      await wait(() => call(['agent', 'get', ...pane]).state === 'blocked', 'dialog opened during paste gap');
+      assert.equal(cli(['agent', 'prompt', ...pane, '--session-id', 'expected', '--text', 'do not submit']).error.code, 'blocked');
+      assert.deepEqual(allBytes(transcript(file).slice(offset)), transition);
+      call(['pane', 'send-text', ...pane, '--text', 'FIXTURE_IDLE']);
+      await wait(() => call(['agent', 'get', ...pane]).state === 'idle', 'fixture dialog cleared');
+      checks.blockedAfterPasteNoSubmit = true;
+    }
+    offset = transcript(file).length;
+    const racingPrompt = startCli(['agent', 'prompt', ...pane, '--session-id', 'unverified-session', '--text', 'do not append']);
+    call(['pane', 'send-text', ...pane, '--text', 'unfinished draft']);
+    const racingReply = JSON.parse((await racingPrompt.lines.next()).value);
+    assert.equal(racingReply.error.details.inputWritten, false);
+    await wait(() => allBytes(transcript(file)).toString().endsWith('unfinished draft'), 'existing draft');
+    assert.equal(allBytes(transcript(file).slice(offset)).toString(), 'unfinished draft');
+    offset = transcript(file).length;
+    assert.equal(cli(['agent', 'prompt', ...pane, '--session-id', 'unverified-session', '--text', 'do not submit']).status, 5);
+    assert.equal(transcript(file).length, offset);
+    call(['pane', 'send-text', ...pane, '--text', 'FIXTURE_BUSY']);
+    await wait(() => call(['agent', 'list']).some((entry) => entry.paneId === fixture.paneId && entry.state === 'working'), 'busy agent report');
+    offset = transcript(file).length;
+    assert.equal(cli(['agent', 'prompt', ...pane, '--session-id', 'unverified-session', '--text', 'do not queue']).error.details.reason, 'agent_not_ready');
+    assert.equal(transcript(file).length, offset);
+    call(['tab', 'focus', '--tab', space.tabId]);
+    assert.equal(cli(['agent', 'prompt', ...pane, '--session-id', 'unverified-session', '--text', 'do not focus']).error.details.inputWritten, false);
+    assert.equal(call(['pane', 'current', '--focused']).tabId, space.tabId);
+    call(['tab', 'focus', '--tab', fixture.tabId]);
+    call(['pane', 'send-input', ...pane, '--bytes', 'Aw==']);
+    await wait(() => call(['agent', 'list']).some((entry) => entry.paneId === fixture.paneId && entry.state === 'blocked'), 'blocked dialog report');
+    offset = transcript(file).length;
+    assert.equal(cli(['agent', 'prompt', ...pane, '--session-id', 'unverified-session', '--text', 'do not answer']).error.code, 'blocked');
+    assert.equal(transcript(file).length, offset);
+    call(['tab', 'close', '--tab', fixture.tabId]);
+  }
+  checks.promptSequencesAndFailClosedPreflight = true;
+  checks.remappedSubmitPreserved = true;
+  checks.busyAndUnfocusedPromptRefusal = true;
+  const concurrent = ['Concurrent A', 'Concurrent B'].map((name) => startCli(['tab', 'create', '--space', space.spaceId, '--name', name]));
+  const [first, second] = await Promise.all(concurrent.map(async (entry) => JSON.parse((await entry.lines.next()).value).result));
+  assert.ok(first && second);
+  assert.notEqual(first.terminal, second.terminal);
+  const both = call(['tab', 'list', '--space', space.spaceId]);
+  assert.ok(both.some((entry) => entry.tabId === first.tabId) && both.some((entry) => entry.tabId === second.tabId));
+  call(['tab', 'close', '--tab', first.tabId]);
+  call(['tab', 'close', '--tab', second.tabId]);
+  checks.concurrentSiblingCreates = true;
+  assert.equal(call(['tab', 'list', '--space', space.spaceId]).length, 2);
+  assert.equal(call(['tab', 'close', '--tab', tab.tabId]).cleanupFailures.length, 0);
+  assert.equal(call(['pane', 'close', '--pane', test.paneId]).cleanupFailures.length, 0);
+  const ordered = call(['space', 'create', '--name', 'Order fixture']);
+  assert.equal(call(['space', 'move', '--space', ordered.spaceId, '--target-id', space.spaceId, '--position', 'before']).moved, true);
+  assert.deepEqual(call(['space', 'list']).map((item) => item.spaceId), [ordered.spaceId, space.spaceId]);
+  assert.equal(call(['pane', 'get', '--pane', ordered.paneId]).terminal, ordered.terminal);
+  call(['space', 'close', '--space', ordered.spaceId]);
+  checks.singleSpaceOrderingViaCli = true;
+  assert.equal(call(['space', 'close', '--space', space.spaceId]).cleanupFailures.length, 0);
+  assert.equal(call(['space', 'list']).length, 0);
+  const persisted = hcCommand(['ls', '--json'], run.env);
+  assert.equal(persisted.status, 0, persisted.stderr);
+  const terminalList = JSON.parse(persisted.stdout);
+  assert.deepEqual(Array.isArray(terminalList) ? terminalList : terminalList.terminals, []);
+  checks.cliSpaceTabPaneRoundTrip = true;
+  remoteRun = prepareRun({ prefix: 'plug-remote' });
+  for (const key of Object.keys(remoteRun.env)) if (/^PLUG(?:_|$)/i.test(key)) delete remoteRun.env[key];
+  remoteCore = await startIsolatedCore(remoteRun);
+  assert.notEqual(remoteCore.manifest.coreId, core.manifest.coreId);
+  assert.notEqual(remoteCore.manifest.socketPath, core.manifest.socketPath);
+  const connector = join(run.workDir, 'isolated-core-connector.cjs');
+  const remoteEnv = Object.fromEntries(Object.entries(remoteRun.env).filter(([key]) =>
+    /^(HC_SOCKET|HC_SESSION|XDG_CONFIG_HOME|XDG_STATE_HOME|XDG_DATA_HOME|XDG_RUNTIME_DIR|HOME|USERPROFILE|APPDATA|LOCALAPPDATA)$/i.test(key)));
+  fs.writeFileSync(connector, `const child = require('node:child_process').spawn('hc.exe', [
+    'connect', '--session', ${JSON.stringify(remoteRun.session)}
+  ], { env: { ...process.env, ...${JSON.stringify(remoteEnv)} }, stdio: 'inherit', windowsHide: true });
+  child.on('exit', code => { process.exitCode = code ?? 1; });
+  child.on('error', error => { console.error(error.code); process.exitCode = 1; });`);
+  const machine = 'fixture-remote';
+  const toRemote = `"${process.execPath}" "${connector}"`;
+  const added = hcCommand(['machine', 'add', '--via', toRemote, '--name', machine, '--session', remoteRun.session, '--temp', '--json'], run.env);
+  assert.equal(added.status, 0, added.stderr);
+  const machineInfo = JSON.parse(added.stdout);
+  assert.equal(machineInfo.id ?? machineInfo.machine?.id, remoteCore.manifest.coreId);
+  await wait(() => call(['session', 'snapshot']).machines.some((entry) => entry.machine === machine && entry.connected), 'separate remote core');
+  const remoteInput = join(remoteRun.workDir, 'bytes-in.log');
+  const remoteScript = 'const fs=require("node:fs");process.stdin.setRawMode(true);' +
+    'process.stdin.on("data",b=>fs.appendFileSync(process.argv[1],b));' +
+    'process.stdout.write(String.fromCharCode(27)+"]7501;state=idle:app=codex"+String.fromCharCode(7));' +
+    'console.log("REMOTE_READY:"+Boolean(process.env.PLUG_HOME||process.env.PLUG_CLI));setTimeout(()=>{},20000)';
+  const remote = call(['space', 'create', '--machine', machine, '--cwd', remoteRun.workDir, '--', process.execPath, '-e', remoteScript, remoteInput]);
+  assert.ok(remote.terminal.startsWith(machine + '/'));
+  call(['pane', 'wait-for-output', '--machine', machine, '--pane', remote.paneId, '--match', 'REMOTE_READY:false']);
+  await wait(() => call(['agent', 'list', '--machine', machine]).some((entry) => entry.paneId === remote.paneId), 'remote report');
+  const refused = cli(['agent', 'prompt', '--machine', machine, '--pane', remote.paneId, '--session-id', 'verified-only', '--text', 'remote fixture']);
+  assert.equal(refused.error.code, 'unavailable');
+  assert.equal(refused.error.details.inputWritten, false);
+  assert.deepEqual(refused.error.details.policy.afterPaste, []);
+  assert.ok(!fs.existsSync(remoteInput));
+  call(['space', 'close', '--machine', machine, '--space', remote.spaceId]);
+  checks.isolatedRemotePromptRefusal = true;
+  const mod = join(run.appHome, 'mods', 'hello-fixture');
+  fs.mkdirSync(mod);
+  fs.writeFileSync(join(mod, 'mod.json'), JSON.stringify({ title: 'Fixture Command' }));
+  const commandSource = (value) => `export default { commands: { hello: {
+    title:'Hello', automation:{description:'Fixture query',target:null,effects:[],input:{type:'null'},output:{type:'object'}},
+    run(){return {value:${value}}}
+  }, delay: {
+    title:'Delay', automation:{description:'Retirement test',target:null,effects:[],input:{type:'null'},output:{type:'null'}},
+    async run(ctx){await ctx.host.writeText(${JSON.stringify(join(run.workDir, 'mod-delay-started'))},'ready');await new Promise(r=>setTimeout(r,9000));return null}
+  } } };`;
+  fs.writeFileSync(join(mod, 'main.js'), commandSource(1));
+  await wait(() => call(['command', 'list', '--owner', 'hello-fixture']).some((item) => item.id === 'hello'), 'fixture command discovery');
+  assert.deepEqual(call(['command', 'invoke', '--owner', 'hello-fixture', '--command', 'hello']), { value: 1 });
+  assert.equal(cli(['api', 'call', 'command.invoke', '--stdin'], {
+    input: JSON.stringify({ owner: 'hello-fixture', command: 'hello', args: 'bad' }),
+  }).status, 2);
+  const delaying = startCli(['command', 'invoke', '--owner', 'hello-fixture', '--command', 'delay']);
+  await wait(() => fs.existsSync(join(run.workDir, 'mod-delay-started')), 'plugin command running');
+  fs.writeFileSync(join(mod, 'main.js'), commandSource(2));
+  const retired = JSON.parse((await delaying.lines.next()).value);
+  assert.equal(retired.error.code, 'provider_retired');
+  await wait(() => call(['command', 'invoke', '--owner', 'hello-fixture', '--command', 'hello']).value === 2, 'reloaded command');
+  assert.equal(call(['plugin', 'disable', '--owner', 'hello-fixture']).enabled, false);
+  assert.equal(cli(['command', 'invoke', '--owner', 'hello-fixture', '--command', 'hello']).status, 5);
+  checks.modCommandLifecycle = true;
+  const git = (...args) => {
+    const result = spawnSync('git', args, { encoding: 'utf8', cwd: run.workDir, env: run.env, windowsHide: true });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  const repo = join(run.workDir, 'fixture repo');
+  const path = join(run.workDir, 'fixture tree');
+  fs.mkdirSync(repo);
+  git('-C', repo, 'init');
+  fs.writeFileSync(join(repo, 'test.txt'), 'fixture');
+  git('-C', repo, 'add', 'test.txt');
+  git('-C', repo, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Fixture');
+  assert.equal(call(['plugin', 'disable', '--owner', 'git-worktrees']).enabled, false);
+  const methodsWhileDisabled = call(['api', 'schema', '--live']).methods;
+  for (const op of ['list', 'create', 'open', 'remove']) assert.equal(methodsWhileDisabled['worktree.' + op].available, false);
+  assert.equal(cli(['worktree', 'list', '--repo', repo]).error.code, 'unavailable');
+  assert.equal(call(['plugin', 'enable', '--owner', 'git-worktrees']).enabled, true);
+  await wait(() => call(['api', 'schema', '--live']).methods['worktree.list'].available, 'Git provider re-enabled');
+  assert.equal(call(['worktree', 'list', '--repo', repo]).length, 1);
+  const wt = call(['worktree', 'create', '--repo', repo, '--path', path, '--branch', 'fixture-branch']);
+  assert.equal(wt.branch, 'fixture-branch');
+  assert.equal(call(['worktree', 'list', '--repo', repo]).length, 2);
+  const worktreeSpace = call(['worktree', 'open', '--repo', repo, '--path', path]);
+  assert.equal(cli(['worktree', 'remove', '--repo', repo, '--path', path]).error.code, 'conflict');
+  call(['space', 'close', '--space', worktreeSpace.spaceId]);
+  const worktreeAlias = join(run.workDir, 'fixture junction');
+  fs.symlinkSync(path, worktreeAlias, 'junction');
+  const aliasSpace = call(['space', 'create', '--cwd', worktreeAlias]);
+  for (const target of [path, worktreeAlias]) {
+    assert.equal(cli(['worktree', 'remove', '--repo', repo, '--path', target]).error.code, 'conflict');
+    assert.ok(fs.existsSync(path));
+  }
+  call(['space', 'close', '--space', aliasSpace.spaceId]);
+  fs.writeFileSync(join(path, 'test.txt'), 'dirty fixture');
+  assert.equal(cli(['worktree', 'remove', '--repo', repo, '--path', path]).error.code, 'conflict');
+  git('-C', path, 'restore', 'test.txt');
+  assert.equal(call(['worktree', 'remove', '--repo', repo, '--path', path]).removed, true);
+  assert.ok(!fs.existsSync(path));
+  checks.worktreeLifecycle = true;
+  checks.worktreeJunctionRemovalRefused = true;
+  const remotePath = join(remoteRun.workDir, 'CLI remote checkout');
+  const remoteArgs = ['--machine', machine, '--repo', repo];
+  assert.equal(call(['worktree', 'list', ...remoteArgs]).length, 1);
+  const remoteTree = call(['worktree', 'create', ...remoteArgs, '--path', remotePath, '--branch', 'cli-remote']);
+  assert.equal(remoteTree.branch, 'cli-remote');
+  const remoteSpace = call(['worktree', 'open', ...remoteArgs, '--path', remotePath]);
+  assert.ok(call(['space', 'list', '--machine', machine]).some((entry) => entry.spaceId === remoteSpace.spaceId));
+  assert.equal(cli(['worktree', 'remove', ...remoteArgs, '--path', remotePath]).error.code, 'unavailable');
+  const droppedPeer = hcCommand(['machine', 'rm', machine], run.env);
+  assert.equal(droppedPeer.status, 0, droppedPeer.stderr);
+  await wait(() => !call(['session', 'snapshot']).machines.some((entry) => entry.machine === machine && entry.connected),
+    'remote worktree peer disconnected');
+  assert.equal(cli(['worktree', 'list', ...remoteArgs]).error.code, 'unavailable');
+  assert.equal(cli(['worktree', 'open', ...remoteArgs, '--path', remotePath]).error.code, 'unavailable');
+  const refusedPath = join(run.workDir, 'must not create locally');
+  assert.equal(cli(['worktree', 'create', ...remoteArgs, '--path', refusedPath, '--branch', 'refused']).error.code, 'unavailable');
+  assert.ok(!fs.existsSync(refusedPath));
+  checks.remoteWorktreeLifecycle = true;
+  const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+  browser = new Cdp(version.webSocketDebuggerUrl);
+  await browser.connect();
+  await browser.send('Browser.close').catch(() => {});
+  await wait(() => app.exitCode !== null && !fs.existsSync(file), 'discovery removal');
+  checks.cleanExit = true;
+  app = spawn(join(dist, 'Plug.exe'), [
+    `--app-home=${run.appHome}`, `--window-state=${join(run.runDir, 'window.json')}`, '--safe-mode',
+  ], { env: { ...run.env, PLUG_BACKGROUND_TEST: '1' }, cwd: dist, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  app.stdout.resume();
+  app.stderr.resume();
+  await wait(() => fs.existsSync(file) && cli(['ping']).result?.connected, 'zero-mod automation startup');
+  const plain = call(['space', 'create', '--cwd', run.workDir]);
+  const isolatedSplit = call(['pane', 'split', '--pane', plain.paneId, '--direction', 'down']);
+  assert.equal(call(['pane', 'get', '--pane', isolatedSplit.paneId]).terminal, isolatedSplit.terminal);
+  await wait(() => cli(['command', 'list']).status === 0, 'recovery renderer');
+  assert.deepEqual(call(['command', 'list']), []);
+  assert.equal(cli(['agent', 'list']).status, 5);
+  assert.equal(call(['space', 'close', '--space', plain.spaceId]).cleanupFailures.length, 0);
+  checks.zeroModStructuralOperations = true;
+} finally {
+  page?.close();
+  browser?.close();
+  if (app && app.exitCode === null) app.kill();
+  if (core) stopIsolatedCore(run);
+  if (remoteCore) stopIsolatedCore(remoteRun);
+  const report = writeReport('automation.json', { runId: run.runId, checks, coreId: core?.manifest.coreId,
+    remoteCoreId: remoteCore?.manifest.coreId });
+  console.log(JSON.stringify({ checks, report }));
+}

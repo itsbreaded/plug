@@ -42,14 +42,16 @@ const debugBridge = {
   dispatchAction: (action: string, args?: unknown) => kernel.dispatchAction(action, args),
   setSettings: (patch: Record<string, unknown>) => kernel.setSettings(patch),
   refreshMods: () => kernel.refreshMods(),
+  reloadPlugin: (id: string) => kernel.reloadPlugin(id),
   focusTerminalAddress: (address: string) => kernel.focusTerminalAddress(address),
   openFolder: (kind: string) =>
     kernel.bridge.openFolder(kind as Parameters<typeof kernel.bridge.openFolder>[0]),
   diagnostics: () => kernel.bridge.diagnostics(),
 };
 const debugWindow = window as unknown as { __plug?: typeof debugBridge };
-debugWindow.__plug = debugBridge;
+if (window.plugTest) debugWindow.__plug = debugBridge;
 
+window.addEventListener('pagehide', () => kernel.dispose(), { once: true });
 void kernel.boot();
 
 createRoot(container).render(<KernelRoot kernel={kernel} />);

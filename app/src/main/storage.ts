@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { KeyMap, LocalView, Settings } from '@plug/sdk';
@@ -94,6 +95,19 @@ function cloneJson<T>(value: T): T {
   return structuredClone(value);
 }
 
+export function assertJson(value: unknown, ancestors = new Set<object>()): void {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean' ||
+      (typeof value === 'number' && Number.isFinite(value))) return;
+  if (!value || typeof value !== 'object' || ancestors.has(value) ||
+      (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype &&
+        Object.getPrototypeOf(value) !== null)) {
+    throw new TypeError('Expected a JSON value');
+  }
+  ancestors.add(value);
+  for (const child of Array.isArray(value) ? value : Object.values(value)) assertJson(child, ancestors);
+  ancestors.delete(value);
+}
+
 function readJsonFile(file: string): unknown {
   try {
     if (!fs.existsSync(file)) return undefined;
@@ -103,11 +117,34 @@ function readJsonFile(file: string): unknown {
   }
 }
 
-function writeJsonAtomic(file: string, value: unknown): void {
+export function writeJsonAtomic(file: string, value: unknown): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
-  fs.renameSync(tmp, file);
+  const tmp = `${file}.tmp-${randomUUID()}`;
+  try {
+    fs.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+export function pluginFileKey(id: string): string {
+  // UTF-16 preserves exact JS strings, including isolated surrogate code units.
+  return createHash('sha256').update(id, 'utf16le').digest('hex');
+}
+
+export function readOwnedFile(file: string, id: string): Record<string, unknown> | undefined {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  const entry: unknown = JSON.parse(raw);
+  if (!isPlainObject(entry) || entry.id !== id || entry.version !== 1)
+    throw new Error('Plugin data ownership could not be verified. Preserve the file for recovery.');
+  return entry;
 }
 
 export class AppStorage {
@@ -117,6 +154,7 @@ export class AppStorage {
   readonly logsDir: string;
   private logListeners = new Set<(entry: Record<string, unknown>) => void>();
   private logs: Record<string, unknown>[] = [];
+  private pluginLogWrites: Promise<unknown> = Promise.resolve();
   readonly logFile: string;
 
   constructor({ appHome, bundledDir }: { appHome: string; bundledDir: string }) {
@@ -142,12 +180,22 @@ export class AppStorage {
     return () => this.logListeners.delete(listener);
   }
 
-  log(entry: Record<string, unknown>): void {
+  log(entry: Record<string, unknown>, asynchronous = false): void {
     const item = { t: new Date().toISOString(), ...entry };
     this.logs.push(item);
     if (this.logs.length > 3000) this.logs.shift();
     try {
-      fs.appendFileSync(this.logFile, `${JSON.stringify(item)}\n`, 'utf8');
+      const line = `${JSON.stringify(item)}\n`;
+      if (asynchronous) {
+        this.pluginLogWrites = this.pluginLogWrites.then(async () => {
+          const size = (await fs.promises.stat(this.logFile).catch(() => undefined))?.size ?? 0;
+          if (size + Buffer.byteLength(line) > 8 * 1024 * 1024)
+            await fs.promises.rename(this.logFile, `${this.logFile}.previous`);
+          await fs.promises.appendFile(this.logFile, line, 'utf8');
+        }).catch(() => {});
+      } else {
+        fs.appendFileSync(this.logFile, line, 'utf8');
+      }
     } catch {}
     for (const listener of this.logListeners) {
       try {
@@ -174,7 +222,7 @@ export class AppStorage {
         } else if (key === 'disabledMods' && Array.isArray(value)) {
           merged.disabledMods = value.filter((x): x is string => typeof x === 'string');
         } else if (value !== undefined) {
-          merged[key] = value;
+          Object.defineProperty(merged, key, { value, writable: true, enumerable: true, configurable: true });
         }
       }
     }
@@ -199,11 +247,22 @@ export class AppStorage {
         const n = Number(value);
         if (Number.isFinite(n)) next.terminalFontSize = Math.min(32, Math.max(8, Math.round(n)));
       } else if (value !== undefined) {
-        next[key] = value;
+        Object.defineProperty(next, key, { value, writable: true, enumerable: true, configurable: true });
       }
     }
     writeJsonAtomic(path.join(this.appHome, 'settings.json'), next);
     return next;
+  }
+
+  setPluginSetting(id: string, key: string, value: unknown): Settings {
+    if (typeof id !== 'string' || !id || typeof key !== 'string' || !key)
+      throw new TypeError('Expected a plugin ID and setting key');
+    assertJson(value);
+    const current = this.getSettings().pluginSettings;
+    const all = isPlainObject(current) ? current : {};
+    const previous = Object.hasOwn(all, id) ? all[id] : undefined;
+    const fields = isPlainObject(previous) ? previous : {};
+    return this.setSettings({ pluginSettings: { ...all, [id]: { ...fields, [key]: value } } });
   }
 
   getKeys(defaultsOnly = false): KeyMap {
@@ -250,6 +309,7 @@ export class AppStorage {
       focused: {},
       zoomed: {},
       weights: {},
+      previousFocused: {},
       settled: {},
     };
     if (isPlainObject(raw)) {
@@ -261,6 +321,7 @@ export class AppStorage {
     if (!isPlainObject(view.focused)) view.focused = {};
     if (!isPlainObject(view.zoomed)) view.zoomed = {};
     if (!isPlainObject(view.weights)) view.weights = {};
+    if (!isPlainObject(view.previousFocused)) view.previousFocused = {};
     return view;
   }
 
@@ -271,13 +332,65 @@ export class AppStorage {
   }
 
   getPluginData(id: string): unknown {
-    const safe = id.replace(/[^a-zA-Z0-9._-]/g, '_');
-    return readJsonFile(path.join(this.dataDir, `${safe}.json`));
+    return this.readPluginData(this.pluginDataFile(id), id)?.value;
   }
 
   setPluginData(id: string, value: unknown): unknown {
-    const safe = id.replace(/[^a-zA-Z0-9._-]/g, '_');
-    writeJsonAtomic(path.join(this.dataDir, `${safe}.json`), value);
+    assertJson(value);
+    const file = this.pluginDataFile(id);
+    this.readPluginData(file, id);
+    writeJsonAtomic(file, { version: 1, id, value });
     return value;
+  }
+
+  private pluginDataFile(id: string): string {
+    return path.join(this.dataDir, 'plugins-v1', `${pluginFileKey(id)}.json`);
+  }
+
+  private readPluginData(file: string, id: string): Record<string, unknown> | undefined {
+    const entry = readOwnedFile(file, id);
+    if (entry && !Object.hasOwn(entry, 'value')) throw new Error('Plugin data file has no value');
+    return entry;
+  }
+
+  legacyPluginStorage(installedIds: Iterable<string>): Array<{ path: string; message: string }> {
+    const aliases = new Map<string, string[]>();
+    for (const id of new Set(installedIds)) {
+      const name = `${id.replace(/[^a-zA-Z0-9._-]/g, '_')}.json`.toLowerCase();
+      aliases.set(name, [...(aliases.get(name) ?? []), id]);
+    }
+    return fs.readdirSync(this.dataDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.json'))
+      .map(({ name }) => {
+        const ids = aliases.get(name.toLowerCase());
+        return {
+          path: path.join(this.dataDir, name),
+          message: ids
+            ? `Legacy plugin data has no verifiable owner. Installed candidates: ${ids.join(', ')}.`
+            : 'Legacy plugin data has no verifiable owner. No installed ID matches its filename.',
+        };
+      });
+  }
+
+  recoverLegacyPluginData(id: string, filename: string): void {
+    if (!id || filename !== path.basename(filename) ||
+      !this.legacyPluginStorage([id]).some((entry) => path.basename(entry.path) === filename))
+      throw new Error('Expected a plugin ID and an existing legacy JSON filename under data');
+    const file = this.pluginDataFile(id);
+    const source = path.join(this.dataDir, filename);
+    const data: unknown = JSON.parse(fs.readFileSync(source, 'utf8'));
+    const previous = this.readPluginData(file, id);
+    if (previous) {
+      if (JSON.stringify(previous.value) === JSON.stringify(data)) return;
+      throw new Error('Plugin already has data. Preserve both files and merge explicitly.');
+    }
+    // A hard link publishes the completed file without replacing a concurrent write.
+    const temp = `${file}.recover-${randomUUID()}`;
+    writeJsonAtomic(temp, { version: 1, id, value: data });
+    try {
+      fs.linkSync(temp, file);
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
   }
 }
