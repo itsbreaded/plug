@@ -533,3 +533,7 @@ Decision D-046 keeps `@wterm` 0.6.1/`@wterm/ghostty`; migration to ghostty-web w
 The restored default Layout opened a Space and attached a shell in the isolated v0.1.4 installer build. GitHub’s [v0.1.4 release run](https://github.com/itsbreaded/plug/actions/runs/50217881074) verified the full upgrade from v0.1.1, checked all 33 bundled files against source, removed an obsolete bundled fixture and preserved the user Layout, Plugin and Theme files.
 
 The [v0.1.5 release run](https://github.com/itsbreaded/plug/actions/runs/50218796432) upgraded the published v0.1.4 on normal exit, verified the new bundled files and retained custom mods, then reopened using the same home.
+
+## Jira ticket sources
+
+2026-12-17, Windows, D-148 working tree over daaafb5. In app, node scripts/jira.mjs passed with mock Jira HTTP and a verified disposable core (plug-jira-mxsjtxs9-bw759). Removing the key from the Space cleared its badge. Renaming a Tab supplied the next ticket and restoring the Space key took precedence. The Jira host recorded no process launches. Settings and sidebar screenshots were captured at 1280 and 680 px. The Jira unit suite passed with local and simulated SSH Spaces, zero command calls, ignored branch metadata, shared status requests, refresh and teardown. This supersedes the earlier branch lookup evidence. No live Jira or SSH connection was used.

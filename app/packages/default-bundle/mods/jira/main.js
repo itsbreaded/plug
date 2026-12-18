@@ -114,7 +114,7 @@ function settings(ctx) {
         <strong>Ticket statuses</strong>
       </label>
       <div className="plug-hint">${ctx.views.slots().includes('space.inline')
-        ? 'Show a badge for the first ticket found in the Space name, Git branch or Tab names.'
+        ? 'Show a badge for the first ticket found in the Space name or Tab names.'
         : 'Your current Layout does not display Space badges.'}</div>
       <div style=${{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))' }}>
         <label style=${field}>Project prefixes

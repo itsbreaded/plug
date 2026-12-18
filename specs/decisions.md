@@ -151,3 +151,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-145 | 2026-12-17 | Keep a [project cleanup audit skill](../.agents/skills/plug-cleanup-audit/SKILL.md) for dead code, fragmented logic and leftovers after changes in direction. | Owner |
 | D-146 | 2026-12-17 | Remove the background behind [Space agent counts](experience.md#default-shell). | Owner |
 | D-147 | 2026-12-17 | Extend Git with [Space repository and pane branch information](experience.md#git-information-in-spaces-and-panes). Show the directory name before the branch and omit zero upstream counts. | Owner |
+| D-148 | 2026-12-17 | Keep Git discovery, caching and refresh out of [Jira](mods.md#jira-pilot). Match ticket keys from Space and Tab names only. This narrows D-137. | Owner |

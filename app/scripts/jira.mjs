@@ -64,6 +64,8 @@ try {
   await ev("$(toggle).click()");
   await wait("!!$(gear)");
   await ev(`window.calls=[]; const broker=k.plugins.get('jira').ctx.host;
+    window.jiraProcesses=[];
+    broker.run=async command=>{ jiraProcesses.push(command); throw Error('Unexpected subprocess'); };
     broker.request=async ({url,headers})=>{
       if(headers.Authorization!=='Basic '+btoa('test@example.invalid:fixture-token')) return {status:401};
       calls.push(url);
@@ -82,6 +84,14 @@ try {
     'https://example.invalid/rest/api/3/issue/APP-42?fields=status,summary']);
   assert.ok(!readFileSync(join(run.appHome, 'settings.json'), 'utf8').includes('fixture-token'));
   await capture('settings');
+  await ev(`window.firstSpace=k.plugins.get('jira').ctx.api.listSpaces()[0].space;
+    api.renameSpace(null,firstSpace.id,'Login')`);
+  await wait("!$(badge)");
+  await ev("api.renameTab(null,firstSpace.id,firstSpace.tabs[0].id,'APP-43 Login')");
+  await wait("$(badge)?.textContent==='Main Development'");
+  await ev("api.renameSpace(null,firstSpace.id,'APP-42 Login')");
+  await wait("$(badge)?.textContent==='Dev Testing'");
+  assert.deepEqual(await ev('jiraProcesses'), []);
   const check = "$('[data-jira-settings] input[type=checkbox]')";
   await ev(check + '.click()');
   await wait('!$(badge)');
