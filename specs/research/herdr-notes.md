@@ -1,5 +1,9 @@
 # Research notes — verified facts about the references
 
+## Unix core discovery
+
+2026-12-18, read-only herdr-core revision `0a7e36a`, `crates/herdr-core/src/paths.rs` and `platform/unix.rs`. The first nonempty `HC_SOCKET` overrides the configured `socket`. Otherwise the default is `$XDG_RUNTIME_DIR/herdr-core/<session>.sock`, falling back to `/run/user/<uid>/herdr-core/<session>.sock` if that user directory exists, then `<state-home>/herdr-core/<session>/<session>.sock`. The length check includes holder suffixes (103 usable bytes on macOS, 107 on Linux). Windows `hc --help` and `hc schema` inspected, schema version 0.1.23. Unix behavior is source evidence only. See the [portability review](../reviews/2026-12-18-unix.md).
+
 ## Subagent terminals and desktop helpers
 
 2026-12-18, Windows. [Spec 14](../subagents.md) distinguishes three references.

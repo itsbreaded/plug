@@ -299,8 +299,8 @@ Some v1 choices are accepted below; any remaining choices are open or deferred. 
 **Question:** What logs/error records exist, where they are written, and how the harness can read them (file location/format) to diagnose a mod it just wrote. Kernel log vs per-mod log; crash reports; reload results.
 
 ### OQ-T09 — Packaging, distribution, auto-update
-**Status:** Resolved in part. D-030 covers portable and development builds. D-128 covers [GitHub CI, Windows installer delivery and desktop auto-update](distribution.md). Code signing, herdr-core installation (OQ-016) and bundled-edit policy (OQ-007) remain open.
-**Question:** How the app is built and shipped (Windows first), code signing, auto-update mechanism, how herdr-core is expected to be installed/updated alongside it (OQ-016), and how the app's bundled defaults update without clobbering user edits (OQ-007).
+**Status:** Resolved in part. D-030 covers portable and development builds. D-128 covers [GitHub CI, Windows installer delivery and desktop auto-update](distribution.md). D-167 permits unsigned distribution.
+**Question:** How should local herdr-core installation and updates work (OQ-016), and how should bundled defaults update without clobbering user edits (OQ-007)?
 
 ### OQ-T10 — Plugin runtime, language and SDK
 **Status:** Resolved for v1 — see D-029 and [mod authoring](../app/MODDING.md) for the renderer ESM broker, `@plug/sdk` types and current contributions. Broader APIs, dependencies and process isolation remain under OQ-027, OQ-028 and OQ-T03.

@@ -1,6 +1,8 @@
 # Windows distribution and updates
 
-**Accepted** under D-128. [Packaging follow-ups](open-questions.md#oq-t09--packaging-distribution-auto-update) track signing and adjacent installation policy.
+**Accepted** under D-128 and D-167. Packages may ship unsigned and without notarization. Users decide whether to install them. [Packaging follow-ups](open-questions.md#oq-t09--packaging-distribution-auto-update) track core installation and bundled edits.
+
+The [Linux and macOS assessment](reviews/2026-12-18-unix.md) proposes separate native checks. Windows remains the release target under D-023.
 
 - GitHub Actions must build and test Windows x64 changes on pull requests and pushes to main. Passing builds must make the per-user NSIS installer available as a workflow artifact.
 - A stable `vMAJOR.MINOR.PATCH` tag matching the app version and pointing to main must publish the installer, differential blockmap and update manifest together to GitHub Releases. The release workflow must run the Windows build checks before publishing.
