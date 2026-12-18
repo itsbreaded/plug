@@ -61,7 +61,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 ### OQ-018 — Compatibility with herdr's `herdr-plugin.toml` plugins
 **Status:** Deferred
 **Question:** We are not using herdr's plugin format. Do we promise any compatibility (installer, manifest reading, running them in panes)?
-**Proposed default:** No compatibility promise; they already run as ordinary terminal programs. Revisit only if the owner wants a bridge.
+**Proposed default:** No compatibility promise; they already run as ordinary terminal programs. Revisit only if the owner wants a bridge. [D-170](mods.md#experimental-mod-compatibility) concerns desktop JavaScript mods only.
 
 ---
 
