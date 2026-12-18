@@ -71,8 +71,9 @@ export function installTooltips(win: Window): () => void {
 
   function position(): void {
     const rect = tooltip.getBoundingClientRect();
-    const below = y + 18;
-    const left = Math.max(viewportMargin, Math.min(x + 10, win.innerWidth - rect.width - viewportMargin));
+    const near = target?.getAttribute('data-plug-tooltip-anchor') === 'near';
+    const below = y + (near ? 9 : 18);
+    const left = Math.max(viewportMargin, Math.min(x + (near ? 5 : 10), win.innerWidth - rect.width - viewportMargin));
     const top = Math.max(viewportMargin,
       below + rect.height + viewportMargin <= win.innerHeight ? below : y - rect.height - viewportMargin);
     tooltip.style.left = `${left}px`;

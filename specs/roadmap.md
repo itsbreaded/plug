@@ -16,7 +16,7 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
-- Verified [pane header actions and live status](experience.md#default-shell) under D-108 and D-109.
+- Verified [pane header actions and live status](experience.md#default-shell) under D-108 through D-110.
 
 - **D-107** [Harness notification titles](research/plug-app-verification.md#harness-notification-titles) verified in-app (07).
 

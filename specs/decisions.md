@@ -80,3 +80,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-106 | 2026-12-17 | Theme [hover tooltips](experience.md#themes-and-look) throughout Plug. | Owner |
 | D-108 | 2026-12-17 | Keep working indicators responsive in [Agents and pane headers](experience.md#themes-and-look). | Owner |
 | D-109 | 2026-12-17 | Simplify [pane headers](experience.md#default-shell), share their status icons with Agents, and reveal the right-side actions on hover or focus. | Owner |
+| D-110 | 2026-12-17 | Match [pane header tooltips](experience.md#default-shell) to the corresponding Agents row and omit drag instructions. | Owner |

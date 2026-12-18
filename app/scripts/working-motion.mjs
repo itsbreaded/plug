@@ -27,6 +27,13 @@ try {
  await cdp.waitFor('!!document.querySelector(".plug-agent-section-head.idle")');
  await ev('document.querySelector(".plug-agent-section-head.idle").click()');
  await cdp.waitFor('!!document.querySelector(".plug-agent-mark .plug-ring")');
+ const [paneTitle, agentTitle] = await ev(`[
+   document.querySelector('.plug-pane-header').title,
+   document.querySelector('.plug-agent-row').title,
+ ]`);
+ assert.equal(paneTitle, agentTitle);
+ assert.match(paneTitle, /^Terminal .+\nWorking motion/);
+ assert.doesNotMatch(paneTitle, /Drag pane/);
  const header = '.plug-pane-header';
  const move = (point) => cdp.send('Input.dispatchMouseEvent', {type:'mouseMoved',...point});
  for(const width of [1400,940]) {
@@ -53,6 +60,16 @@ try {
    await cdp.waitFor(`getComputedStyle(document.querySelector('.plug-pane-actions')).opacity==='1'`);
    assert.ok(await ev(`document.querySelector('.plug-pane-actions').getBoundingClientRect().width>=80`));
    await cdp.screenshot(join(resultsDir,`pane-header-hover-${width}.png`));
+   const cursor = {x:left+42,y:top+14};
+   await move(cursor);
+   await cdp.waitFor('!!document.querySelector(".plug-tooltip:popover-open")');
+   const tooltip = await ev(`(() => {
+     const el=document.querySelector('.plug-tooltip:popover-open');
+     const rect=el.getBoundingClientRect();
+     return {text:el.textContent, left:rect.left, top:rect.top};
+   })()`);
+   assert.deepEqual(tooltip,{text:paneTitle,left:cursor.x+5,top:cursor.y+9});
+
    await move({x:left+30,y:bottom+25});
    await cdp.waitFor(`getComputedStyle(document.querySelector('.plug-pane-actions')).opacity==='0'`);
    await ev(`document.querySelector('.plug-pane-btn').focus()`);

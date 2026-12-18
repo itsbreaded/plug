@@ -4,6 +4,8 @@
 
 ## Default shell
 
+**Accepted (D-110).** A pane header and its Agents row show the same terminal ID and details. The pane header tooltip stays close to the pointer. Verified at two window widths.
+
 **Accepted (D-109).** Pane headers blend into the terminal background without a separate border. The status icon sits on the right and uses the same shape and color as Agents. The pane actions expand beside it on header hover or keyboard focus. Verified in isolated Electron at 1400 and 940 pixels with `node app/scripts/working-motion.mjs`. The test checks hidden actions, hover and keyboard reveal, matching idle rings, event delivery, and synchronized terminal output from a fixture.
 
 - **Accepted (D-103)** Drag the sidebar edge left to collapse it to a rail and drag the rail edge right to expand it. The sidebar tracks the pointer and animates to its resting width on release. Toggle controls also animate. Honor reduced-motion preferences and retain the last expanded width when collapsing. Verified on Windows in isolated Electron at 1400 and 940 pixels with a live terminal. Run `node app/scripts/sidebar-drag.mjs` with `PLUG_BACKGROUND_TEST=1` to check drag, toggle, and reduced motion.

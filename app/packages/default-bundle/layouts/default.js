@@ -795,6 +795,22 @@ export default function createLayout(api) {
     </section>`;
   }
 
+  function agentLabels(terminal, address) {
+    const status = terminal.status || {};
+    const label = status.label || status.title || status.msg || terminal.title || terminal.name || terminal.id;
+    const detail = status.detail || status.msg || terminal.name || terminal.title || terminal.id;
+    return {
+      label: String(label || address),
+      detail: detail && String(detail) !== String(label) ? String(detail) : '',
+    };
+  }
+
+  function terminalTooltip({ address, spaceName, label, detail, machine }) {
+    if (!address) return undefined;
+    const description = [spaceName, label, detail, machine].filter(Boolean).join(' · ');
+    return description ? `Terminal ${address}\n${description}` : `Terminal ${address}`;
+  }
+
   function Pane({ node, machine, spaceEntry, tabEntry, activePaneId }) {
     const address = H.paneAddress(machine, node);
     const world = api.useWorld();
@@ -804,6 +820,10 @@ export default function createLayout(api) {
     const isActive = activePaneId === node.id && tabEntry.tabKey === api.getActiveContext().tabEntry?.tabKey;
     const title = terminal?.title || terminal?.name || (address ? address.split('/').pop() : '') || node.id;
     const cwd = terminal?.cwd || spaceEntry.space.folder || '';
+    const program = terminalProgram(terminal);
+    const tooltip = program?.agent && terminal
+      ? terminalTooltip({ address, spaceName: spaceTitle(spaceEntry.space), machine, ...agentLabels(terminal, address) })
+      : terminalTooltip({ address });
     const tone = terminal?.state === 'finished' ? 'done' : H.statusTone(terminal?.status);
     const focus = () => api.focusPane(spaceEntry.key, tabEntry.tab.id, node.id, 'pointer');
     const activate = () => api.activatePane(spaceEntry.key, tabEntry.tab.id, node.id);
@@ -958,7 +978,8 @@ export default function createLayout(api) {
     >
       <div
         className="plug-pane-header"
-        title="Drag pane to an edge to split Up/Left/Down/Right, or to the center to swap"
+        data-plug-tooltip-anchor="near"
+        title=${tooltip}
         onPointerDown=${startPaneDrag}
       >
         <span className="plug-pane-title">${title}</span>
@@ -1082,16 +1103,12 @@ export default function createLayout(api) {
           const terminal = H.terminalForAddress(world, address);
           if (!isAgentTerminal(terminal)) continue;
           const state = agentState(terminal, seenDone);
-          const status = terminal.status || {};
-          const label = status.label || status.title || status.msg || terminal.title || terminal.name || terminal.id;
-          const detail = status.detail || status.msg || terminal.name || terminal.title || terminal.id;
           rows.push({
             address,
             terminal,
             state,
             stamp: terminal.status_ms ?? terminal.turn ?? 0,
-            label: String(label || address),
-            detail: detail && String(detail) !== String(label) ? String(detail) : '',
+            ...agentLabels(terminal, address),
             spaceKey: entry.key,
             spaceName,
             tabKey: tab.tabKey,
@@ -1291,7 +1308,7 @@ export default function createLayout(api) {
                   key=${row.address}
                   type="button"
                   className=${`plug-agent-row ${active.address === row.address ? 'active' : ''}`}
-                  title=${[row.spaceName, row.label, row.detail, row.machine].filter(Boolean).join(' · ')}
+                  title=${terminalTooltip(row)}
                   onClick=${() => clickAgent(row)}
                 >
                   <span className="plug-agent-icon"><${Icon} name="terminal" size=${11} /></span>
