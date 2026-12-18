@@ -349,19 +349,31 @@ try {
     await frame();
     await settle(6);
     const data=await snap();
-    const fit = await ev(`sp.panes().map(p=>{
-      const el = p.querySelector('.wterm');
-      const addr = p.querySelector('.plug-terminal-wrap').dataset.plugTerminalAddress;
-      const s = sp.k.manager.records.get(addr).surface;
-      const [cw,ch] = s.getCellSize();
-      const css = getComputedStyle(el);
-      const box=p.getBoundingClientRect();
-      const buttons = [...p.querySelectorAll('.plug-pane-btn')];
-      return { addr, cols:s.cols, rows:s.rows,
-        fitCols:Math.floor((el.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight))/cw),
-        fitRows:Math.floor((el.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom))/ch),
-        buttons:buttons.length===4 && buttons.every(b=>b.getBoundingClientRect().right<=box.right+0.5 && b.clientWidth>0) };
-    })`);
+    const fit = await ev(`(async () => {
+      const previous = document.activeElement;
+      const fits = [];
+      for (const p of sp.panes()) {
+        // Pane controls expand on focus. Measure after the actual CSS transition.
+        const actions = p.querySelector('.plug-pane-actions');
+        actions.querySelector('button').focus({ preventScroll:true });
+        getComputedStyle(actions).opacity;
+        await Promise.all(actions.getAnimations().map(a => a.finished));
+        const el = p.querySelector('.wterm');
+        const addr = p.querySelector('.plug-terminal-wrap').dataset.plugTerminalAddress;
+        const s = sp.k.manager.records.get(addr).surface;
+        const [cw,ch] = s.getCellSize();
+        const css = getComputedStyle(el);
+        const box=p.getBoundingClientRect();
+        const buttons = [...p.querySelectorAll('.plug-pane-btn')];
+        fits.push({ addr, cols:s.cols, rows:s.rows,
+          fitCols:Math.floor((el.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight))/cw),
+          fitRows:Math.floor((el.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom))/ch),
+          buttons:buttons.length===4 && getComputedStyle(actions).opacity==='1' &&
+            buttons.every(b=>b.getBoundingClientRect().right<=box.right+0.5 && b.clientWidth>0) });
+      }
+      previous?.focus({ preventScroll:true });
+      return fits;
+    })()`);
     check(fit.every(p=>p.cols===p.fitCols && p.rows===p.fitRows && p.buttons),'grid and header fit '+w,fit);
     await sameMarker('window resize keeps history '+w+'x'+h);
     check(data.slice(1).every(p=>p.gap<5),'live across window resize',data.map(p=>[p.addr,p.gap]));

@@ -132,6 +132,7 @@ try {
   await select('light');
   await next();
   await wait('!!k.manager.records.get(hiddenAddr).container && active()===reader', 'restored');
+  await wait('!k.manager.records.get(ctx().address).scrollRestore', 'restored viewport after remount');
   await check('light');
   await ev(`window.realFetch=window.fetch;
     window.fetch=async (...args)=>{

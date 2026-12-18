@@ -581,3 +581,11 @@ The [v0.1.5 release run](https://github.com/itsbreaded/plug/actions/runs/5021879
 The script verified independent feature settings, plugin disable and re-enable, pointer drag, full path on hover, branch labels after a swap and placement before a mocked Jira status. Captures at 1400 and 940 px are in the run's screens directory. A second verified disposable core on this Windows host exercised machine.exec. This did not use a separate SSH host or live Jira account. The Git unit tests also simulate unavailable Git, shared reads, navigation during discovery and retiring a pending status read. The status service checks visible directories every 15 seconds with at most four concurrent workers. It uses local tracking refs without fetching.
 
 The background working-motion, settings-check, sidebar-notifications and jira scripts also passed during integration, covering header actions, shortcut recording, Worktrees, row stability and plugin isolation.
+
+## Desktop port Windows regression checks
+
+2026-12-18, Windows x64, Node 26.13.1 and hc 0.1.23. The v0.1.7 candidate passed typecheck, 164 unit checks, build, isolated contract and structure checks, portable build and nine harness-discovery assertions. Refusal, zero-mod recovery, plugin broker, live reload, Kitty pixels and glyphs, credential restart in both profiles and resize stress passed with PLUG_BACKGROUND_TEST=1.
+
+**Unchanged scope (07)** The old split check measured collapsed header buttons under D-109. Focus each group and wait for the actual CSS transition before checking opacity, dimensions and fit. The isolated rerun passed 100 cycles including wide and narrow window checks.
+
+**Unchanged scope (09)** The old theme check sampled after two frames while remount restoration was still scheduled. Wait for the existing scroll restore operation before asserting exact history position. The isolated theme rerun passed. Neither check changes product behavior.
