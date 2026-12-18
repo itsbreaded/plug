@@ -368,12 +368,13 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-ssh-suggestion { display:grid; grid-template-columns:minmax(84px,145px) minmax(0,1fr) auto; }
 .plug-machine-feedback { min-width:0; overflow-wrap:anywhere; }
 .plug-machines .plug-form-grid { grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr)); }
-.plug-ssh-heading { display:flex; align-items:center; justify-content:space-between; }
-.plug-ssh-examples { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:6px 12px; padding:10px 0; border-bottom:1px solid var(--plug-border); color:var(--plug-muted); font-size:11px; }
+.plug-ssh-heading { display:flex; align-items:center; gap:3px; }
+.plug-ssh-heading .plug-icon-btn { width:20px; height:20px; anchor-name:--ssh-help; }
+.plug-ssh-examples { position:fixed; position-anchor:--ssh-help; inset:auto; margin:0; left:clamp(8px,anchor(left),100vw - 348px); bottom:calc(anchor(top) + 4px); position-try-fallbacks:flip-block; width:min(340px,100vw - 16px); max-height:min(272px,100vh - 16px); padding:14px; border:1px solid var(--plug-border); border-radius:8px; background:var(--plug-chrome); color:var(--plug-muted); font-size:11px; user-select:text; }
+.plug-ssh-examples:popover-open { display:grid; grid-template-columns:auto minmax(0,1fr); gap:5px 14px; }
 .plug-ssh-examples code { font:11px/1.5 var(--plug-font-mono); color:var(--plug-foreground); white-space:pre-wrap; overflow-wrap:anywhere; }
 .plug-ssh-examples p { grid-column:1 / -1; margin:6px 0 0; line-height:1.5; }
-.plug-ssh-examples button { min-width:56px; }
-.plug-ssh-config { grid-column:1 / 3; }
+.plug-ssh-config { grid-column:1 / -1; }
 .plug-list { display:flex; flex-direction:column; gap:5px; }
 .plug-list-row { display:flex; align-items:center; gap:8px; padding:7px 9px; border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-background); min-width:0; }
 .plug-list-row-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
@@ -2378,37 +2379,19 @@ export default function createLayout(api) {
   const jumpConfig = 'Host work-laptop\n    HostName 10.0.0.25\n    User alex\n    ProxyJump alex@gateway.example.com';
 
   function SshExamples() {
-    const [copied, setCopied] = useState('');
-    useEffect(() => {
-      if (!copied) return;
-      const timer = setTimeout(() => setCopied(''), 1800);
-      return () => clearTimeout(timer);
-    }, [copied]);
-    const copy = (label, text) => html`<button type="button" className="plug-btn small"
-      aria-label=${'Copy ' + label} onClick=${async () => {
-        try {
-          await api.writeClipboardText(text);
-          setCopied(label);
-        } catch {
-          api.notify({ title:'Could not copy the SSH example', tone:'error' });
-        }
-      }}>${copied === label ? 'Copied' : 'Copy'}</button>`;
-    return html`<div className="plug-ssh-examples">
+    return html`<div id="plug-ssh-examples" className="plug-ssh-examples" popover="auto" role="group"
+      aria-label="SSH target examples" tabIndex="-1" data-plug-escape-local=""
+      onToggle=${event => { if (event.newState === 'open') event.currentTarget.focus({ preventScroll:true }); }}>
       ${sshExamples.map(([label, text]) => html`<${React.Fragment} key=${label}>
-        <span>${label}</span><code>${text}</code>${copy(label, text)}
+        <span>${label}</span><code>${text}</code>
       </${React.Fragment}>`)}
       <p><strong>ProxyJump</strong> · To connect through a jump host, adapt this example in <code>~/.ssh/config</code>.
         Enter <code>work-laptop</code> as the SSH target.</p>
-      <code className="plug-ssh-config">${jumpConfig}</code>${copy('ProxyJump configuration', jumpConfig)}
+      <code className="plug-ssh-config">${jumpConfig}</code>
     </div>`;
   }
 
   function Machines({ world }) {
-    const [examplesOpen, setExamplesOpen] = useState(false);
-    const targetField = useRef(null);
-    React.useLayoutEffect(() => {
-      if (examplesOpen) targetField.current.scrollIntoView({ block:'nearest' });
-    }, [examplesOpen]);
     const [suggestions, setSuggestions] = useState(null);
     const [scanError, setScanError] = useState('');
     const [scanning, setScanning] = useState(true);
@@ -2547,23 +2530,28 @@ export default function createLayout(api) {
         </div>` : !scanError && html`<div className="plug-hint">${suggestions ? 'No new hosts in ~/.ssh/config.' : 'Reading SSH config…'}</div>`}
       </section><section id="plug-add-machine"><h3>Add manually</h3>
       <div className="plug-appearance-group plug-settings-pad">
-      <div className="plug-field" ref=${targetField}>
+      <div className="plug-field">
         <div className="plug-ssh-heading">
           <label className="plug-label" htmlFor="plug-ssh-target">SSH target</label>
-          <button type="button" className="plug-btn small" aria-expanded=${examplesOpen}
-            onClick=${() => setExamplesOpen(!examplesOpen)}>Examples
-            <${Icon} name=${examplesOpen ? 'chevron-down' : 'chevron-right'} size=${12} />
+          <button type="button" className="plug-icon-btn" aria-label="SSH target examples" popoverTarget="plug-ssh-examples">
+            <${Icon} name="info" size=${15} />
           </button>
+          <${SshExamples} />
         </div>
         <input id="plug-ssh-target" className="plug-input" placeholder="user@host:port or SSH alias"
           value=${target} onInput=${e => setTarget(e.currentTarget.value)} />
-        ${examplesOpen && html`<${SshExamples} />`}
       </div>
       <div className="plug-form-grid">
-        ${[['Machine name', 'Target host', name, setName], ['Remote session', 'Default', session, setSession]].map(([label, placeholder, value, set]) =>
-            html`<label key=${label} className="plug-field"><span className="plug-label">${label} <span className="plug-hint">(optional)</span></span>
-              <input className="plug-input" placeholder=${placeholder} value=${value} onInput=${e => set(e.currentTarget.value)} />
-            </label>`)}
+        <label className="plug-field">
+          <span className="plug-label">Machine name <span className="plug-hint">(optional)</span></span>
+          <input className="plug-input" placeholder="Target host" value=${name} onInput=${e => setName(e.currentTarget.value)} />
+        </label>
+        <div className="plug-field">
+          <label className="plug-label" htmlFor="plug-remote-session">Remote session <span className="plug-hint">(optional)</span></label>
+          <input id="plug-remote-session" className="plug-input" placeholder="Default" aria-describedby="plug-session-hint"
+            value=${session} onInput=${e => setSession(e.currentTarget.value)} />
+          <span id="plug-session-hint" className="plug-hint">Leave blank to use the machine's default session. Enter a session name to use a separate set of Spaces and terminals.</span>
+        </div>
       </div>
       <div className="plug-settings-actions">${addFeedback?.section === 'manual' ? feedback(addFeedback) : null}${button('Add machine', () => add(), 'primary')}</div>
       </div></section>

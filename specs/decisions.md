@@ -186,3 +186,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-180 | 2026-12-18 | Keep [imported layouts, plugins and themes](mods.md#editable-desktop-imports) exclusively in user storage. Never publish imports into a bundle. | Owner |
 | D-181 | 2026-12-18 | [Repeat imports](mods.md#editable-desktop-imports) must refuse existing destinations. Leave backups and moving files to the user or their external AI before retrying. Resolves the repeat import part of OQ-029. | Owner |
 | D-182 | 2026-12-18 | Give the [manual SSH target](experience.md#settings) its own row above optional machine and session fields. Offer copyable examples including ProxyJump behind an Examples button. | Owner |
+| D-183 | 2026-12-18 | Explain [Remote session](experience.md#settings) inline. Use a small information icon beside SSH target to open selectable examples in a popup without Copy buttons. Supersedes the Examples button in D-182. | Owner |

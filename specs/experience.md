@@ -110,7 +110,7 @@ Search names, terminal titles and IDs, agent labels and parent context. Show mac
 
 Apply the [application-wide choice rule](#choosing-values) to settings, including [Mod Compatibility](mods.md#experimental-mod-compatibility) under D-172.
 
-**Manual machines (D-182).** In Machines, place the full-width SSH target above the optional Machine name and Remote session. Keep Examples collapsed initially. Offer copyable host, IP, user, port and alias examples and show how to configure ProxyJump in ~/.ssh/config and enter the alias. Follow [SSH machine ownership](herdr-core.md#machines). The [isolated Machines check](../app/scripts/machines-check.mjs) covers disclosure, layout and copy payloads at 1280 and 650 pixels.
+**Manual machines (D-182, D-183).** In Machines, place the full-width SSH target above the optional Machine name and Remote session. Explain under Remote session that leaving it blank uses the machine's default session and a named session has its own Spaces and terminals. An information icon beside SSH target opens a popup with selectable host, IP, user, port and alias examples and a ProxyJump configuration for ~/.ssh/config. Keep the form stationary and omit Copy buttons. Follow [SSH machine ownership](herdr-core.md#machines). The [isolated Machines check](../app/scripts/machines-check.mjs) verifies popup placement, text selection and Escape dismissal at 1280 and 650 pixels.
 
 **Machine connection feedback (D-132).** Show progress and errors beside the SSH suggestion being added. For a manual add, show feedback beside the form’s Add machine button.
 
