@@ -1,3 +1,4 @@
+import { workspace } from './workspace.js';
 import { imageCache, writeText } from './files.js';
 import { controls } from './gpui.js';
 import { loadGraph } from './modules.js';
@@ -140,8 +141,7 @@ export async function herdr(ctx, cx, root, folder, placement) {
   const unsupported = (name) => () => {
     throw Error('Unsupported in herdr adapter: ' + name);
   };
-  const tab = placement.tabKey || 'local';
-  const machine = folder ? null : (placement.machine ?? null);
+  const { tab, machine, spaces, panes, focused, agents } = workspace(ctx.api, placement, folder);
   async function verifyCore() {
     cx.check();
     const result = await ctx.host.run('hc', ['server', 'status', '--json']);
@@ -153,18 +153,6 @@ export async function herdr(ctx, cx, root, folder, placement) {
   if (machine) await verifyCore();
   if (folder && !/^(?:[A-Za-z]:[\\/]|[\\/]{2}|\/)/.test(folder))
     throw Error('Choose an absolute local working directory.');
-  const space = {
-    id: placement.spaceKey || 'local',
-    machine,
-    active: true,
-    tabs: [{ id: tab, active: true }],
-  };
-  function cwd() {
-    if (folder) return folder;
-    const entry = ctx.api.listSpaces().find((s) => s.key === placement.spaceKey);
-    if (entry && entry.machine !== machine) throw Error('Workspace machine changed');
-    return entry?.terminals.find((t) => t.address === placement.address)?.cwd || entry?.space.folder;
-  }
   const cache = await imageCache(ctx, cx);
   cx.check();
   let dialog, resolveCommand;
@@ -221,15 +209,10 @@ export async function herdr(ctx, cx, root, folder, placement) {
       platform: navigator.platform.startsWith('Win') ? 'windows' : 'linux',
     }),
     layout: () => layout,
-    spaces: () => [
-      {
-        ...space,
-        name: ctx.api.listSpaces().find((s) => s.key === placement.spaceKey)?.space.name,
-        folder: cwd(),
-      },
-    ],
-    panes: () => [],
-    focused: () => null,
+    spaces,
+    panes,
+    focused,
+    agents,
     machines: () => ctx.api.getState().world.machines,
     settings: () => ({ zoom: 1, font_family: 'monospace' }),
     theme: () => palette(ctx.api.getState().theme),
@@ -238,7 +221,7 @@ export async function herdr(ctx, cx, root, folder, placement) {
     exec: async (file, args, { cwd: dir, on, stdin, input, timeout } = {}) => {
       cx.check();
       if (stdin != null || input != null) throw Error('Process input unsupported');
-      if (on || machine) await verifyCore();
+      if (on || machine || file === 'hc') await verifyCore();
       if (on) {
         if (on !== machine) throw Error('Unexpected remote machine');
         const argsForHost = ['exec', '--on', on];
@@ -270,7 +253,7 @@ export async function herdr(ctx, cx, root, folder, placement) {
     },
     writeTextFile: (path, text, expected) => {
       cx.check();
-      return writeText(ctx.host, path, text, expected);
+      return writeText(ctx.host, path, text, expected, cx.check);
     },
     appHome: () => cache.home,
     notify: (title, body) => {
@@ -390,6 +373,36 @@ export async function herdr(ctx, cx, root, folder, placement) {
     },
     {
       herdr: api,
+      // The desktop browser extension starts terminals and controls a native split.
+      // Supply a passive preview here without creating terminals behind Plug's Layout.
+      adapt(file, exports) {
+        if (file !== 'browser-preview.js' || !exports.browserPreviewMethods) return exports;
+        return {
+          ...exports,
+          browserPreviewMethods: {
+            openBrowserPreview(doc) {
+              if (doc.conflict || this.dirty(doc))
+                return cx.error(Error('Resolve conflicts and save before previewing.'));
+              if (typeof doc.original !== 'string') return cx.error(Error('Wait for the HTML file to load.'));
+              show(
+                'Static HTML preview · Scripts and external resources disabled',
+                h('iframe', {
+                  sandbox: '',
+                  title: 'Static HTML preview',
+                  style: { border: 0, width: '100%', height: '80%', background: 'white' },
+                  srcDoc:
+                    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\">" +
+                    doc.original,
+                }),
+              );
+            },
+            closeBrowserPreview() {
+              dialog = null;
+              cx.notify();
+            },
+          },
+        };
+      },
       'gpui-kit': ui.kit,
       'gpui-base': ui.base,
       storage,

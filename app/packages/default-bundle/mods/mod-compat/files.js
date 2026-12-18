@@ -25,6 +25,14 @@ export function saveFile(fs, path, text, expected) {
     if (info.size !== Buffer.byteLength(expected) || !fs.readFileSync(path).equals(Buffer.from(expected)))
       throw Error('The file changed on disk. Reload or compare the draft.');
     // Rename publishes the complete file. A concurrent writer can still race this final step.
+    const latest = fs.lstatSync(path);
+    if (
+      latest.dev !== info.dev ||
+      latest.ino !== info.ino ||
+      latest.ctimeMs !== info.ctimeMs ||
+      latest.nlink !== 1
+    )
+      throw Error('The file changed on disk. Reload or compare the draft.');
     fs.renameSync(temp, path);
     owned = false;
   } finally {
@@ -32,9 +40,29 @@ export function saveFile(fs, path, text, expected) {
   }
 }
 
-export async function writeText(host, path, text, expected) {
+// Serialize saves per destination across overlapping views. A queued writer must
+// compare again after the previous publication, even if its input looked current.
+const saving = new Map();
+export async function writeText(host, path, text, expected, check = () => {}) {
+  const key = /^(?:[a-z]:|[\\/]{2})/i.test(path) ? path.replaceAll('\\', '/').toLowerCase() : path;
+  const pending = saving.get(key) ?? Promise.resolve();
+  const next = pending
+    .catch(() => {})
+    .then(() => {
+      check();
+      return publish(host, path, text, expected);
+    });
+  saving.set(key, next);
+  try {
+    await next;
+  } finally {
+    if (saving.get(key) === next) saving.delete(key);
+  }
+}
+
+async function publish(host, path, text, expected) {
   const script =
-    'const fs=require("node:fs"); (' +
+    'const fs=require("node:fs"),crypto=require("node:crypto"); (' +
     saveFile.toString() +
     ')(fs, ...JSON.parse(fs.readFileSync(0,"utf8")))';
   const child = await host.spawn('node', ['-e', script]);
@@ -59,7 +87,13 @@ export async function writeText(host, path, text, expected) {
 
 // The guest owns cache naming and pruning. Keep its files outside herdr-app.
 export async function imageCache(ctx, cx) {
-  const result = await ctx.host.run('node', ['-e', 'process.stdout.write(require("node:os").tmpdir())']);
+  let result;
+  try {
+    result = await ctx.host.run('node', ['-e', 'process.stdout.write(require("node:os").tmpdir())']);
+  } catch (error) {
+    throw Error('Mod Compatibility requires Node.js on PATH. ' + error.message);
+  }
+  cx.check();
   if (result.code || !result.stdout) throw Error('Cannot locate the local temporary directory');
   const home = result.stdout.replaceAll('\\', '/') + '/plug-compat-' + crypto.randomUUID();
   const urls = new Map();
@@ -90,7 +124,7 @@ export async function imageCache(ctx, cx) {
           /* drain diagnostics before exit */
         }
         const { code } = await child.completed;
-        if (code || cancelled) throw Error('Folder watcher stopped');
+        if (code !== 0 || cancelled) throw Error('Folder watcher stopped');
         return [folder];
       } finally {
         watchers.delete(cancel);

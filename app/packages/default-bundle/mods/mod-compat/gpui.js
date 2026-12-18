@@ -286,6 +286,9 @@ export function controls(React, cx, icon, image) {
     on_click(fn) {
       return this.event('onClick', fn);
     }
+    on_key_up(fn) {
+      return this.event('onKeyUp', fn);
+    }
     on_key_down(fn) {
       return this.event('onKeyDown', fn);
     }

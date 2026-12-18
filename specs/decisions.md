@@ -174,3 +174,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-168 | 2026-12-18 | Deliver Linux and macOS desktop builds alongside Windows from the tested branch. Prioritize Windows stability and use native GitHub builds and tests. Extends D-023. | Owner |
 | D-169 | 2026-12-18 | Linux and macOS must support automatic updates alongside Windows. Apply the existing startup and hourly checks and Search update action across desktop platforms. | Owner |
 | D-170 | 2026-12-18 | Prototype a [Mod Compatibility plugin](mods.md#experimental-mod-compatibility) on a separate worktree. Load herdr desktop mods from a configurable directory, starting with the full Files & Git mod. Keep adapters in the plugin and extend Plug only for demonstrated gaps. | Owner |
+| D-171 | 2026-12-18 | Stabilize and merge the [compatibility plugin](mods.md#experimental-mod-compatibility) after verification. Extends D-170 beyond the initial separate worktree. | Owner |

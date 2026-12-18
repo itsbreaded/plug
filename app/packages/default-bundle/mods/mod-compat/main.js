@@ -5,7 +5,7 @@ let active;
 function Panel({ ctx, placement, adapter }) {
   const { React: R } = ctx;
   const h = R.createElement;
-  const [revision, reload] = R.useReducer((n) => n + 1, 0);
+  const reload = R.useRef(null);
   const [, refresh] = R.useReducer((n) => n + 1, 0);
   const [error, report] = R.useState('');
   const [mod, setMod] = R.useState(null);
@@ -27,41 +27,79 @@ function Panel({ ctx, placement, adapter }) {
       );
       return;
     }
-    const cx = session(refresh, report);
-    adapter(ctx, cx, root, folder, placement)
-      .then((instance) => {
-        cx.check();
+    let current,
+      candidate,
+      timer,
+      closed = false,
+      busy = false,
+      retry = false;
+    async function replace(manual = false) {
+      if (closed || busy) return;
+      busy = true;
+      clearTimeout(timer);
+      try {
+        if (current && !manual && !retry) {
+          let changed = false;
+          for (const [file, source] of current.instance.files) {
+            if (closed) return;
+            if ((await ctx.host.readText(root + '/' + file)) !== source) {
+              changed = true;
+              break;
+            }
+          }
+          if (!changed) return;
+        }
+        if (closed) return;
+        if (current?.instance.dirty()) {
+          report('Save drafts before reloading.');
+          return;
+        }
+        // Keep the mounted session until the complete candidate is usable.
+        candidate = session(refresh, report);
+        const instance = await adapter(ctx, candidate, root, folder, placement);
+        if (closed) return;
+        candidate.check();
+        instance.render();
+        if (current?.instance.dirty()) throw Error('Save drafts before reloading.');
+        current?.cx.dispose();
+        current = { instance, cx: candidate };
+        candidate = null;
         active = instance;
         setMod(instance);
-        if (watch) {
-          const poll = async () => {
-            for (const [file, source] of instance.files) {
-              cx.check();
-              if ((await ctx.host.readText(root + '/' + file)) !== source) {
-                cx.check();
-                if (instance.dirty()) {
-                  report('Mod changed. Save drafts before reloading.');
-                  cx.timer.after(5000, poll);
-                  return;
-                }
-                reload();
-                return;
-              }
-            }
-            cx.timer.after(5000, poll);
-          };
-          cx.timer.after(5000, poll);
+        retry = false;
+        report('');
+      } catch (error) {
+        if (!closed) {
+          retry = true;
+          report(error.message || String(error));
         }
-      })
-      .catch((error) => {
-        cx.error(error);
-        cx.dispose();
-      });
+      } finally {
+        candidate?.dispose();
+        candidate = null;
+        busy = false;
+        if (!closed && watch) timer = setTimeout(replace, 5000);
+      }
+    }
+    reload.current = () => replace(true);
+    replace(true);
     return () => {
-      active = null;
-      cx.dispose();
+      closed = true;
+      clearTimeout(timer);
+      if (active === current?.instance) active = null;
+      reload.current = null;
+      candidate?.dispose();
+      current?.cx.dispose();
     };
-  }, [root, folder, watch, adapter, placement.spaceKey, placement.tabKey, placement.address, revision]);
+  }, [
+    root,
+    folder,
+    watch,
+    adapter,
+    placement.spaceKey,
+    placement.tabKey,
+    placement.address,
+    placement.machine,
+  ]);
   let body,
     issue = error;
   try {
@@ -82,7 +120,7 @@ function Panel({ ctx, placement, adapter }) {
         'button',
         {
           className: 'plug-btn small',
-          onClick: () => (mod?.dirty() ? report('Save drafts before reloading.') : reload()),
+          onClick: () => reload.current?.(),
           title: root,
         },
         'Reload',

@@ -40,7 +40,8 @@ export async function loadGraph(read, bindings) {
         'localStorage',
         '"use strict";\n' + body + '\nreturn {' + exports.join(',') + '};\n//# sourceURL=compat/' + file,
       );
-      const result = factory(modules, bindings.storage);
+      const exportsObject = factory(modules, bindings.storage);
+      const result = bindings.adapt?.(file, exportsObject) ?? exportsObject;
       cache.set(file, result);
       return result;
     } catch (error) {

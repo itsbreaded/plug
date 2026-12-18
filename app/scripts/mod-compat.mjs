@@ -27,6 +27,16 @@ writeFileSync(
   ),
 );
 writeFileSync(join(folder, 'data.csv'), 'item,count\nExample,42\n');
+const browser = readFileSync(resolve(process.argv[2], 'multiagent-git', 'file-editor.js'), 'utf8').includes(
+  'browser-preview.js',
+);
+if (browser) {
+  writeFileSync(
+    join(folder, 'proof.html'),
+    '<h1>Preview verified</h1><script>document.body.innerHTML="Unexpected script"</script>',
+  );
+  git('add', 'proof.html');
+}
 git('add', 'pixel.png', 'data.csv');
 
 writeFileSync(join(folder, 'sample.txt'), 'before edit\n');
@@ -45,7 +55,7 @@ writeFileSync(
 let host, peer;
 await startIsolatedCore(run);
 try {
-  host = await launchApp(run);
+  host = await launchApp(run, { packaged: process.env.PLUG_COMPAT_EXE });
   const { cdp } = host;
   console.log(run.screensDir);
   const ev = (code) => cdp.evaluate(code);
@@ -167,6 +177,16 @@ try {
     await wait("document.body.innerText.includes('Example')");
     console.log('Quick open and CSV');
     await click('explorer-list-back');
+    if (browser) {
+      await click('explorer-proof.html');
+      await wait("!!box('git-file-source')?.value");
+      await click('file-html-pane');
+      await wait("!!$('[role=dialog] iframe[sandbox]')?.srcdoc.includes('Preview verified')");
+      await capture('html');
+      await ev("$('[role=dialog] button').click()");
+      await click('explorer-list-back');
+      console.log('Static HTML');
+    }
     await click('explorer-pixel.png');
     await wait("!!$('[data-compat] img')?.naturalWidth");
     console.log('Image preview');
@@ -199,13 +219,17 @@ try {
     const original = readFileSync(main, 'utf8');
     writeFileSync(main, 'import { missing } from "bad-import";\n' + original);
     await wait("document.body.innerText.includes('unsupported import bad-import')");
+    assert.equal(
+      await ev("!!box('workspace-source-control')"),
+      true,
+      'Broken import should retain the last usable mod',
+    );
     writeFileSync(
       join(folder, 'sample.txt'),
       Array.from({ length: 2500 }, (_, i) => 'large-row-' + i).join('\n'),
     );
     writeFileSync(main, original);
-    await ev("$('[data-compat] button').click()");
-    await wait("!!box('workspace-source-control')");
+    await wait("!$('[data-compat] [role=alert]') && !!box('workspace-source-control')");
     await click('workspace-source-control');
     await wait("!!box('source-list-back') || !!box('source-changes-sample.txt')");
     if (await ev("!!box('source-list-back')")) await click('source-list-back');
@@ -274,6 +298,19 @@ try {
   assert.equal(readFileSync(join(remoteFolder, 'peer.txt'), 'utf8'), 'peer saved');
   await capture('peer');
   console.log('Peer Files & Git passed');
+  await ev("__plug.setSettings({disabledMods:['plugin:mod-compat'],enabledPlugins:[]})");
+  await wait("!$('[data-compat]') && !document.body.innerText.includes('Mod Compatibility')");
+  await wait('Object.values(__plug.terminalStates().surfaces).some(s=>s.attached)');
+  await ev("__plug.setSettings({disabledMods:[],enabledPlugins:['mod-compat']})");
+  await wait(
+    "[...document.querySelectorAll('[role=tab]')].some(t=>t.textContent.includes('Mod Compatibility'))",
+  );
+  await ev(
+    "[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.includes('Mod Compatibility')).click()",
+  );
+  await wait("!!box('workspace-explorer')");
+  assert.deepEqual(await ev('__plug.kernel.getState().pluginErrors'), {});
+  console.log('Disable, terminal return and re-enable passed');
 } catch (error) {
   console.log(
     await host?.cdp.evaluate(
