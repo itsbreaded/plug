@@ -24,6 +24,21 @@ Layouts can apply adjacent slot weights together with `setWeights(tabKey, weight
 
 ## Plugin
 
+### Space row contributions
+
+**Accepted (D-136).** Ship both structured badges and arbitrary plugin-rendered inline UI in the first release of this extension point. The Layout places contributions and supplies Space and Machine context. Plugins can use Layout styling for a badge or control their own content, styling and interactions. A plugin author must be able to use either path without editing a compatible Layout.
+
+**Proposed verification.** Mount both kinds together in the default Layout using independent plugins. Exercise narrow rows, keyboard focus, drag, rename, selection and close. Switch to a Layout without the placement, reload a failing contributor and disable it. Verify other contributions and terminals keep working. Document the public API and any remaining limits in the authoring guide. OQ-030 covers the broader contract.
+
+### Jira pilot
+
+**Accepted (D-137).** Bundle Jira disabled by default, including on upgrade for a user who has never enabled it. Plug controls the whole plugin. A plugin can organize a suite of features and owns their individual settings and lifetimes. Disabling the suite stops all features and preserves their preferences.
+
+- Provide dedicated Jira settings with a shared Jira Cloud REST v3 connection (site URL, email and API token). Store the token through Plug's plugin secrets API. Put **Ticket statuses** first among feature toggles. Turning it off removes badges and stops status refreshes independently of the suite.
+- Match herdr's first eligible ticket key in Space name, Git branch, then Tab names in order, case-insensitively. Respect configured project prefixes. Share lookups across duplicate keys, update on changes and refresh every 15 minutes.
+- Show the status name in a compact badge colored by status category. Hover shows the key and summary, falling back to status. Clicking opens the HTTPS issue link without selecting the Space. Request only status and summary for matched issues. Exclude issue views, mentions and unrelated synchronization.
+- In herdr, multiagent-jira/api-refresh.js publishes status data and multiagent-space-list/spaces.js repeats key matching to render it. Keep matching and Jira knowledge entirely inside the Plug plugin. Verify with synthetic Spaces and mock Jira responses, including rename, failed authentication, late responses and disable/re-enable.
+
 ### Plugin settings pages
 
 **Accepted (D-094, D-116).** The default Layout owns the plugin list and navigation to each available editor. A plugin can contribute either or both of the following:
@@ -71,7 +86,7 @@ Paths are relative to either the [bundled directory](../app/packages/default-bun
 | Plugin | `mods/<id>/mod.json` + `main.js` | JSON manifest and ESM default contribution object (`activate`, `start`, `commands`, `palette`, `panels`, `menus`, `settings`) |
 | Theme | `themes/<id>.json` | JSON tokens |
 
-See [authoring examples](../app/MODDING.md) and the [plugin starter](../app/packages/mod-template). The default bundle ships no plugin (D-031). Mods are portable drop-in files/folders that can be zipped to share (D-008, D-016); the broader archive/state-export and update rules are not settled (OQ-006, OQ-007). In the current loader a user mod with the same id overrides the bundled mod; the full naming, collision and enable-state policy remains open (OQ-029).
+See [authoring examples](../app/MODDING.md) and the [plugin starter](../app/packages/mod-template). D-031 removed Quick Notes. The [default bundle](../app/packages/default-bundle/mods/) now includes plugins such as Git Worktrees (D-084). Mods are portable drop-in files/folders that can be zipped to share (D-008, D-016); the broader archive/state-export and update rules are not settled (OQ-006, OQ-007). In the current loader a user mod with the same id overrides the bundled mod; the full naming, collision and enable-state policy remains open (OQ-029).
 
 ## Loading, live reload and errors
 

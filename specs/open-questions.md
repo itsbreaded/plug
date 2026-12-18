@@ -195,12 +195,12 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Each mod is self-contained in its folder; bundled dependencies allowed; no imports from other mods; shared code is copied or published as a package the mod bundles. (Review with whatever runtime is chosen — OQ-T10.)
 
 ### OQ-029 — Naming, precedence, collisions, enable state
-**Status:** Open for the full naming/precedence policy; the current loader behavior is described in [Mods](mods.md#v1-package-formats-d-029).
+**Status:** D-137 sets the [Jira default](mods.md#jira-pilot) to disabled. Open for the full naming/precedence policy; the current loader behavior is described in [Mods](mods.md#v1-package-formats-d-029).
 **Question:** How are mod ids/names determined (directory name?), what happens when user and bundled mods share an id (user overrides? both loaded?), are prefixes required (herdr-app requires custom mods to be prefixed), and where does Plugin enable/disable state live?
 **Proposed default:** Id = directory name; user mod with the same id overrides bundled (with a visible indicator); Plugin enable state stored in kernel settings keyed by id; no required prefix, but docs recommend a namespace prefix.
 
 ### OQ-030 — Layout contract and plugin coupling
-**Status:** Open for the stable Layout/Plugin contract. D-029 and D-055 document the [v1 hosted slots and placement](mods.md#layout).
+**Status:** Open for the stable Layout/Plugin contract. D-136 requires both [Space row rendering options](mods.md#space-row-contributions). D-029 and D-055 document the [v1 hosted slots and placement](mods.md#layout).
 **Question:** What is the stable contract between Layouts and plugins (region/node ids, shared state keys)? Can plugins read/modify other plugins' state? How do layout changes avoid breaking plugins (herdr-app requires handling absent nodes and treats ids/shared keys as stable)?
 **Proposed default:** Layouts expose named regions with stable ids; plugins mount into regions and must degrade when absent; cross-mod shared state via an explicit kernel API with namespaced keys; changing a contract id is a breaking change with a check.
 

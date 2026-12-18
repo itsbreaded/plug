@@ -35,6 +35,7 @@ The harness is **not part of the app**. It is a program launched inside a termin
 
 All are **Accepted** unless marked otherwise.
 
+- **Full customization is a product requirement (D-136).** Every product surface must expose enough context and control for mods to replace its presentation and behavior. Provide convenient defaults alongside full control. Apply this test to every new feature and track gaps in existing surfaces. See the [Space row pilot](mods.md#space-row-contributions).
 - **The terminal is the stable seed.** The Layout controls placement and presentation; the terminal subsystem stays in the kernel and works without mods. See [architecture](architecture.md) for this boundary, recovery, and trusted-code policy.
 - **Files are the authoring interface.** Changes load live and failures are visible to the developer and harness. See [mods](mods.md) for the model, supported surfaces, detached windows, and packaging.
 - **A reliable default, not a feature pile.** Match herdr for the default experience; do not move a feature into the kernel just because it is common (D-018).
