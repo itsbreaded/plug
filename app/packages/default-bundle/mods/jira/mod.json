@@ -1,0 +1,6 @@
+{
+  "id": "jira",
+  "title": "Jira",
+  "enabledByDefault": false,
+  "description": "Show Jira Cloud ticket statuses beside your Spaces.\nConnect a Jira site in plugin settings. Ticket statuses looks for a key in the Space name, Git branch, then Tab names. Hover for the summary or click to open the ticket in your browser."
+}

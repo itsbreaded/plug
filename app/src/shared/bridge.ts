@@ -56,6 +56,7 @@ export interface SettingsWrite {
 }
 
 export type HostOperation =
+  | { kind: 'openExternal'; url: string }
   | { kind: 'realpath'; path: string }
   | { kind: 'readText'; path: string }
   | { kind: 'writeText'; path: string; text: string }

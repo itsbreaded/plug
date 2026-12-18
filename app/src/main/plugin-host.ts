@@ -146,6 +146,13 @@ async function textFrom(chunks: AsyncIterable<Uint8Array>) {
 export async function invokeHost(op: HostOperation, signal: AbortSignal) {
   signal.throwIfAborted();
   switch (op.kind) {
+    case 'openExternal': {
+      const url = new URL(op.url);
+      if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Expected an HTTPS link');
+      const { shell } = await import('electron');
+      signal.throwIfAborted();
+      return shell.openExternal(url.href);
+    }
     case 'realpath':
       if (typeof op.path !== 'string' || !isAbsolute(op.path)) throw new TypeError('Expected an absolute path');
       return realpath(op.path);

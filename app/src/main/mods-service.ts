@@ -558,6 +558,7 @@ export class ModsService {
           title,
           description,
           version,
+          enabledByDefault: !('enabledByDefault' in manifest && manifest.enabledByDefault === false),
           source,
           url: changed
             ? `${this.moduleBaseUrl}/${source}/~gen-${this.revision + 1}/mods/${encodeURIComponent(dir)}/main.js`

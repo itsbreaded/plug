@@ -330,6 +330,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
       ...command,
       action: 'plugin:' + encodeURIComponent(command.pluginId) + ':' + encodeURIComponent(command.id),
     })),
+    isPluginDisabled: (id) => kernel.isPluginDisabled(id),
     toggleMod: (kind, id) => kernel.toggleMod(kind, id),
     refreshMods: () => kernel.refreshMods(),
     openOverlay: (overlay) => kernel.setOverlay(overlay),

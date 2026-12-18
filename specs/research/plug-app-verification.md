@@ -1,5 +1,11 @@
 # Plug app verification (2026-12-16)
 
+## Jira and Space rows
+
+2026-12-17, D-136/D-137 (05). [Jira](../../app/packages/default-bundle/mods/jira/main.js) uses the ordinary plugin lifecycle, settings panel, encrypted secrets and broker. The herdr port exposed three gaps. A sidebar panel could not reach individual rows, a disabled list alone could not represent a new opt-in on upgrade, and plugins lacked an HTTPS browser action. The [authoring guide](../../app/MODDING.md#space-row-contributions) documents the shared solutions. Space snapshots lack branch names, so Jira uses the existing local and remote command APIs. A disconnected machine or missing Git falls through to Tabs.
+
+[Isolated Electron test](../../app/scripts/jira.mjs) plug-jira-mxsisfnc-857j0 used a disposable core, existing empty disabled list, synthetic tickets, mock HTTP and captured browser requests. Verified default-off discovery, connection, encrypted secret reuse, independent feature and suite switches, 403 handling, hover text and clicks without Space selection. The second plugin rendered a custom button beside the badge. Its render failure and reload left Jira intact. Switching to a Layout without the slot and back restored both contributions with an attached terminal. Captured sidebar and settings at 1280 and 680 pixels. [Unit tests](../../app/tests/jira.test.ts) cover precedence, remote branch fallback, duplicate keys, refresh, late results and rejected URLs. No real Jira account, external browser or SSH host was exercised.
+
 ## Workspace restore
 
 2026-12-17, D-141 (04–07), Windows working tree based on 6d5827e. Shared-profile development previously created a new view and browser storage per launch. The renderer also dropped pending writes on shutdown and erased focus and zoom for machines absent from early snapshots.

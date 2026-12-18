@@ -1,7 +1,7 @@
 export const title = 'Default';
 export const description = 'Baseline Plug shell: Spaces sidebar, tabs, split panes, palette, settings, machines and recovery-friendly terminal panes.';
 export const pluginSlots = [
-  'sidebar.extra', 'status.right', 'workspace.bottom', 'workspace.tab',
+  'space.inline', 'sidebar.extra', 'status.right', 'workspace.bottom', 'workspace.tab',
   'workspace.overlay', 'settings.plugin', 'plugin.info', 'terminal.decoration', 'menu.pane', 'menu.tab', 'menu.space',
 ];
 
@@ -30,7 +30,12 @@ export const css = `
 .plug-space-main { display:flex; flex-direction:column; min-width:0; flex:1; gap:1px; }
 .plug-space-name { font-size:12px; font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .plug-space-folder { font-size:10px; color:var(--plug-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.plug-space-badge { font-size:9px; padding:1px 4px; border-radius:4px; background:var(--plug-raised); color:var(--plug-muted); border:1px solid var(--plug-border); max-width:80px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-space-inline { display:contents; }
+.plug-space-badge { font:inherit; font-size:10px; min-width:0; max-width:min(112px, 45%); padding:2px 5px; border:none; border-radius:4px; background:var(--plug-raised); color:var(--plug-accent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-space button.plug-space-badge { cursor:pointer; }
+.plug-space-inline .plug-plugin-error { display:none; }
+.plug-space button.plug-space-badge:focus-visible { outline:1px solid var(--plug-accent); }
+.plug-space button.plug-space-badge:hover { background:var(--plug-hover); }
 .plug-space-close, .plug-tab-close, .plug-pane-btn { display:inline-flex; align-items:center; justify-content:center; border:none; background:transparent; color:var(--plug-dim); cursor:pointer; border-radius:4px; padding:0; line-height:1; }
 .plug-space-close { width:18px; height:18px; opacity:0; flex:0 0 auto; font-size:13px; }
 .plug-space:hover .plug-space-close, .plug-space.active .plug-space-close { opacity:1; }
@@ -1493,6 +1498,16 @@ export default function createLayout(api) {
     </button>`;
   }
 
+  function spaceBadge({ label, tooltip, tone, onClick }) {
+    const color = tone === 'done' ? 'var(--plug-done)' : tone === 'working' ? 'var(--plug-working)' : undefined;
+    const props = { className: 'plug-space-badge', title: tooltip, style: { color } };
+    return onClick
+      ? html`<button type="button" ...${props} onClick=${onClick}>${label}</button>`
+      : html`<span ...${props}>${label}</span>`;
+  }
+
+  function stopRowEvent(event) { event.stopPropagation(); }
+
   function Sidebar({ collapsed, active, seenDone, appUpdate, onNewSpace, onRenameSpace, onCloseSpace }) {
     const world = api.useWorld();
     const showMenu = React.useContext(PluginMenu);
@@ -1785,6 +1800,13 @@ export default function createLayout(api) {
                   >
                     <span className=${`plug-space-mark ${working ? 'working' : ''}`} style=${{ background: spaceColors[entry.key] ? `var(--plug-ansi-${spaceColors[entry.key]})` : spaceMarkColor(entry.key) }} />
                     <span className="plug-space-name">${spaceTitle(entry.space)}</span>
+                    <span className="plug-space-inline" onPointerDown=${stopRowEvent}
+                      onClick=${stopRowEvent} onDoubleClick=${stopRowEvent} onContextMenu=${stopRowEvent}>
+                      ${api.renderPluginPanels('space.inline', {
+                        placementId: entry.key, spaceKey: entry.key, machine: entry.machine,
+                        space: entry.space, active: isActive, badge: spaceBadge,
+                      })}
+                    </span>
                     ${agentCountForSpace > 0 ? html`<span className="plug-space-count">${agentCountForSpace}</span>` : null}
                     <button
                       type="button"
@@ -2741,7 +2763,7 @@ export default function createLayout(api) {
     };
     const renderPluginList = (items) => html`<div className="plug-appearance-group">
       ${items.length === 0 ? html`<div className="plug-hint">No plugins discovered.</div>` : items.map((meta) => {
-        const disabled = settings.disabledMods.includes(`plugin:${meta.id}`) || settings.disabledMods.includes(meta.id);
+        const disabled = api.isPluginDisabled(meta.id);
         const status = api.getPluginStatus(meta.id);
         return html`<div key=${meta.id} className="plug-plugin-row" data-plugin-id=${meta.id}>
           <div className="plug-list-row-main">
@@ -2959,7 +2981,7 @@ export default function createLayout(api) {
                   && !pluginSettingsViews.some(view => view.pluginId === settingsPluginId)
                   ? html`<div className="plug-appearance-group plug-settings-pad plug-hint">${!selectedPlugin
                     ? 'This plugin is unavailable.'
-                    : settings.disabledMods.includes(`plugin:${settingsPluginId}`) || settings.disabledMods.includes(settingsPluginId)
+                    : api.isPluginDisabled(settingsPluginId)
                       ? 'Enable this plugin to access its settings.'
                       : 'This plugin has no settings available.'}</div>` : null}
               </section>` : html`<section>

@@ -904,6 +904,7 @@ export class Kernel {
         return child;
       },
       host: {
+        openExternal: (url) => call({ kind: 'openExternal', url }),
         realpath: (path) => call({ kind: 'realpath', path }),
         readText: (path) => call({ kind: 'readText', path }),
         writeText: (path, text) => call({ kind: 'writeText', path, text }),
@@ -991,7 +992,7 @@ export class Kernel {
     if (!this.api) return;
     const desired = new Map(
       this.state.mods.plugins
-        .filter((p) => !isDisabled(this.state.settings, 'plugin', p.id))
+        .filter((p) => !this.isPluginDisabled(p.id))
         .map((p) => [p.id, p]),
     );
     for (const [id, load] of this.loading) {
@@ -1531,9 +1532,9 @@ export class Kernel {
       this.applySettingsWrite(await this.bridge.setSettings(patch));
       const next = this.state.settings;
       if ('zoom' in patch) this.applyZoom(next.zoom);
-      if ('disabledMods' in patch) {
+      if ('disabledMods' in patch || 'enabledPlugins' in patch) {
         const enabled = this.state.mods.plugins.filter(({ id }) =>
-          isDisabled(previous, 'plugin', id) && !isDisabled(next, 'plugin', id));
+          this.isPluginDisabled(id, previous) && !this.isPluginDisabled(id, next));
         this.reconcilePlugins(new Set(enabled.map(({ id }) => id)));
         for (const { id } of enabled) {
           void this.reloadPlugin(id);
@@ -1562,17 +1563,26 @@ export class Kernel {
     }
   }
 
+  isPluginDisabled(id: string, settings = this.state.settings): boolean {
+    if (isDisabled(settings, 'plugin', id)) return true;
+    return this.state.mods.plugins.find(p => p.id === id)?.enabledByDefault === false &&
+      !(Array.isArray(settings.enabledPlugins) && settings.enabledPlugins.includes(id));
+  }
+
   async toggleMod(kind: 'plugin', id: string): Promise<void> {
     if (kind !== 'plugin') throw new Error('Only plugins can be enabled or disabled.');
     const key = `${kind}:${id}`;
     const disabled = Array.isArray(this.state.settings.disabledMods)
       ? [...this.state.settings.disabledMods]
       : [];
-    const currentlyDisabled = disabled.includes(key) || disabled.includes(id);
+    const currentlyDisabled = this.isPluginDisabled(id);
     const nextDisabled = currentlyDisabled
       ? disabled.filter((x) => x !== key && x !== id)
       : [...disabled.filter((x) => x !== key), key];
-    await this.setSettings({ disabledMods: nextDisabled });
+    const enabled = new Set(Array.isArray(this.state.settings.enabledPlugins) ? this.state.settings.enabledPlugins : []);
+    if (currentlyDisabled) enabled.add(id);
+    else enabled.delete(id);
+    await this.setSettings({ disabledMods: nextDisabled, enabledPlugins: [...enabled] });
   }
 
   async refreshMods(): Promise<void> {
@@ -1595,7 +1605,7 @@ export class Kernel {
       await this.handleModsSnapshot(snapshot);
       const meta = snapshot.plugins.find((plugin) => plugin.id === id);
       if (!meta) return { status: 'missing' };
-      if (isDisabled(this.state.settings, 'plugin', id)) return { status: 'disabled' };
+      if (this.isPluginDisabled(id)) return { status: 'disabled' };
       if (meta.error) return { status: 'failed', message: meta.error };
       const pending = this.loading.get(id);
       if (pending?.url === meta.url) {
@@ -1701,7 +1711,7 @@ export class Kernel {
       return this.invokeAdvertisedCommand(params, target, signal);
     }
     if (method === 'plugin.list') return this.state.mods.plugins.map((mod) => ({
-      id: mod.id, title: mod.title, version: mod.version, enabled: !isDisabled(this.state.settings, 'plugin', mod.id),
+      id: mod.id, title: mod.title, version: mod.version, enabled: !this.isPluginDisabled(mod.id),
       active: this.plugins.has(mod.id), hasError: !!this.state.pluginErrors?.[mod.id],
     }));
     if (method === 'plugin.log.list') return this.state.logs.filter((entry) => entry.event === 'plugin-lifecycle' &&
@@ -1711,8 +1721,8 @@ export class Kernel {
     if (method === 'plugin.enable' || method === 'plugin.disable') {
       const id = String(params.owner);
       if (!this.state.mods.plugins.some((item) => item.id === id)) throw new AutomationError('target_gone', 'Plugin is absent');
-      if (isDisabled(this.state.settings, 'plugin', id) === (method === 'plugin.enable')) await this.toggleMod('plugin', id);
-      return { owner: id, enabled: !isDisabled(this.state.settings, 'plugin', id) };
+      if (this.isPluginDisabled(id) === (method === 'plugin.enable')) await this.toggleMod('plugin', id);
+      return { owner: id, enabled: !this.isPluginDisabled(id) };
     }
     if (method.startsWith('plugin.pane.')) {
       const owner = String(params.owner);

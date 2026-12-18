@@ -93,6 +93,7 @@ export interface WorldSnapshot {
 }
 
 export interface ModMeta {
+  enabledByDefault?: boolean;
   id: string;
   kind: 'layout' | 'plugin' | 'theme';
   name: string;
@@ -158,6 +159,7 @@ export interface Settings {
   sidebarCollapsed: boolean;
   sounds: { enabled: boolean };
   disabledMods: string[];
+  enabledPlugins?: string[];
   [key: string]: unknown;
 }
 
@@ -229,6 +231,7 @@ export interface PluginHttpRequest {
   body?: string;
 }
 export interface PluginHost {
+  openExternal(url: string): Promise<void>;
   realpath(path: string): Promise<string>;
   readText(path: string): Promise<string>;
   writeText(path: string, text: string): Promise<void>;
@@ -364,6 +367,13 @@ export interface PluginCommand {
 }
 
 export interface PluginPlacement {
+  space?: SpaceDoc;
+  badge?(options: {
+    label: string;
+    tooltip?: string;
+    tone?: 'accent' | 'working' | 'done';
+    onClick?: () => void;
+  }): import('react').ReactNode;
   placementId?: string;
   machine?: MachineRef;
   spaceKey?: string;
@@ -410,6 +420,7 @@ export interface ResolvedMenuAction extends MenuAction {
 }
 
 export interface LayoutPluginApi {
+  isPluginDisabled(id: string): boolean;
   loadPluginMenu(target: string, placement: PluginPlacement, signal: AbortSignal,
     append: (items: ResolvedMenuAction[]) => void): void;
   getPluginViews(slot: string): Array<PluginViewRef & { title: string; unframed?: boolean }>;

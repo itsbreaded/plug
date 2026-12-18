@@ -143,10 +143,18 @@ fallback), setSetting(key, value), notify(title, body?, tone?) }`. See
 
 Give a plugin command an `automation` descriptor to expose it to `plug command list` and `plug command invoke`. Declare its description, effects, target (`space`, `tab`, `pane` or `null`), input and output schemas. The broker validates arguments and the JSON result. Use the command's `ctx.args` and resolved `ctx.placement`, and observe `ctx.signal` when awaiting work. A command can retire during reload. See the [template command](packages/mod-template/main.js) for a complete example and the [CLI guide](AUTOMATION.md) for invocation.
 
+### Optional plugins
+
+Set `"enabledByDefault": false` in mod.json to require an explicit opt-in even on existing profiles.
+Layouts use `api.isPluginDisabled(id)` for effective state and `api.toggleMod('plugin', id)` to change it.
+Keep individual feature switches in plugin settings. Stop feature timers and subscriptions when a switch
+turns off and retire the whole suite on unload. See [Jira](packages/default-bundle/mods/jira/main.js).
+
 ### Hosted views
 
 | Default slot | Placement |
 |---|---|
+| `space.inline` | Beside each Space name, with a badge helper and custom rendering |
 | `sidebar.extra` / `status.right` | Sidebar and status row |
 | `workspace.bottom` | Collapsible region below the workspace |
 | `workspace.tab` | Local tab labeled with the contribution title |
@@ -159,6 +167,43 @@ Give a plugin command an `automation` descriptor to expose it to `plug command l
 command when a Layout lacks a region. The Layout owns tab selection, region sizing, docking
 and dialog presentation. Plugin tabs do not change the shared terminal document. Cell-anchored
 geometry is a separate contract.
+
+### Space row contributions
+
+Use `space.inline` for one or more independent panels per row. A compatible Layout calls
+`api.renderPluginPanels('space.inline', placement)` with a stable `placementId`, `spaceKey`,
+`machine`, `space`, `active` and a `badge` function. Treat the Space snapshot as read-only.
+The default Layout keeps clicks, double clicks and pointer presses inside the contribution
+from selecting, renaming or dragging the row. Supply keyboard-accessible controls.
+
+```js
+export default {
+  panels: {
+    count: {
+      slot: 'space.inline',
+      render(ctx, { space, badge }) {
+        return space.tabs.length > 1
+          ? badge({ label: String(space.tabs.length), tooltip: 'Tabs', tone: 'accent' })
+          : null;
+      },
+    },
+    custom: {
+      slot: 'space.inline',
+      render(ctx, { space }) {
+        return ctx.React.createElement('button', {
+          type: 'button', onClick: () => ctx.notify(space.name, space.folder),
+        }, 'Info');
+      },
+    },
+  },
+};
+```
+
+Badge tones are `accent`, `working` and `done`. Supply `onClick` for a button.
+Use `ctx.host.openExternal(url)` for HTTPS links in the system browser.
+Keep network and Git work outside render. Subscribe to cached results with
+`ctx.React.useSyncExternalStore`. Layouts without this slot mount no row views.
+Check `ctx.views.slots()` when explaining missing UI in settings.
 
 ### Space menu actions
 
