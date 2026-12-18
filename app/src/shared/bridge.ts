@@ -58,7 +58,7 @@ export interface SettingsWrite {
 }
 
 export type HostOperation =
-  | { kind: 'pickDirectory' }
+  | { kind: 'pickDirectory'; pluginId: string; purpose: string }
   | { kind: 'openExternal'; url: string }
   | { kind: 'realpath'; path: string }
   | { kind: 'readText'; path: string }

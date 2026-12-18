@@ -245,7 +245,7 @@ export interface PluginHttpRequest {
 }
 export interface PluginHost {
   /** Choose one folder on the Plug host. Cancellation returns null. */
-  pickDirectory(): Promise<string | null>;
+  pickDirectory(purpose?: string): Promise<string | null>;
   openExternal(url: string): Promise<void>;
   realpath(path: string): Promise<string>;
   readText(path: string): Promise<string>;

@@ -40,7 +40,7 @@ export function settings(ctx) {
   }
   const choose = () =>
     update(async () => {
-      const picked = await ctx.host.pickDirectory();
+      const picked = await ctx.host.pickDirectory('mod-directory');
       if (!picked) return;
       const directory = await ctx.host.realpath(picked);
       const current = sources(ctx);

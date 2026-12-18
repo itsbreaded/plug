@@ -1,7 +1,9 @@
 import { execFile, spawn } from 'node:child_process';
-import { open, realpath, writeFile } from 'node:fs/promises';
+import { open, realpath, stat, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { isAbsolute } from 'node:path';
 import type { PluginProcessChunk, PluginProcessExit } from '@plug/sdk';
+import type { AppStorage } from './storage';
 import type { HostOperation, ProcessRequest } from '../shared/bridge';
 
 const maxBytes = 8 * 1024 * 1024;
@@ -143,16 +145,32 @@ async function textFrom(chunks: AsyncIterable<Uint8Array>) {
   return Buffer.concat(data).toString('utf8');
 }
 
-export async function invokeHost(op: HostOperation, signal: AbortSignal, owner?: Electron.BrowserWindow) {
+export async function invokeHost(
+  op: HostOperation, signal: AbortSignal, owner?: Electron.BrowserWindow, storage?: AppStorage,
+) {
   signal.throwIfAborted();
   switch (op.kind) {
     case 'pickDirectory': {
       const { dialog } = await import('electron');
+      const key = JSON.stringify([op.pluginId, op.purpose]);
+      const last = storage?.pickerDirectory(key);
+      const available = last && isAbsolute(last) && await stat(last).then(s => s.isDirectory(), () => false);
       signal.throwIfAborted();
       if (!owner || owner.isDestroyed()) throw Error('The Plug window is unavailable');
-      const result = await dialog.showOpenDialog(owner, { properties: ['openDirectory'] });
+      const result = await dialog.showOpenDialog(owner, {
+        properties: ['openDirectory'],
+        defaultPath: available ? last : homedir(),
+      });
       signal.throwIfAborted();
-      return result.canceled ? null : result.filePaths[0] ?? null;
+      const selected = result.canceled ? null : result.filePaths[0] ?? null;
+      if (selected) {
+        try {
+          storage?.rememberDirectory(key, selected);
+        } catch {
+          // A read-only profile must still be able to pick a folder.
+        }
+      }
+      return selected;
     }
     case 'openExternal': {
       const url = new URL(op.url);

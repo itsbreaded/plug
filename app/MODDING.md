@@ -344,7 +344,7 @@ export default {
 };
 ```
 
-- `await ctx.host.pickDirectory()` opens a native folder picker and returns the local path or `null` on cancellation.
+- `await ctx.host.pickDirectory('project-folder')` opens a native folder picker and returns the local path or `null` on cancellation. Use a stable purpose string per control so each remembers its own folder across sessions. Omitting it uses the plugin's default history.
 - `ctx.host.readText(path)` and `writeText(path, text)` use UTF-8 on the Plug host. Use absolute
   paths. Writes create or replace file contents. A remote Space does not change the host.
 - `await ctx.host.request({url, headers: {Authorization: 'Bearer ' + token}})` returns

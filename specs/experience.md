@@ -197,6 +197,8 @@ The renderer identifies navigation and pointer requests separately from stored v
 
 **Accepted (D-172, D-173).** Across Plug, when the user is choosing an existing value, present the choices Plug can determine. Use a folder picker for local directories, searchable lists for discovered items and switches for independent options. Build a suitable control when one is missing. Keep choices scoped to the selected machine or repository. When discovery is incomplete, provide a way to enter an unlisted value. Keep typing for search, original content, names and credentials.
 
+**Directory pickers (D-188).** Reopen each local folder picker at its own last confirmed directory across sessions. Start in the user's home directory on first use or if the remembered path is unavailable. Cancellation leaves the previous selection intact.
+
 The [choice control audit](reviews/2026-12-18-choice-controls.md) tracks remaining gaps in Space creation, worktrees, Jira and Machines.
 
 ### The workspace in practice

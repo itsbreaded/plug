@@ -83,7 +83,6 @@ export async function compile(read, refs, notes, assets = new Set()) {
               ? {
                   home: '() => ' + param + '.ctx.api.userHome() ?? ""',
                   machines: '() => ' + param + '.ctx.api.getState().world.machines',
-                  pickFolder: '() => ' + param + '.ctx.host.pickDirectory()',
                   props: '() => ' + param + '.props',
                 }[key]
               : null;

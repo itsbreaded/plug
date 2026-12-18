@@ -191,3 +191,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-185 | 2026-12-18 | [Preview a trusted Herdr layout](mods.md#editable-desktop-imports) and its plugins before importing. Offer import from that running preview to keep an editable copy. | Owner |
 | D-186 | 2026-12-18 | State explicitly in [Remote session help](experience.md#settings) that a different name connects to a separate herdr-core session on the remote machine. Extends D-183. | Owner |
 | D-187 | 2026-12-18 | [Desktop layout previews and imports](mods.md#editable-desktop-imports) must support the Files & Git divider and follow the sheet corners with the pane outline. | Owner |
+| D-188 | 2026-12-18 | Each [directory picker](experience.md#choosing-values) remembers the folder last selected from that control independently of other pickers. | Owner |

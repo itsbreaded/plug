@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { AppStorage } from '../src/main/storage';
 import { expect, test, vi } from 'vitest';
 import { invokeHost } from '../src/main/plugin-host';
 
@@ -8,10 +12,10 @@ test('the directory picker is window-owned and ignores results after unload', as
   const show = vi.mocked(dialog.showOpenDialog);
   const owner = { isDestroyed: () => false } as Electron.BrowserWindow;
   const controller = new AbortController();
-  const pick = () => invokeHost({ kind: 'pickDirectory' }, controller.signal, owner);
+  const pick = () => invokeHost({ kind: 'pickDirectory', pluginId: 'demo', purpose: 'default' }, controller.signal, owner);
   show.mockResolvedValueOnce({ canceled: true, filePaths: [] });
   expect(await pick()).toBeNull();
-  expect(show).toHaveBeenCalledWith(owner, { properties: ['openDirectory'] });
+  expect(show).toHaveBeenCalledWith(owner, { properties: ['openDirectory'], defaultPath: homedir() });
   show.mockResolvedValue({ canceled: false, filePaths: ['C:\\My Mods'] });
   expect(await pick()).toBe('C:\\My Mods');
   show.mockImplementationOnce(async () => {
@@ -19,6 +23,30 @@ test('the directory picker is window-owned and ignores results after unload', as
     return { canceled: false, filePaths: ['stale'] };
   });
   await expect(pick()).rejects.toThrow(/abort/i);
+});
+
+test('directory history survives restart per plugin and control, skipping missing folders', async ({ onTestFinished }) => {
+  const appHome = mkdtempSync(join(tmpdir(), 'plug-picker-'));
+  onTestFinished(() => rmSync(appHome, { recursive: true, force: true }));
+  const first = join(appHome, 'first');
+  mkdirSync(first);
+  const { dialog } = await import('electron');
+  const show = vi.mocked(dialog.showOpenDialog);
+  const owner = { isDestroyed: () => false } as Electron.BrowserWindow;
+  async function pick(pluginId: string, purpose: string, start: string, select?: string) {
+    show.mockResolvedValueOnce({ canceled: !select, filePaths: select ? [select] : [] });
+    const storage = new AppStorage({ appHome, bundledDir: appHome });
+    await invokeHost({ kind: 'pickDirectory', pluginId, purpose }, new AbortController().signal, owner, storage);
+    expect(show).toHaveBeenLastCalledWith(owner, { properties: ['openDirectory'], defaultPath: start });
+  }
+  await pick('a', 'mods', homedir(), first);
+  await pick('a', 'import', homedir(), appHome);
+  await pick('b', 'mods', homedir());
+  await pick('a', 'mods', first);
+  await pick('a', 'mods', first);
+  rmSync(first, { recursive: true });
+  await pick('a', 'mods', homedir());
+  await pick('a', 'import', appHome);
 });
 
 test('host keeps process arguments literal and returns nonzero exit codes', async () => {

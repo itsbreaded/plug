@@ -405,7 +405,7 @@ export async function mount(ctx, cx, root, placement, services) {
         resolveCommand = resolve;
       }),
     watchFolder: cache.watchFolder,
-    pickFolder: () => ctx.host.pickDirectory(),
+    pickFolder: (options) => ctx.host.pickDirectory(JSON.stringify([name, options?.prompt ?? ''])),
     run: (cmd, { id, ...size } = {}) => {
       if (closing) return;
       if (placement.tree?.update(cmd, id, size)) return;

@@ -37,7 +37,8 @@ try {
   await wait("!!__plug.kernel.plugins.get('mod-compat')");
   await ev(`window.picks=${JSON.stringify([null, first, first, second])};
   window.compat=__plug.kernel.plugins.get('mod-compat').ctx;
-  compat.host.pickDirectory=async()=>picks.shift();
+  window.purposes=[];
+  compat.host.pickDirectory=async purpose=>{purposes.push(purpose);return picks.shift()};
   window.tools=()=>[...document.querySelectorAll('.plug-tools .plug-btn')];
   window.panel=()=>q('[data-compat-settings]');
   window.button=name=>[...panel().querySelectorAll('button')].find(b=>b.textContent===name);
@@ -55,7 +56,9 @@ try {
     await wait('!!ready()');
   };
   assert.equal(await ev("panel().querySelectorAll('input:not([type=checkbox])').length"), 0);
+  await ev("picks.unshift(null);q('[data-import] button').click()");
   await action('Add directory');
+  assert.deepEqual(await ev('purposes'), ['herdr-source', 'mod-directory']);
   assert.equal(await ev("!!q('[data-compat-directory]')"), false);
   await action('Add directory');
   await wait('toggles().length===1');

@@ -8,6 +8,7 @@
 |---|---|
 | Terminals, runtime machine state and reported terminal status | herdr-core. Plug mirrors runtime state; it MUST NOT keep a private authoritative copy (D-002). See [Machines](herdr-core.md#machines) for saved machine ownership and read-only discovery. |
 | Shared Spaces, Tabs and structural Pane tree | herdr-core's `herdr-app` document, resolved against the live terminal list. Structural creation/close updates the shared source (D-026). |
+| [Folder picker history](experience.md#choosing-values) | Local `directory-pickers.json` alongside `view.json`, keyed by plugin ID and picker purpose. A failed history write still returns the selected directory. |
 | Active Space/Tab/Pane, focus, zoom, splitter weights, local pane moves/swaps | Plug's `view.json`. Local swaps from mods, keyboard, drag and automation use the same view operation. Direct shared swap IPC is unsupported. Resizing, moving or swapping locally does not modify the shared tree or herdr-app's home (D-026/D-036). |
 | Active Layout and Theme, settings, keybindings, plugin data | Plug's app home; not shared with herdr-app. See the [app-home file map](../app/README.md#app-home-layout). |
 | Main window bounds and maximized state | Plug's app home `window-state.json`; isolated test launches share `app/.runs/window-state.json` so the window reopens where it was last dragged (D-045). |

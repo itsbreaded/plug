@@ -317,6 +317,23 @@ export class AppStorage {
     return this.getKeys();
   }
 
+  private pickerHistory() {
+    const file = path.join(path.dirname(this.viewFile), 'directory-pickers.json');
+    const raw = readJsonFile(file);
+    const paths = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+    return { file, paths };
+  }
+
+  pickerDirectory(key: string): string | undefined {
+    const value = this.pickerHistory().paths[key];
+    return typeof value === 'string' ? value : undefined;
+  }
+
+  rememberDirectory(key: string, directory: string): void {
+    const { file, paths } = this.pickerHistory();
+    writeJsonAtomic(file, { ...paths, [key]: directory });
+  }
+
   getView(): LocalView {
     const raw = readJsonFile(this.viewFile) ?? (this.viewFile !== path.join(this.appHome, 'view.json')
       ? readJsonFile(path.join(this.appHome, 'view.json'))

@@ -21,7 +21,7 @@ export function ImportSettings({ ctx, directories }) {
   }
   function browse(directory) {
     return run(async () => {
-      const dir = directory ?? (await ctx.host.pickDirectory());
+      const dir = directory ?? (await ctx.host.pickDirectory('herdr-source'));
       if (!dir) return;
       const result = await catalog(ctx.host, dir);
       setSource(result);
