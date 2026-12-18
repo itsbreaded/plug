@@ -62,6 +62,20 @@ Run `node app/scripts/showcase.mjs` after build and repeat with `--portable` aft
 
 ## Plugin
 
+### Experimental mod compatibility
+
+**Accepted (D-169).** Load trusted herdr-app desktop JavaScript directly from a user-selected mods directory. Start with the owner's multiagent-git package unchanged. Keep this opt-in experiment independent of native mod discovery and of [OQ-018](open-questions.md#oq-018--compatibility-with-herdrs-herdr-plugintoml-plugins) about TUI executables.
+
+**Prototype contract.** A disabled-by-default plugin hosts one selected package in a workspace Tab. Each adapter owns its manifest, imports, presentation and disposal. The first translates herdr, gpui-kit and gpui-base calls to Plug services and browser controls. Use the local Space directory or an explicit test folder. Reject remote operations. Report unsupported calls in the Tab. Retire timers and handlers on replacement or unmount. Keep source and preferences separate from herdr-app.
+
+**Acceptance.** Run the unmodified package against a disposable dirty repository. Inspect a changed file and its diff, stage and unstage, switch to Explorer and open text. Check narrow and wide layouts, source reload, bad imports and recovery. Preserve the workspace on failure. Record unimplemented features before considering broader support.
+
+**Using the prototype.** Enable Mod Compatibility under Settings → Plugins. Set the trusted directory to the absolute path of the parent containing `multiagent-git/mod.json`. Keep `multiagent-git` as the package name. Open the Mod Compatibility tab. The working folder defaults to the active local terminal cwd or Space folder. The optional local override takes precedence. Git actions operate on that repository. The read-only text control does not restrict commands or protect files from trusted code. Reload remounts the package. Optional polling compares the manifest and loaded JavaScript every five seconds. After a load error fix the source and click Reload.
+
+**Evidence (2026-12-18).** The [isolated exercise](../app/scripts/mod-compat.mjs) used a copy exported from the herdr-app configuration at a90e453. Its 54 JavaScript files required no source edits. Run `node app/scripts/mod-compat.mjs <absolute-mods-directory>` after building. The Windows run passed Space following, diff, stage and unstage checked against the Git index, history, Explorer text, 1280 and 680 px captures, a deliberately broken import in the disposable copy, reload recovery and scrolling to line 2,500. No kernel or Layout changes were needed.
+
+**Limits and next check.** The [adapter](../app/packages/default-bundle/mods/mod-compat/herdr.js) implements a subset of the desktop JavaScript host. The loader recognizes line-oriented named and namespace imports of sibling JS files and declared exports. It does not implement general ESM semantics. GPUI layout, scrolling, focus, icons and events use browser approximations. Files & Git falls back to polling. Native dialogs, external overlays, command delivery, binary files, remote hosts and full Obsidian behavior remain outside the verified subset. The editor is read-only. Before enabling saves, verify expected-content checks against simultaneous disk edits. Running host processes can finish after closing the tab. No other package or runtime is certified.
+
 ### Space row contributions
 
 **Accepted (D-136).** Ship both structured badges and arbitrary plugin-rendered inline UI in the first release of this extension point. The Layout places contributions and supplies Space and Machine context. Plugins can use Layout styling for a badge or control their own content, styling and interactions. A plugin author must be able to use either path without editing a compatible Layout.

@@ -68,6 +68,7 @@ it('pairs product changes with an owning spec and delivery update or new impact 
   }
   // Dedicated entry points have known owners. Shared services span multiple specs.
   const routes: [RegExp, string[]][] = [
+    [/^app\/(?:packages\/default-bundle\/mods\/mod-compat\/|scripts\/mod-compat\.mjs$)/, ['05']],
     [/^app\/(?:src\/(?:renderer\/terminal|shared)\/terminal-link\.ts|scripts\/terminal-links\.mjs)$/, ['08']],
     [/^app\/(?:src\/(?:main|shared)\/automation|scripts\/(?:automation|codex-prompt)|packages\/default-bundle\/mods\/harness-support\/prompt)/, ['10']],
     [/^app\/(?:src\/main\/harness-startup|scripts\/harness-discovery|skills\/plug\/)/, ['11']],
