@@ -75,10 +75,10 @@ export const css = `
 .plug-splitter { flex:0 0 auto; background:transparent; position:relative; z-index:10; }
 .plug-split.row > .plug-splitter { width:6px; margin:0 -3px; cursor:col-resize; }
 .plug-split.column > .plug-splitter { height:6px; margin:-3px 0; cursor:row-resize; }
-.plug-splitter::after { content:''; position:absolute; background:var(--plug-resize-hover); opacity:0; transition:opacity .12s; }
-.plug-split.row > .plug-splitter::after { left:50%; width:1px; transform:translateX(-50%); top:0; bottom:0; }
-.plug-split.column > .plug-splitter::after { top:50%; height:1px; transform:translateY(-50%); left:0; right:0; }
-.plug-splitter:hover::after, .plug-splitter:active::after, .plug-splitter.dragging::after { opacity:1; }
+.plug-splitter::after { content:''; position:absolute; background:var(--plug-resize); pointer-events:none; transition:background-color .12s; }
+.plug-split.row > .plug-splitter::after { left:50%; width:1px; top:0; bottom:0; }
+.plug-split.column > .plug-splitter::after { top:50%; height:1px; left:0; right:0; }
+.plug-splitter:hover::after, .plug-splitter:active::after, .plug-splitter.dragging::after { background:var(--plug-resize-hover); }
 .plug-pane { position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; border-radius:0; border:0; background:var(--plug-background); overflow:hidden; }
 .plug-pane::after { content:''; position:absolute; inset:1px; z-index:40; border:1px solid transparent; border-top-left-radius:var(--plug-focus-tl,0px); border-top-right-radius:var(--plug-focus-tr,0px); border-bottom-right-radius:var(--plug-focus-br,0px); border-bottom-left-radius:var(--plug-focus-bl,0px); pointer-events:none; }
 .plug-pane.dragging-source { opacity:.55; }

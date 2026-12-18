@@ -2381,7 +2381,7 @@ async function main() {
         splitterRestOpacity: getComputedStyle(document.querySelector('.plug-splitter'), '::after').opacity,
       };
     })()`);
-    check('terminalAreaFlushWithoutDividers', flushInfo.workspacePadding === '0px' && flushInfo.paneBorder === '0px' && flushInfo.paneRadius === '0px' && flushInfo.firstFlush && flushInfo.lastFlush && flushInfo.innerGap && flushInfo.activeBorder?.width === '1px' && !/rgba\(0, 0, 0, 0\)|transparent/.test(flushInfo.activeBorder?.color || '') && /rgba\(0, 0, 0, 0\)|transparent/.test(flushInfo.inactiveBorderColor || '') && flushInfo.splitterRestOpacity === '0', flushInfo);
+    check('terminalAreaFlushWithThinDividers', flushInfo.workspacePadding === '0px' && flushInfo.paneBorder === '0px' && flushInfo.paneRadius === '0px' && flushInfo.firstFlush && flushInfo.lastFlush && flushInfo.innerGap && flushInfo.activeBorder?.width === '1px' && !/rgba\(0, 0, 0, 0\)|transparent/.test(flushInfo.activeBorder?.color || '') && /rgba\(0, 0, 0, 0\)|transparent/.test(flushInfo.inactiveBorderColor || '') && flushInfo.splitterRestOpacity === '1', flushInfo);
     await sleep(150);
     const cornerInfo = await cdp.evaluate(`(() => {
       const panes = [...document.querySelectorAll('.plug-workspace .plug-pane')];

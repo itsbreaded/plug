@@ -16,6 +16,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
+- Verified [one-pixel split pane dividers](experience.md#terminal-and-multiplexer-behavior-herdr-parity-target) under D-113.
+
 - Verified [tab indicator alignment and the shared idle dot](experience.md#default-shell) under D-112.
 
 - Verified [Agents row layout](experience.md#default-shell) under D-111.
