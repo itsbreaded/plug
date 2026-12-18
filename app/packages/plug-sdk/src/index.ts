@@ -131,6 +131,10 @@ export interface ThemeTokens {
   selected: string;
   accent: string;
   working: string;
+  workingIndicator?: 'spinner' | 'pulse';
+  shadow?: string;
+  scrim?: string;
+  colorScheme?: 'light' | 'dark';
   blocked: string;
   done: string;
   danger: string;

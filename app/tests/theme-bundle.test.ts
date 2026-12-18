@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { FALLBACK_THEME, validateTheme } from '../src/renderer/src/app/theme';
+import { FALLBACK_THEME, themeCssVariables, validateTheme } from '../src/renderer/src/app/theme';
 
 const bundle = (rel: string) => fileURLToPath(new URL(`../packages/default-bundle/${rel}`, import.meta.url));
 
@@ -15,6 +15,18 @@ describe('theme tokens', () => {
       expect(theme.background).toMatch(/^#/);
       expect(typeof theme.selectionBg).toBe('string');
     }
+  });
+
+  it('keeps optional appearance tokens and defaults older themes', () => {
+    const theme = validateTheme({ ...FALLBACK_THEME, workingIndicator: 'pulse',
+      shadow: '#33221166', scrim: '#11223388', colorScheme: 'dark' });
+    expect(theme.workingIndicator).toBe('pulse');
+    expect(theme.colorScheme).toBe('dark');
+    expect(themeCssVariables(theme)).toMatchObject({ '--plug-shadow': '#33221166', '--plug-scrim': '#11223388' });
+    expect(themeCssVariables(validateTheme(FALLBACK_THEME))['--plug-shadow']).toBeTruthy();
+    expect(() => validateTheme({ ...FALLBACK_THEME, workingIndicator: 'unknown' })).toThrow(/workingIndicator/);
+    expect(() => validateTheme({ ...FALLBACK_THEME, colorScheme: 'unknown' })).toThrow(/colorScheme/);
+    expect(() => validateTheme({ ...FALLBACK_THEME, shadow: 'not a color' })).toThrow(/shadow/);
   });
 
   it('rejects missing colors, invalid colors and short ansi palettes', () => {

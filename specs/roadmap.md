@@ -16,6 +16,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
+- Audited [default layout theme coverage](experience.md#themes-and-look) under D-104.
+
 - **D-105** [Startup guidance and recovery checks](research/plug-app-verification.md#startup-guidance) cover five Windows launch integrations. Codex and the remaining inventory need verified additive startup routes (04, 06, 11).
 
 - **D-102** [Direct clicks animate by default](research/plug-app-verification.md#pane-focus-animation) in a fresh profile (07).

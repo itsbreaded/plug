@@ -126,6 +126,8 @@ running app; it appears in Settings → Plugins and can be disabled like any use
 
 ## Theme mods
 
+Optional `workingIndicator` selects `spinner` (default) or `pulse` for both tabs and Agents. Both use `working` for color. `shadow` and `scrim` are optional colors for drop shadows and modal backdrops. `colorScheme` optionally sets `light` or `dark` for native controls.
+
 `themes/<id>.json` must be a JSON object with these color strings: `background`, `foreground`,
 `muted`, `dim`, `border`, `chrome`, `surface`, `raised`, `hover`, `selected`, `accent`, `working`,
 `blocked`, `done`, `danger`, `warning`, `scrollbar`, `scrollbarHover`, `resize`, `resizeHover`, and

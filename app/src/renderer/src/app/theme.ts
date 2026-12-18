@@ -94,6 +94,24 @@ export function validateTheme(raw: unknown): ThemeTokens {
     ansi: ansi.slice(0, 16).map(String),
   };
   if (typeof record.name === 'string') theme.name = record.name;
+  for (const key of ['shadow', 'scrim'] as const) {
+    if (record[key] === undefined) continue;
+    if (!isColor(record[key])) throw new Error(`theme.${key} must be a color string`);
+    theme[key] = record[key].trim();
+  }
+  const { workingIndicator, colorScheme } = record;
+  if (workingIndicator !== undefined) {
+    if (workingIndicator !== 'spinner' && workingIndicator !== 'pulse') {
+      throw new Error('theme.workingIndicator must be "spinner" or "pulse"');
+    }
+    theme.workingIndicator = workingIndicator;
+  }
+  if (colorScheme !== undefined) {
+    if (colorScheme !== 'light' && colorScheme !== 'dark') {
+      throw new Error('theme.colorScheme must be "light" or "dark"');
+    }
+    theme.colorScheme = colorScheme;
+  }
   if (record.scrollbar !== undefined) {
     if (!isColor(record.scrollbar)) throw new Error('theme.scrollbar must be a color string');
     theme.scrollbar = record.scrollbar.trim();
@@ -135,6 +153,8 @@ export function themeCssVariables(theme: ThemeTokens): Record<string, string> {
     typeof theme.selectionBg === 'string'
       ? theme.selectionBg
       : `color-mix(in srgb, ${theme.accent} 32%, transparent)`;
+  vars['--plug-shadow'] = theme.shadow ?? 'rgb(0 0 0 / 35%)';
+  vars['--plug-scrim'] = theme.scrim ?? 'rgb(0 0 0 / 45%)';
   vars['--plug-font-ui'] = '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif';
   vars['--plug-font-mono'] = '"Cascadia Mono", "Consolas", "Courier New", monospace';
   return vars;
@@ -143,6 +163,7 @@ export function themeCssVariables(theme: ThemeTokens): Record<string, string> {
 export function applyTheme(theme: ThemeTokens): void {
   const root = document.documentElement;
   for (const [key, value] of Object.entries(themeCssVariables(theme))) root.style.setProperty(key, value);
+  root.style.colorScheme = theme.colorScheme ?? 'normal';
   document.body.style.background = theme.background;
   document.body.style.color = theme.foreground;
 }

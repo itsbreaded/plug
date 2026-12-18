@@ -36,6 +36,8 @@ The v1 renderer broker does not expose arbitrary filesystem/subprocess APIs, cus
 
 ## Theme
 
+**Accepted (D-104).** Optional appearance tokens control the working indicator, shadow and backdrop colors, and native control color scheme. Themes that omit these tokens retain the default appearance.
+
 A Theme applies to the Layout and is inherited by plugins by default (D-007). v1 uses JSON tokens and CSS custom properties (D-024, D-029); theme changes also reach live terminals without replacing their emulators (D-037). Override precedence, density/structure changes and whether the UI should optionally follow the terminal palette remain open (OQ-024). See [theme authoring](../app/MODDING.md#theme-mods) for current tokens.
 
 ## v1 package formats (D-029)

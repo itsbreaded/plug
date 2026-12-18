@@ -1,4 +1,7 @@
 {
+  "colorScheme": "light",
+  "shadow": "#20324d40",
+  "scrim": "#20324d4d",
   "name": "Paper Light",
   "background": "#f6f7f9",
   "foreground": "#1c2430",
