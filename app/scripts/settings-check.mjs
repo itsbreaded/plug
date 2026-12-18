@@ -45,6 +45,17 @@ try {
   await search('pane-focus','Pane focus animation');
   await search('keybindings','Key Bindings');
   await search('zoom','Zoom');
+  await search('startup guidance', 'About Harness Support');
+  await ev("$('.plug-settings-result').click()");
+  await wait("!!$('dialog.plug-plugin-info[open]') && $('dialog').textContent.includes('Manual guidance')");
+  const initialTheme = await ev("api.getState().settings.theme");
+  const oldSurface = await ev("getComputedStyle($('dialog')).backgroundColor");
+  await ev("api.setSettings({theme:'cyberpunk'})");
+  await wait("getComputedStyle($('dialog')).backgroundColor !== " + JSON.stringify(oldSurface));
+  await cdp.screenshot(join(run.screensDir, 'plugin-info-theme.png'));
+  await ev("$('dialog .plug-modal-close').click()");
+  await wait("!$('dialog') && $('.plug-settings-search-input').value==='startup guidance'");
+  await ev("api.setSettings({theme:" + JSON.stringify(initialTheme) + "})");
   await search('nonsense-xyz',undefined);
   await ev("clickTab('Key Bindings')");
   await search('Machines','Machines');

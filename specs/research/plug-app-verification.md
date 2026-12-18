@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Plugin information
+
+2026-12-17, D-116. Isolated settings-check.mjs run plug-settings-mxsbwg7e-ez4kx verified all row icons, an enabled fixture with settings, the same popup from the settings header, a saved field after dismissal, disabled static information, Escape focus return, search, live theme change and both bundled reports. Captured 1280 and 680 px. Packaged startup-guidance.mjs run plug-guidance-mxsbw6kc-owkyx reached the exact introduction from the info icon and passed all 26 request checks. This replaces the older gear route for read-only reports.
+
 ## Harness notification titles
 
 2026-12-17, D-107. Isolated app/scripts/sidebar-notifications.mjs run plug-sidebar-mxsatv66-hr9m2 showed “Codex finished” alone at 1120 and 620 px and verified click-to-focus and dismissal. Tests in terminal-notes.test.ts cover done, blocked, error, exit, missing app, aliases and remote routing. Windows receives the same title and empty body. Native banners and Windows activation remain unverified because background tests suppress OS notifications.

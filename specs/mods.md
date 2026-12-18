@@ -22,6 +22,8 @@ A Layout defines the app shell, not the per-Space pane arrangement. It hosts ker
 
 ## Plugin
 
+**Accepted (D-116).** Use the first line of a plugin description as its summary and show all paragraphs in the themed information dialog. Resolve optional read-only `plugin.info` panels by plugin ID through the existing panel lifecycle. Disabled plugins retain static information without running code. See [Settings](experience.md#settings).
+
 Plugins build on a Layout (D-009). Allowed contributions include panels and tab views, modals/overlays, palette commands, key actions, settings pages, status items, terminal decorations, notifications/sounds and background services. The full shell and theme are separate mod kinds. This permission is not a claim that every surface has a v1 API.
 
 Plugins are not limited to display. They may use any code, including (accepted, D-008):

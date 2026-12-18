@@ -129,11 +129,11 @@ try {
   host = await launchApp(run, { windowState: join(run.runDir, 'window.json') });
   const { cdp } = host;
   await cdp.evaluate("window.api=__plug.kernel.getApi(); api.openOverlay('settings:plugins'); true");
-  const gear = 'document.querySelector(\'[data-plugin-id="harness-support"] button[aria-label$=" settings"]\')';
-  await cdp.waitFor('!!' + gear);
-  await cdp.evaluate(gear + '.click()');
-  const area = "document.querySelector('.plug-settings-content')";
-  await cdp.waitFor(area + ".textContent.includes('Manual guidance')");
+  const info = 'document.querySelector(\'[data-plugin-id="harness-support"] .plug-plugin-info-button\')';
+  await cdp.waitFor('!!' + info);
+  await cdp.evaluate(info + '.click()');
+  const area = "document.querySelector('dialog.plug-plugin-info[open]')";
+  await cdp.waitFor(area + "?.textContent.includes('Manual guidance')");
   const coverage = call(['integration', 'list']);
   assert.equal(coverage.length, 27);
   assert.deepEqual(coverage.filter(row => row.startup === 'direct_and_shell').map(row => row.harness).sort(),

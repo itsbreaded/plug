@@ -16,6 +16,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
+- **D-116** [Plugin information](research/plug-app-verification.md#plugin-information) is accessible from the list and editor (05, 07, 11).
+
 - Verified [per-theme hue adjustment and reset](experience.md#themes-and-look) under D-114.
 
 - Verified [one-pixel split pane dividers](experience.md#terminal-and-multiplexer-behavior-herdr-parity-target) under D-113.

@@ -145,7 +145,15 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-plugin-row { display:flex; gap:10px; padding:12px 13px; flex-wrap:wrap; align-items:center; }
 .plug-plugin-row + .plug-plugin-row { border-top:1px solid var(--plug-border); }
 .plug-plugin-row .plug-list-row-main { flex:1 1 205px; overflow-wrap:anywhere; }
-.plug-plugin-row button:first-of-type { margin-left:auto; }
+.plug-plugin-info-button { display:inline-grid; place-items:center; width:23px; height:23px; border:0; border-radius:5px; padding:0; background:transparent; color:var(--plug-muted); cursor:pointer; }
+.plug-plugin-info-button:hover, .plug-plugin-info-button:focus-visible { background:var(--plug-hover); color:var(--plug-accent); }
+dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 32px)); font:inherit; color:var(--plug-foreground); }
+dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
+.plug-plugin-info .plug-modal-body { font-size:13px; line-height:1.55; overflow-wrap:anywhere; }
+.plug-plugin-info .plug-modal-body > * { flex-shrink:0; }
+.plug-plugin-info .plug-settings-pad, .plug-plugin-info .plug-modal-body .plug-modal-body { padding:0; }
+.plug-plugin-info .plug-modal-body p { margin:0; }
+.plug-plugin-info .plug-modal-body ul { padding-left:18px; margin:0; }
 @media (max-width:800px) {
   .plug-overlay .plug-modal.settings-modal { width:94vw; height:86vh; max-height:90vh; }
   .plug-modal .plug-settings-nav { flex-basis:140px; width:140px; }
@@ -393,6 +401,7 @@ export default function createLayout(api) {
     'chevron-down': html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
     spinner: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.4" stroke-opacity="0.24"/><path d="M12 2.6a9.4 9.4 0 0 1 9.4 9.4"/></svg>`,
     plus: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>`,
+    info: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.2"/></svg>`,
     settings: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>`,
     sidebar: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 4v16"/></svg>`,
     search: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>`,
@@ -1902,6 +1911,27 @@ export default function createLayout(api) {
       .map(result => result.entry);
   }
 
+  function PluginInfoDialog({ plugin, views, dismiss }) {
+    const dialog = useRef(null);
+    React.useLayoutEffect(() => {
+      dialog.current.showModal();
+    }, []);
+    return html`<dialog ref=${dialog} className="plug-modal plug-plugin-info" data-plug-escape-local
+      aria-label=${'About ' + plugin.title} onClose=${dismiss}
+      onClick=${event => { if (event.target === event.currentTarget) dialog.current.close(); }}>
+      <div className="plug-modal-head">
+        <span className="plug-modal-title">${plugin.title}</span>
+        <button type="button" className="plug-modal-close" aria-label="Close plugin information"
+          onClick=${() => dialog.current.close()}>×</button>
+      </div>
+      <div className="plug-modal-body">
+        ${(plugin.description || (views.length ? '' : 'This plugin does not provide a description.'))
+          .split(/\n+/).filter(Boolean).map((paragraph, index) => html`<p key=${index}>${paragraph}</p>`)}
+        ${views.map(view => api.renderPluginPanels('plugin.info', {}, view))}
+      </div>
+    </dialog>`;
+  }
+
   function SettingsModal() {
     const overlay = api.useOverlay();
     const overlayName = typeof overlay === 'string' ? overlay : '';
@@ -1909,6 +1939,7 @@ export default function createLayout(api) {
     const state = api.useKernelState();
     const { settings, world, mods } = state;
     const [tab, setTab] = useState('appearance');
+    const [infoId, setInfoId] = useState(null);
     const [query, setQuery] = useState('');
     const searchContent = useRef(null);
     const [keyFilter, setKeyFilter] = useState('');
@@ -1920,6 +1951,7 @@ export default function createLayout(api) {
     const [fontSize, setFontSize] = useState(String(settings.terminalFontSize));
     useEffect(() => {
       if (!settingsOpen) return;
+      setInfoId(null);
       const forced = overlayName.includes(':') ? overlayName.slice(overlayName.indexOf(':') + 1) : '';
       if (['appearance', 'terminal', 'mods', 'plugins', 'machines', 'keys', 'about'].includes(forced)) setTab(forced === 'mods' ? 'appearance' : forced);
       setQuery('');
@@ -1932,6 +1964,13 @@ export default function createLayout(api) {
     const themes = api.getEnabledThemes();
     const errors = api.getDiagnosticsSummary();
     const pluginSchemas = api.getPluginSettingsSchemas();
+    const infoViews = api.getPluginViews?.('plugin.info') ?? [];
+    const infoPlugin = mods.plugins.find(plugin => plugin.id === infoId);
+    const infoButton = plugin => html`<button type="button" className="plug-plugin-info-button"
+      title=${'About ' + plugin.title} aria-label=${'About ' + plugin.title} aria-haspopup="dialog"
+      onClick=${event => { event.currentTarget.focus(); setInfoId(plugin.id); }}>
+      <${Icon} name="info" size=${16} />
+    </button>`;
     const info = state.info;
     const sections = [
       ['appearance', 'Appearance'],
@@ -1965,7 +2004,11 @@ export default function createLayout(api) {
       setting('appearance', 'Open user layouts', 'Open the user layouts folder', 'folder mods layouts'),
       setting('appearance', 'Open user themes', 'Open the user themes folder', 'folder mods themes'),
       setting('plugins', 'Plugin Settings', 'Settings exposed by enabled plugins', 'plugins mods preferences'),
-      ...mods.plugins.map((m) => setting('plugins', `Plugin: ${m.title}`, m.id, `${m.description || ''} mod plugins`)),
+      ...mods.plugins.map(plugin => ({
+        ...setting('plugins', 'About ' + plugin.title, plugin.description?.split('\n')[0] || plugin.id,
+          [plugin.id, plugin.description, ...infoViews.filter(view => view.pluginId === plugin.id).map(view => view.title)].join(' ')),
+        infoId: plugin.id,
+      })),
       ...pluginSchemas.map((s) => setting('plugins', `Plugin settings: ${s.title}`, s.pluginId, 'plugin settings preferences ' + s.fields.map(field=>field.label).join(' '))),
       setting('plugins', 'Open user mods', 'Open the user plugins folder', 'folder plugins mods'),
       setting('machines', 'From SSH config', 'Refresh suggestions from SSH hosts', 'discover auto detected configuration'),
@@ -1993,10 +2036,11 @@ export default function createLayout(api) {
           <div className="plug-list-row-main">
             <div className="plug-list-row-title">
               <span>${meta.title}</span>
+              ${infoButton(meta)}
               <span className="plug-tag">${meta.source}</span>
               ${meta.error ? html`<span className="plug-tag error">error</span>` : null}
             </div>
-            <div className="plug-list-row-sub">${meta.description || meta.id}${meta.error ? ` · ${meta.error}` : ''}</div>
+            <div className="plug-list-row-sub">${meta.description?.split('\n')[0] || meta.id}${meta.error ? ` · ${meta.error}` : ''}</div>
           </div>
           <button
             type="button"
@@ -2043,6 +2087,8 @@ export default function createLayout(api) {
       </div>`;
     };
     return html`<div className="plug-overlay center" onMouseDown=${(e) => { if (e.target === e.currentTarget) api.openOverlay(null); }}>
+      ${infoPlugin ? html`<${PluginInfoDialog} plugin=${infoPlugin} dismiss=${() => setInfoId(null)}
+        views=${infoViews.filter(view => view.pluginId === infoId)} />` : null}
       <div className="plug-modal settings-modal" role="dialog" aria-label="Settings" onMouseDown=${(e) => e.stopPropagation()}>
         <aside className="plug-settings-nav">
           <div className="plug-settings-nav-label">Settings</div>
@@ -2085,7 +2131,7 @@ export default function createLayout(api) {
                     key=${`${entry.section}:${entry.title}:${idx}`}
                     type="button"
                     className="plug-settings-result"
-                    onClick=${() => { setQuery(''); setKeyFilter(entry.actionName || ''); setTab(entry.section); }}
+                    onClick=${() => { if (entry.infoId) { setInfoId(entry.infoId); return; } setQuery(''); setKeyFilter(entry.actionName || ''); setTab(entry.section); }}
                   >
                     <span className="plug-settings-result-title">${entry.title}</span>
                     <span className="plug-settings-result-sub">${entry.page ? entry.sub : entry.sectionName + ' · ' + entry.sub}</span>
@@ -2170,7 +2216,7 @@ export default function createLayout(api) {
                 ${renderPluginList(mods.plugins)}
               </section>
               ${pluginSchemas.map(schema => html`<section key=${schema.pluginId}>
-                <h3>${schema.title}</h3>
+                <h3><span className="plug-form-row">${schema.title} ${infoButton({ id: schema.pluginId, title: schema.title })}</span></h3>
                 <div className="plug-appearance-group plug-settings-pad">
                   <div className="plug-form-grid">
                     ${schema.fields.map(field => renderPluginField(schema.pluginId, field))}
