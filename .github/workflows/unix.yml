@@ -1,0 +1,88 @@
+name: Unix desktop
+on:
+  push:
+    branches: [main, desktop-platforms]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x86_64
+            digest: c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+          - runner: macos-15
+            target: macos-aarch64
+            digest: 42627cb9328d181b80aaa82f64e4f404fd7df12f9f8c723269d7208d5ea76d09
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Package and extract for testing
+        run: |
+          version=$(node -p "require('./package.json').version")
+          dest="$RUNNER_TEMP/Plug test"
+          mkdir -p "$dest"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            npx --no-install electron-builder --linux dir --x64 --publish never
+            archive="Plug-$version-linux-x64.tar.gz"
+            tar -czf "$archive" -C dist/installer linux-unpacked
+            tar -xzf "$archive" -C "$dest"
+            echo "DESKTOP=$dest/linux-unpacked/plug-desktop" >> "$GITHUB_ENV"
+          else
+            npx --no-install electron-builder --mac dir --arm64 --publish never
+            archive="Plug-$version-mac-arm64.zip"
+            ditto -c -k --keepParent dist/installer/mac-arm64/Plug.app "$archive"
+            ditto -x -k "$archive" "$dest"
+            echo "DESKTOP=$dest/Plug.app/Contents/MacOS/Plug" >> "$GITHUB_ENV"
+          fi
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+      - name: Install verified test core
+        run: |
+          mkdir "$RUNNER_TEMP/core"
+          cd "$RUNNER_TEMP/core"
+          curl -fsSL --retry 3 https://releases.herdr.dev/core/0.1.23/herdr-core-${{ matrix.target }}.tar.gz -o core.tgz
+          echo "${{ matrix.digest }}  core.tgz" | shasum -a 256 -c -
+          tar xzf core.tgz
+          ln -sf herdr-core hc
+          ./hc --version
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Test extracted desktop and CLI
+        run: |
+          cli="$(dirname "$DESKTOP")/bin/plug"
+          "$cli" --skill
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            for sandbox in node_modules/electron/dist/chrome-sandbox "$(dirname "$DESKTOP")/chrome-sandbox"; do
+              sudo chown root:root "$sandbox"
+              sudo chmod 4755 "$sandbox"
+            done
+            xvfb-run -a npm run test:contract
+            xvfb-run -a node scripts/structure-check.mjs "$DESKTOP" "$cli"
+          else
+            npm run test:contract
+            node scripts/structure-check.mjs "$DESKTOP" "$cli"
+          fi
+      - run: npm run test:unit
+      - uses: actions/upload-artifact@v6
+        with:
+          name: plug-${{ matrix.target }}
+          if-no-files-found: error
+          path: app/${{ env.ARCHIVE }}

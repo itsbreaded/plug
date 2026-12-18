@@ -1,5 +1,7 @@
 # Harness self-discovery
 
+On Unix use "$PLUG_CLI" --skill in a newly launched local terminal. Preserve the core login PATH when none is supplied. Automatic Windows harness shims remain Windows-specific.
+
 For delegated work, cover the [stock hc launch and reporting workflow](subagents.md#launch-and-coordination) in harness guidance (D-156).
 
 **Accepted · D-066 · Day one.** Uses the [external automation API](automation.md). See the [delivery register](roadmap.md#delivery-register) for current coverage. A developer opens a fresh agent in Plug and asks “Add a collapsible Git panel to this workspace.” The agent can discover where it is, how to inspect the running app, where to put a user mod and how to verify the change. The developer never needs to mention Plug or teach the agent its CLI.

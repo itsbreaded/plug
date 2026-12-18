@@ -1,3 +1,4 @@
+import net from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +8,7 @@ import { IsolationRefusal, SCHEMA, verifyIsolation } from '../src/main/isolation
 const roots: string[] = [];
 
 function makeIsolatedRun() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plug-iso-test-'));
+  const root = fs.mkdtempSync(path.join(process.platform === 'win32' ? os.tmpdir() : fs.realpathSync('/tmp'), 'plug-iso-test-'));
   roots.push(root);
   const runId = `plug-test-${Math.random().toString(36).slice(2, 10)}`;
   const runDir = path.join(root, runId);
@@ -30,7 +31,11 @@ function makeIsolatedRun() {
   ]) {
     fs.mkdirSync(dir, { recursive: true });
   }
-  const socketPath = `\\\\.\\pipe\\${runId}`;
+  const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\${runId}` : path.join(runDir, 'hc.sock');
+  if (process.platform !== 'win32') {
+    fs.chmodSync(runDir, 0o700);
+    servers.push(net.createServer().listen(socketPath));
+  }
   const coreId = 'core-' + Math.random().toString(16).slice(2);
   const manifest = {
     schema: SCHEMA,
@@ -76,7 +81,9 @@ function makeIsolatedRun() {
   };
 }
 
+const servers: net.Server[] = [];
 afterEach(() => {
+  for (const server of servers.splice(0)) server.close();
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 

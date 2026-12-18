@@ -26,7 +26,7 @@ Match **herdr-app desktop** for interoperability and runtime-loaded UI, and use 
 
 ## The owner and the loop
 
-Primary user: the owner, a single developer using this as their daily cross-machine command center for agents and terminals. Windows is the first release and the owner's only intended platform. Consider portability from the start without making macOS/Linux builds a release gate (D-023).
+Primary user: the owner, a single developer using this as their daily cross-machine command center for agents and terminals. Windows stability takes priority across the Windows, Linux and macOS desktop releases (D-168).
 
 The owner mostly works on the bundled experience. A Layout is customized by deriving it, leaving the source intact (D-022).
 

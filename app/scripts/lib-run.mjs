@@ -85,21 +85,22 @@ export function prepareRun(options = {}) {
   const prefix = options.prefix || 'plug-app';
   const runId = options.runId || `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   if (!/^plug-[a-z0-9-]+$/i.test(runId)) throw new Error('invalid isolated runId: ' + runId);
-  const parent = options.runsDir || runsDir;
+  const parent = options.runsDir || (process.platform === 'win32' ? runsDir : fs.realpathSync('/tmp'));
   fs.mkdirSync(parent, { recursive: true });
   const runDir = join(parent, runId);
   if (fs.existsSync(runDir)) throw new Error('run dir already exists: ' + runDir);
-  fs.mkdirSync(runDir, { recursive: true });
+  fs.mkdirSync(runDir, { mode: 0o700 });
   const run = {
     runId,
     runDir,
     session: runId,
-    socketPath: `\\\\.\\pipe\\${runId}`,
+    socketPath: process.platform === 'win32' ? `\\\\.\\pipe\\${runId}` : join(runDir, 'hc.sock'),
     appHome: join(runDir, 'app-home'),
   };
   for (const d of ['app-home', 'home', 'config', 'state', 'data', 'runtime', 'cache', 'localappdata', 'work', 'screens', 'omp-agent']) {
     fs.mkdirSync(join(runDir, d), { recursive: true });
   }
+  if (process.platform !== 'win32') fs.chmodSync(join(runDir, 'runtime'), 0o700);
   run.env = makeIsolatedEnv(run);
   run.stateDir = join(run.env.XDG_STATE_HOME, 'herdr-core', run.env.HC_SESSION);
   run.configDir = join(run.env.XDG_CONFIG_HOME, 'herdr-core');
@@ -125,7 +126,12 @@ export function verifyNoDefaultEndpoint(run) {
   if (/-default\.sock$/i.test(run.socketPath) || /herdr-core/i.test(run.socketPath) || /default/i.test(run.socketPath)) {
     throw new Error('isolated socket looks like a default pipe');
   }
-  if (!/^\\\\\.\\pipe\\plug-[a-z0-9-]+$/i.test(run.socketPath)) {
+  if (process.platform !== 'win32') {
+    const dir = fs.lstatSync(run.runDir);
+    if (!dir.isDirectory() || dir.uid !== process.getuid() || dir.mode & 0o077 ||
+        fs.realpathSync(run.runDir) !== run.runDir || run.socketPath !== join(run.runDir, 'hc.sock') ||
+        run.env.HC_SOCKET !== run.socketPath || run.env.HC_SESSION !== run.runId) throw Error('Invalid isolated Unix endpoint');
+  } else if (!/^\\\\\.\\pipe\\plug-[a-z0-9-]+$/i.test(run.socketPath)) {
     throw new Error('isolated socket is not a dedicated plug pipe');
   }
   const home = resolve(os.homedir());
@@ -202,6 +208,7 @@ function verifyFramedHello(pipePath, expectedCoreId) {
 
 export async function startIsolatedCore(run) {
   verifyNoDefaultEndpoint(run);
+  if (process.platform !== 'win32' && fs.lstatSync(run.socketPath, { throwIfNoEntry: false })) throw Error('Socket already exists');
   const res = hcCommand(['server', 'start'], run.env);
   if (res.status !== 0) {
     throw new Error('isolated hc server start failed: ' + (res.stderr || res.stdout));
@@ -299,9 +306,9 @@ export function freePort() {
 }
 
 export async function launchApp(run, options = {}) {
-  const electronPath = run.versions?.electronPath || require('electron');
+  const electronPath = options.packaged || run.versions?.electronPath || require('electron');
   const cdpPort = await freePort();
-  const args = [options.entry ?? '.', `--remote-debugging-port=${cdpPort}`];
+  const args = [...(options.packaged ? [] : [options.entry ?? '.']), `--remote-debugging-port=${cdpPort}`];
   const env = { ...run.env, ELECTRON_ENABLE_LOGGING: '1' };
   if (options.sharedDev) {
     verifyNoDefaultEndpoint(run);

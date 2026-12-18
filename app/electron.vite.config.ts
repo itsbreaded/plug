@@ -4,7 +4,7 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin()],
+    plugins: [externalizeDepsPlugin({ exclude: ['smol-toml'] })],
     resolve: { alias: { '@shared': resolve(__dirname, 'src/shared') } },
     build: {
       outDir: 'out/main',

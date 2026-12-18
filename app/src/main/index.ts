@@ -1,3 +1,4 @@
+import { unixCoreSocket } from './unix-core';
 import { notificationAudio, pluginNotificationKey } from '../shared/notification-sounds';
 import { terminalWebUrl } from '../shared/terminal-link';
 import fs from 'node:fs';
@@ -129,13 +130,12 @@ if (isolationFailure) {
 function defaultPipePath(): string {
   const envSocket = process.env.HC_SOCKET;
   if (envSocket) return envSocket;
+  if (process.platform !== 'win32') return unixCoreSocket(process.env, os.homedir(), process.getuid!());
   const sessionRaw = process.env.HC_SESSION?.trim() || 'default';
   const session = sessionRaw.replace(/[^a-zA-Z0-9._-]/g, '-');
   const rawUser = process.env.USERNAME || process.env.USER || os.userInfo().username || 'user';
-  const user = process.platform === 'win32' ? rawUser.replace(/[^a-zA-Z0-9]/g, '') : rawUser;
-  if (process.platform === 'win32') return `\\\\.\\pipe\\herdr-core-${user}-${session}.sock`;
-  const runtime = process.env.XDG_RUNTIME_DIR || os.tmpdir();
-  return path.join(runtime, `herdr-core-${user}-${session}.sock`);
+  const user = rawUser.replace(/[^a-zA-Z0-9]/g, '');
+  return `\\\\.\\pipe\\herdr-core-${user}-${session}.sock`;
 }
 
 function readSshHosts(): string[] {

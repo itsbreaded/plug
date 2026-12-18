@@ -1,5 +1,7 @@
 # External automation
 
+Linux and macOS packages carry bin/plug alongside the desktop executable. The CLI uses a private Unix socket and case-sensitive home comparisons.
+
 For background delegation and its relationship to pane-based agent commands, see [subagents](subagents.md#scope-and-ownership) (D-156).
 
 **Accepted scope · D-057.** A script or an agent inside a terminal can inspect and operate Plug, including creating Spaces, Tabs and Panes. Use the [operation tracker](automation-parity.md) to track verification against the [Herdr operation inventory](research/herdr-notes.md#external-automation-inventory). Preserve [desktop sharing](herdr-core.md#sharing-with-herdr-app-desktop), [terminal reliability](architecture.md#terminal-subsystem) and [mod ownership](mods.md). No embedded agent.

@@ -171,3 +171,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-165 | 2026-12-18 | Move sounds to Settings → [Notifications](experience.md#notification-sounds). Distinguish agent events by default, follow Herdr’s split and offer every sound for every category. Supersedes the shared selector and Appearance placement under D-087/D-164. | Owner |
 | D-166 | 2026-12-18 | Plugins can subscribe to notifications and send their own with native delivery, sounds and terminal click targets. Register plugin events in Settings under Notifications. | Owner |
 | D-167 | 2026-12-18 | Ship packages as-is. Signing and notarization are not release requirements. Users decide whether to install unsigned builds. See [distribution](distribution.md). | Owner |
+| D-168 | 2026-12-18 | Deliver Linux and macOS desktop builds alongside Windows from the tested branch. Prioritize Windows stability and use native GitHub builds and tests. Extends D-023. | Owner |

@@ -27,5 +27,5 @@ if (basename(folder).toLowerCase() === 'harness') {
     child.once('exit', (code) => { process.exitCode = code ?? 1; });
   }
 } else {
-  fromDisk(join(folder, '..', 'resources', 'app', 'out', 'main', 'automation-cli.js'));
+  fromDisk(join(folder, '..', process.platform === 'darwin' ? '../Resources' : 'resources', 'app', 'out', 'main', 'automation-cli.js'));
 }

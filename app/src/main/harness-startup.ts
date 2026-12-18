@@ -9,9 +9,9 @@ export class HarnessStartup {
   private readonly shims: StartupShim[] = [];
 
   constructor(portableDir: string, configuration: string, private readonly enabled: () => boolean) {
-    const cli = path.join(portableDir, 'bin', 'plug.exe');
-    this.cli = process.platform === 'win32' && fs.existsSync(cli) ? cli : null;
-    if (!this.cli) return;
+    const cli = path.join(portableDir, 'bin', process.platform === 'win32' ? 'plug.exe' : 'plug');
+    this.cli = fs.existsSync(cli) ? cli : null;
+    if (!this.cli || process.platform !== 'win32') return;
     try {
       const value = JSON.parse(fs.readFileSync(configuration, 'utf8'));
       if (!record(value) || !Array.isArray(value.windows)) return;
@@ -43,6 +43,7 @@ export class HarnessStartup {
     env.PLUG_CLI = this.cli;
     const shims = this.enabled() ? this.shims : [];
     const pathKey = Object.keys(env).find((key) => key.toLowerCase() === 'path') ?? 'PATH';
+    if (process.platform !== 'win32' && !env[pathKey]) return argv;
     env[pathKey] = [path.dirname(this.cli), ...new Set(shims.map(({ shim }) => path.dirname(shim))), env[pathKey] ?? process.env.PATH ?? '']
       .filter(Boolean).join(path.delimiter);
     const executable = argv?.[0];

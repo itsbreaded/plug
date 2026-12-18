@@ -6,17 +6,31 @@ directories:
 files:
   - out/**
   - "!out/automation/bin/**"
-  - "!out/automation/launcher.*"
+  - "!out/automation/launcher*"
   - resources/**
   - packages/default-bundle/**
   - packages/mod-template/**
   - MODDING.md
   - AUTOMATION.md
   - skills/**
-extraFiles:
-  - from: out/automation/bin
-    to: bin
+mac:
+  target: dir
+  identity: '-'
+  icon: resources/icon.png
+  extraFiles:
+    - from: out/automation/bin
+      to: MacOS/bin
+linux:
+  target: dir
+  executableName: plug-desktop
+  icon: resources/icon.png
+  extraFiles:
+    - from: out/automation/bin
+      to: bin
 win:
+  extraFiles:
+    - from: out/automation/bin
+      to: bin
   target: nsis
   icon: resources/icon.ico
   artifactName: Plug-Setup-${version}-${arch}.${ext}

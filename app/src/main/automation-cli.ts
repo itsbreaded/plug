@@ -1,3 +1,4 @@
+import { samePath } from './isolation';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -159,7 +160,7 @@ async function main() {
     print({ v: protocol, id: '1', result });
     return;
   }
-  const caller = process.env.PLUG_HOME && path.resolve(process.env.PLUG_HOME).toLowerCase() === home.toLowerCase()
+  const caller = process.env.PLUG_HOME && samePath(process.env.PLUG_HOME, home)
     ? { paneId: process.env.PLUG_PANE_ID, terminal: process.env.HC_TERMINAL_ID } : {};
   await new Promise<void>((resolve, reject) => {
     const socket = net.createConnection(target.endpoint);

@@ -116,7 +116,16 @@ export function verifyIsolation({
   if (/-default\.sock$/i.test(socketPath) || /default/i.test(socketPath) || /herdr-core/i.test(socketPath)) {
     refuse('socket looks like the default core pipe');
   }
-  if (!DEDICATED_PIPE_PATTERN.test(socketPath)) refuse('socket is not a dedicated plug pipe');
+  if (process.platform === 'win32') {
+    if (!DEDICATED_PIPE_PATTERN.test(socketPath)) refuse('socket is not a dedicated plug pipe');
+  } else {
+    const dir = fs.lstatSync(runDir);
+    if (!dir.isDirectory() || dir.uid !== process.getuid!() || dir.mode & 0o077 ||
+        fs.realpathSync(runDir) !== runDir || path.basename(runDir) !== manifest.runId ||
+        socketPath !== path.join(runDir, 'hc.sock')) refuse('invalid private Unix run directory');
+    const socket = fs.lstatSync(socketPath, { throwIfNoEntry: false });
+    if (!socket?.isSocket() || socket.uid !== dir.uid) refuse('invalid isolated Unix socket');
+  }
   if (defaultSocketEnv && socketPath.toLowerCase() === String(defaultSocketEnv).toLowerCase()) {
     refuse('socket equals the default core socket');
   }

@@ -5,13 +5,14 @@ import { appDir, hcCommand, launchApp, prepareRun, startIsolatedCore, stopIsolat
 
 const run = prepareRun({ prefix: 'plug-structure' });
 run.env.PLUG_BACKGROUND_TEST = '1';
-const cli = (...args) => JSON.parse(execFileSync(process.execPath, [
-  join(appDir, 'out/main/automation-cli.js'), '--app-home', run.appHome, '--json', ...args,
+const packaged = process.argv[2];
+const cli = (...args) => JSON.parse(execFileSync(process.argv[3] || process.execPath, [
+  ...(process.argv[3] ? [] : [join(appDir, 'out/main/automation-cli.js')]), '--app-home', run.appHome, '--json', ...args,
 ], { env: run.env, windowsHide: true, timeout: 15000, encoding: 'utf8' })).result;
 await startIsolatedCore(run);
 let host;
 try {
-  host = await launchApp(run);
+  host = await launchApp(run, { packaged });
   const ev = code => host.cdp.evaluate(code);
   const wait = code => host.cdp.waitFor(code, { label: code, timeoutMs: 10000 });
   await ev('window.k=__plug.kernel; window.api=k.getApi(); window.ctx=()=>k.getActiveContext(); true');
