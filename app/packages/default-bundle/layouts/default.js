@@ -346,7 +346,7 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-spin { animation:plug-spin .9s linear infinite; transform-origin:50% 50%; }
 @keyframes plug-spin { to { transform:rotate(360deg); } }
 @keyframes plug-pulse { 0%,100% { opacity:.55; } 50% { opacity:1; } }
-.plug-sidebar-top { display:flex; align-items:center; gap:4px; height:38px; min-height:38px; padding:4px 8px; -webkit-app-region:no-drag; }
+.plug-sidebar-top { display:flex; align-items:center; gap:4px; height:38px; min-height:38px; padding:4px 5px; -webkit-app-region:no-drag; }
 .plug-sidebar-top button { -webkit-app-region:no-drag; }
 .plug-search-bar { display:flex; align-items:center; flex:1; min-width:0; box-sizing:border-box; height:30px; padding-right:2px; border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-background); }
 .plug-search-bar .plug-icon-btn { flex:none; }
@@ -356,13 +356,15 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-search-trigger:hover { color:var(--plug-muted); }
 .plug-search-trigger span { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-sidebar-panels { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
-.plug-sidebar-panel { display:flex; flex-direction:column; min-height:0; min-width:0; }
-.plug-sidebar-panel.spaces { flex:0 0 var(--plug-spaces-percent, 56%); min-height:80px; overflow:auto; padding:0 8px 8px; }
-.plug-sidebar-panel.agents { flex:1 1 0; min-height:120px; overflow:auto; padding:0 8px 8px; }
-.plug-sidebar-split { position:relative; flex:0 0 auto; height:7px; margin:0 8px; cursor:row-resize; z-index:6; background:transparent; touch-action:none; }
+.plug-sidebar-panel { display:flex; flex-direction:column; min-width:0; overflow:auto; scrollbar-gutter:stable; padding-left:5px; }
+.plug-sidebar-panel::-webkit-scrollbar { width:5px; }
+.plug-sidebar-panel::-webkit-scrollbar-thumb { border-width:1px; }
+.plug-sidebar-panel.spaces { flex:var(--plug-spaces-share) 1 0; min-height:80px; }
+.plug-sidebar-panel.agents { flex:calc(100 - var(--plug-spaces-share)) 1 0; min-height:120px; }
+.plug-sidebar-split { position:relative; flex:0 0 auto; height:7px; margin:0 5px; cursor:row-resize; z-index:6; background:transparent; touch-action:none; }
 .plug-sidebar-split::after { content:''; position:absolute; left:0; right:0; top:50%; height:1px; transform:translateY(-50%); background:var(--plug-border); }
 .plug-sidebar-split:hover::after, .plug-sidebar-split:active::after { background:var(--plug-resize-hover); }
-.plug-panel-head { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:8px 6px 4px; color:var(--plug-dim); font-size:10px; font-weight:650; text-transform:uppercase; letter-spacing:.09em; flex:0 0 auto; }
+.plug-panel-head { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 6px; color:var(--plug-dim); font-size:10px; font-weight:650; text-transform:uppercase; letter-spacing:.09em; flex:0 0 auto; }
 .plug-panel-head .plug-panel-count { font-size:10px; font-weight:500; letter-spacing:0; color:var(--plug-dim); }
 .plug-machine { display:flex; flex-direction:column; gap:1px; margin-bottom:4px; }
 .plug-machine .plug-space-list { gap:1px; }
@@ -1509,8 +1511,8 @@ export default function createLayout(api) {
     const suppressSpaceClick = useRef(false);
     const [spaceDrop, setSpaceDrop] = useState(null);
     const [spacesPercent, setSpacesPercent] = useState(() => {
-      const saved = Number(readLocal('plug.sidebar.spacesPercent', 56));
-      return Number.isFinite(saved) ? Math.max(10, Math.min(90, saved)) : 56;
+      const saved = Number(readLocal('plug.sidebar.spacesPercent', 50));
+      return Number.isFinite(saved) ? Math.max(10, Math.min(90, saved)) : 50;
     });
     const [foldedMachines, setFoldedMachines] = useSavedState('plug.sidebar.foldedMachines', []);
     const [collapsedSections, setCollapsedSections] = useSavedState('plug.agents.collapsed', { idle: true });
@@ -1655,12 +1657,14 @@ export default function createLayout(api) {
       const panel = panelsRef.current;
       if (!panel) return;
       const rect = panel.getBoundingClientRect();
-      if (rect.height < 1) return;
-      const minPercent = Math.min(90, (80 / rect.height) * 100);
-      const maxPercent = Math.max(minPercent, Math.min(90, ((rect.height - 120) / rect.height) * 100));
+      const divider = event.currentTarget.offsetHeight;
+      const available = rect.height - divider;
+      if (available < 1) return;
+      const minPercent = Math.min(90, (80 / available) * 100);
+      const maxPercent = Math.max(minPercent, Math.min(90, ((available - 120) / available) * 100));
       let latest = spacesPercent;
       const move = (ev) => {
-        const percent = Math.max(minPercent, Math.min(maxPercent, ((ev.clientY - rect.top) / rect.height) * 100));
+        const percent = Math.max(minPercent, Math.min(maxPercent, ((ev.clientY - rect.top - divider / 2) / available) * 100));
         latest = percent;
         setSpacesPercent(percent);
       };
@@ -1715,7 +1719,7 @@ export default function createLayout(api) {
           <button type="button" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
         </div>
       </div>
-      <div className="plug-sidebar-panels" ref=${panelsRef} style=${{ '--plug-spaces-percent': `${spacesPercent}%` }}>
+      <div className="plug-sidebar-panels" ref=${panelsRef} style=${{ '--plug-spaces-share': spacesPercent }}>
       <div className="plug-sidebar-panel spaces" onScroll=${() => {
         const drag = spaceDrag.current;
         if (drag?.last) showSpaceDrop(spaceDropAt(drag, ...drag.last));
@@ -2704,7 +2708,6 @@ export default function createLayout(api) {
       setting('appearance', 'Theme hue', 'Shift or reset the active theme colors', 'hue accent color spectrum tint reset'),
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations'),
       setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance'),
-      setting('appearance', 'Show sidebar', 'Show or hide the Spaces/Agents sidebar', 'sidebar collapse appearance'),
       setting('appearance', 'Notification sounds', 'Enable notification sounds', 'sounds audio alerts notifications appearance'),
       setting('appearance', 'Zoom', 'Change interface zoom', 'scale interface size appearance'),
       setting('terminal', 'Terminal font family', 'Font used by terminal surfaces', 'font fonts mono monospace typography terminal'),
@@ -2888,10 +2891,6 @@ export default function createLayout(api) {
               <section>
                 <h3>General</h3>
                 <div className="plug-appearance-group">
-                  <label className="plug-appearance-row">
-                    Show sidebar
-                    <input type="checkbox" checked=${!settings.sidebarCollapsed} onChange=${(e) => void api.setSettings({ sidebarCollapsed: !e.currentTarget.checked })} />
-                  </label>
                   <label className="plug-appearance-row">
                     Notification sounds
                     <input type="checkbox" checked=${!!settings.sounds?.enabled} onChange=${(e) => void api.setSettings({ sounds: { enabled: e.currentTarget.checked } })} />

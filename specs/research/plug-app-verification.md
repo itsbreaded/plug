@@ -56,6 +56,8 @@ Build, typecheck, contract including kernel boundaries, sidebar-notifications.mj
 
 ## Sidebar drag controls
 
+2026-12-17, D-152 (07). Isolated Electron run plug-sidebar-mxskhxfo-h697v measured equal panel heights and 5 px row insets at 264 and 190 px sidebar widths. Forcing overflow in Spaces kept both row widths equal. Run plug-settings-mxskh30j-bi0s6 verified the removed Appearance control and search result were absent and the sidebar shortcut still worked. A first drag run timed out on expansion. The background rerun of sidebar-drag.mjs passed collapse, expansion and resizing at 1400 and 940 px.
+
 2026-12-17, D-133 (07). The isolated `app/scripts/sidebar-drag.mjs` run checked both sidebar states at 1400 and 940 px with a live terminal. Each header exposes Search and Settings. Dragging collapsed, expanded and resized the sidebar, and reduced motion disabled the width animation.
 
 ## Side-by-side development

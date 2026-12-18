@@ -272,6 +272,25 @@ try {
     await ev(`window.plugTest.setWindowSize(${width},720)`);
     await ev(`k.getApi().setSettings({sidebarWidth:${sidebarWidth}})`);
     await wait(`window.innerWidth===${width} && document.querySelector('.plug-sidebar').offsetWidth===${sidebarWidth}`, 'window and sidebar size');
+    const panels = await ev(`[...document.querySelectorAll('.plug-sidebar-panel')].map(panel => {
+      const row = panel.querySelector('.plug-space, .plug-agent-row').getBoundingClientRect();
+      const bounds = panel.getBoundingClientRect();
+      return { height: bounds.height, left: row.left - bounds.left, right: bounds.right - row.right };
+    })`);
+    assert.equal(panels.length, 2);
+    assert.deepEqual(panels[0], panels[1]);
+    assert.equal(panels[0].left, 5);
+    assert.equal(panels[0].right, 5);
+    assert.equal(await ev(`(() => {
+      const spaces = document.querySelector('.plug-sidebar-panel.spaces');
+      const extra = document.createElement('div');
+      extra.style.minHeight = '100vh';
+      spaces.append(extra);
+      const aligned = spaces.scrollHeight > spaces.clientHeight &&
+        spaces.querySelector('.plug-space').offsetWidth === document.querySelector('.plug-agent-row').offsetWidth;
+      extra.remove();
+      return aligned;
+    })()`), true, 'Scrolling Spaces keeps both lists aligned');
     const { root } = await host.cdp.send('DOM.getDocument');
     const { nodeId } = await host.cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.plug-agent-row' });
     const measure = () => ev(`(() => {

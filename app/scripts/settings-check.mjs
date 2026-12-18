@@ -34,6 +34,7 @@ try {
   await wait("!!$('.plug-settings-tab')");
   await ev("api.openOverlay('settings:appearance')");
   await wait("!!$('.plug-settings-search-input') && !!$('.plug-appearance')");
+  assert.doesNotMatch(await ev("$('.plug-appearance').textContent"), /show sidebar/i);
   const search = async (query,first) => {
     await ev(`(() => {
       const input=$('.plug-settings-search-input');
@@ -44,6 +45,7 @@ try {
     const titles = await ev("[...document.querySelectorAll('.plug-settings-result-title')].map(node=>node.textContent)");
     assert.equal(titles[0],first,query+' returned '+JSON.stringify(titles.slice(0,5)));
   };
+  await search('show sidebar', undefined);
   await search('Machines','Machines');
   assert.equal(await ev("[...document.querySelectorAll('.plug-settings-result-sub')].slice(1).every(row=>row.textContent.startsWith('Machines'))"),true);
   for (const width of [1280,680]) {
