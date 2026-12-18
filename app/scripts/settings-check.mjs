@@ -84,12 +84,24 @@ try {
       assert.equal(info[0],0,name);
     }
   }
+  await ev(`window.fontListRequested=false;
+    const original=window.queryLocalFonts?.bind(window);
+    window.queryLocalFonts=()=>new Promise((resolve,reject)=>{
+      window.fontListRequested=true;
+      window.releaseFonts=()=>original ? original().then(resolve,reject) : reject(new Error('Font list unavailable'));
+    }); true`);
   await ev("clickTab('Terminal')");
   await wait("!!$('.plug-font-reset') && !$('.plug-font-reset').disabled");
   const defaults = await ev("api.bridge.getSettings(true)");
-  assert.match(await ev("$('.plug-font-trigger span').textContent"),/^Default/);
+  const firstLabel = await ev("$('.plug-font-trigger span').textContent");
+  assert.match(firstLabel,/^Default \(.+\)$/);
+  assert.equal(await ev('fontListRequested'), false);
   await ev("$('.plug-font-trigger').click()");
+  await wait('fontListRequested');
+  assert.equal(await ev("$('#plug-font-list [aria-selected=true] span')?.textContent"),firstLabel);
+  await ev('releaseFonts(); true');
   await wait("document.querySelectorAll('#plug-font-list [role=option]').length>2");
+  assert.equal(await ev("$('.plug-font-trigger span').textContent"),firstLabel);
   const fonts = await ev("[...document.querySelectorAll('#plug-font-list span')].map(s=>s.textContent)");
   console.log('Font choices',fonts);
   assert(!fonts.includes('Arial'));

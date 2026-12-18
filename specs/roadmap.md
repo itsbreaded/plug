@@ -16,6 +16,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
+- Verified the [default terminal font label](experience.md#settings) under D-126.
+
 - Verified [Agents pin sizing](experience.md#default-shell) under D-125.
 
 - Verified the [Harness Support popup](research/plug-app-verification.md#harness-support-popup) under D-124 (07, 11).
