@@ -206,6 +206,10 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-font-size input::-webkit-inner-spin-button { appearance:none; }
 .plug-font-size .plug-btn { width:32px; padding:0; }
 @container (max-width:360px) { .plug-font-controls { grid-template-columns:minmax(0,1fr); } }
+.plug-background-preview { position:relative; overflow:hidden; font-family:monospace; }
+.plug-background-file { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; height:32px; }
+.plug-field input[type=color] { height:32px; padding:3px; cursor:pointer; }
+.plug-field input[type=range] { accent-color:var(--plug-accent); }
 .plug-font-sample { padding:16px; border-radius:6px; background:var(--plug-background); overflow-wrap:anywhere; line-height:1.6; }
 .plug-plugin-row { display:flex; gap:10px; padding:12px 13px; flex-wrap:wrap; align-items:center; }
 .plug-plugin-row + .plug-plugin-row { border-top:1px solid var(--plug-border); }
@@ -2895,6 +2899,107 @@ export default function createLayout(api) {
     </div>`;
   }
 
+  function BackgroundSettings({ state }) {
+    const { machine, spaceEntry } = api.getActiveContext();
+    const [scope, setScope] = useState('all');
+    const machineKey = 'machine:' + (machine ?? '');
+    const spaceKey = spaceEntry && 'space:' + spaceEntry.key;
+    const key = scope === 'space' && spaceKey ? spaceKey : scope === 'machine' ? machineKey : 'all';
+    const saved = state.settings.terminalBackgrounds ?? {};
+    const inherited = (key === spaceKey && saved[machineKey]) || (key !== 'all' && saved.all)
+      || state.layoutBackground || state.theme.terminalBackground;
+    return html`<section>
+      <h3>Background</h3>
+      <div className="plug-appearance-group plug-settings-pad">
+        <${BackgroundEditor} key=${key} target=${key} saved=${saved} inherited=${inherited}
+          scopePicker=${html`<label className="plug-field"><span className="plug-label">Apply to</span>
+            <select id="plug-background-scope" className="plug-select" value=${scope} onChange=${e => setScope(e.target.value)}>
+              <option value="all">All terminals</option>
+              <option value="machine">Machine · ${machine || 'Local'}</option>
+              ${spaceEntry && html`<option value="space">Space · ${spaceEntry.space.name || spaceEntry.space.id}</option>`}
+            </select></label>`} />
+      </div>
+    </section>`;
+  }
+
+  function BackgroundEditor({ target, saved, inherited, scopePicker }) {
+    const [draft, setDraft] = useState(saved[target]);
+    const [saving, setSaving] = useState(false);
+    const [readyPath, setReadyPath] = useState('');
+    const kind = draft?.kind || 'inherit';
+    const update = patch => setDraft({ ...draft, ...patch });
+    function changeKind(next) {
+      if (next === 'inherit') return setDraft(undefined);
+      if (saved[target]?.kind === next) return setDraft(saved[target]);
+      if (next === 'image') return setDraft({ kind: next, path: '', fit: 'cover', opacity: 0.25 });
+      if (next === 'gradient') return setDraft({ kind: next, from: '#7256db', to: '#157a88', opacity: 0.35 });
+      setDraft({ kind: 'plain' });
+    }
+    async function save() {
+      const backgrounds = { ...saved };
+      if (draft) backgrounds[target] = draft;
+      else delete backgrounds[target];
+      setSaving(true);
+      try { await api.setSettings({ terminalBackgrounds: backgrounds }); }
+      finally { setSaving(false); }
+    }
+    const preview = draft || inherited;
+    return html`<div className="plug-form-grid">
+      ${scopePicker}
+      <label className="plug-field"><span className="plug-label">Background type</span>
+        <select id="plug-background-kind" className="plug-select" value=${kind} onChange=${e => changeKind(e.target.value)}>
+          <option value="inherit">${target === 'all' ? 'Layout or theme default' : 'Inherit'}</option>
+          <option value="plain">Plain</option>
+          <option value="image">Image</option>
+          <option value="gradient">Gradient</option>
+        </select>
+      </label>
+    </div>
+    ${kind === 'image' && html`<div className="plug-form-grid">
+      <div className="plug-field"><span className="plug-label">Local image</span>
+        <input hidden type="file" accept=".png,.jpg,.jpeg" id="plug-background-file" onChange=${e => {
+          const file = e.target.files[0];
+          if (file) {
+            const path = api.bridge.localFilePath(file);
+            if (path !== draft.path) setReadyPath('');
+            update({ path });
+          }
+          e.target.value = '';
+        }} />
+        <button className="plug-btn plug-background-file" title=${draft.path}
+          onClick=${() => document.getElementById('plug-background-file').click()}>
+          ${draft.path.split(/[\\/]/).pop() || 'Choose PNG or JPEG…'}
+        </button>
+      </div>
+      <label className="plug-field"><span className="plug-label">Fit</span>
+        <select className="plug-select" value=${draft.fit} onChange=${e => update({ fit: e.target.value })}>
+          <option value="cover">Cover</option><option value="contain">Contain</option>
+          <option value="stretch">Stretch</option><option value="tile">Tile</option>
+        </select>
+      </label>
+    </div>`}
+    ${kind === 'gradient' && html`<div className="plug-form-grid">
+      ${['from', 'to'].map(field => html`<label key=${field} className="plug-field">
+        <span className="plug-label">${field === 'from' ? 'From' : 'To'}</span>
+        <input type="color" className="plug-input" value=${draft[field]} onInput=${e => update({ [field]: e.target.value })} />
+      </label>`)}
+    </div>`}
+    ${(kind === 'image' || kind === 'gradient') && html`<label className="plug-field">
+      <span className="plug-label">Opacity · ${Math.round(draft.opacity * 100)}%</span>
+      <input type="range" min="0" max="100" value=${Math.round(draft.opacity * 100)}
+        onInput=${e => update({ opacity: Number(e.target.value) / 100 })} />
+    </label>`}
+    <div className="plug-font-sample plug-background-preview" aria-label="Background preview">
+      ${preview && html`<${api.TerminalBackdrop} value=${preview} onImageReady=${setReadyPath} />`}
+      <div style=${{position:'relative'}}><span style=${{color:'var(--plug-accent)'}}>~/project › </span>git status<br />On branch main</div>
+    </div>
+    <div className="plug-settings-actions">
+      <button className="plug-btn primary" disabled=${saving || (kind === 'image' && (!draft.path || readyPath !== draft.path)) ||
+        JSON.stringify(draft) === JSON.stringify(saved[target])} onClick=${save}>Save background</button>
+    </div>`;
+  }
+
+
   function SearchOverlays({ revealWorkspace }) {
     const overlay = api.useOverlay();
     const overlayName = typeof overlay === 'string' ? overlay : '';
@@ -3018,6 +3123,7 @@ export default function createLayout(api) {
       ...notificationEvents.map(([event, label, keywords]) => setting('notifications', label, 'Choose and preview a sound',
         [keywords, 'sound tone preview', ...api.notificationSounds].join(' '), '#plug-sound-' + CSS.escape(event))),
       setting('appearance', 'Zoom', 'Change interface zoom', 'scale interface size appearance', '.plug-appearance-zoom'),
+      setting('terminal', 'Terminal background', 'Set a background for all terminals, a machine or a Space', 'wallpaper image gradient opacity tile fit', '#plug-background-kind'),
       setting('terminal', 'Terminal font family', 'Font used by terminal surfaces', 'font fonts mono monospace typography terminal', '.plug-font-trigger'),
       setting('terminal', 'Terminal font size', 'Font size for terminals', 'font px typography terminal', '#plug-font-size'),
       ...layouts.map((m) => setting('appearance', `Layout: ${m.title}`, m.id, `${m.description || ''} layout`, '#plug-userLayouts')),
@@ -3269,6 +3375,7 @@ export default function createLayout(api) {
                   </div>
                 </div>
               </section>
+              <${BackgroundSettings} state=${state} />
             </div>` : null}
 
             ${!normalizedQuery && tab === 'plugins' ? html`<div className="plug-settings-page">

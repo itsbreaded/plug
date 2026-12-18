@@ -17,6 +17,7 @@ import type {
 import htm from 'htm';
 import React, { Component, useSyncExternalStore } from 'react';
 import type { Kernel, KernelState, UiToast } from './store';
+import { TerminalBackdrop } from './TerminalBackdrop';
 import { TerminalPane, type TerminalPaneProps } from './TerminalPane';
 import {
   type ActiveContext,
@@ -91,6 +92,7 @@ export interface LayoutAppearance {
   fontSize?: number;
   background?: string;
   backgroundOpacity?: number;
+  terminalBackground?: ThemeTokens['terminalBackground'];
   foreground?: string;
   cursor?: string;
 }
@@ -99,6 +101,7 @@ export interface LayoutApi extends LayoutPluginApi {
   React: typeof React;
   html: (strings: TemplateStringsArray, ...values: unknown[]) => React.ReactElement;
   h: typeof React.createElement;
+  TerminalBackdrop: typeof TerminalBackdrop;
   TerminalPane: React.ComponentType<TerminalPaneProps>;
   bridge: typeof window.plug;
   // Reactive hooks
@@ -214,6 +217,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     html,
     h: React.createElement,
     TerminalPane,
+    TerminalBackdrop,
     notificationSounds,
     notificationSound: event => notificationChoice(kernel.getState().settings.sounds, event),
     previewNotificationSound(name) {
@@ -234,9 +238,11 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     },
     useLayoutAppearance(options) {
       const { theme, fontFamily, fontSize, background, backgroundOpacity, foreground, cursor } = options;
+      const backdrop = JSON.stringify(options.terminalBackground);
       React.useLayoutEffect(() => kernel.suggestAppearance({
         theme, fontFamily, fontSize, background, backgroundOpacity, foreground, cursor,
-      }), [theme, fontFamily, fontSize, background, backgroundOpacity, foreground, cursor]);
+        terminalBackground: options.terminalBackground,
+      }), [theme, fontFamily, fontSize, background, backgroundOpacity, foreground, cursor, backdrop]);
     },
     useLayoutCommand(name, run, shortcut) {
       React.useLayoutEffect(() => kernel.registerLayoutCommand(name, run, shortcut), [name, run, shortcut]);

@@ -1,3 +1,4 @@
+import { readBackgrounds } from '../shared/terminal-background';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -220,7 +221,9 @@ export class AppStorage {
     for (const layer of [bundled, user]) {
       if (!isPlainObject(layer)) continue;
       for (const [key, value] of Object.entries(layer)) {
-        if (key === 'themeHue') {
+        if (key === 'terminalBackgrounds') {
+          merged.terminalBackgrounds = readBackgrounds(value);
+        } else if (key === 'themeHue') {
           merged.themeHue = { ...merged.themeHue, ...readThemeHue(value) };
         } else if (key === 'sounds' && isPlainObject(value)) {
           merged.sounds = { ...merged.sounds, ...value } as Settings['sounds'];
@@ -242,7 +245,9 @@ export class AppStorage {
     const current = this.getSettings();
     const next: Settings = { ...current };
     for (const [key, value] of Object.entries(patch)) {
-      if (key === 'themeHue') {
+      if (key === 'terminalBackgrounds') {
+        next.terminalBackgrounds = readBackgrounds(value);
+      } else if (key === 'themeHue') {
         next.themeHue = { ...current.themeHue, ...readThemeHue(value) };
       } else if (key === 'sounds' && isPlainObject(value)) {
         next.sounds = { ...current.sounds, ...value } as Settings['sounds'];

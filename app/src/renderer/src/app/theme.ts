@@ -1,3 +1,4 @@
+import { isTerminalBackground } from '../../../shared/terminal-background';
 import type { ThemeTokens } from '@plug/sdk';
 
 export const FALLBACK_THEME: ThemeTokens = {
@@ -95,6 +96,10 @@ export function validateTheme(raw: unknown): ThemeTokens {
     warning: record.warning as string,
     ansi: ansi.slice(0, 16).map(String),
   };
+  if (record.terminalBackground !== undefined) {
+    if (!isTerminalBackground(record.terminalBackground)) throw new Error('Invalid theme.terminalBackground');
+    theme.terminalBackground = record.terminalBackground;
+  }
   if (typeof record.name === 'string') theme.name = record.name;
   for (const key of ['shadow', 'scrim'] as const) {
     if (record[key] === undefined) continue;

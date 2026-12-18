@@ -92,6 +92,7 @@ export interface KernelState {
   keys: KeyMap;
   view: LocalView;
   mods: ModSnapshot;
+  layoutBackground?: ThemeTokens['terminalBackground'];
   theme: ThemeTokens;
   themeId: string;
   themeHue: number;
@@ -732,6 +733,8 @@ export class Kernel {
 
   private refreshAppearance(): void {
     void this.reconcileTheme();
+    const layoutBackground = this.suggestion?.terminalBackground;
+    if (layoutBackground !== this.state.layoutBackground) this.patch({ layoutBackground });
     this.syncTerminalTheme(this.state.theme);
     const request = ++this.fontRequest;
     const { fontFamily, fontSize } = this.terminalAppearance(this.state.theme);

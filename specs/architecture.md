@@ -102,6 +102,8 @@ Grey areas still to settle in OQ-010: whether machine management is a bundled pl
 
 ## Terminal subsystem
 
+**Terminal backgrounds (D-190).** [TerminalPane](../app/src/renderer/src/app/TerminalPane.tsx) layers artwork behind the transparent default cells. Text, explicit cell colors, input and terminal lifetime remain independent. The renderer shares object URLs by local file path while mounted and revokes them on last release. A missing or invalid image leaves the normal terminal surface visible. The bundled Layout owns [configuration](experience.md#settings).
+
 - **Accepted and implemented:** the kernel owns the Ghostty/libghostty terminal surface, including Kitty virtual placements (`U=1` / `U+10EEEE`). xterm.js was rejected for v1; herdr-core is not patched, forked or modified (D-003, D-004, D-025; OQ-T02 resolved).
 - **Implemented** When a terminal requests Win32 input mode (DEC 9001) and Kitty keyboard flags are zero, send a plain Escape as a Windows key press and release. Track the request per surface across chunks and pane focus changes. Preserve [selection handling](terminal-selection.md) and other keyboard protocols. See [verification](research/plug-app-verification.md#windows-escape-after-pane-switches).
 - **Accepted (D-092)** On mixed-color terminal rows, extend only the final cell background into the unused fraction of a column. Preserve the selected tab, default-colored endings, and cursor size.

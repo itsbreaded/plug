@@ -1,3 +1,4 @@
+import { resolveBackground } from '../src/renderer/src/app/TerminalBackdrop';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -54,6 +55,21 @@ it('keeps identical remote and local desktop IDs separate', () => {
   const pane = { content: { terminal: 'same' } } as Parameters<typeof paneAddress>[1];
   expect(paneAddress('peer', pane)).toBe('peer/same');
   expect(paneAddress(null, pane)).toBe('same');
+});
+
+it('persists local terminal backgrounds and isolates machine and Space overrides', () => {
+  const options = { appHome: temporaryHome(), bundledDir: 'missing' };
+  const backgrounds = {
+    all: { kind: 'gradient', from: '#123456', to: '#abcdef', opacity: 0.4 },
+    'machine:peer': { kind: 'image', path: 'D:/test.png', fit: 'tile', opacity: 0.1 },
+    'space:peer/work': { kind: 'plain' },
+  };
+  new AppStorage(options).setSettings({ terminalBackgrounds: { ...backgrounds, 'machine:': { kind: 'image' } } });
+  const saved = new AppStorage(options).getSettings().terminalBackgrounds;
+  expect(saved).toEqual(backgrounds);
+  expect(resolveBackground(saved, null, 'work')).toEqual(backgrounds.all);
+  expect(resolveBackground(saved, 'peer', 'peer/work')).toEqual({ kind: 'plain' });
+  expect(resolveBackground(saved, 'peer', 'peer/demo')).toEqual(backgrounds['machine:peer']);
 });
 
 it('only lets explicit appearance preferences override Layout suggestions', () => {

@@ -168,6 +168,14 @@ textarea {
   overflow: hidden;
 }
 
+.plug-terminal-wrap:has(> .plug-terminal-backdrop) {
+  background: var(--plug-background);
+}
+
+.plug-terminal-backdrop + .plug-terminal-host .terminal-surface {
+  background: transparent !important;
+}
+
 .plug-terminal-host {
   position: absolute;
   inset: 0;

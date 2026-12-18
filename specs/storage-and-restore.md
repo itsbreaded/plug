@@ -22,6 +22,8 @@ If the saved target has disappeared, prefer the previously focused surviving pan
 
 ## Kernel storage
 
+**Terminal backgrounds (D-190).** Persist validated [background values](../app/src/shared/terminal-background.ts) under `terminalBackgrounds` in settings.json. Keys are `all`, `machine:<name>` (empty name for local) and `space:<qualified Space key>`. Images stay on the client. Only the local path is saved, including for remote panes.
+
 **D-165.** Merge [notification choices](experience.md#notification-sounds) by event at the settings writer. Saving one selector or the master switch preserves the other event keys and any older shared tone.
 
 **D-163.** Theme, terminal font family and terminal font size in user settings take precedence over [Layout suggestions](mods.md#showcase-delivery), including values equal to bundled defaults. Older full settings files cannot distinguish previously copied defaults from deliberate choices. Preserve those values. Unrelated saves now leave absent appearance keys absent. The merged settings snapshot reports these explicit keys in `appearanceOverrides` without persisting that derived list.

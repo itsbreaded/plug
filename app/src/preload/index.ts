@@ -9,7 +9,7 @@ import type {
   ToastMessage,
   WorldSnapshot,
 } from '@plug/sdk';
-import { contextBridge, ipcRenderer, webFrame } from 'electron';
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron';
 import { wireError, type RendererCall } from '../shared/automation';
 import type {
   AppUpdateStatus,
@@ -93,6 +93,8 @@ const api: PlugBridge = {
   getWorld: () => ipcRenderer.invoke('plug:world:get') as Promise<WorldSnapshot>,
   diagnostics: () => ipcRenderer.invoke('plug:diagnostics') as Promise<DiagnosticsSnapshot>,
   openFolder: (kind) => ipcRenderer.invoke('plug:open-folder', kind) as Promise<string>,
+  localFilePath: file => webUtils.getPathForFile(file),
+  readBackgroundImage: path => ipcRenderer.invoke('plug:background-image', path),
   getSettings: (defaultsOnly = false) => ipcRenderer.invoke('plug:settings:get', defaultsOnly) as Promise<Settings>,
   setSettings: (patch) => ipcRenderer.invoke('plug:settings:set', patch),
   setPluginSetting: (id, key, value) => ipcRenderer.invoke('plug:plugin-setting:set', id, key, value),

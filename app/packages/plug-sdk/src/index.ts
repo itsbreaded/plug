@@ -120,7 +120,13 @@ export interface ModSnapshot {
   userDir: string;
 }
 
+export type TerminalBackground =
+  | { kind: 'plain' }
+  | { kind: 'gradient'; from: string; to: string; opacity: number }
+  | { kind: 'image'; path: string; fit: 'cover' | 'contain' | 'stretch' | 'tile'; opacity: number };
+
 export interface ThemeTokens {
+  terminalBackground?: TerminalBackground;
   name?: string;
   background: string;
   foreground: string;
@@ -159,6 +165,7 @@ export interface Settings {
   theme: string;
   appearanceOverrides?: string[];
   themeHue?: Record<string, number>;
+  terminalBackgrounds?: Record<string, TerminalBackground>;
   terminalFontSize: number;
   terminalFontFamily: string;
   sidebarWidth: number;

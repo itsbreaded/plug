@@ -777,6 +777,16 @@ async function bootstrap(): Promise<void> {
       return shell.openPath(target);
     });
     let settingsRevision = 0;
+    ipcMain.handle('plug:background-image', async (_event, file: string) => {
+      if (typeof file !== 'string' || !path.isAbsolute(file) || !/\.(png|jpe?g)$/i.test(file))
+        throw new Error('Choose a local PNG or JPEG file');
+      const stat = await fs.promises.stat(file);
+      if (!stat.isFile() || stat.size > 32 * 1024 * 1024) throw new Error('Choose an image up to 32 MB');
+      const bytes = await fs.promises.readFile(file);
+      if (!bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) &&
+          !bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) throw new Error('Invalid image');
+      return bytes;
+    });
     ipcMain.handle('plug:settings:get', (_event, defaultsOnly) => storage.getSettings(defaultsOnly === true));
     ipcMain.handle('plug:settings:set', (_event, patch: unknown) => {
       if (!patch || typeof patch !== 'object' || Array.isArray(patch))

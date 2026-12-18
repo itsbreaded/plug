@@ -178,6 +178,8 @@ Plugins are not limited to display. They may use any code, including (accepted, 
 
 ## Theme
 
+**Terminal backgrounds (D-190).** The optional [TerminalBackground](../app/packages/plug-sdk/src/index.ts) value is available as `terminalBackground` on Theme tokens and Layout appearance suggestions. A Layout suggestion takes priority over the Theme. [User overrides](experience.md#settings) take precedence over both. See [authoring](../app/MODDING.md#desktop-layouts).
+
 **Accepted (D-104).** Optional appearance tokens control the working indicator, shadow and backdrop colors, and native control color scheme. Themes that omit these tokens retain the default appearance.
 
 A Theme applies to the Layout and is inherited by plugins by default (D-007). v1 uses JSON tokens and CSS custom properties (D-024, D-029); theme changes also reach live terminals without replacing their emulators (D-037). Override precedence, density/structure changes and whether the UI should optionally follow the terminal palette remain open (OQ-024). See [theme authoring](../app/MODDING.md#theme-mods) for current tokens.

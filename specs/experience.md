@@ -108,6 +108,8 @@ Search names, terminal titles and IDs, agent labels and parent context. Show mac
 
 ## Settings
 
+**Terminal backgrounds (D-190).** In Settings → Terminal, preview a local PNG or JPEG, a two-color diagonal gradient or a plain terminal. Image fit offers Cover, Contain, Stretch and Tile. Opacity affects only the artwork. Save applies to open and future panes without replacing the terminal. Choose all terminals, the current machine or the current Space. Space overrides machine, then all terminals, then [Layout and Theme defaults](mods.md#theme). Plain suppresses inherited artwork. Inherit removes the selected override. The [isolated background check](../app/scripts/background-check.mjs) covers image load and rejection, fit, a Space override, inheritance and live gradient rendering at narrow and full settings widths.
+
 Apply the [application-wide choice rule](#choosing-values) to settings, including [Mod Compatibility](mods.md#experimental-mod-compatibility) under D-172.
 
 **Manual machines (D-182, D-183, D-186).** In Machines, place the full-width SSH target above the optional Machine name and Remote session. Explain under Remote session that leaving it blank uses the machine's default session and entering a different name connects to a separate herdr-core session with its own Spaces and terminals. An information icon beside SSH target opens a popup with selectable host, IP, user, port and alias examples and a ProxyJump configuration for ~/.ssh/config. Keep the form stationary and omit Copy buttons. Follow [SSH machine ownership](herdr-core.md#machines). The [isolated Machines check](../app/scripts/machines-check.mjs) verifies popup placement, text selection and Escape dismissal at 1280 and 650 pixels.

@@ -105,6 +105,8 @@ export interface PlugBridge {
   openFolder(
     kind: 'appHome' | 'userMods' | 'userLayouts' | 'userThemes' | 'logs' | 'bundled',
   ): Promise<string>;
+  localFilePath(file: File): string;
+  readBackgroundImage(path: string): Promise<Uint8Array>;
   getSettings(defaultsOnly?: boolean): Promise<Settings>;
   setSettings(patch: Record<string, unknown>): Promise<SettingsWrite>;
   setPluginSetting(id: string, key: string, value: unknown): Promise<SettingsWrite>;

@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { findPaneByAddress } from './world-utils';
+import { resolveBackground, TerminalBackdrop } from './TerminalBackdrop';
 import { useKernel } from './context';
 
 export interface TerminalPaneProps {
@@ -33,6 +35,10 @@ export function TerminalPane({ address, active = false, className = '', renderSt
   }, [manager, address]);
 
   const terminal = state.world.terminals.find((t) => t.address === address);
+  const backgrounds = state.settings.terminalBackgrounds;
+  const pane = backgrounds && findPaneByAddress(state.world, address);
+  const background = resolveBackground(backgrounds, pane?.machine ?? terminal?.machine ?? null, pane?.spaceKey)
+    ?? state.layoutBackground ?? state.theme.terminalBackground;
   const finished = terminal?.state === 'finished';
   const missing = state.world.connected && !terminal;
 
@@ -42,6 +48,7 @@ export function TerminalPane({ address, active = false, className = '', renderSt
       data-plug-terminal-address={address}
       data-active={active ? 'true' : 'false'}
     >
+      {background && <TerminalBackdrop value={background} />}
       <div className="plug-terminal-host" ref={hostRef} />
       {error ? renderStatus?.({ kind: 'error', message: error }) ?? (
         <div className="plug-terminal-overlay plug-terminal-error" role="alert">
