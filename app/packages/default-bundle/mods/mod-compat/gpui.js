@@ -1,3 +1,5 @@
+import { renderMarkdown } from './markdown.js';
+
 const styles = {
   absolute: { position: 'absolute' },
   relative: { position: 'relative' },
@@ -347,45 +349,23 @@ export function controls(React, cx, icon, image) {
   const horizontal = () => div().flex();
   const vertical = () => horizontal().flex_col();
   const hidden = () => div().css({ display: 'none' });
-  // Keep guest Markdown as text nodes. Only the guest's link handler may open a URL.
+  // Guest views redraw on timers. Reuse the parsed preview until its source changes.
+  function Preview({ text, block }) {
+    const latest = React.useRef(block);
+    latest.current = block;
+    return React.useMemo(
+      () => renderMarkdown(h, text, (url, event) => cx.invoke(latest.current.openLink, url, event)),
+      [text],
+    );
+  }
   function markdown(id, text) {
-    const block = div().id(id).css({ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' });
-    let code = false;
-    for (const [index, line] of text.split('\n').entries()) {
-      if (line.startsWith('```')) {
-        code = !code;
-        continue;
-      }
-      const heading = !code && line.match(/^(#{1,6})\s+(.+)/);
-      const parts = code
-        ? [line]
-        : (heading?.[2] ?? line).split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g);
-      const children = parts.map((part, i) => {
-        if (code || i % 2 === 0) return part;
-        if (part.startsWith('**')) return h('strong', { key: i }, part.slice(2, -2));
-        if (part.startsWith('`')) return h('code', { key: i }, part.slice(1, -1));
-        const split = part.indexOf('](');
-        const url = part.slice(split + 2, -1);
-        return h(
-          'button',
-          {
-            key: i,
-            title: url,
-            style: { border: 0, background: 'transparent', color: 'var(--plug-accent)', cursor: 'pointer' },
-            onClick: (e) => cx.invoke(block.openLink, url, e),
-          },
-          part.slice(1, split),
-        );
-      });
-      block.child(
-        h(
-          heading ? 'h' + heading[1].length : code ? 'pre' : 'div',
-          { key: index, style: { margin: 0, minHeight: '1em' } },
-          ...children,
-        ),
-      );
-    }
-    return block;
+    const block = div().id(id).attr('data-compat-markdown', '').css({
+      whiteSpace: 'normal',
+      overflowWrap: 'anywhere',
+      lineHeight: 1.55,
+      fontWeight: 400,
+    });
+    return block.child(h(Preview, { text, block }));
   }
   function inputState(options = {}) {
     const events = {};

@@ -18,7 +18,39 @@ git('config', 'user.name', 'Fixture');
 git('config', 'user.email', 'fixture@example.invalid');
 const vault = join(run.runDir, 'vault');
 mkdirSync(vault);
-writeFileSync(join(vault, 'Note.md'), '# Proof card\n\nHello from a vault');
+writeFileSync(
+  join(vault, 'Note.md'),
+  [
+    '# Proof card',
+    '',
+    'Hello from a vault',
+    '',
+    '## Findings',
+    '',
+    '- **Problem** with `LocalSKU` and *variants*',
+    '  - Nested item with a long description that wraps onto the next line at a narrow width.',
+    '  - Second item',
+    '- Next topic',
+    '',
+    '3. Review',
+    '4. Publish',
+    '',
+    '> A quote &amp; more',
+    '',
+    '| Name | Value |',
+    '| --- | ---: |',
+    '| Count | 42 |',
+    '',
+    '```js',
+    'const example = "**literal**";',
+    '  next();',
+    '```',
+    '',
+    '[Example](https://example.invalid)',
+    '',
+    '<button id="unsafe-card">Not an actual button</button>',
+  ].join('\n'),
+);
 writeFileSync(
   join(folder, 'pixel.png'),
   Buffer.from(
@@ -210,6 +242,39 @@ try {
     await click('markdown-Preview');
     await wait("document.body.innerText.includes('Hello from a vault')");
     await wait("!!$('[data-compat] h1')");
+    const preview = await ev(`(()=>{
+      const root=$('[data-compat-markdown]');
+      const get=s=>root.querySelector(s);
+      const nested=get('ul li ul li');
+      return {
+        nested:root.querySelectorAll('ul li ul li').length,
+        indent:nested?.getBoundingClientRect().left>get('ul li').getBoundingClientRect().left,
+        code:get('li code')?.textContent,
+        strong:get('li strong')?.textContent,
+        emphasis:get('li em')?.textContent,
+        start:get('ol')?.start,
+        quote:get('blockquote')?.textContent,
+        count:get('table td:last-child')?.textContent,
+        literal:get('pre code')?.textContent,
+        link:get('button')?.title,
+        unsafe:!!get('#unsafe-card'),
+        fits:root.scrollWidth<=root.clientWidth+1,
+      };
+    })()`);
+    assert.deepEqual(preview, {
+      nested: 2,
+      indent: true,
+      code: 'LocalSKU',
+      strong: 'Problem',
+      emphasis: 'variants',
+      start: 3,
+      quote: 'A quote & more',
+      count: '42',
+      literal: 'const example = "**literal**";\n  next();',
+      link: 'https://example.invalid',
+      unsafe: false,
+      fits: true,
+    });
     await capture('vault');
     writeFileSync(join(vault, 'Note.md'), '# Updated card\n\nVault watcher verified');
     await wait("document.body.innerText.includes('Vault watcher verified')");

@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   choices,
@@ -10,11 +12,43 @@ import {
 import { saveFile, writeText } from '../packages/default-bundle/mods/mod-compat/files.js';
 import { session } from '../packages/default-bundle/mods/mod-compat/herdr.js';
 import compatibility from '../packages/default-bundle/mods/mod-compat/main.js';
+import { renderMarkdown } from '../packages/default-bundle/mods/mod-compat/markdown.js';
 import { loadGraph } from '../packages/default-bundle/mods/mod-compat/modules.js';
 import { workspace } from '../packages/default-bundle/mods/mod-compat/workspace.js';
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+it('renders nested Markdown as blocks and keeps code and raw HTML inert', () => {
+  const source = [
+    '## Preview',
+    '',
+    '- **Parent**',
+    '  - *Child* with `code`',
+    '  - [x] Done',
+    '',
+    '~~~',
+    '**literal**',
+    '~~~',
+    '',
+    '<img src="https://example.invalid/tracker">',
+    '',
+    '![fallback](https://example.invalid/image)',
+    '',
+    '[Link](https://example.invalid)',
+  ].join('\n');
+  const open = vi.fn();
+  const html = renderToStaticMarkup(renderMarkdown(createElement, source, open));
+  expect(html).toContain('<h2');
+  expect(html).toMatch(/<ul.*<strong>Parent<\/strong>.*<ul.*<em>Child<\/em>.*<code[^>]*>code<\/code>/);
+  expect(html).toContain('☑');
+  expect(html).toContain('**literal**');
+  expect(html).toContain('&lt;img');
+  expect(html).toContain('fallback');
+  expect(html).not.toMatch(/<img|<[^>]* (href|src)=/);
+  expect(html).toContain('<button');
+  expect(open).not.toHaveBeenCalled();
 });
 
 it('links shared helper modules once per mount and isolates state between mounts', async () => {
