@@ -94,3 +94,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-121 | 2026-12-17 | Play a [direct-click focus animation](experience.md#pane-focus-animation) only when the click focuses a different pane. | Owner |
 | D-122 | 2026-12-17 | Reveal the [Agents pin](experience.md#default-shell) when hovering anywhere on its row. Supersedes the timestamp-only hover in D-074. | Owner |
 | D-123 | 2026-12-17 | Keep the [pane focus examples](experience.md#pane-focus-animation) interactive with None selected. Move the focus border without animation. | Owner |
+| D-124 | 2026-12-17 | Open [Harness Support information](research/plug-app-verification.md#harness-support-popup) without a visible size jump as guidance loads. | Owner |

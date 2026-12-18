@@ -49,6 +49,8 @@ herdr is the behavioral reference. Expected at the terminal level:
 
 **Appearance (D-087).** Group Layout and theme, [Pane focus](#pane-focus-animation) and General separately. Align controls at the right of labeled rows. Keep the preview beside the animation selector, wrapping the pair together on narrow windows. General has separate rows for sidebar visibility, notification sounds and interface zoom. The percentage button resets zoom.
 
+**Harness Support information (D-124).** Show startup coverage on first display so the centered popup stays in place. Expanding the preview can resize it. See [verification](research/plug-app-verification.md#harness-support-popup).
+
 **Refreshing settings (D-118).** Keep the current rows and keyboard focus while refreshing SSH suggestions or reloading a plugin. Reserve loading placeholders for the first scan. Show delayed progress without moving controls. When an SSH scan fails, keep the last results visible but prevent adding from them until the next successful scan.
 
 **Machines (D-083).** List this computer first, then saved machines with connection state, version and applicable actions. Group [SSH suggestions](herdr-core.md#machines) separately with Add and Refresh. Keep manual entry available below them. Show the [verified update outcome](herdr-core.md#machines) in plain language and omit IPC error wrappers.

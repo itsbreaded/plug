@@ -131,9 +131,18 @@ try {
   await cdp.evaluate("window.api=__plug.kernel.getApi(); api.openOverlay('settings:plugins'); true");
   const info = 'document.querySelector(\'[data-plugin-id="harness-support"] .plug-plugin-info-button\')';
   await cdp.waitFor('!!' + info);
-  await cdp.evaluate(info + '.click()');
   const area = "document.querySelector('dialog.plug-plugin-info[open]')";
-  await cdp.waitFor(area + "?.textContent.includes('Manual guidance')");
+  const readyOnOpen = await cdp.evaluate(`new Promise(resolve => {
+    const observer = new MutationObserver(() => {
+      const dialog = ${area};
+      if (!dialog) return;
+      observer.disconnect();
+      resolve(dialog.textContent.includes('Manual guidance') && dialog.textContent.includes('Claude Code'));
+    });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+    ${info}.click();
+  })`);
+  assert.equal(readyOnOpen, true, 'Missing coverage when Harness Support opened');
   const coverage = call(['integration', 'list']);
   assert.equal(coverage.length, 27);
   assert.deepEqual(coverage.filter(row => row.startup === 'direct_and_shell').map(row => row.harness).sort(),

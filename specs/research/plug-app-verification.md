@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Harness Support popup
+
+2026-12-17, D-124 (07, 11). A DOM observer in settings-check.mjs recorded the open dialog growing from 300 to 490 CSS pixels in plug-settings-mxsda679-n1tk9. With startup coverage read once per plugin activation, plug-settings-mxsdau1k-jjv5o recorded one height through display of manual guidance. Checked the preview at 1280 and 680 px. In the isolated Windows portable run plug-guidance-mxsdbcth-0mv0b, startup-guidance.mjs clicked the plugin info button and found Claude Code and manual guidance together on the first open mutation. The measurements cover layout changes, not GPU frame timing.
+
 ## Long recovery lists
 
 2026-12-17, D-120. Isolated recovery-list.mjs run plug-recovery-list-mxscpi6j-unooo exercised the recovery list component with 253 synthetic panes, a long plugin description and an unbroken folder name at 1280 × 800 and 440 × 540. All rows rendered together. Checked all four status labels, compact row height, the final row, fixed header, no horizontal overflow and dismissal. The settings-check.mjs run plug-settings-mxscplfn-b53vj also verified the bundled report with a disposable terminal.

@@ -46,8 +46,17 @@ try {
   await search('keybindings','Key Bindings');
   await search('zoom','Zoom');
   await search('startup guidance', 'About Harness Support');
+  await ev(`window.infoHeights = new Set();
+    window.infoObserver = new MutationObserver(() => {
+      const dialog = $('dialog.plug-plugin-info[open]');
+      if (dialog) infoHeights.add(dialog.offsetHeight);
+    });
+    infoObserver.observe(document.body, { subtree:true, childList:true, attributes:true, attributeFilter:['open'] });
+    true`);
   await ev("$('.plug-settings-result').click()");
   await wait("!!$('dialog.plug-plugin-info[open]') && $('dialog').textContent.includes('Manual guidance')");
+  const heights = await ev("infoObserver.disconnect(); [...infoHeights]");
+  assert.equal(heights.length, 1, 'Harness Support changed height while opening: ' + heights);
   const initialTheme = await ev("api.getState().settings.theme");
   const oldSurface = await ev("getComputedStyle($('dialog')).backgroundColor");
   await ev("api.setSettings({theme:'cyberpunk'})");

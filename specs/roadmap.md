@@ -16,6 +16,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
+- Verified the [Harness Support popup](research/plug-app-verification.md#harness-support-popup) under D-124 (07, 11).
+
 - Verified [Agents row pin hover](experience.md#default-shell) under D-122.
 
 - Verified [pane focus click behavior](experience.md#pane-focus-animation) under D-121.
