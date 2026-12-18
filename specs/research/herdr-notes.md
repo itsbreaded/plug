@@ -6,6 +6,60 @@
 
 The installed Files & Git package checked on 2026-12-18 differs from a90e453 in nine JavaScript files after newline normalization. Its main view registers on_key_up during construction, so omitting the method prevents first paint. Its added browser-preview.js expects a bundled launcher, background hc terminals and herdr-app pane management. The adapter replaces that module's preview methods in memory to display saved HTML without starting browser terminals. No source or configuration in the installed package was changed.
 
+### Installed desktop mod audit
+
+2026-12-18, Windows, Plug `602f54c`. Inspected the installed herdr-app mods directory read-only. All 34 packages have a manifest and main.js and declare `place: "none"`. That field alone cannot distinguish a standalone tool from a dialog, pane header or background service.
+
+**Observed.** Followed named, namespace and default imports from each main.js through 126 reachable JS files. Compared names with [host bindings](../../app/packages/default-bundle/mods/mod-compat/herdr.js) and [GPUI exports](../../app/packages/default-bundle/mods/mod-compat/gpui.js). Separately ran each entry through the current adapter with a synthetic local folder, empty storage, no live terminals, offline host and React static rendering. Disposed each session before scheduled work. **32 failed to link**, `tabs` linked but failed on `on_mouse_up`, and `multiagent-git` produced markup. See the [separate interactive evidence](../mods.md#experimental-mod-compatibility) for Files & Git.
+
+**Reading the table.** The middle column lists missing named exports across the graph, including dependencies behind unsupported default imports. Unqualified names are from `herdr`, B is `gpui-base`, K is `gpui-kit`. The final column combines source observations and a second diagnostic pass with temporary stand-ins for import names and empty props. The stand-ins only expose subsequent errors. They give no assurance of functional UI, effects, permissions or command delivery. No guest installer, session control or live Jira request was exercised.
+
+| Package | Missing imports | Further translation or context needed |
+| --- | --- | --- |
+| agents | terminals, setAgentOrder, closeOverlay, props | Storage removeItem, ordering, pin and peek actions |
+| changes | props | Horizontal scrollbar and task completion |
+| confirm | props, closeOverlay | Vertical scrollbar, parent request and result |
+| files | props | Vertical scrollbar and task completion |
+| help | keys, props, closeOverlay | Key bindings, justify_between and scrolling |
+| machine-add | hc, home, props, closeOverlay | line_height and machine operations |
+| menu | props, closeOverlay, keys, terminals | Menu items, actions and justify_between |
+| multiagent-git | None | Current image and notes overlays are host substitutes. Focus traversal helpers are absent. |
+| multiagent-git-image | closeOverlay, props | Image payload, pinch gestures |
+| multiagent-git-modes | closeOverlay, props | Parent panel lookup, shared mode request and collapse command |
+| multiagent-git-notes | closeOverlay, hc, props | Review payload, scrolling, target and delivery |
+| multiagent-hibernate | terminals, props, closeOverlay, hc, home | Session state, process and pane lifecycle, scrolling |
+| multiagent-jira | B.TextareaState, B.Textarea, B.Popup, B.Popover, closeOverlay, props, pickFiles | Auto-grow, mentions, selection, clipboard read, URL opening, attachments, background refresh and settings |
+| multiagent-pane-sleep | props, home, terminals, hc | Pane identity, scanning, sleep and restoration |
+| multiagent-session-resume | props, closeOverlay | justify_between, scrolling, installer and process lifecycle |
+| multiagent-space-list | hc, layoutOptions, terminals | Multi-Space snapshot, drag events, selection and movement |
+| multiagent-tabs | B.Button, closeOverlay, layoutOptions | Default import of ResumeUpdate, mouse-up, tab and window commands |
+| new-menu | knownAgents, closeOverlay, props, keys | Vertical scrollbar, launch options and creation commands |
+| pane | props, home | Pane identity and focus |
+| peek | terminals, props, closeOverlay | Terminal target and Space selection |
+| picker | terminals, hc, props, closeOverlay | Top margin (mt), selection and tab commands |
+| prompt | props, closeOverlay | Parent request and result |
+| sheet-pane | props, home | Pane identity, focus and zoom |
+| sheet-side | keys, props, updates, terminals, hc, setAgentOrder, layoutOptions, closeOverlay | Mouse move and release, ordering, global navigation |
+| sheet-tabs | K.PathBuilder, K.Background, B.Button, closeOverlay, props, layoutOptions | Path drawing, gradients and tab commands |
+| spaces | hc | Multi-Space snapshot, mouse move and release, Space commands |
+| tabs | None | Mouse-up, horizontal scrollbar, tab and window commands |
+| terminals-bar | home | Tab selection, creation and palette |
+| terminals-pane | props, home | Terminal context and pane focus |
+| toast | props, closeOverlay | Message and overlay lifetime |
+| win98 | props, layouts, home, closeOverlay, K.PathBuilder, K.Background, playSound, terminals, updates, hc, placement | Default imports, named re-export, role-based desktop composition, drawing and keyboard actions |
+| workspace-chrome | props, updates | Layout tree, settings and mod commands |
+| workspace-status | keys | Key bindings and palette |
+| worktree | props, closeOverlay, terminals, home | Loader binding collision, dialog arguments and Space actions |
+
+**Cross-package findings.**
+
+- 27 packages import `props` and 21 import `closeOverlay`. The host initializes every view with empty props. Its overlay paths special-case two Git helpers and shared storage is scoped to each package root. A mode request written by the separate modes package cannot reach the parent through that storage.
+- [The loader](../../app/packages/default-bundle/mods/mod-compat/modules.js) misses default imports and `export { closeOverlay }` in win98/kit.js. The factory parameter `modules` collides with worktree/main.js's hoisted function of the same name. A diagnostic in-memory rename allowed that view to produce markup with stand-in bindings.
+- Files and Changes poll `cx.spawn(...).is_done()`. The adapter currently schedules work and returns no handle. Jira calls `set_auto_grow` during initialization and uses `fetch` for its API. Substituting a single-line input cannot cover its editor or network needs.
+- [Workspace translation](../../app/packages/default-bundle/mods/mod-compat/workspace.js) projects the active Space only. The layout tree models main and the Files & Git panel. The command handler only recognizes layout resize, show and hide on known nodes. A successful import cannot establish desktop, overlay or terminal control support.
+
+**Proposed order inside Mod Compatibility.** First test loader binding isolation, default imports and named re-exports with small fixtures. Then exercise an actual parent and child with props, overlay identity, dismissal, shared state and cancellation. Add reusable scroll, pointer and task translations with Files and Changes. Verify Jira separately with fixture HTTP responses and attachment selection. Test lifecycle and terminal-changing operations only against a disposable core. Keep unsupported actions explicit. Treat complete desktop layouts as a separate compatibility target from dock tools.
+
 ## Unix core discovery
 
 2026-12-18, read-only herdr-core revision `0a7e36a`, `crates/herdr-core/src/paths.rs` and `platform/unix.rs`. The first nonempty `HC_SOCKET` overrides the configured `socket`. Otherwise the default is `$XDG_RUNTIME_DIR/herdr-core/<session>.sock`, falling back to `/run/user/<uid>/herdr-core/<session>.sock` if that user directory exists, then `<state-home>/herdr-core/<session>/<session>.sock`. The length check includes holder suffixes (103 usable bytes on macOS, 107 on Linux). Windows `hc --help` and `hc schema` inspected, schema version 0.1.23. Unix behavior is source evidence only. See the [portability review](../reviews/2026-12-18-unix.md).
