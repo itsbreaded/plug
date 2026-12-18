@@ -47,7 +47,7 @@ try {
   await wait("!!choice()");
   assert.equal(await ev('choice().value'), 'trace');
   assert.equal(await ev('clickToggle().closest("label").textContent.trim()'), 'Hide direct pane clicks');
-  assert.equal(await ev('clickToggle().checked'), false);
+  assert.equal(await ev('clickToggle().checked'), true);
   assert.deepEqual(await ev("[...document.querySelectorAll('.plug-appearance h3')].map(h=>h.textContent)"), ['Layout and theme','Pane focus','General']);
   const themeSelect = "document.querySelectorAll('.plug-appearance select')[1]";
   if (await ev("[..." + themeSelect + ".options].some(o=>o.value==='cyberpunk')")) {
@@ -134,7 +134,7 @@ try {
   await ev("api.openOverlay('settings'); true");
   await wait('!!clickToggle()');
   await ev('clickToggle().click()');
-  await wait('clickToggle().checked && k.getState().settings.animatePaneClicks===true');
+  await wait('!clickToggle().checked && k.getState().settings.animatePaneClicks===true');
   assert.equal(JSON.parse(readFileSync(join(run.appHome,'settings.json'),'utf8')).animatePaneClicks, true);
   await ev('api.openOverlay(null); true');
   await wait('!choice()');
@@ -147,15 +147,30 @@ try {
     window.dispatchEvent(new PointerEvent('pointerup',{button:0,bubbles:true,pointerId:8})); true`);
   await wait("active()===first && playing().includes('glow')");
   await ev("api.openOverlay('settings'); true");
-  await wait('clickToggle()?.checked');
+  await wait('clickToggle()?.checked === false');
   await ev("choice().value='none'; choice().dispatchEvent(new Event('change',{bubbles:true})); true");
-  await wait('clickToggle().disabled && clickToggle().checked');
+  await wait('clickToggle().disabled && !clickToggle().checked');
   await ev('api.openOverlay(null); true');
   await wait('!choice()');
   await ev(pressTerminal);
   await wait('active()===second');
   await sleep(90);
   assert.deepEqual(await ev('playing()'), []);
+  await ev("api.openOverlay('settings'); true");
+  await wait('clickToggle()?.disabled && !clickToggle().checked');
+  await ev("choice().value='glow'; choice().dispatchEvent(new Event('change',{bubbles:true})); true");
+  await wait('!clickToggle().disabled && !clickToggle().checked');
+  await ev('clickToggle().click()');
+  await wait('clickToggle().checked && k.getState().settings.animatePaneClicks===false');
+  assert.equal(JSON.parse(readFileSync(join(run.appHome,'settings.json'),'utf8')).animatePaneClicks, false);
+  await ev('api.openOverlay(null); true');
+  await wait('!choice()');
+  await ev(pressTerminal);
+  await wait('active()===first');
+  await sleep(90);
+  assert.deepEqual(await ev('playing()'), []);
+  await ev("k.dispatchAction('pane.go:right')");
+  await wait("active()===second && playing().includes('glow')");
   console.log('Pane navigation, clicks, preview and saved effects passed');
 } finally {
   try { await host?.close(); } finally { stopIsolatedCore(run); }

@@ -28,6 +28,8 @@ Superseded by D-096. This record describes the retired browser prototype.
 
 ## Pane focus animation
 
+2026-12-17, D-101. Isolated pane-focus.mjs run plug-focus-mxs9wo6i-9dtpr verified that Hide direct pane clicks starts checked, clearing it enables terminal and header animations, None preserves the choice, and checking it again suppresses direct clicks while directional navigation still animates. Both values persisted on disk. Captured Appearance at 1280 and 680 px. This replaces the unchecked default observed under D-090.
+
 2026-12-17, D-090. `node app/scripts/pane-focus.mjs` passed in isolated run `plug-focus-mxs8i3b0-ik4cx`. A fresh profile selected Trace, displayed **Hide direct pane clicks** unchecked, and animated indirect navigation with Trace. The fixture also verified explicit animation selections, direct-click opt-in and None. It captured the settings at 1280 and 680 pixels.
 
 2026-12-17, D-087. Isolated run plug-focus-mxs7sbys-ia7kz verified three Appearance groups, live theme selection, sidebar and sound toggles, zoom increase and reset, and the focus checks below. Inspected Cyberpunk with Trace at 1280 and 680 px in the run’s screens directory. Both widths kept the preview and selector together without horizontal scrolling.

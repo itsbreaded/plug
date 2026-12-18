@@ -749,8 +749,8 @@ export default function createLayout(api) {
         </div>
         <label className="plug-appearance-row">
           Hide direct pane clicks
-          <input id="plug-focus-clicks" type="checkbox" checked=${onClicks === true} disabled=${effect === 'none'}
-            onChange=${e => void api.setSettings({ animatePaneClicks: e.currentTarget.checked })} />
+          <input id="plug-focus-clicks" type="checkbox" checked=${onClicks !== true} disabled=${effect === 'none'}
+            onChange=${e => void api.setSettings({ animatePaneClicks: !e.currentTarget.checked })} />
         </label>
       </div>
     </section>`;
@@ -1875,7 +1875,7 @@ export default function createLayout(api) {
         page:true,
       })),
       setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance'),
-      setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight direct pane clicks animations'),
+      setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations'),
       setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance'),
       setting('appearance', 'Show sidebar', 'Show or hide the Spaces/Agents sidebar', 'sidebar collapse appearance'),
       setting('appearance', 'Notification sounds', 'Enable notification sounds', 'sounds audio alerts notifications appearance'),
