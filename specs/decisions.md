@@ -69,3 +69,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-096 | 2026-12-17 | Give [Session Restoration](storage-and-restore.md#session-restoration) its own bundled plugin. Harness Support owns startup guidance and agent status. If a conversation browser is designed later, ship it as a separate optional plugin. Supersedes the browser scope in D-061 and the restoration ownership in D-065, and retires Session folders under D-095. | Owner |
 | D-098 | 2026-12-17 | [Settings search](experience.md#settings) must find the visible page names, including Machines, and the controls users are looking for. | Owner |
 | D-097 | 2026-12-17 | Remove the border and inline shortcut label from [Search or run](experience.md#default-shell). | Owner |
+| D-099 | 2026-12-17 | Use a full-width [Search bar](experience.md#default-shell) with Settings and Collapse inside on the right. Supersedes the sidebar appearance in D-097. | Owner |

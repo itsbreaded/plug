@@ -282,8 +282,9 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 @keyframes plug-pulse { 0%,100% { opacity:.55; } 50% { opacity:1; } }
 .plug-sidebar-top { display:flex; align-items:center; gap:4px; height:38px; min-height:38px; padding:4px 8px; -webkit-app-region:no-drag; }
 .plug-sidebar-top button { -webkit-app-region:no-drag; }
-.plug-search-trigger { flex:1; min-width:0; display:flex; align-items:center; gap:6px; height:30px; padding:0 8px; border-radius:7px; border:0; background:var(--plug-background); color:var(--plug-dim); cursor:pointer; font-size:11px; text-align:left; }
-.plug-search-logo { width:16px; height:16px; border-radius:4px; display:block; object-fit:cover; flex:0 0 auto; }
+.plug-search-bar { display:flex; align-items:center; flex:1; min-width:0; height:30px; padding-right:2px; border-radius:7px; background:var(--plug-background); }
+.plug-search-bar .plug-icon-btn { flex:none; }
+.plug-search-trigger { flex:1; min-width:0; display:flex; align-items:center; height:100%; padding:0 8px; border-radius:7px; border:0; background:transparent; color:var(--plug-dim); cursor:pointer; font-size:11px; text-align:left; }
 .plug-search-trigger:hover { color:var(--plug-muted); }
 .plug-search-trigger span { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-sidebar-panels { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
@@ -1151,12 +1152,13 @@ export default function createLayout(api) {
     ];
     return html`<aside className="plug-sidebar" style=${{ width: `${width}px` }}>
       <div className="plug-sidebar-top">
-        <button type="button" className="plug-search-trigger" title=${shortcutHint('Search or run', 'app.palette')} onClick=${() => api.openOverlay('palette')}>
-          <img className="plug-search-logo" src="./icon.png" alt="" />
-          <span>Search or run</span>
-        </button>
-        <button type="button" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
-        <button type="button" className="plug-icon-btn" title=${shortcutHint('Collapse sidebar', 'sidebar.toggle')} onClick=${() => void api.dispatchAction('sidebar.toggle')}><${Icon} name="sidebar" size=${15} /></button>
+        <div className="plug-search-bar">
+          <button type="button" className="plug-search-trigger" title=${shortcutHint('Search', 'app.palette')} onClick=${() => api.openOverlay('palette')}>
+            <span>Search</span>
+          </button>
+          <button type="button" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
+          <button type="button" className="plug-icon-btn" title=${shortcutHint('Collapse sidebar', 'sidebar.toggle')} onClick=${() => void api.dispatchAction('sidebar.toggle')}><${Icon} name="sidebar" size=${15} /></button>
+        </div>
       </div>
       <div className="plug-sidebar-panels" ref=${panelsRef} style=${{ '--plug-spaces-percent': `${spacesPercent}%` }}>
       <div className="plug-sidebar-panel spaces">

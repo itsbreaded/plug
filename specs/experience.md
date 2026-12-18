@@ -4,6 +4,8 @@
 
 ## Default shell
 
+- **Accepted (D-099)** The expanded sidebar header is a full-width **Search** bar with a single background. Settings and Collapse sit inside the bar at the right edge. The command palette shortcut remains available. Verified in isolated Electron at 1400 and 940 pixels. Search, Settings, and Collapse all worked.
+
 - **Accepted (D-097)** The expanded sidebar shows **Search or run** without a border or inline shortcut label. The command palette key binding remains available. Verified in isolated Electron at 1400 and 940 pixels, including opening the palette by clicking the control.
 
 - **Implemented:** the default Layout and light/dark Themes ship as mods. No Plugin is bundled (D-031); the plugin starter is separate. The normal shell is herdr-like: a unified top row with **Search or run**, Settings, tabs and window controls (D-032/D-037/D-038). There is no bottom status bar or separate help menu; `app.help` opens key bindings in Settings. Remaining visual direction is tracked in OQ-008/OQ-035; decisions already made on the shipped shell stand.

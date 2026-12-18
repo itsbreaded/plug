@@ -35,7 +35,7 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 - [Terminal selection and copy](terminal-selection.md): Phase 1 and [fullscreen copy](terminal-selection.md#fullscreen-copy) verified on the Windows clipboard with remote Claude Code and no copy switches (D-081), reconnect pending; drag-through-history and copy-mode work remain proposed.
 - [Terminal viewport](terminal-viewport.md): click, header and focus behavior implemented and verified, including mouse-reporting delivery, history anchors across eviction, rapid Tab/Space return and width reflow.
 
-- [Sidebar search control](experience.md#default-shell) verified in isolated Electron (D-097).
+- [Full-width sidebar search bar](experience.md#default-shell) verified in isolated Electron (D-099).
 
 ## 4. Proposals beyond baseline parity
 
