@@ -159,11 +159,29 @@ try {
     await ev('tools()[13].click()');
     await wait("document.body.innerText.includes('Loaded Tool 14')");
     if (width === 1280) {
+      await ev("__plug.setSettings({ theme: 'cyberpunk' })");
+      const grip = "q('.plug-dock-grip')";
+      const line = "getComputedStyle(" + grip + ", '::after')";
+      await wait(line + ".backgroundColor === 'rgb(105, 68, 135)'");
+      assert.equal(await ev(line + '.width'), '1px');
+      assert.equal(await ev(grip + '.offsetWidth'), 8);
+      const point = await ev(`(() => {
+        const r = ${grip}.getBoundingClientRect();
+        return { x: r.left + 1, y: r.top + 100 };
+      })()`);
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+      await wait(line + ".backgroundColor === 'rgb(255, 84, 189)'");
+      assert.equal(await ev(line + '.width'), '1px');
+      assert.equal(await ev("getComputedStyle(" + grip + ").backgroundColor"), 'rgba(0, 0, 0, 0)');
+      await cdp.screenshot(join(run.screensDir, 'dock-hover.png'));
       const before = await ev("q('.plug-dock').offsetWidth");
       await ev(
         "q('.plug-dock-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))",
       );
       await wait("q('.plug-dock').offsetWidth===" + (before + 24));
+    } else {
+      assert.equal(await ev("q('.plug-dock-grip').offsetWidth"), 0);
+      await cdp.screenshot(join(run.screensDir, 'dock-narrow.png'));
     }
     await ev("q('.plug-dock-bar button:last-child').click()");
     await wait("!q('.plug-dock')");

@@ -79,9 +79,9 @@ export const css = `
 .plug-overflow { max-height:70vh; max-width:min(380px,90vw); overflow:auto; -webkit-app-region:no-drag; }
 .plug-overflow > button { overflow-wrap:anywhere; }
 .plug-work-row { position:relative; flex:1; min-height:0; display:flex; container:work / inline-size; }
-.plug-dock { position:relative; display:flex; flex-direction:column; flex:none; background:var(--plug-background); border-left:1px solid var(--plug-border); max-width:calc(100% - 260px); }
+.plug-dock { position:relative; display:flex; flex-direction:column; flex:none; background:var(--plug-background); max-width:calc(100% - 260px); }
 .plug-dock-grip { position:absolute; left:-4px; width:8px; top:0; bottom:0; z-index:8; cursor:ew-resize; touch-action:none; }
-.plug-dock-grip:hover,.plug-dock-grip:focus-visible { background:var(--plug-accent); opacity:.7; }
+.plug-dock-grip:focus-visible { outline:none; }
 .plug-dock-bar { display:flex; align-items:center; gap:6px; padding:5px 8px 5px 12px; background:var(--plug-chrome); border-bottom:1px solid var(--plug-border); }
 .plug-dock-bar strong { flex:1; font-size:12px; }
 .plug-dock-body { flex:1; min-height:0; overflow:auto; position:relative; }
@@ -124,9 +124,10 @@ export const css = `
 .plug-splitter { touch-action:none; flex:0 0 auto; background:transparent; position:relative; z-index:10; }
 .plug-split.row > .plug-splitter { width:6px; margin:0 -3px; cursor:col-resize; }
 .plug-split.column > .plug-splitter { height:6px; margin:-3px 0; cursor:row-resize; }
-.plug-splitter::after { content:''; position:absolute; background:var(--plug-resize); pointer-events:none; transition:background-color .12s; }
-.plug-split.row > .plug-splitter::after { left:50%; width:1px; top:0; bottom:0; }
+.plug-dock-grip::after, .plug-splitter::after { content:''; position:absolute; background:var(--plug-resize); pointer-events:none; transition:background-color .12s; }
+.plug-dock-grip::after, .plug-split.row > .plug-splitter::after { left:50%; width:1px; top:0; bottom:0; }
 .plug-split.column > .plug-splitter::after { top:50%; height:1px; left:0; right:0; }
+.plug-dock-grip:is(:hover,:active,:focus-visible)::after,
 .plug-splitter:hover::after, .plug-splitter:active::after, .plug-splitter.dragging::after { background:var(--plug-resize-hover); }
 .plug-pane { container-type:inline-size; position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; border-radius:0; border:0; background:var(--plug-background); overflow:hidden; }
 .plug-pane::after { content:''; position:absolute; inset:1px; z-index:40; border:1px solid transparent; border-top-left-radius:var(--plug-focus-tl,0px); border-top-right-radius:var(--plug-focus-tr,0px); border-bottom-right-radius:var(--plug-focus-br,0px); border-bottom-left-radius:var(--plug-focus-bl,0px); pointer-events:none; }
