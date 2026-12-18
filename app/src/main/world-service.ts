@@ -65,6 +65,14 @@ interface RawTerminal {
   [key: string]: unknown;
 }
 
+function terminalFolder(t: RawTerminal): string | null {
+  const foreground = isRecord(t.foreground) ? t.foreground.cwd : null;
+  for (const path of [foreground, t.last_cwd, t.cwd]) {
+    if (typeof path === 'string' && path.length) return path;
+  }
+  return null;
+}
+
 interface RawMachineView {
   name: string;
   target?: string;
@@ -560,7 +568,7 @@ export class WorldService extends EventEmitter {
         machine: parsed.machine,
         name: typeof t.name === 'string' ? t.name : null,
         title: typeof t.title === 'string' ? t.title : null,
-        cwd: typeof t.cwd === 'string' ? t.cwd : null,
+        cwd: terminalFolder(t),
         argv: Array.isArray(t.argv) ? t.argv.filter((x): x is string => typeof x === 'string') : [],
         labels,
         state: typeof t.state === 'string' ? t.state : undefined,
@@ -590,6 +598,15 @@ export class WorldService extends EventEmitter {
     });
     this.factsDuringRefresh.clear();
 
+    // Only project live directories onto normalized copies, never the shared document.
+    const folders = new Map(currentTerminals.filter(t => t.state !== 'finished').map(t => [t.address, t.cwd]));
+    for (const doc of docs) {
+      for (const space of doc.spaces) {
+        const first = space.tabs[0];
+        const root = first && listPanes(first.root)[0]?.content.terminal;
+        if (root) space.folder = folders.get(qualifyAddress(doc.machine, root)) || space.folder;
+      }
+    }
     const newSnapshot: WorldSnapshot = {
       ...this.snapshot,
       connected: true,
