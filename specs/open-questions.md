@@ -8,6 +8,11 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 
 ## herdr-core and sharing
 
+### OQ-043 — Explicit helper tree termination
+**Status:** Open. Only blocks expanding explicit kill behavior in [subagents](subagents.md#focus-peek-and-lifetime).
+**Question:** Should Plug's explicit terminal kill also terminate otherwise surviving hidden descendants, as the desktop command does, or should a separate command offer that behavior?
+**Proposed default:** Keep existing single-target kill and core lifetime behavior. Offer a separately named tree action only after approval, listing affected terminals and stopping traversal at a pane or `herdr.space` label. Revalidate every identity and placement before acting and report partial failure. [Reference](research/herdr-notes.md#subagent-terminals-and-desktop-helpers).
+
 ### OQ-041 — Windows prompt delivery outside Plug
 **Status:** Resolved by D-067. No exception to D-025. See [Plug prompt delivery](automation.md#harness-aware-prompt-delivery).
 **Question:** Allow a separate delivery-only build of herdr-core to test the Windows Codex and GitHub Copilot fixes for direct sends, first tasks and parent notes?
@@ -49,7 +54,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Support protocol generation 1 (the schema's current generation) with a version check and a clear compatibility error; do not silently manage the local core in v1; record minimum supported version in one place.
 
 ### OQ-017 — Which terminals are visible (filtering details)
-**Status:** Partially resolved. D-141 covers [absent terminals](herdr-core.md#sharing-with-herdr-app-desktop). Visibility of still-listed finished terminals and adoption outside the document remain open.
+**Status:** Partially resolved. D-141 covers [absent terminals](herdr-core.md#sharing-with-herdr-app-desktop). D-156 covers [live helper rows](subagents.md) without adopting panes. Visibility of still-listed finished terminals and adoption outside the document remain open.
 **Question:** Beyond "same app name", which terminals appear — this app's, herdr TUI's, herdr-app's, `hc run` from a shell? Are other terminals hidden always, or optionally shown? How are finished terminals treated?
 **Proposed default:** Exactly the identity rule established in OQ-001; no settings toggle in v1; finished terminals show per herdr behavior (until removed).
 

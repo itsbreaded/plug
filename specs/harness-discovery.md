@@ -1,5 +1,7 @@
 # Harness self-discovery
 
+For delegated work, cover the [stock hc launch and reporting workflow](subagents.md#launch-and-coordination) in harness guidance (D-156).
+
 **Accepted · D-066 · Day one.** Uses the [external automation API](automation.md). See the [delivery register](roadmap.md#delivery-register) for current coverage. A developer opens a fresh agent in Plug and asks “Add a collapsible Git panel to this workspace.” The agent can discover where it is, how to inspect the running app, where to put a user mod and how to verify the change. The developer never needs to mention Plug or teach the agent its CLI.
 
 The bundled Plug Startup Instructions plugin selects startup arguments or instructions in the launcher process. The shared Node console launcher (D-072) starts the harness with inherited terminal handles. See [platform dependencies](../app/README.md#languages-and-platform-dependencies).

@@ -1,5 +1,24 @@
 # Research notes — verified facts about the references
 
+## Subagent terminals and desktop helpers
+
+2026-12-18, Windows. [Spec 14](../subagents.md) distinguishes three references.
+
+- **Herdr TUI** at `C:\Code\herdr`, commit `fc0f99a5`. `src/api/schema/agents.rs` and `src/app/agents.rs::start_agent` target an existing pane, check its available shell and reject a busy agent. `src/pane.rs` explicitly avoids inheriting an unintended child session. Harness subagent hook names in `src/integration/mod.rs` map activity into status. These mechanisms do not establish a separate core terminal per harness-internal task.
+- **Core** at `C:\Code\herdr-core`, tag v0.1.23 (`d2148434`). Checked `hc --version`, `hc --help`, `hc --skill`, `hc run --help`, `hc wait --help` and `hc schema --json`. See `crates/herdr-core/src/api/run.rs` for caller inheritance and lifetime, `notes.rs` for reports and local cleanup, `remote/run.rs` for callback grants and destination resolution of explicit parents, and `remote.rs` for address translation including parent, notes and orphan cleanup. The normal caller route can cross machines. Wait results can carry child results, a message sender, status or a timeout. A wait is independent of the recursive sidebar projection.
+- **Desktop**. Installed `herdr-app --version` reported 0.1.21. Its `--skill` directs background work to hc, documents optional `herdr.space` and `herdr.tab` placement, Helpers shown or folded with remembered overrides, ordinary close versus explicit tree kill, and agent navigation order. Explicit desktop kill walks hidden descendants until a pane or Space label. Core still enforces dependent lifetimes. The older pre-0.1.13 extra close walk does not apply to the tested core.
+
+The schema's `Terminal.parent` is an address assigned at start. `Terminal.records` holds additional OSC 7501 status records by ID. Core's `status.rs` tests show that a child record cannot end the root turn. The two forms of child activity require distinct handling.
+
+Read-only desktop home `C:\Code\herdr-app` at `a90e453d`, `vendor/herdr/0.1.20/mods/sheet-side/agents.js` (lines 185–336). `rows` indexes all live terminals by parent and flattens descendants under listed agents. Listed status wins. Otherwise error maps to blocked and done to idle. Urgency is blocked, done, working, idle. The family drives grouping and the root retains its own mark. Agent icon and chevron toggle a whole family, a folded count takes helper urgency color, and blocked descendants force expansion. Choices persist in `helpers.folded`. Compact rows draw tree guides, app icon, name/template/program/address and status. Listed children call `pane.focus`, others `terminal.peek`. The rail keeps listed agents flat. Pinned descendants can also appear as roots. Plug's D-074 requires deduplication. These observations verify action dispatch in the vendored JS. Native peek internals and the current desktop pixels were not inspected.
+
+**Probes.** Used `app/scripts/lib-run.mjs` with fresh homes, sanitized environments, verified dedicated pipe and framed core identity. All programs were disposable PowerShell sleepers. No models or owner terminals were involved.
+
+- `plug-family-mxsl925p-p0cti` created a root, explicit child, grandchild, outliving sibling and independent terminal. After `hc kill` of the root, only the outliving and independent terminals remained in the live list. The survivor retained its parent address.
+- `plug-family-mxsl9b8q-54pfk` launched a root that checked its isolated socket and invoked `hc run --bg` twice without explicit parents. Both returned parent t1 in `hc ls --json`. The list omitted notification and lifetime flags. `hc get` confirmed `--no-notify` yielded notify false and die_with_parent true, while `--outlive-parent` yielded notify true and die_with_parent false. Only the latter survived root termination. Both cores were stopped after inspection. No remote or real harness execution was tested.
+
+**Plug gap at bc2ab1d.** `WorldService` retains the raw list, while the typed projection lacks parent links. `collectAgentRows` in the default Layout starts with placed panes. Unplaced children therefore lack rows, and placed children have no hierarchy. Space creation uses `no_parent`. The current single-target kill path delegates lifetime to core.
+
 ## Startup mechanisms and parity inventory
 
 2026-12-17. `hc --version`, `hc --help` and `hc schema` on Windows 0.1.23 show terminal.run, keep, metadata, events and templates. No API enumerates supported harnesses or injects model instructions. Herdr TUI fc0f99a5, src/integration/registry.rs, lists 17 Windows integration targets. Its detection manifests and agent docs extend the inventory to 27 unique harnesses. The desktop home at a90e453, mods/multiagent-session-resume/kit/manifest.json, names Claude, Codex, Hermes, OMP, Pi and shell. Neither a status report nor a recovery command proves that a model received context.

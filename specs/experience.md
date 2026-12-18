@@ -54,6 +54,8 @@ Give Git separate Space and pane settings, on by default and independent of Work
 
 ## Agents pinning and grouping
 
+See [subagents](subagents.md#agents-list) for nested helpers, family urgency and the interaction with pinning and grouping (D-156).
+
 **Accepted (D-074).** The Agents sidebar supports pinning, a Pinned section at the top, and grouping by recent activity or by Space. See the [herdr-app source review](research/herdr-notes.md#agents-pinning-and-grouping-evidence).
 
 - Keep the existing timestamp and surrounding row visually identical at rest. Hovering anywhere on the Agents row replaces the last-activity timestamp with a pin centered in the same slot (D-122). The pin keeps the timestamp's hit area. Leaving the row restores the timestamp. Verified in isolated Electron at 1140 and 940 pixels, including the fixed timestamp slot and restoration on pointer exit.

@@ -1,5 +1,7 @@
 # External automation
 
+For background delegation and its relationship to pane-based agent commands, see [subagents](subagents.md#scope-and-ownership) (D-156).
+
 **Accepted scope · D-057.** A script or an agent inside a terminal can inspect and operate Plug, including creating Spaces, Tabs and Panes. Use the [operation tracker](automation-parity.md) to track verification against the [Herdr operation inventory](research/herdr-notes.md#external-automation-inventory). Preserve [desktop sharing](herdr-core.md#sharing-with-herdr-app-desktop), [terminal reliability](architecture.md#terminal-subsystem) and [mod ownership](mods.md). No embedded agent.
 
 **Accepted contract · D-062 through D-065 and D-067.** See the tracker for delivery status. A reference operation needs a tested equivalent, delegation to an existing tool with documented targeting, or an explicit owner-approved exception before claiming parity. Track each suffix in the inventory separately. An unavailable capability is a gap.

@@ -1,5 +1,7 @@
 # Automation parity tracker
 
+[Subagent delegation](subagents.md#launch-and-coordination) uses stock hc outside this operation inventory. Verify it under spec 14 separately from pane-based `agent.start`.
+
 Baseline: 102 operations from `src/api/schema.rs` (`define_operations!`) at Herdr revision `fc0f99a5c54e40e60270c4f91c20ebaef03bb924`. See [reference notes](research/herdr-notes.md#external-automation-inventory) and the [automation spec](automation.md). This baseline is the Herdr workspace-manager API. Installed herdr-core `hc` supplies a separate set of primitives.
 
 Each row covers one reference operation. A candidate path is provisional. **Pending** means no Plug automation behavior has been verified for that operation. Update the row with the shipped method or documented delegation and actual test evidence when verified. Record partial variants and owner-approved exceptions with a decision link. The check column identifies the behavior each row must establish. Packaged evidence is in the [verification record](research/plug-app-verification.md#packaged-automation-increment).

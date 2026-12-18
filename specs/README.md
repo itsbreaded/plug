@@ -23,6 +23,7 @@ Start with 01–03, then read the area you are changing. Numbers order the index
 | 11 | [Harness self-discovery](harness-discovery.md) | How agents learn about Plug at startup and discover live commands and mod authoring |
 | 12 | [Space creation and sidebar actions](space-actions.md) | Directory inheritance, one-click creation, Space menus, colors and worktrees |
 | 13 | [Windows distribution and updates](distribution.md) | GitHub builds, installer releases and desktop updates |
+| 14 | [Subagents](subagents.md) | Core child terminals, delegation, nested Agents rows, helper focus, peek and lifetime |
 
 ## Planning and governance
 
