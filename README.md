@@ -65,11 +65,11 @@ Plug uses a Ghostty-based terminal renderer with Kitty graphics support. Zoom a 
 | Move between panes | Alt+H, J, K or L |
 | Toggle pane zoom | Ctrl+Shift+Z |
 
-## Four plugins come with Plug
+## Five plugins come with Plug
 
-Open **Settings → Plugins** to enable, reload or disable each plugin independently. Use the gear to change its settings or the information button to see what it does. Jira is off by default.
+Open **Settings → Plugins** to enable, reload or disable each plugin independently. Use the gear to change its settings or the information button to see what it does. Jira and Mod Compatibility are off by default.
 
-![Plug plugin settings showing Git, startup instructions, optional Jira and session restoration](docs/screenshots/plugins.png)
+![Plug plugin settings showing Git, startup instructions, Jira, Mod Compatibility and session restoration](docs/screenshots/plugins.png)
 
 ### Git
 
@@ -101,6 +101,12 @@ Check which terminals have recovery enabled before you restart. The information 
 <p align="center">
   <img src="docs/screenshots/recovery.png" width="530" alt="Terminal recovery status for the local workspace, build-box and staging">
 </p>
+
+### Mod Compatibility
+
+Already use the herdr desktop **Files & Git** mod? Enable this experimental plugin, select the trusted mods directory that contains `multiagent-git`, then open the Mod Compatibility tab. You can inspect diffs, stage changes and edit files in the active workspace. The mod is supplied separately and runs with your permissions. Install Git and Node.js first.
+
+<img src="docs/screenshots/compat.png" width="722" alt="Mod Compatibility settings for the trusted directory, package, workspace and automatic reload">
 
 ## Change the workspace while it’s running
 

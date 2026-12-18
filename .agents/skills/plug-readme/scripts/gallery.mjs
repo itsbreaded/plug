@@ -11,7 +11,7 @@ if (run) assert.match(run, /^plug-showcase-[a-z0-9]+-[a-z0-9]+$/);
 const source = run ? join(root, 'app', '.runs', run, 'screens') : gallery;
 const readme = readFileSync(join(root, 'README.md'), 'utf8');
 assert.doesNotMatch(readme, /(?:[A-Z]:[\\/](?!\/)|file:\/\/|~[\\/]|\/(?:home|users)\/|\.runs[\\/]|--git-dir|\\\\\.\\pipe)/i);
-const scenes = ['workspace', 'machines', 'tickets', 'palette', 'plugins', 'git', 'jira', 'startup', 'recovery'];
+const scenes = ['workspace', 'machines', 'tickets', 'palette', 'plugins', 'git', 'jira', 'startup', 'recovery', 'compat'];
 const files = scenes.map(scene => {
   const file = scene + '.png';
   assert.ok(readme.includes('docs/screenshots/' + file), file + ' is missing from README');
@@ -19,7 +19,7 @@ const files = scenes.map(scene => {
   assert.equal(data.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
   const w = data.readUInt32BE(16), h = data.readUInt32BE(20);
   const minWidth = scene === 'tickets' ? 560 : 1000;
-  const minHeight = scene === 'git' ? 120 : 400;
+  const minHeight = scene === 'git' ? 120 : scene === 'compat' ? 350 : 400;
   assert.ok(w >= minWidth && h >= minHeight && data.length > 10000, file + ' is unexpectedly small');
   console.log(file, w, h);
   return { file, data };

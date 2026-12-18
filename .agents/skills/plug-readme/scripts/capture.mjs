@@ -156,11 +156,15 @@ try {
     await ev("q('dialog.plug-plugin-info').close()");
     await wait("!q('dialog.plug-plugin-info')");
   }
-  for (const [id, title] of [['git-worktrees','Git'], ['jira','Jira']]) {
+  for (const [id, title, scene] of [['git-worktrees','Git','git'], ['jira','Jira','jira'], ['mod-compat','Mod Compatibility','compat']]) {
+    if (id === 'mod-compat') {
+      await ev("api.toggleMod('plugin','mod-compat')");
+      await wait("!!q('[data-plugin-id=mod-compat] .plug-plugin-gear')");
+    }
     await ev(`q('[data-plugin-id="${id}"] .plug-plugin-gear').click()`);
     const selector = `section[aria-label="${title} settings"]`;
     await wait(`!!q('${selector}')`);
-    await shot(title.toLowerCase(), selector);
+    await shot(scene, selector);
     await ev(`q('${selector} h3 button.plug-btn').click()`);
     await wait("!!q('[data-plugin-id=jira]')");
   }
