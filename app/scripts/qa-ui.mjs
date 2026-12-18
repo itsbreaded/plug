@@ -2378,10 +2378,10 @@ async function main() {
     check('scrollbarThemeTokens', !!chrome.scrollbar && !!chrome.scrollbarHover && !!chrome.resize && !!chrome.resizeHover && !!chrome.rootResize, chrome);
     check('thinSidebarResizeIndicator', chrome.sidebarIndicator === '1px', chrome);
 
-    // Sidebar collapse rail + expand.
-    await cdp.evaluate(`document.querySelector('.plug-sidebar-top .plug-icon-btn[title^="Collapse"]')?.click()`);
+    // The sidebar toggle command remains available from keyboard shortcuts and the palette.
+    await cdp.evaluate(`window.__plug.kernel.getApi().dispatchAction('sidebar.toggle')`);
     await cdp.waitFor(`!!document.querySelector('.plug-sidebar.collapsed')`, { label: 'sidebar collapsed to rail' });
-    await cdp.evaluate(`document.querySelector('.plug-rail .plug-icon-btn[title^="Expand"]')?.click()`);
+    await cdp.evaluate(`window.__plug.kernel.getApi().dispatchAction('sidebar.toggle')`);
     await cdp.waitFor(`!document.querySelector('.plug-sidebar.collapsed') && !!document.querySelector('.plug-search-trigger')`, { label: 'sidebar expanded' });
     check('sidebarCollapseToggle', true);
 
@@ -2462,6 +2462,7 @@ async function main() {
     await cdp.evaluate(`(() => { const b = [...document.querySelectorAll('.plug-settings-tab')].find((x) => x.textContent.trim() === 'Appearance'); b?.click(); })()`);
     await sleep(150);
     const appearanceTab = await cdp.evaluate(`({ text: document.querySelector('.plug-modal.settings-modal .plug-settings-content')?.textContent || '', choices: [...document.querySelectorAll('.plug-appearance-picker option')].map((x) => x.textContent) })`);
+    const settingsNavCount = await cdp.evaluate("document.querySelectorAll('.plug-settings-tab').length");
     await cdp.screenshot(join(resultsDir, 'qa-settings-categories.png'));
     await cdp.evaluate(`(() => { const input = document.querySelector('.plug-settings-search-input'); if (!input) return false; const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'zoom'); input.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
     await cdp.waitFor(`[...document.querySelectorAll('.plug-settings-result')].some((x) => /Zoom/.test(x.textContent))`, { label: 'settings search results' });
@@ -2469,7 +2470,7 @@ async function main() {
     await cdp.evaluate(`(() => { const b = [...document.querySelectorAll('.plug-settings-result')].find((x) => /Zoom/.test(x.textContent)); b?.click(); return !!b; })()`);
     await sleep(150);
     const searchAfter = await cdp.evaluate(`({ query: document.querySelector('.plug-settings-search-input')?.value || '', active: document.querySelector('.plug-settings-tab.active')?.textContent?.trim() || '' })`);
-    check('settingsSearchFindsAndNavigates', searchInfo.results.some((r) => /Zoom/.test(r)) && searchInfo.navVisible === 6 && searchAfter.query === '' && searchAfter.active === 'Appearance', { searchInfo, searchAfter });
+    check('settingsSearchFindsAndNavigates', searchInfo.results.some((r) => /Zoom/.test(r)) && searchInfo.navVisible === settingsNavCount && searchAfter.query === '' && searchAfter.active === 'Appearance', { searchInfo, searchAfter });
     check('settingsAppearancePickers', /Layout/.test(appearanceTab.text) && /Theme/.test(appearanceTab.text) && /Default/.test(appearanceTab.text) && /Minimal|Terminals/.test(appearanceTab.text), appearanceTab);
     await cdp.screenshot(join(resultsDir, 'qa-settings-mods.png'));
 

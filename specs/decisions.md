@@ -136,3 +136,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-129 | 2026-12-17 | Rename Harness Support to [Plug Startup Instructions](harness-discovery.md). Session Restoration remains a separate plugin under D-096. | Owner |
 | D-131 | 2026-12-17 | Add an Updates section to Settings and a persistent update notification that opens it when clicked. | Owner |
 | D-132 | 2026-12-17 | Put machine connection and failure feedback in the SSH suggestion row being added, or beside the manual form for manual additions. | Owner |
+| D-133 | 2026-12-17 | Remove the sidebar collapse and expand buttons from the [search bar and rail](experience.md#default-shell). Dragging the edge controls both states. Supersedes the collapse button in D-099. | Owner |

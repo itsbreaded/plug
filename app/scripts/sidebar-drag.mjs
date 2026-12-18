@@ -28,17 +28,12 @@ try {
  for (const win of [1400,940]) {
   await ev(`window.plugTest.setWindowSize(${win},800)`);
   await cdp.waitFor(`innerWidth===${win}`);
-  const expanded=await width();
+  assert.deepEqual(await ev('[...document.querySelectorAll(".plug-search-bar button")].map(button => button.title.split(" (")[0])'), ['Search', 'Settings']);
   await drag(95);
   await cdp.waitFor('sb.classList.contains("collapsed") && sb.getBoundingClientRect().width===44');
   assert.ok((await ev('transitions.pop()')) > 44);
   await cdp.screenshot(join(resultsDir,`sidebar-drag-collapsed-${win}.png`));
-  await ev('document.querySelector(".plug-rail button").click()');
-  await cdp.waitFor(`sb.getBoundingClientRect().width===${expanded}`);
-  assert.ok((await ev('transitions.pop()')) < expanded);
-  await ev('document.querySelector(".plug-search-bar button[title^=Collapse]").click()');
-  await cdp.waitFor('sb.getBoundingClientRect().width===44');
-  assert.ok((await ev('transitions.pop()')) > 44);
+  assert.deepEqual(await ev('[...document.querySelectorAll(".plug-rail button")].map(button => button.title.split(" (")[0])'), ['Search or run', 'Settings']);
   await drag(145);
   await cdp.waitFor('!sb.classList.contains("collapsed") && sb.getBoundingClientRect().width===190');
   const tween=await ev('transitions.pop()');
@@ -46,7 +41,7 @@ try {
   await drag(240);
   await cdp.waitFor('!sb.classList.contains("resizing") && sb.getBoundingClientRect().width===240');
   await cdp.screenshot(join(resultsDir,`sidebar-drag-expanded-${win}.png`));
-  console.log(win,'drag collapse, drag expand, resize, and toggle widths verified');
+  console.log(win,'drag collapse, drag expand, resize, and header controls verified');
  }
  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
  assert.equal(await ev('getComputedStyle(sb).transitionDuration'),'0s');

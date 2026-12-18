@@ -1,5 +1,9 @@
 # Plug app verification (2026-12-16)
 
+## Sidebar drag controls
+
+2026-12-17, D-133 (07). The isolated `app/scripts/sidebar-drag.mjs` run checked both sidebar states at 1400 and 940 px with a live terminal. Each header exposes Search and Settings. Dragging collapsed, expanded and resized the sidebar, and reduced motion disabled the width animation.
+
 ## Side-by-side development
 
 2026-12-17, spec 06. With installed Plug running, launched `npm run dev` with an offscreen window and checked the Vite renderer over CDP. Run plug-dev-mxsg3s6c-25151 connected to the core ID in its own isolation manifest. Electron exited normally, the wrapper stopped the isolated core, and the installed Plug processes remained alive. The dev console had no Chromium disk or GPU cache errors.
