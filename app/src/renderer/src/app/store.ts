@@ -25,7 +25,7 @@ import type {
 } from '@plug/sdk';
 import type { ComponentType } from 'react';
 import { createPortal } from 'react-dom';
-import type { HostOperation, PluginDiagnostic, SecretRequest } from '../../../shared/bridge';
+import type { AppUpdateStatus, HostOperation, PluginDiagnostic, SecretRequest } from '../../../shared/bridge';
 import { AutomationError } from '../../../shared/automation-error';
 import { record as isAutomationRecord, validate, type RendererCall, type Schema } from '../../../shared/automation';
 import { TerminalManager } from '../terminal/terminal-manager';
@@ -71,6 +71,8 @@ type LayoutAutomation = {
 
 export interface UiToast extends ToastMessage {
   id: string;
+  persistent?: boolean;
+  overlay?: string;
 }
 
 export interface KernelState {
@@ -93,6 +95,7 @@ export interface KernelState {
   pluginErrors: Record<string, string>;
   pluginRevision: number;
   toasts: UiToast[];
+  appUpdate: AppUpdateStatus | null;
   logs: Array<Record<string, unknown>>;
 }
 
@@ -337,6 +340,7 @@ export class Kernel {
   private viewPersistTimer: number | null = null;
   private worldUnsubs: Array<() => void> = [];
   private booted = false;
+  private readonly shownPersistentToasts = new Set<string>();
   private readonly toastTimers = new Map<string, number>();
 
   constructor(bridge: typeof window.plug = window.plug) {
@@ -359,6 +363,7 @@ export class Kernel {
       pluginErrors: {},
       pluginRevision: 0,
       toasts: [],
+      appUpdate: null,
       logs: [],
     };
     applyTheme(FALLBACK_THEME);
@@ -416,26 +421,28 @@ export class Kernel {
     this.emit();
   }
 
-  addToast(input: {
-    title: string;
-    body?: string;
-    tone?: ToastMessage['tone'];
-    terminalAddress?: string;
-    id?: string;
-  }): string {
+  addToast(input: Omit<UiToast, 'id'> & { id?: string }): string {
     const id = input.id || `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    if (this.state.toasts.some((t) => t.id === id)) return id;
+    if (this.shownPersistentToasts.has(id) || this.state.toasts.some((t) => t.id === id)) return id;
     const toast: UiToast = {
       id,
       title: input.title,
       body: input.body,
       tone: input.tone || 'info',
       terminalAddress: input.terminalAddress,
+      persistent: input.persistent,
+      overlay: input.overlay,
     };
-    const next = [...this.state.toasts.slice(-5), toast];
-    this.patch({ toasts: next });
-    const timer = window.setTimeout(() => this.dismissToast(id), 7000);
-    this.toastTimers.set(id, timer);
+    if (toast.persistent) {
+      this.shownPersistentToasts.add(id);
+    } else {
+      const transient = this.state.toasts.filter((item) => !item.persistent);
+      const oldest = transient[0];
+      if (transient.length >= 6 && oldest) this.dismissToast(oldest.id);
+      const timer = window.setTimeout(() => this.dismissToast(id), 7000);
+      this.toastTimers.set(id, timer);
+    }
+    this.patch({ toasts: [...this.state.toasts, toast] });
     return id;
   }
 
@@ -447,8 +454,10 @@ export class Kernel {
     this.patch({ toasts: this.state.toasts.filter((t) => t.id !== id) });
   }
 
-  activateNote(note: ToastMessage): void {
-    if (note.terminalAddress) {
+  activateNote(note: ToastMessage & { overlay?: string }): void {
+    if (note.overlay) {
+      this.setOverlay(note.overlay);
+    } else if (note.terminalAddress) {
       const pane = findPaneByAddress(this.state.world, note.terminalAddress);
       if (pane) {
         this.patch({ overlay: null, notificationFocus: this.state.notificationFocus + 1 });
@@ -491,6 +500,7 @@ export class Kernel {
         this.bridge.onMods((snapshot) => {
           void this.handleModsSnapshot(snapshot);
         }),
+        this.bridge.onAppUpdate((appUpdate) => this.patch({ appUpdate })),
         this.bridge.onNote((note) => {
           this.addToast(note);
         }),
@@ -503,13 +513,14 @@ export class Kernel {
           this.patch({ logs: [...this.state.logs.slice(-199), entry] });
         }),
       );
-      const [info, world, settings, keys, view, mods] = await Promise.all([
+      const [info, world, settings, keys, view, mods, appUpdate] = await Promise.all([
         this.bridge.info(),
         this.bridge.getWorld(),
         this.bridge.getSettings(),
         this.bridge.getKeys(),
         this.bridge.getView(),
         this.bridge.getMods(),
+        this.bridge.getAppUpdate(),
       ]);
       this.state = {
         ...this.state,
@@ -519,6 +530,7 @@ export class Kernel {
         keys,
         view,
         mods,
+        appUpdate: this.state.appUpdate ?? appUpdate,
       };
       this.applyZoom(settings.zoom);
       this.manager.updateWorld(world);

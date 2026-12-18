@@ -187,13 +187,14 @@ function ToastHost(): React.ReactElement | null {
   return (
     <div className="plug-toasts" aria-live="polite">
       {state.toasts.map((toast) => {
+        const actionable = Boolean(toast.terminalAddress || toast.overlay);
         const activate = () => {
           kernel.activateNote(toast);
         };
         return (
           <div key={toast.id} className={`plug-toast ${toast.tone || 'info'}`}
-            onClick={toast.terminalAddress ? activate : undefined}>
-            {toast.terminalAddress ? (
+            onClick={actionable ? activate : undefined}>
+            {actionable ? (
               <button type="button" className="plug-toast-text plug-toast-action">
                 <strong>{toast.title}</strong>
                 {toast.body ? <span>{toast.body}</span> : null}

@@ -59,6 +59,10 @@ herdr is the behavioral reference. Expected at the terminal level:
 
 ## Settings
 
+**Machine connection feedback (D-132).** Show progress and errors beside the SSH suggestion being added. For a manual add, show feedback beside the form’s Add machine button.
+
+**Updates (D-131).** Show the installed version, update status and a manual check in Settings. When an update becomes available, show a notification that stays visible until dismissed or activated. Activating it opens Settings → Updates and dismisses the notification. Show download and ready-to-install status there. See the [Windows update lifecycle](distribution.md).
+
 **Search (D-098).** The search at the top works across categories from every page. An exact sidebar name lists that page first, followed by its entries. Otherwise favor titles over descriptions and keywords. Accept words in any order and ignore case, repeated spaces and punctuation between words. Enter opens the first match. Key Bindings has its own shortcut filter. See [search verification](research/plug-app-verification.md#settings-search).
 
 

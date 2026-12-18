@@ -54,6 +54,9 @@ try {
       { name: 'desk', host: 'desktop', connected: true, version: '0.1.23' },
       { name: 'builder', host: 'linux', connected: true, version: updated ? '0.1.23' : '0.1.22' },
     ] };
+    const fixtureAddMachine = () => new Promise((resolve, reject) => {
+      window.failConnect = () => reject(new Error('Test connection failed'));
+    });
     const fixtureAction = async (action, args) => {
       if (action === 'machine.suggestions') {
         if (window.delayScan) await new Promise((resolve, reject) => {
@@ -69,7 +72,8 @@ try {
       }
       throw Error('Unexpected action ' + action);
     };
-  `).replaceAll("api.action('machine.", "fixtureAction('machine.");
+  `).replaceAll("api.action('machine.", "fixtureAction('machine.")
+    .replace("await api.addMachine(alias ?", "await fixtureAddMachine(alias ?");
   assert(fixture.includes('const fixtureAction'));
   writeFileSync(join(run.appHome, 'layouts', 'machines-test.js'), fixture);
   await cdp.waitFor("window.__plug.getState().mods.layouts.some(l => l.id === 'machines-test')");
@@ -87,6 +91,20 @@ try {
     await sleep(200);
     assert(await cdp.evaluate(panel + '.scrollWidth <= ' + panel + '.clientWidth'));
     await cdp.screenshot(join(run.screensDir, 'remote-' + width + '.png'));
+  }
+  await cdp.waitFor("[...document.querySelectorAll('.plug-ssh-suggestion')].some(row => row.textContent.includes('studio'))");
+  await cdp.evaluate(`window.addRow = [...document.querySelectorAll('.plug-ssh-suggestion')]
+    .find(row => row.querySelector('.plug-list-row-title').textContent === 'studio');
+    addRow.querySelector('button').click(); true`);
+  await cdp.waitFor("addRow.querySelector('[role=status]')?.textContent.includes('Connecting to studio')");
+  assert.equal(await cdp.evaluate("document.querySelector('.plug-machines section:first-child').textContent.includes('Connecting to studio')"), false);
+  await cdp.evaluate('failConnect(); true');
+  await cdp.waitFor("addRow.querySelector('[role=alert]')?.textContent.includes('Test connection failed')");
+  assert.equal(await cdp.evaluate("document.querySelectorAll('.plug-ssh-suggestion [role=alert]').length"), 1);
+  for (const width of [650, 1280]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {width, height:760, deviceScaleFactor:1, mobile:false});
+    assert(await cdp.evaluate(panel + '.scrollWidth <= ' + panel + '.clientWidth'));
+    await cdp.screenshot(join(run.screensDir, 'inline-connection-error-' + width + '.png'));
   }
   // Observe a deliberately delayed refresh and a retry after failure.
   await cdp.waitFor(panel + "?.innerText.includes('studio.example.org')");

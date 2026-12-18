@@ -134,3 +134,5 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-078 | 2026-12-17 | Support New and Open worktree for remote Spaces, following herdr desktop's machine-scoped Git behavior. | Owner |
 | D-130 | 2026-12-17 | Apply Herdr's [Space directory and creation behavior](space-actions.md#directory-resolution) to Plug. Supersedes D-070 on directory selection. | Owner |
 | D-129 | 2026-12-17 | Rename Harness Support to [Plug Startup Instructions](harness-discovery.md). Session Restoration remains a separate plugin under D-096. | Owner |
+| D-131 | 2026-12-17 | Add an Updates section to Settings and a persistent update notification that opens it when clicked. | Owner |
+| D-132 | 2026-12-17 | Put machine connection and failure feedback in the SSH suggestion row being added, or beside the manual form for manual additions. | Owner |

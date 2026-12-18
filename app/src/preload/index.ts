@@ -10,6 +10,7 @@ import type {
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import { wireError, type RendererCall } from '../shared/automation';
 import type {
+  AppUpdateStatus,
   DiagnosticsSnapshot,
   PlugBridge,
   PlugTestBridge,
@@ -129,6 +130,9 @@ const api: PlugBridge = {
   onStreamClosed: (callback) => subscribe<StreamClosedEvent>('plug:stream-closed', callback),
   onStreamResize: (callback) =>
     subscribe<{ address: string; cols: number; rows: number }>('plug:stream-resize', callback),
+  getAppUpdate: () => ipcRenderer.invoke('plug:app-update:get') as Promise<AppUpdateStatus>,
+  checkAppUpdate: () => ipcRenderer.invoke('plug:app-update:check') as Promise<void>,
+  onAppUpdate: (callback) => subscribe<AppUpdateStatus>('plug:app-update:status', callback),
   onNote: (callback) => subscribe<ToastMessage>('plug:note', callback),
   onNoteFocus: (callback) => subscribe<ToastMessage>('plug:note-focus', callback),
   dismissNativeNote: (id) => ipcRenderer.invoke('plug:note-dismiss', id),

@@ -12,6 +12,13 @@ import type {
   WorldSnapshot,
 } from '@plug/sdk';
 
+export interface AppUpdateStatus {
+  phase: 'unavailable' | 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'error';
+  currentVersion: string;
+  availableVersion?: string;
+  progress?: number;
+}
+
 export interface StreamAttachResult {
   address: string;
   channel: number;
@@ -126,6 +133,9 @@ export interface PlugBridge {
   onStreamData(callback: (event: StreamDataEvent) => void): () => void;
   onStreamClosed(callback: (event: StreamClosedEvent) => void): () => void;
   onStreamResize(callback: (event: { address: string; cols: number; rows: number }) => void): () => void;
+  getAppUpdate(): Promise<AppUpdateStatus>;
+  checkAppUpdate(): Promise<void>;
+  onAppUpdate(callback: (status: AppUpdateStatus) => void): () => void;
   onNote(callback: (note: ToastMessage) => void): () => void;
   onNoteFocus(callback: (note: ToastMessage) => void): () => void;
   dismissNativeNote(id: string): Promise<void>;

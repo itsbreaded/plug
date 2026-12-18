@@ -315,6 +315,8 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-machine-row + .plug-machine-row { border-top:1px solid var(--plug-border); }
 .plug-machine-row .plug-list-row-main { flex:1 1 145px; gap:4px; }
 .plug-machine-row .plug-list-row-sub { font-size:11px; color:var(--plug-muted); }
+.plug-ssh-suggestion { display:grid; grid-template-columns:minmax(84px,145px) minmax(0,1fr) auto; }
+.plug-machine-feedback { min-width:0; overflow-wrap:anywhere; }
 .plug-machines .plug-form-grid { grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr)); }
 .plug-list { display:flex; flex-direction:column; gap:5px; }
 .plug-list-row { display:flex; align-items:center; gap:8px; padding:7px 9px; border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-background); min-width:0; }
@@ -1954,6 +1956,7 @@ export default function createLayout(api) {
     const [scanning, setScanning] = useState(true);
     const [updates, setUpdates] = useState([]);
     const [revision, refresh] = useState(0);
+    const [addFeedback, setAddFeedback] = useState(null);
     const [busy, setBusy] = useState('');
     const [error, setError] = useState('');
     const [message, setMessage] = useState('');
@@ -1987,16 +1990,21 @@ export default function createLayout(api) {
       return () => { active = false; };
     }, [versions, world.coreVersion, revision]);
 
-    async function perform(label, action) {
+    async function perform(label, action, addLocation = null) {
       setBusy(label);
+      if (addLocation) setAddFeedback({ ...addLocation, connecting: true, text: label + '…' });
       setError('');
       setMessage('');
       try {
-        setMessage(await action());
+        const result = await action();
+        if (addLocation) setAddFeedback(null);
+        else setMessage(result);
         setEdit(null);
         refresh(n => n + 1);
       } catch (e) {
-        setError((e.message || String(e)).replace(/^Error invoking remote method 'plug:action': (?:Error: )?/, ''));
+        const text = (e.message || String(e)).replace(/^Error invoking remote method 'plug:action': (?:Error: )?/, '');
+        if (addLocation) setAddFeedback({ ...addLocation, connecting: false, text });
+        else setError(text);
       } finally {
         setBusy('');
       }
@@ -2005,7 +2013,7 @@ export default function createLayout(api) {
       const ssh = alias || target.trim() || name.trim();
       if (!ssh) {
         setMessage('');
-        return setError('Enter an SSH target or host alias.');
+        return setAddFeedback({ section: 'manual', connecting: false, text: 'Enter an SSH target or host alias.' });
       }
       return perform('Connecting to ' + ssh, async () => {
         await api.addMachine(alias ? { name: alias, target: alias } : {
@@ -2013,8 +2021,10 @@ export default function createLayout(api) {
         });
         if (!alias) { setName(''); setTarget(''); setSession(''); }
         return 'Added ' + ssh;
-      });
+      }, alias ? { section: 'suggestion', alias } : { section: 'manual' });
     }
+    const feedback = (entry) => entry ? html`<span className=${'plug-machine-feedback ' + (entry.connecting ? 'plug-hint' : 'plug-error-line')}
+      role=${entry.connecting ? 'status' : 'alert'}>${entry.text}</span>` : null;
     const button = (label, click, style = '') => html`<button type="button" className=${'plug-btn small ' + style}
       disabled=${!!busy} onClick=${click}>${label}</button>`;
     const local = { name: 'This computer', connected: world.connected, version: world.coreVersion };
@@ -2059,7 +2069,7 @@ export default function createLayout(api) {
       </div>
       ${updates.length > 0 && html`<div className="plug-hint">Update installs hc ${world.coreVersion} on the remote machine. Terminals keep running.</div>`}
       ${error && html`<div role="alert" className="plug-error-line">${error}</div>`}
-      ${(busy || message) && html`<div role="status" className="plug-hint">${busy ? busy + '…' : message}</div>`}
+      ${!addFeedback?.connecting && (busy || message) && html`<div role="status" className="plug-hint">${busy ? busy + '…' : message}</div>`}
       </section><section><h3>From SSH config
         <button type="button" className="plug-btn small plug-refresh" disabled=${!!busy}
           aria-busy=${scanning} aria-disabled=${scanning || !!busy}
@@ -2067,11 +2077,12 @@ export default function createLayout(api) {
       </h3>
       ${scanError && html`<div role="alert" className="plug-error-line">${scanError}</div>`}
       ${suggestions?.length ? html`<div className="plug-machine-list">
-          ${suggestions.map(s => html`<div key=${s.address} className="plug-machine-row">
+          ${suggestions.map(s => html`<div key=${s.alias} className="plug-machine-row plug-ssh-suggestion">
             <div className="plug-list-row-main">
               <div className="plug-list-row-title">${s.alias}</div>
               <div className="plug-list-row-sub">${s.address}</div>
             </div>
+            <div>${addFeedback?.section === 'suggestion' && addFeedback.alias === s.alias ? feedback(addFeedback) : null}</div>
             <button type="button" className="plug-btn small" disabled=${!!busy || !!scanError}
               aria-disabled=${scanning || !!busy || !!scanError} onClick=${() => { if (!scanning) add(s.alias); }}>Add</button>
           </div>`)}
@@ -2085,7 +2096,7 @@ export default function createLayout(api) {
               <input className="plug-input" placeholder=${placeholder} value=${value} onInput=${e => set(e.currentTarget.value)} />
             </label>`)}
       </div>
-      <div className="plug-settings-actions">${button('Add machine', () => add(), 'primary')}</div>
+      <div className="plug-settings-actions">${addFeedback?.section === 'manual' ? feedback(addFeedback) : null}${button('Add machine', () => add(), 'primary')}</div>
       </div></section>
     </div>`;
   }
@@ -2397,6 +2408,34 @@ export default function createLayout(api) {
     </dialog>`;
   }
 
+  function UpdatesPage({ status }) {
+    const labels = {
+      unavailable: 'Automatic updates are available for installed Windows copies of Plug.',
+      idle: 'Plug checks for updates automatically.',
+      checking: 'Checking for updates…',
+      current: 'Plug is up to date.',
+      downloading: `Downloading Plug ${status?.availableVersion ?? ''}… ${status?.progress ?? 0}%`,
+      ready: `Plug ${status?.availableVersion ?? ''} will install when you quit.`,
+      error: 'Could not check for or download the update. Try again.',
+    };
+    const phase = status?.phase ?? 'unavailable';
+    return html`<div className="plug-settings-page">
+      <section>
+        <h3>Updates</h3>
+        <div className="plug-appearance-row">
+          <label>Installed version</label>
+          <span>${status?.currentVersion ?? 'Unavailable'}</span>
+        </div>
+        <div className="plug-appearance-row">
+          <span role="status">${labels[phase]}</span>
+          ${phase !== 'unavailable' && phase !== 'ready' ? html`<button type="button" className="plug-btn"
+            disabled=${phase === 'checking' || phase === 'downloading'}
+            onClick=${() => void api.bridge.checkAppUpdate()}>Check for updates</button>` : null}
+        </div>
+      </section>
+    </div>`;
+  }
+
   function SettingsModal() {
     const overlay = api.useOverlay();
     const overlayName = typeof overlay === 'string' ? overlay : '';
@@ -2422,7 +2461,7 @@ export default function createLayout(api) {
       if (!settingsOpen) return;
       setInfoId(null);
       const forced = overlayName.includes(':') ? overlayName.slice(overlayName.indexOf(':') + 1) : '';
-      if (['appearance', 'terminal', 'mods', 'plugins', 'machines', 'keys', 'about'].includes(forced)) setTab(forced === 'mods' ? 'appearance' : forced);
+      if (['appearance', 'terminal', 'mods', 'plugins', 'machines', 'keys', 'updates', 'about'].includes(forced)) setTab(forced === 'mods' ? 'appearance' : forced);
       setQuery('');
       setSettingsPluginId(null);
       setKeyFilter('');
@@ -2461,6 +2500,7 @@ export default function createLayout(api) {
       ['plugins', 'Plugins'],
       ['machines', 'Machines'],
       ['keys', 'Key Bindings'],
+      ['updates', 'Updates'],
       ['about', 'About'],
     ];
     const normalizedQuery = searchText(query);
@@ -2473,6 +2513,7 @@ export default function createLayout(api) {
         ...setting(section,title,'Open this page',section === 'keys' ? 'keybind keybinds keyboard shortcuts hotkeys' : ''),
         page:true,
       })),
+      setting('updates', 'Check for updates', 'See the current version and update status', 'release download install version'),
       setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance'),
       setting('appearance', 'Theme hue', 'Shift or reset the active theme colors', 'hue accent color spectrum tint reset'),
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations'),
@@ -2756,6 +2797,7 @@ export default function createLayout(api) {
 
             ${!normalizedQuery && tab === 'keys' ? html`<${KeyBindings} state=${state} filter=${keyFilter} setFilter=${setKeyFilter} />` : null}
 
+          ${!normalizedQuery && tab === 'updates' ? html`<${UpdatesPage} status=${state.appUpdate} />` : null}
           ${!normalizedQuery && tab === 'about' ? html`<div className="plug-settings-page">
             <section>
               <h3>Application</h3>
@@ -2958,7 +3000,18 @@ export default function createLayout(api) {
   function DefaultLayout() {
     const world = api.useWorld();
     const settings = api.useSettings();
-    const { paneFocusRequest } = api.useKernelState();
+    const { paneFocusRequest, appUpdate } = api.useKernelState();
+    const updateVersion = appUpdate?.availableVersion;
+    useEffect(() => {
+      if (!updateVersion) return;
+      api.notify({
+        id: `plug-update-${updateVersion}`,
+        title: 'Plug update available',
+        body: `View update ${updateVersion}`,
+        persistent: true,
+        overlay: 'settings:updates',
+      });
+    }, [updateVersion]);
     const previousRequest = useRef(paneFocusRequest);
     const shell = useRef(null);
     React.useLayoutEffect(() => {

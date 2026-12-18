@@ -17,7 +17,7 @@ import {
   shell,
 } from 'electron';
 import type { DiagnosticsSnapshot, PluginDiagnostic, ProcessRequest, SecretRequest } from '../shared/bridge';
-import { startAppUpdates } from './app-updater';
+import { createAppUpdates } from './app-updater';
 import type { RpcErrorPayload } from './core-client';
 import { getEnv, type IsolationManifest, verifyIsolation } from './isolation';
 import { invokeHost, PluginProcessHost } from './plugin-host';
@@ -583,7 +583,10 @@ async function bootstrap(): Promise<void> {
     }
   };
 
+  let updates: ReturnType<typeof createAppUpdates>;
   const registerIpc = (): void => {
+    ipcMain.handle('plug:app-update:get', () => updates.status());
+    ipcMain.handle('plug:app-update:check', () => updates.check());
     ipcMain.on('plug:automation:reply', (event, payload: unknown) => {
       if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame || !record(payload) || typeof payload.id !== 'string') return;
       renderRequests.get(payload.id)?.(payload.result);
@@ -926,6 +929,11 @@ async function bootstrap(): Promise<void> {
     app.setAppUserModelId(app.isPackaged ? 'com.plug.desktop' : 'com.plug.desktop.dev');
   }
   await app.whenReady();
+  updates = createAppUpdates({
+    disabled: isolated || args.testMode,
+    publish: (status) => send('plug:app-update:status', status),
+    log: (event, data) => logs('app-update', event, data),
+  });
   registerIpc();
   await mods.start();
   world.start();
@@ -934,7 +942,6 @@ async function bootstrap(): Promise<void> {
     automation.stop();
     logs('automation', 'endpoint-unavailable', { message: error instanceof Error ? error.message : 'Endpoint failed' });
   });
-  if (!isolated && !args.testMode) startAppUpdates((event, data) => logs('app-update', event, data));
   logs('app', 'started', {
     appHome,
     isolated,

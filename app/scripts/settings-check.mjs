@@ -289,6 +289,26 @@ try {
   }
   await ev(`${coverageDialog}.querySelector('button').click(); true`);
   console.log('Shortcut editing passed');
+  await ev("api.openOverlay(null); k.patch({ appUpdate: { phase: 'downloading', currentVersion: '0.1.4', availableVersion: '0.2.0', progress: 35 } }); true");
+  await wait("!!$('.plug-toast-action') && $('.plug-toast-action').textContent.includes('Plug update available')");
+  await ev("for (let i = 0; i < 8; i++) k.addToast({ title: 'Transient fixture ' + i }); true");
+  await sleep(7200);
+  await wait("!!$('.plug-toast-action') && document.querySelectorAll('.plug-toast').length === 1");
+  await cdp.screenshot(join(run.screensDir, 'update-notification.png'));
+  await ev("$('.plug-toast-action').click(); true");
+  await wait("api.getState().overlay === 'settings:updates' && $('.plug-settings-content').textContent.includes('35%') && !$('.plug-toast-action')");
+  await ev("k.patch({ appUpdate: { phase: 'ready', currentVersion: '0.1.4', availableVersion: '0.2.0' } }); true");
+  await wait("$('.plug-settings-content').textContent.includes('will install when you quit')");
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await cdp.screenshot(join(run.screensDir, 'updates-' + width + '.png'));
+    assert.equal(await ev("$('.plug-settings-content').scrollWidth - $('.plug-settings-content').clientWidth"), 0);
+  }
+  await ev("api.openOverlay(null); k.patch({ appUpdate: { phase: 'downloading', currentVersion: '0.1.4', availableVersion: '0.2.1' } }); true");
+  await wait("$('.plug-toast-action')?.textContent.includes('0.2.1')");
+  await ev("$('.plug-toast-close').click(); k.patch({ appUpdate: { phase: 'ready', currentVersion: '0.1.4', availableVersion: '0.2.1' } }); true");
+  assert.equal(await ev("api.getState().overlay === null && !$('.plug-toast-action')"), true);
+  console.log('Persistent update notification and Settings routing passed');
 } finally {
   try { await host?.close(); } finally { stopIsolatedCore(run); }
 }
