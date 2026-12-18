@@ -325,6 +325,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
       statusTone: statusToneUtil,
       shortPath: (folder: string | null | undefined): string => {
         if (!folder) return '';
+        if (/^(?:[a-z]:)?[\\/]+$/i.test(folder) || /^[/\\]{2}[^/\\]+[/\\][^/\\]+[/\\]*$/.test(folder)) return folder;
         const trimmed = folder.replace(/[\\/]+$/, '');
         const parts = trimmed.split(/[\\/]/);
         return parts[parts.length - 1] || trimmed;

@@ -1,3 +1,5 @@
+import { runGit, WorktreeError } from './git.js';
+import { reports, reportPanels, reportSettings } from './reports.js';
 import { checkout, provideMenu, worktreesSetting } from './menu.js';
 import { hasActiveWorktreeFolder, isWindowsPath, normalizeWorktreePath, worktreePathKey } from './paths.js';
 
@@ -24,30 +26,8 @@ function command(title, keys, required, effects, run, output = { type: 'object' 
   };
 }
 
-class WorktreeError extends Error {
-  constructor(code) { super(code); this.code = code; }
-}
-
-async function git(ctx, repo, ...args) {
-  ctx.signal.throwIfAborted();
-  const argv = ['git', '-C', repo, ...args];
-  const write = args[0] === 'worktree' && ['add', 'remove'].includes(args[1]);
-  let result;
-  try {
-    result = ctx.args.machine
-      ? await ctx.api.action('machine.exec', { machine: ctx.args.machine, argv, write })
-      : await ctx.host.run(argv[0], argv.slice(1));
-  } catch {
-    throw new WorktreeError(write ? 'worktree_outcome_unknown' : 'git_unavailable');
-  }
-  ctx.signal.throwIfAborted();
-  if (result.timed_out || result.truncated || result.code == null) {
-    throw new WorktreeError(write ? 'worktree_outcome_unknown' : 'git_output_unavailable');
-  }
-  if (result.code !== 0) {
-    throw new WorktreeError(/not a git repository/i.test(result.stderr ?? '') ? 'not_repository' : 'git_failed');
-  }
-  return result.stdout;
+function git(ctx, repo, ...args) {
+  return runGit(ctx, ctx.args.machine, repo, ...args);
 }
 
 async function list(ctx, repo) {
@@ -84,9 +64,10 @@ async function resolveCheckout(ctx, repo, target) {
 }
 
 const provider = {
-  settings: [{ key: worktreesSetting, label: 'Worktrees', type: 'boolean', default: true }],
+  activate: reports,
+  settings: [...reportSettings, { key: worktreesSetting, label: 'Worktrees', type: 'boolean', default: true }],
   provideMenu,
-  panels: { checkout },
+  panels: { checkout, ...reportPanels },
   commands: {
     'worktree.prepare': command('Resolve a new worktree', ['repo', 'branch', 'root', 'machine'], ['repo', 'branch'], [],
       async (ctx, { repo, branch, root }) => {

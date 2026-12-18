@@ -155,3 +155,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-149 | 2026-12-17 | Plugins should remain [self-contained packages](mods.md#v1-package-formats-d-029). How plugins share implementations and avoid duplicate operations remains open in OQ-028. | Owner |
 | D-151 | 2026-12-17 | Keep [Space rows](experience.md#default-shell) vertically stable when Jira badges appear or disappear. | Owner |
 | D-152 | 2026-12-17 | Give Spaces and Agents [equal sidebar space](experience.md#default-shell) with minimal padding. Remove Show sidebar from [Appearance](experience.md#settings) while keeping drag to collapse. | Owner |
+| D-150 | 2026-12-17 | Resolve OQ-042 with the [Git display defaults](experience.md#git-information-in-spaces-and-panes). Show the repository on the Space row, the branch after the directory in each pane header, and nonzero upstream counts in both locations. | Owner |

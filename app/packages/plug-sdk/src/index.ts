@@ -369,6 +369,9 @@ export interface PluginCommand {
 }
 
 export interface PluginPlacement {
+  cwd?: string;
+  spaceLabel?: string;
+  terminals?: TerminalInfo[];
   space?: SpaceDoc;
   badge?(options: {
     label: string;

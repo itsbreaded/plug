@@ -144,9 +144,9 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 
 ### OQ-042 — Git information in Spaces
 
-**Status:** Open pending owner confirmation before implementation.
+**Status:** Resolved by D-150. The [display rules](experience.md#git-information-in-spaces-and-panes) apply to both surfaces.
 
-**Question:** Where do upstream counts appear, which Git labels belong on Space rows and which directory supplies them? See the [proposed defaults](experience.md#git-information-in-spaces-and-panes).
+**Question:** Where do upstream counts appear, which Git labels belong on Space rows and which directory supplies them? See the [accepted defaults](experience.md#git-information-in-spaces-and-panes).
 
 **Reference evidence (2026-12-17).** In the installed herdr mods, `multiagent-space-list/spaces.js` uses the first pane cwd or Space folder. Its `gitTail` suppresses redundant names and main/master, then shows nonzero up/down counts before Jira from `git rev-list --left-right --count HEAD...@{upstream}`. The header in `pane/main.js` shows the path without counts. The separate Git view in `multiagent-git/main.js` also displays counts.
 

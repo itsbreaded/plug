@@ -42,9 +42,9 @@ Nested context actions open a separate menu beside their parent. Hover, click, o
 
 **Accepted (D-147).** Extend the bundled Git plugin. Show the repository name on the Space row. In each pane header show the current directory's final component followed by the current branch. Omit unavailable Git information. Only show nonzero ahead or behind counts for a configured upstream.
 
-**Draft pending [OQ-042](open-questions.md#oq-042--git-information-in-spaces).** Keep the program icon and title, then show e.g. `src · feature/search` before the status and actions. Keep the full path and terminal identity on hover. Outside Git show just the directory in that location. For detached HEAD show a short commit ID. Preserve filesystem roots. Truncate long labels before crowding out controls.
+**Accepted (D-150, [OQ-042](open-questions.md#oq-042--git-information-in-spaces)).** Show nonzero upstream counts beside each branch as well as on the Space row. Keep the program icon and title, then show e.g. `src · feature/search` before the status and actions. Keep the full path and terminal identity on hover. Outside Git show just the directory in that location. For detached HEAD show a short commit ID. Preserve filesystem roots. Truncate long labels before crowding out controls.
 
-Use the first pane with a working directory in the Space, falling back to the Space folder. Right-align the shared repository name (including for linked worktrees) and optional `↑2 ↓1` before Jira. Skip a name that repeats the Space label. Keep counts visible independently. Use local tracking refs on the owning machine without fetching.
+Use the first live pane with a working directory in shared Tab and Pane order, falling back to the Space folder. Right-align the shared repository name (including for linked worktrees) and optional `↑2 ↓1` before Jira. Skip a name that repeats the Space label. Keep counts visible independently. Use local tracking refs on the owning machine without fetching.
 
 Give Git separate Space and pane settings, on by default and independent of Worktrees. Keep directory formatting in the Layout. Use the existing Space slot and expose a generic pane slot for custom components. Share Git reads across surfaces, refresh on directory changes and periodically while visible, and discard stale results after navigation or disable.
 

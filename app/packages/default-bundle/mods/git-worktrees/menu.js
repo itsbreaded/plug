@@ -8,7 +8,7 @@ async function invoke(ctx, id, args, signal) {
   return result;
 }
 
-function source(entry) {
+export function source(entry) {
   for (const terminal of entry.terminals) {
     const cwd = terminal.raw?.foreground?.cwd || terminal.cwd;
     if (terminal.state === 'live' && cwd) return cwd;

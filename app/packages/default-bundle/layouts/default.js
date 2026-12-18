@@ -1,7 +1,7 @@
 export const title = 'Default';
 export const description = 'Baseline Plug shell: Spaces sidebar, tabs, split panes, palette, settings, machines and recovery-friendly terminal panes.';
 export const pluginSlots = [
-  'space.inline', 'sidebar.extra', 'status.right', 'workspace.bottom', 'workspace.tab',
+  'pane.header', 'space.inline', 'sidebar.extra', 'status.right', 'workspace.bottom', 'workspace.tab',
   'workspace.overlay', 'settings.plugin', 'plugin.info', 'terminal.decoration', 'menu.pane', 'menu.tab', 'menu.space',
 ];
 
@@ -25,8 +25,9 @@ export const css = `
 .plug-space-name { font-size:12px; font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .plug-space-inline { display:contents; }
 .plug-space-badge { order:1; margin-left:auto; flex:none; font:inherit; font-size:9.5px; line-height:15px; min-width:0; max-width:min(112px, 50%); padding:2px 5px; border:none; border-radius:4px; background:var(--plug-raised); color:var(--badge-tone, var(--plug-accent)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.plug-space-badge ~ .plug-space-badge { margin-left:0; }
-.plug-space-inline:has(.plug-space-badge ~ .plug-space-badge) .plug-space-badge { flex-shrink:1; }
+.plug-space-inline:has([data-plug-end]) .plug-space-badge, .plug-space-badge ~ .plug-space-badge { margin-left:0; }
+.plug-space-inline:has(.plug-space-badge ~ .plug-space-badge, [data-plug-end]) .plug-space-badge { flex-shrink:1; }
+.plug-space:has([data-plug-end]) .plug-space-name { min-width:min(26%, 68px); }
 .plug-space button.plug-space-badge { cursor:pointer; }
 .plug-space-inline .plug-plugin-error { display:none; }
 .plug-space button.plug-space-badge:focus-visible { outline:1px solid var(--plug-accent); }
@@ -224,7 +225,9 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-pane.active::after { border-color:var(--plug-accent); }
 .plug-pane-header { display:flex; align-items:center; gap:7px; height:29px; min-height:29px; padding:0 6px 0 9px; color:var(--plug-muted); font-size:11px; min-width:0; }
 .plug-pane-title { color:var(--plug-foreground); font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:42%; flex:0 1 auto; }
-.plug-pane-cwd { color:var(--plug-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; font-size:10px; }
+.plug-pane-context { display:flex; align-items:center; min-width:0; gap:4px; flex:1; overflow:hidden; }
+.plug-pane-context .plug-plugin-error { display:none; }
+.plug-pane-cwd { color:var(--plug-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:0 1 auto; min-width:0; font-size:10px; }
 .plug-pane-tools { display:flex; align-items:center; min-width:0; margin-left:auto; }
 .plug-pane-actions { display:grid; grid-template-columns:0fr; opacity:0; pointer-events:none; transition:grid-template-columns 140ms ease-out, opacity 140ms ease-out; }
 .plug-pane-header:is(:hover, :focus-within) .plug-pane-actions { grid-template-columns:1fr; opacity:1; pointer-events:auto; }
@@ -1021,10 +1024,10 @@ export default function createLayout(api) {
     };
   }
 
-  function terminalTooltip({ address, spaceName, label, detail, machine }) {
+  function terminalTooltip({ address, spaceName, label, detail, machine, cwd }) {
     if (!address) return undefined;
     const description = [spaceName, label, detail, machine].filter(Boolean).join(' · ');
-    return description ? `Terminal ${address}\n${description}` : `Terminal ${address}`;
+    return [`Terminal ${address}`, description, cwd].filter(Boolean).join('\n');
   }
 
   function Pane({ node, machine, spaceEntry, tabEntry, activePaneId }) {
@@ -1045,8 +1048,8 @@ export default function createLayout(api) {
     const cwd = terminal?.cwd || spaceEntry.space.folder || '';
     const program = terminalProgram(terminal);
     const tooltip = program?.agent && terminal
-      ? terminalTooltip({ address, spaceName: spaceTitle(spaceEntry.space), machine, ...agentLabels(terminal, address) })
-      : terminalTooltip({ address });
+      ? terminalTooltip({ address, spaceName: spaceTitle(spaceEntry.space), machine, cwd, ...agentLabels(terminal, address) })
+      : terminalTooltip({ address, cwd });
     const tone = terminal?.state === 'finished' ? 'done' : H.statusTone(terminal?.status);
     const focus = () => api.focusPane(spaceEntry.key, tabEntry.tab.id, node.id, 'pointer');
     const activate = () => api.activatePane(spaceEntry.key, tabEntry.tab.id, node.id);
@@ -1230,7 +1233,11 @@ export default function createLayout(api) {
       >
         <${ProgramIcon} program=${program} />
         <span className="plug-pane-title">${title}</span>
-        <span className="plug-pane-cwd">${H.shortPath(cwd)}</span>
+        <span className="plug-pane-context">
+          <span className="plug-pane-cwd">${H.shortPath(cwd)}</span>
+          ${address && world.connected && terminal && terminal.state !== 'finished'
+            ? api.renderPluginPanels('pane.header', { ...placement, cwd: terminal.cwd }) : null}
+        </span>
         <span className="plug-pane-tools">
           <${AgentStatus} tone=${tone} />
           <span className="plug-pane-actions">
@@ -1402,6 +1409,7 @@ export default function createLayout(api) {
             ...agentLabels(terminal, address),
             spaceKey: entry.key,
             spaceName,
+            cwd: terminal.cwd || entry.space.folder,
             tabKey: tab.tabKey,
             machine: entry.machine,
             age: agentAge(terminal.status_ms ?? terminal.created_ms),
@@ -1799,7 +1807,10 @@ export default function createLayout(api) {
                       onClick=${stopRowEvent} onDoubleClick=${stopRowEvent} onContextMenu=${stopRowEvent}>
                       ${api.renderPluginPanels('space.inline', {
                         placementId: entry.key, spaceKey: entry.key, machine: entry.machine,
-                        space: entry.space, active: isActive, badge: spaceBadge,
+                        space: entry.space, spaceLabel: spaceTitle(entry.space), active: isActive, badge: spaceBadge,
+                        terminals: world.connected && machine.connected ? H.listTabs(entry)
+                          .flatMap(tab => H.listPanes(tab.tab.root))
+                          .flatMap(pane => H.terminalForAddress(world, H.paneAddress(entry.machine, pane)) ?? []) : undefined,
                       })}
                     </span>
                   </div>`;

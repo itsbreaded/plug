@@ -168,7 +168,13 @@ command when a Layout lacks a region. The Layout owns tab selection, region sizi
 and dialog presentation. Plugin tabs do not change the shared terminal document. Cell-anchored
 geometry is a separate contract.
 
+### Pane headers
+
+The default Layout exposes `pane.header` after the directory label. Placement includes the pane ID, machine, address, cwd when known, Space and Tab keys and active state. Keep content compact, allow shrinking and preserve dragging. The Layout owns the directory and header controls.
+
 ### Space row contributions
+
+The default Layout also supplies `spaceLabel` and the connected Space's `terminals` in Tab and Pane order. For a passive label just before the badges, set `data-plug-end` and use an automatic left margin. Give passive text pointer-events none so clicks still select the Space.
 
 Use `space.inline` for one or more independent panels per row. A compatible Layout calls
 `api.renderPluginPanels('space.inline', placement)` with a stable `placementId`, `spaceKey`,

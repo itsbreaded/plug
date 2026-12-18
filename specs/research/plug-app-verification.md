@@ -541,3 +541,11 @@ The [v0.1.5 release run](https://github.com/itsbreaded/plug/actions/runs/5021879
 ## Jira ticket sources
 
 2026-12-17, Windows, D-148 working tree over daaafb5. In app, node scripts/jira.mjs passed with mock Jira HTTP and a verified disposable core (plug-jira-mxsjtxs9-bw759). Removing the key from the Space cleared its badge. Renaming a Tab supplied the next ticket and restoring the Space key took precedence. The Jira host recorded no process launches. Settings and sidebar screenshots were captured at 1280 and 680 px. The Jira unit suite passed with local and simulated SSH Spaces, zero command calls, ignored branch metadata, shared status requests, refresh and teardown. This supersedes the earlier branch lookup evidence. No live Jira or SSH connection was used.
+
+## Git reports
+
+2026-12-17, Windows, working tree over f9e72ca. [D-147 and D-150](../experience.md#git-information-in-spaces-and-panes) were exercised by node app/scripts/git-reports.mjs in isolated Electron (plug-git-reports-mxskmict-assnk). The Space reported Atlas ahead two and behind one, and the two pane headers reported src on main and checkout on feature/search with opposite counts. The first Space and pane shared one status read. The real Git fixture covered linked checkouts, a live cwd change, no repository, changing to detached HEAD, unset and synced upstreams, ahead only, behind only and divergence. The repeated repository name disappeared while its counts remained.
+
+The script verified independent feature settings, plugin disable and re-enable, pointer drag, full path on hover, branch labels after a swap and placement before a mocked Jira status. Captures at 1400 and 940 px are in the run's screens directory. A second verified disposable core on this Windows host exercised machine.exec. This did not use a separate SSH host or live Jira account. The Git unit tests also simulate unavailable Git, shared reads, navigation during discovery and retiring a pending status read. The status service checks visible directories every 15 seconds with at most four concurrent workers. It uses local tracking refs without fetching.
+
+The background working-motion, settings-check, sidebar-notifications and jira scripts also passed during integration, covering header actions, shortcut recording, Worktrees, row stability and plugin isolation.
