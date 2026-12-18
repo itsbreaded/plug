@@ -14,6 +14,7 @@ import {
   screen,
   shell,
 } from 'electron';
+import { startAppUpdates } from './app-updater';
 import type { DiagnosticsSnapshot } from '../shared/bridge';
 import { getEnv, type IsolationManifest, verifyIsolation } from './isolation';
 import { ModsService } from './mods-service';
@@ -677,6 +678,7 @@ async function bootstrap(): Promise<void> {
   await mods.start();
   world.start();
   await createWindow();
+  if (!isolated && !args.testMode) startAppUpdates((event, data) => logs('app-update', event, data));
   logs('app', 'started', {
     appHome,
     isolated,

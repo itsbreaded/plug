@@ -2,6 +2,12 @@
 
 This is a dependency order, not a release commitment. The [decision log](decisions.md) is binding; consult the [open questions](open-questions.md) before changing an unsettled contract. For exact verification scope and gaps, use the linked evidence rather than treating a phase as a parity claim.
 
+## Delivery register
+
+| No. | Spec | State | Reviewed | Evidence | Next acceptance check |
+|---|---|---|---|---|---|
+| 13 | [Windows distribution and updates](distribution.md) | Verifying | 2026-12-17 | [Local Windows packaging and isolated boot](research/plug-app-verification.md#windows-installer-and-update-feed) | Observe GitHub build, release assets and the hosted update smoke test. |
+
 ## 1. Terminal and interoperability foundations
 
 - **Recorded:** The Windows [terminal spike](research/windows-terminal-spike.md) informed the Ghostty engine choice. D-024 and D-025 settle the stack and engine; D-026 settles shared terminal and Space identity; D-027 settles image clipboard delivery.
@@ -10,6 +16,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 ## 2. Kernel seed and runnable app
 
 - [Mixed-color terminal edges](architecture.md#terminal-subsystem) verified on Windows, 2026-12-17 (D-092).
+
+- [Packaged pane rendering](research/plug-app-verification.md#windows-installer-and-update-feed) verified after creating a Space and attaching its shell in a separate core (07). The broader default experience remains in progress.
 
 - **Implemented baseline:** Electron app, terminal subsystem, mod broker/loader, live reload, recovery and portable build (D-024–D-030). See [app verification](research/plug-app-verification.md) for checks and limitations.
 - **Remaining contract work:** Resolve the open portions of the [kernel charter](architecture.md) and [storage and restore](storage-and-restore.md) before extending those APIs. Keep zero-mod boot and mod crash containment as regression checks.
@@ -82,5 +90,5 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 ## 4. Proposals beyond baseline parity
 
 - Detached plugin views and portable mod distribution: see [Mods](mods.md) and its gating questions.
-- Packaging and updates beyond the unsigned Windows portable build: see OQ-T09. Live reload is already part of the baseline, not a future milestone.
+- Signing and adjacent installation policy remain under [OQ-T09](open-questions.md#oq-t09--packaging-distribution-auto-update).
 - File/git explorers, Jira, and annotation tools belong in optional mods, not the kernel or required default bundle.

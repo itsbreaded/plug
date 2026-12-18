@@ -17,6 +17,7 @@ Start with 01–03, then read the area you are changing. Numbers order the index
 | 07 | [Default experience](experience.md) | Bundled layout, menus, keybindings, settings, notifications |
 | 08 | [Terminal selection and copy](terminal-selection.md) | Selection, clipboard, scrollback gestures, copy mode |
 | 09 | [Terminal viewport](terminal-viewport.md) | Pane focus, Tab/Space return, cold load, reconnect viewport |
+| 13 | [Windows distribution and updates](distribution.md) | GitHub builds, installer releases and desktop updates |
 
 ## Planning and governance
 

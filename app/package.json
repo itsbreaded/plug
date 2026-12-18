@@ -32,7 +32,8 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "prepare:wasm": "node scripts/copy-wasm.mjs",
-    "test:portable": "node scripts/portable-check.mjs"
+    "test:portable": "node scripts/portable-check.mjs",
+    "dist": "npm run build && electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
     "@plug/sdk": "*",
@@ -40,6 +41,7 @@
     "@wterm/dom": "0.6.1",
     "@wterm/ghostty": "0.6.1",
     "chokidar": "6.0.1",
+    "electron-updater": "6.8.12",
     "htm": "3.1.1",
     "pngjs": "7.0.0",
     "react": "19.3.1",
@@ -52,10 +54,14 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "electron": "45.7.0",
+    "electron-builder": "26.18.1",
     "electron-vite": "6.0.0",
     "rcedit": "5.0.2",
     "typescript": "7.0.2",
     "vite": "8.4.4",
     "vitest": "5.1.2"
+  },
+  "overrides": {
+    "semver": "7.8.6"
   }
 }

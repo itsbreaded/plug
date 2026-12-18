@@ -1,0 +1,75 @@
+name: Windows release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate stable tag and main ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./app/package.json').version")
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ || "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "The tag must match the stable version in app/package.json."
+            exit 1
+          fi
+          git merge-base --is-ancestor HEAD origin/main
+
+  build:
+    needs: validate
+    uses: ./.github/workflows/windows.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: plug-windows-x64
+          path: release
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          installer="release/Plug-Setup-${GITHUB_REF_NAME#v}-x64.exe"
+          gh release create "$GITHUB_REF_NAME" \
+            "$installer" "$installer.blockmap" release/latest.yml \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+
+  verify-update:
+    needs: publish
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v7
+        with:
+          name: plug-windows-x64
+          path: release
+      - name: Install and exercise the public update feed
+        shell: pwsh
+        run: node app/scripts/check-release-update.mjs ($env:GITHUB_REF_NAME.Substring(1))

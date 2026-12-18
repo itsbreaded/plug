@@ -98,3 +98,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-125 | 2026-12-17 | Size the [Agents pin](experience.md#default-shell) to the available timestamp space without taking room from nearby content. | Owner |
 | D-126 | 2026-12-17 | Show the [default terminal font](experience.md#settings) immediately without waiting for the installed-font list. | Owner |
 | D-127 | 2026-12-17 | Load [terminal font defaults and choices](experience.md#settings) on demand when Typography opens. Supersedes D-126. | Owner |
+| D-128 | 2026-12-17 | Set up GitHub CI/CD and automatic desktop updates for Plug, using MultiAgent as the reference. See [Windows distribution and updates](distribution.md). Extends D-030 with an installable Windows channel. | Owner + implementation |
