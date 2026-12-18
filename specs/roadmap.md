@@ -16,6 +16,8 @@ This is a dependency order, not a release commitment. The [decision log](decisio
 
 ## 3. Default experience and parity
 
+- Verified [Agents row pin hover](experience.md#default-shell) under D-122.
+
 - Verified [pane focus click behavior](experience.md#pane-focus-animation) under D-121.
 
 - **D-120** [Continuous recovery list](research/plug-app-verification.md#long-recovery-lists) verified at two widths (06, 07).

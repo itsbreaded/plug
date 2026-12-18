@@ -4,6 +4,8 @@
 
 ## Default shell
 
+**Accepted (D-122).** Hover any part of an Agents row to reveal the pin in the timestamp slot. The timestamp returns when the pointer leaves the row. Verified in isolated Electron at 1140 and 940 pixels, including the fixed timestamp slot and restoration on pointer exit.
+
 **Accepted (D-112).** Idle uses the same filled gray circle in tabs, pane headers, and Agents rows. Tabs keep the status icon vertically centered in a fixed-width slot beside Close, with the title to its left. Verified that the title and indicator keep their positions when switching from Idle to Working.
 
 **Accepted (D-111).** Agents rows show the remote machine name on the second line beside the Space and agent details. The first line gives that space to the agent title. Verified with a remote agent on a separate isolated core at 1400 and 940 pixels. Local rows omit the machine label.

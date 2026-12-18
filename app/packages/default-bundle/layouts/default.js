@@ -361,6 +361,8 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-agent-section-chevron { margin-left:auto; display:inline-flex; align-items:center; color:var(--plug-dim); }
 .plug-agent-row { display:flex; align-items:center; gap:6px; min-height:30px; padding:3px 6px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--plug-foreground); cursor:pointer; width:100%; text-align:left; min-width:0; }
 .plug-agent-row:hover { background:var(--plug-hover); }
+.plug-agent-row:hover .plug-agent-pin { opacity:1; }
+.plug-agent-row:hover .plug-agent-age > span { visibility:hidden; }
 .plug-agent-row.active { background:var(--plug-selected); border-color:color-mix(in srgb, var(--plug-accent) 35%, transparent); }
 .plug-agent-icon { width:16px; height:16px; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; background:var(--plug-raised); color:var(--plug-muted); border:1px solid var(--plug-border); }
 .plug-agent-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
