@@ -4,6 +4,8 @@
 
 ## Default shell
 
+- **Accepted (D-103)** Drag the sidebar edge left to collapse it to a rail and drag the rail edge right to expand it. The sidebar tracks the pointer and animates to its resting width on release. Toggle controls also animate. Honor reduced-motion preferences and retain the last expanded width when collapsing. Verified on Windows in isolated Electron at 1400 and 940 pixels with a live terminal. Run `node app/scripts/sidebar-drag.mjs` with `PLUG_BACKGROUND_TEST=1` to check drag, toggle, and reduced motion.
+
 - **Accepted (D-099)** The expanded sidebar header is a full-width **Search** bar with a single background and a one-pixel border (D-100). The border was verified on Windows at 1400 and 940 pixels. Settings and Collapse sit inside the bar at the right edge. The command palette shortcut remains available. Verified in isolated Electron at 1400 and 940 pixels. Search, Settings, and Collapse all worked.
 
 - **Accepted (D-097)** The expanded sidebar shows **Search or run** without a border or inline shortcut label. The command palette key binding remains available. Verified in isolated Electron at 1400 and 940 pixels, including opening the palette by clicking the control.

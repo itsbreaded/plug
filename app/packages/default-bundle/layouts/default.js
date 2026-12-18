@@ -4,7 +4,12 @@ export const description = 'Baseline Plug shell: Spaces sidebar, tabs, split pan
 export const css = `
 .plug-shell { display:flex; flex:1; min-height:0; min-width:0; background:var(--plug-background); color:var(--plug-foreground); }
 .plug-sidebar { position:relative; display:flex; flex-direction:column; flex:0 0 auto; min-height:0; background:var(--plug-chrome); }
-.plug-sidebar.collapsed { width:44px !important; align-items:center; }
+.plug-sidebar { transition:width 180ms ease-out; }
+.plug-sidebar.resizing { transition:none; }
+.plug-sidebar-content { display:flex; flex-direction:column; flex:1; min-height:0; overflow:clip; }
+@media (prefers-reduced-motion: reduce) {
+  .plug-sidebar { transition:none; }
+}
 .plug-rail { display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 0; width:100%; }
 .plug-sidebar-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px 8px; min-height:44px; }
 .plug-brand { display:flex; align-items:center; gap:7px; font-size:14px; font-weight:650; letter-spacing:.01em; white-space:nowrap; }
@@ -36,7 +41,7 @@ export const css = `
 .plug-machine-summary { display:flex; flex-direction:column; gap:3px; font-size:10px; color:var(--plug-dim); }
 .plug-machine-line { display:flex; align-items:center; gap:5px; min-width:0; }
 .plug-machine-line span.name { color:var(--plug-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.plug-sidebar-resize { position:absolute; top:0; right:-4px; width:8px; height:100%; cursor:col-resize; z-index:5; background:transparent; }
+.plug-sidebar-resize { position:absolute; top:0; right:-4px; width:8px; height:100%; cursor:col-resize; z-index:5; background:transparent; touch-action:none; -webkit-app-region:no-drag; }
 .plug-sidebar-resize::after { content:''; position:absolute; top:0; bottom:0; left:50%; width:1px; transform:translateX(-50%); background:transparent; pointer-events:none; }
 .plug-sidebar-resize:hover::after, .plug-sidebar-resize:active::after { background:var(--plug-resize-hover); }
 .plug-plugin-slot { display:flex; flex-direction:column; gap:6px; }
@@ -1062,7 +1067,7 @@ export default function createLayout(api) {
     return rows;
   }
 
-  function Sidebar({ collapsed, width, active, onNewSpace, onRenameSpace, onResize }) {
+  function Sidebar({ collapsed, active, onNewSpace, onRenameSpace }) {
     const world = api.useWorld();
     const spaces = H.listSpaces(world);
     const panelsRef = useRef(null);
@@ -1074,13 +1079,13 @@ export default function createLayout(api) {
     const [collapsedSections, setCollapsedSections] = useState(() => ({ blocked: false, done: false, working: false, idle: true, ...readLocal('plug.agents.collapsed', {}) }));
     const [seenDone, setSeenDone] = useState(() => readLocal('plug.agents.seenDone', {}));
     if (collapsed) {
-      return html`<aside className="plug-sidebar collapsed" style=${{ width: '44px' }}>
+      return html`<div className="plug-sidebar-content">
         <div className="plug-rail">
           <button type="button" className="plug-icon-btn" title=${shortcutHint('Expand sidebar', 'sidebar.toggle')} onClick=${() => void api.dispatchAction('sidebar.toggle')}><${Icon} name="sidebar" size=${15} /></button>
           <button type="button" className="plug-icon-btn" title=${shortcutHint('Search or run', 'app.palette')} onClick=${() => api.openOverlay('palette')}><${Icon} name="search" size=${15} /></button>
           <button type="button" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
         </div>
-      </aside>`;
+      </div>`;
     }
     const agentRows = collectAgentRows(world, seenDone);
     const countsBySpace = new Map();
@@ -1150,7 +1155,7 @@ export default function createLayout(api) {
       { id: 'working', label: 'Working', items: agentRows.filter((r) => r.state === 'working') },
       { id: 'idle', label: 'Idle', items: agentRows.filter((r) => r.state === 'idle') },
     ];
-    return html`<aside className="plug-sidebar" style=${{ width: `${width}px` }}>
+    return html`<div className="plug-sidebar-content">
       <div className="plug-sidebar-top">
         <div className="plug-search-bar">
           <button type="button" className="plug-search-trigger" title=${shortcutHint('Search', 'app.palette')} onClick=${() => api.openOverlay('palette')}>
@@ -1273,8 +1278,7 @@ export default function createLayout(api) {
         ${api.renderPluginPanels('sidebar.extra')}
       </div>
       </div>
-      ${onResize ? html`<div className="plug-sidebar-resize" onPointerDown=${onResize} />` : null}
-    </aside>`;
+    </div>`;
   }
 
   function TabBar({ active, onRenameTab }) {
@@ -2278,26 +2282,53 @@ export default function createLayout(api) {
     const [newSpaceMachine, setNewSpaceMachine] = useState('');
     const [renameTarget, setRenameTarget] = useState(null);
     const [dragWidth, setDragWidth] = useState(null);
-    const width = dragWidth ?? settings.sidebarWidth ?? 264;
+    const sidebarDrag = useRef(null);
+    const railWidth = 44;
+    const minSidebarWidth = 190;
+    const maxSidebarWidth = 460;
+    const collapseAt = 120;
     const collapsed = !!settings.sidebarCollapsed;
+    const width = dragWidth ?? (collapsed ? railWidth : settings.sidebarWidth ?? 264);
+    const draggedWidth = (drag, clientX) =>
+      Math.max(railWidth, Math.min(maxSidebarWidth, drag.width + clientX - drag.x));
     const startResize = (event) => {
+      if (event.button !== 0 || sidebarDrag.current) return;
       event.preventDefault();
-      if (collapsed) return;
-      const startX = event.clientX;
-      const startWidth = settings.sidebarWidth ?? 264;
-      let latest = startWidth;
-      const move = (ev) => {
-        latest = Math.max(190, Math.min(460, startWidth + (ev.clientX - startX)));
-        setDragWidth(latest);
+      event.currentTarget.setPointerCapture(event.pointerId);
+      sidebarDrag.current = {
+        id: event.pointerId, x: event.clientX,
+        width: event.currentTarget.parentElement.getBoundingClientRect().width,
       };
-      const up = () => {
-        window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', up);
+    };
+    const moveResize = (event) => {
+      const drag = sidebarDrag.current;
+      if (drag?.id !== event.pointerId) return;
+      if (Math.abs(event.clientX - drag.x) < 4 && dragWidth === null) return;
+      setDragWidth(draggedWidth(drag, event.clientX));
+    };
+    const endResize = async (event) => {
+      const drag = sidebarDrag.current;
+      if (drag?.id !== event.pointerId) return;
+      // Pointer capture releases after pointerup. Ignore that notification
+      // while the settings write is in flight.
+      sidebarDrag.current = {};
+      try {
+        if (event.type !== 'pointerup' || Math.abs(event.clientX - drag.x) < 4) return;
+        const finalWidth = draggedWidth(drag, event.clientX);
+        if (finalWidth < collapseAt) {
+          if (!collapsed) await api.setSettings({ sidebarCollapsed: true });
+        } else {
+          await api.setSettings({
+            sidebarCollapsed: false,
+            sidebarWidth: Math.max(minSidebarWidth, Math.round(finalWidth)),
+          });
+        }
+      } catch {
+        // The settings API reports failures. Return to the stored width.
+      } finally {
+        sidebarDrag.current = null;
         setDragWidth(null);
-        void api.setSettings({ sidebarWidth: latest });
-      };
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', up);
+      }
     };
     const openRenameSpace = (entry) => setRenameTarget({ kind: 'space', machine: entry.machine, id: entry.space.id, name: entry.space.name || '' });
     const openRenameTab = (entry, tab) => setRenameTarget({ kind: 'tab', machine: entry.machine, spaceId: entry.space.id, id: tab.id, name: tab.name || '' });
@@ -2308,14 +2339,18 @@ export default function createLayout(api) {
     const activeTab = active.tabEntry;
     const activeSpace = active.spaceEntry;
     return html`<div className="plug-shell" ref=${shell}>
-      <${Sidebar}
-        collapsed=${collapsed}
-        width=${width}
-        active=${active}
-        onNewSpace=${openNewSpace}
-        onRenameSpace=${openRenameSpace}
-        onResize=${startResize}
-      />
+      <aside className=${`plug-sidebar${collapsed ? ' collapsed' : ''}${dragWidth !== null ? ' resizing' : ''}`}
+        style=${{ width: `${width}px` }}>
+        <${Sidebar}
+          collapsed=${dragWidth === null ? collapsed : dragWidth < collapseAt}
+          active=${active}
+          onNewSpace=${openNewSpace}
+          onRenameSpace=${openRenameSpace}
+        />
+        <div className="plug-sidebar-resize" title="Drag to resize or toggle the sidebar"
+          onPointerDown=${startResize} onPointerMove=${moveResize} onPointerUp=${endResize}
+          onPointerCancel=${endResize} onLostPointerCapture=${endResize} />
+      </aside>
       <div className="plug-work">
         <div className="plug-topbar">
           <${TabBar} active=${active} onRenameTab=${openRenameTab} />
