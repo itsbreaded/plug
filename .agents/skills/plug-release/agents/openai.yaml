@@ -1,0 +1,4 @@
+interface:
+  display_name: "Plug Release"
+  short_description: "Publish Plug and verify the Windows upgrade"
+  default_prompt: "Use $plug-release to cut and verify the next Plug patch release."

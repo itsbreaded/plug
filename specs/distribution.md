@@ -13,14 +13,20 @@ The installer carries the same Windows console launcher, harness shims and autho
 
 **Accepted (D-159).** Increment the app version automatically for a new release. Default to the next stable patch unless the owner selects another increment. Commit the version and lockfile together. Push all release work to main before tagging the exact tested commit. Verify the public assets and the hosted upgrade from the previous stable version.
 
+Use the [Plug release skill](../.agents/skills/plug-release/SKILL.md) for the exact checks and recovery steps.
+
 ## Acceptance
 
 1. A GitHub Windows build passes the unit and type checks and produces an installer, blockmap and `latest.yml`.
 2. The installer launches Plug on a disposable Windows runner. The packaged app loads its default Layout and attaches a terminal in an isolated core test.
-3. A newer release is published with matching version and assets. An installed earlier version shows the update icon. Activating it downloads and installs the release, then relaunches the new version with the same user home. Updates from earlier builds can still use their original install-on-exit flow. Build and upgrade checks compare every bundled file with the new version?s source, check obsolete bundled files are removed, and check user Layout, Plugin and Theme files are preserved.
+3. A newer release is published with matching version and assets. An installed earlier version shows the update icon. Activating it downloads and installs the release, then relaunches the new version with the same user home. Updates from earlier builds can still use their original install-on-exit flow. Build and upgrade checks compare every bundled file with the new source tree, check obsolete bundled files are removed, and check user Layout, Plugin and Theme files are preserved.
 
 GitHub Actions built and published [v0.1.0](https://github.com/itsbreaded/plug/releases/tag/v0.1.0) with all three release assets. The [first hosted update check](https://github.com/itsbreaded/plug/actions/runs/50214929135) successfully downloaded and installed the published payload after normal exit, then timed out trying to restart the app. The v0.1.1 workflow uses the previously published installer and waits for setup to exit before starting Plug.
 
 The [v0.1.1 release run](https://github.com/itsbreaded/plug/actions/runs/50215635656) installed the published v0.1.0, downloaded v0.1.1 from GitHub Releases, applied it on normal exit and reopened Plug with the same home. The [main build](https://github.com/itsbreaded/plug/actions/runs/50215631267) passed against the release revision.
 
 The v0.1.2 workflow failed before publication because the portable packaging step tried to copy an Electron runtime that had not been downloaded on the hosted runner. Installer builds stage the launchers directly starting with v0.1.3.
+
+## Windows release verification
+
+2026-12-18. The [main build](https://github.com/itsbreaded/plug/actions/runs/50240171483) and [spec checks](https://github.com/itsbreaded/plug/actions/runs/50240171557) passed at a0174fc before tagging. The [release run](https://github.com/itsbreaded/plug/actions/runs/50240681867) published [v0.1.6](https://github.com/itsbreaded/plug/releases/tag/v0.1.6), verified 38 bundled files, upgraded v0.1.5 on normal exit and reopened with the same home. The release skill verifier streamed all three assets and matched their GitHub digests and the installer SHA-512 in latest.yml. The Search button path needs a subsequent upgrade from v0.1.6 or newer.

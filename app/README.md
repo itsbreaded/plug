@@ -63,7 +63,7 @@ Install Plug per user with the Windows x64 setup program from [GitHub Releases](
 
 Use Node 26 and `npm ci` in `app/`. Run `npm run dist` to create the setup program, differential blockmap and `latest.yml` under `app/dist/installer/`. From `app/`, run `node scripts/check-installer.mjs` to verify the manifest and installer hash.
 
-GitHub Actions builds main and pull requests and uploads the installer as a workflow artifact. To release, use `npm version patch --no-git-tag-version` in `app/` (or choose the appropriate stable version), commit the package and lockfile on main, push main, and push the matching `v<version>` tag. GitHub builds and publishes the release assets together. The public feed is accessible without updater credentials.
+GitHub Actions builds main and pull requests and uploads the installer. Use the [Plug release skill](../.agents/skills/plug-release/SKILL.md) to increment the version, test the pushed commit, publish its tag and verify the public update feed.
 
 ### Safety: isolated runs for tests and development
 
