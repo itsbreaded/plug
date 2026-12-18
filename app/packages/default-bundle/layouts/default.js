@@ -2550,7 +2550,7 @@ export default function createLayout(api) {
           <label className="plug-label" htmlFor="plug-remote-session">Remote session <span className="plug-hint">(optional)</span></label>
           <input id="plug-remote-session" className="plug-input" placeholder="Default" aria-describedby="plug-session-hint"
             value=${session} onInput=${e => setSession(e.currentTarget.value)} />
-          <span id="plug-session-hint" className="plug-hint">Leave blank to use the machine's default session. Enter a session name to use a separate set of Spaces and terminals.</span>
+          <span id="plug-session-hint" className="plug-hint">Leave blank to use the machine's default session. Enter a different name to connect to a separate herdr-core session with its own Spaces and terminals.</span>
         </div>
       </div>
       <div className="plug-settings-actions">${addFeedback?.section === 'manual' ? feedback(addFeedback) : null}${button('Add machine', () => add(), 'primary')}</div>

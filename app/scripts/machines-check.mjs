@@ -29,7 +29,7 @@ try {
     await cdp.screenshot(join(run.screensDir, width + '.png'));
     const popup = "document.querySelector('#plug-ssh-examples:popover-open')";
     assert(await cdp.evaluate(`!${popup} &&
-      document.querySelector('#plug-session-hint').innerText.includes('Spaces and terminals') &&
+      document.querySelector('#plug-session-hint').innerText.includes('separate herdr-core session with its own Spaces and terminals') &&
       document.querySelector('#plug-ssh-target').offsetWidth === document.querySelector('#plug-add-machine .plug-form-grid').offsetWidth`));
     const form = "document.querySelector('#plug-add-machine').getBoundingClientRect().toJSON()";
     const before = await cdp.evaluate(form);
