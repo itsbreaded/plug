@@ -6,6 +6,7 @@ import { normalizeBytes, TerminalSurfaceError, validateSurface } from './contrac
 import type { StoredVirtualGraphics, StoredVirtualImage } from './graphics-cache';
 import { KittyVirtualTracker, type VirtualPlacement } from './kitty-virtual';
 import { PLACEHOLDER_DIACRITICS } from './placeholder-diacritics';
+import { terminalLinkAt } from './terminal-link';
 import { WheelSteps, wheelUnits } from './wheel';
 import { Win32Input } from './win32-input';
 
@@ -175,6 +176,7 @@ interface WTermRenderFrame {
 interface WTermInternal {
   renderer: {
     cols: number;
+    positionAt(target: Element, x: number, width: number): { row: number; col: number } | null;
     _buildRowContent: (
       row: HTMLElement,
       getCell: (col: number) => CellData,
@@ -1948,6 +1950,12 @@ export class GhosttySurface {
     } catch {
       return Promise.resolve(false);
     }
+  }
+
+  linkAt(target: Element, x: number): string | null {
+    if (!this.wt || !this.core || this.disposed) return null;
+    const pos = internalWTerm(this.wt).renderer.positionAt(target, x, this.getCellSize()[0]);
+    return pos && terminalLinkAt(this.core, pos.row, pos.col);
   }
 
   getMouseTracking(): number {

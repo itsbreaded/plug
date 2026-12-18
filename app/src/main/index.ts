@@ -1,3 +1,4 @@
+import { terminalWebUrl } from '../shared/terminal-link';
 import fs from 'node:fs';
 import { loadProgramNames } from './terminal-notes';
 import { createHash, randomUUID } from 'node:crypto';
@@ -790,6 +791,13 @@ async function bootstrap(): Promise<void> {
         throw new TypeError('Expected a plugin ID');
       const snap = mods.rescan('manual', pluginId);
       return snap;
+    });
+    ipcMain.handle('plug:terminal:open-link', async (event, value: unknown) => {
+      if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) return false;
+      const url = terminalWebUrl(value);
+      if (!url) return false;
+      await shell.openExternal(url);
+      return true;
     });
     ipcMain.handle('plug:terminal:attach', async (_event, opts: unknown) => {
       if (!opts || typeof opts !== 'object') throw new TypeError('attach options required');

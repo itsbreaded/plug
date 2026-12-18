@@ -301,7 +301,7 @@ export function freePort() {
 export async function launchApp(run, options = {}) {
   const electronPath = run.versions?.electronPath || require('electron');
   const cdpPort = await freePort();
-  const args = ['.', `--remote-debugging-port=${cdpPort}`];
+  const args = [options.entry ?? '.', `--remote-debugging-port=${cdpPort}`];
   const env = { ...run.env, ELECTRON_ENABLE_LOGGING: '1' };
   if (options.sharedDev) {
     verifyNoDefaultEndpoint(run);

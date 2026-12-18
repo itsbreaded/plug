@@ -25,10 +25,20 @@
 
 **Acceptance:** With continuous output and a small viewport, drag in both directions through more than one mounted window with wheel and edge scroll, reverse direction, check exact text and bounded DOM size, then force history eviction/reset and verify invalidation. Check child mouse reports with Shift held/released mid-gesture and confirm plain history selection still works. Keep rectangular selection and its existing limits working.
 
+## Terminal web links
+
+**Accepted (D-161).** Ctrl+primary click (Command on macOS) on an HTTP or HTTPS link in any terminal MUST open it once through the default browser on the computer running Plug. Preserve the destination, including localhost, port, query and fragment. Never run a remote opener or forward the activation to a mouse-reporting child. Resolve OSC 8 labels before plain URLs, including soft-wrapped text. Plain clicks and selection retain their normal behavior. Hover, drags, malformed targets and unsupported schemes MUST NOT launch anything. Keep Electron navigation and popup restrictions intact.
+
+Verify local and isolated SSH terminals with the same click sequence. Observe the local shell opener and child input, including a plain mouse-reporting click as a control.
+
+**Verification, 2026-12-18.** Herdr fc0f99a5 dispatches OpenSafeWebUrl to the client platform opener in src/client/shell_runtime.rs. Plug previously left WTerm anchors to Electron's popup denial. Terminal hit testing and gesture ownership belong with the kernel surface so the local main process can open links independently of Layout or Machine. Reject credentials and non-web schemes at the IPC boundary.
+
+From app after building, run `node scripts/terminal-links.mjs` with PLUG_BACKGROUND_TEST=1 and repeat with --remote and PLUG_TEST_SSH_TARGET set to a test SSH alias. Disposable Windows and SSH cores passed for live plain, wrapped and OSC 8 links. Each reached the intercepted Electron shell.openExternal once with no child input. Drag and file URLs launched nothing. A plain click produced both child reports. No browser was launched. One Windows initial paint showed only the label when output preceded attachment. Check OSC 8 metadata preservation on replay and reconnect separately.
+
 ## Phase 3 — Copy mode and adjacent features (Proposed)
 
 - **Copy mode:** Expose a named action, with default binding to be settled under [OQ-019](open-questions.md#oq-019--keybind-model-and-default-keymap), not an unconditional prefix interception. Enter at the current viewport; support vim-style cell/line movement, characterwise and linewise selection, search over retained text, next/previous match, yank, and Escape. While in mode, navigation/search keys do not go to the child. Reuse selection/extraction and WTerm search where applicable. On exit restore terminal input and the pre-entry follow-end or history anchor (clamped if evicted). Output continues; screen switches, eviction and pane changes must not leave stale anchors. Verify mode routing and clipboard results independently of pointer selection.
-- **Context menu and links:** Bundled menu offers Copy, Paste, Select All, Clear selection and Open Link when applicable. Target the originating pane, preserve its selection when opening the menu, and use existing explicit-paste routing (D-027). Use WTerm link hit-testing and platform activation modifier; hover is discoverability, never navigation. Open only parsed `http:`/`https:` URLs through a narrow host action on explicit activation; keep Electron's general window-open denial and renderer navigation restrictions. A drag or failed/unsupported URL must not launch anything. Verify child mouse reporting, valid URLs, and rejected schemes.
+- **Context menu and links:** Bundled menu offers Copy, Paste, Select All, Clear selection and Open Link when applicable. Target the originating pane, preserve its selection when opening the menu, and use existing explicit-paste routing (D-027). Use the [terminal web link](#terminal-web-links) rules for Open Link.
 - **Middle paste:** Proposed in OQ-037. Middle-click paste uses the existing paste path only for a visible, active, attached surface when the child does not own the gesture; never both report and paste.
 
 ## Fullscreen copy

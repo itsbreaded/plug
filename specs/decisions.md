@@ -165,3 +165,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-159 | 2026-12-18 | Provide a project skill to [cut a release](distribution.md#release-procedure) with automatic version increment. Commit and push the complete release scope before publishing the tag. | Owner |
 | D-160 | 2026-12-18 | Maintain a [public product README](product.md#public-product-tour) with repeatable screenshots of Plug. Keep staging tools in a project skill outside the app. Remove developer-specific paths and private reference instructions from public files. | Owner |
 | D-162 | 2026-12-18 | Use [Herdr 98](mods.md#showcase-customization) as a customization benchmark. Aim to meet and exceed its capabilities through Chromium and ordinary mods. | Owner |
+| D-161 | 2026-12-18 | Open [terminal web links](terminal-selection.md#terminal-web-links) on the Machine running Plug, including clicks in remote terminals. | Owner |

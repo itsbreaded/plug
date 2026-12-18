@@ -489,15 +489,44 @@ export class TerminalManager {
       surface.element.removeEventListener('focusin', onFocusIn);
       surface.element.removeEventListener('focusout', onFocusOut);
     });
+    const modified = (event: MouseEvent) =>
+      navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey;
+    let press: { url: string; x: number; y: number; mount: number } | null = null;
+    const cancelLink = () => { press = null; };
+    const moved = (event: MouseEvent) => press &&
+      Math.hypot(event.clientX - press.x, event.clientY - press.y) > 4;
+    const onMove = (event: MouseEvent) => {
+      if (press && (event.buttons & 1)) event.stopPropagation();
+      if (moved(event)) cancelLink();
+    };
+    const onClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (press || (modified(event) && target.closest('.term-link'))) event.preventDefault();
+      const start = press;
+      const dragged = moved(event);
+      cancelLink();
+      if (!start || dragged || !event.isTrusted || !modified(event) || event.button !== 0 ||
+          !record.attached || start.mount !== record.mountGeneration ||
+          surface.linkAt(target, event.clientX) !== start.url) return;
+      void window.plug.openTerminalLink(start.url).catch(() => {});
+    };
     const onMouseDown = (event: MouseEvent) => {
+      cancelLink();
       if (event.button !== 0) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (!target.closest('.term-grid')) return;
-      const link = target.closest('.term-link');
-      const platform = event.view?.navigator.platform || navigator.platform || '';
-      const activationModifier = platform.startsWith('Mac') ? event.metaKey : event.ctrlKey;
-      if (link && activationModifier) return;
+      if (modified(event) && event.isTrusted && record.attached) {
+        const url = surface.linkAt(target, event.clientX);
+        if (url) {
+          press = { url, x: event.clientX, y: event.clientY, mount: record.mountGeneration };
+          // Keep WTerm from starting a child mouse gesture or a native anchor drag.
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+      }
       const tracking = surface.getMouseTracking();
       if (tracking !== 0 && !event.shiftKey && !event.altKey) {
         if (event.isTrusted && record.attached && record.streamMeta && !event.ctrlKey && !event.metaKey) {
@@ -517,7 +546,15 @@ export class TerminalManager {
       }
     };
     surface.element.addEventListener('mousedown', onMouseDown, true);
-    record.cleanup.push(() => surface.element.removeEventListener('mousedown', onMouseDown, true));
+    surface.element.addEventListener('click', onClick, true);
+    surface.element.addEventListener('mousemove', onMove, true);
+    surface.element.addEventListener('mouseleave', cancelLink);
+    record.cleanup.push(() => {
+      surface.element.removeEventListener('mousedown', onMouseDown, true);
+      surface.element.removeEventListener('click', onClick, true);
+      surface.element.removeEventListener('mousemove', onMove, true);
+      surface.element.removeEventListener('mouseleave', cancelLink);
+    });
   }
 
   private setStreamFocused(record: SurfaceRecord, focused: boolean): void {

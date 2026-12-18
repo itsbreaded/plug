@@ -128,6 +128,7 @@ export interface PlugBridge {
   focusStream(address: string, focused: boolean): Promise<{ ok: boolean }>;
   sendFacts(address: string, facts: Record<string, unknown>): Promise<{ ok: boolean }>;
   creditStream(address: string, channel: number, bytes: number): Promise<{ ok: boolean }>;
+  openTerminalLink(url: string): Promise<boolean>;
   writeClipboardText(text: string): Promise<{ ok: boolean }>;
   onWorld(callback: (snapshot: WorldSnapshot) => void): () => void;
   onTerminalTitle(callback: (change: { address: string; title: string }) => void): () => void;

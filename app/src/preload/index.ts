@@ -122,6 +122,7 @@ const api: PlugBridge = {
     ipcRenderer.invoke('plug:terminal:facts', { address, facts }) as Promise<{ ok: boolean }>,
   creditStream: (address, channel, bytes) =>
     ipcRenderer.invoke('plug:terminal:credit', { address, channel, bytes }) as Promise<{ ok: boolean }>,
+  openTerminalLink: url => ipcRenderer.invoke('plug:terminal:open-link', url),
   writeClipboardText: (text) =>
     ipcRenderer.invoke('plug:clipboard:write-text', text) as Promise<{ ok: boolean }>,
   onWorld: (callback) => subscribe<WorldSnapshot>('plug:world', callback),

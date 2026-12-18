@@ -1,0 +1,117 @@
+import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+import { appDir, sleep, launchApp, prepareRun, startIsolatedCore, testSshTarget, stopIsolatedCore } from './lib-run.mjs';
+
+const run = prepareRun({ prefix: 'plug-links' });
+const remote = process.argv.includes('--remote');
+const SSH_TARGET = remote ? testSshTarget() : null;
+const session = 'plug-links-' + randomUUID().slice(0, 12);
+const ssh = (command) =>
+  execFileSync('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', SSH_TARGET, command], {
+    encoding: 'utf8',
+    timeout: 20000,
+    windowsHide: true,
+  }).trim();
+const hc = `HC_SESSION=${session} ~/.local/bin/hc`;
+const socket = `/herdr-core/${session}.sock`;
+let host,
+  core,
+  started = false;
+try {
+  core = await startIsolatedCore(run);
+  // Substitute only the OS handoff, in this disposable Electron process.
+  const entry = join(run.runDir, 'capture.cjs');
+  writeFileSync(entry, `
+    require('electron').shell.openExternal = async url => console.log('OPENED', url);
+    require(${JSON.stringify(join(appDir, 'out/main/index.js'))});
+  `);
+  host = await launchApp(run, { entry });
+  const ev = (expr) => host.cdp.evaluate(expr);
+  const wait = (expr, label) =>
+    host.cdp.waitFor(expr, { label, timeoutMs: remote ? 30000 : 10000, intervalMs: 25 });
+  await wait('!!window.__plug?.kernel && !!document.querySelector(".plug-shell")', 'shell');
+  await ev('window.plugTest.setWindowSize(1200,760)');
+  await ev(`window.k=window.__plug.kernel; window.ctx=()=>k.getActiveContext();
+    window.active=()=>k.manager.records.get(ctx().address).surface;
+    true`);
+  if (remote) {
+    const status = JSON.parse(ssh(`${hc} server status --json`));
+    assert.equal(status.live, 0);
+    assert.ok(ssh(`grep -F '${socket}' /proc/net/unix`).endsWith(socket));
+    started = true;
+    console.log('SSH session', session, status.core.id);
+    const machine = await ev(
+      `window.plug.action('machine.add',{name:'test-remote',target: ${JSON.stringify(SSH_TARGET)},session:'${session}'})`,
+    );
+    assert.equal(machine.session, session);
+    await wait(
+      `k.getState().world.machines.some(m=>m.name==='test-remote' && m.session==='${session}' && m.connected)`,
+      'SSH machine',
+    );
+  }
+  const plain = 'http://localhost:8080/docs?q=1#here';
+  const label = 'https://example.org/path?a=b&c=d';
+  const wrapped = 'https://example.org/' + 'x'.repeat(150) + '?end=1';
+  const fixture = String.raw`
+    process.stdin.setRawMode(true);
+    process.stdout.write('ready');
+    process.stdin.resume();
+    process.stdin.once('data', () => {
+      process.stdout.write('\x1b[?1049h\x1b[?1003h\x1b[?1006h\x1b[H' +
+        'See (${plain}).\r\n\x1b]8;;${label}\x07Docs\x1b]8;;\x07\r\nfile:///tmp/test\r\n${wrapped}');
+    });
+  `;
+  const options = { name: 'Links', folder: remote ? '/tmp' : run.workDir,
+    machine: remote ? 'test-remote' : undefined, argv: [remote ? '/usr/bin/node' : 'node', '-e', fixture] };
+  await ev(`window.plug.action('space.new',${JSON.stringify(options)})`);
+  await wait("ctx()?.address && active()?.element.textContent.includes('ready')", 'ready');
+  await ev('window.plug.sendInput(ctx().address,[112])');
+  await wait("ctx()?.address && active()?.element.textContent.includes('file:///tmp/test')", 'fixture');
+  if (remote) assert.ok(await ev("ctx().address.startsWith('test-remote/')"));
+  await sleep(350);
+  await ev("window.inputs=[]; active().onHumanInput(bytes=>inputs.push(String.fromCharCode(...bytes))); true");
+  const click = async (row, modifiers=2, drag=false) => {
+    const { x, y } = await ev(`(()=>{
+      const s=active(), rect=s.element.querySelectorAll('.term-row')[${row}].getBoundingClientRect();
+      return {x:rect.left+s.getCellSize()[0]*(${row}===0?9:2), y:rect.top+rect.height/2};
+    })()`);
+    const send = (type, dx=0) => host.cdp.send('Input.dispatchMouseEvent',
+      {type, x:x+dx, y, button:'left', buttons:type==='mouseReleased'?0:1, clickCount:1, modifiers});
+    await send('mousePressed');
+    if (drag) await send('mouseMoved', 30);
+    await send('mouseReleased',drag?30:0);
+  };
+  const opened = () => [...host.getOutput().out.matchAll(/OPENED (\S+)/g)].map(m=>m[1]);
+  await click(0);
+  await click(1);
+  await click(4);
+  await sleep(200);
+  assert.deepEqual(opened(),[plain,label,wrapped]);
+  assert.deepEqual(await ev('inputs'),[]);
+  await click(0,2,true);
+  await click(2);
+  await ev('inputs.length=0');
+  await click(0,0);
+  await sleep(200);
+  assert.equal(await ev('inputs.length'),2);
+  assert.equal(await ev("window.plug.openTerminalLink('file:///tmp/test')"),false);
+  assert.deepEqual(opened(),[plain,label,wrapped]);
+  console.log('Terminal link dispatch passed', remote ? 'SSH' : 'local');
+} finally {
+  try {
+    await host?.close();
+  } finally {
+    try {
+      if (core) stopIsolatedCore(run);
+    } finally {
+      if (started) {
+        assert.ok(JSON.parse(ssh(`${hc} server stop`)).stopped);
+        assert.equal(ssh(`grep -F '${socket}' /proc/net/unix || true`), '');
+        console.log('SSH test socket closed');
+      }
+    }
+  }
+}
