@@ -83,6 +83,41 @@ export function readTerminalRows(
   return { start: first, rows, truncated: first > 0 || end < totalRows };
 }
 
+// A synchronized erase of saved lines (CSI 3 J) can move even a valid
+// tracked position to row zero. The final J may arrive in its own chunk.
+function beforePossibleReplay(core: GhosttyCore, anchor: SurfaceScrollAnchor, data: Uint8Array) {
+  if (!data.includes(0x4a)) return;
+  const row = anchor.resolve()?.row;
+  const history = core.getScrollbackCount();
+  if (!row || row >= history || core.usingAltScreen()) return;
+  const context = readTerminalRows(core, history, 0, history + core.getRows(), { start: row, count: 3 });
+  const generation = core.synchronizedOutputGeneration();
+  const synchronized = core.synchronizedOutput();
+  return () => {
+    if (anchor.resolve()?.row || core.usingAltScreen()) return;
+    if (!synchronized && !core.synchronizedOutput() && generation === core.synchronizedOutputGeneration()) return;
+    return { row, lines: context.rows.map(line => line.text) };
+  };
+}
+
+// A redraw may replay only a suffix of the conversation. Prefer the old
+// index, then the closest matching context. Never relocate on blanks alone.
+function findReplayedRow(core: GhosttyCore, row: number, lines: string[]): number | undefined {
+  const history = core.getScrollbackCount();
+  const last = history - 1;
+  if (last < 0 || !lines.some(line => line.trim())) return undefined;
+  const matches = (start: number) => lines.every((text, i) =>
+    readTerminalRows(core, history, 0, history + core.getRows(), {
+      start: start + i, count: 1,
+    }).rows[0]?.text === text);
+  const center = Math.min(row, last);
+  for (let delta = 0; delta <= Math.max(center, last - center); delta++) {
+    if (center >= delta && matches(center - delta)) return center - delta;
+    if (delta && center + delta <= last && matches(center + delta)) return center + delta;
+  }
+  return undefined;
+}
+
 export interface SurfaceTheme {
   backgroundOpacity?: number;
   background: string;
@@ -341,7 +376,11 @@ export class GhosttySurface {
   private coldState: 'idle' | 'pending' | 'gated' | 'cancelled' = 'idle';
   private firstPaintCheckFrame: number | null = null;
   /** A resize may change the core before synchronized output lets WTerm paint it. */
-  private resizeRestore: { fromBottom: number; trackedTop?: number | null } | null = null;
+  private resizeRestore: {
+    fromBottom: number;
+    trackedTop?: number | null;
+    replay?: { row: number; lines: string[] };
+  } | null = null;
   /** Keep the same cell even when a wrap continuation moves into the middle of a wider row. */
   private readingAnchor: SurfaceScrollAnchor | null = null;
   /** Settled reading position in rows from the live end; null follows output. */
@@ -736,8 +775,11 @@ export class GhosttySurface {
       if (!frame || !pending) return frame;
       // Choose the history region before WTerm virtualizes it. Resolve here, not in
       // resize(), because output can still move or evict rows before a held frame paints.
+      const replayRow = pending.replay && this.core
+        ? findReplayedRow(this.core, pending.replay.row, pending.replay.lines)
+        : undefined;
       pending.trackedTop = this.readingAnchor
-        ? (this.anchorScrollTop(this.readingAnchor, frame.rowHeight, internal.element) ?? 0)
+        ? (this.anchorScrollTop(this.readingAnchor, frame.rowHeight, internal.element, replayRow) ?? 0)
         : null;
       frame.scrollTop = this.resizeScrollTop(pending, frame.maxScrollTop, frame.rowHeight);
       frame.restoreScroll = true;
@@ -1408,7 +1450,15 @@ export class GhosttySurface {
     this.clipboardSink = clipboardSink;
     try {
       this.contentVersion++;
+      const anchor = this.readingAnchor;
+      const detectReplay = anchor && this.core && !this.resizeRestore?.replay
+        ? beforePossibleReplay(this.core, anchor, data) : undefined;
       this.wt!.write(data);
+      const replay = anchor === this.readingAnchor && detectReplay?.();
+      if (replay && this.readingFromBottom !== null) {
+        this.resizeRestore ??= { fromBottom: this.readingFromBottom };
+        this.resizeRestore.replay = replay;
+      }
     } finally {
       this.clipboardSink = undefined;
     }
@@ -1658,11 +1708,12 @@ export class GhosttySurface {
     anchor: SurfaceScrollAnchor,
     rowHeight: number,
     element: HTMLElement,
+    replayRow?: number,
   ): number | null {
-    const position = anchor.resolve();
-    if (!position) return null;
+    const row = replayRow ?? anchor.resolve()?.row;
+    if (row === undefined) return null;
     const paddingTop = parseFloat(getComputedStyle(element).paddingTop) || 0;
-    return paddingTop + position.row * rowHeight + anchor.offset;
+    return paddingTop + row * rowHeight + anchor.offset;
   }
 
   private resizeScrollTop(

@@ -37,6 +37,9 @@ process.stdin.on('data', (bytes) => {
       for (let i = 0; i < 8; i += 1) out('MORE ' + String(count++) + '\r\n');
       out('MORE_END\r\n');
     }
+    // Hold a Codex-style history rebuild open across a real window resize.
+    if (byte === 0x63) out('\x1b[?2026h\x1b[r\x1b[0m\x1b[H\x1b[2J\x1b[3J\x1b[H');
+    if (byte === 0x64) out(text.slice(text.indexOf('LINE 0301')) + 'LINE_END\r\n\x1b[?2026l');
   }
 });
 `;
@@ -453,6 +456,59 @@ async function runHistoryStress(cdp) {
   await wait(150);
 }
 
+async function runReplayStress(cdp) {
+  const originalWindow = await cdp.evaluate('[innerWidth, innerHeight]');
+  await setSize(cdp, 1200, 750);
+  const term = await setupTerminal(cdp, 'replay', HISTORY_FIXTURE);
+  await cdp.waitFor(`(${term.surface}?.state?.joinedText || '').includes('LINE_END')`);
+  await cdp.evaluate(`window.__plug.dispatchAction('pane.split:right', {
+    argv: ${JSON.stringify(['node', '-e', HISTORY_FIXTURE])}
+  })`);
+  const panes = `[...document.querySelectorAll('.plug-terminal-wrap')]
+    .filter(w => w.clientHeight && w.querySelector('.wterm'))
+    .map(w => window.__plug.kernel.manager.records.get(w.dataset.plugTerminalAddress))`;
+  await cdp.waitFor(`${panes}.filter(r => r.surface.getScrollbackCount() > 800).length === 2`);
+  await wait(500);
+  const read = () => cdp.evaluate(`${panes}.map(({surface:s}) => {
+    const top = s.element.getBoundingClientRect().top;
+    const row = [...s.element.querySelectorAll('.term-row')].find(r => r.getBoundingClientRect().bottom > top + 1);
+    return {line:row?.textContent.trim(), offset:row?.getBoundingClientRect().top - top,
+      top:s.element.scrollTop, rows:s.rows};
+  })`);
+  const send = byte => cdp.evaluate(`Promise.all(${panes}.map(r => window.plug.sendInput(r.address, [${byte}])))`);
+  await cdp.evaluate(`${panes}.forEach(({surface:s},i) => {
+    s.setScrollFromBottom(i ? 201.5 : 391.5);
+    const lines = s.readText('', {area:'viewport', start:0, count:12}).rows;
+    const next = lines.findIndex(r => r.text.startsWith('LINE '));
+    if (next < 0) throw Error('missing numbered history');
+    s.setScrollTop(s.element.scrollTop + next * s.getCellSize()[1]);
+  })`);
+  await wait(100);
+  const before = await read();
+  await send(99);
+  await cdp.waitFor(`${panes}.every(r => r.surface.core.synchronizedOutput() && !r.surface.getScrollbackCount())`);
+  await setSize(cdp, 1200, 650);
+  await cdp.waitFor(`${panes}.every(r => r.surface.rows !== ${before[0].rows})`);
+  await send(100);
+  await cdp.waitFor(`${panes}.every(r => !r.surface.core.synchronizedOutput() && r.surface.getScrollbackCount() > 800)`);
+  await wait(250);
+  const after = await read();
+  evidence.replay = {before, after};
+  check('resizeDuringHistoryReplay', after.length === 2 && after.every((p,i) =>
+    p.top > 0 && p.line?.startsWith('LINE ') && p.line === before[i].line &&
+    Math.abs(p.offset - before[i].offset) <= 1), evidence.replay);
+  await send(99);
+  await cdp.waitFor(`${panes}.every(r => r.surface.core.synchronizedOutput() && !r.surface.getScrollbackCount())`);
+  await cdp.evaluate(`${panes}.forEach(r => r.surface.scrollToBottom())`);
+  await send(100);
+  await cdp.waitFor(`${panes}.every(r => !r.surface.core.synchronizedOutput() && r.surface.getScrollbackCount() > 800)`);
+  await wait(250);
+  check('returnToLiveCancelsReplay', await cdp.evaluate(`${panes}.every(r => r.surface.getScrollState().atBottom)`));
+  await cdp.evaluate("window.__plug.dispatchAction('tab.close')");
+  await setSize(cdp, ...originalWindow);
+  await wait(250); // Allow the window-state debounce to persist the restored size.
+}
+
 async function runLiveStress(cdp) {
   const term = await setupTerminal(cdp, 'live', HISTORY_FIXTURE);
   await cdp.waitFor(`(${term.surface}?.state?.joinedText || '').includes('LINE_END')`, {
@@ -649,12 +705,13 @@ async function main() {
       label: 'Plug stress shell',
     });
     const only = process.argv.slice(2);
-    if (only.some((arg) => !['--history', '--live', '--tui'].includes(arg))) {
-      throw new Error('Expected --history, --live or --tui');
+    if (only.some((arg) => !['--history', '--live', '--tui', '--replay'].includes(arg))) {
+      throw new Error('Expected --history, --live, --tui or --replay');
     }
     if (!only.length || only.includes('--history')) await runHistoryStress(cdp);
     if (!only.length || only.includes('--live')) await runLiveStress(cdp);
     if (!only.length || only.includes('--tui')) await runTuiStress(cdp);
+    if (!only.length || only.includes('--replay')) await runReplayStress(cdp);
     const pass = Object.values(checks).every((value) => value === true);
     const report = {
       checkedAt: new Date().toISOString(),
