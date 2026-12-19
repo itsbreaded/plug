@@ -47,6 +47,11 @@ jobs:
             archive="Plug-$version-linux-x64.deb"
             cp "dist/installer/$archive" .
             sudo apt-get update -qq
+            # Hosted images preinstall libraries that can hide missing package dependencies.
+            apt-get -s --no-install-recommends -o Dir::State::status=/dev/null install "./$archive" > "$RUNNER_TEMP/plug-deps.txt"
+            for library in libatomic1 libgbm1 'libasound2(t64)?'; do
+              grep -Eq "^Inst $library " "$RUNNER_TEMP/plug-deps.txt" || { echo "Missing Debian dependency $library"; exit 1; }
+            done
             sudo apt-get install -y "./$archive" gnome-keyring libsecret-1-0
             echo "DESKTOP=/opt/Plug/plug-desktop" >> "$GITHUB_ENV"
           else
