@@ -203,7 +203,7 @@ export function branchMenu(bindings, panel, cx) {
     const exists = query === branch || branches.some(item => item.local && item.name === query);
     const status = context.snapshot?.branch === branch ? context.snapshot : null;
     const row = { display: 'flex', gap: 4, alignItems: 'center', flex: 'none' };
-    const flat = { background: 'transparent', gap: 5, color: palette.foreground };
+    const flat = { gap: 5 };
     const control = (id, label, image, args, hint, count) => UI.decorate(
       button('branch-' + id, h('span', { style: row },
         icon(id === 'fetch' && fetched ? 'workspace-chrome/check' : image), label, count || null), palette,
@@ -229,7 +229,7 @@ export function branchMenu(bindings, panel, cx) {
           ['push', '--no-follow-tags', ...(tracked ? [] : ['--set-upstream']), '--', destination, 'refs/heads/' + branch + ':' + to],
           (tracked ? 'Push to ' : 'Publish to ') + destination + '/' + to.slice(11), tracked && status?.ahead),
       ) : h('div', { style: { color: palette.muted, paddingInline: 6 } }, 'No Git remote configured'),
-      error && h('div', { role: 'alert', style: { color: palette.ansi1, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+      error && h('div', { role: 'alert', style: { color: palette.danger, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
         maxHeight: 100, overflowY: 'auto' } }, error),
       (head || branches.length > 0) && h('div', { style: { ...row, marginTop: 2 } },
         field('branch-search', input, palette),

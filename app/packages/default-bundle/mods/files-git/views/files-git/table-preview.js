@@ -1,3 +1,4 @@
+import { forms } from '../../generated/bundled-ui.js';
 import {
   createTable,
   getCoreRowModel,
@@ -122,8 +123,7 @@ export default function create({ ctx, ui: UI, tableData: { parseTable }, widgets
       h(
         'div',
         { style: { display: 'flex', gap: 8, alignItems: 'center', padding: 4 } },
-        h('input', {
-          className: 'plug-input',
+        h(forms(R).Field, {
           placeholder: 'Filter rows',
           'aria-label': 'Filter rows',
           style: { minWidth: 0, flex: 1 },
@@ -183,10 +183,19 @@ export default function create({ ctx, ui: UI, tableData: { parseTable }, widgets
                 'Column ' + (header.index + 1) + (order === 'asc' ? ' ↑' : order === 'desc' ? ' ↓' : ''),
               ),
               h('div', {
-                role: 'separator',
+                role: 'separator', tabIndex: 0, className: 'plug-column-divider',
+                'aria-label': 'Resize column ' + (header.index + 1),
+                'aria-valuemin': 60, 'aria-valuemax': column.columnDef.maxSize, 'aria-valuenow': header.getSize(),
+                onKeyDown(event) {
+                  if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+                  event.stopPropagation();
+                  event.preventDefault();
+                  const width = Math.max(60, header.getSize() + (event.key === 'ArrowRight' ? 10 : -10));
+                  table.setColumnSizing(old => ({ ...old, [column.id]: width }));
+                },
                 'aria-orientation': 'vertical',
-                onMouseDown: header.getResizeHandler(),
-                onTouchStart: header.getResizeHandler(),
+                onMouseDown: event => header.getResizeHandler(event.currentTarget.ownerDocument)(event),
+                onTouchStart: event => header.getResizeHandler(event.currentTarget.ownerDocument)(event),
                 onDoubleClick: () => column.resetSize(),
                 style: { position: 'absolute', right: 0, top: 0, width: 7, height: '100%', cursor: 'col-resize' },
               }),

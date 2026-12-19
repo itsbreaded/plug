@@ -242,7 +242,7 @@ export default function create(plugBindings) {
         },
         UI.h(
           'div',
-          { style: { flex: '1 1 0%', minWidth: 0, fontSize: 11, color: palette.ansi1 } },
+          { style: { flex: '1 1 0%', minWidth: 0, fontSize: 11, color: palette.danger } },
           `Discard unstaged changes to ${cleanLabel(file.path)}? Staged changes are preserved.`,
         ),
         request.stamps && !this.busy ? button(

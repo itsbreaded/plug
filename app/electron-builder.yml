@@ -10,6 +10,7 @@ files:
   - resources/**
   - packages/default-bundle/**
   - packages/mod-template/**
+  - bundled-ui/**
   - MODDING.md
   - AUTOMATION.md
   - skills/**

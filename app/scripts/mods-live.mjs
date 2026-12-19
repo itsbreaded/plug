@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+  deriveLayout,
   prepareRun,
   startIsolatedCore,
   stopIsolatedCore,
@@ -78,7 +79,8 @@ async function runLiveEdit() {
     await waitFor(cdp, `!document.querySelector('.plug-search-trigger span')?.textContent?.includes('Search live')`, 'layout restored');
 
     // 3) User layout override for broken-save containment and runtime crash fallback.
-    fs.writeFileSync(userLayout, originalLayout.replace('<span>Search</span>', '<span>Search live-break</span>'));
+    const derived = deriveLayout(run, 'live-break', originalLayout);
+    fs.writeFileSync(userLayout, derived.replace('<span>Search</span>', '<span>Search live-break</span>'));
     await waitFor(cdp, `window.__plug.getState().mods.layouts.some(l => l.id === 'live-break')`, 'user layout discovered');
     await cdp.evaluate(`window.__plug.setSettings({ layout: 'live-break' })`);
     await waitFor(cdp, `window.__plug.getState().layout?.id === 'live-break' && !!window.__plug.getState().layout?.Component`, 'user layout active');
@@ -106,7 +108,7 @@ async function runLiveEdit() {
       String(afterBroken.brand).includes('live-break');
 
     // Fix the layout file -> live reload succeeds and clears keptOld.
-    const fixedLayout = originalLayout.replace('<span>Search</span>', '<span>Search live-break-fixed</span>');
+    const fixedLayout = derived.replace('<span>Search</span>', '<span>Search live-break-fixed</span>');
     fs.writeFileSync(userLayout, fixedLayout);
     await waitFor(cdp, `document.querySelector('.plug-search-trigger span')?.textContent?.includes('live-break-fixed')`, 'fixed layout reloaded');
     const afterFix = await cdp.evaluate(`window.__plug.terminalStates().surfaces[${JSON.stringify(address)}]`);
@@ -141,7 +143,7 @@ async function runLiveEdit() {
       recovered.surface?.state?.joinedText?.includes('LIVE_MARKER_OK');
 
     // Fixing the crashed layout file and reloading mods must retry/recover the same layout id/url.
-    const recoveredLayout = originalLayout.replace('<span>Search</span>', '<span>Search live-break-recovered</span>');
+    const recoveredLayout = derived.replace('<span>Search</span>', '<span>Search live-break-recovered</span>');
     fs.writeFileSync(userLayout, recoveredLayout);
     await sleep(350);
     await cdp.evaluate(`window.__plug.refreshMods()`);

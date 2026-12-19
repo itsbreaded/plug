@@ -1,3 +1,4 @@
+import { forms, layers, menuKey } from '../../generated/bundled-ui.js';
 // This function executes with Node on the same machine as the Explorer root.
 // Pass all user input as a single argv value, never as executable source.
 function hostFileAction() {
@@ -67,6 +68,8 @@ const labels = { create: 'New file', rename: 'Rename', delete: 'Delete' };
 
 export function fileActions({ ctx: { React }, actions: { exec }, ui, paths: { joinPath, pathKey } }) {
   const h = React.createElement;
+  const { Field, Button } = forms(React);
+  const { Dialog, MenuItem } = layers(React);
   async function run(context, target, action, name, expected) {
     const input = JSON.stringify({ root: context.cwd, ...target, action, name, expected });
     const result = await exec('node', ['-e', 'console.log(JSON.stringify((' + hostFileAction + ')()))', '--', input],
@@ -153,34 +156,33 @@ export function fileActions({ ctx: { React }, actions: { exec }, ui, paths: { jo
         }
       });
     }
-    const control = {
-      font: 'inherit', color: palette.foreground, background: palette.background, borderRadius: 4,
-      border: '1px solid ' + palette.border, padding: '5px 8px', minWidth: 0,
-    };
-    const button = (id, text, onClick, disabled = false) => h('button', {
+    const button = (id, text, onClick, disabled = false) => h(action ? Button : MenuItem, {
       'data-files-id': 'explorer-' + id, key: id, type: onClick ? 'button' : 'submit', onClick, disabled,
-      style: { ...control, textAlign: 'left', cursor: 'pointer', opacity: disabled ? .5 : 1 },
+      className: id === 'delete' || (action === 'delete' && id === 'confirm') ? 'danger' : '',
     }, text);
-    return h('dialog', {
+    return h(Dialog, {
+      className: action ? '' : 'menu',
       ref, 'aria-label': labels[action] || 'File actions',
       onCancel: event => { event.preventDefault(); if (!busy) close(); },
-      onKeyDown: event => event.stopPropagation(),
+      onKeyDown: event => {
+        if (!action) menuKey(event);
+        event.stopPropagation();
+      },
       onPointerDown: event => {
         if (event.target === ref.current && !busy) close();
       },
       style: {
-        ...control, padding: 0, color: palette.foreground, background: palette.raised,
         width: action ? 320 : 170, maxWidth: '92vw', overflowWrap: 'anywhere',
         margin: action ? 'auto' : 0, inset: action ? 0 : 'auto',
       },
     }, h('form', { onSubmit: submit, style: { display: 'grid', gap: 6, padding: 8 } },
       action ? h('strong', null, action === 'delete' ? 'Permanently delete ' + file + '?' : labels[action]) : null,
-      action && action !== 'delete' ? h('input', {
+      action && action !== 'delete' ? h(Field, {
         'aria-label': 'File name', name: 'filename', defaultValue: action === 'rename' ? file : '',
-        required: true, disabled: busy, style: control,
+        required: true, disabled: busy, 'aria-invalid': !!error,
       }) : null,
       !action ? Object.keys(labels).map(key => button(key, labels[key], () => choose(key))) : null,
-      error ? h('div', { role: 'alert', style: { color: palette.ansi1 } }, error) : null,
+      error ? h('div', { role: 'alert', style: { color: palette.danger } }, error) : null,
       action ? h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: 6 } },
         button('cancel', 'Cancel', close, busy), button('confirm', labels[action], null, busy || !expected)) : null,
     ));

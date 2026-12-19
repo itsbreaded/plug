@@ -53,6 +53,12 @@ try {
   await wait(select('workspace-explorer'));
   await cdp.evaluate(select('workspace-explorer') + '.click()');
   await wait(select('explorer-sample.txt'));
+  await menu('sample.txt');
+  await wait(dialog + "?.querySelector('button')===document.activeElement");
+  await cdp.key('End', 'End', 35);
+  await wait("Array.from(" + dialog + ".querySelectorAll('button')).at(-1)===document.activeElement");
+  await cdp.key('Escape', 'Escape', 27);
+  await wait('!' + dialog);
   await click('new');
   await typeName('../escape.txt');
   await click('confirm');

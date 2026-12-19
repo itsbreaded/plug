@@ -13,7 +13,7 @@ function violations(file: string, code: string) {
   const plugin = file.startsWith(bundle + 'mods/');
   const layout = file.startsWith(bundle + 'layouts/');
   const folder = file.split('/').slice(0, 4).join('/');
-  const base = layout ? folder.replace(/\.js$/, '') + '/' : plugin ? folder + '/' :
+  const base = file.startsWith('bundled-ui/') ? 'bundled-ui/' : layout ? folder.replace(/\.js$/, '') + '/' : plugin ? folder + '/' :
     file.startsWith(sdk) ? sdk : kernel ? 'src/' : null;
   const parsed = parseSync(file, code);
   if (parsed.errors.length) throw Error(file + ': ' + parsed.errors[0]?.message);
@@ -58,10 +58,10 @@ it('detects static, lazy and re-exported imports that cross package boundaries',
 
 it('keeps bundled UI packages self-contained and the SDK independent of the kernel', () => {
   const errors: string[] = [];
-  for (const dir of ['src/', sdk, bundle]) {
+  for (const dir of ['src/', 'bundled-ui/', sdk, bundle]) {
     for (const name of readdirSync(app + dir, { recursive: true, encoding: 'utf8' })) {
       const file = dir + name.replaceAll('\\', '/');
-      if (!/\.[cm]?[jt]sx?$/.test(file) || file.includes('/generated/')) continue;
+      if (!/\.[cm]?[jt]sx?$/.test(file) || (file.includes('/generated/') && !file.endsWith('/bundled-ui.js'))) continue;
       for (const spec of violations(file, readFileSync(app + file, 'utf8'))) errors.push(file + ' imports ' + spec);
     }
   }

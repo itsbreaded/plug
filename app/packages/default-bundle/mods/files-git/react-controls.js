@@ -1,33 +1,13 @@
 import { sourceEditor } from './source-editor.js';
-
-const virtualLists = new WeakMap();
-
-// One scroll or focus target per controller. A late mount consumes queued requests.
-function target() {
-  return {
-    focus() {
-      if (this.element) this.element.focus();
-      else this.pendingFocus = true;
-    },
-    is_focused() { return !!this.element?.contains(this.element.ownerDocument.activeElement); },
-    offset() { return { x: this.element?.scrollLeft || 0, y: this.element?.scrollTop || 0 }; },
-    viewport_size() { return { width: this.element?.clientWidth || 0, height: this.element?.clientHeight || 0 }; },
-    content_size() { return { width: this.element?.scrollWidth || 0, height: this.element?.scrollHeight || 0 }; },
-    scroll_to_item(index, block = 'nearest') {
-      if (index < 0) return;
-      const el = this.element;
-      if (!el) { this.pendingScroll = [index, block]; return; }
-      const list = virtualLists.get(el);
-      if (list) list.scrollToIndex(index, { align: block === 'nearest' ? 'auto' : block });
-      else el.children[index]?.scrollIntoView({ block });
-    },
-  };
-}
+import { forms, navigation, target, viewport } from './generated/bundled-ui.js';
 
 export function controls(ctx, cx, icon, libraries, getDocument) {
   const { React } = ctx;
   const { createElement: h, cloneElement, useLayoutEffect, useRef } = React;
-  const { Group, Panel, Separator, useMeasure, useVirtualizer } = libraries;
+  const { useMeasure } = libraries;
+  const { Toolbar, Breadcrumb } = navigation(React);
+  const { VirtualList, split } = viewport(React, libraries, cx.invoke);
+  const { Field: Input, Button, Select, SettingsRow } = forms(React);
   cx.focus_handle = target;
   function cycle(delta) {
     const active = getDocument().activeElement;
@@ -86,7 +66,7 @@ export function controls(ctx, cx, icon, libraries, getDocument) {
     };
   }
 
-  const Source = sourceEditor(React);
+  const Source = sourceEditor(React, Breadcrumb);
   function Field({ state, editor = false, style, ...props }) {
     const ref = useRef(null);
     useLayoutEffect(() => {
@@ -95,13 +75,14 @@ export function controls(ctx, cx, icon, libraries, getDocument) {
       return () => bind(null);
     }, [state]);
     const mixed = editor && state.text.includes('\r');
-    const component = editor ? mixed ? 'textarea' : Source : 'input';
+    const component = editor ? mixed ? 'textarea' : Source : Input;
     return h(component, {
       ...props, ref,
       ...(component === Source && { documentState: state }),
-      style: { background: 'transparent', color: 'inherit', width: '100%', minWidth: 0,
-        padding: editor ? 8 : 0, border: 0, resize: 'none', fontFamily: editor ? 'monospace' : 'inherit',
-        userSelect: 'text', ...style },
+      style: editor ? { background: 'transparent', color: 'inherit', width: '100%', minWidth: 0,
+        padding: 8, border: 0, resize: 'none', fontFamily: 'var(--plug-font-mono)',
+        userSelect: 'text', ...style } : { userSelect: 'text', ...style },
+      ...(!editor && { className: 'compact', 'aria-label': props['aria-label'] || state.options.placeholder }),
       placeholder: state.options.placeholder, value: state.text,
       readOnly: state.options.readonly || mixed,
       onChange(e) {
@@ -124,7 +105,7 @@ export function controls(ctx, cx, icon, libraries, getDocument) {
       const box = e.currentTarget.getBoundingClientRect();
       const modifiers = { control: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, platform: e.metaKey };
       cx.invoke(fn, {
-        key: e.key?.toLowerCase().replace(/^arrow/, ''), is_held: e.repeat,
+        trigger: e.currentTarget, key: e.key?.toLowerCase().replace(/^arrow/, ''), is_held: e.repeat,
         modifiers, ...modifiers, position: { x: e.clientX, y: e.clientY },
         local_position: { x: e.clientX - box.x, y: e.clientY - box.y },
         pressed_button: { 1: 'left', 2: 'right', 4: 'middle' }[e.buttons],
@@ -158,49 +139,13 @@ export function controls(ctx, cx, icon, libraries, getDocument) {
     };
   }
 
-  function VirtualList({ ref, count, height, rowKey, build, onItemClick, style, ...props }) {
-    const viewport = useRef(null);
-    const virtual = useVirtualizer({
-      count, getScrollElement: () => viewport.current, estimateSize: () => height,
-      getItemKey: rowKey, overscan: 10, useFlushSync: false,
-    });
-    useLayoutEffect(() => {
-      const el = viewport.current;
-      virtualLists.set(el, virtual);
-      return () => virtualLists.delete(el);
-    }, [virtual]);
-    React.useImperativeHandle(ref, () => viewport.current);
-    const items = virtual.getVirtualItems();
-    const start = items[0]?.index ?? 0;
-    const rows = items.length ? build({ start, end: start + items.length }) : [];
-    const spacer = size => h('div', { 'aria-hidden': true, style: { height: size, flex: 'none' } });
-    return h('div', { ...props, ref: viewport,
-      style: { overflowY: 'auto', overflowAnchor: 'none', display: 'flex', flexDirection: 'column', ...style } },
-      spacer(items[0]?.start ?? 0),
-      items.map(({ key, size }, i) => {
-        const row = rows[i];
-        return cloneElement(row, {
-          key, style: { ...row.props.style, flex: 'none', height: size },
-          ...(onItemClick && { onClick: event => cx.invoke(onItemClick, key, event) }),
-        });
-      }),
-      spacer(virtual.getTotalSize() - (items.at(-1)?.end ?? 0)));
-  }
-
-  function split(id, width, min, max, list, detail) {
-    return h(Group, { id, orientation: 'horizontal', style: { minWidth: 0, minHeight: 0, flex: 1 } },
-      h(Panel, { id: id + '-list', defaultSize: width + 'px', minSize: min + 'px', maxSize: max + 'px' }, list),
-      h(Separator, { style: { width: 1, background: 'var(--plug-border)' } }),
-      h(Panel, { id: id + '-detail', minSize: '160px' }, detail));
-  }
-
   function decorate(element, props, ...children) {
     if (props.style) props.style = { ...element.props.style, ...props.style };
     if (!children.length) return cloneElement(element, props);
     return cloneElement(element, props, element.props.children, ...children);
   }
   return {
-    h, bind, attach, target, fieldState, Field, Measured, outside, VirtualList, split,
+    h, Button, Select, SettingsRow, Toolbar, bind, attach, target, fieldState, Field, Measured, outside, VirtualList, split,
     icon, decorate, invoke: cx.invoke,
     placeMenu(element, point) {
       const { computePosition, flip, shift, autoUpdate } = libraries;

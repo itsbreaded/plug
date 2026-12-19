@@ -14,13 +14,12 @@ export default function create({ ctx, ui: UI, actions, imageUrl, props }) {
     const label = name || fileName || 'Image';
     const control = (id, text, action) =>
       h(
-        'button',
+        UI.Button,
         {
-          type: 'button',
-          className: 'plug-btn',
+          variant: 'compact', icon: id.startsWith('zoom'),
+          'aria-label': ({ 'zoom-in': 'Zoom in', 'zoom-out': 'Zoom out', actual: 'Actual size' })[id] || text,
           'data-files-id': 'files-git-image-' + id,
           onClick: action,
-          style: { padding: '3px 6px', minWidth: 25 },
         },
         text,
       );
@@ -42,15 +41,11 @@ export default function create({ ctx, ui: UI, actions, imageUrl, props }) {
         h(Picture, { src, label, width, height, controller, onScale: setScale, onDismiss: close }),
       ),
       h(
-        'div',
+        UI.Toolbar,
         {
-          'data-files-id': 'files-git-image-toolbar',
+          label: 'Image actions', 'data-files-id': 'files-git-image-toolbar',
           style: {
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4,
             padding: '8px 4px',
-            flexWrap: 'wrap',
             justifyContent: 'center',
             background: 'var(--plug-background)',
             position: 'relative',
@@ -87,9 +82,8 @@ export default function create({ ctx, ui: UI, actions, imageUrl, props }) {
           {
             href: src,
             download: (fileName || label).replace(/[\\/:*?"<>|]/g, '_'),
-            className: 'plug-btn',
+            className: 'plug-btn compact',
             'data-files-id': 'files-git-image-download',
-            style: { padding: '3px 6px' },
           },
           'Download',
         ),

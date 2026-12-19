@@ -1,3 +1,4 @@
+import { forms, formCss } from './generated/bundled-ui.js';
 import { projectPrefixes, request, siteUrl, statuses } from './status.js';
 
 const suites = new WeakMap();
@@ -30,6 +31,7 @@ function createSuite(ctx) {
 
 function settings(ctx) {
   const { html, React } = ctx;
+  const { Button, Field, Select, SettingsRow } = forms(React);
   const [message, setMessage] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const connection = ctx.getSetting('connection');
@@ -102,24 +104,25 @@ function settings(ctx) {
 
   const field = { display: 'grid', gap: 5, minWidth: 0 };
   return html`<div data-jira-settings="" style=${{ display: 'grid', gap: 14, padding: 14, fontSize: 12 }}>
+    <style>${`@scope ([data-jira-settings]) { ${formCss} }`}</style>
     <form onSubmit=${save} style=${{ display: 'grid', gap: 10 }}>
       <strong>Jira Cloud connection</strong>
       <label style=${field}>Site URL
-        <input className="plug-input" name="site" type="url" required placeholder="https://example.atlassian.net"
+        <${Field} name="site" type="url" required placeholder="https://example.atlassian.net"
           defaultValue=${connection?.site || ''} />
       </label>
       <div style=${{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(min(185px, 100%), 1fr))' }}>
         <label style=${field}>Email
-          <input className="plug-input" type="email" required name="email" defaultValue=${connection?.email || ''} />
+          <${Field} type="email" required name="email" defaultValue=${connection?.email || ''} />
         </label>
         <label style=${field}>API token
-          <input className="plug-input" name="token" type="password" autoComplete="new-password"
+          <${Field} name="token" type="password" autoComplete="new-password"
             placeholder=${hasToken ? 'Blank keeps saved token' : 'Enter your Jira API token'} />
         </label>
       </div>
       <div style=${{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button className="plug-btn primary" disabled=${busy} type="submit">${busy ? 'Saving...' : 'Test and save'}</button>
-        ${connection && html`<button className="plug-btn" type="button" disabled=${busy} onClick=${event => {
+        <${Button} variant="primary" pending=${busy} type="submit">${busy ? 'Saving...' : 'Test and save'}<//>
+        ${connection && html`<${Button} type="button" disabled=${busy} onClick=${event => {
           const form = event.currentTarget.form;
           update(async () => {
             await ctx.setSetting('connection', null);
@@ -129,18 +132,18 @@ function settings(ctx) {
             for (const name of ['site', 'email', 'token']) form.elements[name].value = '';
             setMessage('Disconnected.');
           });
-        }}>Disconnect</button>`}
+        }}>Disconnect<//>`}
       </div>
       ${message && html`<div role="status">${message}</div>`}
     </form>
     <section style=${{ display: 'grid', gap: 10, paddingTop: 4 }}>
-      <label className="plug-form-row">
+      <${SettingsRow}>
+        <strong>Ticket statuses</strong>
         <input type="checkbox" checked=${enabled} disabled=${busy} onChange=${event => {
           const checked = event.target.checked;
           update(async () => { await ctx.setSetting('statuses', checked); suite.restart(); });
         }} />
-        <strong>Ticket statuses</strong>
-      </label>
+      <//>
       <div className="plug-hint">${ctx.views.slots().includes('space.inline')
         ? 'Show a badge for the first ticket found in the Space name or Tab names.'
         : 'Your current Layout does not display Space badges.'}</div>
@@ -149,33 +152,33 @@ function settings(ctx) {
           <label htmlFor="jira-prefix">Project prefixes</label>
           <div className="plug-hint">${prefixes.length ? 'Match the start of each ticket key.' : 'All projects'}</div>
           <div className="plug-settings-actions" style=${{justifyContent:"flex-start"}}>
-            ${prefixes.map(prefix => html`<button type="button" key=${prefix} className="plug-btn small"
+            ${prefixes.map(prefix => html`<${Button} type="button" key=${prefix} variant="small"
               disabled=${busy || !enabled} aria-label=${'Remove ' + prefix}
-              onClick=${() => savePrefixes(prefixes.filter(p => p !== prefix))}>${prefix} ${'\u00d7'}</button>`)}
+              onClick=${() => savePrefixes(prefixes.filter(p => p !== prefix))}>${prefix} ${'\u00d7'}<//>`)}
           </div>
-          ${suggestions.size > 0 && html`<select className="plug-select" aria-label="Add project from Spaces"
+          ${suggestions.size > 0 && html`<${Select} aria-label="Add project from Spaces"
             value="" disabled=${busy || !enabled} onChange=${e => savePrefixes([...prefixes, e.target.value])}>
             <option value="" disabled>Choose from Spaces</option>
             ${[...suggestions].sort().map(p => html`<option key=${p} value=${p}>${p}</option>`)}
-          </select>`}
+          <//>`}
           <form style=${{ display:'flex', gap:6, minWidth:0 }} onSubmit=${e => {
             e.preventDefault();
             const added = projectPrefixes(draft);
             if (enabled && !busy && added.length) savePrefixes([...prefixes, ...added], true);
           }}>
-            <input id="jira-prefix" className="plug-input" disabled=${busy || !enabled} placeholder="Other prefix" value=${draft}
+            <${Field} id="jira-prefix" disabled=${busy || !enabled} placeholder="Other prefix" value=${draft}
               onInput=${e => setDraft(e.target.value)} />
-            <button type="submit" className="plug-btn small" disabled=${busy || !enabled || !projectPrefixes(draft).length}>Add</button>
+            <${Button} type="submit" variant="small" disabled=${busy || !enabled || !projectPrefixes(draft).length}>Add<//>
           </form>
         </div>
         <label style=${field}>Refresh statuses every
-          <select className="plug-select" disabled=${busy || !enabled} value=${ctx.getSetting('minutes', 15)}
+          <${Select} disabled=${busy || !enabled} value=${ctx.getSetting('minutes', 15)}
             onChange=${event => {
               const value = Number(event.target.value);
               update(async () => { await ctx.setSetting('minutes', value); suite.restart(); });
             }}>
             ${[5, 15, 30, 60].map(n => html`<option key=${n} value=${n}>${n} minutes</option>`)}
-          </select>
+          <//>
         </label>
       </div>
     </section>

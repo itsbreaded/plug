@@ -122,14 +122,14 @@ export default function create(plugBindings) {
         (context, path, task, location) => {
           this.openExplorerFile(context, path, task, location);
         },
-        () => this.handle.focus(),
+        () => this.restoreTrigger(this.popup?.trigger),
         () => {
           if (this.popup?.kind === 'quick-open') this.popup = null;
         },
       );
       this.bookmarks = new Bookmarks(
         cx,
-        () => this.handle.focus(),
+        () => this.restoreTrigger(this.popup?.trigger),
         () => {
           if (this.popup?.kind === 'bookmarks' || this.popup?.kind === 'bookmark-dialog') this.popup = null;
         },
@@ -792,8 +792,7 @@ export default function create(plugBindings) {
           return;
         }
         if (this.popup) {
-          this.closePopup(cx);
-          this.handle.focus();
+          this.dismissPopup(cx);
           cx.stop_propagation();
           return;
         }
@@ -1008,14 +1007,14 @@ export default function create(plugBindings) {
       };
       const field = ({ key, label, options }) => {
         const value = String(s[key]);
-        return h('label', { key, className: 'fg-row' }, label,
-          h('select', {
+        return h(UI.SettingsRow, { key, className: 'fg-row' }, label,
+          h(UI.Select, {
             'data-files-id': 'setting-' + key, value, autoFocus: key === 'refreshSeconds',
             onChange: e => change(key, e.target.value),
           }, !options.some(opt => opt.value === value) && h('option', { value }, value),
           options.map(opt => h('option', { key: opt.value, value: opt.value }, opt.label))));
       };
-      const action = (id, label, fn) => h('button', {
+      const action = (id, label, fn) => h(UI.Button, {
         type: 'button', 'data-files-id': id, onClick: UI.bind(fn),
       }, label);
       return h('div', {
@@ -1025,7 +1024,7 @@ export default function create(plugBindings) {
         onWheel: e => e.stopPropagation(),
       },
         h('header', null, h('strong', null, 'Files & Git settings'),
-          action('settings-close', 'Close', (_, cx) => { this.closePopup(cx); this.focusPanel(); })),
+          action('settings-close', 'Close', (_, cx) => this.dismissPopup(cx))),
         h('section', null,
           h('div', { className: 'fg-row' }, 'Markdown cards folder',
             h('div', { className: 'fg-actions' },
@@ -1038,7 +1037,7 @@ export default function create(plugBindings) {
           ...panelFields.filter(item => item.type === 'select').map(field),
           h('div', { className: 'fg-row' }, 'Default diff',
             h('div', { className: 'fg-choice', role: 'group', 'aria-label': 'Default diff' },
-              [false, true].map(full => h('button', {
+              [false, true].map(full => h(UI.Button, {
                 key: String(full), type: 'button', 'aria-pressed': full === s.defaultFull,
                 'data-files-id': 'setting-defaultFull-' + full, onClick: () => change('defaultFull', full),
               }, full ? 'Full file' : 'Hunks'))))),
@@ -1180,11 +1179,11 @@ export default function create(plugBindings) {
             },
             branch,
           ),
-          ahead > 0 ? UI.h('div', { style: { fontSize: 10.5, color: palette.ansi2 } }, `↑${ahead}`) : null,
-          behind > 0 ? UI.h('div', { style: { fontSize: 10.5, color: palette.ansi1 } }, `↓${behind}`) : null,
+          ahead > 0 ? UI.h('div', { style: { fontSize: 10.5, color: palette.done } }, `↑${ahead}`) : null,
+          behind > 0 ? UI.h('div', { style: { fontSize: 10.5, color: palette.danger } }, `↓${behind}`) : null,
           changes > 0
             ? UI.h('div', {
-                style: { width: 6, height: 6, flex: 'none', borderRadius: 999, background: palette.ansi3 },
+                style: { width: 6, height: 6, flex: 'none', borderRadius: 999, background: palette.warning },
               })
             : null,
           UI.h('div', { style: { width: 10, height: 10 } }, UI.icon('mods/workspace-chrome/chevron-down.svg')),
@@ -1653,7 +1652,7 @@ export default function create(plugBindings) {
                 (machineName, entry, task) => {
                   const anchor = this.popup?.anchor ?? null;
                   this.bookmarks.edit(task, machineName, entry);
-                  this.popup = { kind: 'bookmark-dialog', anchor, close: (cx) => this.bookmarks.closeDialog(cx) };
+                  this.popup = { kind: 'bookmark-dialog', trigger: this.popup?.trigger, anchor, close: (cx) => this.bookmarks.closeDialog(cx) };
                   task.notify();
                 },
               )

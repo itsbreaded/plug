@@ -495,6 +495,56 @@ For example, with esbuild available in the authoring project, run
 Copy `mod.json` and unbundled static assets into `dist/`, then install the contents as one mod
 folder. Change the starter's `greeting.js` to check live updates before adding a bundler.
 
+### Shared bundled UI
+
+The optional [bundled-ui](bundled-ui/) source ships beside this guide. Copy the modules you need into your package or bundle named imports from them during authoring. They have no kernel imports. Use the host's React instance and keep the emitted files under your own plugin or Layout. For example, copy [forms.js](bundled-ui/forms.js) into `mods/tasks/ui/` and use this panel in `main.js`.
+
+```js
+import { forms, formCss } from './ui/forms.js';
+
+function Tasks({ ctx, save }) {
+  const { React, html } = ctx;
+  const { Field, Button } = forms(React);
+  const [query, setQuery] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState('');
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try { await save(query); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+  return html`<form data-tasks="" onSubmit=${submit}>
+    <style>${'@scope ([data-tasks]) {' + formCss + '}'}</style>
+    <${Field} aria-label="Task" value=${query} required aria-invalid=${!!error}
+      onChange=${e => setQuery(e.target.value)} />
+    <${Button} type="submit" variant="primary" pending=${busy}>Save<//>
+    ${error && html`<span role="alert" style=${{color:'var(--plug-danger)'}}>${error}</span>`}
+  </form>`;
+}
+
+export default { panels: { 'settings.plugin': {
+  render: ctx => ctx.React.createElement(Tasks, { ctx, save: value => ctx.setSetting('task', value) }),
+} } };
+```
+
+Mount the scoped style inside each rendered root, including popovers or detached portals. React removes it with the root. Layouts can concatenate the exported CSS into their own stylesheet. Use `--plug-foreground`, `--plug-accent`, `--plug-selected`, `--plug-danger`, `--plug-warning` and `--plug-done` for live colors. For translucent fills use `color-mix(in srgb, var(--plug-danger) 13%, transparent)`. Native `title` uses the host tooltip service. Omit it when tooltips are disabled and keep the accessible name.
+
+| Module | Inputs, behavior and example |
+| --- | --- |
+| [Forms](bundled-ui/forms.js) | `forms(React)` returns stable native components. Field and Select forward refs, validation, values and events. SettingsRow is a label. For a switch use `h(SettingsRow, null, 'Notify', h('input', { type:'checkbox', checked, onChange }))`, with `h = React.createElement`. For choices use `h(Select, { value, onChange }, options)` with keyed option elements. Buttons default to type button, consume activation keys within lists and accept disabled, pending, aria-pressed and primary, ghost, danger, small or compact variants. Supply an aria-label for icon buttons. |
+| [Layers](bundled-ui/layers.js) | Include layerCss. Get Dialog and MenuItem from `layers(React)`. Render `h(Dialog, { ref, onCancel, 'aria-label':'Actions' }, items)`. Call showModal in a layout effect and close on cleanup. For a menu use `h(MenuItem, { type:'button', onClick }, label)` and call `menuKey(event)` on the container for arrows, Home and End. Keep nested Escape local, close the innermost layer and focus its connected trigger. Use the trigger's ownerDocument for listeners and positioning. |
+| [Search](bundled-ui/navigation.js) | Compare and the Layout font chooser use `searchPicker({ items, query, text: row => row.name, index, move, choose, close })`. Render matches with stable keys and spread `picker.option(i)` onto each option. Keep focus on a labelled combobox with aria-controls and aria-activedescendant. Pass up, down, enter or escape to `picker.key(name)` outside IME composition and consume handled events. Set wrap to false to clamp. Reset the index on input, scroll in move and handle an undefined choice for free text. Use `pickerStyle(theme, { left, top, width })` with a popover surface. |
+| [Navigation](bundled-ui/navigation.js) | Bind `const { Toolbar, Breadcrumb } = navigation(React)` once per view and include navigationCss. Use `h(Toolbar, { label:'File actions' }, buttons)` for a wrapping group with native tab order. `h(Breadcrumb, { path:['src','view'], fallback:'Outline', onClick })` opens a caller-owned navigator. `treeKey(key, { rows, cursor, id, parent, expanded, selectable, move, open })` handles arrows and Enter. Pass functions returning stable IDs, parent IDs and expansion state (undefined for leaves). Open receives a row. Move receives an ID and original scroll index, skipping nonselectable rows. |
+| [Optional viewport](bundled-ui/viewport.js) | Supply host-bound TanStack useVirtualizer and react-resizable-panels Group, Panel and Separator to `viewport(React, libraries, (fn, key, e) => fn(key, e))`. Bind once. Use `h(VirtualList, { ref, count, height:24, rowKey:i => rows[i].id, build:({start,end}) => rows.slice(start,end).map(renderRow), onItemClick })`. Render fixed-height elements. Attach a scroll target with `target()` and bind its element via ref before calling focus or scroll_to_item. Include dividerCss and call `split(id, 220, 120, 400, list, detail)` for a draggable, keyboard-resizable list in pixels. |
+
+Keep feature data and loading, empty and error messages in the caller. Cancel requests and ignore superseded responses on query changes, unmount or plugin shutdown. Use the host React for optional libraries too. Editors, workers and diagram engines stay in their viewer packages.
+
+In a Plug checkout run `npm.cmd --prefix app run build:ui` after editing the library. The build entries in `scripts/build-bundled-ui.mjs` select each consumer's exports and publish changed files atomically. Normal build and development startup include this step. When deriving the default Layout, copy both `layouts/default.js` and `layouts/default/`, rename both to your ID and adjust the relative import. Test the result with a second Layout and with other plugins disabled.
+
 ### External plugins
 
 The [CLI](AUTOMATION.md) can link a trusted, standalone plugin folder outside the Plug profile and bundled packages. It needs a valid `mod.json` and `main.js`. Give it a unique ID. Links use the regular user plugin loader and file watcher. Source changes take effect without copying files. Relative imports and assets must stay inside the folder.

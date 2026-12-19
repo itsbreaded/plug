@@ -1,3 +1,4 @@
+import { editorTheme } from '../packages/default-bundle/mods/files-git/content-theme.js';
 import { StandaloneServices } from 'monaco-editor/editor/standalone/browser/standaloneServices.js';
 import { ICommandService } from 'monaco-editor/platform/commands/common/commands.js';
 import 'monaco-editor/editor/contrib/stickyScroll/browser/stickyScrollContribution.js';
@@ -164,16 +165,11 @@ export function prepareWindow(host) {
 }
 
 let palette;
-function applyTheme(background, foreground) {
-  const key = background + foreground;
+function applyTheme(element) {
+  const theme = editorTheme(element);
+  const key = JSON.stringify(theme);
   if (palette === key) return;
-  const [r, g, b] = background.slice(1).match(/../g).map(pair => parseInt(pair, 16));
-  editor.defineTheme('plug-files', {
-    base: r * .299 + g * .587 + b * .114 < 128 ? 'vs-dark' : 'vs',
-    inherit: true, rules: [],
-    colors: { 'editor.background': background, 'editor.foreground': foreground,
-      'editorGutter.background': background },
-  });
+  editor.defineTheme('plug-files', theme);
   editor.setTheme('plug-files');
   palette = key;
 }
@@ -233,13 +229,13 @@ export function mount(container, state, changed, workspace) {
       view.setSelection(range);
       view.revealRangeInCenterIfOutsideViewport(range);
     },
-    update(size, background, foreground) {
+    update(size, element) {
       if (state.text !== syncedText) model.setValue(state.text);
       if (size !== fontSize) {
         fontSize = size;
         view.updateOptions({ fontSize });
       }
-      applyTheme(background, foreground);
+      applyTheme(element);
     },
     dispose() {
       state.sourceView = view.saveViewState();

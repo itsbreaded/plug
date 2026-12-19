@@ -1,3 +1,4 @@
+import { treeKey } from '../../generated/bundled-ui.js';
 import { directoryListing } from './directory-list.js';
 import { fileActions } from './explorer-actions.js';
 
@@ -22,7 +23,6 @@ export default function create(plugBindings) {
   const fileSplit = plugBindings.widgets.fileSplit;
   const iconButton = plugBindings.widgets.iconButton;
   const message = plugBindings.widgets.message;
-  const moveIndex = plugBindings.widgets.moveIndex;
   const tip = plugBindings.widgets.tip;
 
   class Explorer {
@@ -257,27 +257,15 @@ export default function create(plugBindings) {
     }
 
     key(event, cx) {
-      if (event.modifiers.control || event.modifiers.platform || event.modifiers.alt) return;
-      if (!['up', 'down', 'left', 'right', 'enter'].includes(event.key)) return;
-      const rows = this.rows();
-      const items = rows.filter((row) => !row.error);
-      const index = items.findIndex((row) => row.path === this.state.cursor);
-      const current = items[index];
-      if (event.key === 'up' || event.key === 'down') {
-        const next = items[moveIndex(index, event.key, items.length)];
-        if (!next) return;
-        this.state.cursor = next.path;
-        this.scroll.scroll_to_item(rows.indexOf(next));
-      } else if (!current) return;
-      else if (event.key === 'enter') this.openRow(current, cx);
-      else if (event.key === 'right' && current.dir && !this.state.expanded.has(current.path))
-        this.toggle(current.path, cx);
-      else if (event.key === 'left' && current.dir && this.state.expanded.has(current.path))
-        this.toggle(current.path, cx);
-      else if (event.key === 'left' && current.path.includes('/')) {
-        this.state.cursor = current.path.slice(0, current.path.lastIndexOf('/'));
-        this.scroll.scroll_to_item(rows.findIndex((row) => row.path === this.state.cursor));
-      } else return;
+      if (event.modifiers.alt || !['up', 'down', 'left', 'right', 'enter'].includes(event.key)) return;
+      if (event.modifiers.control || event.modifiers.platform) return;
+      if (!treeKey(event.key, {
+        rows: this.rows(), cursor: this.state.cursor, id: row => row.path, selectable: row => !row.error,
+        parent: row => row.path.includes('/') ? row.path.slice(0, row.path.lastIndexOf('/')) : null,
+        expanded: row => row.dir ? this.state.expanded.has(row.path) : undefined,
+        open: row => this.openRow(row, cx),
+        move: (path, index) => { this.state.cursor = path; this.scroll.scroll_to_item(index); },
+      })) return;
       cx.stop_propagation();
       cx.notify();
     }
@@ -455,17 +443,17 @@ export default function create(plugBindings) {
                                     color: !mark
                                       ? palette.muted
                                       : mark === 'D' || mark === '!'
-                                        ? palette.ansi1
+                                        ? palette.danger
                                         : /[AU]/.test(mark)
-                                          ? palette.ansi2
-                                          : palette.ansi3,
+                                          ? palette.done
+                                          : palette.warning,
                                   },
                                 },
                                 row.dir ? '' : (mark ?? ''),
                               ),
                               UI.h(
                                 'div',
-                                { style: { width: 8, flex: 'none', color: palette.ansi3 } },
+                                { style: { width: 8, flex: 'none', color: palette.warning } },
                                 !row.dir && dirty.has(fullKey) ? '●' : null,
                               ),
                               UI.decorate(

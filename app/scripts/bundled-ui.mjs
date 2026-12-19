@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { appDir, Cdp, prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
+
+const run = prepareRun({ prefix: 'plug-shared' });
+run.env.PLUG_BACKGROUND_TEST = '1';
+const write = (path, data) => fs.writeFileSync(path, JSON.stringify(data));
+write(join(run.appHome, 'settings.json'), { disabledMods: ['plugin:files-git'], enabledPlugins: ['jira'] });
+fs.mkdirSync(join(run.appHome, 'themes'), { recursive: true });
+const custom = {
+  ...JSON.parse(fs.readFileSync(join(appDir, 'packages/default-bundle/themes/dark.json'))),
+  name: 'Plum', background: '#213', foreground: 'rgb(240 223 255)', chrome: '#324',
+  raised: 'rgb(63, 43, 74)', accent: '#eaf', danger: '#f86', done: '#6eb', warning: '#ed7',
+  resize: '#a68', resizeHover: '#eb7', ansi: Array(16).fill('#0ff'), colorScheme: undefined,
+};
+write(join(run.appHome, 'themes/plum.json'), custom);
+write(join(run.appHome, 'themes/ansi.json'), { ...custom, ansi: Array(16).fill('#00f') });
+execFileSync('git', ['init', '-q'], { cwd: run.workDir, windowsHide: true });
+fs.writeFileSync(join(run.workDir, 'table.csv'), 'one,two,three\n' + 'alpha,beta,gamma\n'.repeat(200));
+execFileSync('git', ['-c', 'core.autocrlf=false', 'add', 'table.csv'], { cwd: run.workDir, windowsHide: true });
+execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+  '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Table'], { cwd: run.workDir, windowsHide: true });
+fs.mkdirSync(join(run.appHome, 'layouts'), { recursive:true });
+fs.writeFileSync(join(run.appHome, 'layouts/bare.js'), `
+  export const pluginSlots = ['settings.plugin', 'workspace.right'];
+  export default function create(api) {
+    return function Bare() {
+      api.useKernelState();
+      const active = api.getActiveContext();
+      const placement = { machine:active.machine, spaceKey:active.spaceEntry?.key,
+        address:active.address, tabKey:active.tabEntry?.tabKey, paneId:active.pane?.id };
+      const h = api.React.createElement;
+      return h('main',{ id:'bare', style:{display:'flex',width:'100vw',height:'100vh'} },
+        h('div',{style:{width:'50%'}},api.renderPluginPanels('settings.plugin')),
+        h('div',{style:{width:'50%'}},api.renderPluginPanels('workspace.right',placement)));
+    };
+  }
+`);
+let host, child;
+console.log(run.screensDir);
+await startIsolatedCore(run);
+try {
+  host = await launchApp(run, { packaged: process.argv[2] });
+  const { cdp } = host;
+  const ev = code => cdp.evaluate(code);
+  const wait = code => cdp.waitFor('!!(' + code + ')', { label: code, timeoutMs: 12000 });
+  const size = (client, width) => client.send('Emulation.setDeviceMetricsOverride',
+    { width, height: 800, deviceScaleFactor: 1, mobile: false });
+  const capture = async (client, name, width) => {
+    await size(client, width);
+    await sleep(180);
+    await client.screenshot(join(run.screensDir, name + '-' + width + '.png'));
+  };
+  await ev(`window.k=__plug.kernel; window.api=k.getApi(); window.q=s=>document.querySelector(s);
+    window.f=(name,doc=document)=>doc.querySelector('[data-files-id="'+name+'"]');
+    window.styleOf=el=>{
+      const s=el.ownerDocument.defaultView.getComputedStyle(el);
+      return [s.height,s.paddingBlock,s.borderRadius,s.fontFamily,s.fontSize,s.lineHeight,s.color,s.backgroundColor,s.borderColor];
+    };
+    const openWindow=window.open.bind(window);
+    window.open=(...args)=>window.guest=openWindow(...args);
+    api.spaceNew({name:'Shared',folder:${JSON.stringify(run.workDir)}})`);
+  await wait("k.plugins.has('jira') && !k.plugins.has('files-git')");
+  const theme = async name => {
+    await ev("api.setSettings({theme:'" + name + "'})");
+    await wait("api.getState().themeId === '" + name + "'");
+    await sleep(120);
+  };
+  const references = {};
+  const themes = ['light','dark','plum'];
+  const widths = [1280,680];
+  for (const name of themes) {
+    await theme(name);
+    await ev("api.openOverlay('settings:appearance')");
+    await wait("q('.plug-font-trigger')");
+    await ev("q('.plug-font-trigger').click()");
+    await wait("q('.plug-font-menu input') === document.activeElement");
+    await cdp.key('ArrowDown','ArrowDown',40);
+    await wait("document.activeElement.getAttribute('aria-activedescendant')==='plug-font-1'");
+    for (const width of widths) await capture(cdp, name + '-settings', width);
+    await cdp.key('Escape','Escape',27);
+    await wait("document.activeElement===q('.plug-font-trigger')");
+    await ev("api.openOverlay('settings:plugins')");
+    await wait("q('[data-plugin-id=jira] .plug-plugin-gear')");
+    await ev("q('[data-plugin-id=jira] .plug-plugin-gear').click()");
+    await wait("q('#jira-prefix')");
+    await ev("q('[name=site]').scrollIntoView({block:'center'}); document.activeElement.blur()");
+    const primary = "q('[data-jira-settings] .primary')";
+    const box = await ev(primary + '.getBoundingClientRect().toJSON()');
+    await cdp.send('Input.dispatchMouseEvent', { type:'mouseMoved', x:box.x+5, y:box.y+5 });
+    await wait(primary + ".matches(':hover')");
+    const hover = await ev('styleOf(' + primary + ')');
+    assert.notEqual(hover[6],hover[7]);
+    assert.equal(hover[7],hover[8]);
+    await cdp.send('Input.dispatchMouseEvent', { type:'mouseMoved', x:1, y:1 });
+    references[name] = await ev("styleOf(q('[name=site]'))");
+    assert.ok(await ev("q('#jira-prefix').form.querySelector('button[type=submit]').disabled"));
+    for (const width of widths) await capture(cdp, name + '-jira', width);
+    await ev('api.openOverlay(null)');
+    await wait("!q('[data-jira-settings]')");
+  }
+  await ev("api.toggleMod('plugin','jira')");
+  await wait("!k.plugins.has('jira')");
+  await ev("api.toggleMod('plugin','files-git')");
+  await wait("k.plugins.has('files-git') && q('[aria-label=\"Files & Git\"]')");
+  await size(cdp, 1280);
+  await ev("q('[aria-label=\"Files & Git\"]').click()");
+  const click = async id => {
+    await wait("f('" + id + "')");
+    await ev("f('" + id + "').click()");
+  };
+  await click('workspace-explorer');
+  await click('explorer-table.csv');
+  const filter = "q('[aria-label=\"Filter rows\"]')";
+  await wait(filter);
+  for (const name of themes) {
+    await theme(name);
+    await ev('document.activeElement.blur()');
+    assert.deepEqual(await ev('styleOf(' + filter + ')'), references[name]);
+    for (const width of widths) await capture(cdp, name + '-table', width);
+  }
+  await size(cdp, 1280);
+  await click('workspace-expand');
+  await wait("q('.plug-dock.expanded')");
+  await wait("f('workspace-settings')");
+  await ev("f('workspace-settings').focus()");
+  await cdp.key('Enter','Enter',13,{text:'\r'});
+  await wait("f('panel-settings')?.contains(document.activeElement)");
+  await cdp.key('Escape','Escape',27);
+  await wait("f('workspace-settings')===document.activeElement && !f('panel-settings')");
+  await click('branch-toggle');
+  await wait("f('branch-search')?.contains(document.activeElement)");
+  await cdp.send('Input.insertText', { text:'-invalid' });
+  await click('branch-create');
+  const alert = "f('branch-menu')?.querySelector('[role=alert]')";
+  await wait(alert);
+  const danger = 'getComputedStyle(' + alert + ').color';
+  assert.equal(await ev(danger), 'rgb(255, 136, 102)');
+  await theme('ansi');
+  assert.equal(await ev(danger), 'rgb(255, 136, 102)');
+  await cdp.key('Escape','Escape',27);
+  await wait("document.activeElement===f('branch-toggle')");
+  await click('workspace-detach');
+  const guestFilter = "guest?.document.querySelector('[aria-label=\"Filter rows\"]')";
+  await wait('window.guest && ' + guestFilter);
+  const pages = await (await fetch('http://127.0.0.1:' + host.cdpPort + '/json/list')).json();
+  child = new Cdp(pages.find(p => p.type === 'page' && p.url === 'about:blank').webSocketDebuggerUrl);
+  await child.connect();
+  await child.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  for (const name of themes) {
+    await theme(name);
+    await ev('guest.document.activeElement.blur()');
+    assert.deepEqual(await ev('styleOf(' + guestFilter + ')'), references[name]);
+    for (const width of widths) await capture(child, name + '-detached', width);
+  }
+  const grip = "guest.document.querySelector('.plug-column-divider')";
+  const rect = await ev(grip + '.getBoundingClientRect().toJSON()');
+  for (const [type, dx] of [['mousePressed',0],['mouseMoved',38],['mouseReleased',38]]) {
+    await child.send('Input.dispatchMouseEvent', { type, x: rect.x+3+dx, y: rect.y+5,
+      button:'left', buttons:type==='mouseReleased'?0:1, clickCount:1 });
+  }
+  await wait(grip + '.getBoundingClientRect().x > ' + (rect.x+25));
+  await ev(guestFilter + '.focus()');
+  await wait('styleOf(' + guestFilter + ").at(-1)==='rgb(238, 170, 255)'");
+  await child.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
+  await wait("guest.getComputedStyle(" + grip + ", '::after').backgroundColor==='rgb(170, 102, 136)'");
+  await ev('api.previewThemeHue(90)');
+  await wait('styleOf(' + guestFilter + ").at(-1)!=='rgb(238, 170, 255)'");
+  console.log('PASS detached drag and live hue');
+  child.close();
+  child = null;
+  await ev("f('workspace-dock',guest.document).click()");
+  await wait('guest.closed && ' + filter);
+  await ev('api.previewThemeHue(0)');
+  await click('table-Source');
+  await wait("f('git-file-source')?.shadowRoot?.querySelector('.view-lines')");
+  await ev(`(async () => {
+    const engine = await import(performance.getEntriesByType('resource').find(e => e.name.includes('/engine.js')).name);
+    window.view = engine.editor.getEditors().find(v => v.getDomNode()?.getRootNode() === f('git-file-source').shadowRoot);
+    view.focus();
+    view.setPosition({lineNumber:80,column:1});
+    view.executeEdits('fixture',[{ range:new engine.Range(80,1,80,1), text:'Draft' }]);
+    view.pushUndoStop();
+    view.setSelection(new engine.Range(80,1,80,6));
+    view.revealLineInCenter(80);
+    window.snapshot=()=>[view.getModel().getLineContent(80),view.getSelection().toString(),view.getScrollTop()];
+    window.canvasColor=()=>getComputedStyle(f('git-file-source').shadowRoot.querySelector('.monaco-editor-background')).backgroundColor;
+  })()`);
+  const draft = await ev('snapshot()');
+  assert.ok(draft[0].startsWith('Draft') && draft[2] > 0);
+  await wait("canvasColor()==='rgb(34, 17, 51)'");
+  await theme('ansi');
+  assert.deepEqual(await ev('snapshot()'),draft);
+  await ev('api.previewThemeHue(140)');
+  await wait("canvasColor()!=='rgb(34, 17, 51)'");
+  assert.deepEqual(await ev('snapshot()'),draft);
+  await theme('light');
+  await wait("f('git-file-source').shadowRoot.querySelector('.monaco-editor.vs')");
+  assert.deepEqual(await ev('snapshot()'),draft);
+  await ev("view.trigger('keyboard','undo',null)");
+  await wait("!snapshot()[0].startsWith('Draft')");
+  console.log('PASS custom Monaco colors, selection, scroll, draft and undo');
+  await ev("api.reloadPlugin('files-git')");
+  await wait("k.plugins.has('files-git') && q('[aria-label=\"Files & Git\"]')");
+  await ev("if (!f('workspace-explorer')) q('[aria-label=\"Files & Git\"]').click()");
+  await wait("k.plugins.has('files-git') && !k.plugins.has('jira') && f('workspace-explorer')");
+  await size(cdp,1280);
+  await ev("api.toggleMod('plugin','jira')");
+  await wait("k.plugins.has('jira')");
+  await ev("api.setSettings({layout:'bare'})");
+  await wait("q('#bare') && q('#jira-prefix') && f('workspace-explorer')");
+  await click('workspace-explorer');
+  // The previous selection may reopen asynchronously during the Layout change.
+  await wait(filter + " || f('explorer-table.csv')");
+  await ev("f('explorer-table.csv')?.click()");
+  await wait(filter);
+  await ev("document.activeElement.blur()");
+  assert.deepEqual(await ev("styleOf(q('[name=site]'))"),references.light);
+  assert.deepEqual(await ev('styleOf(' + filter + ')'),references.light);
+  await capture(cdp,'bare',1280);
+  await ev("window.jiraInput=q('#jira-prefix'); jiraInput.focus(); true");
+  await cdp.send('Input.insertText',{text:'TEST'});
+  await ev("api.reloadPlugin('files-git')");
+  await wait("f('workspace-explorer')");
+  await ev("api.toggleMod('plugin','files-git')");
+  await wait("!k.plugins.has('files-git') && !q('[data-files-git]')");
+  assert.ok(await ev("jiraInput===q('#jira-prefix') && jiraInput.value==='TEST'"));
+  await ev("jiraInput.focus()");
+  await cdp.send('Input.insertText',{text:'2'});
+  await wait("jiraInput.value==='TEST2'");
+  assert.ok(await ev("!performance.getEntriesByType('resource').some(e=>/\\/jira\\/.*(engine|diagrams|worker)\\.js/.test(e.name))"));
+  console.log('PASS independent plugins, keyboard, styles, dock, expansion, detached resize, hue and reload');
+} catch (error) {
+  console.error(error.message);
+  await host?.cdp.screenshot(join(run.screensDir, 'error.png')).catch(() => {});
+  throw error;
+} finally {
+  child?.close();
+  await host?.close();
+  await stopIsolatedCore(run);
+}

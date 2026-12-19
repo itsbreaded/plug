@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, unlinkSync } from 'node:fs';
+import { copyFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
+import { appDir, deriveLayout, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 
 const run = prepareRun({prefix:'plug-appearance'});
 run.env.PLUG_BACKGROUND_TEST = '1';
@@ -28,7 +28,7 @@ try {
     ['Appearance','Notifications','Plugins','Machines','Key Bindings','Updates','About']);
   assert(await ev("has('Layouts','default') && has('Themes','dark')"));
   assert.deepEqual(await ev("document.querySelectorAll('.plug-appearance-picker button').forEach(b=>b.click()); folders"), ['userLayouts','userThemes']);
-  copyFileSync(join(bundle,'layouts','default.js'),layout);
+  writeFileSync(layout, deriveLayout(run, 'test-layout'));
   copyFileSync(join(bundle,'themes','light.json'),theme);
   await wait("has('Layouts','test-layout') && has('Themes','test-theme')");
   await ev("choose('Themes','test-theme')");

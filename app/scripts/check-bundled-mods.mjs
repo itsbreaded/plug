@@ -12,7 +12,7 @@ async function filesIn(root) {
 }
 
 export async function checkBundledMods(appPath) {
-  for (const directory of ['packages/default-bundle', 'skills']) {
+  for (const directory of ['packages/default-bundle', 'bundled-ui', 'skills']) {
     await compareTree(join(app, directory), join(appPath, directory));
   }
 }

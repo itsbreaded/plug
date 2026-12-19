@@ -1,3 +1,4 @@
+import { lightSurface } from '../../content-theme.js';
 import { styles } from './markdown-styles.js';
 
 const isMarkdown = (path) => /\.(md|markdown)$/i.test(path);
@@ -79,7 +80,7 @@ async function codeBlocks(article) {
 export default function create(bindings) {
   const { React } = bindings.ctx;
   const h = React.createElement;
-  const { openOverlay, readTextFile, notify, settings, theme } = bindings.actions;
+  const { openOverlay, readTextFile, notify, settings } = bindings.actions;
   const { openExternal } = bindings.openExternal;
   const { loadRevisionImage, loadWorkingImage } = bindings.imagePreview;
   const { imageTarget, revisionImagePath, workingImageResolver } = bindings.markdownAssets;
@@ -343,10 +344,12 @@ export default function create(bindings) {
     }, [page, scroll, pages.length]);
     React.useLayoutEffect(() => {
       const article = host.current.shadowRoot.querySelector('article');
-      const color = host.current.ownerDocument.defaultView.getComputedStyle(host.current).color.match(/\d+/g);
-      article.classList.toggle('light', Number(color[1]) < 128);
+      article.classList.toggle('light', lightSurface(host.current));
+    });
+    React.useLayoutEffect(() => {
+      const article = host.current.shadowRoot.querySelector('article');
       if (!pages.length) highlightMatch(article, active);
-    }, [page, active, pages.length, theme().foreground]);
+    }, [page, active, pages.length]);
     return h('div', {
       'data-markdown': id,
       ref: host,

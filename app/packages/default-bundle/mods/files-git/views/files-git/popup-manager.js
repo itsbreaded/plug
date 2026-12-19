@@ -95,15 +95,26 @@ const popupManagerMethods = {
   },
 
   togglePopup(kind, event, cx, close) {
-    if (this.popupDismissed?.kind === kind && this.popupDismissed.seq === this.popupSeq) return false;
+    if (event?.click_count && this.popupDismissed?.kind === kind && this.popupDismissed.seq === this.popupSeq) return false;
     if (this.popup?.kind === kind) {
       this.closePopup(cx);
       return false;
     }
     if (this.popup) this.closePopup(cx);
     // ClickEvent carries no position; the panel's press for this same click is the anchor.
-    this.popup = { kind, anchor: event ? (this.lastPress ?? null) : null, close };
+    this.popup = { kind, trigger: event?.trigger, anchor: event ? (this.lastPress ?? null) : null, close };
     return true;
+  },
+
+  dismissPopup(cx) {
+    const trigger = this.popup?.trigger;
+    this.closePopup(cx);
+    this.restoreTrigger(trigger);
+  },
+
+  restoreTrigger(trigger) {
+    if (trigger?.isConnected && trigger.getClientRects().length) trigger.focus({ preventScroll: true });
+    else this.handle.focus();
   },
 
   closePopup(cx) {

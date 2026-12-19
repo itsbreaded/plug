@@ -1,3 +1,5 @@
+import { moveIndex, pickerStyle } from '../../generated/bundled-ui.js';
+
 export default function create(plugBindings) {
   const UI = plugBindings.ui;
 
@@ -42,102 +44,26 @@ export default function create(plugBindings) {
     });
   }
 
-  function button(id, label, palette, onClick, selected = false, hint = label) {
-    const element = UI.h(
-      'div',
-      {
-        'data-files-id': id,
-        style: {
-          flex: 'none',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          height: 25,
-          paddingInline: 7,
-          borderRadius: 4,
-          fontSize: 12,
-          color: selected ? palette.foreground : palette.muted,
-          background: selected ? palette.selected : 'transparent',
-          cursor: 'pointer',
-          '--fg-hover-background': palette.hover,
-          '--fg-active-background': palette.selected,
-          '--fg-active-color': palette.foreground,
-        },
-      },
-      label,
-    );
-    return activate(
-      contentTooltips && hint ? UI.decorate(element, { title: hint }) : element,
-      hint || id,
-      onClick,
-    );
+  function action(id, content, onClick, selected, hint, icon, danger) {
+    return UI.h(UI.Button, {
+      'data-files-id': id, 'aria-label': typeof hint === 'string' && hint || id,
+      title: contentTooltips && typeof hint === 'string' && hint || undefined,
+      variant: 'ghost compact' + (danger ? ' danger' : ''), icon,
+      'data-selected': selected || undefined, onClick: UI.bind(onClick),
+    }, content);
   }
 
-  // Square, label-less action: icon only, with a clear hover and a danger tint for destructive ones.
-  function iconButton(id, icon, palette, onClick, { selected = false, danger = false, hint = id } = {}) {
-    const element = UI.h(
-      'div',
-      {
-        'data-files-id': id,
-        style: {
-          flex: 'none',
-          width: 26,
-          height: 26,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderRadius: 6,
-          background: selected ? palette.raised : 'transparent',
-          color: selected ? palette.foreground : palette.muted,
-          cursor: 'pointer',
-          '--fg-hover-background': danger ? `${palette.ansi1}22` : palette.hover,
-          '--fg-hover-color': danger ? palette.ansi1 : palette.foreground,
-          '--fg-active-background': danger ? `${palette.ansi1}22` : palette.selected,
-          '--fg-active-color': danger ? palette.ansi1 : palette.foreground,
-        },
-      },
-      icon,
-    );
-    return activate(
-      contentTooltips && hint ? UI.decorate(element, { title: hint }) : element,
-      hint || id,
-      onClick,
-    );
+  function button(id, label, _palette, onClick, selected = false, hint = label) {
+    return action(id, label, onClick, selected, hint);
   }
 
-  function moveIndex(index, key, length) {
-    if (!length) return -1;
-    if (key === 'down') return index < 0 ? 0 : (index + 1) % length;
-    return index < 0 ? length - 1 : (index + length - 1) % length;
+  function iconButton(id, icon, _palette, onClick, { selected, danger, hint = id } = {}) {
+    return action(id, icon, onClick, selected, hint, true, danger);
   }
 
-  function pickerStyle(palette, { left, top, width, position = 'absolute' }, limit = 340) {
-    return {
-      display: 'flex', flexDirection: 'column', position, left, top, width,
-      maxHeight: typeof top === 'number' ? 'min(' + limit + 'px, calc(100% - ' + (top + 8) + 'px))' : limit,
-      maxWidth: '100%', overflowY: 'auto', overscrollBehavior: 'contain',
-      border: '1px solid ' + palette.border, borderRadius: 6, boxShadow: '0 4px 14px #0003',
-      background: palette.popover, color: palette.foreground, fontSize: 12, fontWeight: 400, padding: 6, gap: 4,
-    };
-  }
-
-  function field(id, state, palette, props = {}) {
-    return UI.h(
-      'div',
-      {
-        'data-files-id': id,
-        style: {
-          flex: '1 1 0%',
-          minWidth: 0,
-          height: 27,
-          paddingInline: 6,
-          borderRadius: 4,
-          border: '1px solid',
-          borderColor: palette.border,
-        },
-      },
-      UI.h(UI.Field, { ...props, state: state, style: { height: '100%', fontSize: 12, color: palette.foreground } }),
-    );
+  function field(id, state, _palette, props = {}) {
+    return UI.h('div', { 'data-files-id': id, style: { flex: '1 1 0%', minWidth: 0 } },
+      UI.h(UI.Field, { ...props, state }));
   }
 
   function message(text, palette) {

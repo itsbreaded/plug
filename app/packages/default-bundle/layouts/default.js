@@ -1,3 +1,5 @@
+import { forms, formCss, layers, layerCss, menuKey, searchPicker } from './default/generated/bundled-ui.js';
+
 export const title = 'Default';
 export const description = 'Baseline Plug shell: Spaces sidebar, tabs, split panes, palette, settings, machines and recovery-friendly terminal panes.';
 export const pluginSlots = [
@@ -6,6 +8,8 @@ export const pluginSlots = [
 ];
 
 export const css = `
+${formCss}
+${layerCss}
 .plug-shell { display:flex; flex:1; min-height:0; min-width:0; background:var(--plug-background); color:var(--plug-foreground); }
 .plug-sidebar { position:relative; display:flex; flex-direction:column; flex:0 0 auto; min-height:0; background:var(--plug-chrome); }
 .plug-sidebar { transition:width 180ms ease-out; }
@@ -16,8 +20,6 @@ export const css = `
 }
 .plug-rail { display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 0; width:100%; }
 .plug-brand { display:flex; align-items:center; gap:7px; font-size:14px; font-weight:650; letter-spacing:.01em; white-space:nowrap; }
-.plug-icon-btn { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:13px; padding:0; }
-.plug-icon-btn:hover { background:var(--plug-hover); color:var(--plug-foreground); }
 .plug-space-list { display:flex; flex-direction:column; gap:2px; }
 .plug-space { display:flex; align-items:center; gap:6px; padding:6px 6px 6px 8px; border-radius:6px; border:1px solid transparent; cursor:pointer; min-width:0; }
 .plug-space:hover { background:var(--plug-hover); }
@@ -109,11 +111,6 @@ export const css = `
 .plug-plugin-decoration { position:absolute; inset:0; z-index:2; pointer-events:none; overflow:hidden; }
 .plug-overlay.plug-context-menu { background:transparent; -webkit-app-region:no-drag; }
 .plug-plugin-menu { position:fixed; display:grid; grid-auto-rows:max-content; min-width:min(152px, 90vw); max-width:min(280px, 90vw); max-height:50vh; overflow:auto; padding:3px; border:1px solid var(--plug-border); border-radius:6px; background:var(--plug-chrome); box-shadow:0 5px 16px var(--plug-shadow); }
-.plug-menu-item { display:flex; align-items:center; gap:7px; min-height:26px; padding:4px 9px; border:0; border-radius:3px; background:transparent; color:var(--plug-foreground); font:inherit; font-size:12px; line-height:16px; text-align:left; cursor:pointer; }
-.plug-menu-item:disabled { color:var(--plug-muted); cursor:default; }
-.plug-menu-item.danger { color:var(--plug-danger); }
-.plug-menu-item:not(:disabled):hover, .plug-menu-item:focus-visible, .plug-menu-item[aria-expanded="true"] { background:var(--plug-hover); }
-.plug-menu-item:focus-visible { outline:none; box-shadow:inset 2px 0 var(--plug-accent); }
 .plug-menu-chevron { margin-inline-start:auto; display:inline-flex; color:var(--plug-muted); }
 .plug-plugin-menu.swatches { width:36px; min-width:0; padding:2px; }
 .plug-plugin-menu.swatches .plug-menu-item { justify-content:center; min-height:24px; padding:3px; }
@@ -186,9 +183,6 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-settings-page .plug-field { min-width:0; }
 :is(.plug-settings-page, .plug-appearance) .plug-form-grid { grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); }
 .plug-settings-pad { padding:13px; display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
-.plug-settings-actions { display:flex; gap:8px; align-items:center; justify-content:flex-end; flex-wrap:wrap; }
-.plug-settings-actions input { flex:1 1 130px; min-width:0; }
-.plug-settings-actions .plug-hint { margin-right:auto; flex:1 1 180px; }
 .plug-settings-value { color:var(--plug-muted); overflow-wrap:anywhere; min-width:0; text-align:right; }
 .plug-settings-code { font-family:var(--plug-font-mono); font-size:11px; user-select:text; overflow-wrap:anywhere; }
 .plug-settings-page summary { cursor:pointer; }
@@ -228,7 +222,6 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-plugin-info-button { display:inline-grid; place-items:center; width:23px; height:23px; border:0; border-radius:5px; padding:0; background:transparent; color:var(--plug-muted); cursor:pointer; }
 .plug-plugin-info-button:hover, .plug-plugin-info-button:focus-visible { background:var(--plug-hover); color:var(--plug-accent); }
 dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 32px)); font:inherit; color:var(--plug-foreground); }
-dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-plugin-info .plug-modal-head { flex:none; }
 .plug-plugin-info .plug-modal-title { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .plug-plugin-info .plug-modal-close { flex:none; }
@@ -243,9 +236,6 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
   .plug-modal .plug-settings-nav { flex-basis:140px; width:140px; }
 }
 .plug-appearance-group { border:1px solid var(--plug-border); border-radius:9px; background:var(--plug-raised); }
-.plug-appearance-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:7px 13px; min-height:41px; color:var(--plug-foreground); font-size:12px; }
-.plug-appearance-row + .plug-appearance-row { border-top:1px solid var(--plug-border); }
-.plug-appearance-row .plug-select { max-width:240px; width:65%; min-width:0; padding-block:6px; }
 .plug-hue-controls { display:flex; align-items:center; gap:8px; width:min(65%, 240px); min-width:0; }
 .plug-hue-slider { appearance:none; width:100%; min-width:0; margin:0; height:26px; background:transparent; cursor:pointer; }
 .plug-hue-slider::-webkit-slider-runnable-track { height:6px; border-radius:3px; background:linear-gradient(to right,#ff4545,#ffc738,#81dc36,#28d2cc,#4386ff,#c455f4,#ff4545); }
@@ -253,13 +243,6 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-hue-value { min-width:3.3ch; color:var(--plug-muted); font-variant-numeric:tabular-nums; text-align:right; }
 .plug-hue-controls .plug-hue-reset { flex:none; border:1px solid var(--plug-border); border-radius:4px; }
 .plug-hue-reset:disabled { opacity:.5; cursor:default; }
-.plug-appearance-row:has(input:disabled) { opacity:.55; }
-.plug-appearance-row:has(input:enabled) { cursor:pointer; }
-.plug-appearance-row input[type=checkbox] { appearance:none; flex:none; box-sizing:border-box; width:30px; height:17px; border-radius:12px; background:var(--plug-border); padding:3px; margin:0; cursor:inherit; }
-.plug-appearance-row input[type=checkbox]::before { content:''; display:block; width:11px; height:11px; border-radius:50%; background:var(--plug-foreground); }
-.plug-appearance-row input[type=checkbox]:checked { background:var(--plug-accent); }
-.plug-appearance-row input[type=checkbox]:checked::before { transform:translateX(13px); background:var(--plug-background); }
-.plug-appearance-row input:focus-visible { outline:2px solid var(--plug-accent); outline-offset:3px; }
 .plug-appearance-zoom { display:flex; align-items:center; gap:4px; font-variant-numeric:tabular-nums; }
 .plug-appearance-zoom .plug-btn { background:var(--plug-background); min-width:28px; height:27px; padding:0 7px; }
 .plug-appearance-zoom .plug-btn:hover { background:var(--plug-hover); }
@@ -315,19 +298,10 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-status-btn { border:none; background:transparent; color:inherit; cursor:pointer; padding:0; font-size:10px; }
 .plug-status-btn:hover { color:var(--plug-foreground); }
 .plug-status-btn.error { color:var(--plug-danger); }
-.plug-overlay { position:fixed; inset:0; z-index:900; display:flex; align-items:flex-start; justify-content:center; background:var(--plug-scrim); padding:8vh 16px 16px; }
-.plug-overlay.center { align-items:center; padding-top:16px; }
-.plug-modal { width:min(780px, 100%); max-height:84vh; display:flex; flex-direction:column; border-radius:10px; border:1px solid var(--plug-border); background:var(--plug-surface); color:var(--plug-foreground); box-shadow:0 24px 60px var(--plug-shadow); overflow:hidden; }
-.plug-modal:focus { outline:none; }
 .plug-modal.wide { width:min(940px, 100%); }
-.plug-modal.narrow { width:min(480px, 100%); }
 .plug-modal.settings-modal { width:85vw; max-width:960px; height:75vh; max-height:75vh; min-height:420px; flex-direction:row; border-radius:8px; }
-.plug-modal-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px 14px; border-bottom:1px solid var(--plug-border); background:var(--plug-raised); }
-.plug-modal-title { font-size:13px; font-weight:600; }
 .plug-modal-close { border:none; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:18px; line-height:1; padding:0 3px; border-radius:5px; }
 .plug-modal-close:hover { background:var(--plug-hover); color:var(--plug-foreground); }
-.plug-modal-body { flex:1; min-height:0; overflow:auto; padding:14px; display:flex; flex-direction:column; gap:14px; }
-.plug-modal-foot { display:flex; justify-content:flex-end; gap:8px; padding:10px 14px; border-top:1px solid var(--plug-border); background:var(--plug-raised); }
 .plug-settings-nav { width:200px; flex:0 0 200px; display:flex; flex-direction:column; padding:10px 0; background:var(--plug-surface); border-right:1px solid var(--plug-border); overflow-y:auto; }
 .plug-settings-nav-label { padding:0 14px 9px; font-size:10px; font-weight:650; letter-spacing:.11em; text-transform:uppercase; color:var(--plug-dim); }
 .plug-settings-tab { width:100%; border:none; background:transparent; color:var(--plug-muted); padding:8px 14px; cursor:pointer; font-size:12px; text-align:left; border-left:2px solid transparent; white-space:nowrap; }
@@ -353,28 +327,14 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-settings-content .plug-section-title { margin-top:4px; }
 .plug-settings-content .plug-list-row { background:var(--plug-raised); }
 .plug-settings-content .plug-form-grid { gap:12px 14px; }
-.plug-field { display:flex; flex-direction:column; gap:5px; }
 .plug-label { font-size:11px; color:var(--plug-muted); font-weight:550; }
-.plug-hint { font-size:10px; color:var(--plug-dim); line-height:1.45; }
-.plug-input, .plug-select, .plug-textarea { width:100%; padding:7px 9px; border-radius:6px; border:1px solid var(--plug-border); background:var(--plug-background); color:var(--plug-foreground); outline:none; font-size:12px; }
-.plug-input:focus, .plug-select:focus, .plug-textarea:focus { border-color:var(--plug-accent); }
 .plug-textarea { font-family:var(--plug-font-mono); font-size:11px; line-height:1.5; resize:vertical; min-height:120px; }
 .plug-form-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-.plug-form-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.plug-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:6px 11px; border-radius:6px; border:1px solid var(--plug-border); background:var(--plug-raised); color:var(--plug-foreground); cursor:pointer; font-size:12px; white-space:nowrap; }
-.plug-btn:hover { background:var(--plug-hover); }
-.plug-btn:disabled { opacity:.55; cursor:not-allowed; filter:none; }
-.plug-btn.primary { background:var(--plug-accent); border-color:var(--plug-accent); color:var(--plug-background); font-weight:600; }
-.plug-btn.primary:hover { filter:brightness(1.08); }
-.plug-search-trigger:focus-visible, .plug-btn:focus-visible, .plug-icon-btn:focus-visible, .plug-tab-close:focus-visible, .plug-pane-btn:focus-visible, .plug-tab:focus-visible, .plug-settings-tab:focus-visible, .plug-palette-item:focus-visible { outline:2px solid var(--plug-accent); outline-offset:-2px; }
-.plug-btn.danger { border-color:color-mix(in srgb, var(--plug-danger) 60%, var(--plug-border)); color:var(--plug-danger); }
-.plug-btn.small { padding:3px 8px; font-size:11px; }
+.plug-search-trigger:focus-visible, .plug-tab-close:focus-visible, .plug-pane-btn:focus-visible, .plug-tab:focus-visible, .plug-settings-tab:focus-visible, .plug-palette-item:focus-visible { outline:2px solid var(--plug-accent); outline-offset:-2px; }
 .plug-refresh { position:relative; }
 .plug-refresh::after { content:''; position:absolute; bottom:0; left:5px; right:5px; height:2px; background:var(--plug-accent); opacity:0; }
 .plug-refresh[aria-busy=true] { cursor:progress; }
 .plug-refresh[aria-busy=true]::after { opacity:1; transition:opacity 120ms 250ms; }
-.plug-btn.ghost { background:transparent; border-color:transparent; color:var(--plug-muted); }
-.plug-btn.ghost:hover { background:var(--plug-hover); color:var(--plug-foreground); }
 .plug-machine-list { border:1px solid var(--plug-border); border-radius:9px; background:var(--plug-raised); }
 .plug-machine-row { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:12px 14px; overflow-wrap:anywhere; }
 .plug-machine-row + .plug-machine-row { border-top:1px solid var(--plug-border); }
@@ -806,6 +766,8 @@ function terminalProgram(terminal, observed) {
 
 export default function createLayout(api) {
   const { React, html, TerminalPane } = api;
+  const { Button, Field, Select, SettingsRow } = forms(React);
+  const { Dialog, MenuItem } = layers(React);
   const DragContext = React.createContext(null);
   const DROP_ZONE_LABELS = { up: 'Split up', down: 'Split down', left: 'Split left', right: 'Split right', center: 'Swap panes' };
   function computeDropZone(rect, clientX, clientY) {
@@ -1276,10 +1238,10 @@ export default function createLayout(api) {
     return html`<div className="plug-appearance-row">
       <label htmlFor=${id}>${label}</label>
       <div className="plug-focus-choice">
-        <select className="plug-select" id=${id} value=${selected}
+        <${Select} id=${id} value=${selected}
           onChange=${e => void api.setSettings({ sounds: { events: { [event]: e.currentTarget.value } } })}>
           ${api.notificationSounds.map(name => html`<option key=${name} value=${name}>${name}</option>`)}
-        </select>
+        <//>
         <button type="button" className="plug-btn" aria-label=${"Preview " + label} disabled=${selected === "Silent"}
           title="Preview sound"
           onClick=${preview}>Preview</button>
@@ -1293,11 +1255,11 @@ export default function createLayout(api) {
     return html`<div className="plug-appearance-row">
       <label htmlFor=${id}>${label}</label>
       <div className="plug-appearance-picker">
-        <button type="button" className="plug-icon-btn" title=${title} aria-label=${title}
-          onClick=${() => void api.openFolder(folder)}><${Icon} name="folder" size=${16} /></button>
-        <select id=${id} className="plug-select" value=${selected} onChange=${e => onChange(e.currentTarget.value)}>
+        <${Button} icon variant="ghost" className="plug-icon-btn" title=${title} aria-label=${title}
+          onClick=${() => void api.openFolder(folder)}><${Icon} name="folder" size=${16} /><//>
+        <${Select} id=${id} value=${selected} onChange=${e => onChange(e.currentTarget.value)}>
           ${items.map(item => html`<option key=${item.id} value=${item.id}>${item.title} (${item.source})</option>`)}
-        </select>
+        <//>
       </div>
     </div>`;
   }
@@ -1310,13 +1272,13 @@ export default function createLayout(api) {
           value=${value} disabled=${disabled} aria-valuetext=${value + ' degrees'}
           onInput=${event => api.previewThemeHue(event.currentTarget.valueAsNumber)} />
         <span className="plug-hue-value" aria-hidden="true">${value}°</span>
-        <button type="button" className="plug-icon-btn plug-hue-reset" title="Reset theme hue"
+        <${Button} icon variant="ghost" className="plug-icon-btn plug-hue-reset" title="Reset theme hue"
           aria-label="Reset theme hue" disabled=${disabled || value === 0} onClick=${() => api.previewThemeHue(0)}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 11a8 8 0 1 1 2 6M4 5v6h6" />
           </svg>
-        </button>
+        <//>
       </div>
     </div>`;
   }
@@ -1338,10 +1300,10 @@ export default function createLayout(api) {
                 aria-label=${'Preview focus on ' + side + ' pane'} aria-pressed=${sample.active === index}
                 onClick=${() => setSample({ active: index })}><${FocusLayer} /></button>`)}
             </div>
-            <select id="plug-focus-choice" className="plug-select" value=${effect}
+            <${Select} id="plug-focus-choice" value=${effect}
               onChange=${e => void api.setSettings({ paneFocusAnimation: e.currentTarget.value })}>
               ${Object.entries(focusEffects).map(([id, title]) => html`<option key=${id} value=${id}>${title}</option>`)}
-            </select>
+            <//>
           </div>
         </div>
         <label className="plug-appearance-row">
@@ -1898,11 +1860,11 @@ export default function createLayout(api) {
       : phase === 'installing' ? `Installing Plug ${version} and restarting`
       : phase === 'error' ? `Retry updating to Plug ${version} and restart`
       : `Update to Plug ${version} and restart`;
-    return html`<button type="button" className="plug-icon-btn plug-app-update"
+    return html`<${Button} icon variant="ghost" className="plug-icon-btn plug-app-update"
       title=${label} aria-label=${label} disabled=${busy}
       onClick=${() => void api.bridge.installAppUpdate()}>
       <${Icon} name=${busy ? 'spinner' : 'update'} size=${15} className=${busy ? 'plug-spin' : ''} />
-    </button>`;
+    <//>`;
   }
 
   function spaceBadge({ label, tooltip, tone, onClick }) {
@@ -2046,10 +2008,10 @@ export default function createLayout(api) {
     if (collapsed) {
       return html`<div className="plug-sidebar-content">
         <div className="plug-rail">
-          <button type="button" className="plug-icon-btn" title=${shortcutHint('Search or run', 'app.palette')} onClick=${() => api.openOverlay('palette')}><${Icon} name="search" size=${15} /></button>
+          <${Button} icon variant="ghost" className="plug-icon-btn" title=${shortcutHint('Search or run', 'app.palette')} onClick=${() => api.openOverlay('palette')}><${Icon} name="search" size=${15} /><//>
           <${UpdateButton} status=${appUpdate} />
           ${searchButton}
-          <button type="button" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
+          <${Button} icon variant="ghost" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /><//>
         </div>
       </div>`;
     }
@@ -2151,7 +2113,7 @@ export default function createLayout(api) {
           </button>
           <${UpdateButton} status=${appUpdate} />
           ${searchButton}
-          <button type="button" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
+          <${Button} icon variant="ghost" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /><//>
         </div>
       </div>
       <div className="plug-sidebar-panels" ref=${panelsRef} style=${{ '--plug-spaces-share': spacesPercent }}>
@@ -2392,21 +2354,13 @@ export default function createLayout(api) {
       setOpen(null);
     };
     const keyDown = (event) => {
-      const buttons = [...popup.current.querySelectorAll('button:not(:disabled)')];
-      const index = buttons.indexOf(document.activeElement);
+      if (menuKey(event, closeBranch)) return;
       if (event.key === 'Escape') (closeLevel || closeAll)();
       else if (event.key === 'ArrowLeft' && closeLevel) closeLevel();
       else if (event.key === 'ArrowRight') {
-        const button = buttons[index];
+        const button = popup.current.ownerDocument.activeElement;
         const item = items.find((entry) => String(entry.key) === button?.dataset.menuKey);
         if (item?.items?.length) openBranch(item, button, true);
-      } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
-        closeBranch();
-        const last = buttons.length - 1;
-        const next = event.key === 'Home' ? 0 : event.key === 'End' ? last
-          : event.key === 'ArrowDown' ? (index + 1) % buttons.length
-          : index <= 0 ? last : index - 1;
-        buttons[next]?.focus();
       } else if (event.key === 'Tab') {
         closeAll();
         return;
@@ -2422,8 +2376,8 @@ export default function createLayout(api) {
         ${items.map((item) => {
           const nested = Boolean(item.items?.length);
           const expanded = branch?.key === item.key;
-          return html`<button key=${item.key} data-menu-key=${item.key}
-            className=${`plug-menu-item${item.key === 'close' ? ' danger' : ''}`} type="button" tabIndex="-1"
+          return html`<${MenuItem} key=${item.key} data-menu-key=${item.key}
+            className=${item.key === 'close' ? 'danger' : ''} type="button" tabIndex="-1"
             role=${item.hue ? 'menuitemradio' : 'menuitem'} aria-checked=${item.hue ? Boolean(item.checked) : undefined}
             aria-label=${item.hue ? item.title : undefined}
             disabled=${Boolean(item.disabled)} aria-haspopup=${nested ? 'menu' : undefined}
@@ -2445,7 +2399,7 @@ export default function createLayout(api) {
               ? html`<span className="plug-menu-swatch" aria-hidden="true" style=${{ background: `var(--plug-ansi-${item.hue})` }} />`
               : item.title}
             ${nested ? html`<span className="plug-menu-chevron" aria-hidden="true"><${Icon} name="chevron-right" size=${12} /></span>` : null}
-          </button>`;
+          <//>`;
         })}
       </div>
       ${branch ? html`<${ContextMenuLevel} key=${branch.key} anchor=${open.anchor} items=${branch.items}
@@ -2891,7 +2845,7 @@ export default function createLayout(api) {
             </div>`}
             ${editing && html`<div className="plug-form-row" style=${{ width: '100%' }}>
               ${edit.remove ? html`<span className="plug-hint">Remove this machine? Its terminals keep running.</span>`
-                : html`<input className="plug-input" aria-label="New machine name" value=${edit.value}
+                : html`<${Field} aria-label="New machine name" value=${edit.value}
                     onInput=${e => setEdit({ ...edit, value: e.currentTarget.value })} />`}
               ${button(edit.remove ? 'Confirm removal' : 'Save', () => perform(edit.remove ? 'Removing' : 'Renaming', async () => {
                 if (edit.remove) await api.removeMachine(m.name);
@@ -2932,22 +2886,22 @@ export default function createLayout(api) {
       <div className="plug-field">
         <div className="plug-ssh-heading">
           <label className="plug-label" htmlFor="plug-ssh-target">SSH target</label>
-          <button type="button" className="plug-icon-btn" aria-label="SSH target examples" popoverTarget="plug-ssh-examples">
+          <${Button} icon variant="ghost" className="plug-icon-btn" aria-label="SSH target examples" popoverTarget="plug-ssh-examples">
             <${Icon} name="info" size=${15} />
-          </button>
+          <//>
           <${SshExamples} />
         </div>
-        <input id="plug-ssh-target" className="plug-input" placeholder="user@host:port or SSH alias"
+        <${Field} id="plug-ssh-target" placeholder="user@host:port or SSH alias"
           readOnly=${!!manualDraft} disabled=${!!busy} value=${target} onInput=${e => setTarget(e.currentTarget.value)} />
       </div>
       <div className="plug-form-grid">
         <label className="plug-field">
           <span className="plug-label">Machine name <span className="plug-hint">(optional)</span></span>
-          <input className="plug-input" placeholder="Target host" disabled=${!!busy} value=${name} onInput=${e => setName(e.currentTarget.value)} />
+          <${Field} placeholder="Target host" disabled=${!!busy} value=${name} onInput=${e => setName(e.currentTarget.value)} />
         </label>
         <div className="plug-field">
           <label className="plug-label" htmlFor="plug-remote-session">Remote session <span className="plug-hint">(optional)</span></label>
-          <input id="plug-remote-session" className="plug-input" placeholder="Default" aria-describedby="plug-session-hint" disabled=${!!busy}
+          <${Field} id="plug-remote-session" placeholder="Default" aria-describedby="plug-session-hint" disabled=${!!busy}
             value=${session} onInput=${e => setSession(e.currentTarget.value)} />
           <span id="plug-session-hint" className="plug-hint">Leave blank to use the machine's default session. Enter a different name to connect to a separate herdr-core session with its own Spaces and terminals.</span>
         </div>
@@ -3076,9 +3030,9 @@ export default function createLayout(api) {
         <div className="plug-key-inputs">
           <button type="button" ref=${recorder} data-plug-record-shortcut="" className="plug-record"
             onKeyDown=${record} aria-label=${'Record shortcut for ' + item.name}>${chord ? formatChord(chord) : 'Press a shortcut…'}</button>
-          <select aria-label="Shortcut scope" className="plug-select" value=${scope} onChange=${e => setEdit({...edit,scope:e.currentTarget.value})}>
+          <${Select} aria-label="Shortcut scope" value=${scope} onChange=${e => setEdit({...edit,scope:e.currentTarget.value})}>
             <option value="global">Global</option><option value="terminal">Terminal only</option>
-          </select>
+          <//>
         </div>
         <div className="plug-hint" role="status">
           ${duplicate ? 'This shortcut is already assigned here.' : conflict
@@ -3099,11 +3053,11 @@ export default function createLayout(api) {
     };
     return html`<div className="plug-settings-page plug-shortcuts">
       <div className="plug-key-tools">
-        <input className="plug-input" aria-label="Filter shortcuts" placeholder="Filter actions or shortcuts"
+        <${Field} aria-label="Filter shortcuts" placeholder="Filter actions or shortcuts"
           value=${filter} onInput=${e=>setFilter(e.currentTarget.value)} />
-        <select className="plug-select" aria-label="Filter actions" value=${category} onChange=${e=>setCategory(e.currentTarget.value)}>
+        <${Select} aria-label="Filter actions" value=${category} onChange=${e=>setCategory(e.currentTarget.value)}>
           ${['All actions','Unassigned',...groups].map(group=>html`<option key=${group} value=${group}>${group}</option>`)}
-        </select>
+        <//>
         <button type="button" className="plug-btn" disabled=${!defaults || busy}
           onClick=${()=>{ setEdit(null); setReset(true); }}>Restore defaults</button>
       </div>
@@ -3183,20 +3137,23 @@ export default function createLayout(api) {
     const defaultLabel = bundledFont ? 'Default (' + bundledFont + ')' : 'Default';
     const label = value === defaults?.terminalFontFamily ? defaultLabel :
       value === 'monospace' ? 'System monospace' : selected;
-    const options = [
-      { name:defaultLabel, stack:defaults?.terminalFontFamily },
-      { name:'System monospace', stack:'monospace' },
-      ...(fonts || []).map(name => ({ name, stack:fontStack(name) })),
-    ].filter(item => item.stack && (item.name === defaultLabel ? 'default' : item.name.toLowerCase()).includes(search.trim().toLowerCase()));
     const close = () => { setOpen(false); trigger.current?.focus(); };
-    const choose = item => { if (item) { onChange(item.stack); close(); } };
+    const picker = searchPicker({
+      items: [
+        { name:defaultLabel, stack:defaults?.terminalFontFamily },
+        { name:'System monospace', stack:'monospace' },
+        ...(fonts || []).map(name => ({ name, stack:fontStack(name) })),
+      ].filter(item => item.stack),
+      query:search, text:item => item.name === defaultLabel ? 'default' : item.name,
+      index, move:setIndex, wrap:false, close,
+      choose(item) { if (item) { onChange(item.stack); close(); } },
+    });
+    const options = picker.matches;
     const keyDown = e => {
-      if (e.key === 'Escape') close();
-      else if (e.key === 'Enter') choose(options[index]);
-      else if (e.key === 'ArrowDown') setIndex(Math.min(index+1, Math.max(0,options.length-1)));
-      else if (e.key === 'ArrowUp') setIndex(Math.max(0,index-1));
-      else return;
-      e.preventDefault();
+      if (!e.nativeEvent.isComposing && picker.key(e.key.toLowerCase().replace(/^arrow/, ''))) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
     };
     return html`<div className="plug-field plug-font-picker"
       onBlur=${e=>{ if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
@@ -3206,14 +3163,13 @@ export default function createLayout(api) {
         <span>${label}</span><span aria-hidden="true">⌄</span>
       </button>
       ${open && html`<div className="plug-font-menu">
-        <input ref=${input} className="plug-input" role="combobox" aria-expanded="true" aria-controls="plug-font-list"
+        <${Field} ref=${input} role="combobox" aria-expanded="true" aria-controls="plug-font-list"
           aria-activedescendant=${options.length ? 'plug-font-'+index : undefined} aria-label="Search fonts"
           data-plug-escape-local="" placeholder="Search monospace fonts" value=${search} onKeyDown=${keyDown}
           onInput=${e=>{ setSearch(e.currentTarget.value); setIndex(0); }} />
         <div ref=${list} id="plug-font-list" role="listbox" aria-label="Terminal fonts">
-          ${options.map((item,i)=>html`<div key=${item.name} role="option" id=${'plug-font-'+i}
-            aria-selected=${item.stack===value} className=${i===index ? 'active' : ''}
-            onMouseDown=${e=>e.preventDefault()} onClick=${()=>choose(item)}>
+          ${options.map((item,i)=>html`<div key=${item.name} ...${picker.option(i)} id=${'plug-font-'+i}
+            aria-selected=${item.stack===value} className=${i===index ? 'active' : ''}>
             <span style=${{fontFamily:item.stack}}>${item.name}</span>${item.stack===value ? '✓' : ''}
           </div>`)}
         </div>
@@ -3253,7 +3209,7 @@ export default function createLayout(api) {
     React.useLayoutEffect(() => {
       dialog.current.showModal();
     }, []);
-    return html`<dialog ref=${dialog} className="plug-modal plug-plugin-info" data-plug-escape-local
+    return html`<${Dialog} ref=${dialog} className="plug-modal plug-plugin-info" data-plug-escape-local
       aria-label=${'About ' + plugin.title} onClose=${dismiss}
       onClick=${event => { if (event.target === event.currentTarget) dialog.current.close(); }}>
       <div className="plug-modal-head">
@@ -3266,7 +3222,7 @@ export default function createLayout(api) {
           .split(/\n+/).filter(Boolean).map((paragraph, index) => html`<p key=${index}>${paragraph}</p>`)}
         ${views.map(view => api.renderPluginPanels('plugin.info', { dismiss: () => api.openOverlay(null) }, view))}
       </div>
-    </dialog>`;
+    <//>`;
   }
 
   function UpdatesPage({ status }) {
@@ -3387,16 +3343,16 @@ export default function createLayout(api) {
             </button>
           </div>
           <label className="plug-field"><span className="plug-label">Fit</span>
-            <select className="plug-select" value=${draft.fit} onChange=${e => update({ fit: e.target.value })}>
+            <${Select} value=${draft.fit} onChange=${e => update({ fit: e.target.value })}>
               <option value="cover">Cover</option><option value="contain">Contain</option>
               <option value="stretch">Stretch</option><option value="tile">Tile</option>
-            </select>
+            <//>
           </label>
         </div>`}
         ${kind === 'gradient' && html`<div className="plug-form-grid">
           ${['from', 'to'].map(field => html`<label key=${field} className="plug-field">
             <span className="plug-label">${field === 'from' ? 'From' : 'To'}</span>
-            <input type="color" className="plug-input" title=${draft[field]} value=${draft[field]} onInput=${e => update({ [field]: e.target.value })} />
+            <${Field} type="color" title=${draft[field]} value=${draft[field]} onInput=${e => update({ [field]: e.target.value })} />
           </label>`)}
         </div>`}
         ${(kind === 'image' || kind === 'gradient') && html`<label className="plug-field">
@@ -3634,21 +3590,21 @@ export default function createLayout(api) {
         ${field.description && html`<span className="plug-hint" style=${{display:'block'}}>${field.description}</span>`}
       </span>`;
       if (field.type === 'boolean') {
-        return html`<label key=${field.key} data-setting-key=${field.key} className="plug-appearance-row">
+        return html`<${SettingsRow} key=${field.key} data-setting-key=${field.key}>
           ${caption}
           <input type="checkbox" checked=${!!value} onChange=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.checked)} />
-        </label>`;
+        <//>`;
       }
       if (field.type === 'select') {
         const options = field.options ?? [];
-        return html`<label key=${field.key} data-setting-key=${field.key} className="plug-appearance-row">
+        return html`<${SettingsRow} key=${field.key} data-setting-key=${field.key}>
           ${caption}
-          <select className="plug-select" aria-label=${field.label} value=${String(value ?? '')}
+          <${Select} aria-label=${field.label} value=${String(value ?? '')}
             onChange=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.value)}>
             ${value != null && !options.some(opt => opt.value === String(value)) && html`<option value=${value}>${value}</option>`}
             ${options.map(opt => html`<option key=${opt.value} value=${opt.value}>${opt.label}</option>`)}
-          </select>
-        </label>`;
+          <//>
+        <//>`;
       }
       if (field.type === 'textarea') {
         return html`<div key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-field">
@@ -3659,8 +3615,7 @@ export default function createLayout(api) {
       const inputType = field.type === 'number' ? 'number' : 'text';
       return html`<div key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-field">
         <label className="plug-label">${field.label}</label>
-        <input
-          className="plug-input"
+        <${Field}
           type=${inputType}
           value=${String(value ?? '')}
           onChange=${(e) => {
@@ -3729,10 +3684,10 @@ export default function createLayout(api) {
                     folder="userLayouts" onChange=${layout => void api.setSettings({ layout }).then(() => api.openOverlay(null))} />
                   <label className="plug-appearance-row">
                     <span>Helpers<span className="plug-hint" style=${{display:'block'}}>Default for new agent families. Helpers that need you always expand.</span></span>
-                    <select id="plug-helpers" className="plug-select" value=${readLocal('plug.agents.helpers', 'shown')}
+                    <${Select} id="plug-helpers" value=${readLocal('plug.agents.helpers', 'shown')}
                       onChange=${e => writeLocal('plug.agents.helpers', e.currentTarget.value)}>
                       <option value="shown">Shown</option><option value="folded">Folded</option>
-                    </select>
+                    <//>
                   </label>
                   <label className="plug-appearance-row">
                     <span>Follow terminal background
@@ -3755,12 +3710,12 @@ export default function createLayout(api) {
                     <div className="plug-field">
                       <label className="plug-label" htmlFor="plug-font-size">Size (px)${fontDefaults && ' (default ' + fontDefaults.terminalFontSize + ')'}</label>
                       <div className="plug-font-size">
-                        <button className="plug-btn" aria-label="Decrease font size" disabled=${fontSizePx(fontSize)<=8}
-                          onClick=${()=>changeFontSize(String(fontSizePx(fontSize)-1))}>−</button>
-                        <input id="plug-font-size" className="plug-input" type="number" min="8" max="32" value=${fontSize}
+                        <${Button} aria-label="Decrease font size" disabled=${fontSizePx(fontSize)<=8}
+                          onClick=${()=>changeFontSize(String(fontSizePx(fontSize)-1))}>−<//>
+                        <${Field} id="plug-font-size" type="number" min="8" max="32" value=${fontSize}
                           onInput=${e=>changeFontSize(e.currentTarget.value)} onBlur=${()=>setFontSize(String(settings.terminalFontSize))} />
-                        <button className="plug-btn" aria-label="Increase font size" disabled=${fontSizePx(fontSize)>=32}
-                          onClick=${()=>changeFontSize(String(fontSizePx(fontSize)+1))}>+</button>
+                        <${Button} aria-label="Increase font size" disabled=${fontSizePx(fontSize)>=32}
+                          onClick=${()=>changeFontSize(String(fontSizePx(fontSize)+1))}>+<//>
                       </div>
                     </div>
                   </div>
@@ -3897,7 +3852,7 @@ export default function createLayout(api) {
               <div className="plug-appearance-group plug-settings-pad">
                 <span className="plug-hint">${errors.length ? 'Mod and runtime errors (' + errors.length + ')' : 'No mod or runtime errors recorded.'}</span>
             <div className="plug-settings-actions">
-              <input className="plug-input" aria-label="Filter diagnostics by plugin or path"
+              <${Field} aria-label="Filter diagnostics by plugin or path"
                 placeholder="Filter diagnostics" value=${diagnosticFilter} onInput=${(e) => setDiagnosticFilter(e.currentTarget.value)} />
               <button type="button" className="plug-btn small" onClick=${async () => {
                 const diag = await api.bridge.diagnostics();
@@ -3961,12 +3916,12 @@ export default function createLayout(api) {
         <div className="plug-modal-body">
           <div className="plug-field">
             <label className="plug-label">Name</label>
-            <input className="plug-input" autoFocus placeholder="e.g. Plug dev" value=${name} onInput=${(e) => setName(e.currentTarget.value)} />
+            <${Field} autoFocus placeholder="e.g. Plug dev" value=${name} onInput=${(e) => setName(e.currentTarget.value)} />
           </div>
           <div className="plug-field">
             <label className="plug-label">Folder</label>
             <div style=${{display:'flex', gap:6}}>
-              <input className="plug-input" aria-label="Space folder" disabled=${busy || picking}
+              <${Field} aria-label="Space folder" disabled=${busy || picking}
                 placeholder="Blank: focused terminal folder or home" value=${folder} onInput=${e => { setFolder(e.currentTarget.value); setError(''); }} />
               ${!machine && html`<button type="button" className="plug-btn" disabled=${busy || picking}
                 onClick=${async () => {
@@ -3992,11 +3947,11 @@ export default function createLayout(api) {
           </div>
           <div className="plug-field">
             <label className="plug-label">Machine</label>
-            <select className="plug-select" aria-label="Space machine" disabled=${busy || picking} value=${machine} onChange=${e => { setMachine(e.currentTarget.value); setError(''); }}>
+            <${Select} aria-label="Space machine" disabled=${busy || picking} value=${machine} onChange=${e => { setMachine(e.currentTarget.value); setError(''); }}>
               ${machine && !peer && html`<option disabled value=${machine}>${machine} (offline)</option>`}
               <option value="">This machine (local core)</option>
               ${world.machines.filter((m) => m.connected).map((m) => html`<option key=${m.name} value=${m.name}>${m.name}</option>`)}
-            </select>
+            <//>
           </div>
           ${error ? html`<div role="alert" className="plug-error-line">${error}</div>` : null}
         </div>
@@ -4044,7 +3999,7 @@ export default function createLayout(api) {
         <div className="plug-modal-body">
           <div className="plug-field">
             <label className="plug-label">Name</label>
-            <input className="plug-input" autoFocus value=${value} onInput=${(e) => setValue(e.currentTarget.value)} onKeyDown=${(e) => { if (e.key === 'Enter') void submit(); }} />
+            <${Field} autoFocus value=${value} onInput=${(e) => setValue(e.currentTarget.value)} onKeyDown=${(e) => { if (e.key === 'Enter') void submit(); }} />
           </div>
           ${error ? html`<div className="plug-error-line">${error}</div>` : null}
         </div>
@@ -4526,9 +4481,9 @@ export default function createLayout(api) {
       <aside className=${`plug-sidebar${collapsed ? ' collapsed' : ''}${dragWidth !== null ? ' resizing' : ''}`}
         style=${{ width: `${width}px` }}>
         <${Sidebar}
-          searchButton=${searchTool && html`<button type="button" className="plug-icon-btn"
+          searchButton=${searchTool && html`<${Button} icon variant="ghost" className="plug-icon-btn"
             title=${searchTool.title} aria-label=${searchTool.title} aria-pressed=${sameView(searchTool, dock) || detached.some(entry => sameView(entry.view, searchTool) && entry.launcher?.visible)}
-            onClick=${() => openTool(searchTool)}><${Icon} name=${searchTool.searchIcon} size=${15} /></button>`}
+            onClick=${() => openTool(searchTool)}><${Icon} name=${searchTool.searchIcon} size=${15} /><//>`}
           openHelper=${openHelper} shownHelper=${helper?.address}
           appUpdate=${appUpdate}
           collapsed=${dragWidth === null ? collapsed : dragWidth < collapseAt}

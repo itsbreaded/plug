@@ -1,3 +1,4 @@
+import { treeKey } from '../../generated/bundled-ui.js';
 export default function create(plugBindings) {
   const UI = plugBindings.ui;
 
@@ -41,7 +42,6 @@ export default function create(plugBindings) {
   const fileSplit = plugBindings.widgets.fileSplit;
   const iconButton = plugBindings.widgets.iconButton;
   const message = plugBindings.widgets.message;
-  const moveIndex = plugBindings.widgets.moveIndex;
   const tip = plugBindings.widgets.tip;
 
   class SourceControl {
@@ -477,33 +477,19 @@ export default function create(plugBindings) {
     }
 
     key(event, cx) {
-      const keys = ['up', 'down', 'enter', 'left', 'right'];
-      if (event.modifiers.alt || !keys.includes(event.key)) return;
-      const rows = this.rows(),
-        items = rows.filter((item) => item.header || item.folder || item.file || item.commit);
-      const index = items.findIndex((item) => item.id === this.cursor),
-        current = items[index];
-      const modified = event.modifiers.control || event.modifiers.platform;
-      if (modified) {
+      if (event.modifiers.alt || !['up', 'down', 'left', 'right', 'enter'].includes(event.key)) return;
+      const rows = this.rows();
+      if (event.modifiers.control || event.modifiers.platform) {
+        const current = rows.find(item => item.id === this.cursor);
         if (event.key !== 'enter' || !current?.file || !['staged', 'changes'].includes(current.group)) return;
         this.stage(current.group, current.file, cx);
-      } else if (event.key === 'enter' && current) this.openRow(current, cx);
-      else if (
-        (current?.header || current?.folder) &&
-        ['left', 'right'].includes(event.key) &&
-        (event.key === 'right') === this.state.closed.has(current.id)
-      )
-        this.openRow(current, cx);
-      else {
-        let next;
-        if (['up', 'down'].includes(event.key)) next = items[moveIndex(index, event.key, items.length)];
-        else if (event.key === 'left' && current?.parent) next = items.find((item) => item.id === current.parent);
-        else if (event.key === 'right' && current && items[index + 1]?.parent === current.id)
-          next = items[index + 1];
-        if (!next) return;
-        this.cursor = next.id;
-        this.listScroll.scroll_to_item(rows.indexOf(next));
-      }
+      } else if (!treeKey(event.key, {
+        rows, cursor: this.cursor, id: item => item.id, parent: item => item.parent,
+        selectable: item => item.header || item.folder || item.file || item.commit,
+        expanded: item => item.header || item.folder ? !this.state.closed.has(item.id) : undefined,
+        open: item => this.openRow(item, cx),
+        move: (id, index) => { this.cursor = id; this.listScroll.scroll_to_item(index); },
+      })) return;
       cx.stop_propagation();
       cx.notify();
     }
@@ -703,15 +689,15 @@ export default function create(plugBindings) {
                 flex: 'none',
                 color:
                   file.status === 'D' || file.status === '!'
-                    ? palette.ansi1
+                    ? palette.danger
                     : /[AU]/.test(file.status)
-                      ? palette.ansi2
-                      : palette.ansi3,
+                      ? palette.done
+                      : palette.warning,
               },
             },
             reviewed ? '\u2713' : file.status,
           ),
-          UI.when(UI.h('div', { style: { width: 8, flex: 'none', color: palette.ansi3 } }), !!dirty, (node) =>
+          UI.when(UI.h('div', { style: { width: 8, flex: 'none', color: palette.warning } }), !!dirty, (node) =>
             UI.decorate(tip(node, 'Unsaved changes'), {}, '●'),
           ),
           UI.decorate(
@@ -929,7 +915,7 @@ export default function create(plugBindings) {
         ),
         !editing && draft
           ? UI.decorate(
-              tip(UI.h('div', { style: { color: palette.ansi3 } }), 'Unsaved draft · Diff shows saved content'),
+              tip(UI.h('div', { style: { color: palette.warning } }), 'Unsaved draft · Diff shows saved content'),
               {},
               '●',
             )
@@ -1006,7 +992,7 @@ export default function create(plugBindings) {
           },
           UI.h(
             'div',
-            { style: { flex: '1 1 0%', minWidth: 0, fontSize: 11, color: palette.ansi3 } },
+            { style: { flex: '1 1 0%', minWidth: 0, fontSize: 11, color: palette.warning } },
             `Keep ${this.conflictConfirm.side} for this conflict block in ${cleanLabel(this.conflictConfirm.file.path)}?`,
           ),
           button(

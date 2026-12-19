@@ -339,7 +339,6 @@ export default function create(plugBindings) {
               before: view.text,
               after,
               path: document.path,
-              palette,
               size: clampSize(editorView().codeSize, settings().font_size || 14),
             }),
       );
@@ -363,18 +362,7 @@ export default function create(plugBindings) {
         { style: { display: 'flex', flexDirection: 'column', flex: '1 1 0%', minWidth: 0, minHeight: 0 } },
         UI.when(
           UI.decorate(
-            toolbar ??
-              UI.h('div', {
-                style: {
-                  display: 'flex',
-                  minHeight: 30,
-                  paddingInline: 7,
-                  gap: 3,
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  flex: 'none',
-                },
-              }),
+            toolbar ?? UI.h(UI.Toolbar, { label: 'File actions' }),
             {},
             document.imageKind === 'svg'
               ? button('file-svg-source', 'Source', palette, (_e, cx) => this.changeSvgView(document, true, cx))
@@ -619,23 +607,12 @@ export default function create(plugBindings) {
             style: { display: 'flex', flexDirection: 'column', flex: '1 1 0%', minHeight: 0, minWidth: 0 },
           },
           UI.decorate(
-            toolbar ??
-              UI.h('div', {
-                style: {
-                  display: 'flex',
-                  paddingInline: 7,
-                  minHeight: 30,
-                  flex: 'none',
-                  alignItems: 'center',
-                  gap: 3,
-                  flexWrap: 'wrap',
-                },
-              }),
+            toolbar ?? UI.h(UI.Toolbar, { label: 'File actions' }),
             {},
             controls,
             !toolbar ? UI.h('div', { style: { flex: '1 1 0%' } }) : null,
             dirty && !document.saving
-              ? UI.decorate(tip(UI.h('div', { style: { color: palette.ansi3 } }), 'Unsaved changes'), {}, '●')
+              ? UI.decorate(tip(UI.h('div', { style: { color: palette.warning } }), 'Unsaved changes'), {}, '●')
               : null,
             showSave
               ? button('file-save', document.saving ? 'Saving…' : 'Save', palette, (_event, cx) => this.save(cx))

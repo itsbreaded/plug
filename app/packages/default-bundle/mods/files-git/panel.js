@@ -1,12 +1,14 @@
+import { formCss, layerCss, dividerCss, navigationCss } from './generated/bundled-ui.js';
 import { usePanelWindow } from './panel-window.js';
 import { mount, session } from './view.js';
 
 // Recolor the existing frame on focus. Frameless editors get an inset ring.
 export const styles = `
-[data-files-git] :focus-visible { outline: 1px solid var(--plug-accent); outline-offset: -1px; }
+@scope ([data-files-git]) { ${formCss} ${layerCss} ${dividerCss} ${navigationCss} }
+[data-files-git] :focus-visible:not(.plug-input,.plug-btn,.plug-select,.plug-menu-item) { outline: 1px solid var(--plug-accent); outline-offset: -1px; }
 [data-files-git] :is(input, textarea) { caret-color: var(--plug-accent); }
 [data-files-git] :is(input, textarea)::placeholder { color: var(--plug-dim); opacity: 1; }
-[data-files-git] ::selection { background-color: var(--term-selection-bg); }
+[data-files-git] ::selection { background-color: var(--plug-selected); }
 [data-files-git] *, [data-files-git] { box-sizing: border-box; }
 [data-files-git] [style*="border"]:has(> input:focus) { border-color: var(--plug-accent) !important; }
 [data-files-git] [style*="border"] > input:focus { outline: none; }
@@ -23,18 +25,12 @@ export const styles = `
 .fg-settings section { display:grid; gap:9px; }
 .fg-settings footer { flex-wrap:wrap; gap:10px; }
 .fg-settings small { font-size:11px; line-height:1.5; color:var(--plug-muted); overflow-wrap:anywhere; user-select:text; }
-.fg-settings :is(button, select) {
-  font:inherit; font-size:12px; color:inherit; border:1px solid var(--plug-border); border-radius:6px;
-  padding:4px 9px; background:var(--plug-surface); cursor:pointer; min-height:28px;
-}
 .fg-settings :is(select, .fg-choice) { width:140px; max-width:100%; }
-.fg-settings select { background:var(--plug-background); }
-.fg-settings :is(button, select):hover { background:var(--plug-hover); }
+.fg-settings .plug-appearance-row { padding:0; min-height:0; border:0; }
 .fg-settings .fg-choice { gap:0; }
 .fg-settings .fg-choice button { flex:1; padding-inline:4px; }
 .fg-settings .fg-choice button:first-child { border-radius:6px 0 0 6px; }
 .fg-settings .fg-choice button:last-child { border-radius:0 6px 6px 0; }
-.fg-settings button[aria-pressed=true] { background:var(--plug-selected); border-color:var(--plug-accent); }
 @container (max-width:320px) {
   .fg-settings .fg-row { flex-direction:column; align-items:stretch; }
   .fg-settings :is(select, .fg-choice) { width:100%; }

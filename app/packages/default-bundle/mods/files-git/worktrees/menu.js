@@ -1,4 +1,7 @@
 import { runGit } from './git.js';
+import { forms, formCss, layerCss } from '../generated/bundled-ui.js';
+
+const styles = `@scope ([data-worktree]) { ${formCss} ${layerCss} }`;
 
 const targets = new WeakMap();
 export const worktreesSetting = 'worktrees.enabled';
@@ -44,18 +47,20 @@ export async function provideMenu(ctx, target, placement, signal) {
 export const checkout = {
   slot: 'workspace.overlay', unframed: true,
   render(ctx) {
+    const { Button } = forms(ctx.React);
     const target = targets.get(ctx);
     const enabled = worktreesEnabled(ctx);
     if (enabled && target) return ctx.React.createElement(SpaceWorktree, { ctx, target });
-    return ctx.html`<div className="plug-overlay center"><section className="plug-modal narrow" role="dialog">
+    return ctx.html`<div data-worktree="" className="plug-overlay center"><style>${styles}</style><section className="plug-modal narrow" role="dialog">
       <p>${enabled ? 'Choose a worktree action from a Space menu.' : 'Worktrees are disabled in Files & Git settings.'}</p>
-      <button className="plug-btn" data-plug-overlay-focus onClick=${ctx.views.closeOverlay}>Close</button>
+      <${Button} data-plug-overlay-focus onClick=${ctx.views.closeOverlay}>Close<//>
     </section></div>`;
   },
 };
 
 function SpaceWorktree({ ctx, target }) {
   const { html, api } = ctx;
+  const { Button, Field } = forms(ctx.React);
   const { useState, useEffect } = ctx.React;
   useEffect(() => () => {
     if (targets.get(ctx) === target) targets.delete(ctx);
@@ -123,19 +128,19 @@ function SpaceWorktree({ ctx, target }) {
     catch (failure) { setError(String(failure?.message || failure)); }
     finally { setBusy(false); }
   };
-  return html`<div className="plug-overlay center" onMouseDown=${(event) => {
+  return html`<div data-worktree="" className="plug-overlay center" onMouseDown=${(event) => {
     if (!busy && event.target === event.currentTarget) close();
   }} onKeyDown=${(event) => {
     if (event.key === 'Escape' && !busy) { event.stopPropagation(); close(); }
   }}>
-    <section className="plug-modal narrow" role="dialog" aria-modal="true" aria-label=${mode === 'new' ? 'New worktree' : 'Open worktree'}>
+    <style>${styles}</style><section className="plug-modal narrow" role="dialog" aria-modal="true" aria-label=${mode === 'new' ? 'New worktree' : 'Open worktree'}>
       <div className="plug-modal-head"><span className="plug-modal-title">${mode === 'new' ? 'New worktree' : 'Open worktree'}</span></div>
       <div className="plug-modal-body">
         ${mode === 'new' && html`<label className="plug-field">Branch
           <span className="plug-hint">Choose a local branch or enter a new name.</span>
           <datalist id="plug-local-branches">${branches.map(name => html`<option key=${name} value=${name} />`)}</datalist>
         </label>`}
-        <input className="plug-input" list=${mode === 'new' ? 'plug-local-branches' : undefined} autoFocus data-plug-overlay-focus aria-label=${mode === 'new' ? 'Branch' : 'Search worktrees'}
+        <${Field} list=${mode === 'new' ? 'plug-local-branches' : undefined} autoFocus data-plug-overlay-focus aria-label=${mode === 'new' ? 'Branch' : 'Search worktrees'}
           value=${query} disabled=${busy || Boolean(created)} onChange=${(event) => {
             setQuery(event.target.value); setPreview(null);
           }} />
@@ -143,13 +148,13 @@ function SpaceWorktree({ ctx, target }) {
           <p style=${{overflowWrap:'anywhere'}}>${preview.path}</p>` : null}
         ${mode === 'open' ? (created ? [created] : target.worktrees)
           .filter((tree) => created || `${tree.branch || tree.head} ${tree.path}`.toLowerCase().includes(query.toLowerCase()))
-          .map((tree) => html`<p key=${tree.path}><button type="button" className="plug-btn" disabled=${busy}
-            onClick=${() => void run(() => open(tree))}>${tree.branch || tree.head} · ${tree.path}</button></p>`) : null}
+          .map((tree) => html`<p key=${tree.path}><${Button} disabled=${busy}
+            onClick=${() => void run(() => open(tree))}>${tree.branch || tree.head} · ${tree.path}<//></p>`) : null}
         ${error ? html`<p role="alert">${error}</p>` : null}
       </div>
       <div className="plug-modal-foot">
-        <button type="button" className="plug-btn" disabled=${busy} onClick=${close}>Cancel</button>
-        ${mode === 'new' ? html`<button type="button" className="plug-btn primary" disabled=${busy || !query.trim()}
+        <${Button} disabled=${busy} onClick=${close}>Cancel<//>
+        ${mode === 'new' ? html`<${Button} variant="primary" disabled=${busy || !query.trim()}
           onClick=${() => void run(async () => {
             verify();
             if (!preview) {
@@ -176,7 +181,7 @@ function SpaceWorktree({ ctx, target }) {
               return;
             }
             await open(tree);
-          })}>${preview ? (preview.branch ? 'Create branch and worktree' : 'Create worktree') : 'Preview destination'}</button>` : null}
+          })}>${preview ? (preview.branch ? 'Create branch and worktree' : 'Create worktree') : 'Preview destination'}<//>` : null}
       </div>
     </section>
   </div>`;

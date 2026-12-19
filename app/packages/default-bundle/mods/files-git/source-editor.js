@@ -3,7 +3,7 @@ import { feedbackActions } from './feedback.js';
 import { editorStyles } from './workers.js';
 
 // The panel tracks focus and selection through a textarea-shaped ref.
-export function sourceEditor(React) {
+export function sourceEditor(React, Breadcrumb) {
   const Surface = React.forwardRef(function Surface({ documentState: state, ...props }, ref) {
     const host = React.useRef(null);
     const instance = React.useRef(null);
@@ -37,9 +37,9 @@ export function sourceEditor(React) {
         const style = doc.createElement('style');
         style.textContent = editorStyles(engine.css, doc) + `
           .plug-blame { opacity: .7; font-style: italic; }
-          .plug-added { border-left: 3px solid var(--plug-success, #42a875); }
-          .plug-changed { border-left: 3px solid var(--plug-accent, #539adb); }
-          .plug-removed { border-bottom: 3px solid var(--plug-danger, #df6868); }
+          .plug-added { border-left: 3px solid var(--plug-done); }
+          .plug-changed { border-left: 3px solid var(--plug-accent); }
+          .plug-removed { border-bottom: 3px solid var(--plug-danger); }
         `;
         const container = doc.createElement('div');
         container.style.cssText = 'position:absolute;inset:0';
@@ -79,15 +79,14 @@ export function sourceEditor(React) {
     });
     if (failed) return React.createElement('textarea', { ...props, ref });
     return React.createElement(React.Fragment, null,
-      crumb && React.createElement('button', {
+      crumb && React.createElement(Breadcrumb, {
+        path: crumb, fallback: 'Outline',
         type: 'button', 'data-files-id': 'source-outline', title: 'Go to Symbol (Ctrl+Shift+O)',
         onClick: () => {
           instance.current?.focus();
           instance.current?.view.getAction('editor.action.quickOutline')?.run();
         },
-        style: { color: 'var(--plug-muted)', background: 'transparent', textAlign: 'left', border: 0,
-          fontSize: 11, cursor: 'pointer', padding: '3px 10px', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' },
-      }, crumb),
+      }),
       React.createElement('div', {
       ref: host, tabIndex: 0, 'data-files-id': props['data-files-id'],
       style: { ...props.style, position: 'relative', padding: 0, overflow: 'hidden' },
@@ -99,10 +98,6 @@ export function sourceEditor(React) {
 }
 
 function update(editor, element) {
-  const style = getComputedStyle(element);
-  const hex = (name, fallback) => {
-    const color = style.getPropertyValue('--plug-' + name).trim();
-    return /^#[0-9a-f]{6}$/i.test(color) ? color : fallback;
-  };
-  editor.update(parseFloat(style.fontSize), hex('background', '#0b0f14'), hex('foreground', '#dadfe5'));
+  const style = element.ownerDocument.defaultView.getComputedStyle(element);
+  editor.update(parseFloat(style.fontSize), element);
 }

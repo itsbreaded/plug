@@ -9,6 +9,10 @@
     "packages/*"
   ],
   "scripts": {
+    "test:bundled-ui": "node scripts/bundled-ui.mjs",
+    "build:ui": "node scripts/build-bundled-ui.mjs",
+    "pretest": "node scripts/build-bundled-ui.mjs",
+    "pretest:unit": "node scripts/build-bundled-ui.mjs",
     "predev": "node scripts/build-files-git.mjs && node scripts/build-detection.mjs && node scripts/build-automation-pipe.mjs",
     "prebuild": "node scripts/build-files-git.mjs && node scripts/build-detection.mjs",
     "pretest:files-git": "node scripts/build-files-git.mjs",

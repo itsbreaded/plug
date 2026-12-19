@@ -3,7 +3,6 @@ export default function create(plugBindings) {
 
   const readTextFile = plugBindings.actions.readTextFile;
   const settings = plugBindings.actions.settings;
-  const theme = plugBindings.actions.theme;
 
   const pathIsContained = plugBindings.fileAccess.pathIsContained;
   const writeWorkingFile = plugBindings.fileAccess.writeWorkingFile;
@@ -58,15 +57,13 @@ export default function create(plugBindings) {
 
   function createTextEditor(path, value, readonly) {
     const ext = path.split('.').pop().toLowerCase();
-    const markdown = isMarkdown(path),
-      palette = theme();
+    const markdown = isMarkdown(path);
     return UI.fieldState({
       language: markdown ? 'markdown' : (languages[ext] ?? ext),
       value,
       readonly,
       soft_wrap: markdown,
       font_family: settings().font_family,
-      syntax: { keyword: palette.ansi5, string: palette.ansi2, comment: palette.dim, function: palette.ansi4 },
     });
   }
 

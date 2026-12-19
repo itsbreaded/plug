@@ -146,6 +146,14 @@ try {
     await wait(select(id));
     await cdp.evaluate(select(id) + '.click()');
   };
+  // The replacement protocol moves the old file aside before publishing its successor.
+  const replaced = (path, matches) => () => {
+    try { return matches(read(path)); }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      return false;
+    }
+  };
   const check = async (fn, message) => {
     for (let i = 0; i < 60; i++) {
       if (fn()) return;
@@ -277,6 +285,26 @@ try {
     x: viewport.right - 90, y: viewport.y + 80, deltaX: 0, deltaY: 1150 });
   await wait('!' + diff + "?.textContent.includes('true')");
   await wait(old + '?.textContent === ' + diff + '?.textContent');
+  await cdp.evaluate(`(async () => {
+    const url = performance.getEntriesByType('resource').find(e => e.name.includes('/engine.js')).name;
+    const { editor } = await import(url);
+    const view = editor.getDiffEditors().find(item => item.getContainerDomNode().getRootNode() === ${root});
+    const pane = view.getModifiedEditor();
+    const line = pane.getVisibleRanges()[0].startLineNumber + 2;
+    pane.setSelection({ startLineNumber:line, startColumn:1, endLineNumber:line, endColumn:3 });
+    window.reviewState = () => [pane.getDomNode().isConnected, pane.getScrollTop(), pane.getSelection().toString()];
+    window.reviewBackground = () => getComputedStyle(pane.getDomNode().querySelector('.monaco-editor-background')).backgroundColor;
+  })()`);
+  await sleep(150);
+  const review = await cdp.evaluate('reviewState()');
+  assert.ok(review[0] && review[1] > 0);
+  const previousColor = await cdp.evaluate('reviewBackground()');
+  await cdp.evaluate('__plug.kernel.getApi().previewThemeHue(105)');
+  await wait('reviewBackground()!==' + JSON.stringify(previousColor));
+  assert.deepEqual(await cdp.evaluate('reviewState()'), review);
+  await cdp.evaluate('__plug.kernel.getApi().previewThemeHue(0)');
+  await wait('reviewBackground()===' + JSON.stringify(previousColor));
+  assert.deepEqual(await cdp.evaluate('reviewState()'), review);
   await click('diff-next');
   await wait(diff + "?.textContent.includes('line399')");
   await click('diff-previous');
@@ -323,13 +351,8 @@ try {
   assert.equal(git('show', ':change.txt'), fixture('after1', 'before2'));
   await click('source-discard-request');
   await click('source-discard-confirm');
-  await check(() => {
-    try { return read('change.txt') === fixture('after1', 'before2'); }
-    catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-      return false;
-    }
-  }, 'discard did not preserve the staged hunk');
+  await check(replaced('change.txt', text => text === fixture('after1', 'before2')),
+    'discard did not preserve the staged hunk');
   assert.equal(git('show', ':change.txt'), fixture('after1', 'before2'));
   console.log('PASS: cancel during verification, reject newer worktree edits and preserve staged content');
   await wait('!' + select('source-list-back'));
@@ -356,7 +379,7 @@ try {
   assert.ok(read('conflict.txt').includes('<<<<<<<'));
   await click('conflict-both');
   await click('conflict-confirm');
-  await check(() => read('conflict.txt').startsWith('ours1\ntheirs1\n'), 'did not keep both');
+  await check(replaced('conflict.txt', text => text.startsWith('ours1\ntheirs1\n')), 'did not keep both');
   await wait(select('conflict-next') + "?.textContent.includes('1/2')");
   await click('conflict-ours');
   await click('conflict-confirm');
@@ -382,7 +405,7 @@ try {
   assert.ok(read('conflict.txt').startsWith('ours1'));
   await click('file-save');
   const expected = threeBlocks('edited-ours1\ntheirs1', 'oursMiddle', 'theirs2');
-  await check(() => read('conflict.txt') === expected, 'edited result not saved');
+  await check(replaced('conflict.txt', text => text === expected), 'edited result not saved');
   await click('source-edit-toggle');
   await wait(root + "?.textContent.includes('edited-ours1')");
   assert.equal(read('conflict.txt'), expected);

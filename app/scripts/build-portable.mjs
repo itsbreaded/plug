@@ -55,6 +55,7 @@ for (const file of ['pipe.cjs', 'parity.json']) {
 fs.mkdirSync(path.join(outDir, 'bin'), { recursive: true });
 fs.copyFileSync(path.join(nativeOutput, 'bin', 'plug.exe'), path.join(outDir, 'bin', 'plug.exe'));
 for (const file of ['AUTOMATION.md', 'MODDING.md']) fs.copyFileSync(path.join(appDir, file), path.join(appRoot, file));
+fs.cpSync(path.join(appDir, 'bundled-ui'), path.join(appRoot, 'bundled-ui'), { recursive: true });
 fs.cpSync(path.join(appDir, 'skills'), path.join(appRoot, 'skills'), { recursive: true });
 fs.cpSync(path.join(appDir, 'packages', 'mod-template'), path.join(appRoot, 'packages', 'mod-template'), { recursive: true });
 fs.cpSync(path.join(appDir, 'resources'), path.join(appRoot, 'resources'), { recursive: true });

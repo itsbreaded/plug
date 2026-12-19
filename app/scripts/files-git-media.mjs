@@ -99,6 +99,10 @@ try {
   await input('');
   await wait(table + ".querySelector('[data-row]')?.textContent.includes('Alpha')");
   const handle = el('[role="table"] [role="separator"][aria-orientation="vertical"]');
+  await ev(handle + '.focus()');
+  const initialWidth = await ev(handle + '.ariaValueNow');
+  await cdp.key('ArrowRight', 'ArrowRight', 39);
+  await wait(handle + '.ariaValueNow == ' + (Number(initialWidth) + 10));
   const rect = await ev(handle + '.getBoundingClientRect().toJSON()');
   assert.ok(rect.width > 0);
   for (const [type, dx] of [['mousePressed', 0], ['mouseMoved', 45], ['mouseReleased', 45]])

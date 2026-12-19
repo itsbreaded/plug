@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
+import { appDir, deriveLayout, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 
 const run = prepareRun();
 run.env.PLUG_BACKGROUND_TEST = '1';
@@ -106,7 +106,7 @@ try {
   `).replaceAll("api.action('machine.", "fixtureAction('machine.")
     .replace("await api.addMachine(alias ?", "await fixtureAddMachine(alias ?");
   assert(fixture.includes('const fixtureAction'));
-  writeFileSync(join(run.appHome, 'layouts', 'machines-test.js'), fixture);
+  writeFileSync(join(run.appHome, 'layouts', 'machines-test.js'), deriveLayout(run, 'machines-test', fixture));
   await cdp.waitFor("window.__plug.getState().mods.layouts.some(l => l.id === 'machines-test')");
   await cdp.evaluate("window.__plug.setSettings({ layout: 'machines-test' })");
   await cdp.waitFor("window.__plug.getState().layout?.id === 'machines-test'");

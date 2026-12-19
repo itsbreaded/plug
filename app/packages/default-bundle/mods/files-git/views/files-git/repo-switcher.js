@@ -125,8 +125,8 @@ export default function create(plugBindings) {
 
     repoDot(summary, palette) {
       if (summary.error) return palette.dim;
-      if (summary.counts?.conflicts) return palette.ansi1;
-      if (summary.counts?.changed || summary.drafts) return palette.ansi3;
+      if (summary.counts?.conflicts) return palette.danger;
+      if (summary.counts?.changed || summary.drafts) return palette.warning;
       return null;
     },
 
@@ -536,7 +536,7 @@ export default function create(plugBindings) {
                     minWidth: 0,
                     borderRadius: 4,
                     cursor: 'pointer',
-                    '--fg-hover-background': `${palette.ansi1}22`,
+                    '--fg-hover-background': 'color-mix(in srgb, var(--plug-danger) 13%, transparent)',
                   },
                 },
                 UI.h(
@@ -548,7 +548,7 @@ export default function create(plugBindings) {
                       textOverflow: 'ellipsis',
                       overflow: 'hidden',
                       fontSize: 12,
-                      color: palette.ansi1,
+                      color: palette.danger,
                     },
                   },
                   'Close',
@@ -623,8 +623,8 @@ export default function create(plugBindings) {
                   justifyContent: 'center',
                   borderRadius: 3,
                   cursor: 'pointer',
-                  '--fg-hover-background': `${palette.ansi1}22`,
-                  '--fg-hover-color': palette.ansi1,
+                  '--fg-hover-background': 'color-mix(in srgb, var(--plug-danger) 13%, transparent)',
+                  '--fg-hover-color': palette.danger,
                 },
               },
               UI.h('div', { style: { fontSize: 12, color: palette.muted } }, '×'),

@@ -143,20 +143,7 @@ export default function create(plugBindings) {
           this.imageViewports[0].actual === actual,
         );
       const bar =
-        toolbar ??
-        UI.h('div', {
-          style: {
-            display: 'flex',
-            minHeight: 30,
-            paddingInline: 8,
-            gap: 4,
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            flex: 'none',
-            borderBottom: '1px solid',
-            borderColor: palette.border,
-          },
-        });
+        toolbar ?? UI.h(UI.Toolbar, { label: 'Comparison actions', style: { borderBottom: '1px solid ' + palette.border } });
       return UI.h(
         'div',
         { style: { display: 'flex', flexDirection: 'column', flex: '1 1 0%', minHeight: 0, minWidth: 0 } },
@@ -356,20 +343,7 @@ export default function create(plugBindings) {
       const blocks = this.conflictBlocks ?? [];
       const index = Math.min(this.block ?? 0, blocks.length - 1);
       const bar =
-        toolbar ??
-        UI.h('div', {
-          style: {
-            display: 'flex',
-            minHeight: 30,
-            paddingInline: 8,
-            gap: 4,
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            flex: 'none',
-            borderBottom: '1px solid',
-            borderColor: palette.border,
-          },
-        });
+        toolbar ?? UI.h(UI.Toolbar, { label: 'Comparison actions', style: { borderBottom: '1px solid ' + palette.border } });
       return UI.decorate(
         UI.when(
           UI.h(
@@ -566,8 +540,8 @@ export default function create(plugBindings) {
                   ? UI.h(
                       'div',
                       { style: { display: 'flex', flex: 'none', gap: 4, fontSize: 11 } },
-                      additions > 0 ? UI.h('div', { style: { color: palette.ansi2 } }, `+${additions}`) : null,
-                      deletions > 0 ? UI.h('div', { style: { color: palette.ansi1 } }, `−${deletions}`) : null,
+                      additions > 0 ? UI.h('div', { style: { color: palette.done } }, `+${additions}`) : null,
+                      deletions > 0 ? UI.h('div', { style: { color: palette.danger } }, `−${deletions}`) : null,
                     )
                   : null,
               ),
@@ -607,7 +581,7 @@ export default function create(plugBindings) {
                     },
                     UI.h(
                       'div',
-                      { style: { flex: '1 1 0%', minWidth: 0, fontSize: 11, color: palette.ansi3 } },
+                      { style: { flex: '1 1 0%', minWidth: 0, fontSize: 11, color: palette.warning } },
                       'The lines changed. Select them again to save this note.',
                     ),
                     button('diff-note-cancel', 'Cancel', palette, (_e, cx) => this.cancelNote(cx)),
@@ -747,7 +721,7 @@ export default function create(plugBindings) {
                 },
                   UI.h('div', { style: { padding: '3px 9px', background: palette.raised } }, 'Base \u2192 ' + side),
                   React.createElement(ReviewEditor, {
-                    id: 'conflict-' + side, palette, size: codeSize, path: file.path,
+                    id: 'conflict-' + side, size: codeSize, path: file.path,
                     before: result.versions.Base, after: result.versions[side], full: true,
                   }))))
           : this.markdownSide
@@ -781,7 +755,6 @@ export default function create(plugBindings) {
                   owner: this,
                   split: this.split,
                   ignoreWhitespace: !result.versions && this.ignoreWhitespace,
-                  palette,
                   size: codeSize,
                   path: file.path,
                   before: result.versions ? result.versions[this.stageSide] : result.before,

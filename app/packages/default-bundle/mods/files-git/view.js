@@ -1,3 +1,4 @@
+import { forms, layers } from './generated/bundled-ui.js';
 import { feedback } from './feedback.js';
 import { desktop, dispatch } from './desktop.js';
 import { workspace } from './workspace.js';
@@ -166,7 +167,6 @@ export function palette(t) {
     input: t.input ?? t.border,
     canvas: t.canvas ?? t.background,
     popover: t.popover ?? t.raised,
-    ...Object.fromEntries((t.ansi ?? []).map((color, i) => ['ansi' + i, color])),
     solid: t.solid ?? t.accent,
     solid_foreground: t.solid_foreground ?? onAccent,
     accent_foreground: onAccent,
@@ -211,16 +211,9 @@ function Peek({ ctx, target, close }) {
       busy(false);
     }
   }
-  const button = {
-    background: 'var(--plug-surface)',
-    color: 'var(--plug-foreground)',
-    border: '1px solid var(--plug-border)',
-    borderRadius: 5,
-    padding: '4px 9px',
-    cursor: 'pointer',
-  };
+  const { Button } = forms(ctx.React);
   return h(
-    'dialog',
+    layers(ctx.React).Dialog,
     {
       ref,
       onCancel: close,
@@ -255,8 +248,8 @@ function Peek({ ctx, target, close }) {
       ),
       t.machine && h('span', null, t.machine),
       error && h('span', { role: 'alert' }, error),
-      h('button', { style: button, disabled: pending, onClick: keep }, 'Keep as tab'),
-      h('button', { style: button, onClick: close }, 'Close'),
+      h(Button, { pending, onClick: keep }, 'Keep as tab'),
+      h(Button, { onClick: close }, 'Close'),
     ),
     h(
       'div',
@@ -570,7 +563,7 @@ export async function mount(ctx, cx, root, placement, services) {
           }
         },
       },
-      h('button', { type: 'button', className: 'plug-btn', onClick: () => close() }, 'Close'),
+      h(forms(ctx.React).Button, { onClick: () => close() }, 'Close'),
       h('p', null, prompt),
       content,
     );
@@ -870,7 +863,7 @@ export async function mount(ctx, cx, root, placement, services) {
                 ...(placement.tree && {
                   borderRadius: 8,
                   border: '1px solid var(--plug-border)',
-                  boxShadow: '0 12px 42px #0009',
+                  boxShadow: '0 12px 42px var(--plug-shadow)',
                 }),
                 background: 'var(--plug-background)',
                 zIndex: 20,

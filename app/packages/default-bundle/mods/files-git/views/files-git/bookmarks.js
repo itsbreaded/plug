@@ -132,8 +132,8 @@ export default function create(plugBindings) {
       this.error = null;
       this.name.blur();
       this.path.blur();
-      this.onClosed?.();
       this.returnFocus();
+      this.onClosed?.();
       cx.notify();
     }
 
@@ -155,13 +155,7 @@ export default function create(plugBindings) {
       else list.push(entry);
       book[dialog.machine] = list.slice(0, MAX_PER_MACHINE);
       saveBookmarks(book);
-      this.dialog = null;
-      this.error = null;
-      this.onClosed?.();
-      this.name.blur();
-      this.path.blur();
-      this.returnFocus();
-      cx.notify();
+      this.closeDialog(cx);
     }
 
     remove(cx, machine, id) {

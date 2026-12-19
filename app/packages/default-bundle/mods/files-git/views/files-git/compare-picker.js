@@ -1,10 +1,12 @@
+import { searchPicker } from '../../generated/bundled-ui.js';
+
 export default function create(plugBindings) {
   const UI = plugBindings.ui;
 
   const isWorkingTree = plugBindings.git.isWorkingTree;
   const WORKING_TREE = plugBindings.git.WORKING_TREE;
 
-  const { activate, button, field, moveIndex, pickerStyle } = plugBindings.widgets;
+  const { button, field, pickerStyle } = plugBindings.widgets;
 
   const WORKING_OPTION = { name: WORKING_TREE, value: WORKING_TREE };
   const HEAD_OPTION = { name: 'HEAD', value: 'HEAD' };
@@ -68,8 +70,12 @@ export default function create(plugBindings) {
       this.selected = -1;
     }
 
-    matches() {
-      return [HEAD_OPTION, WORKING_OPTION, ...this.refs].filter(ref => ref.name.toLowerCase().includes(this.query));
+    picker(cx) {
+      return searchPicker({
+        items: [HEAD_OPTION, WORKING_OPTION, ...this.refs], query: this.query, text: ref => ref.name,
+        index: this.selected, move: i => { this.selected = i; this.scroll.scroll_to_item(i); },
+        choose: ref => ref ? UI.invoke((_e, task) => this.choose(ref, task)) : this.compare(cx), close: () => this.close(),
+      });
     }
 
     choose(ref, cx) {
@@ -80,25 +86,26 @@ export default function create(plugBindings) {
     }
 
     submit(cx) {
-      const pick = this.endpoint && this.matches()[this.selected];
-      if (pick) this.choose(pick, cx);
+      if (this.endpoint) this.picker(cx).key('enter');
       else this.compare(cx);
     }
 
     key(event, cx) {
       if (!this.endpoint) return;
-      if (event.key === 'escape') this.close();
-      else if (['up', 'down'].includes(event.key)) {
-        this.selected = moveIndex(this.selected, event.key, this.matches().length);
-        this.scroll.scroll_to_item(this.selected);
-      } else return;
+      if (!['escape', 'up', 'down'].includes(event.key)) return;
+      this.picker(cx).key(event.key);
       cx.stop_propagation();
       cx.notify();
     }
 
-    options(palette, matches) {
+    listId() {
+      return 'compare-refs-' + this.endpoint;
+    }
+
+    options(palette, picker) {
+      const { matches } = picker;
       return UI.h('div', {
-        'data-files-id': 'compare-ref-options',
+        'data-files-id': 'compare-ref-options', role: 'listbox', id: this.listId(), 'aria-label': 'Git refs',
         onMouseDown: event => event.preventDefault(),
         onWheel: event => event.stopPropagation(),
         style: { ...pickerStyle(palette, { left: 46, top: 'calc(100% + 4px)' }, 'min(240px, 35vh)'),
@@ -108,13 +115,14 @@ export default function create(plugBindings) {
         style: { height: matches.length * 25, flexShrink: 1, minHeight: 0 },
         rowKey: i => matches[i].value,
         build: ({ start, end }) => matches.slice(start, end).map((ref, i) =>
-          activate(UI.h('div', {
+          UI.h('div', {
+            ...picker.option(start + i), id: this.listId() + '-' + (start + i),
             'data-files-id': 'ref-' + ref.value, title: ref.value,
             style: { lineHeight: '25px', paddingInline: 8, borderRadius: 4, whiteSpace: 'nowrap',
               textOverflow: 'ellipsis', overflow: 'hidden', cursor: 'pointer',
               background: start + i === this.selected ? palette.selected : 'transparent',
               '--fg-hover-background': palette.hover },
-          }, ref.name), ref.name, (_event, cx) => this.choose(ref, cx))),
+          }, ref.name)),
       }));
     }
 
@@ -122,7 +130,8 @@ export default function create(plugBindings) {
       const base = this.ref('base'), target = this.ref('target');
       const ready = base && target;
       const workingComparison = isWorkingTree(base) || isWorkingTree(target);
-      const matches = this.endpoint ? this.matches() : [];
+      const picker = this.endpoint && this.picker();
+      const matches = picker?.matches ?? [];
       const dismiss = (_e, cx) => { this.close(); cx.notify(); };
       return UI.h(
         'div',
@@ -160,7 +169,12 @@ export default function create(plugBindings) {
             },
             UI.h('div', { style: { width: 42, color: palette.dim } }, label),
             field('compare-' + name, this[name], palette, {
-              'aria-label': label,
+              'aria-label': label, role: 'combobox',
+              'aria-expanded': this.endpoint === name && !!matches.length,
+              ...(this.endpoint === name && matches.length && {
+                'aria-controls': this.listId(),
+                'aria-activedescendant': this.selected < 0 ? undefined : this.listId() + '-' + this.selected,
+              }),
               onClick: UI.bind((_e, cx) => this.open(name, cx)),
             }),
             this.ref(name) === 'HEAD' && state.snapshot?.branch &&
@@ -178,7 +192,7 @@ export default function create(plugBindings) {
               false,
               name === 'target' ? 'Choose source branch' : 'Choose destination branch',
             ), { onMouseDown: e => e.preventDefault(), 'aria-expanded': this.endpoint === name && !!matches.length }),
-            this.endpoint === name && matches.length > 0 && this.options(palette, matches),
+            this.endpoint === name && matches.length > 0 && this.options(palette, picker),
           ),
         ),
         ready && !workingComparison

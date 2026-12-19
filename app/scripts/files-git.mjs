@@ -242,7 +242,8 @@ try {
   await click('source-unpushed:folder:assets');
   await wait(select('source-unpushed:folder:assets/icons'));
   assert.equal((await measure()).total, middle.total);
-  await click('stage-changes-other.js');
+  await cdp.evaluate(select('stage-changes-other.js') + '.focus()');
+  await cdp.key('Enter', 'Enter', 13, { text: '\r' });
   await wait(select('stage-staged-other.js'));
   assert.equal(git('diff', '--cached', '--name-only').trim(), 'other.js');
   await click('stage-staged-other.js');
@@ -353,6 +354,11 @@ try {
   const drag = (type, delta, buttons) => cdp.send('Input.dispatchMouseEvent', {
     type, x: edge.x + delta, y: edge.y + 28, button: 'left', buttons, clickCount: 1,
   });
+  await cdp.evaluate(divider + '.focus()');
+  await cdp.key('ArrowRight', 'ArrowRight', 39);
+  await wait(divider + '.getBoundingClientRect().x > ' + edge.x);
+  await cdp.key('ArrowLeft', 'ArrowLeft', 37);
+  await wait('Math.abs(' + divider + '.getBoundingClientRect().x - ' + edge.x + ') < 2');
   await drag('mousePressed', 0, 1);
   await drag('mouseMoved', 44, 1);
   await drag('mouseReleased', 44, 0);
@@ -511,7 +517,7 @@ try {
     const surface = engine.mount(node, state, text => { state.text = text; });
     const model = state.sourceModel;
     const view = engine.editor.getEditors().find(v => v.getModel() === model);
-    const update = () => surface.update(14, '#0b0f14', '#dadfe5');
+    const update = () => surface.update(14, document.documentElement);
     update();
     const registered = !!view.getAction('actions.find');
     const get = model.getValue.bind(model);

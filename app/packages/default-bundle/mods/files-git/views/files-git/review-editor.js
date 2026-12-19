@@ -4,7 +4,7 @@ import { editorStyles } from '../../workers.js';
 // Each mounted comparison owns its models. No global Monaco instance or stylesheet.
 export function createReviewEditor(React) {
   const h = React.createElement;
-  return function Review({ id, feedback, before, after, path, owner, ignoreWhitespace, size, full, context, palette, split }) {
+  return function Review({ id, feedback, before, after, path, owner, ignoreWhitespace, size, full, context, split }) {
     const host = React.useRef(null);
     const editor = React.useRef(null);
     const [error, report] = React.useState('');
@@ -59,7 +59,7 @@ export function createReviewEditor(React) {
         cleanups.push(() => view.dispose());
         view.setModel({ original, modified });
         theme.current = engine.applyTheme;
-        if (palette?.background && palette.foreground) engine.applyTheme(palette.background, palette.foreground);
+        engine.applyTheme(element);
         if (!owner) return;
         owner.range = owner.result?.initialRange;
         const left = view.getOriginalEditor(), right = view.getModifiedEditor();
@@ -104,8 +104,8 @@ export function createReviewEditor(React) {
       };
     }, [before, after, owner, path]);
     React.useLayoutEffect(() => {
-      if (palette?.background && palette.foreground) theme.current?.(palette.background, palette.foreground);
-    }, [palette?.background, palette?.foreground]);
+      theme.current?.(host.current);
+    });
     React.useLayoutEffect(() => { editor.current?.(options.current); }, [full, context, size, split, ignoreWhitespace]);
     return h('div', { style: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0 } },
       error && h('span', { role: 'alert' }, error),

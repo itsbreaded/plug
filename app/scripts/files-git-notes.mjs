@@ -97,8 +97,13 @@ try {
   await click(select('file-find-close'));
   await cdp.evaluate('window.__plug.setSettings({ theme: "light" })');
   await wait(find('article.light'));
+  const diagramColors = () => cdp.evaluate('[' + [
+    ['.diagram','backgroundColor'], ['.diagram text','fill'], ['.diagram .flowchart-link','stroke'], ['.shiki span','color'],
+  ].map(([selector,key]) => 'getComputedStyle(' + find(selector) + ').' + key).join(',') + ']');
+  const light = await diagramColors();
   await cdp.evaluate('window.__plug.setSettings({ theme: "dark" })');
   await wait(find('article:not(.light)'));
+  (await diagramColors()).forEach((value, i) => assert.notEqual(value, light[i]));
   const preview = "document.querySelector('[data-markdown]')";
   await cdp.evaluate(preview + '.scrollTop = 145');
   await click(select('markdown-Source'));

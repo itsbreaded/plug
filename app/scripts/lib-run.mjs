@@ -90,6 +90,15 @@ export function resolveOmpPath() {
   return null;
 }
 
+// Derived test Layouts need their own copy of the default Layout's local modules.
+export function deriveLayout(run, id, source) {
+  const layouts = join(appDir, 'packages/default-bundle/layouts');
+  const target = join(run.appHome, 'layouts', id);
+  fs.cpSync(join(layouts, 'default'), target, { recursive: true });
+  return (source ?? fs.readFileSync(join(layouts, 'default.js'), 'utf8'))
+    .replaceAll('./default/generated/', './' + id + '/generated/');
+}
+
 export function prepareRun(options = {}) {
   const prefix = options.prefix || 'plug-app';
   const runId = options.runId || `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -492,6 +501,7 @@ export class Cdp {
   }
 
   send(method, params = {}) {
+    if (this.ws?.readyState !== 1) return Promise.reject(new Error('CDP closed'));
     return new Promise((resolveP, rejectP) => {
       const id = ++this.id;
       this.pending.set(id, { resolve: resolveP, reject: rejectP });

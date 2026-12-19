@@ -159,8 +159,8 @@ export default function create(plugBindings) {
       this.request = null;
       this.context = null;
       this.input.blur();
-      this.onClosed?.();
       if (restoreFocus) this.returnFocus();
+      this.onClosed?.();
       cx.notify();
     }
 
@@ -322,14 +322,14 @@ export default function create(plugBindings) {
         this.content === true && UI.h('div', { style: { display: 'flex', gap: 3, alignItems: 'center' } },
           ...[['caseSensitive', 'Aa', 'Match case'], ['word', 'ab', 'Whole word'], ['regex', '.*', 'Extended regular expression'],
             ['filters', 'Paths', 'Include or exclude globs']].map(([key, label, title]) =>
-            button('search-' + key, label, palette, (_, task) => {
+            UI.decorate(button('search-' + key, label, palette, (_, task) => {
               this.flags[key] = !this.flags[key];
               this.selected = 0;
               this.pendingSubmit = false;
               this.search(task);
               this.input.focus();
               task.notify();
-            }, !!this.flags[key], title))),
+            }, !!this.flags[key], title), { 'aria-pressed': !!this.flags[key] }))),
         this.content === true && this.flags.filters && UI.h('div', { style: { display: 'flex', gap: 4 } },
           field('search-include', this.include, palette), field('search-exclude', this.exclude, palette)),
         this.limited ? message(`Showing files from the first ${FILE_LIMIT} paths`, palette) : null,

@@ -826,7 +826,7 @@ export default function create(plugBindings) {
                   borderRadius: 3,
                   background: palette.raised,
                   fontSize: 9.5,
-                  color: palette.ansi3,
+                  color: palette.warning,
                 },
               },
               'unsaved',
@@ -880,7 +880,7 @@ export default function create(plugBindings) {
                     UI.h('div', {
                       style: {
                         fontSize: 11.5,
-                        color: palette.ansi1,
+                        color: palette.danger,
                         whiteSpace: 'nowrap',
                         textOverflow: 'ellipsis',
                         overflow: 'hidden',
@@ -1028,7 +1028,7 @@ export default function create(plugBindings) {
               },
               UI.h(
                 'div',
-                { style: { flex: '1 1 0%', minWidth: 0, fontSize: 11.5, color: palette.ansi3 } },
+                { style: { flex: '1 1 0%', minWidth: 0, fontSize: 11.5, color: palette.warning } },
                 'This card is no longer in the folder. Your draft is preserved.',
               ),
               button('obsidian-locate', 'Choose another…', palette, (_e, task) => this.toggleList(task)),

@@ -149,7 +149,7 @@ export function reading(engine, view, model, onSymbols) {
       path.push(item.name);
       items = item.children;
     }
-    onSymbols?.(outline.length ? path.join('  /  ') || 'Outline' : '');
+    onSymbols?.(outline.length ? path : null);
   }
   async function refresh() {
     const revision = model.getVersionId();

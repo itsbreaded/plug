@@ -1,3 +1,4 @@
+import { forms, formCss } from './generated/bundled-ui.js';
 import createSettings from './views/files-git/panel-settings.js';
 import { folderBrowser, isAbsoluteFolder } from './views/files-git/folder-browser.js';
 import { directoryListing } from './views/files-git/directory-list.js';
@@ -77,6 +78,7 @@ function RemoteFolder({ ctx, machine, folder, anchor, close }) {
 
 function MarkdownFolders({ ctx }) {
   const { html, React } = ctx;
+  const { Button, Select, SettingsRow } = forms(React);
   const { panelSettings, setVaultFolder } = createSettings({ ctx });
   const world = ctx.api.useWorld();
   const vaults = panelSettings().vaults;
@@ -101,12 +103,13 @@ function MarkdownFolders({ ctx }) {
   }
 
   return html`<div data-setting-key="vaults">
-    ${machines.length > 0 && html`<label className="plug-appearance-row">Machine
-      <select className="plug-select" value=${current} disabled=${busy} onChange=${e => { setAnchor(null); select(e.target.value); }}>
+    <style>${`@scope ([data-setting-key=vaults]) { ${formCss} }`}</style>
+    ${machines.length > 0 && html`<${SettingsRow}>Machine
+      <${Select} value=${current} disabled=${busy} onChange=${e => { setAnchor(null); select(e.target.value); }}>
         <option value="">This computer</option>
         ${machines.map(name => html`<option key=${name} value=${name}>${name}</option>`)}
-      </select>
-    </label>`}
+      <//>
+    <//>`}
     <div className="plug-appearance-row" style=${{flexWrap:'wrap'}}>
       <span style=${{flex:'1 1 140px',minWidth:0}}>Markdown cards folder
         <span className="plug-hint" style=${{display:'block',overflowWrap:'anywhere',userSelect:'text'}}>
@@ -114,8 +117,8 @@ function MarkdownFolders({ ctx }) {
         </span>
       </span>
       ${anchor && current && React.createElement(RemoteFolder, { ctx, machine: current, folder, anchor, close: () => setAnchor(null) })}
-      <button className="plug-btn small" disabled=${busy} onClick=${event => current ? setAnchor(event.currentTarget) : save()}>${folder ? 'Change…' : 'Choose…'}</button>
-      ${folder && html`<button className="plug-btn small" disabled=${busy} onClick=${() => save('')}>Clear</button>`}
+      <${Button} variant="small" disabled=${busy} onClick=${event => current ? setAnchor(event.currentTarget) : save()}>${folder ? 'Change…' : 'Choose…'}<//>
+      ${folder && html`<${Button} variant="small" disabled=${busy} onClick=${() => save('')}>Clear<//>`}
     </div>
   </div>`;
 }

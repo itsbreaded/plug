@@ -1,0 +1,75 @@
+import { expect, it, vi } from 'vitest';
+import * as React from 'react';
+import { forms } from '../bundled-ui/forms.js';
+import { layers } from '../bundled-ui/layers.js';
+import { searchPicker, treeKey } from '../bundled-ui/navigation.js';
+import { target } from '../bundled-ui/viewport.js';
+
+it('keeps inputs and native dialogs mounted when a consumer rerenders', () => {
+  expect(forms(React).Field).toBe(forms(React).Field);
+  expect(layers(React).Dialog).toBe(layers(React).Dialog);
+  const click = vi.fn();
+  const button = forms(React).Button({ pending: true, onClick: click });
+  expect(button.props).toMatchObject({ type: 'button', disabled: true, 'aria-busy': true });
+  const event = { key: 'Enter', stopPropagation: vi.fn(), preventDefault: vi.fn() };
+  button.props.onKeyDown(event);
+  expect(event.stopPropagation).toHaveBeenCalledOnce();
+  expect(event.preventDefault).not.toHaveBeenCalled();
+  button.props.onKeyDown({ ...event, repeat: true });
+  expect(event.preventDefault).toHaveBeenCalledOnce();
+});
+
+it('keeps feature identities and pointer selection separate from the search label', () => {
+  const choose = vi.fn(), move = vi.fn(), close = vi.fn();
+  const params = {
+    items: [{ id:1, label:'main' }, { id:2, label:'main' }, { id:3, label:'work' }],
+    text: (row: {label:string}) => row.label, query: ' MAI ', index: 1, choose, move, close,
+  };
+  const picker = searchPicker(params);
+  expect(picker.matches).toHaveLength(2);
+  picker.key('enter');
+  expect(choose).toHaveBeenLastCalledWith(params.items[1]);
+  picker.option(0).onClick();
+  expect(choose).toHaveBeenLastCalledWith(params.items[0]);
+  picker.key('down');
+  expect(move).toHaveBeenLastCalledWith(0);
+  searchPicker({ ...params, wrap:false }).key('down');
+  expect(move).toHaveBeenLastCalledWith(1);
+  expect(picker.key('escape')).toBe(true);
+  expect(close).toHaveBeenCalledOnce();
+  expect(picker.key('tab')).toBe(false);
+});
+
+it('navigates visible tree nodes and scrolls past noninteractive rows', () => {
+  const move = vi.fn(), open = vi.fn();
+  const rows = [{ id:'a' }, { id:'error' }, { id:'b', parent:'a' }];
+  type Row = typeof rows[number];
+  const tree = {
+    rows, id:(item:Row) => item.id, cursor:'a', parent:(item:Row) => item.parent,
+    expanded:(item:Row) => item.id === 'a' ? true : undefined,
+    selectable:(item:Row) => item.id !== 'error', move, open,
+  };
+  treeKey('right', tree);
+  expect(move).toHaveBeenLastCalledWith('b', 2);
+  treeKey('left', { ...tree, cursor:'b' });
+  expect(move).toHaveBeenLastCalledWith('a', 0);
+  treeKey('left', tree);
+  expect(open).toHaveBeenCalledWith(rows[0]);
+  expect(treeKey('down', { ...tree, rows:[] })).toBe(false);
+  const scroll = target();
+  scroll.scroll_to_item(2);
+  expect(scroll.pendingScroll).toEqual([2, 'nearest']);
+});
+
+it('packages only local UI dependencies for each entry', async () => {
+  const jira = await import('../packages/default-bundle/mods/jira/generated/bundled-ui.js');
+  const layout = await import('../packages/default-bundle/layouts/default/generated/bundled-ui.js');
+  const files = await import('../packages/default-bundle/mods/files-git/generated/bundled-ui.js');
+  expect(Object.keys(jira).sort()).toEqual(['formCss', 'forms']);
+  expect(layout.searchPicker).toBeTypeOf('function');
+  expect(files.searchPicker).toBeTypeOf('function');
+  expect(files.viewport).toBeTypeOf('function');
+  expect(layout).not.toHaveProperty('viewport');
+  expect(files.formCss).toBe(jira.formCss);
+  expect(layout.formCss).toBe(jira.formCss);
+});

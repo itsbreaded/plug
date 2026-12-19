@@ -52,12 +52,13 @@ it('requires new evidence in the relevant area even when closing a gap', () => {
 
 it('pairs product changes with evidence in the single product spec', () => {
   const product = [...changedFiles()].filter(file =>
-    /^(?:optional\/|app\/(?:src\/|packages\/|skills\/|scripts\/|resources\/|electron\.vite\.config\.ts|runner\.mjs|package(-lock)?\.json$))/.test(file));
+    /^(?:optional\/|app\/(?:src\/|bundled-ui\/|packages\/|skills\/|scripts\/|resources\/|electron\.vite\.config\.ts|runner\.mjs|package(-lock)?\.json$))/.test(file));
   if (!product.length) return;
   const specs = rows(index);
   const changed = changedAreas(rows(git('show', base + ':specs/README.md')), specs);
   // Shared services span multiple areas. Review their callers in addition to these dedicated routes.
   const routes: [RegExp, string[]][] = [
+    [/^app\/bundled-ui\//, ['05']],
     [/^optional\//, ['05']],
     [/^app\/packages\/default-bundle\/mods\/session-restoration\//, ['06']],
     [/^app\/scripts\/helper-(sidebar|peer)\.mjs$/, ['14']],
