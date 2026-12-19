@@ -14,7 +14,7 @@ export function RecoveryList({ ctx, panes, onCheck }) {
     <details>
       <summary style=${{cursor:'pointer', color:'var(--plug-accent)'}}>What can Plug restore?</summary>
       <div style=${{fontSize:12, marginTop:6, lineHeight:1.5}}>
-        <p>Agents register conversations with herdr-core. Plug cannot check registration or install recovery hooks.</p>
+        <p>Agents register conversations with herdr-core. Plug cannot verify registration. Shared hook settings are separate from native recovery.</p>
         <p style=${{marginTop:6}}>Hibernate is unavailable because Plug cannot prevent an automatic restart. Wake is unavailable because Plug cannot reserve the shell for that conversation.</p>
       </div>
     </details>

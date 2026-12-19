@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { actions, applyKit } from '../packages/default-bundle/mods/session-restoration/herdr-kit.mjs';
 import plugin, { checkPane, observe, recoveryStatus } from '../packages/default-bundle/mods/session-restoration/main.js';
 
 it('separates terminal keep from agent reports and avoids stale remote status', () => {
@@ -33,6 +34,37 @@ it('uses each connected core version and separates a stale layout from a disconn
   expect(recoveryStatus(local)[0]).toMatchObject({ connected: false, coreVersion: null });
 });
 
+it('limits experimental recovery to supported gaps and leaves conflicting installations alone', () => {
+  const runtime = { state: 'installed', files: [], stale: false };
+  const unit = { id: 'codex', target: 'hooks.json', current: true, state: 'missing' };
+  for (const id of ['codex', 'claude', 'hermes:default', 'shell:ps7', 'shell:ps5']) {
+    expect(actions({ ...unit, id }, runtime, true)).toEqual(['Install']);
+  }
+  for (const id of ['pi:default', 'omp:default', 'hermes:test,all', 'all', 'unknown']) {
+    expect(actions({ ...unit, id }, runtime, true)).toEqual([]);
+  }
+  expect(actions(unit, runtime, false)).toEqual([]);
+  expect(actions({ ...unit, current: false }, runtime, true)).toEqual([]);
+  expect(actions(unit, { ...runtime, stale: true }, true)).toEqual([]);
+  expect(actions({ ...unit, state: 'partial' }, runtime, true)).toEqual(['Repair', 'Remove']);
+  expect(actions({ ...unit, state: 'installed' }, runtime, false)).toEqual(['Remove']);
+  expect(actions({ ...unit, state: 'unreadable' }, runtime, true)).toEqual([]);
+});
+
+it('rechecks the selected hook before handing a change to the external kit', async () => {
+  const runtime = { state: 'installed', files: [] };
+  const unit = { id: 'codex', target: 'hooks.json', current: true, state: 'missing' };
+  const run = vi.fn(async () => ({ code: 0, stdout: JSON.stringify({
+    product: 'HerdrSessionResume', schema: 1, platform: 'windows', runtime,
+    harnesses: [{ ...unit, target: 'another-profile/hooks.json' }],
+  }) }));
+  const ctx = { signal: new AbortController().signal, host: { run,
+    readTextIfExists: async () => JSON.stringify({ product: 'HerdrSessionResume' }) } };
+  await expect(applyKit(ctx, { source: 'kit', runtime }, unit, 'Install')).rejects.toThrow(/changed/);
+  expect(run).toHaveBeenCalledOnce();
+  expect(run).toHaveBeenCalledWith('powershell.exe', expect.arrayContaining(['-StatusJson']), undefined, 120000);
+});
+
 function fixture() {
   const peer = { name: 'peer', connected: true, raw: { id: 'first' } };
   const pane = { type: 'block', id: 'p', content: { terminal: 't1' } };
@@ -50,7 +82,7 @@ function fixture() {
 
 it.each([
   ['codex', 'herdr:openai-codex'], ['claude', 'Claude Code'], ['pi', 'Pi'],
-  ['omp', 'oh-my-pi'], ['other', 'private-name'],
+  ['hermes', 'hermes-agent'], ['omp', 'oh-my-pi'], ['other', 'private-name'],
 ])('allows independent recovery opt-out for %s', async (key, app) => {
   const { world, terminal, history, update } = fixture();
   expect(plugin.settings).toContainEqual(expect.objectContaining({ key, default: true }));

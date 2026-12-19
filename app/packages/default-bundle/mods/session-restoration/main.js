@@ -1,3 +1,4 @@
+import { HerdrKit } from './herdr-kit.mjs';
 import { RecoveryList } from './recovery-list.mjs';
 
 // Only remember where an agent reported. These observations never authorize a
@@ -5,10 +6,10 @@ import { RecoveryList } from './recovery-list.mjs';
 const observations = new WeakMap();
 const agents = new Map([
   ['codex', 'Codex'], ['claude', 'Claude Code'], ['pi', 'Pi'],
-  ['omp', 'OMP'], ['other', 'Other agents'],
+  ['omp', 'OMP'], ['hermes', 'Hermes'], ['other', 'Other agents'],
 ]);
 const aliases = new Map([
-  ['pi', 'pi'], ['omp', 'omp'], ['ohmypi', 'omp'],
+  ['hermes', 'hermes'], ['hermesagent', 'hermes'], ['pi', 'pi'], ['omp', 'omp'], ['ohmypi', 'omp'],
   ['codex', 'codex'], ['codexcli', 'codex'], ['openaicodex', 'codex'],
   ['claude', 'claude'], ['claudecode', 'claude'],
 ]);
@@ -261,12 +262,13 @@ function RecoveryPanel({ ctx, dismiss }) {
 }
 
 function RecoverySettings({ ctx }) {
-  const settings = ctx.api.useSettings();
+  const settings = [...disabledAgents(ctx)].join(',');
   // Apply changes even when no new terminal snapshot arrives.
   ctx.React.useEffect(() => observations.get(ctx)?.refresh(), [ctx, settings]);
   return ctx.html`<div className="plug-settings-pad plug-hint">
     Turn off an agent to clear its recovery hints and let another plugin handle it.
     This does not change automatic recovery by herdr-core.
+    ${navigator.platform.startsWith('Win') && ctx.html`<${HerdrKit} ctx=${ctx} />`}
   </div>`;
 }
 

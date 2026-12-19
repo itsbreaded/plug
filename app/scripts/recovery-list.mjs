@@ -1,14 +1,29 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-recovery-list' });
 run.env.PLUG_BACKGROUND_TEST = '1';
+const kit = process.env.PLUG_TEST_RESUME_KIT;
+if (kit) {
+  const fixture = join(run.env.USERPROFILE, '.config/herdr-app/mods/multiagent-session-resume/kit');
+  cpSync(kit, fixture, { recursive: true });
+  // Windows Known Folders can resolve outside USERPROFILE. Redirect the test profiles too.
+  const manifest = join(fixture, 'manifest.json');
+  const data = JSON.parse(readFileSync(manifest, 'utf8'));
+  for (const unit of data.shell.units) unit.root = 'home';
+  writeFileSync(manifest, JSON.stringify(data));
+  for (const name of Object.keys(run.env)) if (/^(CODEX_HOME|CLAUDE_CONFIG_DIR|HERMES_HOME)$/i.test(name)) delete run.env[name];
+  run.env.CODEX_HOME = join(run.env.USERPROFILE, '.codex');
+  run.env.CLAUDE_CONFIG_DIR = join(run.env.USERPROFILE, '.claude');
+  run.env.HERMES_HOME = join(run.env.USERPROFILE, '.hermes');
+}
 const dir = join(run.appHome, 'mods', 'long-list');
 mkdirSync(dir, { recursive: true });
 copyFileSync(join(appDir, 'packages/default-bundle/mods/session-restoration/recovery-list.mjs'), join(dir, 'recovery-list.mjs'));
+copyFileSync(join(appDir, 'packages/default-bundle/mods/session-restoration/herdr-kit.mjs'), join(dir, 'herdr-kit.mjs'));
 copyFileSync(join(appDir, 'packages/default-bundle/mods/session-restoration/main.js'), join(dir, 'service.js'));
 writeFileSync(join(dir, 'mod.json'), JSON.stringify({
   id: 'long-list', title: 'Session Restoration',
@@ -132,6 +147,38 @@ try {
     await ev(codex + '.click()');
     await cdp.waitFor(codex + '.checked === ' + enabled);
     assert.equal(await ev("$('[data-setting-key=claude] input').checked"), true);
+    if (process.platform === 'win32') assert.ok(await ev("!!$('[data-recovery-kit] summary')"), await ev("document.body.innerText.slice(-650)"));
+    if (kit && enabled) {
+      await ev("$('[data-recovery-kit] summary').click()");
+      const click = async label => {
+        const btn = `[...document.querySelectorAll('[data-recovery-kit] button')].find(b=>b.textContent===${JSON.stringify(label)})`;
+        await cdp.waitFor('!!' + btn);
+        await ev(btn + '.click()');
+      };
+      await click('Check Herdr kit');
+      await cdp.waitFor("!!$('[data-recovery-unit=codex]') || !!$('[data-recovery-kit] [role=status]')?.textContent.includes('failed')");
+      assert.equal(await ev("!!$('[data-recovery-unit=codex]')"), true, await ev("$('[data-recovery-kit]').innerText"));
+      assert.equal(await ev("!!$('[data-recovery-unit^=pi],[data-recovery-unit^=omp]')"), false);
+      for (const width of [440,1280]) {
+        await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:740,deviceScaleFactor:1,mobile:false});
+        await ev("$('[data-recovery-kit]').scrollIntoView();true");
+        await sleep(150);
+        await cdp.screenshot(join(run.screensDir,'hooks-'+width+'.png'));
+      }
+      for (const id of ['codex','claude','shell:ps5']) {
+        const row = `$('[data-recovery-unit="${id}"]')`;
+        for (const action of ['Install','Remove']) {
+          await cdp.waitFor(row + "?.querySelector('button')?.textContent === '" + action + "'");
+          await ev(row + ".querySelector('button').click()");
+          await cdp.waitFor(row + ".innerText.includes('Confirm')");
+          const review = await ev(row + '.innerText');
+          assert.ok(review.includes(run.env.USERPROFILE), review);
+          if (action === 'Install') assert.ok(review.includes(run.env.LOCALAPPDATA), review);
+          await click('Confirm ' + action.toLowerCase());
+          await cdp.waitFor("$('[data-recovery-kit] [role=status]')?.innerText.startsWith('Verified')", {timeoutMs:30000});
+        }
+      }
+    }
     if (!enabled) for (const [width,height] of [[1280,800],[440,540]]) {
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
       await sleep(150);

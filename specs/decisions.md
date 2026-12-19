@@ -232,3 +232,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-226 | 2026-12-19 | Remove Crush from Plug's integrations, launcher choices, branded icons and dedicated tests. Keep generic terminal reporting available to any program. | Owner |
 | D-227 | 2026-12-19 | Enable Session Restoration for each supported agent by default. Let users disable individual agents so custom plugins can take over their recovery handling. | Owner |
 | D-228 | 2026-12-19 | Remove MastraCode from Plug's launcher, detection, integration and recovery support. | Owner |
+| D-229 | 2026-12-19 | Offer experimental recovery through the existing MultiAgent Session Resume kit for agents lacking verified native recovery. Exclude Pi and OMP. | Owner |
