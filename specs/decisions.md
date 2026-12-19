@@ -204,3 +204,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-198 | 2026-12-18 | Use one [terminal background](experience.md#settings) across the client with 5% default opacity. Supersedes machine and Space overrides in D-190. | Owner |
 | D-199 | 2026-12-18 | Replace the D-197 Theme choice with [Follow terminal background](experience.md#settings). Hide theme selection while enabled. | Owner |
 | D-200 | 2026-12-18 | Place [Terminal background](experience.md#settings) above Terminal font, superseding only the section order in D-195. | Owner |
+| D-201 | 2026-12-18 | Make the [background choices](experience.md#settings) and their effects clear across Plain, Gradient, Image and inherited artwork. | Owner |

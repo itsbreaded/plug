@@ -208,6 +208,13 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-font-size input::-webkit-inner-spin-button { appearance:none; }
 .plug-font-size .plug-btn { width:32px; padding:0; }
 @container (max-width:360px) { .plug-font-controls { grid-template-columns:minmax(0,1fr); } }
+.plug-background-types { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:3px; padding:3px; background:var(--plug-background); border-radius:7px; }
+.plug-background-types label { position:relative; padding:7px 2px; text-align:center; border-radius:5px; cursor:pointer; color:var(--plug-muted); }
+.plug-background-types input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.plug-background-types label:hover { background:var(--plug-hover); }
+.plug-background-types label:has(:checked) { color:var(--plug-foreground); background:var(--plug-selected); box-shadow:inset 0 0 0 1px var(--plug-accent); }
+.plug-background-types label:has(:focus-visible) { outline:2px solid var(--plug-accent); outline-offset:1px; }
+@container (max-width:310px) { .plug-background-types:has(label:nth-child(4)) { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .plug-background-preview { position:relative; overflow:hidden; }
 .plug-background-file { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; height:32px; }
 .plug-field input[type=color] { height:32px; padding:3px; cursor:pointer; }
@@ -2904,7 +2911,12 @@ export default function createLayout(api) {
   function BackgroundSettings({ state, previewFont }) {
     const saved = state.settings.terminalBackgrounds?.all;
     const inherited = state.layoutBackground ?? state.theme.terminalBackground;
-    const live = !!state.settings.followTerminalBackground;
+    const drafts = useRef({});
+    const hasArtwork = inherited && inherited.kind !== 'plain';
+    const types = {
+      ...(hasArtwork && { inherit: state.layoutBackground ? 'Layout' : 'Theme' }),
+      plain: 'Plain', gradient: 'Gradient', image: 'Image',
+    };
     const [draft, setDraft] = useState(saved);
     const [saving, setSaving] = useState(false);
     const [readyPath, setReadyPath] = useState('');
@@ -2913,14 +2925,17 @@ export default function createLayout(api) {
     const invalid = draft?.kind === 'image' && (!draft.path || draft.path !== readyPath);
     const backgrounds = React.useMemo(() => draft ? { all: draft } : {}, [draft]);
     useEffect(() => {
-      if (!live || !changed || invalid) return;
+      if (!changed || invalid) return;
       api.previewTerminalBackgrounds(backgrounds);
       return () => api.previewTerminalBackgrounds(undefined);
-    }, [live, changed, invalid, backgrounds]);
-    const kind = draft?.kind || 'inherit';
+    }, [changed, invalid, backgrounds]);
+    const kind = draft?.kind || (hasArtwork ? 'inherit' : 'plain');
     const update = patch => setDraft({ ...draft, ...patch });
     function changeKind(next) {
+      if (draft) drafts.current[kind] = draft;
       if (next === 'inherit') return setDraft(undefined);
+      if (next === 'plain' && !hasArtwork) return setDraft(saved?.kind === 'plain' ? saved : undefined);
+      if (drafts.current[next]) return setDraft(drafts.current[next]);
       if (saved?.kind === next) return setDraft(saved);
       if (inherited?.kind === next) return setDraft(inherited);
       if (next === 'image') return setDraft({ kind: next, path: '', fit: 'cover', opacity: 0.05 });
@@ -2930,20 +2945,32 @@ export default function createLayout(api) {
     async function save() {
       setSaving(true);
       try { await api.setSettings({ terminalBackgrounds: backgrounds }); }
+      catch { /* The settings API reports the error. Keep the draft for retry. */ }
       finally { setSaving(false); }
     }
+    function revert() {
+      drafts.current = {};
+      setDraft(saved);
+    }
     const preview = draft || inherited;
+    const hints = {
+      inherit: hasArtwork && 'Use the ' + inherited.kind + ' provided by the ' + types.inherit.toLowerCase() + '.',
+      plain: hasArtwork ? 'Hide the ' + types.inherit.toLowerCase() + ' background.' : 'Use the theme background color.',
+      gradient: 'Blend from the top left to the bottom right.',
+      image: 'Choose a local PNG or JPEG up to 32 MB.',
+    };
+    const plain = !preview || preview.kind === 'plain';
     return html`<section>
       <h3>Terminal background</h3>
       <div className="plug-appearance-group plug-settings-pad">
-        <label className="plug-field"><span className="plug-label">Background type</span>
-          <select id="plug-background-kind" className="plug-select" value=${kind} onChange=${e => changeKind(e.target.value)}>
-            <option value="inherit">Layout or theme default</option>
-            <option value="plain">Plain</option>
-            <option value="image">Image</option>
-            <option value="gradient">Gradient</option>
-          </select>
-        </label>
+        <div id="plug-background-kind" className="plug-background-types" role="radiogroup" aria-label="Background type">
+          ${Object.entries(types).map(([id, title]) => html`<label key=${id}>
+            <input type="radio" name="background-kind" value=${id} checked=${kind === id}
+              onChange=${() => changeKind(id)} />${title}
+          </label>`)}
+        </div>
+        <div className="plug-hint">${hints[kind]}${plain && state.settings.followTerminalBackground
+          ? ' Turn off Follow terminal background to pick a theme.' : ''}</div>
         ${kind === 'image' && html`<div className="plug-form-grid">
           <div className="plug-field"><span className="plug-label">Local image</span>
             <input hidden type="file" accept=".png,.jpg,.jpeg" id="plug-background-file" onChange=${e => {
@@ -2970,7 +2997,7 @@ export default function createLayout(api) {
         ${kind === 'gradient' && html`<div className="plug-form-grid">
           ${['from', 'to'].map(field => html`<label key=${field} className="plug-field">
             <span className="plug-label">${field === 'from' ? 'From' : 'To'}</span>
-            <input type="color" className="plug-input" value=${draft[field]} onInput=${e => update({ [field]: e.target.value })} />
+            <input type="color" className="plug-input" title=${draft[field]} value=${draft[field]} onInput=${e => update({ [field]: e.target.value })} />
           </label>`)}
         </div>`}
         ${(kind === 'image' || kind === 'gradient') && html`<label className="plug-field">
@@ -2984,7 +3011,9 @@ export default function createLayout(api) {
           <div style=${{position:'relative'}}><span style=${{color:'var(--plug-accent)'}}>~/project › </span>git status<br />On branch main</div>
         </div>
         <div className="plug-settings-actions">
-          <button className="plug-btn primary" disabled=${saving || invalid || !changed} onClick=${save}>Save background</button>
+          <span className="plug-hint" role="status">${invalid ? 'Choose a valid image to save.' : changed ? 'Previewing on all terminals.' : 'Applied to all terminals.'}</span>
+          ${changed && html`<button className="plug-btn" id="plug-background-revert" disabled=${saving} onClick=${revert}>Revert</button>`}
+          <button id="plug-background-save" className="plug-btn primary" disabled=${saving || invalid || !changed} onClick=${save}>Save background</button>
         </div>
       </div>
     </section>`;
@@ -3104,7 +3133,7 @@ export default function createLayout(api) {
         page:true,
       })),
       setting('updates', 'Check for updates', 'See the current version and update status', 'release download install version'),
-      setting('appearance', 'Follow terminal background', 'Match theme colors to the background image', 'wallpaper palette', '#plug-follow-background'),
+      setting('appearance', 'Follow terminal background', 'Match theme colors to a gradient or background image', 'wallpaper palette', '#plug-follow-background'),
       setting('appearance', 'Theme hue', 'Shift or reset the active theme colors', 'hue accent color spectrum tint reset', '#plug-theme-hue'),
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations', '#plug-focus-choice'),
       setting('appearance', 'Hide direct pane clicks', 'Control focus animation on pointer clicks', 'mouse', '#plug-focus-clicks'),
@@ -3113,7 +3142,7 @@ export default function createLayout(api) {
       ...notificationEvents.map(([event, label, keywords]) => setting('notifications', label, 'Choose and preview a sound',
         [keywords, 'sound tone preview', ...api.notificationSounds].join(' '), '#plug-sound-' + CSS.escape(event))),
       setting('appearance', 'Zoom', 'Change interface zoom', 'scale interface size appearance', '.plug-appearance-zoom'),
-      setting('appearance', 'Terminal background', 'Set one background for all terminals', 'wallpaper image gradient opacity tile fit', '#plug-background-kind'),
+      setting('appearance', 'Terminal background', 'Set one background for all terminals', 'default plain wallpaper image gradient opacity tile fit', '#plug-background-kind input:checked'),
       setting('appearance', 'Terminal font family', 'Font used by terminal surfaces', 'font fonts mono monospace typography terminal', '.plug-font-trigger'),
       setting('appearance', 'Terminal font size', 'Font size for terminals', 'font px typography terminal', '#plug-font-size'),
       ...layouts.map((m) => setting('appearance', `Layout: ${m.title}`, m.id, `${m.description || ''} layout`, '#plug-userLayouts')),
@@ -3297,7 +3326,7 @@ export default function createLayout(api) {
                     folder="userLayouts" onChange=${layout => void api.setSettings({ layout }).then(() => api.openOverlay(null))} />
                   <label className="plug-appearance-row">
                     <span>Follow terminal background
-                      <span className="plug-hint" style=${{display:'block'}}>Use colors from the background image when available.</span>
+                      <span className="plug-hint" style=${{display:'block'}}>Use colors from a gradient or image. Plain uses the selected theme.</span>
                     </span>
                     <input id="plug-follow-background" type="checkbox" checked=${!!settings.followTerminalBackground}
                       onChange=${e => void api.setSettings({ followTerminalBackground: e.currentTarget.checked })} />

@@ -2,11 +2,19 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { FALLBACK_THEME, shiftThemeHue, themeCssVariables, validateTheme } from '../src/renderer/src/app/theme';
-import { imagePalette } from '../src/renderer/src/app/imagePalette';
+import { imagePalette, sampleGradient } from '../src/renderer/src/app/imagePalette';
 
 const bundle = (rel: string) => fileURLToPath(new URL(`../packages/default-bundle/${rel}`, import.meta.url));
 
 describe('theme tokens', () => {
+  it('derives gradient colors from both stops before opacity blending', () => {
+    const colors = sampleGradient('#000000', '#0000ff');
+    expect(colors.colorScheme).toBe('dark');
+    expect(sampleGradient('#000000', '#ff0000').accent).not.toBe(colors.accent);
+    expect(sampleGradient('#ffffff', '#0000ff').background).not.toBe(colors.background);
+    expect(sampleGradient('#ffffff', '#ffffff').colorScheme).toBe('light');
+  });
+
   it('samples visible colors, including a smaller saturated accent, and handles transparent images', () => {
     const background = [20, 25, 30, 255];
     const pixels = [...background, ...background, 255, 60, 0, 255];

@@ -6,7 +6,7 @@ import { KernelContext, useKernel } from './context';
 import type { Kernel } from './store';
 import { TerminalPane } from './TerminalPane';
 import { resolveBackground, useBackgroundImage } from './TerminalBackdrop';
-import { sampleArtwork } from './imagePalette';
+import { sampleArtwork, sampleGradient } from './imagePalette';
 import { themeCssVariables } from './theme';
 import { installTooltips } from './tooltip';
 import { listPanes, listSpaces, listTabs, paneAddress, statusTone } from './world-utils';
@@ -469,11 +469,12 @@ function TitleBar(): React.ReactElement {
 
 export function KernelRoot({ kernel }: { kernel: Kernel }): React.ReactElement {
   const state = useSyncExternalStore(kernel.subscribe, () => kernel.getState());
-  const background = resolveBackground(state);
-  const image = useBackgroundImage(state.settings.followTerminalBackground && background?.kind === 'image' ? background.path : '');
+  const background = state.settings.followTerminalBackground && resolveBackground(state);
+  const image = useBackgroundImage(background && background.kind === 'image' ? background.path : '');
+  const { from, to } = background && background.kind === 'gradient' ? background : {};
   useEffect(() => {
-    kernel.setBackgroundPalette(image?.decoded && sampleArtwork(image.decoded));
-  }, [kernel, image]);
+    kernel.setBackgroundPalette(from && to ? sampleGradient(from, to) : image?.decoded && sampleArtwork(image.decoded));
+  }, [kernel, image, from, to]);
   const rootThemeStyle = useMemo(() => themeCssVariables(state.theme), [state.theme]);
   useGlobalKeys(kernel);
   useEffect(() => installTooltips(window), []);

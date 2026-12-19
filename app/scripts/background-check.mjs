@@ -21,14 +21,38 @@ try {
   await cdp.evaluate("window.__plug.dispatchAction('app.settings')");
   await cdp.waitFor("!!document.querySelector('.plug-settings-tab')");
   assert.equal(await cdp.evaluate("[...document.querySelectorAll('.plug-settings-tab')].some(b=>b.textContent.trim()==='Terminal')"), false);
-  const choose = (id, value) => cdp.evaluate(`(() => {
-    const select = document.querySelector('#plug-background-' + '${id}');
-    select.value = '${value}';
-    select.dispatchEvent(new Event('change', {bubbles:true}));
-  })()`);
-  const save = () => cdp.evaluate("document.querySelector('.plug-background-preview + div button').click()");
+  const choose = async value => {
+    const control = "document.querySelector('#plug-background-kind input[value="+value+"]')";
+    await cdp.evaluate(control+'.click()');
+    await cdp.waitFor(control+'.checked');
+  };
+  const save = async () => {
+    await cdp.waitFor("!document.querySelector('#plug-background-save').disabled");
+    await cdp.evaluate("document.querySelector('#plug-background-save').click()");
+    await cdp.waitFor("!document.querySelector('#plug-background-revert')");
+  };
+  const capture = async name => {
+    for (const width of [1280,650]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:760,deviceScaleFactor:1,mobile:false});
+      await cdp.evaluate("document.querySelector('#plug-background-kind').closest('section').scrollIntoView({block:'center'})");
+      await sleep(180);
+      assert(await cdp.evaluate("Array.from(document.querySelectorAll('.plug-settings-content, .plug-settings-pad')).every(e => e.scrollWidth <= e.clientWidth)"));
+      await cdp.screenshot(join(run.screensDir,name+width+'.png'));
+    }
+  };
   await cdp.waitFor("!!document.querySelector('#plug-background-kind')");
-  await choose('kind', 'gradient');
+  await cdp.evaluate("window.api=__plug.kernel.getApi();window.restore=__plug.kernel.suggestAppearance({terminalBackground:{kind:'gradient',from:'#111111',to:'#555555',opacity:0.12}});true");
+  await cdp.waitFor(layer + "?.style.opacity==='0.12'");
+  await choose('plain');
+  await cdp.waitFor('!'+layer);
+  await save();
+  assert.equal(await cdp.evaluate('api.getState().settings.terminalBackgrounds.all.kind'),'plain');
+  await choose('inherit');
+  await cdp.waitFor(layer+"?.style.opacity==='0.12'");
+  await save();
+  await cdp.evaluate('restore()');
+  await cdp.waitFor('!'+layer);
+  await choose('gradient');
   await cdp.waitFor(preview + "?.style.backgroundImage.includes('gradient')");
   await save();
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('gradient')");
@@ -37,25 +61,19 @@ try {
   await cdp.screenshot(file);
   assert.equal(await cdp.evaluate("!!document.querySelector('#plug-background-scope')"),false);
   assert.equal(await cdp.evaluate(layer + '.style.opacity'),'0.05');
-  await choose('kind', 'image');
+  await choose('image');
   const {root} = await cdp.send('DOM.getDocument');
   const {nodeId} = await cdp.send('DOM.querySelector', {nodeId:root.nodeId, selector:'#plug-background-file'});
   const invalid = join(run.screensDir, 'invalid.png');
   writeFileSync(invalid, 'invalid');
   await cdp.send('DOM.setFileInputFiles', {nodeId, files:[invalid]});
   await cdp.waitFor("!!document.querySelector('.plug-background-preview [role=alert]')");
-  assert(await cdp.evaluate("document.querySelector('.plug-background-preview + div button').disabled"));
+  assert(await cdp.evaluate("document.querySelector('#plug-background-save').disabled"));
   await cdp.send('DOM.setFileInputFiles', {nodeId, files:[file]});
   await cdp.waitFor(preview + "?.style.backgroundImage.includes('blob:')");
   await save();
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
-  for (const width of [1280, 650]) {
-    await cdp.send('Emulation.setDeviceMetricsOverride', {width, height:760, deviceScaleFactor:1, mobile:false});
-    await cdp.evaluate("document.querySelector('.plug-background-preview').scrollIntoView({block:'center'})");
-    await sleep(250);
-    assert(await cdp.evaluate("Array.from(document.querySelectorAll('.plug-settings-content, .plug-settings-pad')).every(e => e.scrollWidth <= e.clientWidth)"));
-    await cdp.screenshot(join(run.screensDir, width + '.png'));
-  }
+  await capture('image');
   for (const [fit, size] of [['contain', 'contain'], ['stretch', '100% 100%'], ['tile', 'auto']]) {
     await cdp.evaluate(`(() => {
       const select = document.querySelector('#plug-background-file').parentElement.parentElement.querySelector('select');
@@ -65,10 +83,17 @@ try {
     await cdp.waitFor(preview + ".style.backgroundSize === '" + size + "'");
   }
   assert.equal(await cdp.evaluate(layer + '.style.opacity'),'0.05');
-  await choose('kind', 'inherit');
+  await choose('plain');
+  await choose('image');
+  await cdp.waitFor(preview + "?.style.backgroundSize==='auto'");
+  await cdp.evaluate("document.querySelector('#plug-background-revert').click()");
+  await cdp.waitFor(layer + "?.style.backgroundSize==='cover'");
+  assert.equal(await cdp.evaluate("document.querySelectorAll('#plug-background-kind input').length"),3);
+  await choose('plain');
   await save();
   await cdp.waitFor('!'+layer);
-  await choose('kind','gradient');
+  assert.equal(await cdp.evaluate('api.getState().settings.terminalBackgrounds.all'),undefined);
+  await choose('gradient');
   await save();
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('gradient')");
   assert.equal(await cdp.evaluate(surface + '.dataset.instanceId'), instance);
@@ -90,7 +115,30 @@ try {
   await cdp.waitFor("api.getState().settings.followTerminalBackground===true && !document.querySelector('#plug-userThemes')");
   assert.equal(await cdp.evaluate("api.getPaletteItems().some(item=>item.group==='Themes')"),false);
   assert.equal(await cdp.evaluate("!!document.querySelector('[aria-label=\"Open themes folder\"]')"),false);
-  await choose('kind','image');
+  await cdp.waitFor("api.getState().theme.accent!=="+JSON.stringify(fallback));
+  const gradient = await cdp.evaluate('api.getState().theme.accent');
+  await cdp.evaluate("const stop=document.querySelector('.plug-settings-pad input[type=color]');stop.value='#ff3311';stop.dispatchEvent(new Event('input',{bubbles:true}))");
+  await cdp.waitFor("api.getState().theme.accent!=="+JSON.stringify(gradient));
+  await capture('gradient');
+  await choose('plain');
+  await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(fallback));
+  await cdp.waitFor('!'+layer);
+  await capture('plain');
+  await cdp.evaluate("window.restore=__plug.kernel.suggestAppearance({terminalBackground:{kind:'gradient',from:'#ffffff',to:'#eeeeee',opacity:0.12}});true");
+  await cdp.waitFor(layer+"?.style.opacity==='0.12'");
+  await cdp.waitFor("api.getState().theme.colorScheme==='light'");
+  await capture('default');
+  await choose('plain');
+  await cdp.waitFor('!'+layer);
+  await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(fallback));
+  await choose('inherit');
+  await cdp.waitFor(layer+"?.style.opacity==='0.12'");
+  await cdp.evaluate("restore()");
+  await choose('gradient');
+  assert.equal(await cdp.evaluate("document.querySelector('.plug-settings-pad input[type=color]').value"),'#ff3311');
+  await cdp.evaluate("document.querySelector('#plug-background-revert').click()");
+  await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(gradient));
+  await choose('image');
   await cdp.waitFor("!!document.querySelector('#plug-background-file')");
   const image = new PNG({width:64,height:64});
   for(let i=0;i<image.data.length;i+=4)
@@ -100,7 +148,7 @@ try {
   const doc = await cdp.send('DOM.getDocument');
   const input = await cdp.send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:'#plug-background-file'});
   await cdp.send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[path]});
-  await cdp.waitFor("api.getState().theme.accent!=="+JSON.stringify(fallback));
+  await cdp.waitFor("api.getState().theme.accent!=="+JSON.stringify(gradient)+" && api.getState().theme.accent!=="+JSON.stringify(fallback));
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
   const accent = await cdp.evaluate('api.getState().theme.accent');
   assert.equal(await cdp.evaluate('api.getState().settings.terminalBackgrounds.all.kind'),'gradient');

@@ -47,6 +47,14 @@ export function imagePalette(pixels: ArrayLike<number>) {
   };
 }
 
+// Weight the midpoint for surfaces and keep both stops available for the accent.
+export function sampleGradient(from: string, to: string) {
+  const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const start = rgb(from), end = rgb(to);
+  const middle = start.map((channel, i) => Math.round((channel + end[i]!) / 2));
+  return validateTheme(imagePalette([...middle, 255, ...middle, 255, ...start, 255, ...end, 255]));
+}
+
 export function sampleArtwork(image: HTMLImageElement) {
   try {
     const canvas = document.createElement('canvas');

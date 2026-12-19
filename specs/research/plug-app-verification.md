@@ -159,6 +159,8 @@ Superseded by D-096. This record describes the retired browser prototype.
 
 ## Settings review
 
+D-201. [Background check](../../app/scripts/background-check.mjs) `plug-app-mxtsor35-4xnl7` exercised Plain, Gradient, Image and a Layout gradient with Follow off and on. Plain suppressed inherited artwork. Without artwork only three choices appeared. Switching choices kept draft gradient and fit edits, Revert restored saved values, and leaving Settings discarded a second image. The saved image palette returned on restart. Screenshots cover 650 and 1280 px.
+
 D-199/D-200. `plug-app-mxtshf4w-e52l8` toggled image colors, checked picker and palette visibility, retained the base theme and artwork, and restarted. Screenshots at 650 and 1280 px show the switch with the picker hidden. `plug-settings-mxtshf2e-llz1s` verified search, background above font, and matching preview fonts at 680 and 1280 px.
 
 D-198. `plug-app-mxtsa2hk-jas1n` verified 5% opacity for newly selected images and gradients, removal of the scope selector, inheritance, client-wide live colors and restart at 650 and 1280 px. [Storage tests](../../app/tests/mod-surface.test.ts) cover saved opacity and obsolete keys. This supersedes the scoped behavior in earlier runs.
