@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, cpSync, renameSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, resolve, basename } from 'node:path';
-import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
+import { hcCommand, prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
 const run = prepareRun({ prefix: 'plug-import' });
 run.env.PLUG_BACKGROUND_TEST = '1';
 run.env.GIT_CEILING_DIRECTORIES = run.runDir;
@@ -170,6 +170,9 @@ try {
     assert.equal(result.drag > 0, !result.open, 'Window dragging is suspended only while the menu is open');
   };
   const reveal = async () => {
+    // Guest title bars mount asynchronously after the first pane.
+    await wait(`Array.from(document.querySelectorAll('*')).some(el =>
+      el.offsetWidth && el.offsetHeight && getComputedStyle(el).getPropertyValue('-webkit-app-region')==='drag')`);
     await checkControlRegions();
     assert.ok(
       await ev(`(()=>{
@@ -330,8 +333,11 @@ try {
     const result = await ev("q('[data-import] [role=status]').innerText");
     console.log(choice, result.slice(0, 170));
     if (choice === 'plugin/multiagent-git')
-      assert.ok(result.startsWith('Created Files & Git in your Plug profile. Enable Files & Git in Plugins.'));
-    else if (choice.startsWith('plugin/')) assert.ok(result.startsWith('Created ' + choice.slice(7) + ' in '));
+      assert.ok(
+        result.startsWith('Created Files & Git in your Plug profile. Enable Files & Git in Plugins.'),
+      );
+    else if (choice.startsWith('plugin/'))
+      assert.ok(result.startsWith('Created ' + choice.slice(7) + ' in '));
     else assert.match(result, /Created imported-/);
   }
   await sleep(4500);
@@ -480,6 +486,14 @@ try {
         await wait("q('[data-region=jira-view]')?.offsetWidth>0");
         await ev("q('[data-gpui=jira-main-toggle]').click()");
         await wait("q('[data-region=workspace-view]')?.offsetWidth>0");
+        const command = 'multiagent-tabs.open-explorer';
+        assert.ok(await ev(`__plug.kernel.getPluginPalette().some(x=>x.command==='${command}')`));
+        await ev(`__plug.kernel.runPluginCommand('${command}',{},'imported-layout-multiagent-jira')`);
+        await wait(
+          "q('[data-region=multiagent-git-panel]').offsetWidth>0 && !!q('[data-gpui=workspace-explorer]')",
+        );
+        await click();
+        await wait("!q('[data-region=multiagent-git-panel]').offsetWidth");
       }
     }
     console.log(
@@ -496,6 +510,73 @@ try {
       });
       await sleep(300);
       await cdp.screenshot(join(run.screensDir, name + width + '.png'));
+    }
+    if (name === 'multiagent-jira') {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: 1280,
+        height: 800,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await ev("q('[data-gpui=tab-new]').click()");
+      await wait(
+        "!!q('[data-gpui=new-menu]') && !q('[data-gpui=new-menu]').innerText.includes('Checking installed')",
+      );
+      assert.ok(!(await ev("q('[data-gpui=new-menu]').innerText.includes('Could not check')")));
+      await ev(
+        "q('[data-gpui=new-menu]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))",
+      );
+      await wait("!q('[data-gpui=new-menu]')");
+      const probe = join(run.runDir, 'agent.cjs');
+      writeFileSync(
+        probe,
+        String.raw`process.stdout.write('\x1b]7501;state=working:app=codex\x07');console.log('Helper is ready');setInterval(()=>{},1000)`,
+      );
+      const args = {
+        spaceId: await ev('api.getActiveContext().spaceEntry.space.id'),
+        argv: [process.execPath, probe],
+      };
+      const { terminal } = await ev(`window.plug.action('tab.new',${JSON.stringify(args)})`);
+      const tabs = '[data-compat=multiagent-tabs] [data-gpui^="tab-slot-"] > [data-gpui^="tab-"]';
+      await wait(
+        `Array.from(document.querySelectorAll('${tabs}')).filter(el=>el.dataset.gpui.includes('::')).length===2`,
+      );
+      await ev(`(()=>{
+        const [a,b]=Array.from(document.querySelectorAll('${tabs}')).filter(el=>el.dataset.gpui.includes('::'));
+        a.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}));
+        b.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,button:0}));
+      })()`);
+      await wait('api.getActiveContext().tabEntry.index===1');
+      console.log('Agent discovery and tab drag passed');
+      const child = hcCommand(
+        ['run', '--bg', '--no-notify', '--parent', terminal.address, '--', process.execPath, probe],
+        run.env,
+      );
+      assert.equal(child.status, 0, child.stderr);
+      const address = JSON.parse(child.stdout).address;
+      const row = `q('[data-gpui="helper-${terminal.address}-${address}"]')`;
+      await wait('!!' + row + " || !!q('[data-gpui=helper-fold-" + terminal.address + "]')");
+      await ev(`if (!${row}) q('[data-gpui=helper-fold-${terminal.address}]').click();true`);
+      await wait('!!' + row);
+      await ev(row + '.click()');
+      await wait("!!q('dialog [data-plug-transient]')");
+      for (const width of [1280, 680]) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', {
+          width,
+          height: 800,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        await sleep(300);
+        await cdp.screenshot(join(run.screensDir, 'helper' + width + '.png'));
+      }
+      await ev("q('dialog header button:last-child').click()");
+      await wait("!q('dialog [data-plug-transient]')");
+      await ev(row + '.click()');
+      await wait("!!q('dialog [data-plug-transient]')");
+      await ev("q('dialog header button').click()");
+      await wait(`api.getActiveAddress()==='${address}' && !q('dialog [data-plug-transient]')`);
+      console.log('Imported commands, helper preview and placement passed');
     }
     await ev("api.setSettings({layout:'default'})");
     await wait("!q('[data-region]')");

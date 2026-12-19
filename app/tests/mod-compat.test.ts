@@ -10,7 +10,9 @@ import {
   inspectDirectory,
 } from '../packages/default-bundle/mods/mod-compat/catalog.js';
 import { saveFile, writeText } from '../packages/default-bundle/mods/mod-compat/files.js';
-import { browser, dispatch } from '../packages/default-bundle/mods/mod-compat/desktop.js';
+import { guestWindow, observeGuest, optionalText } from '../packages/default-bundle/mods/mod-compat/view.js';
+import { usePlacement } from '../packages/default-bundle/mods/mod-compat/panel.js';
+import { browser, dispatch, discoverAgents } from '../packages/default-bundle/mods/mod-compat/desktop.js';
 import { controls } from '../packages/default-bundle/mods/mod-compat/gpui.js';
 import { palette, session } from '../packages/default-bundle/mods/mod-compat/herdr.js';
 import compatibility from '../packages/default-bundle/mods/mod-compat/main.js';
@@ -316,4 +318,122 @@ it('passes through the active theme and translates its full ANSI palette for gue
     solid_foreground: theme.background,
   });
   expect(ansi.map((_, i) => colors['ansi' + i])).toEqual(ansi);
+});
+
+it('retains fixed panels across focus changes but scopes header state to its pane', () => {
+  let prior: string, memo: unknown;
+  const hooks = {
+    useMemo(create: () => unknown, deps: unknown[]) {
+      if (prior !== JSON.stringify(deps)) {
+        prior = JSON.stringify(deps);
+        memo = create();
+      }
+      return memo;
+    },
+    useLayoutEffect(effect: () => void) {
+      effect();
+    },
+  };
+  const mount = (address: string, paneBound = false) =>
+    usePlacement(hooks, 'multiagent-jira', { spaceKey: address, address, paneBound }, null);
+  const first = mount('a');
+  expect(mount('b')).toBe(first);
+  expect(first.props.terminal).toBe('b');
+  expect(mount('a', true)).not.toBe(mount('b', true));
+});
+
+it('distinguishes absent text from denied access and other failures', async () => {
+  const read = (code: string) => optionalText(() => Promise.reject(Object.assign(Error(code), { code })));
+  await expect(read('ENOENT')).resolves.toBeNull();
+  await expect(read('EACCES')).rejects.toThrow('EACCES');
+  await expect(
+    optionalText(() => Promise.reject(Error("Error: ENOENT: no such file or directory, open 'gone'"))),
+  ).resolves.toBeNull();
+});
+
+it('redraws sibling guests only until disposal and reports real window state', () => {
+  const a = session(vi.fn(), vi.fn()),
+    b = session(vi.fn(), vi.fn());
+  const event = new EventTarget();
+  const notify = observeGuest('test', a, event, event);
+  observeGuest('test', b, event, event);
+  const redraw = vi.spyOn(b, 'notify');
+  event.dispatchEvent(new Event('blur'));
+  notify();
+  b.dispose();
+  notify();
+  expect(redraw).toHaveBeenCalledTimes(2);
+  a.dispose();
+  expect(guestWindow({ visibilityState: 'hidden', hasFocus: () => false })).toMatchObject({
+    active: false,
+    visible: false,
+  });
+});
+
+it('checks installed programs by machine and retries failed discovery', async () => {
+  const run = vi
+    .fn()
+    .mockResolvedValueOnce({ code: 1, stderr: 'offline' })
+    .mockResolvedValue({ code: 0, stdout: 'codex\n' });
+  const ctx = { api: { getState: () => ({ world: { coreId: 'core' } }) }, host: { run } };
+  const verify = vi.fn();
+  await expect(discoverAgents(ctx, 'peer', verify)).rejects.toThrow('offline');
+  const result = await discoverAgents(ctx, 'peer', verify);
+  expect(result).toContainEqual(expect.objectContaining({ installed: true, run: ['codex', '--no-daemon'] }));
+  expect(result).toContainEqual(expect.objectContaining({ key: 'claude', installed: false }));
+  await discoverAgents(ctx, 'peer', verify);
+  await discoverAgents(ctx, null, verify);
+  expect(run).toHaveBeenCalledTimes(3);
+  expect(run.mock.calls[0]![1]).toContain('peer');
+});
+
+it('routes tab moves and focus to the resolved machine, space and pane', () => {
+  const entry = { key: 's', machine: 'peer', space: { id: 'a', tabs: [{ id: 'one' }, { id: 'two' }] } };
+  const api = { listSpaces: () => [entry], action: vi.fn(), focusPane: vi.fn() };
+  const model = {
+    spaces: () => [{ id: 's', active: true }],
+    panes: () => [{ terminal: 'peer/t', space: 's', tab: 's::two', pane: 'p' }],
+  };
+  dispatch(api, model, 'tab.move', { id: 's::one', index: 2 });
+  expect(api.action).toHaveBeenCalledWith('tab.move', {
+    machine: 'peer',
+    spaceId: 'a',
+    tabId: 'one',
+    targetId: 'two',
+    position: 'after',
+  });
+  dispatch(api, model, 'pane.focus', { terminal: 'peer/t' });
+  expect(api.focusPane).toHaveBeenCalledWith('s', 'two', 'p');
+  expect(() => dispatch(api, model, 'pane.focus', { terminal: 'gone' })).toThrow('Missing');
+});
+
+it('keeps remote helpers on their own machine and parks the existing placement', async () => {
+  const helper = { address: 'peer/t', parent: 'peer/p', machine: 'peer', created_ms: 17, state: 'live' };
+  const parent = { spaceKey: 'peer/s', tabId: 'tab', paneId: 'parent' };
+  let placed = false;
+  const api = {
+    getState: () => ({ world: { connected: true, coreId: 'core', terminals: [helper] } }),
+    locatePane: (address: string) => {
+      if (address === 'peer/p') return parent;
+      if (address === 'local') return { ...parent, spaceKey: 'local' };
+      return placed ? { ...parent, tabId: 'kept', paneId: 'child' } : null;
+    },
+    listSpaces: () => [{ key: 'peer/s', machine: 'peer', space: { id: 's' } }],
+    getActiveAddress: () => 'local',
+    action: vi.fn().mockResolvedValue({ refreshed: true, tabId: 'kept', paneId: 'child' }),
+    focusPane: vi.fn(),
+  };
+  const args = { terminal: helper.address };
+  expect(() => dispatch(api, null, 'terminal.keep', { ...args, place: 'right' })).toThrow('machine');
+  await dispatch(api, null, 'terminal.keep', args);
+  expect(api.action).toHaveBeenCalledWith('terminal.keep', expect.objectContaining({
+    machine: 'peer', spaceId: 's', coreId: 'core', parent: 'peer/p', created_ms: 17,
+  }));
+  expect(api.focusPane).toHaveBeenCalledWith('peer/s', 'kept', 'child');
+  placed = true;
+  await dispatch(api, null, 'terminal.park', args);
+  expect(api.action).toHaveBeenCalledWith('terminal.park', expect.objectContaining({
+    tabId: 'kept', paneId: 'child', spaceId: 's',
+  }));
+  expect(api.focusPane).toHaveBeenLastCalledWith('peer/s', 'tab', 'parent');
 });

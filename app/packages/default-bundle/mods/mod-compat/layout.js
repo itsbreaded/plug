@@ -271,13 +271,14 @@ export function layout(api, id, initial, theme, terminal = {}, preview) {
         },
       };
     }, []);
-    function panel(content, pane = active.pane?.id, address = active.address) {
+    function panel(content, pane = active.pane?.id, address = active.address, paneBound = false) {
       if (!content?.mod) return null;
       const placement = {
         spaceKey: space?.key,
         machine: active.machine,
         tabKey: tab?.tabKey,
         paneId: pane,
+        paneBound,
         address,
         tree,
         props: { pane, terminal: address, space: space?.key, folder: space?.space.folder, ...content.props },
@@ -379,7 +380,7 @@ export function layout(api, id, initial, theme, terminal = {}, preview) {
           h(
             'div',
             { style: { flex: '0 0 ' + style.header.height + 'px' } },
-            panel(style.header.content, node.id, address),
+            panel(style.header.content, node.id, address, true),
           ),
         local &&
           h(

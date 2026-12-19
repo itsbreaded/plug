@@ -6,6 +6,46 @@ import { controls } from './gpui.js';
 // When the panel actually unmounts, keep only
 // draft text and its original comparison basis, never the previous view or host.
 const suspended = new Map();
+const listeners = new Map();
+
+export function observeGuest(directory, cx, host = globalThis.window, doc = globalThis.document) {
+  const group = listeners.get(directory) ?? new Set();
+  listeners.set(directory, group);
+  const notify = () => cx.notify();
+  group.add(notify);
+  host?.addEventListener?.('focus', notify);
+  host?.addEventListener?.('blur', notify);
+  doc?.addEventListener?.('visibilitychange', notify);
+  const cleanup = cx.cleanup;
+  cx.cleanup = () => {
+    group.delete(notify);
+    if (!group.size) listeners.delete(directory);
+    host?.removeEventListener?.('focus', notify);
+    host?.removeEventListener?.('blur', notify);
+    doc?.removeEventListener?.('visibilitychange', notify);
+    cleanup?.();
+  };
+  return () => group.forEach((refresh) => refresh());
+}
+
+export function guestWindow(doc = globalThis.document) {
+  const platform = globalThis.navigator?.platform ?? '';
+  return {
+    active: doc?.hasFocus?.() ?? true,
+    visible: doc?.visibilityState !== 'hidden',
+    platform: platform.startsWith('Win') ? 'windows' : platform.startsWith('Mac') ? 'macos' : 'linux',
+  };
+}
+
+export async function optionalText(read) {
+  try {
+    return await read();
+  } catch (error) {
+    if (error.code === 'ENOENT' || /(?:^|: )ENOENT: no such file or directory, open /.test(error.message))
+      return null;
+    throw error;
+  }
+}
 export function preserveDrafts(view, key, cx) {
   if (!(view.drafts instanceof Map)) return;
   const cleanup = cx.cleanup;
@@ -129,6 +169,99 @@ export function palette(t) {
   };
 }
 
+function Peek({ ctx, target, close }) {
+  const { api, React: R } = ctx,
+    h = R.createElement;
+  const world = api.useWorld();
+  const t = world.terminals.find((item) => item.address === target.address);
+  const live =
+    world.connected &&
+    world.coreId === target.core &&
+    t?.state === 'live' &&
+    t.created_ms === target.created &&
+    t.parent === target.parent &&
+    !api.locatePane(target.address);
+  const ref = R.useRef(null);
+  const [pending, busy] = R.useState(false);
+  const [error, report] = R.useState('');
+  R.useLayoutEffect(() => {
+    if (!live) return close();
+    const el = ref.current;
+    el.showModal();
+    return () => el.close();
+  }, [live]);
+  if (!live) return null;
+  async function keep() {
+    busy(true);
+    try {
+      const now = api.getState().world;
+      if (
+        now.coreId !== target.core ||
+        now.terminals.find((item) => item.address === t.address)?.created_ms !== target.created
+      )
+        throw Error('Helper changed');
+      await dispatch(api, null, 'terminal.keep', { terminal: t.address });
+      close();
+    } catch (e) {
+      report(e.message);
+      busy(false);
+    }
+  }
+  const button = {
+    background: 'var(--plug-surface)',
+    color: 'var(--plug-foreground)',
+    border: '1px solid var(--plug-border)',
+    borderRadius: 5,
+    padding: '4px 9px',
+    cursor: 'pointer',
+  };
+  return h(
+    'dialog',
+    {
+      ref,
+      onCancel: close,
+      'aria-label': 'Helper preview',
+      style: {
+        width: 'min(94vw,1000px)',
+        height: '80vh',
+        margin: 'auto',
+        padding: 0,
+        background: 'var(--plug-background)',
+        color: 'inherit',
+        border: '1px solid var(--plug-border)',
+        display: 'flex',
+        flexDirection: 'column',
+      },
+    },
+    h(
+      'header',
+      {
+        style: {
+          display: 'flex',
+          padding: 8,
+          gap: 8,
+          alignItems: 'center',
+          borderBottom: '1px solid var(--plug-border)',
+        },
+      },
+      h(
+        'strong',
+        { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+        t.name || t.title || t.address,
+      ),
+      t.machine && h('span', null, t.machine),
+      error && h('span', { role: 'alert' }, error),
+      h('button', { style: button, disabled: pending, onClick: keep }, 'Keep as tab'),
+      h('button', { style: button, onClick: close }, 'Close'),
+    ),
+    h(
+      'div',
+      { style: { flex: 1, minHeight: 0, position: 'relative' } },
+      h(api.TerminalPreview, { address: t.address }),
+    ),
+  );
+}
+
 export async function mount(ctx, cx, root, placement, services) {
   const { enabled, create, child: mountChild, asset } = services;
   const prefix = 'compat:' + root + ':';
@@ -168,7 +301,20 @@ export async function mount(ctx, cx, root, placement, services) {
   if (machine) await verifyCore();
   const cache = await imageCache(ctx, cx);
   cx.check();
+  const broadcast = observeGuest(directory, cx);
+  const commands = [];
   let dialog, resolveCommand;
+  function peek(target) {
+    const close = () => {
+      if (dialog === node) {
+        dialog = null;
+        cx.notify();
+      }
+    };
+    const node = h(Peek, { ctx, target, close, key: target.address });
+    dialog = node;
+    cx.notify();
+  }
   // Only map the selected package's installer assets. Keep appHome private.
   function guestPath(path) {
     const prefix = cache.home + '/mods/multiagent-session-resume/kit/';
@@ -317,11 +463,7 @@ export async function mount(ctx, cx, root, placement, services) {
   }
   const api = {
     checking: () => false,
-    window: () => ({
-      active: true,
-      visible: true,
-      platform: navigator.platform.startsWith('Win') ? 'windows' : 'linux',
-    }),
+    window: () => guestWindow(),
     layout: () => placement.tree?.root ?? layout,
     spaces,
     panes,
@@ -351,17 +493,23 @@ export async function mount(ctx, cx, root, placement, services) {
       JSON.parse(localStorage.getItem(sharedKey(key)) ?? storage.getItem('shared:' + key) ?? 'null'),
     setShared: (key, value) => {
       cx.check();
-      localStorage.setItem(sharedKey(key), JSON.stringify(value ?? null));
+      const serialized = JSON.stringify(value ?? null);
+      if (localStorage.getItem(sharedKey(key)) !== serialized) {
+        localStorage.setItem(sharedKey(key), serialized);
+        broadcast();
+      }
+      return null;
     },
     exec: async (file, args, { cwd: dir, on, stdin, input, timeout } = {}) => {
       cx.check();
       if (stdin != null || input != null) throw Error('Process input unsupported');
+      const deadline = Math.min(600000, Math.max(1, Math.ceil(Number(timeout) || 30000)));
       if (on || world.machine || file === 'hc') await verifyCore();
       if (on) {
         if (!world.accepts(on)) throw Error('Unexpected remote machine');
         const argsForHost = ['exec', '--on', on];
         if (dir) argsForHost.push('--cwd', dir);
-        if (timeout) argsForHost.push('--timeout', String(Math.min(600, Math.ceil(timeout / 1000))));
+        argsForHost.push('--timeout', String(Math.ceil(deadline / 1000)));
         const result = await ctx.host.run('hc', [...argsForHost, '--', file, ...args]);
         // The guest probes for sh on unknown machines. A failed spawn is distinct from an exit code.
         if (result.code) {
@@ -373,7 +521,7 @@ export async function mount(ctx, cx, root, placement, services) {
         }
         return result;
       }
-      return ctx.host.run(file, args.map(guestPath), dir);
+      return ctx.host.run(file, args.map(guestPath), dir, deadline);
     },
     readTextFile: async (path, options) => {
       cx.check();
@@ -381,12 +529,19 @@ export async function mount(ctx, cx, root, placement, services) {
         if (!world.accepts(options.on)) throw Error('Unexpected remote machine');
         await verifyCore();
         const res = await ctx.host.run('hc', ['file', 'read', '--on', options.on, '--', path]);
-        if (res.code) throw Error(res.stderr || 'Remote file read failed');
+        if (res.code) {
+          let error;
+          try {
+            error = JSON.parse(res.stderr).error;
+          } catch {}
+          if (error?.kind === 'not_found' && error.message?.startsWith('no file ')) return null;
+          throw Error(res.stderr || 'Remote file read failed');
+        }
         return res.stdout;
       }
       if (bridge.selected.has(path)) return bridge.selected.get(path).text();
       if (path === cache.home + '/settings.json') return null;
-      return ctx.host.readText(guestPath(path));
+      return optionalText(() => ctx.host.readText(guestPath(path)));
     },
     writeTextFile: (path, text, expected) => {
       cx.check();
@@ -402,7 +557,8 @@ export async function mount(ctx, cx, root, placement, services) {
     },
     nextCommand: () =>
       new Promise((resolve) => {
-        resolveCommand = resolve;
+        if (commands.length) resolve(commands.shift());
+        else resolveCommand = resolve;
       }),
     watchFolder: cache.watchFolder,
     pickFolder: (options) => ctx.host.pickDirectory(JSON.stringify([name, options?.prompt ?? ''])),
@@ -433,7 +589,7 @@ export async function mount(ctx, cx, root, placement, services) {
       }
       if (!cmd.startsWith('layout.')) {
         try {
-          return Promise.resolve(dispatch(ctx.api, world, cmd, { id, ...size })).catch(cx.error);
+          return Promise.resolve(dispatch(ctx.api, world, cmd, { id, ...size }, peek)).catch(cx.error);
         } catch (e) {
           return cx.error(e);
         }
@@ -589,7 +745,9 @@ export async function mount(ctx, cx, root, placement, services) {
   preserveDrafts(view, follows ? root : JSON.stringify([root, tab, machine]), cx);
   return {
     follow() {
+      if (cx.stopped) return;
       if (follows) cx.invoke(() => view.workspace?.tick?.(cx));
+      cx.notify();
     },
     close() {
       if (closing) return;
@@ -601,7 +759,11 @@ export async function mount(ctx, cx, root, placement, services) {
       [...view.drafts.values()].some((doc) => doc.saving || view.editor?.dirty?.(doc)),
     command(name) {
       cx.check();
-      if (!resolveCommand) throw Error('Mod is not waiting for a command');
+      if (!resolveCommand) {
+        if (commands.length >= 32) throw Error('Mod command queue is full');
+        commands.push(name);
+        return;
+      }
       resolveCommand(name);
       resolveCommand = null;
     },

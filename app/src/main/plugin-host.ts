@@ -214,6 +214,7 @@ export async function invokeHost(
     case 'run':
       if (
         typeof op.file !== 'string' ||
+        (op.timeoutMs !== undefined && (!Number.isSafeInteger(op.timeoutMs) || op.timeoutMs < 1 || op.timeoutMs > 2147483647)) ||
         !Array.isArray(op.args) ||
         !op.args.every((a) => typeof a === 'string') ||
         (op.cwd !== undefined && typeof op.cwd !== 'string')
@@ -223,7 +224,7 @@ export async function invokeHost(
         const child = execFile(
           op.file,
           op.args,
-          { cwd: op.cwd, signal, windowsHide: true, maxBuffer: maxBytes },
+          { cwd: op.cwd, signal, timeout: op.timeoutMs, windowsHide: true, maxBuffer: maxBytes },
           (error, stdout, stderr) => {
             if (error && typeof error.code !== 'number')
               reject(new Error('Process failed: ' + (error.code ?? error.signal ?? error.name)));

@@ -303,6 +303,14 @@ Use ctx.views.openOverlay(id) for a workspace.overlay panel. Set unframed to tru
 when the plugin supplies its own dialog, focus target, dismissal and accessible label.
 The [worktree example](packages/default-bundle/mods/git-worktrees/menu.js) uses
 ctx.api.userHome(), selectSpace(key) and spaceNew({ machine, folder }).
+
+Use `ctx.api.locatePane(address)` to resolve a placed terminal. It returns null for an
+unplaced terminal. Pass the returned Space key, Tab ID and Pane ID to
+`ctx.api.focusPane(spaceKey, tabId, paneId)` or `ctx.api.toggleZoom(spaceKey, tabId, paneId)`.
+For an unplaced live terminal, render `ctx.api.TerminalPreview` with an `address` prop
+inside a sized, positioned container. Unmounting releases the viewer and leaves the
+terminal running. Check the live terminal identity again before offering actions.
+
 A bundled provider may bind a named offline contract through automation.method and
 optionally select an output field with automation.resultKey. Duplicate bindings are unavailable.
 
@@ -358,6 +366,8 @@ export default {
   `{status, headers, body}`. Check the status before parsing JSON. Optional `method` and string
   `body` support updates. HTTP(S) runs outside browser CORS rules with a 60-second timeout.
 - `await ctx.host.run('git', ['diff'], folder)` returns `{code, stdout, stderr}` at exit.
+  An optional fourth argument is a positive integer timeout in milliseconds. Expiry
+  terminates the direct child and rejects the call. Omit it for no deadline.
   Arguments are literal. No shell or interactive stdin. Launch errors reject. File reads,
   HTTP responses and each process output stream are limited to 8 MiB. Unloading aborts
   outstanding calls and requests termination of the direct child. Descendants may survive.

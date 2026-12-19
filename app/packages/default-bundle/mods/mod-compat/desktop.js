@@ -43,6 +43,78 @@ export function browser(ctx, cx, ui, directory) {
   };
 }
 
+// Launch recipes from herdr-app defaults/programs.json, revision 11ca88ff.
+const programs = [
+  ['claude', 'Claude Code'],
+  ['codex', 'Codex', 'codex', '--no-daemon'],
+  ['pi', 'Pi'],
+  ['pig', 'PiG'],
+  ['opencode', 'OpenCode'],
+  ['cursor', 'Cursor', 'agent'],
+  ['copilot', 'Copilot'],
+  ['amp', 'Amp'],
+  ['grok', 'Grok'],
+  ['dsh-tui', 'DeepSeek Harness'],
+  ['goose', 'goose'],
+  ['antigravity', 'Antigravity', 'agy'],
+  ['kimi', 'Kimi'],
+  ['kiro', 'Kiro', 'kiro-cli'],
+  ['hermes', 'Hermes'],
+  ['qoder', 'Qoder', 'qodercli'],
+  ['crush', 'Crush'],
+  ['gemini', 'Gemini'],
+  ['omp', 'oh-my-pi'],
+];
+const discovery = new WeakMap();
+export async function discoverAgents(ctx, on, verifyCore) {
+  if (on) await verifyCore();
+  const key = JSON.stringify([ctx.api.getState().world.coreId, on ?? null]);
+  const cache = discovery.get(ctx) ?? new Map();
+  discovery.set(ctx, cache);
+  const prior = cache.get(key);
+  if (prior && prior.until > Date.now()) return prior.promise;
+  const probe = async () => {
+    const names = programs.map(([key, , executable]) => executable ?? key);
+    const posix = [
+      'sh',
+      '-lc',
+      'for name in ' +
+        names.join(' ') +
+        '; do if command -v "$name" >/dev/null 2>&1; then echo "$name"; fi; done',
+    ];
+    const windows = [
+      'powershell.exe',
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      "foreach ($name in '" +
+        names.join("','") +
+        "') { if (Get-Command $name -CommandType Application,ExternalScript -ErrorAction SilentlyContinue) { $name } }; exit 0",
+    ];
+    const run = ([file, ...args]) =>
+      on
+        ? ctx.host.run('hc', ['exec', '--on', on, '--timeout', '15', '--', file, ...args], undefined, 20000)
+        : ctx.host.run(file, args, undefined, 15000);
+    let result = await run(!on && globalThis.navigator?.platform?.startsWith('Win') ? windows : posix);
+    if (on && result.code && /"spawn_failed"/.test(result.stderr)) result = await run(windows);
+    if (result.code) throw Error(result.stderr || 'Could not check installed agents');
+    const found = new Set(result.stdout.split(/\s+/));
+    return programs.map(([key, name, executable = key, ...args]) => ({
+      key,
+      name,
+      icon: 'icons/' + key + '.svg',
+      run: [executable, ...args],
+      installed: found.has(executable),
+    }));
+  };
+  const record = { until: Date.now() + 60000, promise: probe() };
+  cache.set(key, record);
+  record.promise.catch(() => {
+    if (cache.get(key) === record) cache.delete(key);
+  });
+  return record.promise;
+}
+
 export function desktop(ctx, cx, workspace, placement, props, storage, verifyCore) {
   const { api } = ctx;
   const settings = () => api.getState().settings ?? {};
@@ -79,13 +151,7 @@ export function desktop(ctx, cx, workspace, placement, props, storage, verifyCor
       storage.setItem(orderKey, JSON.stringify(ids));
     },
     async knownAgents({ on } = {}) {
-      const available = new Map();
-      for (const terminal of terminals()) {
-        const app = terminal.app;
-        if (app && terminal.argv?.length && (terminal.machine ?? null) === (on || null))
-          available.set(app, { key: app, name: app, run: [terminal.argv[0]] });
-      }
-      return [...available.values()];
+      return discoverAgents(ctx, on, verifyCore);
     },
     async hc(args) {
       await verifyCore();
@@ -114,7 +180,54 @@ export function desktop(ctx, cx, workspace, placement, props, storage, verifyCor
   };
 }
 
-export function dispatch(api, workspace, cmd, args) {
+export function helperAction(api, cmd, args, peek) {
+  const { world } = api.getState();
+  const address = args.terminal;
+  const t = world.terminals.find((item) => item.address === address);
+  if (!world.connected || !t?.parent || t.state !== 'live') throw Error('Helper unavailable');
+  const bound = api.locatePane(address);
+  if (cmd === 'terminal.peek') {
+    if (bound) return api.focusPane(bound.spaceKey, bound.tabId, bound.paneId);
+    return peek({ address, parent: t.parent, created: t.created_ms, core: world.coreId });
+  }
+  const park = cmd === 'terminal.park';
+  if (park !== !!bound) throw Error('Helper placement changed');
+  const activeAddress = api.getActiveAddress();
+  const active = activeAddress ? api.locatePane(activeAddress) : null;
+  const entries = api.listSpaces().filter((e) => e.machine === (t.machine ?? null));
+  const parent = api.locatePane(t.parent);
+  const entry = bound
+    ? entries.find((e) => e.key === bound.spaceKey)
+    : (entries.find((e) => e.key === active?.spaceKey) ??
+      entries.find((e) => e.key === parent?.spaceKey) ??
+      entries[0]);
+  const place = args.place ?? 'tab';
+  if (!entry || (!park && place !== 'tab' && entry.key !== active?.spaceKey))
+    throw Error('Select a Space on the helper machine first');
+  return api
+    .action(cmd, {
+      address,
+      parent: t.parent,
+      created_ms: t.created_ms,
+      coreId: world.coreId,
+      machine: entry.machine,
+      spaceId: entry.space.id,
+      place,
+      tabId: bound?.tabId ?? active?.tabId,
+      paneId: bound?.paneId ?? active?.paneId,
+      anchor: activeAddress?.split('/').pop(),
+    })
+    .then((result) => {
+      if (!result.refreshed) throw Error('Waiting for workspace refresh');
+      if (park) {
+        if (parent) api.focusPane(parent.spaceKey, parent.tabId, parent.paneId);
+      } else api.focusPane(entry.key, result.tabId, result.paneId);
+    });
+}
+
+export function dispatch(api, workspace, cmd, args, peek) {
+  if (['terminal.peek', 'terminal.keep', 'terminal.park'].includes(cmd))
+    return helperAction(api, cmd, args, peek);
   const spaces = workspace.spaces();
   const current = spaces.find((s) => s.active);
   const entries = api.listSpaces();
@@ -134,6 +247,22 @@ export function dispatch(api, workspace, cmd, args) {
     const source = entries.find((item) => item.key === args.id);
     if (source) return api.action(cmd, { machine: source.machine, spaceId: source.space.id });
   }
+  if (cmd === 'tab.move' && entry) {
+    const tabs = entry.space.tabs;
+    const id = args.id ?? current.tabs.find((t) => t.active)?.id;
+    const from = tabs.findIndex((t) => entry.key + '::' + t.id === id);
+    const to =
+      args.by === 1 || args.by === -1 ? (from + args.by + tabs.length) % tabs.length : args.index - 1;
+    if (from < 0 || !Number.isInteger(to) || !tabs[to]) throw Error('Invalid tab move');
+    if (from === to) return;
+    return api.action(cmd, {
+      machine: entry.machine,
+      spaceId: entry.space.id,
+      tabId: tabs[from].id,
+      targetId: tabs[to].id,
+      position: from < to ? 'after' : 'before',
+    });
+  }
   if (['tab.rename', 'tab.close'].includes(cmd) && entry) {
     const tab = entry.space.tabs.find((item) => entry.key + '::' + item.id === args.id);
     if (tab && (cmd === 'tab.close' || typeof args.name === 'string'))
@@ -146,19 +275,25 @@ export function dispatch(api, workspace, cmd, args) {
   }
   if (cmd === 'terminal.pin' && args.terminal)
     return api.action(cmd, { address: args.terminal, pinned: args.pinned });
-  if (cmd === 'pane.focus' && args.pane && args.pane === workspace.focused()?.pane) return;
-  if (cmd === 'pane.close' && args.pane && entry) {
-    const pane = workspace.panes().find((p) => p.pane === args.pane && p.space === entry.key);
-    const tab = entry.space.tabs.find((t) => entry.key + '::' + t.id === pane?.tab);
-    if (tab)
-      return api.action(cmd, {
-        machine: entry.machine,
-        spaceId: entry.space.id,
-        tabId: tab.id,
-        paneId: pane.pane,
-      });
+  if (['pane.focus', 'pane.split', 'pane.zoom', 'pane.close'].includes(cmd) && (args.pane || args.terminal)) {
+    const choices = workspace
+      .panes()
+      .filter(
+        (p) => (!args.pane || p.pane === args.pane) && (!args.terminal || p.terminal === args.terminal),
+      );
+    if (choices.length !== 1) throw Error('Missing or ambiguous pane');
+    const pane = choices[0];
+    const source = entries.find((e) => e.key === pane.space);
+    const tab = source?.space.tabs.find((t) => source.key + '::' + t.id === pane.tab);
+    if (!tab) throw Error('Pane no longer available');
+    if (cmd === 'pane.focus') return api.focusPane(source.key, tab.id, pane.pane);
+    if (cmd === 'pane.zoom') return api.toggleZoom(source.key, tab.id, pane.pane);
+    const target = { machine: source.machine, spaceId: source.space.id, tabId: tab.id, paneId: pane.pane };
+    if (cmd === 'pane.close') return api.action(cmd, target);
+    return api.action(cmd, { ...target, direction: args.direction }).then((result) => {
+      if (result.refreshed) api.focusPane(source.key, tab.id, result.paneId);
+    });
   }
-  if (cmd === 'space.select' && spaces.some((s) => s.id === args.id)) return api.selectSpace(args.id);
   if (cmd === 'space.new') return api.spaceNew({ ...args, machine: args.machine || null });
   if (cmd === 'tab.select') {
     const index = current?.tabs.findIndex((t) => t.id === args.id);
@@ -168,12 +303,17 @@ export function dispatch(api, workspace, cmd, args) {
     if (!args.argv && !args.folder) return api.dispatchAction('tab.new');
     const target = entry;
     if (target)
-      return api.action('tab.new', {
-        machine: target.machine,
-        spaceId: target.space.id,
-        argv: args.argv,
-        folder: args.folder,
-      });
+      return api
+        .action('tab.new', {
+          machine: target.machine,
+          spaceId: target.space.id,
+          argv: args.argv,
+          folder: args.folder,
+        })
+        .then((result) => {
+          if (args.focus !== false && result.refreshed)
+            api.focusPane(target.key, result.tabId, result.paneId);
+        });
   }
   if (
     ['app.palette', 'app.settings', 'app.help', 'tab.next', 'tab.prev', 'space.next', 'space.prev'].includes(

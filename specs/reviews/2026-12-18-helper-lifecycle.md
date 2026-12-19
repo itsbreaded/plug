@@ -62,4 +62,4 @@ The TUI and desktop roles are distinguished in the [reference notes](../research
 
 ## Resolution log
 
-F-01 through F-04 remain open. This review changed no product code.
+F-02 sidebar clicks now route to an existing pane or a transient helper preview. See [import navigation checks](2026-12-18-import-parity.md#resolution-log). Notification routing and separate preview-mode helper checks remain open. F-01, F-03 and F-04 remain open.

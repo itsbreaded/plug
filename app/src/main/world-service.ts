@@ -1004,6 +1004,8 @@ export class WorldService extends EventEmitter {
         return this.actionTabNew(args);
       case 'tab.close':
         return this.closeStructure('tab', args);
+      case 'tab.move':
+        return this.actionTabMove(args);
       case 'tab.rename':
         return this.actionTabRename(args);
       case 'pane.split':
@@ -1426,6 +1428,33 @@ export class WorldService extends EventEmitter {
       const rawTarget = spaces.findIndex((space) => isRecord(space) && space.id === targetId && Array.isArray(space.tabs));
       const [entry] = spaces.splice(rawFrom, 1);
       spaces.splice(rawTarget + offset - Number(rawFrom < rawTarget), 0, entry);
+      return { changed: true, value: { ...raw, spaces }, result: true };
+    });
+    return { ok: true, moved, refreshed: moved ? await this.refreshAfterMutation() : false };
+  }
+
+  private async actionTabMove(args: Record<string, unknown>) {
+    const machine = argOptionalString(args, 'machine');
+    const spaceId = argString(args, 'spaceId');
+    const tabId = argString(args, 'tabId');
+    const targetId = argString(args, 'targetId');
+    const position = args.position;
+    if (!spaceId || !tabId || !targetId || (position !== 'before' && position !== 'after'))
+      throw Error('Invalid tab move');
+    const moved = await this.withDoc(machine, (doc, raw) => {
+      if (!findTab(doc, spaceId, tabId) || !findTab(doc, spaceId, targetId) ||
+          !isRecord(raw) || !Array.isArray(raw.spaces))
+        throw new AutomationError('target_gone', 'Tab move target no longer exists');
+      const space = raw.spaces.find(s => isRecord(s) && s.id === spaceId);
+      if (!isRecord(space) || !Array.isArray(space.tabs)) throw Error('Missing tab list');
+      const tabs = [...space.tabs];
+      const from = tabs.findIndex(t => isRecord(t) && t.id === tabId);
+      const target = tabs.findIndex(t => isRecord(t) && t.id === targetId);
+      if (from < 0 || target < 0) throw Error('Missing tab');
+      const to = target + Number(position === 'after') - Number(from < target);
+      if (from === target || from === to) return { changed: false, result: false };
+      tabs.splice(to, 0, ...tabs.splice(from, 1));
+      const spaces = raw.spaces.map(s => s === space ? { ...space, tabs } : s);
       return { changed: true, value: { ...raw, spaces }, result: true };
     });
     return { ok: true, moved, refreshed: moved ? await this.refreshAfterMutation() : false };

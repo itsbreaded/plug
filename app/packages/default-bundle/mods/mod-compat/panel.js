@@ -28,10 +28,11 @@ async function asset(path, binary) {
   return { code: 0, stdout: url.split(',')[1] };
 }
 
-export function plugin(id, views, standalone, resumeHome) {
+export function plugin(id, views, standalone, resumeHome, palette = []) {
   const enabled = (name) => Object.hasOwn(views, name);
-  const start = (ctx, cx, root, placement) =>
-    mount(ctx, cx, root, placement, {
+  const mounted = new Map();
+  const start = async (ctx, cx, root, placement) => {
+    const instance = await mount(ctx, cx, root, placement, {
       create: views[root.split('/').pop()],
       child: start,
       enabled,
@@ -39,8 +40,41 @@ export function plugin(id, views, standalone, resumeHome) {
       resumeHome,
       missing: (name) => 'Missing imported dialog: ' + name,
     });
+    if (!cx.stopped && !placement.depth) {
+      const name = root.split('/').pop();
+      const copies = mounted.get(name) ?? new Set();
+      mounted.set(name, copies);
+      const copy = { instance, placement };
+      copies.add(copy);
+      const cleanup = cx.cleanup;
+      cx.cleanup = () => {
+        copies.delete(copy);
+        cleanup?.();
+      };
+    }
+    return instance;
+  };
   const Panel = viewPanel(id, start);
   return {
+    palette,
+    commands: Object.fromEntries(
+      palette.map(({ command, title }) => [
+        command,
+        {
+          title,
+          run(ctx) {
+            const name = command.slice(0, command.lastIndexOf('.'));
+            const copies = [...(mounted.get(name) ?? [])];
+            const active = ctx.api.getActiveAddress();
+            const target =
+              copies.find((c) => c.placement.paneBound && c.placement.address === active) ??
+              copies.find((c) => !c.placement.paneBound && !c.placement.props?.background);
+            if (!target) throw Error('Open ' + name + ' first');
+            target.instance.command(command.slice(name.length + 1));
+          },
+        },
+      ]),
+    ),
     panels: Object.fromEntries(
       (standalone ? [standalone] : Object.keys(views)).map((name) => [
         name,
@@ -56,20 +90,37 @@ export function plugin(id, views, standalone, resumeHome) {
   };
 }
 
-// Files & Git owns its directory cache and pending tasks across navigation.
-// Other guests still receive a fresh session for each placement.
-export function usePlacement(R, name, placement, instance) {
+// A layout slot owns a view. Only pane headers are bound to a specific terminal.
+export function usePlacement(R, name, placement, instance, api) {
   const { spaceKey, machine, tabKey, address, paneId } = placement;
-  const follows = name === 'multiagent-git';
-  const scope = follows ? Boolean(spaceKey) : JSON.stringify([spaceKey, machine, tabKey, address]);
-  const target = R.useMemo(() => ({ ...placement, dock: { current: placement.dock } }), [name, scope]);
+  const scope = placement.paneBound ? JSON.stringify([spaceKey, tabKey, paneId, address]) : Boolean(spaceKey);
+  const target = R.useMemo(
+    () => ({
+      ...placement,
+      props: { ...(name === 'win98' && !placement.props ? { role: 'desktop' } : {}), ...placement.props },
+      dock: { current: placement.dock },
+    }),
+    [name, scope],
+  );
   R.useLayoutEffect(() => {
     target.dock.current = placement.dock;
-    Object.assign(target, { spaceKey, machine, tabKey, address, paneId, props: placement.props });
+    Object.assign(target, { spaceKey, machine, tabKey, address, paneId });
+    Object.assign(
+      target.props,
+      {
+        pane: paneId,
+        terminal: address,
+        space: spaceKey,
+        folder: placement.props
+          ? placement.props.folder
+          : api?.listSpaces().find((s) => s.key === spaceKey)?.space.folder,
+      },
+      placement.props,
+    );
   });
   R.useLayoutEffect(() => {
-    if (follows && spaceKey) instance?.follow?.();
-  }, [instance, follows, spaceKey, machine, tabKey, address, paneId]);
+    if (spaceKey) instance?.follow?.();
+  }, [instance, spaceKey, machine, tabKey, address, paneId]);
   return target;
 }
 
@@ -80,7 +131,7 @@ export function viewPanel(id, start) {
     const [, refresh] = R.useReducer((n) => n + 1, 0);
     const [error, report] = R.useState('');
     const [view, setView] = R.useState(null);
-    const target = usePlacement(R, name, placement, view);
+    const target = usePlacement(R, name, placement, view, ctx.api);
     ctx.api.useTheme();
     ctx.api.useWorld();
     R.useEffect(() => {

@@ -120,7 +120,8 @@ export async function plan(host, source, kind, name, readTemplate = template) {
   }
   if (queue.size) {
     const imports = [],
-      entries = [];
+      entries = [],
+      palette = [];
     for (const mod of queue) {
       if (!source.plugin.includes(mod)) {
         notes.add('Missing dialog: ' + mod);
@@ -129,6 +130,17 @@ export async function plan(host, source, kind, name, readTemplate = template) {
       const base = source.mods + '/' + mod + '/';
       const manifest = await read(base + 'mod.json');
       if (kind === 'plugin' && mod === name) title = pluginTitle(mod, manifest.title);
+      if ((kind === 'layout' || name === mod) && Array.isArray(manifest.palette)) {
+        for (const item of manifest.palette) {
+          if (
+            typeof item?.title === 'string' &&
+            typeof item.command === 'string' &&
+            item.command.startsWith(mod + '.') &&
+            item.command.length > mod.length + 1
+          )
+            palette.push({ title: item.title, command: item.command, words: item.words });
+        }
+      }
       let output;
       try {
         output = await compile((file) => host.readText(base + file), queue, notes, assets);
@@ -169,7 +181,9 @@ export async function plan(host, source, kind, name, readTemplate = template) {
       entries.join(',\n') +
       '\n}, ' +
       JSON.stringify(kind === 'plugin' ? name : null) +
-      (resume ? ', resumeHome' : '') +
+      (resume ? ', resumeHome' : ', undefined') +
+      ', ' +
+      JSON.stringify(palette) +
       ');\n';
     notes.add(
       'Review host commands, shortcuts, dynamic dialogs and external services before relying on them. Credentials and settings were not imported.',

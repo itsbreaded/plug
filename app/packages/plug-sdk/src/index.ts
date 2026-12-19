@@ -264,7 +264,7 @@ export interface PluginHost {
   request(
     options: PluginHttpRequest,
   ): Promise<{ status: number; headers: Record<string, string>; body: string }>;
-  run(file: string, args?: string[], cwd?: string): Promise<{ stdout: string; stderr: string; code: number }>;
+  run(file: string, args?: string[], cwd?: string, timeoutMs?: number): Promise<{ stdout: string; stderr: string; code: number }>;
   spawn(file: string, args?: string[], options?: { cwd?: string }): Promise<PluginProcess>;
 }
 
@@ -360,6 +360,10 @@ export interface PluginContext {
   api: {
     getState(): { world: WorldSnapshot; settings: Settings; view: LocalView; theme: ThemeTokens };
     getActiveAddress(): string | null;
+    locatePane(address: string): { spaceKey: string; tabId: string; paneId: string; tabKey: string } | null;
+    focusPane(spaceKey: string, tabId: string, paneId: string): void;
+    toggleZoom(spaceKey: string, tabId: string, paneId: string): void;
+    TerminalPreview: import('react').ComponentType<{ address: string }>;
     userHome(): string | undefined;
     listSpaces(): Array<{ key: string; machine: MachineRef; space: SpaceDoc; terminals: TerminalInfo[] }>;
     selectSpace(key: string): void;

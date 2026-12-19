@@ -16,7 +16,7 @@ function Panel({ ctx, placement, adapter }) {
     name = '',
     directory = '',
   } = choices(ctx).find((item) => item.root === placement.itemId) ?? {};
-  const target = usePlacement(R, name, placement, mod);
+  const target = usePlacement(R, name, placement, mod, ctx.api);
   const watch = ctx.getSetting('watch', false);
   ctx.api.useTheme();
   R.useEffect(() => {

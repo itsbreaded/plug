@@ -233,6 +233,21 @@ describe('structural automation and UI action retries', () => {
       .rejects.toMatchObject({ code:'target_gone' });
   });
 
+  it('moves tabs by identity without dropping desktop fields and rejects a stale target', async () => {
+    const a = space('a', [leaf('p', 't1')]).tabs[0]!;
+    const b = space('b', [leaf('q', 't2')]).tabs[0]!;
+    const original = { extra: true, spaces: [{ id: 's', tabs: [{ ...a, icon: 'a' }, b] }] };
+    let raw = original;
+    const { service } = setup((method, args) => {
+      if (method === 'doc.set') { raw = args!.value as typeof raw; return {}; }
+      return { value: raw };
+    }, ['t1', 't2']);
+    const move = { spaceId: 's', tabId: a.id, targetId: b.id, position: 'after' };
+    await expect(service.action('tab.move', move)).resolves.toMatchObject({ moved: true });
+    expect(raw).toEqual({ extra: true, spaces: [{ id: 's', tabs: [b, { ...a, icon: 'a' }] }] });
+    await expect(service.action('tab.move', { ...move, targetId: 'gone' })).rejects.toMatchObject({ code: 'target_gone' });
+  });
+
   it.each(['space.rename','tab.rename','space.move'])('reads back %s after an overlapping poll', async method => {
     for (const fail of [false, true]) {
       let raw = { spaces: [space('s',[leaf('p','t1')]), space('b',[leaf('q','t2')])] };

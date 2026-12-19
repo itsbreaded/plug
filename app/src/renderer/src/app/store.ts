@@ -974,6 +974,15 @@ export class Kernel {
           })));
         },
         getActiveAddress: () => { signal.throwIfAborted(); return api.getActiveAddress(); },
+        locatePane: address => { signal.throwIfAborted(); return findPaneByAddress(this.state.world, address); },
+        focusPane: (space, tab, pane) => { signal.throwIfAborted(); api.focusPane(space, tab, pane); },
+        toggleZoom: (space, tab, pane) => { signal.throwIfAborted(); api.toggleZoom(space, tab, pane); },
+        TerminalPreview: ({ address }) => {
+          const world = api.useWorld();
+          if (signal.aborted || !world.connected || findPaneByAddress(world, address) ||
+              terminalForAddress(world, address)?.state !== 'live') return null;
+          return api.React.createElement(api.TerminalPane, { address, active: true, transient: true });
+        },
         useWorld: () => {
           const world = api.useWorld();
           return api.React.useMemo(() => clone(world), [world]);
@@ -1045,7 +1054,7 @@ export class Kernel {
           }
           return call({ kind: 'request', options });
         },
-        run: (file, args = [], cwd) => call({ kind: 'run', file, args, cwd }),
+        run: (file, args = [], cwd, timeoutMs) => call({ kind: 'run', file, args, cwd, timeoutMs }),
         spawn: (file, args = [], options = {}) =>
           openPluginProcess(this.bridge.pluginProcess, signal, lifetime, instance, file, args, options.cwd),
       },

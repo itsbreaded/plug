@@ -146,6 +146,8 @@ See [Storage and restore](storage-and-restore.md) for app-local persistence and 
 
 ## Enforcing the boundary
 
+The [plugin API](../app/MODDING.md) exposes pane lookup, focus, zoom and transient previews for unplaced live terminals. Plugins own presentation, target selection and command mapping. The kernel retains terminal ownership. Program execution accepts an optional deadline in milliseconds.
+
 **Quiet tests (D-204).** The [shared test launcher](../app/scripts/lib-run.mjs) starts Electron with `--mute-audio` so isolated runs can exercise layout and plugin sounds silently. Normal launches keep their audio settings.
 
 The boundary MUST be machine-checked. [Current checks](../app/README.md#commands-and-checks) cover renderer broker exposure, zero-mod boot, mod failure containment and shared terminal create/close propagation. The following is the full enforcement design, not a claim that all CI and schema tooling exists:

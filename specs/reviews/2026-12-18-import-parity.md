@@ -6,7 +6,7 @@
 
 ## Summary
 
-Files & Git now keeps its instance across navigation. Other fixed layout panels still lose state. The highest priorities are draft recovery and avoiding unintended view resets. All findings are open.
+Files & Git now keeps its instance across navigation. Other fixed layout panels still lose state. The highest priorities are draft recovery and avoiding unintended view resets. See the [resolution log](#resolution-log) for the follow-up implementation and remaining verification.
 
 ## Checks performed
 
@@ -90,4 +90,13 @@ The [research record](../research/herdr-notes.md#editable-import-exercise) disti
 
 ## Resolution log
 
-F-01 through F-08 open. Start with F-01 and F-02.
+Implemented in the follow-up to 7037b8e. See [module probes](../research/herdr-notes.md#editable-import-exercise) and the [isolated import exercise](../../app/scripts/mod-import.mjs).
+
+- F-01. Persistent slots update in place. Tests distinguish pane-bound headers. A synthetic Jira reply survived navigation. Live Jira posting remains outside this check.
+- F-02. Local missing text and verified peer file absence map to null. Denied access rejects. The generated vault probe recovered the missing draft card.
+- F-03. Discovery returns complete launch recipes and availability, caches per core and machine, and retries failures. Checked the New Tab menu and simulated peer results.
+- F-04. Generated plugins expose manifest commands for mounted views. Open Explorer revealed a hidden panel. External desktop keybindings are not imported.
+- F-05. Local execution now forwards deadlines. The host test stopped a stalled process. The adapter also supplies the default deadline to peer execution.
+- F-06. Shared writes redraw subscribers within an import. Separate user packages retain independent namespaces.
+- F-07. Visibility and focus come from the guest window document. Tests cover hidden state and listener cleanup. Minimized-window performance remains unmeasured.
+- F-08. Checked tab dragging and helper placement in a fresh import. Unit tests cover machine routing, missing targets and preservation of desktop fields. See [helper review](2026-12-18-helper-lifecycle.md#resolution-log) for remaining notification work.

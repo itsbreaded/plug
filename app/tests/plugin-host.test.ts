@@ -61,6 +61,13 @@ test('host keeps process arguments literal and returns nonzero exit codes', asyn
   expect(result).toEqual({ code: 7, stdout: 'a & b\n', stderr: '' });
 });
 
+test('host deadlines stop a stalled process and reject invalid durations', async () => {
+  const op = { kind: 'run' as const, file: process.execPath, args: ['-e', 'setInterval(()=>{},1000)'] };
+  const signal = new AbortController().signal;
+  await expect(invokeHost({ ...op, timeoutMs: 50 }, signal)).rejects.toThrow(/Process failed/);
+  await expect(invokeHost({ ...op, timeoutMs: -1 }, signal)).rejects.toThrow(/Invalid process/);
+});
+
 test('unloading aborts an outstanding subprocess', async () => {
   const controller = new AbortController();
   const job = invokeHost(

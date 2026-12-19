@@ -64,7 +64,7 @@ export type HostOperation =
   | { kind: 'readText'; path: string }
   | { kind: 'writeText'; path: string; text: string }
   | { kind: 'request'; options: PluginHttpRequest }
-  | { kind: 'run'; file: string; args: string[]; cwd?: string };
+  | { kind: 'run'; file: string; args: string[]; cwd?: string; timeoutMs?: number };
 
 export type ProcessRequest =
   | { kind: 'start'; file: string; args: string[]; cwd?: string }
