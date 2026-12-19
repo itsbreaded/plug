@@ -1264,7 +1264,7 @@ export default function createLayout(api) {
           ${api.notificationSounds.map(name => html`<option key=${name} value=${name}>${name}</option>`)}
         </select>
         <button type="button" className="plug-btn" aria-label=${"Preview " + label} disabled=${selected === "Silent"}
-          title=${selected === 'System' ? 'Show a test system notification' : 'Preview sound'}
+          title="Preview sound"
           onClick=${preview}>Preview</button>
       </div>
     </div>`;

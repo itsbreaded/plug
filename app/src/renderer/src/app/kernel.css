@@ -1,5 +1,6 @@
 @import './titlebar.css';
 @import './window.css';
+@import './toasts.css';
 
 html,
 body,
@@ -181,123 +182,6 @@ body,
 
 .plug-status-dot.error {
   background: var(--plug-danger);
-}
-
-.plug-toasts {
-  position: fixed;
-  right: 14px;
-  bottom: 42px;
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: min(380px, calc(100vw - 28px));
-  pointer-events: none;
-}
-
-.plug-toast {
-  --toast-color: var(--plug-accent);
-  box-sizing: border-box;
-  pointer-events: auto;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px 10px 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--plug-border);
-  background: var(--plug-raised);
-  color: var(--plug-foreground);
-  box-shadow: 0 6px 20px var(--plug-shadow);
-  font-family: var(--plug-font-ui);
-  cursor: default;
-}
-
-.plug-toast[data-position]:not([data-position="bottom-right"]) {
-  position: fixed;
-  width: min(380px, calc(100vw - 28px));
-}
-.plug-toast[data-position^="top-"] { top: 42px; }
-.plug-toast[data-position$="-left"] { left: 14px; }
-.plug-toast[data-position="top-right"] { right: 14px; }
-.plug-toast[data-position="bottom-left"] { bottom: 42px; }
-.plug-toast.error { --toast-color: var(--plug-danger); }
-.plug-toast.warning { --toast-color: var(--plug-warning); }
-.plug-toast.success { --toast-color: var(--plug-done); }
-
-.plug-toast-icon {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  box-sizing: content-box;
-  padding: 7px;
-  border-radius: 50%;
-  color: var(--toast-color);
-  background: color-mix(in srgb, currentColor 14%, transparent);
-}
-
-.plug-toast:has(.plug-toast-action) {
-  cursor: pointer;
-}
-
-.plug-toast:has(.plug-toast-action):hover {
-  border-color: color-mix(in srgb, var(--plug-accent) 55%, var(--plug-border));
-}
-
-.plug-toast-text {
-  align-self: center;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  flex: 1;
-  font-size: 12px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.plug-toast-text strong {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.plug-toast-action {
-  border: none;
-  background: transparent;
-  text-align: left;
-  padding: 0;
-  cursor: pointer;
-  color: inherit;
-  font-family: inherit;
-}
-
-.plug-toast-action:focus-visible, .plug-toast-close:focus-visible {
-  outline: 1px solid var(--plug-accent);
-  outline-offset: 3px;
-}
-
-.plug-toast-text span {
-  color: var(--plug-muted);
-  overflow-wrap: anywhere;
-}
-
-.plug-toast-close {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  margin-top: 2px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: var(--plug-muted);
-  cursor: pointer;
-  padding: 0;
-}
-
-.plug-toast-close:hover {
-  background: color-mix(in srgb, var(--plug-foreground) 10%, transparent);
-  color: var(--plug-foreground);
 }
 
 .plug-layout-banner {

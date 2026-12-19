@@ -188,9 +188,9 @@ Closing, replacing or unloading the panel retires its ID. A stale ID returns `ta
 
 Run `plug notification show --title "Build finished" --body "Tests passed" --position top-right`. Positions are `top-left`, `top-right`, `bottom-left` and `bottom-right` (default). Plug removes controls, collapses whitespace and limits the title and body to 80 and 240 Unicode characters.
 
-Check `shown` and `reason`. The renderer accepts a toast with `shown`, returns `busy` while a toast or modal dialog occupies the UI, and returns `rate_limited` for another request within one second of acceptance. An unavailable renderer fails the operation. Only accepted requests notify subscribers. This result says nothing about OS delivery.
+Check `shown` and `reason`. The renderer accepts a toast with `shown`, returns `busy` while a toast or modal dialog occupies the UI, and returns `rate_limited` for another request within one second of acceptance. An unavailable renderer fails the operation. Only accepted requests notify subscribers. Acceptance does not confirm desktop display.
 
-By default the alert stays in Plug. Use `--sound done` for completion or `--sound request` for attention to request a native alert when Plug is in the background. Each follows the corresponding notification sound preference and master mute. Explicit `--sound none` keeps the default.
+By default the alert stays in Plug. Use `--sound done` for completion or `--sound request` for attention to request a themed Plug desktop popup when the main window is unfocused or minimized. Each follows the corresponding notification sound preference and master mute. Explicit `--sound none` keeps the default.
 
 ## Dismissing plugin notices
 

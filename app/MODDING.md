@@ -113,7 +113,7 @@ Keep `layouts/desk.js` as the entry and put its helpers and assets in `layouts/d
 - Register `api.useLayoutCommand('desktop', toggle, 'ctrl-shift-f9')`. Rebind with `{"layout:desk":{"ctrl-shift-f8":"desktop"}}` in keys.json. Set a chord to an empty string to suppress it. Terminal and global bindings take precedence. Editors and focused descendants of `data-plug-keys-local` keep their own keys.
 - Unmount hidden Panes and keep hidden IDs by `tabKey`. Observe `api.useKernelState().paneFocusRequest` for explicit navigation, including repeated selection. Use `api.focusTerminalAddress(address)` for attention. Pass `renderStatus({kind, message, exitCode})` to TerminalPane for error, missing or finished UI. Return null for the built-in presentation.
 
-For a custom Settings page, read `api.notificationSound(event)` for `done`, `blocked`, `error` or `exit`, list `api.notificationSounds`, preview a choice with `api.previewNotificationSound(name)` and persist it with `api.setSettings({ sounds: { events: { [event]: name } } })`. Previewing System triggers a temporary OS notification.
+For a custom Settings page, read `api.notificationSound(event)` for `done`, `blocked`, `error` or `exit`, list `api.notificationSounds`, preview a choice with `api.previewNotificationSound(name)` and persist it with `api.setSettings({ sounds: { events: { [event]: name } } })`. System plays the system beep without posting a notification.
 
 ## Plugin mods
 
@@ -200,8 +200,8 @@ export default {
 };
 ```
 
-Sending an undeclared event rejects. Plug shows a toast and, when unfocused on a
-supported system, a native notification with the selected sound. The optional
+Sending an undeclared event rejects. Plug shows a themed toast in the app or,
+when unfocused or minimized, on the desktop with the selected sound. The optional
 `terminalAddress` makes clicks follow a live terminal across pane moves. Supply
 `terminalCreatedMs` from the original snapshot for delayed work. Otherwise Plug
 uses the terminal present at delivery. Plug records the core and peer IDs in

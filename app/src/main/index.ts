@@ -14,7 +14,6 @@ import {
   ClipboardItem,
   clipboard,
   ipcMain,
-  Notification,
   nativeImage,
   screen,
   safeStorage,
@@ -382,8 +381,7 @@ async function bootstrap(): Promise<void> {
     if (method === 'window.list') return [...ownedWindows.values()].map((window) => ({ id: window.id, title: window.getTitle() }));
     if (method === 'notification.show') {
       // The renderer has already admitted the toast and notified subscribers.
-      return deliverNative({ source: 'automation', event: 'show', id: String(params.id),
-        title: String(params.title), body: String(params.body) }, params.category === 'done' ? 'done' : 'blocked');
+      return deliverDesktop(String(params.id), params.category === 'done' ? 'done' : 'blocked');
     }
     if (method.startsWith('client.window_title.')) {
       if (!mainWindow || mainWindow.isDestroyed()) throw new AutomationError('unavailable', 'Main window is unavailable');
@@ -486,13 +484,11 @@ async function bootstrap(): Promise<void> {
     send('plug:stream-closed', event);
   });
   world.on('stream-resize', (event: unknown) => send('plug:stream-resize', event));
-  const nativeNotes = new Map<string, Notification>();
-  const windowsHistory = new Set<string>();
-  function takeNativeNote(id: string) {
-    const note = nativeNotes.get(id);
-    nativeNotes.delete(id);
-    windowsHistory.delete(id);
-    return note;
+  let popup: BrowserWindow | null = null;
+  const viewing = () => mainWindow?.isFocused() && !mainWindow.isMinimized();
+  function closePopup() {
+    popup?.destroy();
+    popup = null;
   }
   world.on('terminal-note', ({ category, ...note }: Omit<ToastMessage, 'id'> & { category: NotificationEvent }) => {
     deliverNote({ ...note, source: 'terminal', event: category, id: randomUUID() });
@@ -501,72 +497,14 @@ async function bootstrap(): Promise<void> {
     const toast = bindNotification(world.getSnapshot(), input);
     const category = toast.source === 'plugin' ? pluginNotificationKey(toast.pluginId, toast.event) : toast.event;
     send('plug:note', toast);
-    deliverNative(toast, category);
+    deliverDesktop(toast.id, category);
   }
-  function deliverNative(toast: DeliveredNotification, category: NotificationKey) {
-    try {
-      const settings = storage.getSettings();
-      // Minimize can precede blur, or leave focus on the last active window.
-      const viewing = mainWindow?.isFocused() && !mainWindow.isMinimized();
-      if (!backgroundTest && !viewing && Notification.isSupported()) {
-        const { tone, silent } = notificationAudio(settings.sounds, category);
-        if (tone) send('plug:notification-sound', tone);
-        const n = new Notification({
-          title: toast.title,
-          body: toast.body || '',
-          silent,
-        });
-        takeNativeNote(toast.id)?.close();
-        nativeNotes.set(toast.id, n);
-        const forget = () => {
-          if (nativeNotes.get(toast.id) === n) takeNativeNote(toast.id);
-        };
-        if (process.platform === 'win32') {
-          // Windows retains 20 displayed notifications per app. Delivery is
-          // asynchronous, so a pending or failed alert must not evict one.
-          n.once('show', () => {
-            if (nativeNotes.get(toast.id) !== n) return;
-            windowsHistory.add(toast.id);
-            if (windowsHistory.size > 20) {
-              const oldest = windowsHistory.values().next().value;
-              if (oldest !== undefined) takeNativeNote(oldest);
-            }
-          });
-        }
-        n.on('close', event => {
-          // A Windows banner can time out or be swiped into Notification
-          // Center. Its later click still needs the same Electron object.
-          if (event?.reason === 'timedOut' || event?.reason === 'userCanceled') return;
-          forget();
-        });
-        n.on('failed', forget);
-        n.once('click', () => {
-          if (nativeNotes.get(toast.id) !== n) return;
-          forget();
-          n.close();
-          if (toast.terminalAddress && !notificationTarget(world.getSnapshot(), toast)) {
-            // Clear the in-app copy without asking a possibly older renderer
-            // snapshot to resolve the terminal or raising the window.
-            send('plug:note-focus', { id: toast.id, title: toast.title } satisfies ToastMessage);
-            return;
-          }
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            if (mainWindow.isMinimized()) mainWindow.restore();
-            mainWindow.show();
-            mainWindow.focus();
-            send('plug:note-focus', toast);
-          }
-        });
-        try {
-          n.show();
-        } catch (error) {
-          forget();
-          throw error;
-        }
-      }
-    } catch (e) {
-      logs('notify', 'failed', { error: e instanceof Error ? e.message : String(e) });
-    }
+  function deliverDesktop(id: string, category: NotificationKey) {
+    if (backgroundTest || viewing()) return;
+    send('plug:desktop-note', id);
+    const { tone, silent } = notificationAudio(storage.getSettings().sounds, category);
+    if (tone) send('plug:notification-sound', tone);
+    if (!silent) shell.beep();
   }
   storage.onLog((entry) => send('plug:log', entry));
   world.on('connection', (info: unknown) => {
@@ -647,6 +585,13 @@ async function bootstrap(): Promise<void> {
       if (!backgroundTest) mainWindow?.show();
     });
     mainWindow.webContents.setWindowOpenHandler(({ url, frameName }) => {
+      if (!backgroundTest && url === 'about:blank' && /^plug-notes-[a-f0-9-]{36}$/.test(frameName)) {
+        return { action: 'allow', overrideBrowserWindowOptions: {
+          show: false, frame: false, transparent: true, resizable: false, hasShadow: false,
+          focusable: false, skipTaskbar: true, alwaysOnTop: true, autoHideMenuBar: true,
+          webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true, webSecurity: true },
+        } };
+      }
       if (url !== 'about:blank' || ownedWindows.has(frameName) || !/^plug-panel-[a-f0-9-]{36}$/.test(frameName)) return { action: 'deny' };
       const background = backgroundTest;
       return {
@@ -663,6 +608,14 @@ async function bootstrap(): Promise<void> {
       };
     });
     mainWindow.webContents.on('did-create-window', (child, { frameName }) => {
+      child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      child.webContents.on('will-navigate', event => event.preventDefault());
+      if (frameName.startsWith('plug-notes-')) {
+        closePopup();
+        popup = child;
+        child.once('closed', () => { if (popup === child) popup = null; });
+        return;
+      }
       ownedWindows.set(frameName, child);
       child.once('closed', () => ownedWindows.delete(frameName));
       const visibility = (visible: boolean) => send('plug:window:visible:' + frameName, visible);
@@ -672,11 +625,16 @@ async function bootstrap(): Promise<void> {
       child.on('restore', () => visibility(true));
       child.on('maximize', () => send('plug:window:maximized:' + frameName, true));
       child.on('unmaximize', () => send('plug:window:maximized:' + frameName, false));
-      child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      child.webContents.on('will-navigate', event => event.preventDefault());
     });
     // Only the host loads documents into the privileged renderer.
     mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+    mainWindow.on('focus', () => {
+      if (!viewing()) return;
+      popup?.hide();
+      send('plug:desktop-note', null);
+    });
+    mainWindow.webContents.on('render-process-gone', closePopup);
+    mainWindow.once('closed', closePopup);
     mainWindow.on('move', scheduleWindowState);
     mainWindow.on('resize', scheduleWindowState);
     mainWindow.on('maximize', () => {
@@ -811,10 +769,7 @@ async function bootstrap(): Promise<void> {
     ipcMain.handle('plug:info', () => buildInfo());
     ipcMain.handle('plug:preview-system-sound', () => {
       if (backgroundTest) return;
-      if (!Notification.isSupported()) throw Error('System notifications are unavailable');
-      const preview = new Notification({ title: 'Plug sound preview', silent: false });
-      preview.show();
-      setTimeout(() => preview.close(), 2500);
+      shell.beep();
     });
     ipcMain.handle('plug:observe-activity', (_event, row, attention) => world.observeActivity(row, attention));
     ipcMain.handle('plug:plugin-note', (_event, pluginId: string, note: PluginNotification) => {
@@ -832,8 +787,21 @@ async function bootstrap(): Promise<void> {
         terminalAddress: note.terminalAddress, terminalCreatedMs: note.terminalCreatedMs, tone: note.tone,
       });
     });
-    ipcMain.handle('plug:note-dismiss', (_event, id: string) => {
-      takeNativeNote(id)?.close();
+    ipcMain.handle('plug:note-size', (event, height: number) => {
+      if (event.sender !== mainWindow?.webContents || !popup || viewing() || !Number.isFinite(height)) return;
+      const area = screen.getDisplayMatching(mainWindow.getNormalBounds()).workArea;
+      const w = Math.min(380, area.width - 28);
+      const h = Math.max(1, Math.min(Math.ceil(height), area.height - 28));
+      popup.setBounds({ x: area.x + area.width - w - 14, y: area.y + area.height - h - 14, width: w, height: h });
+      if (!popup.isVisible()) popup.showInactive();
+    });
+    ipcMain.handle('plug:note-activate', (event, note: ToastMessage) => {
+      if (event.sender !== mainWindow?.webContents || !popup) return false;
+      if (note.terminalAddress && !notificationTarget(world.getSnapshot(), note)) return false;
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      return true;
     });
     ipcMain.handle('plug:window:set-visible', (event, frame: string, visible: boolean) => {
       const child = ownedWindows.get(frame);

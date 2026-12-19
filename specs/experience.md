@@ -169,10 +169,9 @@ The current `keys.json` merges user `global` and `terminal` overrides with bundl
 
 - **D-107.** Show just the harness type and event in both notification surfaces, for example “Codex finished” or “Claude Code needs attention”. Omit nicknames, terminal IDs and free-form titles. Use Agent for an unidentified reporter and Terminal for an unidentified exit. Preserve the address for activation and the Pane and Agent hover tooltips.
 
-- **Required:** the bundled UI provides in-app and OS notifications, with settings. Events follow herdr: at least agent done and blocked, plus other events herdr notifies on. Activating either presentation of a terminal notification selects its current Space and Tab, focuses its Pane and dismisses both presentations of that notification. Restore and focus the app window on OS activation. Resolve the machine-qualified terminal against the current arrangement. If the Pane is gone, dismiss the notification and preserve the active selection.
-- **Theme (D-075):** Plug-rendered notifications and other app surfaces inherit live theme tokens, including popups, form controls and recovery surfaces. Native notification chrome is rendered by Windows using its own appearance settings. Check two distinct themes with an open toast and popup, including after a live theme switch.
-- **Implementation status:** Plug routes reported Done, blocked, error and terminal exits to in-app toasts and shows a native notification when the window is unfocused. Both activation paths use the same renderer action. See [per-event sounds](#notification-sounds). See [verification](research/plug-app-verification.md#sidebar-and-notifications-2026-12-17).
-- **Proposed/open (OQ-021/OQ-022):** notification history, per-client seen/done semantics, OS permission prompts, and minimized/tray/background behavior. The proposal is to require the app to be running.
+- **Accepted (D-246).** Show the same themed card in Plug while focused and in a non-activating stack at the lower right of Plug?s display while unfocused or minimized. Use the display work area so the taskbar stays clear. Terminal and plugin events use this route, as do [automation alerts with sound requested](../app/AUTOMATION.md#showing-a-notification). Do not post OS notifications or write to Windows Notification Center.
+- **Activation (D-075).** Clicking a desktop card restores Plug. For a terminal target, check the original machine and terminal before raising the window, then select its current Space, Tab and Pane. A stale target or the dismiss button clears the card without changing focus. Returning to Plug moves remaining cards back inside with the same expiry. Open cards follow live theme changes.
+- **Open (OQ-021, OQ-022).** In-app history, per-client seen state and tray behavior.
 
 ### Notification sounds
 
@@ -187,11 +186,11 @@ The current `keys.json` merges user `global` and `terminal` overrides with bundl
 | Agent error (error) | Warning | Alternating pitches |
 | Terminal exited (exit) | Fade | Soft falling pair |
 
-Each selector offers System, Chime, Droplet, Pulse, Knock, Warning, Fade and Silent. Preview plays that row even with the master switch off. System previews a temporary OS notification. Silent disables Preview and mutes only that event. The master switch retains all choices. Keep alerts on the existing unfocused OS notification path and avoid double playback. Muting leaves visual alerts and activation intact.
+Each selector offers System, Chime, Droplet, Pulse, Knock, Warning, Fade and Silent. Preview plays that row even with the master switch off. System uses the system beep for both preview and delivery. Silent disables Preview and mutes only that event. The master switch retains all choices. Play the chosen sound once for a desktop popup. Muting leaves visual alerts and activation intact.
 
 Save one choice at a time in `sounds.events`. A valid event override wins over the previous shared `sounds.tone`, then use the category default. Preserve an explicit System choice. Check all event and sound combinations, previous preferences, partial updates, mute, preview cleanup, search and narrow widths.
 
-**Verified 2026-12-18.** Isolated Windows Settings run `plug-settings-mxso31f0-i04vo` checked all four default selections, identical menus, six synthesized previews through muted Web Audio, Silent, master mute, independent saves and search focus. Captures at 1280 and 620 px showed no horizontal overflow. Palette and Pane focus regressions passed (`plug-palette-mxso3ct2-446xm`, `plug-focus-mxso3ggv-y50f4`). [Routing tests](../app/tests/notification-sounds.test.ts) exercise every event and choice with sound on and off. Offscreen runs suppress native OS notifications and cannot verify speaker output.
+**Verified 2026-12-18.** Isolated Windows Settings run `plug-settings-mxso31f0-i04vo` checked all four default selections, identical menus, six synthesized previews through muted Web Audio, Silent, master mute, independent saves and search focus. Captures at 1280 and 620 px showed no horizontal overflow. Palette and Pane focus regressions passed (`plug-palette-mxso3ct2-446xm`, `plug-focus-mxso3ggv-y50f4`). [Routing tests](../app/tests/notification-sounds.test.ts) exercise every event and choice with sound on and off. Offscreen runs suppress desktop delivery and cannot verify speaker output.
 
 ## Pane focus animation
 

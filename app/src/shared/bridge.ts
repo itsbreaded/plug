@@ -170,10 +170,11 @@ export interface PlugBridge {
   observeActivity(row: AgentActivityObservation, attention: boolean): Promise<void>;
   sendPluginNote(pluginId: string, note: PluginNotification): Promise<void>;
   onNote(callback: (note: DeliveredNotification) => void): () => void;
-  onNoteFocus(callback: (note: ToastMessage) => void): () => void;
+  onDesktopNote(callback: (id: string | null) => void): () => void;
   previewSystemSound(): Promise<void>;
   onNotificationSound(callback: (tone: string) => void): () => void;
-  dismissNativeNote(id: string): Promise<void>;
+  sizeNoteWindow(height: number): Promise<void>;
+  activateDesktopNote(note: ToastMessage): Promise<boolean>;
   onLog(callback: (entry: Record<string, unknown>) => void): () => void;
 }
 

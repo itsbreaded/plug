@@ -202,9 +202,9 @@ These choices concern the next release. See the [delivery register](README.md#de
 **Proposed default:** Sections and contents in `experience.md`; global scope in v1; kernel store + schema registry; settings plugin renders; mods declare their own schema; herdr-app's settings (zoom, sounds, font ligatures, line height/cell width/scroll speed, contrast, appearance) as a starting set.
 
 ### OQ-021 — Notification behavior details
-**Status:** D-166 extends existing delivery to plugins. D-164 and D-165 settle [per-event sounds and previews](experience.md#notification-sounds). Other policy questions below remain open. D-075 settles activation, dismissal and theme inheritance.
-**Question:** Beyond in-app + OS, click-to-focus and done/blocked events (D-011): notification history? Per-client seen/done semantics like herdr? What should happen when the window is minimized/unfocused — sound still plays? OS notification while app runs in background? Is a tray icon in scope?
-**Proposed default:** OS notification + in-app toast + history list; sounds configurable; click focuses the pane; herdr-style per-client done state; app must be running for notifications; tray/background native behavior open because it affects app lifecycle (OQ-022).
+**Status:** D-246 settles [desktop delivery](experience.md#notifications--accepted--open-d-011-oq-021). D-075 settles activation, dismissal and theme inheritance. D-164, D-165 and D-166 settle [event sounds and previews](experience.md#notification-sounds).
+**Question:** Should Plug keep its own notification history or track per-client seen and done state? Is a tray icon in scope?
+**Proposed default:** In-app history, Herdr-style per-client done state and notifications while the app runs. Tray behavior depends on OQ-022.
 
 ### OQ-022 — Multi-window, instances, and app-closed behavior
 **Status:** Open · blocks window/lifecycle design

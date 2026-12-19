@@ -6,7 +6,6 @@ import type {
   Settings,
   DeliveredNotification,
   PluginNotification,
-  ToastMessage,
   WorldSnapshot,
 } from '@plug/sdk';
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron';
@@ -147,10 +146,11 @@ const api: PlugBridge = {
   observeActivity: (row, attention) => ipcRenderer.invoke('plug:observe-activity', row, attention),
   sendPluginNote: (pluginId, note) => ipcRenderer.invoke('plug:plugin-note', pluginId, note),
   onNote: (callback) => subscribe<DeliveredNotification>('plug:note', callback),
-  onNoteFocus: (callback) => subscribe<ToastMessage>('plug:note-focus', callback),
+  onDesktopNote: (callback) => subscribe<string | null>('plug:desktop-note', callback),
   previewSystemSound: () => ipcRenderer.invoke('plug:preview-system-sound'),
   onNotificationSound: (callback) => subscribe<string>('plug:notification-sound', callback),
-  dismissNativeNote: (id) => ipcRenderer.invoke('plug:note-dismiss', id),
+  sizeNoteWindow: (height) => ipcRenderer.invoke('plug:note-size', height),
+  activateDesktopNote: (note) => ipcRenderer.invoke('plug:note-activate', note),
   onLog: (callback) => subscribe<Record<string, unknown>>('plug:log', callback),
 };
 

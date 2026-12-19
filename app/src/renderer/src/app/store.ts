@@ -90,6 +90,7 @@ type LayoutAutomation = {
 };
 
 export interface UiToast extends ToastMessage {
+  desktop?: boolean;
   id: string;
   position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 }
@@ -536,7 +537,6 @@ export class Kernel {
     }
     if (note.id) {
       this.dismissToast(note.id);
-      void this.bridge.dismissNativeNote(note.id).catch(() => {});
     }
   }
 
@@ -582,7 +582,11 @@ export class Kernel {
           this.addToast(note);
           for (const listener of this.noteListeners) listener(note);
         }),
-        this.bridge.onNoteFocus((note) => this.activateNote(note)),
+        this.bridge.onDesktopNote((id) => {
+          if (this.state.toasts.length) this.patch({
+            toasts: this.state.toasts.map(t => id === null || t.id === id ? { ...t, desktop: id !== null } : t),
+          });
+        }),
         this.bridge.onStreamClosed((event) => {
           // manager already listens directly; nothing else required here.
           void event;
