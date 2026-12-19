@@ -28,7 +28,7 @@ process.stdout.write(output);`;
   const command = '& ' + quote(process.execPath) + ' ' + quote(managed ? hook : script) +
     (managed ? ' --plug-managed-startup-v1' : '');
   let config = JSON.stringify({ hooks: { SessionStart: [
-    { matcher: 'startup|resume', hooks: [{ type: 'command', command }] },
+    { matcher: 'startup|resume|fork', hooks: [{ type: 'command', command }] },
   ] } });
   const file = join(profile, 'hooks.json');
   const instructions = join(profile, 'AGENTS.md');

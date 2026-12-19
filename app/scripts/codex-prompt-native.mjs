@@ -242,6 +242,45 @@ supports_websockets = false
       assert.ok(!userInput(request).includes(secondPrompt));
       verifyHook(resumed, request, original);
       checks.explicitResume = true;
+      // SessionStart can be deferred until the first prompt, or skipped for a loaded thread.
+      const send = async text => {
+        invoke(['pane', 'send-text', '--pane', resumed.paneId, '--text', text]);
+        await sleep(250);
+        invoke(['pane', 'send-keys', '--pane', resumed.paneId, '--keys', 'enter']);
+      };
+      const turn = async (command, prompt) => {
+        await send(command);
+        await sleep(1500);
+        await send(prompt);
+        const matches = () => calls.filter(call => userInput(call).includes(prompt));
+        for (const end = Date.now() + 12000; !matches().length && Date.now() < end;) await sleep(100);
+        assert.equal(matches().length, 1, command);
+        await host.cdp.waitFor(`window.__plug.kernel.getState().world.terminals.some(t =>
+          t.address === ${JSON.stringify(resumed.terminal)} && t.status?.state === 'done')`,
+          { label: command + ' completion', timeoutMs: 20000 });
+        const [call] = matches();
+        assert.equal(JSON.stringify(call).split(introduction).length - 1, 1, command);
+        assert.ok(!userInput(call).includes(secondPrompt));
+        return userInput(call);
+      };
+      const forkPrompt = 'Continue the fork only.';
+      const fork = await turn('/fork', forkPrompt);
+      const back = await turn('/resume ' + original, 'Back to the first fixture.');
+      const fresh = await turn('/new', 'Start a clean fixture.');
+      assert.deepEqual(fork.slice(-3), [payload, followup, forkPrompt]);
+      assert.deepEqual(back.slice(-3), [payload, followup, 'Back to the first fixture.']);
+      assert.ok(!back.includes(forkPrompt));
+      assert.ok(![payload, followup, forkPrompt, 'Back to the first fixture.'].some(text => fresh.includes(text)));
+      const events = fs.readFileSync(join(profile, 'events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+      const changes = events.filter(event => event.terminal === resumed.terminal && event.pane === resumed.paneId);
+      assert.deepEqual(changes.map(event => [event.source, event.supplied]), [
+        ['resume', false], ['fork', false], ['startup', true],
+      ]);
+      assert.equal(changes[0].session, original);
+      for (const event of changes) assert.match(event.session, /^[a-f0-9-]{36}$/);
+      assert.equal(new Set(events.map(event => event.session)).size, 4);
+      checks.forkAndSwitch = true;
+      checks.switchReportedBySessionStart = false;
     }
   }
   await sleep(450);
@@ -259,7 +298,7 @@ supports_websockets = false
     : diagnostic ? 'codex-prompt-native-multiline-diagnostic' : multiline ? 'codex-prompt-native-multiline' : 'codex-prompt-native';
   const file = writeReport(report + (hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
     runId: run.runId, checks, observed, intact, multiline, diagnostic,
-    acceptancePassed: Boolean((!managed || checks.managedRemoval) && (!hooks || checks.explicitResume) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
+    acceptancePassed: Boolean((!managed || checks.managedRemoval) && (!hooks || checks.forkAndSwitch) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
     refusedByPolicy, version, coreId: core?.manifest.coreId, fixtureRequests: calls.length, matchingRequests,
   });
   console.log(JSON.stringify({ observed, intact, version, file, checks }));
