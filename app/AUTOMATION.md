@@ -66,6 +66,24 @@ Use `plug command list --json` to discover owner-qualified commands and their in
 
 `resume: "preserve_existing_session"` describes how startup guidance treats a resume. It does not confirm recovery. On local Windows, `recoveryTest` records the harness and core versions tested and whether a conversation or only a shell returned. A null result means no published test for that target. No result guarantees that a particular session will resume.
 
+### Optional Codex guidance on Windows
+
+The portable build includes a [SessionStart hook](https://developers.openai.com/codex/hooks/). Plug leaves Codex configuration and trust decisions to you. The default remains manual. For automatic guidance in fresh sessions, use Codex CLI 0.179.0 with `codex --no-daemon` and Node.js. A shared daemon can inherit another terminal's environment.
+
+The Codex row in `plug integration list --json` gives the script location under the portable installation in `optionalStartup.script`. This describes availability only. To opt in, append this entry to the `hooks.SessionStart` array in your Codex home?s `hooks.json`. Preserve other entries and substitute your actual absolute paths. The example uses PowerShell quoting.
+
+```json
+{
+  "matcher": "startup",
+  "hooks": [{
+    "type": "command",
+    "command": "& 'C:/Program Files/nodejs/node.exe' 'C:/Plug/resources/app/packages/default-bundle/mods/harness-support/codex-session-start.mjs'"
+  }]
+}
+```
+
+Review this specific command in Codex with `/hooks`, then start a fresh session. To remove it, delete only that entry. Update the path and review the change if Plug moves. The script checks the calling pane and enabled provider with the adjacent Plug CLI. It adds the short introduction once at startup. It does not store session IDs, register recovery, or send terminal input. Use `plug --skill` when guidance is unavailable.
+
 ## Agent views
 
 In the default Layout, show agents in the current Space with the most urgent first. The view follows Space changes and keeps helpers under their parent.

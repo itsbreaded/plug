@@ -66,6 +66,11 @@ export function startupCoverage(machine, startup, world) {
     return {
       machine, harness, version: automatic?.verifiedVersion ?? null,
       versionSource: automatic ? 'tested_launcher' : null,
+      optionalStartup: harness === 'codex' && machine === null && startup?.platform === 'win32' && startup.cliPackaged
+        ? { mechanism: 'SessionStart', testedVersion: '0.179.0', requiresReview: true,
+            script: 'resources/app/packages/default-bundle/mods/harness-support/codex-session-start.mjs',
+            launch: 'codex --no-daemon' }
+        : null,
       liveReports: connected ? counts.get(harness) ?? 0 : null,
       recoveryTest: test ? { ...test, coreVersion: '0.1.23', platform: 'win32' } : null,
       nativeMechanism: automatic?.nativeMechanism ?? null,

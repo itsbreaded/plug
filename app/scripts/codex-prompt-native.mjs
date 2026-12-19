@@ -7,12 +7,16 @@ import { join } from 'node:path';
 import { diagnosticSubmissionSteps, promptPolicy, submissionSteps } from '../packages/default-bundle/mods/harness-support/prompt.mjs';
 import { appDir, hcCommand, launchApp, verifyNoDefaultEndpoint, prepareRun, sleep, startIsolatedCore, stopIsolatedCore, writeReport } from './lib-run.mjs';
 
+import { reviewFixture } from './lib-codex-hooks.mjs';
+
 const exe = process.env.PLUG_TEST_CODEX_EXE;
 assert.ok(exe && fs.existsSync(exe), 'Set PLUG_TEST_CODEX_EXE to a local Codex executable');
 const lifecycle = process.argv.includes('--lifecycle');
 const shell = process.argv.includes('--shell');
 assert.ok(!shell || lifecycle, 'Use --shell with --lifecycle');
 assert.ok(!lifecycle || !process.argv.includes('--multiline'));
+const hooks = process.argv.includes('--hooks');
+assert.ok(!hooks || lifecycle);
 const checks = {};
 // Windows recovery state must be inside the current account's profile.
 const run = prepareRun({ prefix: 'plug-codex-prompt',
@@ -72,12 +76,14 @@ try {
     refusedByPolicy = true;
     throw new Error('Native multiline acceptance is blocked by the shared policy');
   }
+  for (const key of Object.keys(run.env)) if (/^(CODEX|OPENAI)/i.test(key)) delete run.env[key];
   const harnessEnv = { ...run.env, CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only', PLUG_BACKGROUND_TEST: '1' };
   run.env = harnessEnv;
   fs.mkdirSync(profile);
   await new Promise((resolve) => model.listen(0, '127.0.0.1', resolve));
   fs.writeFileSync(join(profile, 'config.toml'), `model = "fixture-model"
 model_provider = "fixture"
+${hooks ? 'developer_instructions = "Preserve developer instructions."' : ''}
 check_for_update_on_startup = false
 approval_policy = "never"
 sandbox_mode = "read-only"
@@ -99,6 +105,7 @@ supports_websockets = false
     packaged: lifecycle ? join(appDir, 'dist', 'Plug-win32-x64', 'Plug.exe') : undefined });
   host = await open();
   for (let i = 0; i < 50 && !fs.existsSync(join(run.appHome, 'automation-v1.json')); i++) await sleep(100);
+  const verifyHook = hooks && await reviewFixture(run, host.cdp, invoke, exe, profile);
   const pane = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
     cwd: run.workDir, argv: shell ? ['powershell.exe', '-NoLogo', '-NoProfile', '-NoExit'] : [exe, '--no-daemon'],
     focus: true, env: {
@@ -156,6 +163,7 @@ supports_websockets = false
   const userInput = (call) => (call.input ?? [])
     .filter((entry) => entry.role === 'user').flatMap((entry) => typeof entry.content === 'string'
       ? [entry.content] : (entry.content ?? []).flatMap((item) => item.text ? [item.text] : []));
+  const followup = 'Continue the first fixture only.';
   const isPrompt = (item) => item.startsWith('Review the fixture only.') && item.endsWith('End of native prompt fixture.');
   const findPrompt = () => calls.flatMap(userInput).find(isPrompt);
   for (const end = Date.now() + 15000; !findPrompt() && Date.now() < end;) await sleep(100);
@@ -168,6 +176,9 @@ supports_websockets = false
     const coverage = codexCoverage();
     assert.equal(coverage.liveReports, 1);
     assert.equal(coverage.startup, 'manual');
+    assert.equal(coverage.optionalStartup.requiresReview, true);
+    assert.ok(version.endsWith(coverage.optionalStartup.testedVersion));
+    assert.ok(fs.existsSync(join(appDir, 'dist', 'Plug-win32-x64', coverage.optionalStartup.script)));
     assert.equal(coverage.version, null);
     assert.equal(coverage.recoveryTest.outcome, 'shell_only');
     assert.ok(version.endsWith(coverage.recoveryTest.version));
@@ -198,10 +209,31 @@ supports_websockets = false
     assert.equal(codexCoverage().liveReports, 2);
     invoke(['pane', 'focus', '--pane', pane.paneId]);
     await focus(pane.terminal);
+    const original = verifyHook && verifyHook(pane, calls.find(call => userInput(call).some(isPrompt)));
+    if (verifyHook) {
+      const second = verifyHook(neighbor, calls.find(call => userInput(call).includes(secondPrompt)));
+      assert.notEqual(original, second);
+      checks.separateHookSessions = true;
+    }
     await checkRecovery(pane, neighbor, open);
+    if (verifyHook) {
+      const resumed = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
+        cwd: run.workDir, argv: [exe, '--no-daemon', 'resume', original, followup], focus: true,
+        env: { CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only' },
+      }));
+      await host.cdp.waitFor(`window.__plug.kernel.getState().world.terminals.some(t =>
+        t.address === ${JSON.stringify(resumed.terminal)} && t.status?.state === 'done')`,
+        { label: 'explicit ID resume', timeoutMs: 20000 });
+      const request = calls.find(call => userInput(call).includes(followup));
+      assert.ok(request && userInput(request).includes(payload));
+      assert.ok(!userInput(request).includes(secondPrompt));
+      verifyHook(resumed, request, original);
+      checks.explicitResume = true;
+    }
   }
   await sleep(450);
-  matchingRequests = calls.filter((request) => userInput(request).some(isPrompt)).length;
+  matchingRequests = calls.filter((request) => userInput(request).some(isPrompt) &&
+    !(hooks && userInput(request).includes(followup))).length;
   assert.equal(matchingRequests, 1, 'Expected one native request for this submitted user prompt');
   if (!diagnostic) assert.ok(intact, 'Native prompt differed from the exact payload');
 } finally {
@@ -212,9 +244,9 @@ supports_websockets = false
   await new Promise((resolve) => model.close(resolve));
   const report = lifecycle ? (shell ? 'codex-lifecycle-shell' : 'codex-lifecycle')
     : diagnostic ? 'codex-prompt-native-multiline-diagnostic' : multiline ? 'codex-prompt-native-multiline' : 'codex-prompt-native';
-  const file = writeReport(report + '.json', {
+  const file = writeReport(report + (hooks ? '-hooks' : '') + '.json', {
     runId: run.runId, checks, observed, intact, multiline, diagnostic,
-    acceptancePassed: Boolean((!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
+    acceptancePassed: Boolean((!hooks || checks.explicitResume) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
     refusedByPolicy, version, coreId: core?.manifest.coreId, fixtureRequests: calls.length, matchingRequests,
   });
   console.log(JSON.stringify({ observed, intact, version, file, checks }));

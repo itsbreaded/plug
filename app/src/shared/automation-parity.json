@@ -441,7 +441,7 @@
   },
   "integration.list": {
     "owner": "Harness provider (D-065)",
-    "status": "Partial · [five Windows startup integrations and manual fallback](research/plug-app-verification.md#startup-guidance)",
+    "status": "Partial · [five Windows launchers, optional reviewed Codex guidance and manual fallback](research/plug-app-verification.md#startup-guidance)",
     "check": "Verify live report counts separately from launcher versions and Windows recovery results. Still verify stable session identity, replaced sessions and isolated hooks."
   },
   "integration.install": {

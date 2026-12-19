@@ -25,7 +25,7 @@ function packaged(version: string) {
 
 describe('Plug Startup Instructions startup guidance', () => {
   it('separates machine reports, launcher coverage and recovery evidence', () => {
-    const startup = { platform: 'win32', automatic: [{ harness: 'pi', verifiedVersion: 'fixture' }] };
+    const startup = { platform: 'win32', cliPackaged: true, automatic: [{ harness: 'pi', verifiedVersion: 'fixture' }] };
     const world = {
       connected: true, machines: [{ name: 'peer', connected: true }],
       terminals: [
@@ -37,7 +37,9 @@ describe('Plug Startup Instructions startup guidance', () => {
     const rows = (machine: string | null) => startupCoverage(machine, startup, world);
     const row = (machine: string | null, name: string) =>
       rows(machine).find((entry: { harness: string }) => entry.harness === name);
-    expect(row(null, 'codex')).toMatchObject({ startup: 'manual', liveReports: 1, version: null,
+    expect(row('peer', 'codex').optionalStartup).toBeNull();
+    expect(row(null, 'codex')).toMatchObject({ optionalStartup: { requiresReview: true },
+      startup: 'manual', liveReports: 1, version: null,
       recoveryTest: { outcome: 'shell_only' } });
     expect(row(null, 'pi')).toMatchObject({ liveReports: 0, version: 'fixture', versionSource: 'tested_launcher',
       recoveryTest: { outcome: 'conversation' } });
@@ -48,6 +50,7 @@ describe('Plug Startup Instructions startup guidance', () => {
     expect(row(null, 'codex').liveReports).toBeNull();
     startup.platform = 'linux';
     expect(row(null, 'pi').recoveryTest).toBeNull();
+    expect(row(null, 'codex').optionalStartup).toBeNull();
   });
 
   it('uses the same introduction in the preview, prompt and instruction file', () => {
