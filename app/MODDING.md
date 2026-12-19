@@ -376,12 +376,13 @@ export default {
 
 - `await ctx.host.pickDirectory('project-folder')` opens a native folder picker and returns the local path or `null` on cancellation. Use a stable purpose string per control so each remembers its own folder across sessions. Omitting it uses the plugin's default history.
 - `ctx.api.appHome()` returns the active Plug profile directory when available. Use it for profile-specific files.
+- `ctx.api.isIsolated()` returns true in isolated profiles. Skip background network checks there.
 - `await ctx.host.readTextIfExists(path)` returns UTF-8 text or `null` for a missing file. Other read errors reject the call.
 - `ctx.host.readText(path)` and `writeText(path, text)` use UTF-8 on the Plug host. Use absolute
   paths. Writes create or replace file contents. A remote Space does not change the host.
 - `await ctx.host.request({url, headers: {Authorization: 'Bearer ' + token}})` returns
   `{status, headers, body}`. Check the status before parsing JSON. Optional `method` and string
-  `body` support updates. HTTP(S) runs outside browser CORS rules with a 60-second timeout.
+  `body` support updates. Set `redirect: 'error'` to reject redirects. HTTP(S) runs outside browser CORS rules with a 60-second timeout.
 - `await ctx.host.run('git', ['diff'], folder)` returns `{code, stdout, stderr}` at exit.
   An optional fourth argument is a positive integer timeout in milliseconds. Expiry
   terminates the direct child and rejects the call. Omit it for no deadline.
@@ -432,7 +433,9 @@ Both are readable on disk. Keep passwords, API tokens and other credentials out 
 these stores, logs and archives. If encryption is unavailable, report the error
 and avoid saving a plaintext fallback.
 
-`ctx.storage` stores JSON values in `data/plugins-v1/` by exact plugin ID. Earlier
+`await ctx.storage.set(value, key)` and `await ctx.storage.get(key)` use a separate JSON file per plugin and nonempty string key in `data/plugin-entries-v1/`. This lets caches and user edits persist independently. A missing entry returns `undefined`.
+
+Without a key, `ctx.storage` stores JSON values in `data/plugins-v1/` by exact plugin ID. Earlier
 `data/<plugin>.json` files are preserved. Settings → About shows candidate owners if a
 legacy filename matches an installed plugin. After identifying the actual owner, close
 Plug and recover the file from `app/` with

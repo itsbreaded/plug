@@ -123,8 +123,8 @@ export interface PlugBridge {
   setKeys(keys: unknown): Promise<KeyMap>;
   getView(): Promise<LocalView>;
   setView(view: LocalView): Promise<LocalView>;
-  getPluginData(id: string): Promise<unknown>;
-  setPluginData(id: string, value: unknown): Promise<unknown>;
+  getPluginData(id: string, key?: string): Promise<unknown>;
+  setPluginData(id: string, value: unknown, key?: string): Promise<unknown>;
   action(name: string, args?: Record<string, unknown>): Promise<unknown>;
   getMods(): Promise<ModSnapshot>;
   reloadMods(pluginId?: string): Promise<ModSnapshot>;

@@ -87,7 +87,11 @@ region = "bottom_lines(6)"
 contains = ["Waiting for review"]
 ```
 
-An override replaces the entire rule list. Executable names and aliases stay bound to the bundled agent. The listing shows `sourceKind: "override"` when active. Invalid files fall back individually to bundled rules with a warning. Plug supports the bundled regex subset and applies Herdr's rule and matcher limits. Remote manifest downloads remain unavailable.
+An override replaces the entire rule list. Executable names and aliases stay bound to the bundled agent. The listing shows `sourceKind: "override"` when active. If a local file fails validation, Plug shows a warning and uses the last compatible cached update for that agent, then its bundled rules. Plug supports the bundled regex subset and applies Herdr's rule and matcher limits.
+
+By default Harness Support checks the [Herdr catalog](https://herdr.dev/agent-detection/index.toml) at startup and every 30 minutes for known agents. Requests omit terminal content and reject redirects. Plug validates each file before saving it in this profile. Older versions and changes to an existing cached version are rejected. Failed downloads leave working rules in place. Disable **Check herdr.dev for agent detection updates** in the plugin settings to stop downloads and keep the cache. Isolated profiles skip automatic checks.
+
+Reload reads local files and the cache without contacting Herdr. Look for `sourceKind: "remote"` when cached rules are active. The listing includes `cachedRemoteVersion` even under a local override, plus `lastCheckMs` and `failedAgents` from the last saved catalog check.
 
 Without a native report, `agent list`, `agent get` and `agent explain` can inspect a live pane with a loaded terminal surface. Plug uses the foreground leader reported by the target core. Without that report it checks the original launch arguments. The provider checks up to 100 screen rows and the terminal title. It ignores scrollback, shell command text and session history. It returns the rule ID or fallback reason without the screen text. A known executable can be idle by default. Supported entry points include direct executables, Node, Bun and Python scripts, simple shell scripts, PowerShell files and Windows command shims such as `codex.cmd`. Plug skips inline evaluation and persistent command strings. `foregroundPid` tracks the observed process separately from the terminal PID. A foreground leader can be a wrapper. Nested job members remain unverified.
 

@@ -264,6 +264,7 @@ function StartupCoverageDialog({ ctx }) {
 }
 
 export default {
+  settings: [{ key: 'manifestUpdates', label: 'Check herdr.dev for agent detection updates', type: 'boolean', default: true }],
   async activate(ctx) {
     activateDetection(ctx);
     await prepareGuidance(ctx);

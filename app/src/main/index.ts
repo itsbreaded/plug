@@ -428,8 +428,8 @@ async function bootstrap(): Promise<void> {
   };
 
   const pluginData = {
-    get: (id: string) => storage.getPluginData(id),
-    set: (id: string, value: unknown) => storage.setPluginData(id, value),
+    get: (id: string, key?: string) => storage.getPluginData(id, key),
+    set: (id: string, value: unknown, key?: string) => storage.setPluginData(id, value, key),
   };
 
   const broadcastSnapshot = (snapshot: unknown) => send('plug:world', snapshot);
@@ -809,13 +809,13 @@ async function bootstrap(): Promise<void> {
       dispatcher.localChange('view.changed', { activeSpace: saved.activeSpace });
       return saved;
     });
-    ipcMain.handle('plug:plugin-data:get', (_event, id: unknown) => {
+    ipcMain.handle('plug:plugin-data:get', (_event, id: unknown, key?: string) => {
       if (typeof id !== 'string' || !id) throw new TypeError('plugin id must be a string');
-      return pluginData.get(id);
+      return pluginData.get(id, key);
     });
-    ipcMain.handle('plug:plugin-data:set', (_event, id: unknown, value: unknown) => {
+    ipcMain.handle('plug:plugin-data:set', (_event, id: unknown, value: unknown, key?: string) => {
       if (typeof id !== 'string' || !id) throw new TypeError('plugin id must be a string');
-      return pluginData.set(id, value);
+      return pluginData.set(id, value, key);
     });
     ipcMain.handle('plug:action', async (_event, name: unknown, args: unknown) => {
       if (typeof name !== 'string' || !name) throw new TypeError('action name must be a string');

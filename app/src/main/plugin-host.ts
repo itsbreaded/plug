@@ -208,6 +208,7 @@ export async function invokeHost(
         method,
         headers,
         body,
+        redirect: op.options.redirect,
         signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
       });
       return {

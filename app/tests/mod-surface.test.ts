@@ -173,6 +173,20 @@ it('merges independent sound changes over a saved shared tone across restarts', 
 });
 
 describe('plugin persistence', () => {
+  it('keeps named plugin entries separate from aliases and other owners after restart', () => {
+    const options = { appHome: temporaryHome(), bundledDir: 'missing' };
+    const storage = new AppStorage(options);
+    storage.setPluginData('a', { names: ['alias'] });
+    storage.setPluginData('a', { rules: 5 }, 'detection');
+    storage.setPluginData('b', { rules: 3 }, 'detection');
+    const reboot = new AppStorage(options);
+    expect(reboot.getPluginData('a')).toEqual({ names: ['alias'] });
+    expect(reboot.getPluginData('a', 'detection')).toEqual({ rules: 5 });
+    expect(reboot.getPluginData('b', 'detection')).toEqual({ rules: 3 });
+    expect(reboot.getPluginData('a', 'Detection')).toBeUndefined();
+    expect(() => reboot.setPluginData('a', 1, '')).toThrow(/key/);
+  });
+
   it('uses exact identities and preserves unowned legacy and mismatched data', () => {
     const appHome = temporaryHome();
     const options = { appHome, bundledDir: appHome };

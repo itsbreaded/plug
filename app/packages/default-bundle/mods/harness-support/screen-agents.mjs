@@ -1,7 +1,9 @@
+import { readCache, scheduleUpdates } from './manifest-updates.mjs';
+
 // Keep regex execution off the terminal renderer. A failed or slow rule set
 // must leave native program reporting operational.
 const registries = new WeakMap();
-async function createEngine({ signal, home, host }) {
+async function createEngine({ signal, home, host, storage }, validateOnly = false) {
   const moduleUrl = new URL('./detection.mjs', import.meta.url);
   const dataUrl = new URL('./detection.json', import.meta.url);
   // Load generation-scoped assets from the plugin origin before starting a blob worker.
@@ -13,18 +15,35 @@ async function createEngine({ signal, home, host }) {
   const [code, data] = await Promise.all([moduleUrl, dataUrl].map(asset));
   const { agents } = JSON.parse(data);
   const overrides = new Map();
-  if (home) await Promise.all(agents.map(async ({ id }) => {
+  const cache = validateOnly ? null : await readCache(storage).catch(() => null);
+  if (home && !validateOnly) await Promise.all(agents.map(async ({ id }) => {
     if (!/^[a-z0-9-]+$/.test(id)) throw Error('Invalid bundled agent ID');
     try {
       const text = await host.readTextIfExists(home + '/agent-detection/' + id + '.toml');
       if (text !== null) overrides.set(id, text);
     } catch { overrides.set(id, null); }
   }));
-  const parser = overrides.size ? await asset(new URL('./generated/toml.js', import.meta.url)) : '';
+  const parser = validateOnly || overrides.size || Object.keys(cache?.entries ?? {}).length ? await asset(new URL('./generated/toml.js', import.meta.url)) : '';
   signal.throwIfAborted();
   const source = `${parser}\n${code}
     self.onmessage = ({data}) => {
-      const engine = compileManifests(data.agents, data.overrides, typeof toml === 'undefined' ? undefined : toml.parse);
+      if (data.validateOnly) {
+        const { agents } = data;
+        self.onmessage = ({data: {id, program, input}}) => {
+          let value = null;
+          try {
+            if (program === 'catalog') value = parseCatalog(agents, input, toml.parse);
+            else {
+              remoteRules(agents.find(agent => agent.id === input.id), input.text, toml.parse, input.previous);
+              value = true;
+            }
+          } catch { /* Keep untrusted input and parse diagnostics inside this worker. */ }
+          postMessage({id, value});
+        };
+        postMessage({id:0,value:true});
+        return;
+      }
+      const engine = compileManifests(data.agents, data.overrides, typeof toml === 'undefined' ? undefined : toml.parse, data.remote);
       self.onmessage = ({data}) => postMessage({id:data.id, value:engine.detect(data.program, data.input)});
       postMessage({id:0,value:engine.manifests});
     };`;
@@ -49,7 +68,7 @@ async function createEngine({ signal, home, host }) {
     if (closed) return Promise.resolve(null);
     return new Promise(resolve => {
       const id = sequence++;
-      const timer = setTimeout(close, id ? 500 : 4000);
+      const timer = setTimeout(close, id && !validateOnly ? 500 : 4000);
       pending.set(id, value => {
         clearTimeout(timer);
         pending.delete(id);
@@ -58,14 +77,24 @@ async function createEngine({ signal, home, host }) {
       if (id) worker.postMessage({ id, program, input });
     });
   }
-  worker.postMessage({ agents, overrides });
-  return { close, get closed() { return closed; }, detect: request, ready: request() };
+  worker.postMessage({ agents, overrides, remote: cache?.entries, validateOnly });
+  if (validateOnly) {
+    if (!await request()) throw Error('Detection validator unavailable');
+    return { close, catalog: text => request('catalog', text),
+      accept: (id, text, previous) => request('accept', { id, text, previous }) };
+  }
+  return { close, get closed() { return closed; }, detect: request, ready: request(), checkedAt: cache?.checkedAt, failed: cache?.failed };
 }
 
 export function activateDetection(ctx) {
-  const registry = { signal: ctx.signal, home: ctx.api.appHome(), host: ctx.host };
+  const registry = { signal: ctx.signal, home: ctx.api.appHome(), host: ctx.host, storage: ctx.storage };
   registries.set(ctx.api, registry);
   ctx.signal.addEventListener('abort', () => registries.delete(ctx.api), { once: true });
+  scheduleUpdates(ctx, () => createEngine(registry, true), async () => {
+    // A concurrent manual reload may have read the previous cache.
+    await registry.loading;
+    await engineFor(ctx, true);
+  });
 }
 
 async function engineFor(ctx, reload = false) {
@@ -95,7 +124,9 @@ export function manifestCommand(reload) {
       input: { type: 'object', properties: {}, additionalProperties: false }, output: { type: 'object' } },
     async run(ctx) {
       const engine = await engineFor(ctx, reload);
-      return engine ? { manifests: engine.manifests } : { error: 'unavailable' };
+      return engine ? { manifests: engine.manifests, ...(engine.checkedAt && {
+        lastCheckMs: engine.checkedAt, failedAgents: engine.failed,
+      }) } : { error: 'unavailable' };
     },
   };
 }

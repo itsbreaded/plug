@@ -981,6 +981,7 @@ export class Kernel {
         },
         userHome: () => { signal.throwIfAborted(); return api.info()?.userHome; },
         appHome: () => { signal.throwIfAborted(); return api.info()?.appHome; },
+        isIsolated: () => { signal.throwIfAborted(); return api.info()?.isolated !== false; },
         selectSpace: (key) => { signal.throwIfAborted(); api.selectSpace(key); },
         spaceNew: (opts) => { signal.throwIfAborted(); return api.spaceNew(opts); },
         invokeCommand: (id, args, request) => {
@@ -1132,13 +1133,13 @@ export class Kernel {
         },
       },
       storage: {
-        get: async () => {
+        get: async (key) => {
           signal.throwIfAborted();
-          const value = await this.bridge.getPluginData(pluginId);
+          const value = await this.bridge.getPluginData(pluginId, key);
           signal.throwIfAborted();
           return value;
         },
-        set: async (value) => { signal.throwIfAborted(); return this.bridge.setPluginData(pluginId, value); },
+        set: async (value, key) => { signal.throwIfAborted(); return this.bridge.setPluginData(pluginId, value, key); },
       },
       getSetting: (key, fallback) => {
         signal.throwIfAborted();

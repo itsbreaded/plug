@@ -252,6 +252,7 @@ export interface PluginSettingsField {
 }
 
 export interface PluginHttpRequest {
+  redirect?: 'error';
   url: string;
   method?: string;
   headers?: Record<string, string>;
@@ -374,6 +375,7 @@ export interface PluginContext {
     userHome(): string | undefined;
     /** Active profile root, including isolated runs and custom app homes. */
     appHome(): string | undefined;
+    isIsolated(): boolean;
     listSpaces(): Array<{ key: string; machine: MachineRef; space: SpaceDoc; terminals: TerminalInfo[] }>;
     selectSpace(key: string): void;
     spaceNew(opts: { folder: string; machine: MachineRef }): Promise<unknown>;
@@ -388,7 +390,7 @@ export interface PluginContext {
       sendInput(address: string, bytes: Uint8Array | number[]): Promise<{ ok: boolean }>;
     };
   };
-  storage: { get(): Promise<unknown>; set(value: unknown): Promise<unknown> };
+  storage: { get(key?: string): Promise<unknown>; set(value: unknown, key?: string): Promise<unknown> };
   getSetting(key: string, fallback?: unknown): unknown;
   setSetting(key: string, value: unknown): Promise<void>;
   notifications: {

@@ -378,19 +378,23 @@ export class AppStorage {
     return this.getView();
   }
 
-  getPluginData(id: string): unknown {
-    return this.readPluginData(this.pluginDataFile(id), id)?.value;
+  getPluginData(id: string, key?: string): unknown {
+    return this.readPluginData(this.pluginDataFile(id, key), id)?.value;
   }
 
-  setPluginData(id: string, value: unknown): unknown {
+  setPluginData(id: string, value: unknown, key?: string): unknown {
     assertJson(value);
-    const file = this.pluginDataFile(id);
+    const file = this.pluginDataFile(id, key);
     this.readPluginData(file, id);
     writeJsonAtomic(file, { version: 1, id, value });
     return value;
   }
 
-  private pluginDataFile(id: string): string {
+  private pluginDataFile(id: string, key?: string): string {
+    if (key !== undefined) {
+      if (typeof key !== 'string' || !key) throw new TypeError('Expected a nonempty plugin storage key');
+      return path.join(this.dataDir, 'plugin-entries-v1', pluginFileKey(JSON.stringify([id, key])) + '.json');
+    }
     return path.join(this.dataDir, 'plugins-v1', `${pluginFileKey(id)}.json`);
   }
 

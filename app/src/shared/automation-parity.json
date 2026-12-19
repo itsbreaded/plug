@@ -38,12 +38,12 @@
   },
   "server.agent_manifests": {
     "owner": "server.agent_manifests",
-    "status": "Bundled rules and per-profile TOML overrides. Remote updates pending.",
+    "status": "Local overrides take priority over validated Herdr updates and bundled rules. Reload reads disk without fetching.",
     "check": "List active versions, apply an override, reject a malformed rule, remove the override and verify native precedence."
   },
   "server.reload_agent_manifests": {
     "owner": "server.reload_agent_manifests",
-    "status": "Bundled rules and per-profile TOML overrides. Remote updates pending.",
+    "status": "Local overrides take priority over validated Herdr updates and bundled rules. Reload reads disk without fetching.",
     "check": "List active versions, apply an override, reject a malformed rule, remove the override and verify native precedence."
   },
   "notification.show": {

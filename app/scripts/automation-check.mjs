@@ -358,6 +358,17 @@ try {
   fs.unlinkSync(override);
   assert.deepEqual(reload(), manifests);
   checks.manifestOverrides = true;
+  const remoteRules = 'min_engine_version = 3\n' + rules.replace('2026.12.19.1', '9999.1').replace('"custom"', '"updated"');
+  await page.evaluate(`window.plug.setPluginData('harness-support', {version:1, entries:{codex:${JSON.stringify(remoteRules)}}}, 'agent-detection')`);
+  assert.equal(codex(reload()).sourceKind, 'remote');
+  assert.equal(call(['agent', 'explain', ...screenTarget]).matchedRule, 'updated');
+  fs.writeFileSync(override, rules);
+  assert.equal(codex(reload()).sourceKind, 'override');
+  fs.unlinkSync(override);
+  assert.equal(codex(reload()).sourceKind, 'remote');
+  await page.evaluate("window.plug.setPluginData('harness-support', {version:1, entries:{}}, 'agent-detection')");
+  assert.deepEqual(reload(), manifests);
+  checks.manifestUpdates = true;
   await screenMark('working', true);
   const background = call(['space', 'create', '--cwd', run.workDir, '--focus']);
   await wait(() => call(['pane', 'current', '--focused']).paneId === background.paneId, 'switch away from agent');

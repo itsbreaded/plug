@@ -249,7 +249,7 @@ try {
     await wait("!$('dialog.plug-plugin-info')");
   };
   assert.equal(await ev("[...document.querySelectorAll('.plug-plugin-row')].every(row => row.querySelector('.plug-plugin-info-button'))"), true);
-  assert.deepEqual(await ev("[...document.querySelectorAll('.plug-plugin-gear')].map(button => button.closest('[data-plugin-id]').dataset.pluginId).sort()"), ['git-worktrees', 'settings-fixture']);
+  assert.deepEqual(await ev("[...document.querySelectorAll('.plug-plugin-gear')].map(button => button.closest('[data-plugin-id]').dataset.pluginId).sort()"), ['git-worktrees', 'harness-support', 'settings-fixture']);
   await ev(`window.holdReload = true;
     window.pluginRow = $('[data-plugin-id=settings-fixture]');
     window.revisionText = pluginRow.innerText;
@@ -280,6 +280,50 @@ try {
   await ev("gitWorktreesToggle().click(); true");
   await wait("gitWorktreesToggle().checked && api.getPluginCommands().some(command => command.pluginId === 'git-worktrees')");
   await ev("api.openOverlay('settings:plugins'); true");
+  await wait("!!$('[data-plugin-id=harness-support]')");
+  await openGear('harness-support');
+  await ev(`window.updateToggle = () => [...document.querySelectorAll('.plug-settings-content label')]
+    .find(label => label.textContent.includes('herdr.dev'))?.querySelector('input'); true`);
+  await wait('updateToggle()?.checked');
+  await ev('updateToggle().click()');
+  await wait("k.getPluginSetting('harness-support', 'manifestUpdates') === false");
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await cdp.screenshot(join(run.screensDir, 'detection-settings-' + width + '.png'));
+    assert.equal(await ev("$('.plug-settings-content').scrollWidth - $('.plug-settings-content').clientWidth"), 0);
+  }
+  await ev('updateToggle().click()');
+  await wait("k.getPluginSetting('harness-support', 'manifestUpdates') === true");
+  // Run a second provider against a deterministic catalog. The isolated app
+  // itself must never start a network check or write to the default profile.
+  const remoteRules = 'id="codex"\nmin_engine_version=3\nversion="9999.1"\n[[rules]]\nid="test"\nstate="idle"\ncontains=["fixture"]';
+  const downloaded = await ev(`(async () => {
+    const { module, ctx } = window.__plug.kernel.plugins.get('harness-support');
+    if (!ctx.api.isIsolated() || await ctx.storage.get('agent-detection')) throw Error('Unexpected check');
+    const controller = new AbortController();
+    const files = {
+      'index.toml': 'schema_version=1\\n[[agents]]\\nid="codex"\\npath="codex.toml"',
+      'codex.toml': ${JSON.stringify(remoteRules)},
+    };
+    const fixture = { ...ctx, terminal: null, signal: controller.signal,
+      api: { ...ctx.api, isIsolated: () => false, bridge: { onWorld() {} } },
+      host: { ...ctx.host, request: async ({url, redirect}) => {
+        if (redirect !== 'error' || !url.startsWith('https://herdr.dev/agent-detection/')) throw Error('Unexpected request');
+        return { status: 200, body: files[url.split('/').pop()] };
+      } },
+    };
+    const stop = await module.activate(fixture);
+    try {
+      for (let i = 0; i < 80; i++) {
+        if (await ctx.storage.get('agent-detection')) return true;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      return false;
+    } finally { controller.abort(); await stop(); }
+  })()`);
+  assert.equal(downloaded, true);
+  assert.deepEqual(await ev("(async()=> (await k.plugins.get('harness-support').ctx.storage.get('agent-detection')).entries)()"), {codex:remoteRules});
+  await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Back to plugins').click()");
   await wait("!!$('[data-plugin-id=harness-support]')");
   await openInfo('harness-support');
   await wait("$('dialog').textContent.includes('Manual guidance')");

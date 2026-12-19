@@ -62,7 +62,7 @@ function region(name = 'whole_recent') {
 
 // Match the field and complexity limits in Herdr's detect/manifest.rs.
 // A malformed override must not shadow another program or break its rules.
-function overrideFor(bundled, text, parse) {
+function overrideFor(bundled, text, parse, remote = false) {
   if (typeof text !== 'string') throw Error('Cannot read file');
   const manifest = parse(text);
   const fields = (obj, allowed) => {
@@ -75,6 +75,7 @@ function overrideFor(bundled, text, parse) {
   if (typeof manifest.id !== 'string' || !strings(manifest.aliases ?? []) ||
       ![manifest.id, ...manifest.aliases ?? []].some(id => names.includes(id))) throw Error('Wrong agent');
   const version = manifest.version;
+  if (remote && (!version || manifest.min_engine_version === undefined)) throw Error('Missing remote version');
   if (version !== undefined && (typeof version !== 'string' || !/^\d+(?:\.\d+)*$/.test(version) ||
       version.split('.').some(n => n.length > 20 || BigInt(n) > 0xffffffffffffffffn))) throw Error('Invalid version');
   if (manifest.updated_at !== undefined && typeof manifest.updated_at !== 'string') throw Error('Invalid timestamp');
@@ -125,28 +126,79 @@ function compileRules(agent) {
     .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
 }
 
-export function compileManifests(agents, overrides = new Map(), parse) {
+function compareVersion(a, b) {
+  const left = a.split('.');
+  const right = b.split('.');
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const delta = BigInt(left[i] ?? 0) - BigInt(right[i] ?? 0);
+    if (delta !== 0n) return delta > 0n ? 1 : -1;
+  }
+  return 0;
+}
+
+export function remoteRules(agent, text, parse, previous) {
+  if (new TextEncoder().encode(text).length > 256 * 1024) throw Error('Oversized manifest');
+  const candidate = overrideFor(agent, text, parse, true);
+  if (agent.version && compareVersion(candidate.version, agent.version) < 0) throw Error('Older than bundled');
+  if (previous !== undefined && previous !== text) {
+    let cached;
+    try { cached = remoteRules(agent, previous, parse); } catch { /* Discard incompatible cache entries. */ }
+    if (cached && compareVersion(candidate.version, cached.agent.version) <= 0) throw Error('Version conflict');
+  }
+  return { agent: candidate, rules: compileRules(candidate) };
+}
+
+export function parseCatalog(agents, text, parse) {
+  const catalog = parse(text);
+  if (catalog.schema_version !== 1 || !Array.isArray(catalog.agents) ||
+      Object.keys(catalog).some(k => !['schema_version', 'agents'].includes(k))) throw Error('Invalid catalog');
+  const files = new Map();
+  for (const entry of catalog.agents) {
+    if (typeof entry.id !== 'string' || typeof entry.path !== 'string' || Object.keys(entry).length !== 2)
+      throw Error('Invalid entry');
+    const agent = agents.find(a => a.id === entry.id || a.aliases?.includes(entry.id));
+    if (!agent) continue;
+    if (files.has(agent.id) || !/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.toml$/.test(entry.path))
+      throw Error('Duplicate agent or invalid path');
+    files.set(agent.id, entry.path);
+  }
+  return [...files];
+}
+
+export function compileManifests(agents, overrides = new Map(), parse, remote = {}) {
   const programs = new Map();
   const manifests = agents.map(agent => {
     if (!agent.id || agent.min_engine_version > 3 || !agent.rules.length) throw new Error('Invalid manifest');
-    let rules, warning;
+    let rules, warning, cachedVersion;
+    let source = 'bundled';
+    if (Object.hasOwn(remote, agent.id)) {
+      try {
+        const cached = remoteRules(agent, remote[agent.id], parse);
+        agent = cached.agent;
+        cachedVersion = agent.version;
+        rules = cached.rules;
+        source = 'remote';
+      } catch {
+        warning = 'Ignored incompatible cached rules for ' + agent.id;
+      }
+    }
     if (overrides.has(agent.id)) {
       try {
         const override = overrideFor(agent, overrides.get(agent.id), parse);
         rules = compileRules(override);
         agent = override;
+        source = 'override';
       } catch {
         warning = 'Ignored invalid or unreadable override for ' + agent.id;
       }
     }
-    const source = rules ? 'override' : 'bundled';
     rules ??= compileRules(agent);
     for (const alias of [agent.id, ...agent.aliases ?? []]) {
       if (programs.has(alias)) throw new Error('Duplicate program ' + alias);
       programs.set(alias, { agent, rules });
     }
     return { agent: agent.id, aliases: agent.aliases ?? [], source, sourceKind: source, ...(warning && { warning }),
-      activeVersion: agent.version, rules: rules.length };
+      ...(cachedVersion && { cachedRemoteVersion: cachedVersion }), activeVersion: agent.version, rules: rules.length };
   });
   function detect(program, input) {
     const entry = programs.get(program);
