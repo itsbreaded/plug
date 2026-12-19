@@ -4,6 +4,8 @@
 
 **Implemented locally (2026-12-18).** The default Layout shows core child terminals in Agents, including background programs without shared placement. [Local evidence](research/herdr-notes.md#subagent-terminals-and-desktop-helpers) covers a live Codex child and a [repeatable scripted family](../app/scripts/helper-sidebar.mjs). Cross-machine helper navigation, reconnect races and live SSH tree termination remain separate acceptance checks.
 
+**Open audit findings.** [F-01 through F-04](reviews/2026-12-18-helper-lifecycle.md) cover pre-dispatch replacement, translated sidebar actions, duplicate placements and bundled delegation guidance.
+
 ## Scope and ownership
 
 **Accepted.** Support subagents launched through stock herdr-core and show their hierarchy in the default Layout's Agents list. A helper is a live core terminal descended from a listed agent. It may run another harness, a shell, a test or a build. A harness-internal worker without a core terminal has no independently addressable row. Never infer parentage from a PID, matching directory, title, session, transcript or hook.
