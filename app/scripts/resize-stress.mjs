@@ -513,6 +513,26 @@ async function runReplayStress(cdp) {
   await cdp.waitFor(`${panes}.every(r => !r.surface.core.synchronizedOutput() && r.surface.getScrollbackCount() > 800)`);
   await wait(250);
   check('returnToLiveCancelsReplay', await cdp.evaluate(`${panes}.every(r => r.surface.getScrollState().atBottom)`));
+  // Multiple layouts can occur between two observer deliveries. Reversing
+  // a corner drag leaves the same final height but can clamp scrollTop.
+  const reversal = await cdp.evaluate(`(async () => {
+    const records = ${panes};
+    return Promise.all(records.map(async ({ container, surface }) => {
+      const el = surface.element;
+      const initial = container.clientHeight;
+      const bottom = container.style.bottom;
+      container.style.bottom = '-155px';
+      const tall = container.clientHeight;
+      const intermediate = el.scrollTop;
+      container.style.bottom = bottom;
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      return { initial, tall, intermediate, final: container.clientHeight,
+        gap: el.scrollHeight - el.clientHeight - el.scrollTop };
+    }));
+  })()`);
+  check('liveSurvivesReversedResize', reversal.length === 2 && reversal.every(v =>
+    v.tall > v.initial && v.final === v.initial && v.gap <= 1), reversal);
   await cdp.evaluate("window.__plug.dispatchAction('tab.close')");
 }
 
@@ -749,6 +769,7 @@ async function runCodexStress(cdp, argv) {
   await wait(500);
   await stressDrag(cdp, 'live', 980);
   await stressDrag(cdp, 'corner', 900);
+  await stressDrag(cdp, 'reversals', 980);
   await cdp.evaluate(`${panes}[0].surface.setScrollFromBottom(829.5)`);
   await wait(200);
   await stressDrag(cdp, 'reading', 850);
@@ -756,6 +777,7 @@ async function runCodexStress(cdp, argv) {
 
 async function stressDrag(cdp, mode, finalHeight) {
   const live = mode !== 'reading';
+  const reversals = mode === 'reversals';
   await cdp.evaluate(`window.dragProbes = ${panes}.map((record, i) => {
     const s = record.surface, el = s.element;
     const sample = () => {
@@ -790,7 +812,16 @@ async function stressDrag(cdp, mode, finalHeight) {
   })`);
   const start = Date.now();
   let steps = 0;
-  while (Date.now() - start < 30000) {
+  while (Date.now() - start < (reversals ? 45000 : 30000)) {
+    if (reversals) {
+      // Sweep across wrapping thresholds and reverse height independently.
+      // Repeated heights and pauses hit coalesced layouts during Codex replay.
+      const width = Math.round(1450 + 420 * Math.sin(steps * 0.116));
+      const height = 940 + 60 * Math.round(5 * Math.sin(steps * 0.17));
+      await setSize(cdp, width, height);
+      if (++steps % 60 === 0) await wait(145);
+      continue;
+    }
     // Flood the window with small steps, then try larger jumps paced to
     // let the child repaint, including pauses long enough to start replay.
     const width = mode === 'corner' ? Math.round(1200 + 150 * Math.sin(steps * 0.17)) : 1200;
@@ -802,8 +833,11 @@ async function stressDrag(cdp, mode, finalHeight) {
   const results = await cdp.evaluate('window.dragProbes.map(finish => finish())');
   const report = { steps, results };
   evidence[mode + 'Drag'] = report;
+  // In narrow panes the same paragraphs legitimately wrap to more rows.
+  // They must fit in history and return to normal at the original width.
   check('codexSustainedResize-' + mode, results.length === 2 && results.every(r =>
-    r.changes > 300 && !r.firstFailure && r.peak <= r.before.history + r.before.rows &&
+    r.changes > 300 && !r.firstFailure && r.peak < 2000 &&
+    (reversals ? r.after.history : r.peak) <= r.before.history + r.before.rows &&
     r.before.line && r.after.line && r.after.sent === r.after.rows && r.after.history !== r.before.history && r.after.history > 800), report);
 }
 

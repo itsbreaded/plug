@@ -896,7 +896,7 @@ export class TerminalManager {
     if (!settled && (historyReading || deferShrink)) {
       // A large shrink can change the scroll range even while the old grid
       // is retained. Keep live output pinned through that intermediate frame.
-      if (!returning) record.surface.resize(current.cols, current.rows);
+      record.surface.resize(current.cols, current.rows);
       if (record.fitSettleTimer !== null) window.clearTimeout(record.fitSettleTimer);
       record.fitSettleTimer = window.setTimeout(
         () => {
@@ -961,6 +961,13 @@ export class TerminalManager {
     const rect = container.getBoundingClientRect();
     if (rect.width < 10 || rect.height < 10) return null;
     const el = record.surface.element;
+    // Chromium can lay out several window sizes before delivering a single
+    // ResizeObserver callback. A 100% scroller gets clamped at the tallest
+    // intermediate size, even if the window returns to the original height.
+    // Commit its height together with the grid, before the next paint.
+    if (record.streamMeta && !record.streamMeta.sizeControl) {
+      el.style.setProperty('height', container.clientHeight + 'px', 'important');
+    }
     const style = getComputedStyle(el);
     // client size excludes borders and reserved scrollbar space, but includes padding.
     const width = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -1115,6 +1122,7 @@ export class TerminalManager {
       }
       record.awaitingFirstPaint = shouldAwaitFirstPaint(meta.alreadyAttached, record.receivedPaint);
       record.streamMeta = meta;
+      if (meta.sizeControl && !record.leadsGrid) record.surface.element.style.removeProperty('height');
       if (!meta.sizeControl && record.leadsGrid) {
         record.leadsGrid = false;
         this.syncGridHeight(record, meta.rows);

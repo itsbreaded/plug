@@ -229,6 +229,7 @@ interface WTermInternal {
   _pinnedToBottom?: boolean;
   _programmaticScrollTop?: number | null;
   _pendingResizeScrollTop?: number | null;
+  _synchronizedOutputState?: string;
   _historySelection?: { active?: boolean; pending?: boolean };
   input?: {
     blur?: () => void;
@@ -1766,7 +1767,10 @@ export class GhosttySurface {
   private anchorInput(): void {
     if (this.disposed || !this.wt) return;
     try {
-      internalWTerm(this.wt).input?.positionTextarea?.();
+      // The cursor already belongs to the incoming grid. Applying it to the
+      // old rows would change the scroll range in the middle of a held frame.
+      const internal = internalWTerm(this.wt);
+      if (internal._synchronizedOutputState !== 'held') internal.input?.positionTextarea?.();
     } catch {}
   }
 
