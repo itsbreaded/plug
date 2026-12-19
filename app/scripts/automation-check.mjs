@@ -343,7 +343,8 @@ try {
   await wait(() => screenEntry()?.state === 'blocked', 'live blocker');
   assert.equal(call(['agent', 'get', ...screenTarget]).matchedRule, 'live_strong_blocker');
   await screenMark('blocked', true);
-  call(['space', 'focus', '--space', screenPane.spaceId]);
+  const attention = "Array.from(document.querySelectorAll('.plug-toast-action')).filter(el => el.textContent.includes('Codex needs attention'))";
+  await page.waitFor(attention + '.length === 1', { label: 'background screen blocker notification' });
   await screenMark('blocked', true);
   for (const width of [1240, 730]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
@@ -352,6 +353,10 @@ try {
     await page.screenshot(join(appDir, 'results', 'automation-estimate-' + width + '.png'));
   }
   await page.send('Emulation.clearDeviceMetricsOverride');
+  await page.evaluate(attention + '[0].click()');
+  await wait(() => call(['pane', 'current', '--focused']).paneId === screenPane.paneId, 'notification focuses blocked agent');
+  await screenMark('blocked', true);
+  call(['space', 'focus', '--space', background.spaceId]);
   call(['plugin', 'disable', '--owner', 'harness-support']);
   // The Idle section starts folded. Expand it to inspect the fallback row.
   const idleHead = "document.querySelector('.plug-agent-section-head.idle')";
@@ -360,6 +365,8 @@ try {
   await screenMark('idle', false);
   call(['plugin', 'enable', '--owner', 'harness-support']);
   await screenMark('blocked', true);
+  await sleep(1150);
+  assert.equal(await page.evaluate(attention + '.length'), 0, 'no repeated alert after remount');
   call(['pane', 'send-text', ...screenTarget, '--text', 'r']);
   await wait(() => screenEntry()?.source === 'osc7501', 'native report wins over blocker');
   assert.equal(screenEntry().state, 'idle');

@@ -140,6 +140,7 @@ const api: PlugBridge = {
   checkAppUpdate: () => ipcRenderer.invoke('plug:app-update:check') as Promise<void>,
   installAppUpdate: () => ipcRenderer.invoke('plug:app-update:install') as Promise<void>,
   onAppUpdate: (callback) => subscribe<AppUpdateStatus>('plug:app-update:status', callback),
+  observeActivity: (row, attention) => ipcRenderer.invoke('plug:observe-activity', row, attention),
   sendPluginNote: (pluginId, note) => ipcRenderer.invoke('plug:plugin-note', pluginId, note),
   onNote: (callback) => subscribe<DeliveredNotification>('plug:note', callback),
   onNoteFocus: (callback) => subscribe<ToastMessage>('plug:note-focus', callback),

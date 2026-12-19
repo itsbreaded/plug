@@ -14,6 +14,7 @@ for (const id of ['review', 'build']) {
     notifications: [{ id: 'done', label: 'Results ready' }],
     activate(ctx) {
       window.${id} = ctx.notifications;
+      window.${id}Terminal = ctx.terminal;
       window.${id}Notes ??= [];
       ctx.notifications.subscribe(note => { window.${id}Notes.push(note) });
     }
@@ -44,14 +45,20 @@ try {
   await ev(`window.stopListening=review.subscribe(()=>window.leaked=true);
     stopListening();
     review.subscribe(async ()=>{throw Error('subscriber failure')});
-    review.send({ event:'done', title:'Review finished', body:'Ready', terminalAddress:first })`);
-  await wait("buildNotes.some(n=>n.source==='plugin' && n.pluginId==='review' && n.event==='done' && n.terminalAddress===first)");
+    review.send({event:'done', title:'Stale', terminalAddress:first, terminalCreatedMs:0})`);
+  await wait("!!document.querySelector('.plug-toast-action')");
+  await ev("document.querySelector('.plug-toast-action').click()");
+  assert.equal(await ev("active()!==first && !document.querySelector('.plug-toast-action')"), true);
+  await ev(`review.send({ event:'done', title:'Review finished', body:'Ready', terminalAddress:first })`);
+  await wait("buildNotes.some(n=>n.source==='plugin' && n.pluginId==='review' && n.event==='done' && n.title==='Review finished' && n.terminalAddress===first)");
   assert.equal(await ev('!!window.leaked'), false);
   assert.equal(await ev("review.send({event:'absent',title:'Invalid'}).then(()=>false,()=>true)"), true);
   await ev("document.querySelector('.plug-toast-action').click()");
   await wait('active()===first');
   await wait("!!document.querySelector('.plug-agent-row .working')");
-  await ev("window.agent=k.getState().world.terminals.find(t=>t.address!==first && t.status?.state==='working').address; window.plug.sendInput(agent,new TextEncoder().encode('x'))");
+  await ev("window.agent=k.getState().world.terminals.find(t=>t.address!==first && t.status?.state==='working').address");
+  await wait("reviewTerminal.read(agent, {area:'screen',count:1}).status==='ready'");
+  await ev("window.plug.sendInput(agent,new TextEncoder().encode('x'))");
   await wait("reviewNotes.some(n=>n.source==='terminal' && n.event==='done' && n.terminalAddress===agent)");
   await ev("api.openOverlay('settings:notifications'); true");
   await wait("!!choice('review') && !!choice('build')");

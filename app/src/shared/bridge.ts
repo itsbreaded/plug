@@ -1,4 +1,5 @@
 import type {
+  AgentActivityObservation,
   BootstrapInfo,
   KeyMap,
   LocalView,
@@ -145,6 +146,7 @@ export interface PlugBridge {
   checkAppUpdate(): Promise<void>;
   installAppUpdate(): Promise<void>;
   onAppUpdate(callback: (status: AppUpdateStatus) => void): () => void;
+  observeActivity(row: AgentActivityObservation, attention: boolean): Promise<void>;
   sendPluginNote(pluginId: string, note: PluginNotification): Promise<void>;
   onNote(callback: (note: DeliveredNotification) => void): () => void;
   onNoteFocus(callback: (note: ToastMessage) => void): () => void;

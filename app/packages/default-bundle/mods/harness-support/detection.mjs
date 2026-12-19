@@ -75,7 +75,7 @@ export function compileManifests(agents) {
       return rule.test(text, text.toLowerCase());
     });
     return { harness: entry.agent.id, manifestVersion: entry.agent.version, state: match ? match.state ?? 'unknown' : 'idle',
-      matchedRule: match?.id ?? null, skipStateUpdate: !!match?.skip_state_update,
+      matchedRule: match?.id ?? null, visibleBlocker: !!match?.visible_blocker, skipStateUpdate: !!match?.skip_state_update,
       fallbackReason: match ? null : 'default_known_agent_idle_fallback' };
   }
   return { manifests, detect };

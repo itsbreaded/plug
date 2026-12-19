@@ -73,11 +73,16 @@ function Activity({ ctx, publish }) {
     let timer;
     let withdraw;
     let previous = '[]';
+    let observed = new Map();
     async function scan() {
       let rows = [];
+      const blockers = new Set();
       try {
         const agents = await listAgents(ctx);
         const world = ctx.api.getState().world;
+        for (const agent of agents) {
+          if (agent.source === 'screen' && agent.visibleBlocker) blockers.add(agent.terminal);
+        }
         rows = agents.filter(row => row.source === 'screen').map(row => ({
           coreId: world.coreId, peerId: row.machine === null ? null :
             world.machines.find(m => m.name === row.machine && m.connected)?.raw?.id,
@@ -88,6 +93,16 @@ function Activity({ ctx, publish }) {
         // Withdraw stale observations while a surface or the provider is unavailable.
       }
       if (stopped || ctx.signal.aborted) return;
+      const next = new Map();
+      for (const row of rows) {
+        const prior = observed.get(row.address);
+        const value = JSON.stringify(row);
+        next.set(row.address, value);
+        if (prior !== value) {
+          void ctx.notifications.observeActivity(row, !!prior && blockers.has(row.address)).catch(() => {});
+        }
+      }
+      observed = next;
       const key = JSON.stringify(rows);
       if (previous !== key) {
         withdraw?.();

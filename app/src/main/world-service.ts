@@ -6,6 +6,7 @@ import { sshSuggestions } from './ssh-config';
 import { stat } from 'node:fs/promises';
 import os from 'node:os';
 import type {
+  AgentActivityObservation,
   LayoutNode,
   MachineDoc,
   MachineInfo,
@@ -254,7 +255,7 @@ export class WorldService extends EventEmitter {
   // before the awaiting caller gets to register its channel.
   private readonly openingChannels = new Set<Set<number>>();
   private readonly programNames: ReadonlyMap<string, string>;
-  private readonly lastActivity = new Map<string, { sig: string; program?: string; created?: number }>();
+  private readonly lastActivity = new Map<string, { sig: string; program?: string; created?: number; screen?: { identity: string; blocked: boolean; delivered: boolean } }>();
   private hasSnapshot = false;
   private snapshot: WorldSnapshot;
   private logSink: (entry: Record<string, unknown>) => void = () => {};
@@ -771,6 +772,38 @@ export class WorldService extends EventEmitter {
     this.emitSnapshot();
   }
 
+  private processIdentity(t: TerminalInfo) {
+    const raw = isRecord(t.raw) ? t.raw : {};
+    const peer = t.machine === null ? null : this.snapshot.machines.find(m => m.name === t.machine && m.connected);
+    const peerId = peer && isRecord(peer.raw) ? peer.raw.id : null;
+    const foreground = isRecord(raw.foreground) ? raw.foreground.pid : null;
+    return { peerId, pid: raw.pid, foreground: foreground ?? null };
+  }
+
+  observeActivity(row: AgentActivityObservation, attention: boolean): void {
+    if (!row?.coreId || row.coreId !== this.snapshot.coreId || !this.snapshot.connected ||
+        typeof row.harness !== 'string' || !['working', 'idle', 'blocked'].includes(row.state)) return;
+    const t = this.snapshot.terminals.find(item => item.address === row.address);
+    const previous = this.lastActivity.get(row.address);
+    if (!t || t.status || t.state !== 'live' || !previous || !Number.isSafeInteger(row.createdMs) ||
+        t.created_ms !== row.createdMs || previous.created !== row.createdMs) return;
+    const { peerId, pid, foreground } = this.processIdentity(t);
+    if ((t.machine !== null && !peerId) || peerId !== row.peerId || !(row.pid > 0) ||
+        pid !== row.pid || foreground !== row.foregroundPid) return;
+    const program = notificationProgram({ ...t, status: { app: row.harness } }, this.programNames);
+    const identity = JSON.stringify([peerId, pid, foreground, program ?? row.harness]);
+    const prior = previous.screen;
+    const blocked = row.state === 'blocked';
+    if (prior?.identity === identity && prior.blocked === blocked) return;
+    const delivered = blocked && attention === true && prior?.identity === identity;
+    previous.screen = { identity, blocked, delivered };
+    if (!delivered) return;
+    this.emit('terminal-note', {
+      terminalAddress: t.address, terminalCreatedMs: t.created_ms,
+      category: 'blocked', title: `${program ?? 'Agent'} needs attention`, tone: 'warning',
+    });
+  }
+
   private trackActivity(terminals: TerminalInfo[]): void {
     const seen = new Set<string>();
     for (const t of terminals) {
@@ -782,7 +815,13 @@ export class WorldService extends EventEmitter {
       const sameTerminal = previous && previous.created === t.created_ms;
       const program = notificationProgram(t, this.programNames)
         ?? (sameTerminal && !t.status?.app && (statusState || t.state === 'finished') ? previous.program : undefined);
-      this.lastActivity.set(t.address, { sig, program, created: t.created_ms });
+      const screen = sameTerminal ? previous.screen : undefined;
+      this.lastActivity.set(t.address, { sig, program, created: t.created_ms,
+        screen: t.status || t.state !== 'live' ? undefined : screen });
+      if (statusState === 'blocked' && screen?.delivered && t.state === 'live') {
+        const { peerId, pid, foreground } = this.processIdentity(t);
+        if (screen.identity === JSON.stringify([peerId, pid, foreground, program ?? t.status?.app])) continue;
+      }
       if (!this.hasSnapshot || previous === undefined || previous.sig === sig) continue;
       if (
         t.state === 'live' &&
@@ -791,8 +830,8 @@ export class WorldService extends EventEmitter {
         const event = statusState === 'done' ? 'finished' : statusState === 'blocked' ? 'needs attention' : 'reported an error';
         this.emit('terminal-note', {
           terminalAddress: t.address,
+          terminalCreatedMs: t.created_ms,
           ...(t.parent && {
-            terminalCreatedMs: t.created_ms,
             body: `${t.name || t.template || t.address} · Helper of ${t.parent}`,
           }),
           category: statusState,
@@ -802,6 +841,7 @@ export class WorldService extends EventEmitter {
       } else if (t.state === 'finished') {
         this.emit('terminal-note', {
           terminalAddress: t.address,
+          terminalCreatedMs: t.created_ms,
           category: 'exit',
           title: `${program ?? 'Terminal'} exited`,
           tone: 'info',

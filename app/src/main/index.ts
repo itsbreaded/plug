@@ -715,10 +715,12 @@ async function bootstrap(): Promise<void> {
       preview.show();
       setTimeout(() => preview.close(), 2500);
     });
+    ipcMain.handle('plug:observe-activity', (_event, row, attention) => world.observeActivity(row, attention));
     ipcMain.handle('plug:plugin-note', (_event, pluginId: string, note: PluginNotification) => {
       if (typeof pluginId !== 'string' || !pluginId || typeof note?.event !== 'string' || !note.event ||
           typeof note.title !== 'string' || !note.title.trim() ||
           (note.body !== undefined && typeof note.body !== 'string') ||
+          (note.terminalCreatedMs !== undefined && !Number.isSafeInteger(note.terminalCreatedMs)) ||
           (note.terminalAddress !== undefined && typeof note.terminalAddress !== 'string') ||
           (note.tone !== undefined && !['info', 'success', 'warning', 'error'].includes(note.tone))) {
         throw Error('Invalid plugin notification');
@@ -726,7 +728,7 @@ async function bootstrap(): Promise<void> {
       deliverNote({
         source: 'plugin', pluginId, event: note.event, id: randomUUID(),
         title: note.title.slice(0, 400), body: note.body?.slice(0, 2048),
-        terminalAddress: note.terminalAddress, tone: note.tone,
+        terminalAddress: note.terminalAddress, terminalCreatedMs: note.terminalCreatedMs, tone: note.tone,
       });
     });
     ipcMain.handle('plug:note-dismiss', (_event, id: string) => {

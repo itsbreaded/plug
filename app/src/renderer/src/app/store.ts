@@ -1144,6 +1144,12 @@ export class Kernel {
       },
       setSetting: async (key, value) => { signal.throwIfAborted(); await this.setPluginSetting(pluginId, key, value); },
       notifications: {
+        observeActivity: async (row, attention) => {
+          signal.throwIfAborted();
+          const active = this.getActiveContext();
+          const pane = findPaneByAddress(this.state.world, row.address, active);
+          if (pane) await this.bridge.observeActivity(row, attention && pane.tabKey !== active.tabEntry?.tabKey);
+        },
         send: async note => {
           signal.throwIfAborted();
           if (!module.notifications?.some(item => item.id === note.event)) {

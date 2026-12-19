@@ -389,6 +389,8 @@ export interface PluginContext {
   getSetting(key: string, fallback?: unknown): unknown;
   setSetting(key: string, value: unknown): Promise<void>;
   notifications: {
+    /** Report a screen observation for notification deduplication only. Never changes terminal status. */
+    observeActivity(row: AgentActivityObservation, attention: boolean): Promise<void>;
     send(note: PluginNotification): Promise<void>;
     subscribe(listener: (note: DeliveredNotification) => void | Promise<void>): () => void;
   };
