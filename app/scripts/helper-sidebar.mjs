@@ -184,6 +184,8 @@ try {
   const labeled = spawn('placed', branch, 'idle', [...independent, '--label', 'herdr.space=elsewhere']);
   const protectedLeaf = spawn('placed-leaf', labeled, 'idle', independent);
   await wait(live(protectedLeaf));
+  await wait("k.getState().world.docs.some(doc=>doc.spaces.some(space=>space.id==='elsewhere'))");
+  const withPlacement = await ev('JSON.stringify(k.getState().world.docs)');
   await click('[data-helper=' + hidden + ']');
   await wait("!!q('.plug-helper-peek')");
   const result = await ev(`window.plug.action('terminal.kill',{
@@ -193,13 +195,13 @@ try {
   assert.deepEqual(result.killed, [grandchild, hidden, branch]);
   await wait(`!${live(branch)} && !${live(hidden)} && !${live(grandchild)} && !q('.plug-helper-peek')`);
   for (const address of [parent, child, labeled, protectedLeaf]) assert.ok(await ev(live(address)));
-  assert.equal(await ev('JSON.stringify(k.getState().world.docs)'), before);
+  assert.equal(await ev('JSON.stringify(k.getState().world.docs)'), withPlacement);
   const survivor = spawn('independent', parent, 'idle', independent);
   await wait(`!!q('[data-helper=${survivor}]')`);
   await ev(`k.focusTerminalAddress('${parent}')`);
   await wait(`k.getActiveAddress()==='${parent}'`);
   await ev("k.dispatchAction('tab.close')");
-  await wait(`!${live(parent)} && !${live(child)} && !q('[data-helper]')`);
+  await wait(`!${live(parent)} && !${live(child)} && !q('[data-helper=${survivor}]')`);
   assert.ok(await ev(live(survivor)));
   const remaining = JSON.parse(hcCommand(['get', survivor], run.env).stdout);
   assert.equal(remaining.state, 'live');

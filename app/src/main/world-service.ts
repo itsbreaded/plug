@@ -19,6 +19,7 @@ import type {
 } from '@plug/sdk';
 import { CoreClient, type CoreHello } from './core-client';
 import {
+  adoptTerminal,
   findPaneInDoc,
   findTab,
   listPanes,
@@ -586,6 +587,57 @@ export class WorldService extends EventEmitter {
     }
   }
 
+  private async adoptLabeled(client: CoreClient, doc: MachineDoc, terminals: TerminalInfo[], peers: RawMachineView[]) {
+    if (doc.error) return;
+    const machine = doc.machine;
+    const candidates = terminals.filter(t => t.machine === machine && t.state === 'live' &&
+      Number.isSafeInteger(t.created_ms) && t.labels['herdr.space']);
+    if (!candidates.length) return;
+    const bindings = (spaces: SpaceDoc[]) => spaces.flatMap(s => s.tabs.flatMap(tab => listPanes(tab.root)));
+    const panes = bindings(doc.spaces);
+    const pending = candidates.filter(t => {
+      const pane = panes.find(p => p.content.terminal === t.id);
+      return !pane || (pane.id === 'adopt:p:' + t.id && isRecord(t.raw) && t.raw.keep === false);
+    });
+    if (!pending.length) return;
+    const peerId = peers.find(m => m.name === machine && m.state === 'connected')?.id;
+    if (machine && !peerId) return;
+    const verify = async () => {
+      const fresh = await client.request<RawListResult>('terminal.list', { all: false });
+      if (client !== this.client || !client.isConnected || (machine && !fresh.machines?.some(m =>
+        m.name === machine && m.state === 'connected' && m.id === peerId))) throw Error('Machine changed during placement');
+      return fresh.terminals.filter(t => t.state === 'live' && t.labels?.['herdr.space'] && pending.some(c =>
+        t.address === c.address && t.created_ms === c.created_ms && t.labels?.['herdr.space'] === c.labels['herdr.space'] &&
+        t.labels?.['herdr.tab'] === c.labels['herdr.tab']));
+    };
+    const changed = await this.withDoc(machine, async (latest, raw) => {
+      if (raw != null && (!isRecord(raw) || !Array.isArray(raw.spaces))) throw Error('Unreadable desktop document');
+      let changed = false;
+      for (const t of await verify()) {
+        const space = t.labels?.['herdr.space'];
+        if (space && adoptTerminal(latest, localTerminalId(t.address), space, t.labels?.['herdr.tab'], terminalFolder(t) ?? ''))
+          changed = true;
+      }
+      return { changed, result: changed };
+    });
+    if (changed) {
+      const saved = await this.fetchDoc(machine);
+      if (saved.error) return;
+      doc.spaces = saved.spaces;
+    }
+    // Only retain confirmed placements. Serialize with park/close, outside
+    // the retryable write, so conflicts and failed writes cannot change keep.
+    await this.withDoc(machine, async latest => {
+      const placed = bindings(latest.spaces);
+      for (const t of await verify()) {
+        const id = localTerminalId(t.address);
+        if (t.keep === false && placed.some(p => p.content.terminal === id && p.id === 'adopt:p:' + id))
+          await client.request('terminal.keep', { terminal: t.address, keep: true });
+      }
+      return { changed: false, result: undefined };
+    });
+  }
+
   private async doRefresh(): Promise<void> {
     const client = this.client;
     if (!client?.isConnected) return;
@@ -636,7 +688,12 @@ export class WorldService extends EventEmitter {
       };
     });
 
-    const liveAddresses = new Set(terminals.map((terminal) => terminal.address));
+    for (const t of terminals) {
+      if (t.state !== 'finished') continue;
+      this.newRemoteTerminals.delete(t.address);
+      this.newRemoteTerminalSeen.delete(t.address);
+    }
+    const liveAddresses = new Set(terminals.filter(t => t.state !== 'finished').map((terminal) => terminal.address));
     const now = Date.now();
     for (const address of [...this.newRemoteTerminals]) {
       const seen = this.newRemoteTerminalSeen.get(address) ?? 0;
@@ -655,6 +712,9 @@ export class WorldService extends EventEmitter {
     if (localDoc) docs.push(localDoc);
     for (const d of remoteDocs) docs.push(d);
 
+    if (this.client !== client) return;
+    await Promise.all(docs.map(doc => this.adoptLabeled(client, doc, terminals, rawMachines)
+      .catch(error => this.log('terminal-adoption-failed', { machine: doc.machine, error: errorMessage(error) }))));
     if (this.client !== client) return;
     const currentTerminals = terminals.map(terminal => {
       const facts = this.factsDuringRefresh.get(terminal.address);

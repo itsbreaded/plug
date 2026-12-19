@@ -57,6 +57,34 @@ export function listPanes(node: LayoutNode): PaneBlock[] {
   return node.children.flatMap((child) => listPanes(child));
 }
 
+/** Herdr desktop opts an unbound terminal into a Space via its labels.
+ * IDs are deterministic so a second client can recognize the same placement. */
+export function adoptTerminal(doc: SpaceDocValue, terminal: string, spaceId: string, tabLabel: string | undefined, folder: string) {
+  const paneId = 'adopt:p:' + terminal;
+  const tabId = tabLabel || 'adopt:tb:' + terminal;
+  let space = doc.spaces.find(s => s.id === spaceId);
+  if (!spaceId || !terminal || doc.spaces.some(s => s.tabs.some(t =>
+    (t.id === tabId && s !== space) ||
+    listPanes(t.root).some(p => p.content.terminal === terminal || p.id === paneId)))) return false;
+  if (!space) {
+    space = { id: spaceId, name: '', folder, tabs: [] };
+    doc.spaces.push(space);
+  }
+  const pane: PaneBlock = { type: 'block', id: paneId, content: { terminal } };
+  const tab = space.tabs.find(t => t.id === tabId);
+  if (!tab) {
+    space.tabs.push({ id: tabId, name: '', root: { type: 'row', id: tabId, children: [pane] } });
+  } else {
+    const root = tab.root;
+    if (isBlock(root)) {
+      tab.root = { type: 'row', id: tabId, children: [root, pane] };
+    } else {
+      root.children.push(pane);
+    }
+  }
+  return true;
+}
+
 /** Project the desktop document for display. Keep mod panes and never
  * persist this filtered tree back to the shared document. */
 export function visibleSpaces(spaces: SpaceDoc[], present: (id: string) => boolean): SpaceDoc[] {

@@ -16,6 +16,48 @@ const setup = (request: (method: string, params?: Record<string, unknown>) => un
   return { service, rpc };
 };
 
+describe('desktop terminal adoption', () => {
+  it.each(['denied', 'replaced', 'parked', 'finished', 'conflict', 'success'])('handles %s without duplicate or stale writes', async mode => {
+    const { service } = setup(() => {});
+    const t = { address: 't2', state: mode === 'finished' ? 'finished' : 'live',
+      created_ms: 20, keep: false, labels: { 'herdr.space': 's', 'herdr.tab': 's-tab' } };
+    let value = { extra: true, spaces: [space('s', [leaf('p','t1')])] };
+    const actions: string[] = [];
+    let reads = 0;
+    const request = async (method: string, params: Record<string, unknown>) => {
+      if (method === 'terminal.list') {
+        if (reads++) {
+          if (mode === 'replaced') t.created_ms++;
+          if (mode === 'parked') t.labels['herdr.space'] = '';
+        }
+        return { machines: [], terminals: [{ address: 't1', state: 'live' }, structuredClone(t)] };
+      }
+      if (method === 'doc.get') return { value: structuredClone(value) };
+      actions.push(method);
+      if (method === 'doc.set') {
+        if (mode === 'denied') throw Error('Write refused');
+        value = params.value as typeof value;
+        if (mode === 'conflict') throw conflict(); // another client committed the same placement
+      }
+      if (method === 'terminal.keep') t.keep = true;
+      return {};
+    };
+    Object.assign(service, { client: { isConnected: true, request } });
+    await service.refresh();
+    expect(value.extra).toBe(true);
+    const children = value.spaces[0]!.tabs[0]!.root.children;
+    if (mode === 'success' || mode === 'conflict') {
+      await service.refresh();
+      expect(actions).toEqual(['doc.set', 'terminal.keep']);
+      expect(children.map(p => p.content.terminal)).toEqual(['t1', 't2']);
+    } else {
+      expect(actions).toEqual(mode === 'denied' ? ['doc.set'] : []);
+      expect(children).toHaveLength(1);
+      expect(t.keep).toBe(false);
+    }
+  });
+});
+
 describe('placing a running helper', () => {
   const target = { address: 't2', parent: 't1', coreId: null, created_ms: 12,
     spaceId: 's', tabId: 's-tab', paneId: 'p', place: 'right', anchor: 't1' };

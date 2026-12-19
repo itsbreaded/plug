@@ -61,7 +61,7 @@ it('pairs product changes with evidence in the single product spec', () => {
     [/^optional\//, ['05']],
     [/^app\/packages\/default-bundle\/mods\/session-restoration\//, ['06']],
     [/^app\/scripts\/helper-(sidebar|peer)\.mjs$/, ['14']],
-    [/^app\/scripts\/harness-reports\.mjs$/, ['04']],
+    [/^app\/scripts\/(harness-reports|terminal-visibility)\.mjs$/, ['04']],
     [/^app\/scripts\/directory-history\.mjs$/, ['12']],
     [/^app\/scripts\/build-portable\.mjs$/, ['13']],
     [/^app\/scripts\/session-recovery\.mjs$/, ['06']],
