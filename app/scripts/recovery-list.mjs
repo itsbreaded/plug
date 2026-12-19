@@ -17,7 +17,7 @@ writeFileSync(join(dir, 'mod.json'), JSON.stringify({
 writeFileSync(join(dir, 'main.js'), `
   import { RecoveryList } from './recovery-list.mjs';
   const panes = Array.from({length:253}, (_, i) => ({
-    machine:null, paneId:String(i), address:'t'+i, status:['kept','not_kept','finished','unknown'][i%4],
+    machine:i < 250 ? null : 'peer', connected:i < 250, coreVersion:i < 250 ? 'fixture' : null, paneId:String(i), address:'t'+i, status:['kept','not_kept','finished','unknown'][i%4],
     space:i === 2 ? 'LongFolder'.repeat(35) : 'Workspace '+(i+1),
   }));
   import service from './service.js';
@@ -70,11 +70,14 @@ try {
       body.scrollTop=body.scrollHeight;true`);
     await sleep(100);
     assert.equal(await ev("body.querySelectorAll('li').length"),253);
+    assert.deepEqual(await ev("[...body.querySelectorAll('ul[aria-label]')].map(ul => [ul.ariaLabel, ul.children.length])"),
+      [['Terminal recovery on This computer',250],['Terminal recovery on peer',3]]);
+    assert.ok(await ev("body.innerText.includes('Disconnected') && body.innerText.includes('herdr-core fixture')"));
     assert.deepEqual(await ev("[...body.querySelectorAll('li')].slice(0,4).map(row=>row.lastElementChild.innerText.trim())"),
       ['Enabled','Off','Finished','Unknown']);
     assert.equal(await ev("body.querySelector('li').offsetHeight <= 32"),true);
     assert.equal(await ev('body.scrollWidth <= body.clientWidth && body.scrollTop > 0 && header.getBoundingClientRect().top === headerTop'),true);
-    assert.equal(await ev("body.querySelector('li:last-child').getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom + 1"),true);
+    assert.equal(await ev("body.querySelector('ul[aria-label=\"Terminal recovery on peer\"] li:last-child').getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom + 1"),true);
     await cdp.screenshot(join(run.screensDir,'bottom-'+width+'.png'));
     await ev("body.querySelector('li').scrollIntoView({block:'start'}); true");
     await sleep(100);
@@ -102,6 +105,10 @@ try {
   await cdp.waitFor("!!" + button);
   await ev(button + '.click()');
   await cdp.waitFor("$('dialog[open] li')?.textContent.includes('Enabled')");
+  const panel = "$('dialog[open] .plug-modal-body')";
+  await cdp.waitFor(panel + ".innerText.includes('herdr-core ' + window.__plug.getState().world.coreVersion)");
+  await ev(panel + ".querySelector('details summary').click()");
+  await cdp.waitFor(panel + ".innerText.includes('Hibernate is unavailable') && " + panel + ".innerText.includes('Wake is unavailable')");
   const warning = "$('dialog[open] [role=status]')?.textContent.includes('cannot save recovery hints')";
   assert.equal(await ev('!!(' + warning + ')'), unreadable);
   if (!unreadable) damageFixture();

@@ -16,6 +16,23 @@ it('separates terminal keep from agent reports and avoids stale remote status', 
   expect(row()).toMatchObject({ status: 'unknown', harness: null, reason: expect.stringMatching(/Reconnect/) });
 });
 
+it('uses each connected core version and separates a stale layout from a disconnect', () => {
+  const { world, peer, terminal, row } = fixture();
+  Object.assign(world, { coreVersion: 'local-version' });
+  Object.assign(peer, { version: 'peer-version' });
+  const local = { ...world, docs: [{ ...world.docs[0], machine: null }],
+    terminals: [{ ...terminal, machine: null, address: 't1' }] };
+  expect(recoveryStatus(local)[0]).toMatchObject({ connected: true, coreVersion: 'local-version' });
+  expect(row()).toMatchObject({ connected: true, coreVersion: 'peer-version', status: 'kept' });
+  Object.assign(world.docs[0], { error: 'stale' });
+  expect(row()).toMatchObject({ connected: true, coreVersion: 'peer-version', status: 'unknown',
+    harness: null, reason: expect.stringContaining('layout') });
+  peer.connected = false;
+  expect(row()).toMatchObject({ connected: false, coreVersion: null, reason: expect.stringContaining('Reconnect') });
+  local.connected = false;
+  expect(recoveryStatus(local)[0]).toMatchObject({ connected: false, coreVersion: null });
+});
+
 function fixture() {
   const peer = { name: 'peer', connected: true, raw: { id: 'first' } };
   const pane = { type: 'block', id: 'p', content: { terminal: 't1' } };

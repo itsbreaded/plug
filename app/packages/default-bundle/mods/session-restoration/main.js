@@ -163,8 +163,10 @@ export function recoveryStatus(world, machine, history) {
   const terminals = new Map(world.terminals.map(terminal => [terminal.address, terminal]));
   const panes = [];
   for (const doc of documents) {
-    const connected = world.connected && !doc.error && (doc.machine === null
-      || world.machines.some(entry => entry.name === doc.machine && entry.connected));
+    const peer = doc.machine === null ? null : world.machines.find(entry => entry.name === doc.machine);
+    const connected = !!(world.connected && (doc.machine === null || peer?.connected));
+    const coreVersion = connected ? (doc.machine === null ? world.coreVersion : peer.version) ?? null : null;
+    const available = connected && !doc.error;
     const visit = (node, space, tab) => {
       if (node.type !== 'block') {
         for (const child of node.children) visit(child, space, tab);
@@ -173,7 +175,7 @@ export function recoveryStatus(world, machine, history) {
       if (!node.content.terminal) return;
       const address = doc.machine ? `${doc.machine}/${node.content.terminal}` : node.content.terminal;
       const terminal = terminals.get(address);
-      const status = !connected || !terminal ? 'unknown'
+      const status = !available || !terminal ? 'unknown'
         : terminal.state === 'finished' ? 'finished'
           : terminal.raw?.keep === true ? 'kept'
             : terminal.raw?.keep === false ? 'not_kept' : 'unknown';
@@ -183,15 +185,16 @@ export function recoveryStatus(world, machine, history) {
       panes.push({
         manualCommand: picker?.command ?? null,
         binding: key, shellPid: key ? terminal.raw.pid : null,
-        machine: doc.machine, spaceId: space.id, tabId: tab.id, paneId: node.id,
+        machine: doc.machine, connected, coreVersion, spaceId: space.id, tabId: tab.id, paneId: node.id,
         space: space.name || space.folder || 'Untitled Space',
         address, status: shell === 'busy' ? 'busy' : shell ? 'shell' : status,
-        harness: connected && status !== 'finished' ? terminal?.status?.app || null : null,
+        harness: available && status !== 'finished' ? terminal?.status?.app || null : null,
         reason: shell === 'busy' ? 'Another process is in the foreground. Check it before resuming a conversation.'
           : shell === 'unconfirmed' ? 'A shell reopened. Check what is running before resuming a conversation.'
           : picker ? `A shell reopened. Run this in the pane to choose your ${picker.name} conversation.`
           : shell ? 'A shell reopened. The previous agent is no longer reporting. Check the pane before resuming manually.'
           : !connected ? 'Reconnect to check this terminal.'
+          : doc.error ? 'Waiting for the current pane layout.'
           : !terminal ? 'Waiting for the terminal list.'
           : status === 'finished' ? 'Exited terminals stay closed.'
           : status === 'not_kept' ? 'Core will not restart this terminal after loss.'
