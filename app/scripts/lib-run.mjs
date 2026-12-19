@@ -218,6 +218,8 @@ function verifyFramedHello(pipePath, expectedCoreId) {
 export async function startIsolatedCore(run) {
   verifyNoDefaultEndpoint(run);
   if (process.platform !== 'win32' && fs.lstatSync(run.socketPath, { throwIfNoEntry: false })) throw Error('Socket already exists');
+  // Missing test dependencies must fail before a disposable server is left running.
+  const versions = collectVersions();
   const res = hcCommand(['server', 'start'], run.env);
   if (res.status !== 0) {
     throw new Error('isolated hc server start failed: ' + (res.stderr || res.stdout));
@@ -242,7 +244,6 @@ export async function startIsolatedCore(run) {
     throw new Error('isolated endpoint hello verification failed');
   }
 
-  const versions = collectVersions();
   const manifest = {
     schema: 'plug-app-isolation-v1',
     runId: run.runId,
