@@ -192,6 +192,20 @@ try {
   await ev(`$('[aria-label="Increase font size"]').click()`);
   await wait("$('.plug-font-sample').style.fontSize==='"+(defaults.terminalFontSize+1)+"px'");
   assert((await ev("$('.plug-font-sample').style.fontFamily")).includes(choice));
+  const matchingSamples = `(()=>{
+    const font=$('.plug-font-sample'), background=$('.plug-background-preview');
+    const a=getComputedStyle(font), b=getComputedStyle(background);
+    return font.closest('section').nextElementSibling===background.closest('section')
+      && a.fontFamily===b.fontFamily && a.fontSize===b.fontSize;
+  })()`;
+  assert(await ev(matchingSamples));
+  assert.equal(await ev("api.getState().settings.terminalFontSize"),defaults.terminalFontSize);
+  for (const width of [1280,680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+    await ev("$('.plug-font-sample').closest('section').scrollIntoView({block:'start'})");
+    await sleep(150);
+    await cdp.screenshot(join(run.screensDir,'font-background-'+width+'.png'));
+  }
   await ev("$('#plug-save-font').click()");
   await wait("api.getState().settings.terminalFontSize==="+(defaults.terminalFontSize+1));
   assert((await ev("api.bridge.getSettings()")).terminalFontFamily.includes(choice));
@@ -201,6 +215,7 @@ try {
   await wait("$('.plug-font-trigger span')?.textContent==="+JSON.stringify(choice));
   await ev("$('.plug-font-reset').click()");
   await wait("$('.plug-font-trigger span').textContent.startsWith('Default')");
+  assert(await ev(matchingSamples));
   await ev("$('#plug-save-font').click()");
   await wait("api.getState().settings.terminalFontSize==="+defaults.terminalFontSize);
   assert.equal((await ev("api.bridge.getSettings()")).terminalFontFamily,defaults.terminalFontFamily);

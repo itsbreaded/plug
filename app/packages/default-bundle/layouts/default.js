@@ -206,7 +206,7 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-font-size input::-webkit-inner-spin-button { appearance:none; }
 .plug-font-size .plug-btn { width:32px; padding:0; }
 @container (max-width:360px) { .plug-font-controls { grid-template-columns:minmax(0,1fr); } }
-.plug-background-preview { position:relative; overflow:hidden; font-family:monospace; }
+.plug-background-preview { position:relative; overflow:hidden; }
 .plug-background-file { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; height:32px; }
 .plug-field input[type=color] { height:32px; padding:3px; cursor:pointer; }
 .plug-field input[type=range] { accent-color:var(--plug-accent); }
@@ -2953,7 +2953,7 @@ export default function createLayout(api) {
     </div>`;
   }
 
-  function BackgroundSettings({ state, themeInput }) {
+  function BackgroundSettings({ state, themeInput, previewFont }) {
     const [picked, setPicked] = useState(null);
     const editor = useRef(null);
     useEffect(() => {
@@ -2977,7 +2977,7 @@ export default function createLayout(api) {
         event.target.value = '';
       }} />
       <div className="plug-appearance-group plug-settings-pad">
-        <${BackgroundEditor} key=${picked?.id || key} target=${key} saved=${saved} inherited=${inherited} picked=${picked}
+        <${BackgroundEditor} key=${picked?.id || key} target=${key} saved=${saved} inherited=${inherited} picked=${picked} previewFont=${previewFont}
           scopePicker=${html`<label className="plug-field"><span className="plug-label">Apply to</span>
             <select id="plug-background-scope" className="plug-select" value=${scope} onChange=${e => { setPicked(null); setScope(e.target.value); }}>
               <option value="all">All terminals</option>
@@ -2988,7 +2988,7 @@ export default function createLayout(api) {
     </section>`;
   }
 
-  function BackgroundEditor({ target, saved, inherited, scopePicker, picked }) {
+  function BackgroundEditor({ target, saved, inherited, scopePicker, picked, previewFont }) {
     const [draft, setDraft] = useState(() => {
       if (!picked) return saved[target];
       const current = saved[target] || inherited;
@@ -3093,7 +3093,7 @@ export default function createLayout(api) {
         onInput=${e => update({ opacity: Number(e.target.value) / 100 })} />
     </label>`}
     <div className="plug-background-preview" aria-label="Background preview"
-      style=${colors ? { backgroundColor: colors.background, color: colors.foreground } : undefined}>
+      style=${colors ? { ...previewFont, backgroundColor: colors.background, color: colors.foreground } : previewFont}>
       ${preview && html`<${api.TerminalBackdrop} value=${preview} onImageReady=${imageReady} />`}
       <div style=${{position:'relative'}}><span style=${{color:colors?.accent || 'var(--plug-accent)'}}>~/project › </span>git status<br />On branch main</div>
     </div>
@@ -3283,9 +3283,9 @@ export default function createLayout(api) {
         api.openOverlay('settings:' + entry.section);
       }} />`;
     const searchResults = normalizedQuery ? rankedMatches(searchEntries, normalizedQuery) : [];
+    const previewFont = { fontFamily: fontFamily.trim() || settings.terminalFontFamily, fontSize: fontSizePx(fontSize) };
     const saveFonts = async () => {
-      const parsedSize = fontSizePx(fontSize);
-      await api.setSettings({ terminalFontFamily: fontFamily.trim() || settings.terminalFontFamily, terminalFontSize: parsedSize });
+      await api.setSettings({ terminalFontFamily: previewFont.fontFamily, terminalFontSize: previewFont.fontSize });
       api.notify({ title: 'Terminal typography saved', body: 'New panes use the updated font.', tone: 'success' });
     };
     const renderPluginList = (items) => html`<div className="plug-appearance-group">
@@ -3427,7 +3427,6 @@ export default function createLayout(api) {
                   <${ThemeHue} value=${state.themeHue ?? 0} disabled=${state.themeId === 'kernel-fallback'} />
                 </div>
               </section>
-              <${BackgroundSettings} state=${state} themeInput=${themeInput} />
               <section>
                 <h3>Terminal font</h3>
                 <div className="plug-appearance-group plug-settings-pad">
@@ -3446,7 +3445,7 @@ export default function createLayout(api) {
                     </div>
                   </div>
                   <div className="plug-font-sample" aria-label="Font preview"
-                    style=${{ fontFamily: fontFamily.trim() || settings.terminalFontFamily, fontSize: fontSizePx(fontSize) }}>
+                    style=${previewFont}>
                     <span style=${{ color:'var(--plug-accent)' }}>~/project › </span>git status<br />
                     On branch main<br />Aa Bb Zz · 0O 1Il · {} [] () =>
                   </div>
@@ -3458,6 +3457,7 @@ export default function createLayout(api) {
                   </div>
                 </div>
               </section>
+              <${BackgroundSettings} state=${state} themeInput=${themeInput} previewFont=${previewFont} />
               <${FocusChoice} value=${settings.paneFocusAnimation} onClicks=${settings.animatePaneClicks} />
               <section>
                 <h3>General</h3>
