@@ -119,8 +119,11 @@ try {
     await wait(dock + '===' + (compact - 16));
   }
   const moveTo = (x, y) => cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-  async function clickPreview(action) {
-    const target = "q('[data-" + (action === 'toggle' ? 'preview-toggle' : action + '-preview') + "]')";
+  const clickPreview = (action) =>
+    clickControl('[data-' + (action === 'toggle' ? 'preview-toggle' : action + '-preview') + ']');
+  const clickTool = (id) => clickControl('[data-gpui=' + id + ']');
+  async function clickControl(selector) {
+    const target = "q('" + selector + "')";
     const { x, y } = await ev(`(()=>{
       const r=${target}.getBoundingClientRect();
       return {x:r.left+r.width/2,y:r.top+r.height/2};
@@ -129,7 +132,7 @@ try {
     await sleep(80);
     assert.ok(
       await ev(`${target}?.contains(document.elementFromPoint(${x},${y}))`),
-      action + ' must stay clickable',
+      selector + ' must stay clickable',
     );
     for (const type of ['mousePressed', 'mouseReleased']) {
       await cdp.send('Input.dispatchMouseEvent', {
@@ -146,17 +149,18 @@ try {
   const checkControlRegions = async () => {
     const result = await ev(`(()=>{
       const buttons=[...document.querySelectorAll('.plug-titlebar-controls button')];
+      const tools=[...document.querySelectorAll(':is([data-region=tabs],[data-region=sidebar-top]) :is([aria-label],[title],[role=button])')];
       const drag=[...document.querySelectorAll('*')].filter(el=>
-        getComputedStyle(el).getPropertyValue('-webkit-app-region')==='drag' && el.getClientRects().length);
+        getComputedStyle(el).getPropertyValue('-webkit-app-region')==='drag' && el.offsetWidth && el.offsetHeight);
       const overlaps=[];
-      for(const button of buttons){
+      for(const button of [...buttons,...tools]){
         const b=button.getBoundingClientRect();
-        if(!button.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)))
+        if(buttons.includes(button) && !button.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)))
           overlaps.push(button.title+' is covered');
         for(const el of drag){
           const r=el.getBoundingClientRect();
           if(r.left<b.right && r.right>b.left && r.top<b.bottom && r.bottom>b.top)
-            overlaps.push((button.textContent||button.title)+' under '+(el.dataset.region||el.tagName));
+            overlaps.push((button.dataset.gpui||button.textContent||button.title)+' under '+(el.dataset.region||el.tagName));
         }
       }
       return {count:buttons.length,overlaps,drag:drag.length,open:!!q('[data-preview-actions]')};
@@ -195,12 +199,14 @@ try {
     await wait("!!q('[data-preview-toggle]') && !!q('[data-gpui=sheet-search]')");
     assert.equal(await ev("q('[data-region=sidebar-top]').getBoundingClientRect().top"), 0);
     if (mode === 'exit') {
-      await ev("q('[data-gpui=sheet-sidebar-toggle]').click()");
-      await wait("q('[data-region=sidebar]').offsetWidth<160");
+      await clickTool('sheet-sidebar-toggle');
+      await wait("q('[data-region=sidebar]').offsetWidth<160 && !!q('[data-gpui=panel-multiagent-git]')");
       await reveal();
       await clickPreview('toggle');
       await wait("!q('[data-preview-actions]')");
-      await ev("q('[data-gpui=sheet-sidebar-toggle]').click()");
+      await clickTool(
+        (await ev("!!q('[data-gpui=restore-sidebar]')")) ? 'restore-sidebar' : 'sheet-sidebar-toggle',
+      );
       await wait("q('[data-region=sidebar]').offsetWidth>=160");
       await reveal();
       await ev("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
@@ -221,12 +227,13 @@ try {
       'mods/imported-layout-multiagent-jira',
     ])
       assert.equal(existsSync(join(run.appHome, file)), false);
-    await ev("q('[data-gpui=panel-multiagent-git]').click()");
+    await clickTool('panel-multiagent-git');
     await wait(
       "q('[data-region=multiagent-git-panel]')?.offsetWidth>0 && !!q('[data-gpui=workspace-source-control]')",
     );
     if (mode === 'exit') await verifySheet('preview');
-    await ev("q('[data-gpui=panel-multiagent-git]').click()");
+    await clickTool('panel-multiagent-git');
+    await wait("!q('[data-region=multiagent-git-panel]').offsetWidth");
     if (mode === 'disable') {
       await ev("api.toggleMod('plugin','mod-compat')");
       await wait(
@@ -250,6 +257,29 @@ try {
           mobile: false,
         });
         await sleep(320);
+        await checkControlRegions();
+        if (width === 1280) {
+          await clickTool('panel-multiagent-git-modes');
+          await wait("!!q('[data-gpui=git-modes-source]')");
+          await clickTool('git-modes-source');
+        } else {
+          await clickTool('panel-multiagent-git');
+        }
+        await wait("q('[data-region=multiagent-git-panel]').offsetWidth>0");
+        await clickTool('panel-multiagent-git');
+        await wait("!q('[data-region=multiagent-git-panel]').offsetWidth");
+        await clickTool('sessions-toggle');
+        await wait("!!q('[data-region=tabs] [role=dialog] [data-gpui=close]')");
+        await clickControl('[data-region=tabs] [role=dialog] [data-gpui=close]');
+        await wait("!q('[data-region=tabs] [role=dialog]')");
+        await clickTool('session-resume-toggle');
+        await wait("!!q('[data-gpui=session-resume] [data-gpui=btn-close]')");
+        await clickControl('[data-gpui=session-resume] [data-gpui=btn-close]');
+        await wait("!q('[data-gpui=session-resume]')");
+        await clickTool('jira-main-toggle');
+        await wait("q('[data-region=jira-view]')?.offsetWidth>0");
+        await clickTool('jira-main-toggle');
+        await wait("!q('[data-region=jira-view]').offsetWidth");
         await cdp.screenshot(join(run.screensDir, 'preview' + width + '.png'));
         await reveal();
         await cdp.screenshot(join(run.screensDir, 'preview-open' + width + '.png'));

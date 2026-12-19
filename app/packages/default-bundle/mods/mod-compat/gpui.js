@@ -173,6 +173,7 @@ export function controls(React, cx, icon, image) {
     const latest = React.useRef(node);
     latest.current = node;
     const [hover, setHover] = React.useState(false);
+    const [focused, setFocused] = React.useState(false);
     const [pressed, setPressed] = React.useState(false);
     React.useLayoutEffect(() => {
       for (const state of node.refs) {
@@ -219,9 +220,24 @@ export function controls(React, cx, icon, image) {
           !node.props.role && { outline: 'none' }),
         ...node.style,
         ...(hover && node.over),
+        ...(focused && node.focusStyle),
         ...(pressed && node.down),
       },
     };
+    // A bare div().flex_1() is a spacer. Guest controls can have handlers without a cursor or role.
+    if (
+      node.tag === 'div' &&
+      node.style.flex === styles.flex_1.flex &&
+      !node.over &&
+      !node.hovered &&
+      !node.down &&
+      !node.focusStyle &&
+      !node.items.length &&
+      !Object.keys(node.props).length &&
+      Object.keys(node.style).length === 1
+    ) {
+      props['data-compat-spacer'] = '';
+    }
     // GPUI fields sometimes draw the border on a padded wrapper, sometimes on the input.
     if (
       props.style.border &&
@@ -232,6 +248,16 @@ export function controls(React, cx, icon, image) {
         ))
     ) {
       props['data-compat-frame'] = '';
+    }
+    if (node.focusStyle) {
+      props.onFocus = (event) => {
+        setFocused(true);
+        node.props.onFocus?.(event);
+      };
+      props.onBlur = (event) => {
+        setFocused(false);
+        node.props.onBlur?.(event);
+      };
     }
     if (node.over || node.hovered || node.down) {
       props.onMouseEnter = () => {
@@ -350,6 +376,10 @@ export function controls(React, cx, icon, image) {
     }
     hover(fn) {
       this.over = fn(div()).style;
+      return this;
+    }
+    focus(fn) {
+      this.focusStyle = fn(div()).style;
       return this;
     }
     active(fn) {

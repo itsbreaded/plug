@@ -69,8 +69,12 @@ export function previewLayout(ctx, name, result, save) {
             `
             /* Electron includes padding in its native drag rectangle. Keep the whole box clear of the controls. */
             [data-region="tabs"] { margin-right:176px; }
-            body:not(:has([data-preview-actions])) :is([data-region="tabs"], [data-region="sidebar-top"]) { -webkit-app-region:drag; }
-            :is([data-region="tabs"],[data-region="sidebar-top"]) :is(button,input,[role="button"],[style*="cursor:"]) { -webkit-app-region:no-drag; }
+            [data-region="tabs"] > [data-compat] > div > [data-compat-spacer] {
+              align-self:stretch; min-width:8px;
+            }
+            body:not(:has([data-preview-actions])) [data-region="tabs"] > [data-compat] > div > [data-compat-spacer] {
+              -webkit-app-region:drag;
+            }
             [data-region="desktop"] ~ [data-region="main"] { padding-top:38px !important; }
             [data-preview-drag] { display:none; }
             body:has([data-region="desktop"] ~ [data-region="main"]):not(:has([data-preview-actions])) [data-preview-drag] {
