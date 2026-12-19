@@ -7,7 +7,7 @@ import { introduction } from '../packages/default-bundle/mods/harness-support/in
 
 // Confine the review flow to one generated hook in a new throwaway profile.
 // The wrapper observes fixture IDs for assertions. The shipped hook never stores them.
-export async function reviewFixture(run, cdp, invoke, exe, profile, managed = false) {
+export async function reviewFixture(run, cdp, invoke, exe, profile, { managed, turns }) {
   verifyNoDefaultEndpoint(run);
   assert.equal(profile, join(run.runDir, 'codex-profile'));
   assert.equal(run.env.CODEX_HOME, profile);
@@ -20,16 +20,17 @@ const input = JSON.parse(fs.readFileSync(0, 'utf8'));
 const output = require('node:child_process').execFileSync(process.execPath, [${JSON.stringify(hook)}],
   { input: JSON.stringify(input), windowsHide: true });
 fs.appendFileSync(__dirname + '/events.jsonl', JSON.stringify({
-  source: input.source, session: input.session_id, cwd: input.cwd, supplied: output.length > 0,
+  source: input.source ?? input.hook_event_name, session: input.session_id, cwd: input.cwd, supplied: output.length > 0,
   terminal: process.env.HC_TERMINAL_ID, pane: process.env.PLUG_PANE_ID, tty: !!process.stdout.isTTY
 }) + '\\n');
 process.stdout.write(output);`;
   const quote = path => "'" + path.replaceAll('\\', '/').replaceAll("'", "''") + "'";
   const command = '& ' + quote(process.execPath) + ' ' + quote(managed ? hook : script) +
     (managed ? ' --plug-managed-startup-v1' : '');
-  let config = JSON.stringify({ hooks: { SessionStart: [
-    { matcher: 'startup|resume|fork', hooks: [{ type: 'command', command }] },
-  ] } });
+  const commands = [{ type: 'command', command }];
+  let config = JSON.stringify({ hooks: turns
+    ? { UserPromptSubmit: [{ hooks: commands }] }
+    : { SessionStart: [{ matcher: 'startup|resume|fork', hooks: commands }] } });
   const file = join(profile, 'hooks.json');
   const instructions = join(profile, 'AGENTS.md');
   const status = () => invoke(['integration', 'list']).find(row => row.harness === 'codex').managedStartup;
@@ -78,7 +79,7 @@ process.stdout.write(output);`;
   const wait = pattern => cdp.waitFor(`${pattern}.test(${screen})`, { label: 'isolated hook review ' + pattern });
   await wait(/1 hook is new or changed/);
   key('enter');
-  await wait(/SessionStart\s+1\s+0\s+1/);
+  await wait(turns ? /UserPromptSubmit\s+1\s+0\s+1/ : /SessionStart\s+1\s+0\s+1/);
   key('enter');
   await wait(/t trust .*esc back/);
   const details = (await cdp.evaluate(screen)).replace(/\s/g, '');
@@ -117,8 +118,8 @@ process.stdout.write(output);`;
     assert.equal(event.pane, target.paneId);
     assert.equal(event.cwd, run.workDir);
     assert.equal(event.tty, false);
-    assert.equal(event.source, existing ? 'resume' : 'startup');
-    assert.equal(event.supplied, !existing);
+    assert.equal(event.source, turns ? 'UserPromptSubmit' : existing ? 'resume' : 'startup');
+    assert.equal(event.supplied, !turns && !existing);
     assert.match(event.session, /^[a-f0-9-]{36}$/);
     if (existing) assert.equal(event.session, existing);
     const env = { ...run.env, PLUG: '1', PLUG_HOME: run.appHome, PLUG_PANE_ID: target.paneId,
@@ -135,7 +136,7 @@ process.stdout.write(output);`;
     const body = JSON.stringify(request);
     assert.ok(body.includes('Preserve fixture instructions.'));
     assert.ok(body.includes('Preserve developer instructions.'));
-    assert.equal(body.split(introduction).length - 1, 1);
+    assert.equal(body.split(introduction).length - 1, turns ? 0 : 1);
     return event.session;
   };
 }

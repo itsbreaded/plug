@@ -16,7 +16,9 @@ const lifecycle = process.argv.includes('--lifecycle');
 const shell = process.argv.includes('--shell');
 assert.ok(!shell || lifecycle, 'Use --shell with --lifecycle');
 assert.ok(!lifecycle || !process.argv.includes('--multiline'));
-const hooks = process.argv.includes('--hooks');
+const turns = process.argv.includes('--turns');
+assert.ok(!turns || !process.argv.includes('--hooks'));
+const hooks = turns || process.argv.includes('--hooks');
 const managed = process.argv.includes('--managed');
 assert.ok(!managed || !hooks);
 assert.ok(!(hooks || managed) || lifecycle);
@@ -108,7 +110,7 @@ supports_websockets = false
     packaged: lifecycle ? join(appDir, 'dist', 'Plug-win32-x64', 'Plug.exe') : undefined });
   host = await open();
   for (let i = 0; i < 50 && !fs.existsSync(join(run.appHome, 'automation-v1.json')); i++) await sleep(100);
-  const verifyHook = (hooks || managed) && await reviewFixture(run, host.cdp, invoke, exe, profile, managed);
+  const verifyHook = (hooks || managed) && await reviewFixture(run, host.cdp, invoke, exe, profile, { managed, turns });
   const pane = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
     cwd: run.workDir, argv: shell ? ['powershell.exe', '-NoLogo', '-NoProfile', '-NoExit'] : [exe, '--no-daemon'],
     focus: true, env: {
@@ -230,17 +232,21 @@ supports_websockets = false
       checks.managedRemoval = true;
     }
     if (hooks) {
-      const resumed = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
-        cwd: run.workDir, argv: [exe, '--no-daemon', 'resume', original, followup], focus: true,
-        env: { CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only' },
-      }));
-      await host.cdp.waitFor(`window.__plug.kernel.getState().world.terminals.some(t =>
-        t.address === ${JSON.stringify(resumed.terminal)} && t.status?.state === 'done')`,
-        { label: 'explicit ID resume', timeoutMs: 20000 });
-      const request = calls.find(call => userInput(call).includes(followup));
-      assert.ok(request && userInput(request).includes(payload));
-      assert.ok(!userInput(request).includes(secondPrompt));
-      verifyHook(resumed, request, original);
+      const resumeById = async (session, prompt) => {
+        const resumed = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
+          cwd: run.workDir, argv: [exe, '--no-daemon', 'resume', session, prompt], focus: true,
+          env: { CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only' },
+        }));
+        await host.cdp.waitFor(`window.__plug.kernel.getState().world.terminals.some(t =>
+          t.address === ${JSON.stringify(resumed.terminal)} && t.status?.state === 'done')`,
+          { label: 'explicit ID resume', timeoutMs: 20000 });
+        const request = calls.find(call => userInput(call).includes(prompt));
+        assert.ok(request && !userInput(request).includes(secondPrompt));
+        verifyHook(resumed, request, session);
+        return { target: resumed, history: userInput(request) };
+      };
+      const { target: resumed, history } = await resumeById(original, followup);
+      assert.ok(history.includes(payload));
       checks.explicitResume = true;
       // SessionStart can be deferred until the first prompt, or skipped for a loaded thread.
       const send = async text => {
@@ -259,7 +265,7 @@ supports_websockets = false
           t.address === ${JSON.stringify(resumed.terminal)} && t.status?.state === 'done')`,
           { label: command + ' completion', timeoutMs: 20000 });
         const [call] = matches();
-        assert.equal(JSON.stringify(call).split(introduction).length - 1, 1, command);
+        assert.equal(JSON.stringify(call).split(introduction).length - 1, turns ? 0 : 1, command);
         assert.ok(!userInput(call).includes(secondPrompt));
         return userInput(call);
       };
@@ -273,14 +279,33 @@ supports_websockets = false
       assert.ok(![payload, followup, forkPrompt, 'Back to the first fixture.'].some(text => fresh.includes(text)));
       const events = fs.readFileSync(join(profile, 'events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
       const changes = events.filter(event => event.terminal === resumed.terminal && event.pane === resumed.paneId);
-      assert.deepEqual(changes.map(event => [event.source, event.supplied]), [
-        ['resume', false], ['fork', false], ['startup', true],
-      ]);
+      if (turns) {
+        assert.equal(changes.length, 4);
+        for (const event of changes) {
+          assert.equal(event.source, 'UserPromptSubmit');
+          assert.equal(event.cwd, run.workDir);
+          assert.equal(event.tty, false);
+          assert.equal(event.supplied, false);
+        }
+        assert.equal(changes[2].session, original);
+        checks.switchReportedOnPrompt = true;
+      } else {
+        assert.deepEqual(changes.map(event => [event.source, event.supplied]), [
+          ['resume', false], ['fork', false], ['startup', true],
+        ]);
+        checks.switchReportedBySessionStart = false;
+      }
       assert.equal(changes[0].session, original);
       for (const event of changes) assert.match(event.session, /^[a-f0-9-]{36}$/);
       assert.equal(new Set(events.map(event => event.session)).size, 4);
+      invoke(['space', 'close', '--space', resumed.spaceId]);
+      const repeat = 'Reopen just the fork.';
+      const reopened = await resumeById(changes[1].session, repeat);
+      assert.deepEqual(reopened.history.slice(-4), [payload, followup, forkPrompt, repeat]);
+      assert.ok(!reopened.history.includes('Back to the first fixture.'));
+      assert.ok(!reopened.history.includes('Start a clean fixture.'));
       checks.forkAndSwitch = true;
-      checks.switchReportedBySessionStart = false;
+      checks.explicitForkResume = true;
     }
   }
   await sleep(450);
@@ -296,7 +321,7 @@ supports_websockets = false
   await new Promise((resolve) => model.close(resolve));
   const report = lifecycle ? (shell ? 'codex-lifecycle-shell' : 'codex-lifecycle')
     : diagnostic ? 'codex-prompt-native-multiline-diagnostic' : multiline ? 'codex-prompt-native-multiline' : 'codex-prompt-native';
-  const file = writeReport(report + (hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
+  const file = writeReport(report + (turns ? '-turns' : hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
     runId: run.runId, checks, observed, intact, multiline, diagnostic,
     acceptancePassed: Boolean((!managed || checks.managedRemoval) && (!hooks || checks.forkAndSwitch) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
     refusedByPolicy, version, coreId: core?.manifest.coreId, fixtureRequests: calls.length, matchingRequests,
