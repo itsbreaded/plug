@@ -67,9 +67,9 @@ describe('Plug Startup Instructions startup guidance', () => {
     expect(row(null, 'claude')).toMatchObject({ liveReports: 1,
       recoveryTest: { version: '2.1.352', outcome: 'shell_only' } });
     expect(row('peer', 'claude').recoveryTest).toBeNull();
-    expect(row(null, 'pi')).toMatchObject({ liveReports: 0, version: 'fixture', versionSource: 'tested_launcher',
+    expect(row(null, 'pi')).toMatchObject({ liveReports: 0, version: 'fixture', versions: ['fixture'], versionSource: 'tested_launcher',
       recoveryTest: { outcome: 'conversation' } });
-    expect(row('peer', 'pi')).toMatchObject({ startup: 'manual', liveReports: 1, version: null, recoveryTest: null });
+    expect(row('peer', 'pi')).toMatchObject({ startup: 'manual', liveReports: 1, version: null, versions: [], recoveryTest: null });
     world.machines[0].connected = false;
     expect(row('peer', 'pi').liveReports).toBeNull();
     world.connected = false;
@@ -89,6 +89,15 @@ describe('Plug Startup Instructions startup guidance', () => {
     packaged('2.1.352 (Claude Code)');
     const args = ['--', '--continue', 'a & b', '', 'café'];
     expect(claude(shim, [...explicit, ...args])).toEqual([process.execPath, '--append-system-prompt', introduction, ...args]);
+  });
+
+  it.each(['2.1.352', '2.1.353', '2.1.354', '2.1.353-beta'])('uses exact Claude versions for %s', version => {
+    packaged(version + ' (Claude Code)');
+    const args = ['-p', 'Question'];
+    const supported = version === '2.1.352' || version === '2.1.353';
+    expect(claude(shim, [...explicit, ...args])).toEqual([
+      process.execPath, ...(supported ? ['--append-system-prompt', introduction] : []), ...args,
+    ]);
   });
 
   it('passes through resumes, custom prompts and control commands without probing', () => {

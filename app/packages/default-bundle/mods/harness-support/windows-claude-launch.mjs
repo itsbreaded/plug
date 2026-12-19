@@ -1,4 +1,9 @@
 import { nativeLaunch } from './windows-native.mjs';
+import startup from './startup.json' with { type: 'json' };
+
+const definition = startup.windows.find(item => item.harness === 'claude');
+const versions = [definition.verifiedVersion, ...(definition.additionalVerifiedVersions ?? [])]
+  .map(version => version + ' (Claude Code)');
 
 const passThrough = new Set([
   '-c', '-r', '--continue', '--resume', '--session-id', '--fork-session', '--from-pr', '--teleport',
@@ -10,5 +15,5 @@ const passThrough = new Set([
 ]);
 
 export function planLaunch(shim, incoming) {
-  return nativeLaunch(shim, incoming, 'claude', '2.1.352 (Claude Code)', passThrough);
+  return nativeLaunch(shim, incoming, 'claude', versions, passThrough);
 }

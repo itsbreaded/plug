@@ -128,7 +128,7 @@ Use `plug command list --json` to discover owner-qualified commands and their in
 
 ## Harness coverage
 
-`plug integration list` reports each supported harness on the selected machine. `liveReports` counts live terminals reporting that program and is null when disconnected. Counts include known aliases, so an `agy` report contributes to `antigravity-cli`. Agent commands still use the original reported identity. A zero count says nothing about installation. `versionSource: "tested_launcher"` identifies the tested startup version. Plug does not run programs to inventory installed versions.
+`plug integration list` reports each supported harness on the selected machine. `liveReports` counts live terminals reporting that program and is null when disconnected. Counts include known aliases, so an `agy` report contributes to `antigravity-cli`. Agent commands still use the original reported identity. A zero count says nothing about installation. `versionSource: "tested_launcher"` identifies the primary tested startup release in `version`. The `versions` array lists all supported startup releases for that launcher, including Claude Code 2.1.353 and 2.1.352. Manual guidance returns an empty array. Plug does not run programs to inventory installed versions.
 
 On packaged Windows builds, Gemini stays on manual guidance. The reason `startup_hook_can_send_without_input` refers to a Gemini CLI 0.74.1 probe. A SessionStart hook alone triggered a model request when stdin was empty. Plug installs no Gemini hook. Ask Gemini to run `plug --skill` in a local terminal.
 

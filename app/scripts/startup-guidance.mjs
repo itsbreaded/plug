@@ -198,7 +198,10 @@ try {
     await cdp.screenshot(join(run.screensDir, width + '.png'));
     assert.equal(await cdp.evaluate(area + '.scrollWidth - ' + area + '.clientWidth'), 0);
   }
-  if (claudeRecovery) await checkClaudeRecovery(core.manifest.coreId);
+  if (claudeRecovery) {
+    assert.ok((await cdp.evaluate(area + '.innerText')).includes('Claude Code 2.1.353, 2.1.352'));
+    await checkClaudeRecovery(core.manifest.coreId);
+  }
   else if (kiloOnly) await checkKilo();
   else if (qwenOnly) await checkQwen();
   else await checkOtherHarnesses();
@@ -280,10 +283,12 @@ async function checkClaudeRecovery(coreId) {
     assert.equal(before.cwd, run.workDir);
     const captured = messages.filter(items => JSON.stringify(items).includes(prompt) && JSON.stringify(items).includes('Existing Claude instructions.'));
     assert.ok(captured.some(items => JSON.stringify(items).includes('ClaudeHookMarker') &&
-      JSON.stringify(items).split(introduction).length === (version.startsWith('2.1.352 ') ? 2 : 1)));
+      JSON.stringify(items).split(introduction).length === 2));
     panes.push({ ...pane, before });
   }
   const coverage = call(['integration', 'list']).find(row => row.harness === 'claude');
+  assert.equal(coverage.version, '2.1.353');
+  assert.deepEqual(coverage.versions, ['2.1.353', '2.1.352']);
   assert.equal(coverage.liveReports, 2);
   assert.equal(coverage.recoveryTest?.outcome, 'shell_only');
   await host.close();

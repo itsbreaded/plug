@@ -68,7 +68,8 @@ export function nativeLaunch(shim, incoming, name, expected, passThrough, config
       env: { ...process.env, OMP_DISABLE_AUTO_UPDATE: '1', DISABLE_AUTOUPDATER: '1' },
       encoding: 'utf8', timeout: 3500, windowsHide: true,
     });
-    if (version.status === 0 && version.stdout.trim().split(/\r?\n/)[0] === expected) {
+    const allowed = Array.isArray(expected) ? expected : [expected];
+    if (version.status === 0 && allowed.includes(version.stdout.trim().split(/\r?\n/)[0])) {
       if (configure) configure();
       else args.unshift('--append-system-prompt', introduction);
     }

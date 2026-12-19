@@ -27,7 +27,8 @@
     {
       "harness": "claude",
       "sourceExecutable": "claude.exe",
-      "verifiedVersion": "2.1.352",
+      "verifiedVersion": "2.1.353",
+      "additionalVerifiedVersions": ["2.1.352"],
       "nativeMechanism": "append_system_prompt"
     },
     {

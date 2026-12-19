@@ -179,6 +179,7 @@ export function startupCoverage(machine, startup, world) {
       startup.reason !== 'harness_provider_disabled';
     return {
       machine, harness, version: automatic?.verifiedVersion ?? null,
+      versions: automatic ? automatic.verifiedVersions ?? [automatic.verifiedVersion] : [],
       versionSource: automatic ? 'tested_launcher' : null,
       optionalStartup: harness === 'codex' && machine === null && startup?.platform === 'win32' && startup.cliPackaged
         ? { mechanism: 'SessionStart', testedVersion: '0.179.0', requiresReview: true,

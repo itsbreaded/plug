@@ -43,7 +43,7 @@ export function Guidance({ ctx, coverage, setup: Setup }) {
     <div><strong>Automatic guidance</strong>
       ${status.failed ? html`<div role="alert">Could not check coverage. Use the manual steps below.</div>`
         : automatic.length ? html`<div>Start a new conversation directly in Plug or type the command in a new PowerShell pane on this computer.</div>
-          ${automatic.map(row => html`<div key=${row.harness}><b>${label(row)} ${row.version}</b> · ${paths[row.harness]}</div>`)}
+          ${automatic.map(row => html`<div key=${row.harness}><b>${label(row)} ${row.versions.join(', ')}</b> · ${paths[row.harness]}</div>`)}
           <div className="plug-hint">These are tested Windows versions. Other versions, custom prompts and launchers that bypass Plug may need the steps below.</div>`
         : html`<div>Automatic guidance is unavailable in this build. Use the manual steps below.</div>`}
     </div>
