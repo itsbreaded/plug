@@ -149,11 +149,12 @@ export async function runParity() {
     assert.ok(binding, 'desktop must see our isolated Pane');
     const paneTitle = "document.querySelector('.plug-pane-title')?.textContent";
     const active = 'window.__plug.kernel.getActiveContext().pane';
-    const desktopRename = name => {
-      const result = herdrCli(['do', 'pane.rename', JSON.stringify({ pane: binding.pane, name })]);
+    const desktopAction = (command, args) => {
+      const result = herdrCli(['do', command, JSON.stringify(args)]);
       assert.equal(result.status, 0, result.stderr);
       assert.equal(JSON.parse(result.stdout).ok, true, result.stdout);
     };
+    const desktopRename = name => desktopAction('pane.rename', { pane: binding.pane, name });
     desktopRename('Desktop name');
     await cdp.waitFor(paneTitle + " === 'Desktop name'", { label: 'desktop rename in Plug' });
     const before = await cdp.evaluate('window.__plug.terminalStates().surfaces.t1.instanceId');
@@ -223,6 +224,49 @@ export async function runParity() {
     const relevantPlugChanges = plugLocalChangedByHerdr.filter((f) => !f.startsWith('electron') && !f.startsWith('data'));
     report.checks.neitherAppTouchesOtherLocalFiles = relevantPlugChanges.length === 0 && hashFile(join(herdrHome, 'settings.json')) === herdrHomeSettingsBefore;
 
+    // Compare both live clients, including the pane-to-terminal bindings, after each move.
+    const plugAction = (method, args) => cdp.evaluate(`window.plug.action(${JSON.stringify(method)}, ${JSON.stringify(args)})`);
+    const other = herdrLs().spaces.find(s => s.name === 'HerdrParity');
+    assert.ok(other && other.tabs.length === 1);
+    const extra = await plugAction('tab.new', { spaceId: plugSpace.spaceId, folder: run.workDir });
+    const first = { id: plugSpace.tabId, pane: binding.pane, terminal: binding.terminal };
+    const peer = { id: other.id, tabs: [{ id: other.tabs[0].id, pane: other.tabs[0].terminals[0].pane, terminal: herdrCreatedAddress }] };
+    const second = { id: extra.tabId, pane: extra.paneId, terminal: extra.terminal.address };
+    const original = { id: plugSpace.spaceId, tabs: [first, second] };
+    const plugOrder = `window.__plug.getState().world.docs.find(d => d.machine === null).spaces.map(s => ({
+      id: s.id, tabs: s.tabs.map(t => {
+        const leaves = n => n.type === 'block' ? [n] : n.children.flatMap(leaves);
+        const nodes = leaves(t.root);
+        if (nodes.length !== 1) return null;
+        return { id: t.id, pane: nodes[0].id, terminal: nodes[0].content.terminal };
+      })
+    }))`;
+    const checkOrder = async (label, expected) => {
+      await cdp.waitFor(`JSON.stringify(${plugOrder}) === JSON.stringify(${JSON.stringify(expected)})`, { label });
+      assert.equal(await cdp.evaluate(active + '.id'), binding.pane, label + ' changed Plug focus');
+      const deadline = Date.now() + 10000;
+      for (;;) {
+        const actual = herdrLs().spaces.map(s => ({ id: s.id, tabs: s.tabs.map(t => {
+          assert.equal(t.terminals.length, 1);
+          return { id: t.id, pane: t.terminals[0].pane, terminal: t.terminals[0].terminal };
+        }) }));
+        if (JSON.stringify(actual) === JSON.stringify(expected)) return;
+        if (Date.now() >= deadline) assert.deepEqual(actual, expected, label);
+        await sleep(120);
+      }
+    };
+    await checkOrder('initial order', [original, peer]);
+    assert.equal((await plugAction('space.move', { spaceId: peer.id, targetId: original.id, position: 'before' })).moved, true);
+    await checkOrder('Plug Space move', [peer, original]);
+    desktopAction('space.move', { id: peer.id, index: 2 });
+    await checkOrder('desktop Space move', [original, peer]);
+    report.checks.sharedSpaceOrder = true;
+    assert.equal((await plugAction('tab.move', { spaceId: original.id, tabId: second.id, targetId: first.id, position: 'before' })).moved, true);
+    await checkOrder('Plug Tab move', [{ id: original.id, tabs: [second, first] }, peer]);
+    desktopAction('tab.move', { id: second.id, index: 2 });
+    await checkOrder('desktop Tab move', [original, peer]);
+    report.checks.sharedTabOrder = true;
+
     // Focus the herdr-created terminal in Plug and verify it attaches/initializes.
     if (herdrCreatedAddress) {
       await cdp.evaluate(`window.__plug.focusTerminalAddress(${JSON.stringify(herdrCreatedAddress)})`);
@@ -269,7 +313,7 @@ export async function runParity() {
       report.steps.localMove.herdrLocalFilesChanged.length === 0;
     report.checks.plugLocalViewPersistsMoves = report.steps.localMove.plugViewChanged;
 
-    // Close a Plug-created space from herdr-app -> terminal/space disappear in Plug.
+    // Close the desktop-created Space and verify its terminal disappears from Plug.
     const herdrParitySpace = herdrLs().spaces.find((s) => s.name === 'HerdrParity');
     if (herdrParitySpace) {
       const closeHerdr = herdrDo('space.close', { id: herdrParitySpace.id, confirmed: true });
@@ -296,7 +340,7 @@ export async function runParity() {
     report.steps.herdrAfterPlugClose = { spaces: lsFinal.spaces.map((s) => ({ id: s.id, name: s.name, terminals: s.tabs.flatMap((t) => t.terminals.map((x) => x.terminal)) })) };
     report.checks.closeInPlugPropagatesToHerdrApp =
       !lsFinal.spaces.some((s) => s.name === 'PlugParity') &&
-      !lsFinal.spaces.some((s) => s.tabs.some((t) => t.terminals.some((x) => x.terminal === 't1')));
+      !lsFinal.spaces.some((s) => s.tabs.some((t) => t.terminals.some((x) => x.terminal === binding.terminal || x.terminal === second.terminal)));
     const shotFinal = herdrCli(['shot', join(run.runDir, 'parity-herdr-final.png')]);
     if (shotFinal.status === 0 && fs.existsSync(join(run.runDir, 'parity-herdr-final.png'))) {
       fs.copyFileSync(join(run.runDir, 'parity-herdr-final.png'), join('results', 'parity-herdr-final.png'));

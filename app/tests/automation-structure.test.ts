@@ -333,6 +333,36 @@ describe('structural automation and UI action retries', () => {
     await expect(service.action('tab.move', { ...move, targetId: 'gone' })).rejects.toMatchObject({ code: 'target_gone' });
   });
 
+  it.each(['source', 'destination', 'neither'])('rechecks a Space move after losing %s on conflict', async lost => {
+    const a = { ...space('a', [leaf('p', 't1')]), desktop: { color: 'blue' } };
+    const b = { ...space('b', [leaf('q', 't2')]), desktop: { color: 'red' } };
+    const updated = { ...b, desktop: { color: 'green' } };
+    let raw: unknown = { spaces: [a, b] };
+    let writes = 0;
+    const { service } = setup((method, args) => {
+      if (method === 'doc.get') return { version: writes, value: structuredClone(raw) };
+      if (method === 'doc.set') {
+        if (++writes === 1) {
+          raw = { spaces: lost === 'source' ? [updated] : lost === 'destination' ? [a] : [a, updated], extension: 42 };
+          throw conflict();
+        }
+        raw = args!.value;
+      }
+      return {};
+    });
+    const move = { spaceId: 'a', targetId: 'b', position: 'after' };
+    const result = service.action('space.move', move);
+    if (lost !== 'neither') {
+      await expect(result).rejects.toMatchObject({ code: 'target_gone' });
+      expect(writes).toBe(1);
+      return;
+    }
+    await expect(result).resolves.toMatchObject({ moved: true });
+    expect(raw).toEqual({ spaces: [updated, a], extension: 42 });
+    await expect(service.action('space.move', move)).resolves.toMatchObject({ moved: false });
+    expect(writes).toBe(2);
+  });
+
   it('moves nonadjacent Spaces in caller order, retrying against the latest shared document', async () => {
     const entries = ['a','b','c','d'].map(id => ({ ...space(id, [leaf(id, 't' + id)]), desktop: id }));
     const [a,b,c,d] = entries;

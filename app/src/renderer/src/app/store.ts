@@ -637,7 +637,8 @@ export class Kernel {
     // Full snapshots already include the latest events merged by WorldService.
     this.pendingTitles.clear();
     const previousWorld = this.state.world;
-    const previousAddress = this.getActiveAddress();
+    const previous = this.getActiveContext();
+    const previousAddress = previous.address;
     const view = clone(this.state.view);
     let viewChanged = false;
     const oldTabs = new Map(
@@ -645,11 +646,27 @@ export class Kernel {
         .flatMap(listTabs)
         .map((tab) => [tab.tabKey, tab]),
     );
-    const activeTab = this.getActiveContext().tabEntry?.tabKey;
+    const activeTab = previous.tabEntry?.tabKey;
     const hadFocus = document.activeElement?.closest('.plug-terminal-wrap') != null;
     let refocus = false;
     const liveTabKeys = new Set<string>();
     const spaces = listSpaces(snapshot);
+    // The first Space and Tab can be active before the user has made a selection.
+    // Pin those defaults only when a shared reorder would switch the current terminal.
+    if (snapshot.connected && previous.spaceEntry && previous.tabEntry) {
+      const current = spaces.find(entry => entry.key === previous.spaceEntry?.key);
+      if (current && !current.doc.error && (!view.activeSpace || view.activeSpace === current.key)) {
+        if (!view.activeSpace && current.index !== 0) {
+          view.activeSpace = current.key;
+          viewChanged = true;
+        }
+        const id = previous.tabEntry.tab.id;
+        if (!view.spaces[current.key] && current.space.tabs.findIndex(tab => tab.id === id) > 0) {
+          view.spaces[current.key] = id;
+          viewChanged = true;
+        }
+      }
+    }
     if (snapshot.connected && view.activeSpace && !spaces.some(entry => entry.key === view.activeSpace)) {
       const { machine } = parseSpaceKey(view.activeSpace);
       if (snapshot.docs.some(doc => doc.machine === machine && !doc.error)) {

@@ -1209,6 +1209,8 @@ try {
   assert.equal(call(['pane', 'close', '--pane', test.paneId]).cleanupFailures.length, 0);
   const ordered = call(['space', 'create', '--name', 'Order fixture']);
   assert.equal(call(['space', 'move', '--space', ordered.spaceId, '--target-id', space.spaceId, '--position', 'before']).moved, true);
+  assert.equal(call(['space', 'move', '--space', ordered.spaceId, '--target-id', space.spaceId, '--position', 'before']).moved, false);
+  assert.equal(cli(['space', 'move', '--space', ordered.spaceId, '--target-id', 'missing', '--position', 'before']).error.code, 'target_gone');
   assert.deepEqual(call(['space', 'list']).map((item) => item.spaceId), [ordered.spaceId, space.spaceId]);
   assert.equal(call(['pane', 'get', '--pane', ordered.paneId]).terminal, ordered.terminal);
   call(['space', 'close', '--space', ordered.spaceId]);

@@ -117,7 +117,7 @@
   },
   "workspace.move": {
     "owner": "Existing `WorldService.actionSpaceMove` (D-060)",
-    "status": "CLI and overlapping poll passed (F-05), desktop round-trip pending",
+    "status": "Verified via CLI and Herdr desktop with conflict and overlapping poll tests (F-05)",
     "check": "observe single-Space CLI and desktop round-trip, including terminal bindings and uninterpreted fields"
   },
   "workspace.move_block": {
@@ -182,8 +182,8 @@
   },
   "tab.move": {
     "owner": "tab.move",
-    "status": "Implemented within a Space",
-    "check": "Move before and after, preserve pane bindings and reject missing peers. Verified in a second packaged client."
+    "status": "Verified within a Space",
+    "check": "Move before and after, preserve pane bindings and reject missing peers. Verified with a second packaged client and Herdr desktop."
   },
   "tab.close": {
     "owner": "WorldService and shared document",

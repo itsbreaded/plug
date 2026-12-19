@@ -1654,9 +1654,10 @@ export class WorldService extends EventEmitter {
       const target = doc.spaces.findIndex((space) => space.id === targetId);
       const offset = position === 'after' ? 1 : 0;
       const to = target + offset - Number(from < target);
-      if (from < 0 || target < 0 || from === target || from === to || !isRecord(raw) || !Array.isArray(raw.spaces)) {
-        return { changed: false, result: false };
+      if (from < 0 || target < 0 || !isRecord(raw) || !Array.isArray(raw.spaces)) {
+        throw new AutomationError('target_gone', 'Space move target no longer exists');
       }
+      if (from === target || from === to) return { changed: false, result: false };
       // Keep desktop fields outside Plug's normalized view intact.
       const spaces = [...raw.spaces];
       const rawFrom = spaces.findIndex((space) => isRecord(space) && space.id === spaceId && Array.isArray(space.tabs));
