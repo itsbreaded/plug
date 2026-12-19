@@ -154,7 +154,7 @@ export default function create(plugBindings) {
             maxWidth: maxWidth,
             alignItems: 'center',
             borderRadius: 5,
-            background: isActive ? palette.selected : palette.background,
+            background: isActive ? palette.selected : 'transparent',
             cursor: 'pointer',
             ...(isActive ? {} : { '--fg-hover-background': palette.hover }),
           },

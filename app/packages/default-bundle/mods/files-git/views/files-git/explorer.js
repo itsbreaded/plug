@@ -598,7 +598,6 @@ export default function create(plugBindings) {
                 paddingTop: 4,
                 alignItems: 'center',
                 justifyContent: 'flex-start',
-                background: palette.background,
               },
             },
             iconButton(

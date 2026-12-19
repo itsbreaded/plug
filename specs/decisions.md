@@ -248,3 +248,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-242 | 2026-12-19 | The top-left [Files & Git launcher](README.md#files--git-panel-commands-and-settings) toggles visibility while detached just as it does in the dock. Keep the same window and session. | Owner |
 | D-243 | 2026-12-19 | Improve [code exploration in Files & Git](README.md#files--git-panel-commands-and-settings) with useful VS Code-style navigation and search, preserving the panel layout. | Owner |
 | D-244 | 2026-12-19 | [Files & Git](README.md#reviewing-agent-work-in-files--git) prioritizes code exploration, reviewing agent work and providing precise feedback. Keep manual editing available. Terminal insertion must never submit. | Owner |
+| D-245 | 2026-12-19 | Match the [Files & Git panel background](README.md#files--git-panel-commands-and-settings) to the Spaces sidebar in the active theme. | Owner |

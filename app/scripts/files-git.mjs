@@ -161,9 +161,13 @@ try {
     return { height: list.clientHeight, total: list.scrollHeight, children: list.childElementCount,
       row: boxes[0]?.height, gap: Math.max(0, rect.bottom - bottom), top: list.scrollTop };
   })()`);
-  for (const [width, height] of [[1280, 960], [680, 1080]]) {
+  for (const [width, height, theme] of [[1280, 960, 'light'], [680, 1080, 'dark']]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await cdp.evaluate(`window.__plug.setSettings({theme:"${theme}"})`);
     await sleep(350);
+    const sidebarColor = await cdp.evaluate("getComputedStyle(document.querySelector('.plug-sidebar')).backgroundColor");
+    assert.equal(await cdp.evaluate(`getComputedStyle(${panel}).backgroundColor`), sidebarColor,
+      `Files & Git should match the Spaces sidebar in ${theme} mode`);
     const metrics = await measure();
     console.log('Source tree', width, metrics);
     assert.equal(metrics.gap, 0);
