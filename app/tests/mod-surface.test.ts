@@ -56,6 +56,17 @@ it('keeps identical remote and local desktop IDs separate', () => {
   expect(paneAddress(null, pane)).toBe('same');
 });
 
+it('migrates the former image theme and remembers turning off the toggle', () => {
+  const options = { appHome: temporaryHome(), bundledDir: 'missing' };
+  const storage = new AppStorage(options);
+  const base = storage.getSettings().theme;
+  expect(storage.setSettings({ theme: 'terminal-background' })).toMatchObject({
+    theme: base, followTerminalBackground: true,
+  });
+  storage.setSettings({ followTerminalBackground: false });
+  expect(new AppStorage(options).getSettings()).toMatchObject({ theme: base, followTerminalBackground: false });
+});
+
 it('preserves client opacity and ignores legacy machine and Space backgrounds', () => {
   const options = { appHome: temporaryHome(), bundledDir: 'missing' };
   const backgrounds = {

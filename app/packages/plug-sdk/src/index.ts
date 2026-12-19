@@ -126,7 +126,6 @@ export type TerminalBackground =
   | { kind: 'image'; path: string; fit: 'cover' | 'contain' | 'stretch' | 'tile'; opacity: number };
 
 export interface ThemeTokens {
-  paletteSource?: 'terminal-background';
   terminalBackground?: TerminalBackground;
   name?: string;
   background: string;
@@ -166,6 +165,7 @@ export interface Settings {
   theme: string;
   appearanceOverrides?: string[];
   themeHue?: Record<string, number>;
+  followTerminalBackground?: boolean;
   terminalBackgrounds?: { all?: TerminalBackground };
   terminalFontSize: number;
   terminalFontFamily: string;

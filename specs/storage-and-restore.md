@@ -22,7 +22,7 @@ If the saved target has disappeared, prefer the previously focused surviving pan
 
 ## Kernel storage
 
-**Image themes (D-197).** Recompute colors on restart from the effective background. Only the normal Theme selection and explicitly saved background settings persist. Sampling writes no palette, image copy or Theme file. Existing user Themes remain untouched.
+**Image colors (D-199).** Save `followTerminalBackground` separately from the Theme selection and background settings. The former `terminal-background` selection becomes the default Theme with following enabled. Recompute colors on restart. Sampling writes no palette, image copy or Theme file. Existing user Themes remain untouched.
 
 **Terminal backgrounds (D-198).** Keep the validated [client background](../app/src/shared/terminal-background.ts) in `terminalBackgrounds.all`, including existing opacity. Ignore legacy machine and Space keys on read and omit them when saving. Images stay on the client. Only the local path is saved, including for remote panes.
 

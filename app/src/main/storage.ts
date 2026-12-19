@@ -234,6 +234,11 @@ export class AppStorage {
         }
       }
     }
+    // The original live palette was selected as a bundled theme.
+    if (merged.theme === 'terminal-background') {
+      merged.theme = DEFAULT_SETTINGS.theme;
+      merged.followTerminalBackground = true;
+    }
     if (!Array.isArray(merged.disabledMods)) merged.disabledMods = [];
     // A saved preference wins even when it equals the bundled value.
     merged.appearanceOverrides = ['theme', 'terminalFontFamily', 'terminalFontSize']

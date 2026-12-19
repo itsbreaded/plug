@@ -38,7 +38,7 @@ describe('theme tokens', () => {
   it('accepts the fallback theme and bundled themes', () => {
     expect(validateTheme(FALLBACK_THEME).background).toBe(FALLBACK_THEME.background);
     const files = fs.readdirSync(bundle('themes')).filter((file) => file.endsWith('.json'));
-    expect(files).toEqual(expect.arrayContaining(['dark.json', 'light.json', 'cyberpunk.json', 'modern-dark.json', 'graphite-aqua.json', 'terminal-background.json']));
+    expect(files).toEqual(expect.arrayContaining(['dark.json', 'light.json', 'cyberpunk.json', 'modern-dark.json', 'graphite-aqua.json']));
     for (const file of files) {
       const raw = JSON.parse(fs.readFileSync(bundle(`themes/${file}`), 'utf8'));
       const theme = validateTheme(raw);

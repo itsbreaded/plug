@@ -767,7 +767,7 @@ export class Kernel {
   setBackgroundPalette(colors?: ThemeTokens): void {
     if (colors === this.backgroundPalette) return;
     this.backgroundPalette = colors;
-    if (this.baseTheme.paletteSource) this.applyThemeAppearance(this.baseTheme, this.state.themeId, true);
+    this.applyThemeAppearance(this.baseTheme, this.state.themeId, true);
   }
 
   private applyThemeAppearance(base = this.baseTheme, id = this.state.themeId, refresh = false): void {
@@ -776,8 +776,8 @@ export class Kernel {
     const hue = id === 'kernel-fallback' ? 0 : this.pendingThemeHues.get(id)?.value ?? savedHue;
     if (!refresh && base === this.baseTheme && id === this.state.themeId && hue === this.state.themeHue) return;
     this.baseTheme = base;
-    const palette = base.paletteSource && this.backgroundPalette;
-    const theme = shiftThemeHue(palette ? { ...palette, name: base.name, paletteSource: base.paletteSource,
+    const palette = this.backgroundPalette;
+    const theme = shiftThemeHue(palette ? { ...palette, name: base.name,
       terminalBackground: base.terminalBackground } : base, hue);
     applyTheme(theme);
     this.syncTerminalTheme(theme);
@@ -2378,7 +2378,7 @@ export class Kernel {
         layout.id,
       );
     }
-    for (const theme of this.getEnabledThemes()) {
+    for (const theme of this.state.settings.followTerminalBackground ? [] : this.getEnabledThemes()) {
       add(
         'Themes',
         `Switch theme: ${theme.title}`,

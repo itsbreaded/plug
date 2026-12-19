@@ -2904,7 +2904,7 @@ export default function createLayout(api) {
   function BackgroundSettings({ state, previewFont }) {
     const saved = state.settings.terminalBackgrounds?.all;
     const inherited = state.layoutBackground ?? state.theme.terminalBackground;
-    const live = !!state.theme.paletteSource;
+    const live = !!state.settings.followTerminalBackground;
     const [draft, setDraft] = useState(saved);
     const [saving, setSaving] = useState(false);
     const [readyPath, setReadyPath] = useState('');
@@ -3104,7 +3104,7 @@ export default function createLayout(api) {
         page:true,
       })),
       setting('updates', 'Check for updates', 'See the current version and update status', 'release download install version'),
-      setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance terminal background image wallpaper', '#plug-userThemes'),
+      setting('appearance', 'Follow terminal background', 'Match theme colors to the background image', 'wallpaper palette', '#plug-follow-background'),
       setting('appearance', 'Theme hue', 'Shift or reset the active theme colors', 'hue accent color spectrum tint reset', '#plug-theme-hue'),
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations', '#plug-focus-choice'),
       setting('appearance', 'Hide direct pane clicks', 'Control focus animation on pointer clicks', 'mouse', '#plug-focus-clicks'),
@@ -3117,9 +3117,12 @@ export default function createLayout(api) {
       setting('appearance', 'Terminal font family', 'Font used by terminal surfaces', 'font fonts mono monospace typography terminal', '.plug-font-trigger'),
       setting('appearance', 'Terminal font size', 'Font size for terminals', 'font px typography terminal', '#plug-font-size'),
       ...layouts.map((m) => setting('appearance', `Layout: ${m.title}`, m.id, `${m.description || ''} layout`, '#plug-userLayouts')),
-      ...themes.map((m) => setting('appearance', `Theme: ${m.title}`, m.id, `${m.description || ''} theme`, '#plug-userThemes')),
       setting('appearance', 'Open user layouts', 'Open the user layouts folder', 'folder mods layouts', '[aria-label="Open layouts folder"]'),
-      setting('appearance', 'Open user themes', 'Open the user themes folder', 'folder mods themes', '[aria-label="Open themes folder"]'),
+      ...settings.followTerminalBackground ? [] : [
+        setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance', '#plug-userThemes'),
+        ...themes.map((m) => setting('appearance', `Theme: ${m.title}`, m.id, `${m.description || ''} theme`, '#plug-userThemes')),
+        setting('appearance', 'Open user themes', 'Open the user themes folder', 'folder mods themes', '[aria-label="Open themes folder"]'),
+      ],
       setting('plugins', 'Plugin Settings', 'Settings exposed by enabled plugins', 'plugins mods preferences'),
       ...mods.plugins.map(plugin => ({
         ...setting('plugins', 'About ' + plugin.title, plugin.description?.split('\n')[0] || plugin.id,
@@ -3292,12 +3295,19 @@ export default function createLayout(api) {
                 <div className="plug-appearance-group">
                   <${AppearancePicker} label="Layout" items=${layouts} selected=${state.layout?.id || settings.layout}
                     folder="userLayouts" onChange=${layout => void api.setSettings({ layout }).then(() => api.openOverlay(null))} />
-                  <${AppearancePicker} label="Theme" items=${themes} selected=${state.themeId || settings.theme}
-                    folder="userThemes" onChange=${theme => void api.setSettings({ theme })} />
-                  ${state.theme.paletteSource && html`<div className="plug-hint">Colors follow the terminal background image. Choose an image under Terminal background below.</div>`}
+                  <label className="plug-appearance-row">
+                    <span>Follow terminal background
+                      <span className="plug-hint" style=${{display:'block'}}>Use colors from the background image when available.</span>
+                    </span>
+                    <input id="plug-follow-background" type="checkbox" checked=${!!settings.followTerminalBackground}
+                      onChange=${e => void api.setSettings({ followTerminalBackground: e.currentTarget.checked })} />
+                  </label>
+                  ${!settings.followTerminalBackground && html`<${AppearancePicker} label="Theme" items=${themes} selected=${state.themeId || settings.theme}
+                    folder="userThemes" onChange=${theme => void api.setSettings({ theme })} />`}
                   <${ThemeHue} value=${state.themeHue ?? 0} disabled=${state.themeId === 'kernel-fallback'} />
                 </div>
               </section>
+              <${BackgroundSettings} state=${state} previewFont=${previewFont} />
               <section>
                 <h3>Terminal font</h3>
                 <div className="plug-appearance-group plug-settings-pad">
@@ -3328,7 +3338,6 @@ export default function createLayout(api) {
                   </div>
                 </div>
               </section>
-              <${BackgroundSettings} state=${state} previewFont=${previewFont} />
               <${FocusChoice} value=${settings.paneFocusAnimation} onClicks=${settings.animatePaneClicks} />
               <section>
                 <h3>General</h3>

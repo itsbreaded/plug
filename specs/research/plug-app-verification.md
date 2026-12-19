@@ -159,6 +159,8 @@ Superseded by D-096. This record describes the retired browser prototype.
 
 ## Settings review
 
+D-199/D-200. `plug-app-mxtshf4w-e52l8` toggled image colors, checked picker and palette visibility, retained the base theme and artwork, and restarted. Screenshots at 650 and 1280 px show the switch with the picker hidden. `plug-settings-mxtshf2e-llz1s` verified search, background above font, and matching preview fonts at 680 and 1280 px.
+
 D-198. `plug-app-mxtsa2hk-jas1n` verified 5% opacity for newly selected images and gradients, removal of the scope selector, inheritance, client-wide live colors and restart at 650 and 1280 px. [Storage tests](../../app/tests/mod-surface.test.ts) cover saved opacity and obsolete keys. This supersedes the scoped behavior in earlier runs.
 
 D-197. [Background check](../../app/scripts/background-check.mjs) `plug-app-mxts4zrq-ybg0a` selected Terminal background, previewed two images, discarded an unsaved change, switched themes and tested an active Space override and corrupt file fallback. Restart restored the derived accent. The user themes directory listing stayed unchanged. Screenshots cover 650 and 1280 px. This replaces the D-194 creation flow below.

@@ -119,7 +119,7 @@ try {
   await ev("$('.plug-settings-search-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))");
   await wait("!!$('.plug-machines') && !$('.plug-settings-search-input').value");
   for (const name of ['Appearance','Plugins','Key Bindings','About']) await search(name,name);
-  await search('theme image','Theme');
+  await search('theme image','Follow terminal background');
   await search('  maCHine  ','Machines');
   await search('  CONFIG   ssh ', 'From SSH config');
   await search('size font','Terminal font size');
@@ -205,14 +205,14 @@ try {
   const matchingSamples = `(()=>{
     const font=$('.plug-font-sample'), background=$('.plug-background-preview');
     const a=getComputedStyle(font), b=getComputedStyle(background);
-    return font.closest('section').nextElementSibling===background.closest('section')
+    return font.closest('section').previousElementSibling===background.closest('section')
       && a.fontFamily===b.fontFamily && a.fontSize===b.fontSize;
   })()`;
   assert(await ev(matchingSamples));
   assert.equal(await ev("api.getState().settings.terminalFontSize"),defaults.terminalFontSize);
   for (const width of [1280,680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
-    await ev("$('.plug-font-sample').closest('section').scrollIntoView({block:'start'})");
+    await ev("$('.plug-background-preview').closest('section').scrollIntoView({block:'start'})");
     await sleep(150);
     await cdp.screenshot(join(run.screensDir,'font-background-'+width+'.png'));
   }

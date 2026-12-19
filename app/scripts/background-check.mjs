@@ -81,10 +81,15 @@ try {
   await cdp.evaluate("api.setSettings({terminalBackgrounds:{...api.getState().settings.terminalBackgrounds,'machine:other':{kind:'plain'},'space:other':{kind:'plain'}}})");
   const themes = () => readdirSync(join(run.appHome,'themes'));
   const before = themes();
-  const id = 'terminal-background';
-  await cdp.evaluate("document.querySelector('#plug-userThemes').value='terminal-background';document.querySelector('#plug-userThemes').dispatchEvent(new Event('change',{bubbles:true}))");
-  await cdp.waitFor("api.getState().theme.paletteSource==='terminal-background'");
+  const follow = "document.querySelector('#plug-follow-background')";
+  const toggle = () => cdp.evaluate(follow+'.click()');
+  assert.equal(await cdp.evaluate(follow+'.checked'),false);
+  assert.equal(await cdp.evaluate("!!document.querySelector('#plug-userThemes option[value=terminal-background]')"),false);
   const fallback = await cdp.evaluate('api.getState().theme.accent');
+  await toggle();
+  await cdp.waitFor("api.getState().settings.followTerminalBackground===true && !document.querySelector('#plug-userThemes')");
+  assert.equal(await cdp.evaluate("api.getPaletteItems().some(item=>item.group==='Themes')"),false);
+  assert.equal(await cdp.evaluate("!!document.querySelector('[aria-label=\"Open themes folder\"]')"),false);
   await choose('kind','image');
   await cdp.waitFor("!!document.querySelector('#plug-background-file')");
   const image = new PNG({width:64,height:64});
@@ -106,6 +111,9 @@ try {
     await sleep(200);
     assert(await cdp.evaluate("Array.from(document.querySelectorAll('.plug-settings-content, .plug-settings-pad')).every(e => e.scrollWidth <= e.clientWidth)"));
     await cdp.screenshot(join(run.screensDir,'palette'+width+'.png'));
+    await cdp.evaluate("document.querySelector('.plug-settings-content').scrollTop=0");
+    await sleep(200);
+    await cdp.screenshot(join(run.screensDir,'follow'+width+'.png'));
   }
   await save();
   await cdp.waitFor("api.getState().settings.terminalBackgrounds.all.kind==='image'");
@@ -114,6 +122,15 @@ try {
     all:{kind:'image',path,opacity:0.05,fit:'cover'},
   });
   assert.equal(await cdp.evaluate(surface + '.dataset.instanceId'),instance);
+  await toggle();
+  await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(fallback));
+  await cdp.waitFor("!!document.querySelector('#plug-userThemes')");
+  assert(await cdp.evaluate("api.getPaletteItems().some(item=>item.group==='Themes')"));
+  assert.equal(await cdp.evaluate('api.getState().themeId'),original);
+  assert(await cdp.evaluate('!!'+layer));
+  await toggle();
+  await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(accent));
+  assert.equal(await cdp.evaluate('api.getState().themeId'),original);
   const other = join(run.runDir,'Other.png');
   image.data.fill(255);
   writeFileSync(other, PNG.sync.write(image));
@@ -124,12 +141,6 @@ try {
   await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(accent));
   await sleep(200);
   await cdp.screenshot(join(run.screensDir,'applied.png'));
-  await cdp.evaluate(`api.setSettings({theme:${JSON.stringify(original)}})`);
-  assert(await cdp.evaluate('!!'+layer));
-  assert.notEqual(accent,fallback);
-  await cdp.evaluate(`api.setSettings({theme:${JSON.stringify(id)}})`);
-  await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
-  await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(accent));
   const saved = await cdp.evaluate("api.getState().settings.terminalBackgrounds.all");
   const setImage = path => cdp.evaluate('api.setSettings({terminalBackgrounds:{all:'+JSON.stringify({...saved,path})+'}})');
   await setImage(other);
