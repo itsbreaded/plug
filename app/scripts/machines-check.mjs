@@ -83,7 +83,9 @@ try {
       { name: 'desk', host: 'desktop', connected: true, version: '0.1.23' },
       { name: 'builder', host: 'linux', connected: true, version: updated ? '0.1.23' : '0.1.22' },
     ] };
-    const fixtureAddMachine = () => new Promise((resolve, reject) => {
+    const fixtureAddMachine = args => new Promise((resolve, reject) => {
+      window.submitted = args;
+      window.finishConnect = resolve;
       window.failConnect = () => reject(new Error('Test connection failed'));
     });
     const fixtureAction = async (action, args) => {
@@ -122,12 +124,45 @@ try {
     await cdp.screenshot(join(run.screensDir, 'remote-' + width + '.png'));
   }
   await cdp.waitFor("[...document.querySelectorAll('.plug-ssh-suggestion')].some(row => row.textContent.includes('studio'))");
+  await cdp.evaluate(`window.fields=()=>['#plug-ssh-target','#plug-add-machine input[placeholder="Target host"]','#plug-remote-session']
+      .map(s=>document.querySelector(s));
+    window.fill=values=>fields().forEach((field,i)=>{
+      if(values[i]===null) return;
+      field.value=values[i];field.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    fill(['other.example.org','other','unrelated']);true`);
   await cdp.evaluate(`window.addRow = [...document.querySelectorAll('.plug-ssh-suggestion')]
     .find(row => row.querySelector('.plug-list-row-title').textContent === 'studio');
     [...addRow.querySelectorAll('button')].find(b=>b.textContent==='Customize').click(); true`);
   await cdp.waitFor("document.activeElement===document.querySelector('#plug-ssh-target') && document.activeElement.value==='studio'");
+  const values = () => cdp.evaluate('fields().map(field=>field.value)');
+  assert.deepEqual(await values(), ['studio','','']);
+  await cdp.evaluate("fill([null,'workstation','dev']);true");
+  await click('Add machine');
+  await cdp.waitFor("window.submitted?.target==='studio'");
+  assert.deepEqual(await cdp.evaluate('submitted'), { target:'studio', name:'workstation', session:'dev' });
+  await cdp.evaluate('failConnect();true');
+  await cdp.waitFor("!!document.querySelector('#plug-add-machine [role=alert]')");
+  assert.deepEqual(await values(), ['studio','workstation','dev']);
+  for (const width of [650, 1280]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {width, height:760, deviceScaleFactor:1, mobile:false});
+    await sleep(100);
+    await cdp.evaluate("document.querySelector('#plug-add-machine').scrollIntoView({block:'end'})");
+    assert(await cdp.evaluate(panel + '.scrollWidth <= ' + panel + '.clientWidth'));
+    await cdp.screenshot(join(run.screensDir, 'customized-' + width + '.png'));
+  }
+  await cdp.evaluate("[...document.querySelectorAll('#plug-add-machine button')].find(b=>b.textContent==='Cancel').click()");
+  await cdp.waitFor("fields()[0].value==='other.example.org'");
+  assert.deepEqual(await values(), ['other.example.org','other','unrelated']);
+  await click('Add machine');
+  await cdp.waitFor("window.submitted?.target==='other.example.org'");
+  assert.deepEqual(await cdp.evaluate('submitted'), { target:'other.example.org', name:'other', session:'unrelated' });
+  await cdp.evaluate('failConnect();true');
+  await cdp.waitFor("!!document.querySelector('#plug-add-machine [role=alert]')");
   await cdp.evaluate("addRow.querySelector('button').click(); true");
   await cdp.waitFor("addRow.querySelector('[role=status]')?.textContent.includes('Connecting to studio')");
+  assert.deepEqual(await cdp.evaluate('submitted'), { target:'studio', name:'studio' });
+  assert.deepEqual(await values(), ['other.example.org','other','unrelated']);
   assert.equal(await cdp.evaluate("document.querySelector('.plug-machines section:first-child').textContent.includes('Connecting to studio')"), false);
   await cdp.evaluate('failConnect(); true');
   await cdp.waitFor("addRow.querySelector('[role=alert]')?.textContent.includes('Test connection failed')");
@@ -137,6 +172,17 @@ try {
     assert(await cdp.evaluate(panel + '.scrollWidth <= ' + panel + '.clientWidth'));
     await cdp.screenshot(join(run.screensDir, 'inline-connection-error-' + width + '.png'));
   }
+  await cdp.evaluate("[...addRow.querySelectorAll('button')].find(b=>b.textContent==='Customize').click(); true");
+  await cdp.waitFor("fields()[0].value==='studio' && fields()[0].readOnly");
+  assert.deepEqual(await values(), ['studio','','']);
+  await cdp.evaluate("fill([null,'station','second']);true");
+  await click('Add machine');
+  await cdp.waitFor("submitted?.session==='second'");
+  assert.deepEqual(await cdp.evaluate('submitted'), { target:'studio', name:'station', session:'second' });
+  await cdp.evaluate("finishConnect();true");
+  await cdp.waitFor("fields()[0].value==='other.example.org' && !fields()[0].readOnly && !fields()[0].disabled");
+  assert.deepEqual(await values(), ['other.example.org','other','unrelated']);
+  await cdp.waitFor("document.querySelector('.plug-machines .plug-refresh').ariaBusy!=='true'");
   // Observe a deliberately delayed refresh and a retry after failure.
   await cdp.waitFor(panel + "?.innerText.includes('studio.example.org')");
   await cdp.evaluate(`window.delayScan = true;

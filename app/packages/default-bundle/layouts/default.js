@@ -2764,6 +2764,24 @@ export default function createLayout(api) {
     const [name, setName] = useState('');
     const [target, setTarget] = useState('');
     const [session, setSession] = useState('');
+    const [manualDraft, setManualDraft] = useState(null);
+    function customize(alias) {
+      if (!manualDraft) setManualDraft({ name, target, session });
+      if (!manualDraft || alias !== target) {
+        setTarget(alias);
+        setName('');
+        setSession('');
+        setAddFeedback(null);
+      }
+      document.getElementById('plug-ssh-target')?.focus();
+    }
+    function resetForm() {
+      setName(manualDraft?.name ?? '');
+      setTarget(manualDraft?.target ?? '');
+      setSession(manualDraft?.session ?? '');
+      setManualDraft(null);
+      setAddFeedback(null);
+    }
     const targets = JSON.stringify(world.machines.map(m => [m.name, m.target, m.via]));
     const versions = JSON.stringify(world.machines.map(m => [m.name, m.version]));
     useEffect(() => {
@@ -2819,7 +2837,7 @@ export default function createLayout(api) {
         await api.addMachine(alias ? { name: alias, target: alias } : {
           name: name.trim() || undefined, target: ssh, session: session.trim() || undefined,
         });
-        if (!alias) { setName(''); setTarget(''); setSession(''); }
+        if (!alias) resetForm();
         return 'Added ' + ssh;
       }, alias ? { section: 'suggestion', alias } : { section: 'manual' });
     }
@@ -2886,14 +2904,12 @@ export default function createLayout(api) {
             <div className="plug-settings-actions">
               <button type="button" className="plug-btn small" disabled=${!!busy || !!scanError}
                 aria-disabled=${scanning || !!busy || !!scanError} onClick=${() => { if (!scanning) add(s.alias); }}>Add</button>
-              <button type="button" className="plug-btn small" disabled=${!!busy} onClick=${() => {
-                setTarget(s.alias); setAddFeedback(null);
-                document.getElementById('plug-ssh-target')?.focus();
-              }}>Customize</button>
+              <button type="button" className="plug-btn small" disabled=${!!busy || scanning || !!scanError}
+                onClick=${() => customize(s.alias)}>Customize</button>
             </div>
           </div>`)}
         </div>` : !scanError && html`<div className="plug-hint">${suggestions ? 'No new hosts in ~/.ssh/config.' : 'Reading SSH config…'}</div>`}
-      </section><section id="plug-add-machine"><h3>Add manually</h3>
+      </section><section id="plug-add-machine"><h3>${manualDraft ? 'Customize SSH host' : 'Add manually'}</h3>
       <div className="plug-appearance-group plug-settings-pad">
       <div className="plug-field">
         <div className="plug-ssh-heading">
@@ -2904,21 +2920,25 @@ export default function createLayout(api) {
           <${SshExamples} />
         </div>
         <input id="plug-ssh-target" className="plug-input" placeholder="user@host:port or SSH alias"
-          value=${target} onInput=${e => setTarget(e.currentTarget.value)} />
+          readOnly=${!!manualDraft} disabled=${!!busy} value=${target} onInput=${e => setTarget(e.currentTarget.value)} />
       </div>
       <div className="plug-form-grid">
         <label className="plug-field">
           <span className="plug-label">Machine name <span className="plug-hint">(optional)</span></span>
-          <input className="plug-input" placeholder="Target host" value=${name} onInput=${e => setName(e.currentTarget.value)} />
+          <input className="plug-input" placeholder="Target host" disabled=${!!busy} value=${name} onInput=${e => setName(e.currentTarget.value)} />
         </label>
         <div className="plug-field">
           <label className="plug-label" htmlFor="plug-remote-session">Remote session <span className="plug-hint">(optional)</span></label>
-          <input id="plug-remote-session" className="plug-input" placeholder="Default" aria-describedby="plug-session-hint"
+          <input id="plug-remote-session" className="plug-input" placeholder="Default" aria-describedby="plug-session-hint" disabled=${!!busy}
             value=${session} onInput=${e => setSession(e.currentTarget.value)} />
           <span id="plug-session-hint" className="plug-hint">Leave blank to use the machine's default session. Enter a different name to connect to a separate herdr-core session with its own Spaces and terminals.</span>
         </div>
       </div>
-      <div className="plug-settings-actions">${addFeedback?.section === 'manual' ? feedback(addFeedback) : null}${button('Add machine', () => add(), 'primary')}</div>
+      <div className="plug-settings-actions">
+        ${addFeedback?.section === 'manual' ? feedback(addFeedback) : null}
+        ${manualDraft && button('Cancel', resetForm)}
+        ${button('Add machine', () => add(), 'primary')}
+      </div>
       </div></section>
     </div>`;
   }
