@@ -1,4 +1,4 @@
-// Phase 1 terminal selection/copy QA: real pointer/key input, real OS clipboard,
+// Phase 1 terminal selection/copy QA: real pointer/key input, process-local clipboard in background runs,
 // isolated app home + dedicated herdr-core endpoint. Never touches the owner's core.
 import fs from 'node:fs';
 import { join } from 'node:path';
@@ -191,6 +191,17 @@ async function main() {
     if (!keysOnly) {
       await cdp.evaluate('window.plugTest.saveClipboard()');
       clipboardSaved = true;
+      if (run.env.PLUG_BACKGROUND_TEST === '1') {
+        const initial = await readClipboard(cdp);
+        check('backgroundClipboardStartsEmpty', !initial.hasImage && !initial.hasText);
+        await setClipboard(cdp, 'text before image');
+        await cdp.evaluate("window.plugTest.setClipboardImagePng(document.createElement('canvas').toDataURL())");
+        const image = await readClipboard(cdp);
+        check('backgroundImageReplacesText', image.hasImage && !image.hasText);
+        await setClipboard(cdp, 'after');
+        const text = await readClipboard(cdp);
+        check('backgroundTextReplacesImage', !text.hasImage && text.text === 'after');
+      }
     }
     await cdp.waitFor(`!!document.querySelector('.plug-titlebar')`, { timeoutMs: 15000, label: 'shell' });
 

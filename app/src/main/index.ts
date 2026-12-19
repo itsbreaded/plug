@@ -50,7 +50,18 @@ interface HostClipboardApi {
   clear?(): void;
 }
 
-const electronClipboard = clipboard as unknown as HostClipboardApi;
+// Offscreen runs can overlap each other and a user working on the desktop.
+function backgroundClipboard(): HostClipboardApi {
+  let text = '';
+  let items: Awaited<ReturnType<HostClipboardApi['read']>> = [];
+  return {
+    async read() { return items; },
+    async readText() { return text; },
+    async writeText(value) { text = value; items = []; },
+    async write(value) { text = ''; items = value as typeof items; },
+    clear() { text = ''; items = []; },
+  };
+}
 
 interface ParsedArgs {
   appHome: string | null;
@@ -159,6 +170,8 @@ function readSshHosts(): string[] {
   }
   return [...hosts].sort();
 }
+
+const electronClipboard = backgroundTest ? backgroundClipboard() : clipboard as unknown as HostClipboardApi;
 
 class HostClipboard {
   private saved: { hasText: boolean; text: string; imagePng: Buffer | null } | null = null;
