@@ -1272,7 +1272,18 @@ export class Kernel {
     let candidate: ReturnType<Kernel['createPlugin']> | undefined;
     let previous: Pick<LoadedPlugin, 'meta' | 'module'> | undefined;
     try {
-      const mod = await importModule(url);
+      const mod = await importModule(url).catch(async error => {
+        // Chromium caches failed module fetches. Retry only a failure fetching
+        // this entry, never a dependency, evaluation or activation error.
+        if (!(error instanceof TypeError) ||
+            error.message !== 'Failed to fetch dynamically imported module: ' + url) throw error;
+        this.pluginDiagnostic(meta, 'import', 'info', 'Retrying plugin entry fetch');
+        await new Promise(resolve => window.setTimeout(resolve, 150));
+        signal.throwIfAborted();
+        const retry = new URL(url);
+        retry.searchParams.set('retry', '1');
+        return importModule(retry.href);
+      });
       if (signal.aborted) return;
       const module = normalizePluginModule(mod.default);
       stage = 'activate';

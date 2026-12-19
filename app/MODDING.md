@@ -460,6 +460,10 @@ folder. Change the starter's `greeting.js` to check live updates before adding a
 
 ### Diagnostics and reload
 
+If Chromium cannot fetch a plugin entry, Plug retries that URL once with a fresh query
+after 150 ms. Removing or replacing the plugin cancels the pending retry. Errors in
+module code or activation still require a corrected package or manual reload.
+
 Use Settings → Plugins → Reload to retry one package, or call `await api.reloadPlugin(id)`
 from a Layout. The response reports readiness, failure, disable, removal or supersession.
 Settings → About can filter plugin errors by ID or path and load recent lifecycle events.

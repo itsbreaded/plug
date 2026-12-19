@@ -106,6 +106,28 @@ try {
   await wait("window.popup.document.body.innerText === 'Reviewed'");
   await cdp.evaluate("window.popup.close()");
   await wait("document.querySelector('#review')?.innerText === 'Reviewed'");
+  // Block only the initial entry URL. Chromium caches the failed import by URL.
+  const attempts = [];
+  const intercept = event => {
+    const { method, params } = JSON.parse(event.data);
+    if (method !== 'Fetch.requestPaused') return;
+    attempts.push(params.request.url);
+    const { requestId } = params;
+    if (attempts.length === 1) void cdp.send('Fetch.failRequest', { requestId, errorReason: 'ConnectionReset' });
+    else void cdp.send('Fetch.continueRequest', { requestId });
+  };
+  cdp.ws.addEventListener('message', intercept);
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/mods/transient/main.js*' }] });
+  install('transient', 'export default {activate(){window.recoveredEntry=import.meta.url}}');
+  await wait('!!window.recoveredEntry');
+  assert.match(await cdp.evaluate('window.recoveredEntry'), /main\.js\?retry=1$/);
+  await cdp.send('Fetch.disable');
+  cdp.ws.removeEventListener('message', intercept);
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[1], attempts[0] + '?retry=1');
+  install('throws', 'window.evaluations=(window.evaluations||0)+1;throw new TypeError("Evaluation failed")');
+  await wait("window.__plug.getState().pluginErrors.throws?.includes('Evaluation failed')");
+  assert.equal(await cdp.evaluate('window.evaluations'), 1);
   install('other', 'export default {activate(){window.extra=true}}');
   await wait('window.extra');
   assert.equal(await cdp.evaluate("document.querySelector('#review').innerText"), 'Reviewed');
