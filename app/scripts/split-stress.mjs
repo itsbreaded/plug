@@ -18,7 +18,9 @@ for (let i=0; i<250; i++) out('ROW ' + i + '\r\n');
 process.stdout.on('resize', size);
 process.stdin.setRawMode(true);
 process.stdin.on('data', b => {
-  if (b.toString()==='r') for (let i=0;i<1200;i++) out('BURST '+i+'\r\n');
+  // The 10% divider clamp can leave only eight columns. Keep all 1,200
+  // markers on one line each so reflow cannot evict ROW 50 from the 2,000-row buffer.
+  if (b.toString()==='r') for (let i=0;i<1200;i++) out('B#'+i+'\r\n');
   size();
 });
 size();
@@ -261,7 +263,7 @@ try {
   };
   await sameMarker('split keeps history');
   await ev(`window.plug.sendInput(${JSON.stringify(seed.addr)},[114])`);
-  await until(`window.__plug.terminalStates().surfaces[${JSON.stringify(seed.addr)}].state.joinedText.includes('BURST 1199')`,'output marker');
+  await until(`window.__plug.terminalStates().surfaces[${JSON.stringify(seed.addr)}].state.joinedText.includes('B#1199')`,'output marker');
   await frame();
   await sameMarker('output keeps history');
   const pair = await snap();
@@ -285,6 +287,7 @@ try {
     await ev("sp.drag(8,'pointerup',"+ratio+")");
     await settle(2);
     const result = await snap();
+    await sameMarker('divider keeps history at ratio '+ratio);
     check(Math.abs(result[0].w/seed.w-Math.min(.9,Math.max(.1,ratio)))<.005,'divider clamp',result);
   }
   await focus(sibling.id);
