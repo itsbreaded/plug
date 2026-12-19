@@ -338,10 +338,6 @@ async function bootstrap(): Promise<void> {
     web.send('plug:automation:request', { id, call });
   });
   const dispatcher = new AutomationDispatcher(world, invokeRenderer, () => automation.instance, (method, params) => {
-    if (method === 'api.schema') {
-      try { return JSON.parse(fs.readFileSync(path.join(appRoot, 'out', 'automation', 'parity.json'), 'utf8')); }
-      catch { return null; }
-    }
     if (method === 'doctor') return harnessStartup.status();
     if (method === 'plugin.link')
       return mods.changeLink('link', String(params.path), params.disabled === true, storage.getSettings().enabledPlugins);

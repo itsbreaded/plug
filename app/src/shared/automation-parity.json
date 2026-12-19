@@ -7,12 +7,20 @@
   "server.stop": {
     "owner": "Herdr infrastructure",
     "status": "Approved exception (D-064)",
-    "check": "verify no shared-core lifecycle or credential effects"
+    "check": "verify no shared-core lifecycle or credential effects",
+    "unavailable": {
+      "reason": "shared_core_lifecycle",
+      "message": "Plug does not stop a shared Herdr server."
+    }
   },
   "server.live_handoff": {
     "owner": "Herdr infrastructure",
     "status": "Approved exception (D-064)",
-    "check": "verify no shared-core lifecycle or credential effects"
+    "check": "verify no shared-core lifecycle or credential effects",
+    "unavailable": {
+      "reason": "shared_core_lifecycle",
+      "message": "Plug cannot hand off the shared Herdr server."
+    }
   },
   "server.reload_config": {
     "owner": "Existing reload handlers",
@@ -22,17 +30,29 @@
   "server.ssh_agent.register": {
     "owner": "Herdr infrastructure",
     "status": "Approved exception (D-064)",
-    "check": "verify no shared-core lifecycle or credential effects"
+    "check": "verify no shared-core lifecycle or credential effects",
+    "unavailable": {
+      "reason": "ssh_agent_registration",
+      "message": "Plug does not register SSH agents with the shared server."
+    }
   },
   "server.agent_manifests": {
     "owner": "Harness provider (D-065)",
     "status": "Pending",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories",
+    "unavailable": {
+      "reason": "agent_manifests_unavailable",
+      "message": "The harness provider cannot enumerate Herdr detection manifests."
+    }
   },
   "server.reload_agent_manifests": {
     "owner": "Harness provider (D-065)",
     "status": "Pending",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories",
+    "unavailable": {
+      "reason": "agent_manifests_unavailable",
+      "message": "The harness provider cannot reload Herdr detection manifests."
+    }
   },
   "notification.show": {
     "owner": "Presentation providers",
@@ -42,12 +62,20 @@
   "product_announcement.dismiss": {
     "owner": "Presentation providers",
     "status": "Pending",
-    "check": "observe visible result and provider-unavailable paths"
+    "check": "observe visible result and provider-unavailable paths",
+    "unavailable": {
+      "reason": "announcement_provider_unavailable",
+      "message": "No product announcement provider supports dismissal."
+    }
   },
   "release_notes.dismiss": {
     "owner": "Presentation providers",
     "status": "Pending",
-    "check": "observe visible result and provider-unavailable paths"
+    "check": "observe visible result and provider-unavailable paths",
+    "unavailable": {
+      "reason": "release_notes_provider_unavailable",
+      "message": "No release notes provider supports dismissal."
+    }
   },
   "command.invoke": {
     "owner": "Mod command registry",
@@ -67,7 +95,11 @@
   "client_shell.surface.set": {
     "owner": "Presentation providers",
     "status": "Pending",
-    "check": "observe visible result and provider-unavailable paths"
+    "check": "observe visible result and provider-unavailable paths",
+    "unavailable": {
+      "reason": "shell_surface_unavailable",
+      "message": "Plug has no equivalent Herdr client shell surface."
+    }
   },
   "session.snapshot": {
     "owner": "Broker and operating context",
@@ -110,9 +142,13 @@
     "check": "Verify caller order, preserved bindings, explicit machine, stale destinations and conflict retries."
   },
   "workspace.report_metadata": {
-    "owner": "Ordering, movement and metadata (OQ-040)",
-    "status": "Pending",
-    "check": "observe desktop round-trip and unchanged terminal identity or record capability gap"
+    "owner": "Shared desktop document (D-064)",
+    "status": "Unavailable on desktop 0.1.21",
+    "check": "Verify token expiry, source ordering, shared visibility and unchanged terminal identity before enabling.",
+    "unavailable": {
+      "reason": "shared_metadata_unavailable",
+      "message": "The desktop Space document has no verified support for expiring metadata tokens."
+    }
   },
   "workspace.close": {
     "owner": "WorldService and shared document",
@@ -222,7 +258,11 @@
   "agent.start": {
     "owner": "Harness provider (D-065)",
     "status": "Pending",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories",
+    "unavailable": {
+      "reason": "guarded_agent_launch_unavailable",
+      "message": "The terminal service cannot reserve an idle shell and verify a new agent owner."
+    }
   },
   "agent.prompt": {
     "owner": "Harness provider (D-065)",
@@ -307,7 +347,11 @@
   "pane.clear": {
     "owner": "Terminal surface",
     "status": "Pending",
-    "check": "observe viewport and selection without incidental focus or clipboard changes"
+    "check": "observe viewport and selection without incidental focus or clipboard changes",
+    "unavailable": {
+      "reason": "terminal_clear_unavailable",
+      "message": "The terminal service cannot clear the shared screen without sending input."
+    }
   },
   "pane.edit_scrollback": {
     "owner": "pane.edit_scrollback",
@@ -392,27 +436,47 @@
   "pane.report_agent": {
     "owner": "Harness provider (D-065)",
     "status": "Pending",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories",
+    "unavailable": {
+      "reason": "agent_authority_unavailable",
+      "message": "Plug cannot verify the foreground agent that owns this report."
+    }
   },
   "pane.report_agent_session": {
     "owner": "Harness provider (D-065)",
     "status": "Pending",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories",
+    "unavailable": {
+      "reason": "agent_authority_unavailable",
+      "message": "Plug cannot bind this session report to a verified foreground agent."
+    }
   },
   "pane.report_metadata": {
-    "owner": "Ordering, movement and metadata (OQ-040)",
-    "status": "Pending",
-    "check": "observe desktop round-trip and unchanged terminal identity or record capability gap"
+    "owner": "Shared desktop document (D-064)",
+    "status": "Unavailable on desktop 0.1.21",
+    "check": "Verify token expiry, source ordering, shared visibility and unchanged terminal identity before enabling.",
+    "unavailable": {
+      "reason": "shared_metadata_unavailable",
+      "message": "The desktop Pane has no verified support for expiring metadata. Use pane.rename only for permanent names."
+    }
   },
   "pane.clear_agent_authority": {
     "owner": "Harness provider (D-065)",
     "status": "Pending",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories",
+    "unavailable": {
+      "reason": "agent_authority_unavailable",
+      "message": "Plug cannot clear agent reporting authority in the shared terminal service."
+    }
   },
   "pane.release_agent": {
     "owner": "Harness provider (D-065)",
     "status": "Pending",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories",
+    "unavailable": {
+      "reason": "agent_authority_unavailable",
+      "message": "Plug cannot release agent ownership in the shared terminal service."
+    }
   },
   "pane.close": {
     "owner": "WorldService and shared document",

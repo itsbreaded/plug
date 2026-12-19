@@ -1,3 +1,4 @@
+import { parity } from './automation-parity';
 import { openScrollback } from './scrollback-editor';
 import { closeTarget } from '../shared/close-target';
 import { EventEmitter } from 'node:events';
@@ -149,7 +150,7 @@ export class AutomationDispatcher {
     const providers = new Set(Array.isArray(commands) ? commands.flatMap((item) => record(item) && typeof item.owner === 'string' ? [item.owner] : []) : []);
     return {
       live: true, version: protocol, connected, commands, providers: ['kernel', ...providers],
-      parity: this.host('api.schema', {}),
+      parity,
       methods: Object.fromEntries(Object.entries(methods).map(([name, descriptor]) => {
         let reason: string | undefined;
         if (descriptor.owner !== 'kernel' && commands === null) reason = 'renderer_unavailable';

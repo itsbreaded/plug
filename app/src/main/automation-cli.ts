@@ -1,3 +1,4 @@
+import { capabilityGap, parity } from './automation-parity';
 import { samePath } from './isolation';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -64,11 +65,6 @@ function connection(home: string) {
     if (error instanceof AutomationError) throw error;
     throw new AutomationError('instance_unavailable', 'No usable discovery record in the selected Plug home');
   }
-}
-
-function bundledParity(): unknown {
-  try { return JSON.parse(fs.readFileSync(path.resolve(__dirname, '../automation/parity.json'), 'utf8')); }
-  catch { return null; }
 }
 
 async function main() {
@@ -143,8 +139,13 @@ async function main() {
     else console.log('Usage: plug [--app-home PATH] GROUP VERB [flags]\n' + Object.entries(methods).map(([name, entry]) => `${name.replaceAll('.', ' ')}  ${entry.description}`).join('\n'));
     return;
   }
-  if (methodName === 'api.schema' && !live) { print({ v: protocol, id: '1', result: { version: protocol, methods, parity: bundledParity() } }); return; }
-  if (!methodName || !Object.hasOwn(methods, methodName) || (rawCall && words.length !== 3)) return usage('Unknown operation. Run plug --help.');
+  if (methodName === 'api.schema' && !live) { print({ v: protocol, id: '1', result: { version: protocol, methods, parity } }); return; }
+  if (!methodName || (rawCall && words.length !== 3)) return usage('Unknown operation. Run plug --help.');
+  if (!Object.hasOwn(methods, methodName)) {
+    const gap = capabilityGap(methodName);
+    if (gap) throw gap;
+    return usage('Unknown operation. Run plug --help.');
+  }
   const method = methodName as Method;
   if (!Number.isInteger(timeout) || timeout < 1 || timeout > 2147483647) return usage('Invalid --timeout-ms');
   if (argv.length) params.argv = argv;
@@ -156,7 +157,7 @@ async function main() {
     const guide = path.resolve(__dirname, '../../MODDING.md');
     if (method === 'mod.guide') return { live: false, authoring: guide, templates: path.resolve(__dirname, '../../packages/mod-template'),
       layouts: path.join(home, 'layouts'), mods: path.join(home, 'mods'), themes: path.join(home, 'themes') };
-    if (method === 'capabilities') return { live: false, reason: 'instance_unavailable', methods };
+    if (method === 'capabilities') return { live: false, reason: 'instance_unavailable', methods, parity };
     if (method === 'doctor') return { live: false, connected: false, callerStatus: 'unverified', reason: 'instance_unavailable' };
     return undefined;
   };

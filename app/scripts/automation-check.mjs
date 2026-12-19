@@ -51,7 +51,7 @@ const wait = async (fn, description) => {
   throw new Error(`Timed out waiting for ${description}`);
 };
 
-async function protocolCheck(discovery) {
+async function protocolCheck(discovery, gaps) {
   const socket = net.createConnection(discovery.endpoint);
   const lines = createInterface({ input: socket })[Symbol.asyncIterator]();
   const line = (id, method, params, v = 1) => JSON.stringify({ v, id, method, params }) + '\n';
@@ -62,6 +62,10 @@ async function protocolCheck(discovery) {
     socket.write(hello.slice(15) + line('p', 'ping', {}));
     assert.equal(JSON.parse((await lines.next()).value).id, 'h');
     assert.equal(JSON.parse((await lines.next()).value).result.instance, discovery.instance);
+    for (const [method, error] of gaps) {
+      socket.write(line('gap', method, {}));
+      assert.deepEqual(JSON.parse((await lines.next()).value).error, error, method);
+    }
     socket.write(line('invalid', 'space.create', { unexpected: true }));
     assert.equal(JSON.parse((await lines.next()).value).error.code, 'invalid_params');
     socket.write(Buffer.alloc(1024 * 1024, 120));
@@ -145,6 +149,24 @@ try {
     assert.equal(offline.methods['integration.' + op].effect, 'local');
     assert.equal(offline.methods['integration.' + op].owner, 'provider');
   }
+  assert.deepEqual(offline.parity, JSON.parse(fs.readFileSync(join(dist, 'resources', 'app', 'out', 'automation', 'parity.json'), 'utf8')));
+  const gaps = new Map();
+  for (const [operation, row] of Object.entries(offline.parity)) {
+    if (!row.unavailable) continue;
+    const { message, reason } = row.unavailable;
+    assert.match(reason, /^[a-z_]+$/);
+    for (const method of new Set([operation, operation.replace(/^workspace\./, 'space.')])) {
+      assert.equal(Object.hasOwn(offline.methods, method), false);
+      const result = cli(['api', 'call', method]);
+      assert.equal(result.status, 5, method);
+      assert.deepEqual(result.error, { code: 'unavailable', message, details: { operation, reason }, retryable: false });
+      gaps.set(method, result.error);
+    }
+  }
+  assert.equal(cli(['space', 'report-metadata']).error.details.reason, 'shared_metadata_unavailable');
+  assert.equal(cli(['pane', 'report-metadata']).error.details.reason, 'shared_metadata_unavailable');
+  assert.equal(cli(['pane', 'report-metadtaa']).status, 2);
+  assert.deepEqual(call(['capabilities']).parity, offline.parity);
   checks.offlineAndMissingInstance = true;
   core = await startIsolatedCore(run);
   for (const id of ['link-z', 'link-a']) {
@@ -201,7 +223,9 @@ try {
   await wait(() => call(['ping']).connected, 'core connection');
   checks.endpointIsolation = true;
   checks.ownerAclInPackagedEndpoint = true;
-  await protocolCheck(info);
+  assert.deepEqual(call(['api', 'schema', '--live']).parity, offline.parity);
+  await protocolCheck(info, gaps);
+  checks.capabilityGaps = gaps.size;
   assert.equal(call(['space', 'list']).length, 0);
   checks.framingAndRejection = true;
   const unicode = join(run.workDir, 'space café');

@@ -64,7 +64,7 @@ Run `plug plugin log list --owner <id> --lines 20` to inspect recent commands an
 
 Run `plug server reload-config` after editing `settings.json` or `keys.json`. Plug rereads both files and rescans the plugin, layout and theme catalog. Removed shortcut overrides revert to their defaults.
 
-Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. The [operation metadata](src/shared/automation-parity.json) records verified behavior and gaps.
+Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. Inspect `plug api schema --json` for the [Herdr operation inventory](src/shared/automation-parity.json) under `parity`. An entry with `unavailable` describes a missing operation or an infrastructure exception. Calling it returns exit 5 with `error.details.operation` and `error.details.reason`. For example, `space report-metadata` reports `shared_metadata_unavailable` for Herdr's `workspace.report_metadata`. Unknown CLI operations return exit 2. Use `plug api schema --live --json` to check availability of callable methods in the running client.
 
 ## Harness coverage
 

@@ -1,3 +1,4 @@
+import { capabilityGap } from './automation-parity';
 import { randomUUID } from 'node:crypto';
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
@@ -180,7 +181,8 @@ export class AutomationServer {
         return;
       }
       if (typeof input.method !== 'string' || !Object.hasOwn(methods, input.method)) {
-        fail(id, new AutomationError('unavailable', 'Method is unavailable'));
+        const gap = typeof input.method === 'string' && capabilityGap(input.method);
+        fail(id, gap || new AutomationError('unavailable', 'Method is unavailable'));
         return;
       }
       const method = input.method as Method;
