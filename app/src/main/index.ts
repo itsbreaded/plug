@@ -19,7 +19,7 @@ import {
   safeStorage,
   shell,
 } from 'electron';
-import type { DiagnosticsSnapshot, PluginDiagnostic, ProcessRequest, SecretRequest } from '../shared/bridge';
+import type { DiagnosticsSnapshot, PluginDiagnostic, ProcessRequest, SecretRequest, ViewSelection } from '../shared/bridge';
 import { createAppUpdates } from './app-updater';
 import type { RpcErrorPayload } from './core-client';
 import { getEnv, type IsolationManifest, verifyIsolation } from './isolation';
@@ -804,9 +804,13 @@ async function bootstrap(): Promise<void> {
     ipcMain.handle('plug:keys:get', (_event, defaultsOnly) => storage.getKeys(defaultsOnly === true));
     ipcMain.handle('plug:keys:set', (_event, keys: unknown) => storage.setKeys(keys));
     ipcMain.handle('plug:view:get', () => storage.getView());
-    ipcMain.handle('plug:view:set', (_event, view: unknown) => {
+    ipcMain.handle('plug:view:set', (_event, view: unknown, selection?: ViewSelection) => {
       const saved = storage.setView(view);
-      dispatcher.localChange('view.changed', { activeSpace: saved.activeSpace });
+      dispatcher.localChange('view.changed', {
+        activeSpace: saved.activeSpace, epoch: selection?.epoch, machine: selection?.machine,
+        spaceId: selection?.spaceId, tabId: selection?.tabId, paneId: selection?.paneId,
+        terminal: selection?.terminal, zoom: selection?.zoom,
+      });
       return saved;
     });
     ipcMain.handle('plug:plugin-data:get', (_event, id: unknown, key?: string) => {

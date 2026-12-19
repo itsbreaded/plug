@@ -53,6 +53,59 @@ describe('automation event streams', () => {
     await expect(stream).rejects.toMatchObject({ code: 'cancelled' });
   });
 
+  it('routes same-timestamp agent changes to their exact pane without leaking private fields', async () => {
+    const { dispatch, service, snapshot, context } = fixture();
+    const controller = new AbortController();
+    const stream = dispatch('events.subscribe', { machine: 'remote', paneId: 'p', family: 'agent' },
+      { ...context, signal: controller.signal });
+    const next = structuredClone(snapshot);
+    next.terminals = [null, 'remote'].map(machine => ({
+      address: machine ? 'remote/t1' : 't1', id: 't1', machine, labels: {}, state: 'live', status_ms: 10,
+      status: { app: 'codex', state: 'working', detail: 'private' }, argv: ['private'], raw: { secret: 'private' },
+    }));
+    service.emit('snapshot', next);
+    const done = structuredClone(next);
+    done.terminals[1]!.status!.state = 'done';
+    service.emit('snapshot', done);
+    service.emit('snapshot', structuredClone(done));
+    const clear = structuredClone(done);
+    clear.terminals[1]!.status = null;
+    service.emit('snapshot', clear);
+    await vi.waitFor(() => expect(context.emit).toHaveBeenCalledTimes(4));
+    const events = context.emit.mock.calls.slice(1);
+    expect(events.map(([event, , data]) => [event, data.harness, data.status])).toEqual([
+      ['agent.changed', 'codex', 'working'], ['agent.changed', 'codex', 'done'], ['agent.changed', null, null],
+    ]);
+    for (const [, , data] of events) expect(data).toMatchObject({
+      machine: 'remote', spaceId: 's', tabId: 't', paneId: 'p', terminal: 'remote/t1',
+    });
+    expect(JSON.stringify(events)).not.toContain('private');
+    controller.abort();
+    await expect(stream).rejects.toMatchObject({ code: 'cancelled' });
+  });
+
+  it('tracks each binding separately and does not report removal on a lost connection', async () => {
+    const { dispatch, service, snapshot, context } = fixture();
+    snapshot.docs[0]!.spaces[0]!.tabs.push({ id: 'b', root: { type: 'block', id: 'other', content: { terminal: 't1' } } });
+    snapshot.terminals = [{ machine: null, id: 't1', address: 't1', labels: {}, state: 'live',
+      status: { app: 'codex', state: 'working', detail: 'private' }, argv: ['private'] }];
+    const controller = new AbortController();
+    const stream = dispatch('events.subscribe', { family: 'agent' }, { ...context, signal: controller.signal });
+    await vi.waitFor(() => expect(context.emit).toHaveBeenCalledOnce());
+    const initial = context.emit.mock.calls[0]![2];
+    expect(initial.terminals.map((t: { paneId: string }) => t.paneId)).toEqual(['p', 'other']);
+    expect(JSON.stringify(initial.terminals)).not.toContain('private');
+    const next = structuredClone(snapshot);
+    next.docs[0]!.spaces[0]!.tabs.pop();
+    service.emit('snapshot', next);
+    expect(context.emit.mock.calls[1]).toMatchObject(['agent.changed', expect.any(Number),
+      { terminal: 't1', paneId: 'other', removed: true, harness: null }]);
+    service.emit('snapshot', { ...next, connected: false, terminals: [] });
+    expect(context.emit).toHaveBeenCalledTimes(2);
+    controller.abort();
+    await expect(stream).rejects.toMatchObject({ code: 'cancelled' });
+  });
+
   it('reports a remote disconnect to the selected machine without disclosing raw machine data', async () => {
     const { dispatch, service, snapshot, context } = fixture();
     const controller = new AbortController();

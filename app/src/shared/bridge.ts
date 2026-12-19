@@ -15,6 +15,16 @@ import type {
   WorldSnapshot,
 } from '@plug/sdk';
 
+export interface ViewSelection {
+  epoch: number;
+  machine: string | null;
+  spaceId: string | null;
+  tabId: string | null;
+  paneId: string | null;
+  terminal: string | null;
+  zoom: string | null;
+}
+
 export interface AppUpdateStatus {
   phase: 'unavailable' | 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'installing' | 'error';
   currentVersion: string;
@@ -122,7 +132,7 @@ export interface PlugBridge {
   getKeys(defaultsOnly?: boolean): Promise<KeyMap>;
   setKeys(keys: unknown): Promise<KeyMap>;
   getView(): Promise<LocalView>;
-  setView(view: LocalView): Promise<LocalView>;
+  setView(view: LocalView, selection?: ViewSelection): Promise<LocalView>;
   getPluginData(id: string, key?: string): Promise<unknown>;
   setPluginData(id: string, value: unknown, key?: string): Promise<unknown>;
   action(name: string, args?: Record<string, unknown>): Promise<unknown>;

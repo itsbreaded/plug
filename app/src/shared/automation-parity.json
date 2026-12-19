@@ -87,8 +87,8 @@
   },
   "session.snapshot": {
     "owner": "Broker and operating context",
-    "status": "Partial · local selection and shared structure verified",
-    "check": "hello negotiation, schema and isolated health; snapshot freshness and view"
+    "status": "Partial · local selection, active Tab arrangement, terminal bindings and shared structure verified",
+    "check": "Verify focused surface identity when a plugin owns keyboard input."
   },
   "workspace.create": {
     "owner": "WorldService and shared document",
@@ -475,7 +475,7 @@
   "events.subscribe": {
     "owner": "Event and wait broker",
     "status": "Partial · shared structure, reorder and sequence verified. Slow readers tested on Windows and Linux",
-    "check": "Verify focus changes and agent updates."
+    "check": "Pane focus and native agent changes verified. Check provider availability during plugin reload."
   },
   "events.wait": {
     "owner": "Event and wait broker",

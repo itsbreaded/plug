@@ -44,6 +44,27 @@ const startCli = (args) => {
   });
   return { child, lines: createInterface({ input: child.stdout })[Symbol.asyncIterator]() };
 };
+async function observePane(family, paneId, change, matches) {
+  const watcher = startCli(['events', 'subscribe', '--family', family, '--machine', 'local', '--pane', paneId]);
+  const deadline = setTimeout(() => watcher.child.kill(), 15000);
+  try {
+    const initial = JSON.parse((await watcher.lines.next()).value);
+    assert.equal(initial.event, 'session.snapshot');
+    change(initial.data);
+    for await (const line of watcher.lines) {
+      const event = JSON.parse(line);
+      assert.ok(event.seq > initial.seq);
+      assert.equal(event.data.machine, null);
+      assert.equal(event.data.paneId, paneId);
+      if (matches(event)) return;
+    }
+    assert.fail('Missing ' + family + ' change for ' + paneId);
+  } finally {
+    clearTimeout(deadline);
+    watcher.child.kill();
+  }
+}
+
 const wait = async (fn, description) => {
   const end = Date.now() + 20000;
   while (Date.now() < end) {
@@ -524,7 +545,13 @@ try {
   assert.equal(facts.capabilities.processGroupMembers, false);
   assert.equal(call(['pane', 'list', '--tab', space.tabId]).length, 2);
   assert.equal(call(['pane', 'get', '--pane', test.paneId]).terminal, test.terminal);
-  assert.equal(call(['pane', 'focus', '--pane', test.paneId]).focused, true);
+  call(['pane', 'focus', '--pane', space.paneId]);
+  await observePane('view', test.paneId, initial => {
+    assert.equal(initial.local.paneId, space.paneId);
+    assert.equal(call(['pane', 'focus', '--pane', test.paneId]).focused, true);
+  }, event => event.event === 'view.changed' && event.data.terminal === test.terminal &&
+    event.data.spaceId === space.spaceId && event.data.tabId === space.tabId);
+  checks.paneFocusEvent = true;
   const current = call(['pane', 'current', '--focused']);
   assert.equal(current.paneId, test.paneId);
   assert.equal(call(['pane', 'current', '--current'], {
@@ -647,6 +674,8 @@ try {
   call(['pane', 'swap', '--pane', test.paneId, '--peer', space.paneId]);
   const swapped = call(['pane', 'layout', '--pane', test.paneId]).root;
   assert.notDeepEqual(swapped, originalOrder);
+  assert.deepEqual(call(['session', 'snapshot']).local.root, swapped);
+  checks.snapshotLocalArrangement = true;
   call(['pane', 'move', '--pane', test.paneId, '--peer', space.paneId, '--direction', 'down']);
   assert.notDeepEqual(call(['pane', 'layout', '--pane', test.paneId]).root, swapped);
   assert.deepEqual(call(['session', 'snapshot']).docs, shared);
@@ -890,7 +919,14 @@ try {
   assert.ok(Number.isSafeInteger(agent.terminalCreatedMs));
   assert.equal(call(['agent', 'focus', '--pane', inputFixture.paneId]).focused, true);
   assert.match(call(['agent', 'read', '--pane', inputFixture.paneId, '--source', 'visible']).text, /RAW_READY/);
-  call(['pane', 'send-text', '--pane', inputFixture.paneId, '--text', 'fail']);
+  await observePane('agent', inputFixture.paneId, initial => {
+    const report = initial.terminals.find(row => row.paneId === inputFixture.paneId);
+    assert.equal(report.harness, 'fixture');
+    assert.equal(report.status, 'working');
+    call(['pane', 'send-text', '--pane', inputFixture.paneId, '--text', 'fail']);
+  }, event => event.event === 'agent.changed' && event.data.harness === 'fixture' &&
+    event.data.status === 'error' && event.data.terminal === inputFixture.terminal);
+  checks.paneAgentEvent = true;
   assert.equal(call([...agentWait, '--timeout-ms', '5000']).state, 'error');
   assert.equal(call([...agentWait, '--until', 'error']).state, 'error');
   assert.equal(cli([...agentWait, '--until', 'done', '--timeout-ms', '500']).error.code, 'timeout');

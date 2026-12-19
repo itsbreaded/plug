@@ -34,7 +34,7 @@ import type {
 } from '@plug/sdk';
 import type { ComponentType } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import type { AppUpdateStatus, HostOperation, PluginDiagnostic, SecretRequest } from '../../../shared/bridge';
+import type { AppUpdateStatus, HostOperation, PluginDiagnostic, SecretRequest, ViewSelection } from '../../../shared/bridge';
 import { PluginHistory } from './plugin-history';
 import { AutomationError } from '../../../shared/automation-error';
 import { checkAgent, record as isAutomationRecord, validate, type CopyRequest, type RendererCall, type Target, type Schema } from '../../../shared/automation';
@@ -192,6 +192,12 @@ function clone<T>(value: T): T {
 function viewWeight(view: LocalView, tabKeyValue: string, nodeId: string): number | undefined {
   const value = view.weights[`${tabKeyValue}:${nodeId}`];
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function arrangementTree(node: LayoutNode, tabKey: string, view: LocalView): unknown {
+  const weight = viewWeight(view, tabKey, node.id) ?? node.size?.weight ?? 1;
+  return node.type === 'block' ? { paneId: node.id, weight } :
+    { id: node.id, axis: node.type, weight, children: node.children.map(child => arrangementTree(child, tabKey, view)) };
 }
 
 function swapWeightKeys(view: LocalView, tabKeyValue: string, first: string, second: string): void {
@@ -1981,6 +1987,13 @@ export class Kernel {
     this.patch({ overlay });
   }
 
+  private viewSelection(): ViewSelection {
+    const { spaceEntry, tabEntry, pane, machine, address } = this.getActiveContext();
+    return { epoch: this.selectionEpoch, machine, spaceId: spaceEntry?.space.id ?? null,
+      tabId: tabEntry?.tab.id ?? null, paneId: pane?.id ?? null, terminal: address,
+      zoom: tabEntry ? this.state.view.zoomed[tabEntry.tabKey] ?? null : null };
+  }
+
   scheduleViewPersist(resizing = false): void {
     if (this.viewPersistTimer !== null) window.clearTimeout(this.viewPersistTimer);
     this.viewPersistTimer = null;
@@ -1988,7 +2001,7 @@ export class Kernel {
       this.viewPersistTimer = window.setTimeout(() => this.scheduleViewPersist(), 150);
       return;
     }
-    void this.bridge.setView(this.state.view).catch(error => console.error('[plug] saving view failed', error));
+    void this.bridge.setView(this.state.view, this.viewSelection()).catch(error => console.error('[plug] saving view failed', error));
   }
 
   updateView(mutator: (view: LocalView) => LocalView, source?: 'navigation' | 'pointer' | 'cancel' | 'resize'): void {
@@ -2016,10 +2029,17 @@ export class Kernel {
     if (signal.aborted) throw new AutomationError('cancelled', 'Renderer request was cancelled');
     if (!this.state.ready) throw new AutomationError('unavailable', 'Renderer is starting');
     if (method === 'selection') {
-      const { spaceEntry, tabEntry, pane, machine, address } = this.getActiveContext();
-      return { epoch: this.selectionEpoch, machine, spaceId: spaceEntry?.space.id ?? null,
-        tabId: tabEntry?.tab.id ?? null, paneId: pane?.id ?? null, terminal: address,
-        zoom: tabEntry ? this.state.view.zoomed[tabEntry.tabKey] ?? null : null };
+      const selection = this.viewSelection();
+      if (!params.arrangement) return selection;
+      const { tabEntry } = this.getActiveContext();
+      const layout = this.state.layout?.Component as LayoutAutomation | undefined;
+      if (!tabEntry || !layout?.effectiveArrangement) return { ...selection, root: null };
+      try {
+        const root = layout.effectiveArrangement(tabEntry.tab.root, tabEntry.tabKey, this.state.view);
+        return { ...selection, root: arrangementTree(root, tabEntry.tabKey, this.state.view) };
+      } catch {
+        return { ...selection, root: null };
+      }
     }
     if (method === 'command.list' || method === 'plugin.action.list') {
       return [...this.plugins.values()].filter((plugin) => !plugin.ctx.signal.aborted && (!params.owner || plugin.id === params.owner))
@@ -2236,8 +2256,7 @@ export class Kernel {
     }
     const root = layout.effectiveArrangement(tab.root, tabKey, this.state.view);
     const weights = (node: LayoutNode): number => viewWeight(this.state.view, tabKey, node.id) ?? node.size?.weight ?? 1;
-    const tree = (node: LayoutNode): unknown => node.type === 'block' ? { paneId: node.id, weight: weights(node) } :
-      { id: node.id, axis: node.type, weight: weights(node), children: node.children.map(tree) };
+    const tree = (node: LayoutNode) => arrangementTree(node, tabKey, this.state.view);
     if (method === 'pane.layout' || method === 'layout.export') return {
       ...target, version: 1, root: tree(root), zoom: this.state.view.zoomed[tabKey] ?? null, selection: this.state.view.focused[tabKey] ?? null,
     };

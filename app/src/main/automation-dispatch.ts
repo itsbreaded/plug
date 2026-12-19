@@ -49,6 +49,30 @@ function structure(world: WorldSnapshot, includeTree = false): Structure {
   return rows;
 }
 
+// A terminal can appear in more than one pane. Never infer a binding from
+// an unqualified terminal ID, or expose the raw status, labels or command.
+function terminalRows(world: WorldSnapshot, panes: Resource[]) {
+  const bindings = new Map<string, Resource[]>();
+  for (const pane of panes) {
+    if (!pane.terminal) continue;
+    const rows = bindings.get(pane.terminal) ?? [];
+    rows.push(pane);
+    bindings.set(pane.terminal, rows);
+  }
+  const connected = new Set(world.machines.filter(machine => machine.connected).map(machine => machine.name));
+  const failed = new Set(world.docs.filter(doc => doc.error).map(doc => doc.machine));
+  return world.terminals.flatMap(t => {
+    const bound = bindings.get(t.address);
+    return (bound ?? [undefined]).map(pane => ({
+      machine: t.machine, spaceId: pane?.spaceId, tabId: pane?.tabId, paneId: pane?.paneId,
+      terminal: t.address, terminalCreatedMs: t.created_ms, state: t.state, turn: t.turn,
+      stale: !world.connected || (t.machine !== null && !connected.has(t.machine)) || failed.has(t.machine),
+      harness: t.state === 'live' && typeof t.status?.app === 'string' ? t.status.app : null,
+      status: typeof t.status?.state === 'string' ? t.status.state : null, reportedAt: t.status_ms ?? null,
+    }));
+  });
+}
+
 function matches(row: Target, params: Params): boolean {
   return ['machine', 'spaceId', 'tabId', 'paneId'].every((key) => !Object.hasOwn(params, key) ||
     row[key as keyof Target] === params[key]);
@@ -103,13 +127,24 @@ export class AutomationDispatcher {
       machines.delete(row.machine);
     }
     for (const machine of machines.keys()) this.publish('machine.connectivity', { machine, connected: false, removed: true });
-    const before = new Map(previous.terminals.map((item) => [item.address, item]));
-    for (const terminal of next.terminals) {
-      const prior = before.get(terminal.address);
-      if (prior?.state !== terminal.state || prior?.status_ms !== terminal.status_ms) {
-        this.publish('terminal.state', { machine: terminal.machine, terminal: terminal.address, state: terminal.state,
-          status: terminal.status?.state ?? null });
-      }
+    const binding = (row: ReturnType<typeof terminalRows>[number]) =>
+      JSON.stringify([row.terminal, row.spaceId, row.tabId, row.paneId]);
+    const before = new Map(terminalRows(previous, previousRows.panes).map(row => [binding(row), row]));
+    for (const row of terminalRows(next, currentRows.panes)) {
+      const key = binding(row);
+      const prior = before.get(key);
+      before.delete(key);
+      if (row.stale || JSON.stringify(prior) === JSON.stringify(row)) continue;
+      this.publish('terminal.state', row);
+      if (prior?.harness || row.harness) this.publish('agent.changed', row);
+    }
+    for (const prior of before.values()) {
+      const doc = next.docs.find(item => item.machine === prior.machine);
+      if (!next.connected || !doc || doc.error ||
+          (prior.machine !== null && !next.machines.some(item => item.name === prior.machine && item.connected))) continue;
+      const removed = { ...prior, removed: true, state: null, status: null, harness: null, stale: false };
+      this.publish('terminal.state', removed);
+      if (prior.harness) this.publish('agent.changed', removed);
     }
     this.events.emit('output', null);
   }
@@ -118,8 +153,8 @@ export class AutomationDispatcher {
     this.publish(event, data);
   }
 
-  private async local(context: Context): Promise<Params | null> {
-    const result = await this.renderer({ method: 'selection', params: {} }, context.signal).catch(() => null);
+  private async local(context: Context, arrangement = false): Promise<Params | null> {
+    const result = await this.renderer({ method: 'selection', params: arrangement ? { arrangement } : {} }, context.signal).catch(() => null);
     return record(result) ? result : null;
   }
 
@@ -127,15 +162,16 @@ export class AutomationDispatcher {
     // Capture the public world and watermark before renderer IPC. Advancing
     // the watermark after IPC would discard queued provider and view changes.
     const world = this.world.getSnapshot();
+    const rows = structure(world);
     const snapshot = {
       instance: this.instance(), seq: this.sequence, connected: world.connected,
       machines: machineRows(world),
       docs: world.docs.map((doc) => ({ machine: doc.machine, stale: !world.connected || Boolean(doc.error),
         spaces: doc.spaces.map((space) => ({ id: space.id, name: space.name, cwd: space.folder,
           tabs: space.tabs.map((tab) => ({ id: tab.id, name: tab.name, root: publicTree(tab.root) })) })) })),
-      ...structure(world),
+      ...rows, terminals: terminalRows(world, rows.panes),
     };
-    return { ...snapshot, local: await this.local(context) };
+    return { ...snapshot, local: await this.local(context, true) };
   }
 
   private async context(context: Context) {
@@ -175,7 +211,7 @@ export class AutomationDispatcher {
         return [name, { ...descriptor, available: !reason, reason }];
       })),
       events: ['session.snapshot', 'space.created', 'space.changed', 'space.closed', 'tab.created', 'tab.changed',
-        'tab.closed', 'pane.created', 'pane.changed', 'pane.closed', 'terminal.state', 'machine.connectivity', 'view.changed', 'provider.changed'],
+        'tab.closed', 'pane.created', 'pane.changed', 'pane.closed', 'terminal.state', 'agent.changed', 'machine.connectivity', 'view.changed', 'provider.changed'],
     };
   }
 

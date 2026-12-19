@@ -101,7 +101,7 @@ const api: PlugBridge = {
   getKeys: (defaultsOnly = false) => ipcRenderer.invoke('plug:keys:get', defaultsOnly) as Promise<KeyMap>,
   setKeys: (keys) => ipcRenderer.invoke('plug:keys:set', keys) as Promise<KeyMap>,
   getView: () => ipcRenderer.invoke('plug:view:get') as Promise<LocalView>,
-  setView: (view) => ipcRenderer.invoke('plug:view:set', view) as Promise<LocalView>,
+  setView: (view, selection) => ipcRenderer.invoke('plug:view:set', view, selection) as Promise<LocalView>,
   getPluginData: (id, key) => ipcRenderer.invoke('plug:plugin-data:get', id, key) as Promise<unknown>,
   setPluginData: (id, value, key) => ipcRenderer.invoke('plug:plugin-data:set', id, value, key) as Promise<unknown>,
   action: (name, args) => ipcRenderer.invoke('plug:action', name, args ?? {}) as Promise<unknown>,
