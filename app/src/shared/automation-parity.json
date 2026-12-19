@@ -485,7 +485,7 @@
   "pane.wait_for_output": {
     "owner": "Event and wait broker",
     "status": "Partial · core wait verified",
-    "check": "test snapshot boundary, external edit, overflow, output registration race and cancellation"
+    "check": "Initial read race and cancellation covered. Check visible output and distinguish closed from disconnected targets."
   },
   "integration.list": {
     "owner": "Harness provider (D-065)",

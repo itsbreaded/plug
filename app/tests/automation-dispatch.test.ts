@@ -23,6 +23,50 @@ const fixture = () => {
 };
 
 describe('automation event streams', () => {
+  it('rechecks a burst during the initial read without waiting for polling', async () => {
+    vi.useFakeTimers();
+    try {
+      const { dispatch, context, service } = fixture();
+      const read = vi.spyOn(service, 'automationTerminal').mockImplementationOnce(async () => {
+        service.emit('stream-data', { address: 'remote/t1' });
+        service.emit('stream-data', { address: 'remote/t1' });
+        return { source: 'core', text: 'rea' };
+      }).mockResolvedValue({ source: 'core', text: 'ready' });
+      const result = dispatch('pane.wait_for_output', { machine: 'remote', paneId: 'p', match: 'ready' }, context);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read).toHaveBeenCalledTimes(2);
+      await expect(result).resolves.toMatchObject({ terminal: 'remote/t1', excerpt: 'ready' });
+      service.emit('stream-data', { address: 'remote/t1' });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops pending output checks when cancelled during a read', async () => {
+    vi.useFakeTimers();
+    try {
+      const { dispatch, context, service } = fixture();
+      const controller = new AbortController();
+      const read = vi.spyOn(service, 'automationTerminal').mockImplementation(async () => {
+        service.emit('stream-data', { address: 't1' });
+        controller.abort();
+        return { source: 'core', text: 'ready' };
+      });
+      const result = dispatch('pane.wait_for_output', { machine: null, paneId: 'p', match: 'ready' },
+        { ...context, signal: controller.signal });
+      await expect(result).rejects.toMatchObject({ code: 'cancelled' });
+      service.emit('stream-data', { address: 't1' });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps changes made during renderer selection and deduplicates repeated snapshots', async () => {
     const { dispatch, dispatcher, service, snapshot, context } = fixture();
     const controller = new AbortController();
