@@ -43,9 +43,9 @@ export function ImportSettings({ ctx, directories }) {
       await save();
       report(
         'Created ' +
-          result.id +
+          (result.title ?? result.id) +
           ' in your Plug profile. ' +
-          (kind === 'plugin' ? 'Enable ' + result.id + ' in Plugins. ' : '') +
+          (kind === 'plugin' ? 'Enable ' + result.title + ' in Plugins. ' : '') +
           (kind === 'layout'
             ? 'Select it in Layouts. ' +
               (result.packages.length

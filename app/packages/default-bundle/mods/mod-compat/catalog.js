@@ -1,3 +1,8 @@
+export function pluginTitle(name, title) {
+  if (name === 'multiagent-git') return 'Files & Git';
+  return (typeof title === 'string' && title.trim()) || name;
+}
+
 // Inspect the guest manifests without importing guest code, including when a
 // directory is added or refreshed while another mod is running.
 export function inspectDirectory(fs, path, directory) {

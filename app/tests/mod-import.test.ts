@@ -67,7 +67,7 @@ it('collects repeated placements, pane headers and transitive dialogs once and p
         file.endsWith('demo.json')
           ? json(root)
           : file.endsWith('mod.json')
-            ? '{}'
+            ? json({ title: file.endsWith('bar/mod.json') ? '  My Toolbar  ' : 'Dialog' })
             : (file.endsWith('bar/main.js') ? 'openOverlay({mod:"menu"});' : '') +
               'export default class Panel {}',
     };
@@ -75,6 +75,9 @@ it('collects repeated placements, pane headers and transitive dialogs once and p
       return JSON.stringify(value);
     }
     const build = () => plan(host, source, 'layout', 'demo', async () => '// example');
+    const standalone = await plan(host, source, 'plugin', 'bar', async () => '// example');
+    expect(standalone.packages).toEqual(['bar', 'menu']);
+    expect(standalone.title).toBe('My Toolbar');
     const result = await build();
     expect(result.packages).toEqual(['bar', 'header', 'menu']);
     expect(result.files.layout).toContain('"bottom"');

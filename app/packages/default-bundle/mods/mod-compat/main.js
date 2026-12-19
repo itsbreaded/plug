@@ -1,4 +1,4 @@
-import { choices } from './catalog.js';
+import { choices, pluginTitle } from './catalog.js';
 import { settings } from './settings.js';
 import { herdr, session } from './herdr.js';
 
@@ -153,7 +153,7 @@ export default {
       items(ctx) {
         const list = choices(ctx);
         return list.map(({ root, name, title, directory }) => {
-          const label = name === 'multiagent-git' ? 'Files & Git' : title;
+          const label = pluginTitle(name, title);
           const duplicate = list.some(
             (other) => other.root !== root && (other.title === title || other.name === name),
           );

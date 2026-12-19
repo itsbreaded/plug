@@ -329,7 +329,10 @@ try {
     await wait("!!q('[data-import] [role=status]')&&!q('[data-import] button.primary').disabled");
     const result = await ev("q('[data-import] [role=status]').innerText");
     console.log(choice, result.slice(0, 170));
-    assert.match(result, /Created imported-/);
+    if (choice === 'plugin/multiagent-git')
+      assert.ok(result.startsWith('Created Files & Git in your Plug profile. Enable Files & Git in Plugins.'));
+    else if (choice.startsWith('plugin/')) assert.ok(result.startsWith('Created ' + choice.slice(7) + ' in '));
+    else assert.match(result, /Created imported-/);
   }
   await sleep(4500);
   const file = join(run.appHome, 'mods/imported-files/views/files/main.js');
@@ -352,6 +355,24 @@ try {
     console.log('Opening', name);
     await wait("!!q('[data-compat=" + name + "]')");
     if (name === 'multiagent-git') {
+      const manifest = JSON.parse(
+        readFileSync(join(run.appHome, 'mods/imported-multiagent-git/mod.json'), 'utf8'),
+      );
+      assert.equal(manifest.title, 'Files & Git');
+      for (const width of [1280, 680]) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', {
+          width,
+          height: 800,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        await sleep(300);
+        await ev("q('.plug-tools .plug-tab-add')?.click()");
+        await wait("q('.plug-tools .plug-btn')?.offsetWidth>0");
+        assert.equal(await ev("q('.plug-tools .plug-btn').textContent.trim()"), 'Files & Git');
+        await cdp.screenshot(join(run.screensDir, 'git-title' + width + '.png'));
+        await ev("q('.plug-tools :popover-open')?.hidePopover()");
+      }
       await wait("!!q('[data-gpui=workspace-source-control]')");
       await ev("q('[data-gpui=workspace-source-control]').click()");
     }

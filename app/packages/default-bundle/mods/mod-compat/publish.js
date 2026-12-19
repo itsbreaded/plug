@@ -36,7 +36,7 @@ export async function catalog(host, dir) {
   if (result.code) throw Error('Choose a readable Herdr profile or mods directory.');
   return JSON.parse(result.stdout);
 }
-export function publish(fs, path, { userHome, token, source, id, files, packages, assets = [] }) {
+export function publish(fs, path, { userHome, token, source, id, title, files, packages, assets = [] }) {
   // Only the active profile can contain this freshly saved plugin setting.
   // An isolated app reports its profile as userHome. A custom installation
   // may instead use PLUG_HOME. Never infer trust from the directory shape.
@@ -161,7 +161,7 @@ export function publish(fs, path, { userHome, token, source, id, files, packages
     if (packages.length)
       create(
         path.join(dir, 'mod.json'),
-        JSON.stringify({ id, title: files.layout ? id + ' views' : id, enabledByDefault: false }, null, 2),
+        JSON.stringify({ id, title: files.layout ? id + ' views' : title, enabledByDefault: false }, null, 2),
       );
   } catch (e) {
     for (const f of owned.reverse())

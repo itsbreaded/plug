@@ -1,4 +1,5 @@
 import { compile, validName } from './compile.js';
+import { pluginTitle } from './catalog.js';
 
 const json = (value) => JSON.stringify(value, null, 2) + '\n';
 export function theme(raw) {
@@ -61,6 +62,7 @@ export async function plan(host, source, kind, name, readTemplate = template) {
   if (!validName(name) || !['theme', 'plugin', 'layout'].includes(kind) || !source[kind].includes(name))
     throw Error('Choose a source item.');
   const id = (kind === 'layout' ? 'imported-layout-' : 'imported-') + name.toLowerCase().replaceAll('.', '-');
+  let title;
   const files = {},
     packages = [],
     notes = new Set(),
@@ -125,7 +127,8 @@ export async function plan(host, source, kind, name, readTemplate = template) {
         continue;
       }
       const base = source.mods + '/' + mod + '/';
-      await read(base + 'mod.json');
+      const manifest = await read(base + 'mod.json');
+      if (kind === 'plugin' && mod === name) title = pluginTitle(mod, manifest.title);
       let output;
       try {
         output = await compile((file) => host.readText(base + file), queue, notes, assets);
@@ -186,5 +189,5 @@ export async function plan(host, source, kind, name, readTemplate = template) {
       [...notes].join('\n- ') +
       '\n';
   }
-  return { source, id, packages, files, preview, assets: [...assets], notes: [...notes] };
+  return { source, id, title, packages, files, preview, assets: [...assets], notes: [...notes] };
 }
