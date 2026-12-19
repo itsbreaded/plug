@@ -27,13 +27,14 @@ export function observe(world, history) {
     if (terminal.state === 'finished' || keep === false) continue;
     current.add(key);
     if (terminal.state !== 'live' || keep !== true) continue;
-    if (terminal.status?.app && previous !== pid) {
-      if (previous === undefined) additions.push([key, pid]);
+    const codex = /^(?:herdr:)?codex$/i.test(terminal.status?.app);
+    if (terminal.status?.app && (previous?.pid !== pid || previous.codex !== codex)) {
+      if (previous === undefined) additions.push([key, { pid, codex }]);
       else {
-        history.set(key, pid);
+        history.set(key, { pid, codex });
         changed = true;
       }
-    } else if (previous === pid && !terminal.status) {
+    } else if (previous?.pid === pid && !terminal.status) {
       // The agent exited in the original shell. Forget it even if the shell survives.
       history.delete(key);
       changed = true;
@@ -47,13 +48,13 @@ export function observe(world, history) {
       changed = true;
     }
   }
-  for (const [key, pid] of additions) {
+  for (const [key, observation] of additions) {
     if (history.size >= maxEntries) {
       const stale = [...history.keys()].find(k => !current.has(k));
       if (!stale) break;
       history.delete(stale);
     }
-    history.set(key, pid);
+    history.set(key, observation);
     changed = true;
   }
   return changed;
@@ -70,7 +71,7 @@ async function start(ctx) {
         const key = JSON.parse(row[0]);
         if (!Array.isArray(key) || key.length !== 4) return;
       } catch { return; }
-      history.set(row[0], row[1]);
+      history.set(row[0], { pid: row[1], codex: row[2] === 'codex' });
     }
   }
   histories.set(ctx, history);
@@ -84,7 +85,8 @@ async function start(ctx) {
     saving = (async () => {
       while (dirty && !ctx.signal.aborted) {
         dirty = false;
-        await ctx.storage.set({ version: 1, entries: [...history] });
+        await ctx.storage.set({ version: 1, entries: [...history].map(([key, { pid, codex }]) =>
+          codex ? [key, pid, 'codex'] : [key, pid]) });
       }
     })().catch(() => {
       // Keep observations in memory if this profile stops accepting writes.
@@ -100,7 +102,7 @@ function shellAfterAgent(world, terminal, history) {
   if (!history || terminal.status || terminal.state !== 'live') return false;
   const previous = history.get(binding(world, terminal));
   const exe = terminal.argv?.[0]?.split(/[\\/]/).pop();
-  return previous && previous !== terminal.raw.pid && /^(?:powershell|pwsh|cmd|bash|sh|zsh|fish)(?:\.exe)?$/i.test(exe);
+  return previous && previous.pid !== terminal.raw.pid && /^(?:powershell|pwsh|cmd|bash|sh|zsh|fish)(?:\.exe)?$/i.test(exe);
 }
 
 export function recoveryStatus(world, machine, history) {
@@ -123,12 +125,16 @@ export function recoveryStatus(world, machine, history) {
           : terminal.raw?.keep === true ? 'kept'
             : terminal.raw?.keep === false ? 'not_kept' : 'unknown';
       const shell = status === 'kept' && shellAfterAgent(world, terminal, history);
+      const key = shell ? binding(world, terminal) : null;
       panes.push({
+        binding: key, shellPid: shell ? terminal.raw.pid : null,
         machine: doc.machine, spaceId: space.id, tabId: tab.id, paneId: node.id,
         space: space.name || space.folder || 'Untitled Space',
         address, status: shell ? 'shell' : status,
         harness: connected && status !== 'finished' ? terminal?.status?.app || null : null,
-        reason: shell ? 'A shell reopened. The previous agent is no longer reporting. Check the pane before resuming manually.'
+        reason: shell && history.get(key)?.codex
+          ? 'A shell reopened. To choose your Codex conversation, run codex resume in this pane.'
+          : shell ? 'A shell reopened. The previous agent is no longer reporting. Check the pane before resuming manually.'
           : !connected ? 'Reconnect to check this terminal.'
           : !terminal ? 'Waiting for the terminal list.'
           : status === 'finished' ? 'Exited terminals stay closed.'
@@ -141,10 +147,24 @@ export function recoveryStatus(world, machine, history) {
   return panes;
 }
 
-function RecoveryPanel({ ctx }) {
+export function checkPane(ctx, pane, dismiss) {
+  if (ctx.signal.aborted || !pane.binding) return;
+  const world = ctx.api.getState().world;
+  const current = recoveryStatus(world, pane.machine, histories.get(ctx)).find(row =>
+    row.binding === pane.binding && row.shellPid === pane.shellPid && row.address === pane.address &&
+    row.spaceId === pane.spaceId && row.tabId === pane.tabId && row.paneId === pane.paneId);
+  if (!current) return;
+  const space = ctx.api.listSpaces().find(entry =>
+    entry.machine === pane.machine && entry.space.id === pane.spaceId);
+  if (!space) return;
+  dismiss();
+  ctx.api.focusPane(space.key, pane.tabId, pane.paneId);
+}
+
+function RecoveryPanel({ ctx, dismiss }) {
   const world = ctx.api.useWorld();
   const panes = recoveryStatus(world, undefined, histories.get(ctx));
-  return panes.length ? ctx.html`<${RecoveryList} ctx=${ctx} panes=${panes} />`
+  return panes.length ? ctx.html`<${RecoveryList} ctx=${ctx} panes=${panes} onCheck=${dismiss && (pane => checkPane(ctx, pane, dismiss))} />`
     : ctx.html`<p>${world.connected ? 'No panes to check.' : 'Could not connect to herdr-core.'}</p>`;
 }
 
@@ -154,7 +174,7 @@ export default {
     recovery: {
       slot: 'plugin.info',
       title: 'Terminal recovery',
-      render: ctx => ctx.html`<${RecoveryPanel} ctx=${ctx} />`,
+      render: (ctx, placement) => ctx.html`<${RecoveryPanel} ctx=${ctx} dismiss=${placement?.dismiss} />`,
     },
   },
 };

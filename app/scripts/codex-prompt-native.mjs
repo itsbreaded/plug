@@ -184,7 +184,21 @@ supports_websockets = false
     await focus(pane.terminal);
     checks.notificationFocus = true;
     invoke(['tab', 'close', '--tab', other.tabId]);
-    await checkRecovery(pane, open);
+    const secondPrompt = 'Review the second fixture independently.';
+    const neighbor = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
+      cwd: run.workDir, argv: [exe, '--no-daemon', secondPrompt], focus: true,
+      env: { CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only',
+        OPENAI_BASE_URL: `http://127.0.0.1:${model.address().port}/v1` },
+    }));
+    await focus(neighbor.terminal);
+    await host.cdp.waitFor(`window.__plug.kernel.getState().world.terminals.some(t =>
+      t.address === ${JSON.stringify(neighbor.terminal)} && t.status?.app === 'codex' && t.status.state === 'done')`,
+      { label: 'second Codex completion', timeoutMs: 20000 });
+    assert.equal(calls.filter(call => userInput(call).includes(secondPrompt)).length, 1);
+    assert.equal(codexCoverage().liveReports, 2);
+    invoke(['pane', 'focus', '--pane', pane.paneId]);
+    await focus(pane.terminal);
+    await checkRecovery(pane, neighbor, open);
   }
   await sleep(450);
   matchingRequests = calls.filter((request) => userInput(request).some(isPrompt)).length;
@@ -210,7 +224,7 @@ function codexCoverage() {
   return invoke(['integration', 'list']).find(row => row.harness === 'codex');
 }
 
-async function checkRecovery(pane, open) {
+async function checkRecovery(pane, neighbor, open) {
   const id = core.manifest.coreId;
   const read = (...args) => {
     verifyNoDefaultEndpoint(run);
@@ -219,6 +233,10 @@ async function checkRecovery(pane, open) {
     return JSON.parse(reply.stdout);
   };
   const before = read('get', pane.terminal);
+  const second = read('get', neighbor.terminal);
+  assert.equal(second.cwd, before.cwd);
+  assert.notEqual(neighbor.terminal, pane.terminal);
+  assert.notEqual(second.pid, before.pid);
   assert.equal(before.keep, true);
   assert.equal(before.cwd, run.workDir);
   await host.close();
@@ -244,20 +262,49 @@ async function checkRecovery(pane, open) {
   assert.equal(after.status?.app, undefined);
   assert.equal(invoke(['agent', 'list']).length, 0);
   assert.equal(codexCoverage().liveReports, 0);
-  assert.equal(invoke(['pane', 'list']).length, 1);
+  assert.equal(invoke(['pane', 'list']).length, 2);
+  const other = read('get', neighbor.terminal);
+  assert.equal(other.created_ms, second.created_ms);
+  assert.equal(other.cwd, second.cwd);
+  assert.notEqual(other.pid, second.pid);
   const { cdp } = host;
+  invoke(['pane', 'focus', '--pane', neighbor.paneId]);
+  const active = address => cdp.waitFor('window.__plug.kernel.getActiveAddress() === ' + JSON.stringify(address),
+    { label: 'selected pane ' + address });
+  await active(neighbor.terminal);
   await cdp.evaluate("window.__plug.kernel.getApi().openOverlay('settings:plugins'); true");
   const button = "document.querySelector('[data-plugin-id=session-restoration] .plug-plugin-info-button')";
   await cdp.waitFor('!!' + button, { label: 'Session Restoration plugin' });
   await cdp.evaluate(button + '.click()');
   await cdp.waitFor("document.querySelector('dialog[open] li')?.textContent.includes('Check pane')",
     { label: 'shell fallback after a Codex report', timeoutMs: 5000 });
+  const checkButton = target => `document.querySelector(${JSON.stringify('dialog[open] li button[aria-label="Check pane ' + target.terminal + '"]')})`;
+  const check = checkButton(pane);
+  await cdp.waitFor('!!' + check + ' && !!' + checkButton(neighbor), { label: 'two separate shell warnings' });
+  assert.equal(await cdp.evaluate(check + ".closest('li').textContent.includes('codex resume')"), true);
   for (const width of [1280, 440]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
     await sleep(150);
     assert.equal(await cdp.evaluate("Array.from(document.querySelectorAll('dialog[open] li')).every(row => row.scrollWidth <= row.clientWidth)"), true);
     await cdp.screenshot(join(run.screensDir, 'recovery-' + width + '.png'));
   }
+  await active(neighbor.terminal);
+  await cdp.evaluate(check + '.click()');
+  await cdp.waitFor("!document.querySelector('dialog[open]') && !window.__plug.kernel.getState().overlay",
+    { label: 'recovery navigation dismissed settings' });
+  await active(pane.terminal);
+  assert.equal(read('get', pane.terminal).pid, after.pid);
+  assert.equal(codexCoverage().liveReports, 0);
+  await cdp.evaluate("window.__plug.kernel.getApi().openOverlay('settings:plugins'); true");
+  await cdp.waitFor('!!' + button);
+  await cdp.evaluate(button + '.click()');
+  await cdp.waitFor('!!' + checkButton(neighbor));
+  await cdp.evaluate(checkButton(neighbor) + '.click()');
+  await active(neighbor.terminal);
+  assert.equal(read('get', neighbor.terminal).pid, other.pid);
+  assert.equal(codexCoverage().liveReports, 0);
+  checks.sameDirectory = true;
+  checks.checkPaneNavigation = true;
   checks.shellWarning = true;
   checks.restartedProgram = after.argv[0];
   checks.conversationResumed = false;

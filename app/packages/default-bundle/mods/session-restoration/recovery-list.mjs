@@ -6,7 +6,7 @@ const states = {
   unknown: { label: 'Unknown', color: 'var(--plug-blocked)' },
 };
 
-export function RecoveryList({ ctx, panes }) {
+export function RecoveryList({ ctx, panes, onCheck }) {
   const { html } = ctx;
   return html`<div>
     <p className="plug-hint">Enabled terminals can reopen after a loss. The agent must register a resume command to restore its conversation. Otherwise a shell opens.</p>
@@ -19,10 +19,13 @@ export function RecoveryList({ ctx, panes }) {
         <span style=${{overflowWrap:'anywhere'}}>${pane.space} <span style=${{ color:'var(--plug-muted)', marginLeft:4 }}>${pane.address}</span>
           ${pane.reason || pane.harness ? html`<div className="plug-hint">${pane.reason || pane.harness + ' conversation recovery is unconfirmed.'}</div>` : null}
         </span>
-        <span style=${{ display:'flex', alignItems:'center', gap:7 }}>
+        ${pane.status === 'shell' && onCheck
+          ? html`<button type="button" className="plug-btn" style=${{ color:state.color }}
+              aria-label=${'Check pane ' + pane.address} onClick=${() => onCheck(pane)}>${state.label}</button>`
+          : html`<span style=${{ display:'flex', alignItems:'center', gap:7 }}>
           <span aria-hidden="true" style=${{ width:7, height:7, borderRadius:'50%', background:state.color }}></span>
           ${state.label}
-        </span>
+        </span>`}
       </li>`;
     })}
   </ul></div>`;

@@ -113,7 +113,7 @@ For a custom Settings page, read `api.notificationSound(event)` for `done`, `blo
 
 ## Plugin mods
 
-In the default Layout, the first line of `description` is the summary in the Plugins list. Use additional paragraphs for details, separated by `\n` in JSON. The info icon opens the full text even while the plugin is disabled. An enabled plugin can add a `plugin.info` panel for read-only details such as live status. Reserve `settings` fields and the `settings.plugin` panel for editable controls. The settings header offers the same information popup.
+In the default Layout, the first line of `description` is the summary in the Plugins list. Use additional paragraphs for details, separated by `\n` in JSON. The info icon opens the full text even while the plugin is disabled. An enabled plugin can add a `plugin.info` panel for read-only details such as live status. For explicit navigation to an existing pane, recheck the target, then call the optional `placement.dismiss()` to leave Settings before focusing it. Keep the information usable in Layouts that omit this callback. Reserve `settings` fields and the `settings.plugin` panel for editable controls. The settings header offers the same information popup.
 
 Start from `packages/mod-template/`. Plug offers [optional storage](#plugin-data-and-credentials)
 for settings, data and credentials. A plugin is a folder

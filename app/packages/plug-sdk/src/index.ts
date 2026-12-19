@@ -412,6 +412,8 @@ export interface PluginCommand {
 }
 
 export interface PluginPlacement {
+  /** Leave the hosting surface after an explicit navigation request. */
+  dismiss?(): void;
   itemId?: string;
   dock?: {
     expanded: boolean;

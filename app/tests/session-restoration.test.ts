@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import plugin, { observe, recoveryStatus } from '../packages/default-bundle/mods/session-restoration/main.js';
+import plugin, { checkPane, observe, recoveryStatus } from '../packages/default-bundle/mods/session-restoration/main.js';
 
 it('separates terminal keep from agent reports and avoids stale remote status', () => {
   const machines = [{ name: 'peer', connected: true }];
@@ -89,6 +89,49 @@ it('persists only identity data, serializes changes and forgets finished termina
   terminal.state = 'live';
   update(world);
   expect(storage.set).toHaveBeenCalledTimes(2);
+});
+
+it('shows the Codex picker hint only for the last observed harness in that shell', () => {
+  const { terminal, update, row } = fixture();
+  terminal.status = { app: 'herdr:Codex' };
+  update();
+  terminal.raw.pid++;
+  terminal.status = null;
+  expect(row().reason).toContain('codex resume');
+  terminal.status = { app: 'codex' };
+  update();
+  terminal.status = { app: 'other' };
+  expect(update()).toBe(true);
+  terminal.status = null;
+  terminal.raw.pid++;
+  expect(row().reason).not.toContain('codex resume');
+});
+
+it('rechecks the shell and placement before leaving settings, including legacy records', async () => {
+  const { world, terminal, peer, row, update } = fixture();
+  update();
+  terminal.status = null;
+  terminal.raw.pid++;
+  const snapshot = row();
+  const dismiss = vi.fn();
+  const focusPane = vi.fn();
+  const ctx = { signal: new AbortController().signal,
+    storage: { get: async () => ({ version: 1, entries: [['["local","first","t1",123]', 10]] }) },
+    api: { bridge: { onWorld: vi.fn() }, getState: () => ({ world }), focusPane,
+      listSpaces: () => [{ machine: 'peer', space: { id: 's' }, key: 'key' }] } };
+  await plugin.start(ctx);
+  peer.raw.id = 'different';
+  checkPane(ctx, snapshot, dismiss);
+  peer.raw.id = 'first';
+  terminal.raw.pid++;
+  checkPane(ctx, snapshot, dismiss);
+  terminal.raw.pid--;
+  checkPane(ctx, { ...snapshot, tabId: 'moved' }, dismiss);
+  expect(dismiss).not.toHaveBeenCalled();
+  expect(focusPane).not.toHaveBeenCalled();
+  checkPane(ctx, snapshot, dismiss);
+  expect(dismiss).toHaveBeenCalledOnce();
+  expect(focusPane).toHaveBeenCalledWith('key', 'tab', 'p');
 });
 
 it('bounds observations without rewriting unchanged oversized snapshots', () => {

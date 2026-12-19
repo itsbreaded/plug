@@ -3168,7 +3168,7 @@ export default function createLayout(api) {
       <div className="plug-modal-body">
         ${(plugin.description || (views.length ? '' : 'This plugin does not provide a description.'))
           .split(/\n+/).filter(Boolean).map((paragraph, index) => html`<p key=${index}>${paragraph}</p>`)}
-        ${views.map(view => api.renderPluginPanels('plugin.info', {}, view))}
+        ${views.map(view => api.renderPluginPanels('plugin.info', { dismiss: () => api.openOverlay(null) }, view))}
       </div>
     </dialog>`;
   }
