@@ -16,10 +16,63 @@ const fixture = () => {
   vi.spyOn(service, 'getSnapshot').mockReturnValue(snapshot);
   const action = vi.spyOn(service, 'action').mockResolvedValue({ ok: true });
   const render = vi.fn(async (): Promise<unknown> => ({ machine: 'remote', spaceId: 's', tabId: 't', paneId: 'p' }));
-  const dispatch = new AutomationDispatcher(service, render, () => 'fixture', () => ({})).dispatch;
+  const dispatcher = new AutomationDispatcher(service, render, () => 'fixture', () => ({}));
+  const dispatch = dispatcher.dispatch;
   const context = { caller: {}, signal: new AbortController().signal, emit: vi.fn(), started: vi.fn() };
-  return { service, snapshot, dispatch, context, action, render };
+  return { service, snapshot, dispatch, context, action, render, dispatcher };
 };
+
+describe('automation event streams', () => {
+  it('keeps changes made during renderer selection and deduplicates repeated snapshots', async () => {
+    const { dispatch, dispatcher, service, snapshot, context } = fixture();
+    const controller = new AbortController();
+    const stream = dispatch('events.subscribe', {}, { ...context, signal: controller.signal });
+    const next = structuredClone(snapshot);
+    const space = next.docs[0].spaces[0];
+    space.tabs[0].root.size = { px: 250 };
+    space.tabs.unshift({ id: 'first', root: { type: 'block', id: 'other', content: {} } });
+    next.docs[0].spaces.unshift({ id: 'before', tabs: [] });
+    dispatcher.localChange('provider.changed', { revision: 1 });
+    vi.mocked(service.getSnapshot).mockReturnValue(next);
+    service.emit('snapshot', next);
+    await vi.waitFor(() => expect(context.emit).toHaveBeenCalled());
+    const calls = context.emit.mock.calls;
+    expect(calls[0]).toMatchObject(['session.snapshot', 0, { seq: 0, spaces: [{ spaceId: 's' }, { spaceId: 's' }] }]);
+    expect(calls[1]).toEqual(['provider.changed', 1, { revision: 1 }]);
+    expect(context.emit).toHaveBeenCalledWith('space.changed', expect.any(Number), expect.objectContaining({ spaceId: 's', index: 1 }));
+    expect(context.emit).toHaveBeenCalledWith('tab.changed', expect.any(Number), expect.objectContaining({ tabId: 't', index: 1 }));
+    expect(calls.map(call => call[1])).toEqual(calls.map((_, index) => index));
+    const count = calls.length;
+    service.emit('snapshot', structuredClone(next));
+    expect(calls).toHaveLength(count);
+    const resize = structuredClone(next);
+    resize.docs[0].spaces[1].tabs[1].root.size = { px: 275 };
+    service.emit('snapshot', resize);
+    expect(calls.slice(count)).toMatchObject([['tab.changed', count, { root: { px: 275 } }]]);
+    controller.abort();
+    await expect(stream).rejects.toMatchObject({ code: 'cancelled' });
+  });
+
+  it('reports a remote disconnect to the selected machine without disclosing raw machine data', async () => {
+    const { dispatch, service, snapshot, context } = fixture();
+    const controller = new AbortController();
+    const wait = dispatch('events.wait', { machine: 'remote', family: 'machine' },
+      { ...context, signal: controller.signal });
+    service.emit('snapshot', { ...snapshot, machines: [{ name: 'remote', connected: false, raw: { private: true } }] });
+    controller.abort();
+    await expect(wait).resolves.toMatchObject({ event: 'machine.connectivity', data: { machine: 'remote', connected: false } });
+    expect(JSON.stringify(await wait)).not.toContain('private');
+  });
+
+  it.each(['count', 'bytes'])('ends a subscription on %s overflow during the snapshot', async limit => {
+    const { dispatch, dispatcher, context } = fixture();
+    const stream = dispatch('events.subscribe', {}, context);
+    if (limit === 'bytes') dispatcher.localChange('view.changed', { activeSpace: 'x'.repeat(1024 * 1024) });
+    else for (let i = 0; i < 257; i++) dispatcher.localChange('provider.changed', { revision: i });
+    await expect(stream).rejects.toMatchObject({ code: 'events_lost' });
+    expect(context.emit).not.toHaveBeenCalled();
+  });
+});
 
 describe('automation targeting', () => {
   it('inherits the caller directory only on the matching machine', async () => {

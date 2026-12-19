@@ -48,6 +48,10 @@ Use `plug pane link activate` with the same flags to offer the URL to a [plugin 
 
 JSON output uses a `result` or structured `error` envelope. Exit codes are 0 for success, 2 for bad arguments, 3 for endpoint or protocol failure, 4 for target failure, 5 for conflict or unavailable capability, 6 for timeout or cancellation, and 1 for other failures, including uncertain or partial effects. Inspect a fresh snapshot after uncertain mutations or an interrupted subscription. `pane.run` reports delivery to the terminal. Observe the output or program status for the process outcome.
 
+Use `plug events subscribe --family tab --tab <id> --json` to watch a Tab across clients. The first frame contains a full `session.snapshot`. Apply subsequent matching events in sequence order. The shared structure and sequence are captured before querying the renderer, so local selection can already reflect a queued view change. Gaps between filtered sequence numbers are normal.
+
+Space and Tab rows include a zero-based `index` within their parent. A reorder can change several indices. A `tab.changed` event includes the public pane tree in `root`, including split weights and pixel sizes. Machine connectivity events identify the affected machine (`null` for local). Reconnect and take a fresh snapshot after `events_lost` or a broken stream.
+
 For an agent prompt, use `plug agent prompt --pane <id> --session-id <session> --text <text> --json` when live capabilities list guarded prompt delivery. Stock hc 0.1.23 reports this capability as unavailable because it cannot enforce both the draft and session guards for an ordered harness-specific submission.
 
 Use [agent views](#agent-views) to show a temporary subset of agent families in the sidebar.

@@ -9,7 +9,7 @@ import type { AutomationDispatch } from './automation-server';
 import { listPanes, qualifyAddress } from './doc-tree';
 import type { WorldService } from './world-service';
 
-type Resource = Target & { name?: string; cwd?: string; stale: boolean };
+type Resource = Target & { index?: number; root?: unknown; name?: string; cwd?: string; stale: boolean };
 type Structure = { spaces: Resource[]; tabs: Resource[]; panes: Resource[] };
 type Change = { event: string; seq: number; data: Params };
 type Renderer = (call: RendererCall, signal: AbortSignal) => Promise<unknown>;
@@ -24,16 +24,21 @@ function providerBinding(commands: unknown, method: string) {
   return { owner, id, resultKey, remote: record(input) && record(input.properties) && Object.hasOwn(input.properties, 'machine') };
 }
 
-function structure(world: WorldSnapshot): Structure {
+function machineRows(world: WorldSnapshot) {
+  return [{ machine: null, connected: world.connected }, ...world.machines.map(({ name, connected, state }) =>
+    ({ machine: name, connected: world.connected && connected === true, state }))];
+}
+
+function structure(world: WorldSnapshot, includeTree = false): Structure {
   const rows: Structure = { spaces: [], tabs: [], panes: [] };
   for (const doc of world.docs) {
     const stale = !world.connected || Boolean(doc.error);
-    for (const space of doc.spaces) {
+    for (const [index, space] of doc.spaces.entries()) {
       const parent = { machine: doc.machine, spaceId: space.id, stale };
-      rows.spaces.push({ ...parent, name: space.name, cwd: space.folder });
-      for (const tab of space.tabs) {
+      rows.spaces.push({ ...parent, index, name: space.name, cwd: space.folder });
+      for (const [tabIndex, tab] of space.tabs.entries()) {
         const entry = { ...parent, tabId: tab.id };
-        rows.tabs.push({ ...entry, name: tab.name });
+        rows.tabs.push({ ...entry, index: tabIndex, name: tab.name, ...(includeTree && { root: publicTree(tab.root) }) });
         for (const pane of listPanes(tab.root)) {
           rows.panes.push({ ...entry, paneId: pane.id, name: pane.title,
             terminal: pane.content.terminal ? qualifyAddress(doc.machine, pane.content.terminal) : null });
@@ -51,8 +56,8 @@ function matches(row: Target, params: Params): boolean {
 
 function publicTree(node: LayoutNode): unknown {
   return node.type === 'block'
-    ? { id: node.id, type: node.type, name: node.title, terminal: node.content.terminal, size: node.size?.weight }
-    : { id: node.id, type: node.type, size: node.size?.weight, children: node.children.map(publicTree) };
+    ? { id: node.id, type: node.type, name: node.title, terminal: node.content.terminal, size: node.size?.weight, px: node.size?.px }
+    : { id: node.id, type: node.type, size: node.size?.weight, px: node.size?.px, children: node.children.map(publicTree) };
 }
 
 export class AutomationDispatcher {
@@ -76,8 +81,8 @@ export class AutomationDispatcher {
   private onWorld(next: WorldSnapshot) {
     const previous = this.previous;
     this.previous = next;
-    const previousRows = structure(previous);
-    const currentRows = structure(next);
+    const previousRows = structure(previous, true);
+    const currentRows = structure(next, true);
     for (const scope of ['spaces', 'tabs', 'panes'] as const) {
       const family = scope.slice(0, -1);
       const key = (row: Resource) => JSON.stringify([row.machine, row.spaceId, row.tabId, row.paneId]);
@@ -92,10 +97,12 @@ export class AutomationDispatcher {
         if (!newRows.has(id) && next.connected && doc && !doc.error) this.publish(`${family}.closed`, row);
       }
     }
-    if (next.connected !== previous.connected || JSON.stringify(next.machines.map(({ name, connected }) => [name, connected])) !==
-      JSON.stringify(previous.machines.map(({ name, connected }) => [name, connected]))) {
-      this.publish('machine.connectivity', { connected: next.connected });
+    const machines = new Map(machineRows(previous).map(row => [row.machine, row]));
+    for (const row of machineRows(next)) {
+      if (JSON.stringify(machines.get(row.machine)) !== JSON.stringify(row)) this.publish('machine.connectivity', row);
+      machines.delete(row.machine);
     }
+    for (const machine of machines.keys()) this.publish('machine.connectivity', { machine, connected: false, removed: true });
     const before = new Map(previous.terminals.map((item) => [item.address, item]));
     for (const terminal of next.terminals) {
       const prior = before.get(terminal.address);
@@ -117,16 +124,18 @@ export class AutomationDispatcher {
   }
 
   private async snapshot(context: Context) {
-    const local = await this.local(context);
+    // Capture the public world and watermark before renderer IPC. Advancing
+    // the watermark after IPC would discard queued provider and view changes.
     const world = this.world.getSnapshot();
-    return {
-      instance: this.instance(), seq: this.sequence, connected: world.connected, local,
-      machines: [{ machine: null, connected: world.connected }, ...world.machines.map(({ name, connected, state }) => ({ machine: name, connected, state }))],
+    const snapshot = {
+      instance: this.instance(), seq: this.sequence, connected: world.connected,
+      machines: machineRows(world),
       docs: world.docs.map((doc) => ({ machine: doc.machine, stale: !world.connected || Boolean(doc.error),
         spaces: doc.spaces.map((space) => ({ id: space.id, name: space.name, cwd: space.folder,
           tabs: space.tabs.map((tab) => ({ id: tab.id, name: tab.name, root: publicTree(tab.root) })) })) })),
       ...structure(world),
     };
+    return { ...snapshot, local: await this.local(context) };
   }
 
   private async context(context: Context) {

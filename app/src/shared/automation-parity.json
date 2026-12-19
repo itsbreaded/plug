@@ -474,8 +474,8 @@
   },
   "events.subscribe": {
     "owner": "Event and wait broker",
-    "status": "Partial · structure and sequence verified",
-    "check": "test snapshot boundary, external edit, overflow, output registration race and cancellation"
+    "status": "Partial · shared structure, reorder, sequence and snapshot queue verified",
+    "check": "Verify sustained slow subscribers on both transports, focus changes and agent updates."
   },
   "events.wait": {
     "owner": "Event and wait broker",
@@ -489,7 +489,7 @@
   },
   "integration.list": {
     "owner": "Harness provider (D-065)",
-    "status": "Partial · [five Windows launchers, optional reviewed Codex guidance and manual fallback](research/plug-app-verification.md#startup-guidance)",
+    "status": "Partial · [six Windows launchers, optional reviewed Codex guidance and manual fallback](research/plug-app-verification.md#startup-guidance)",
     "check": "Verify live report counts separately from launcher versions and Windows recovery results. Still verify stable session identity, replaced sessions and isolated hooks."
   },
   "integration.install": {

@@ -753,7 +753,23 @@ try {
     assert.notEqual(discovery.pid, info.pid);
     await observe([space.tabId, tab.tabId]);
     const move = ['tab', 'move', '--tab', tab.tabId, '--position', 'before', '--peer'];
-    assert.equal(call([...move, space.tabId]).moved, true);
+    const reorder = startCli(['events', 'subscribe', '--family', 'tab', '--tab', tab.tabId]);
+    const deadline = setTimeout(() => reorder.child.kill(), 20000);
+    try {
+      const snapshot = JSON.parse((await reorder.lines.next()).value);
+      assert.equal(snapshot.event, 'session.snapshot');
+      assert.equal(snapshot.data.tabs.find(item => item.tabId === tab.tabId).index, 1);
+      assert.equal(call([...move, space.tabId], observer).moved, true);
+      const moved = JSON.parse((await reorder.lines.next()).value);
+      assert.equal(moved.event, 'tab.changed');
+      assert.equal(moved.data.tabId, tab.tabId);
+      assert.equal(moved.data.index, 0);
+      assert.ok(moved.seq > snapshot.seq);
+      checks.externalTabOrderEvent = true;
+    } finally {
+      clearTimeout(deadline);
+      reorder.child.kill();
+    }
     assert.deepEqual(order(), [tab.tabId, space.tabId]);
     assert.deepEqual(bindings(), originalBindings);
     await observe(order());
