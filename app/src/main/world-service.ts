@@ -250,6 +250,9 @@ export class WorldService extends EventEmitter {
   private readonly newRemoteTerminalSeen = new Map<string, number>();
   private readonly unclaimed = new Map<number, Buffer[]>();
   private unclaimedBytes = 0;
+  // A single socket read can resolve the RPC and deliver DATA and CLOSE
+  // before the awaiting caller gets to register its channel.
+  private readonly openingChannels = new Set<Set<number>>();
   private readonly programNames: ReadonlyMap<string, string>;
   private readonly lastActivity = new Map<string, { sig: string; program?: string; created?: number }>();
   private hasSnapshot = false;
@@ -327,6 +330,7 @@ export class WorldService extends EventEmitter {
     this.attachInFlight.clear();
     this.newRemoteTerminals.clear();
     this.newRemoteTerminalSeen.clear();
+    this.openingChannels.clear();
     this.unclaimed.clear();
     this.unclaimedBytes = 0;
     const client = this.client;
@@ -432,22 +436,29 @@ export class WorldService extends EventEmitter {
     client.on('close', (info: { reason?: string }) => this.onDisconnected(client, info?.reason || 'closed'));
   }
 
+  private takeUnclaimed(channel: number): Buffer[] {
+    const chunks = this.unclaimed.get(channel) ?? [];
+    this.unclaimed.delete(channel);
+    for (const chunk of chunks) this.unclaimedBytes -= chunk.length;
+    return chunks;
+  }
+
   private async subscribeStatus(client: CoreClient): Promise<void> {
+    const closed = new Set<number>();
+    this.openingChannels.add(closed);
     try {
       const { channel } = await client.request<{ channel?: number }>('events.subscribe');
       if (this.client !== client || typeof channel !== 'number' || channel <= 0) return;
+      if (closed.has(channel)) throw new Error('status channel closed while subscribing');
       this.statusChannel = channel;
       this.statusDecoder = new StringDecoder('utf8');
       this.statusLine = '';
-      const buffered = this.unclaimed.get(channel);
-      this.unclaimed.delete(channel);
-      for (const chunk of buffered ?? []) {
-        this.unclaimedBytes -= chunk.length;
-        this.onStreamData(channel, chunk);
-      }
+      for (const chunk of this.takeUnclaimed(channel)) this.onStreamData(channel, chunk);
     } catch (error) {
       // Older cores or a lost subscription still have terminal-list polling.
       if (this.client === client) this.log('status-subscribe-failed', { error: errorMessage(error) });
+    } finally {
+      this.openingChannels.delete(closed);
     }
   }
 
@@ -542,6 +553,7 @@ export class WorldService extends EventEmitter {
     this.attachInFlight.clear();
     this.newRemoteTerminals.clear();
     this.newRemoteTerminalSeen.clear();
+    this.openingChannels.clear();
     this.unclaimed.clear();
     this.unclaimedBytes = 0;
     this.snapshot = {
@@ -1942,20 +1954,29 @@ export class WorldService extends EventEmitter {
     const keepRemoteGrid = !!(current?.cols && current.rows) && !headlessGrid;
     const attachCols = keepRemoteGrid ? (current?.cols ?? cols) : cols;
     const attachRows = keepRemoteGrid ? (current?.rows ?? rows) : rows;
-    const response = await client.request<RawAttachResult>('terminal.attach', {
-      terminal: address,
-      cols: attachCols,
-      rows: attachRows,
-      display: sanitizeDisplay(opts.display),
-      history: Number.isFinite(history) ? history : 1000,
-      observe: false,
-      resize_notifications: false,
-      resumed: false,
-    });
+    const closed = new Set<number>();
+    this.openingChannels.add(closed);
+    let response: RawAttachResult;
+    try {
+      response = await client.request<RawAttachResult>('terminal.attach', {
+        terminal: address,
+        cols: attachCols,
+        rows: attachRows,
+        display: sanitizeDisplay(opts.display),
+        history: Number.isFinite(history) ? history : 1000,
+        observe: false,
+        resize_notifications: false,
+        resumed: false,
+      });
+    } finally {
+      this.openingChannels.delete(closed);
+    }
     if (!response || !Number.isInteger(response.channel) || response.channel <= 0) {
       throw new Error('terminal.attach did not return a valid stream channel');
     }
     const channel = response.channel;
+    if (this.client !== client || closed.has(channel)) throw new Error('terminal stream closed while attaching');
+    const buffered = this.takeUnclaimed(channel);
     if ((this.detachEpochs.get(address) ?? 0) !== epoch) {
       try {
         client.closeStream(channel);
@@ -1996,14 +2017,7 @@ export class WorldService extends EventEmitter {
       history,
       startupCredit,
     });
-    const buffered = this.unclaimed.get(channel);
-    if (buffered) {
-      this.unclaimed.delete(channel);
-      for (const chunk of buffered) {
-        this.unclaimedBytes -= chunk.length;
-        this.onStreamData(channel, chunk);
-      }
-    }
+    for (const chunk of buffered) this.onStreamData(channel, chunk);
     return {
       address,
       channel,
@@ -2041,6 +2055,7 @@ export class WorldService extends EventEmitter {
     }
     const address = this.channelToAddress.get(channel);
     if (!address) {
+      if (!this.openingChannels.size) return;
       const list = this.unclaimed.get(channel) || [];
       list.push(buf);
       this.unclaimedBytes += buf.length;
@@ -2068,7 +2083,11 @@ export class WorldService extends EventEmitter {
       return;
     }
     const address = this.channelToAddress.get(channel);
-    if (!address) return;
+    if (!address) {
+      this.takeUnclaimed(channel);
+      for (const closed of this.openingChannels) closed.add(channel);
+      return;
+    }
     const stream = this.streams.get(address);
     if (stream) {
       this.streams.delete(address);

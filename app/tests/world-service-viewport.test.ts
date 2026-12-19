@@ -30,6 +30,9 @@ interface StreamState {
 
 interface ServiceInternals {
   client: FakeClient;
+  unclaimedBytes: number;
+  statusChannel: number | null;
+  subscribeStatus(client: FakeClient): Promise<void>;
   streams: Map<string, StreamState>;
   channelToAddress: Map<number, string>;
   newRemoteTerminals: Set<string>;
@@ -59,6 +62,19 @@ function createService() {
 }
 
 describe('core reconnection', () => {
+  it('discards an already closed status subscription and its early reports', async () => {
+    const { internals, client } = createService();
+    client.request.mockImplementation(async () => ({ channel: 40 }));
+    const subscribing = internals.subscribeStatus(client);
+    internals.onStreamData(40, Buffer.from('stale'));
+    internals.onStreamClose(40, 'gone');
+    await subscribing;
+    expect(internals.statusChannel).toBeNull();
+    expect(internals.unclaimedBytes).toBe(0);
+    internals.onStreamData(40, Buffer.from('late'));
+    expect(internals.unclaimedBytes).toBe(0);
+  });
+
   it.each(['existing', 'replacement'])('waits for fresh placement before publishing a connected %s core', async id => {
     const { service, client, internals } = createService();
     const stale = { address: 't1', id: 't1', machine: null, labels: {}, state: 'live', created_ms: 1,
@@ -86,6 +102,27 @@ describe('core reconnection', () => {
 });
 
 describe('remote attach preservation', () => {
+  it('rejects a close in the attach reply batch without losing a concurrent paint', async () => {
+    const { service, internals, client } = createService();
+    const paint: string[] = [];
+    service.on('stream-data', event => paint.push(event.data.toString()));
+    let channel = 40;
+    client.request.mockImplementation(async () => ({ channel: ++channel }));
+    const opts = { cols: 80, rows: 24, history: 0 };
+    const first = service.attachTerminal('t1', opts);
+    const other = service.attachTerminal('t2', opts);
+    internals.onStreamData(41, Buffer.from('stale'));
+    internals.onStreamData(42, Buffer.from('other'));
+    internals.onStreamClose(41, 'gone');
+    await expect(first).rejects.toThrow('closed while attaching');
+    await expect(other).resolves.toMatchObject({ channel: 42 });
+    expect(internals.unclaimedBytes).toBe(0);
+    const retry = service.attachTerminal('t1', opts);
+    internals.onStreamData(43, Buffer.from('new'));
+    await expect(retry).resolves.toMatchObject({ channel: 43, alreadyAttached: false });
+    expect(paint).toEqual(['other', 'new']);
+  });
+
   it('deduplicates concurrent attaches and preserves a remote grid', async () => {
     const { service, client } = createService();
     const get = Promise.withResolvers<{ cols: number; rows: number }>();
