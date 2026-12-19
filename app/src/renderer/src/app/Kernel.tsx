@@ -8,6 +8,7 @@ import { TerminalPane } from './TerminalPane';
 import { resolveBackground, useBackgroundImage } from './TerminalBackdrop';
 import { sampleArtwork, sampleGradient } from './imagePalette';
 import { themeCssVariables } from './theme';
+import { TitleBar } from './TitleBar';
 import { installTooltips } from './tooltip';
 import { listPanes, listSpaces, listTabs, paneAddress, statusTone } from './world-utils';
 
@@ -382,94 +383,6 @@ function useGlobalKeys(kernel: Kernel): void {
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [kernel]);
-}
-
-function TitleBar(): React.ReactElement {
-  const [maximized, setMaximized] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    void window.plug
-      .isWindowMaximized()
-      .then((result) => {
-        if (alive) setMaximized(result.maximized);
-      })
-      .catch(() => {});
-    const unsubscribe = window.plug.onWindowMaximized((value) => {
-      if (alive) setMaximized(value);
-    });
-    return () => {
-      alive = false;
-      unsubscribe();
-    };
-  }, []);
-  const toggleMaximize = () => {
-    void window.plug
-      .windowToggleMaximize()
-      .then((result) => setMaximized(result.maximized))
-      .catch(() => {});
-  };
-  return (
-    <div className="plug-titlebar">
-      <div className="plug-titlebar-controls">
-        <button
-          type="button"
-          className="plug-titlebar-btn"
-          aria-label="Minimize"
-          title="Minimize"
-          onClick={() => void window.plug.windowMinimize()}
-        >
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M1 5h8" stroke="currentColor" strokeWidth="1" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          className="plug-titlebar-btn"
-          aria-label={maximized ? 'Restore' : 'Maximize'}
-          title={maximized ? 'Restore' : 'Maximize'}
-          onClick={toggleMaximize}
-        >
-          {maximized ? (
-            <svg
-              width="10"
-              height="10"
-              viewBox="0 0 10 10"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1"
-              aria-hidden="true"
-            >
-              <rect x="1" y="3" width="6" height="6" />
-              <path d="M3 3V1h6v6H7" />
-            </svg>
-          ) : (
-            <svg
-              width="10"
-              height="10"
-              viewBox="0 0 10 10"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1"
-              aria-hidden="true"
-            >
-              <rect x="1.5" y="1.5" width="7" height="7" />
-            </svg>
-          )}
-        </button>
-        <button
-          type="button"
-          className="plug-titlebar-btn close"
-          aria-label="Close"
-          title="Close"
-          onClick={() => void window.plug.windowClose()}
-        >
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M1 1l8 8M9 1L1 9" stroke="currentColor" strokeWidth="1" />
-          </svg>
-        </button>
-      </div>
-    </div>
-  );
 }
 
 export function KernelRoot({ kernel }: { kernel: Kernel }): React.ReactElement {

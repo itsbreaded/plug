@@ -1,3 +1,5 @@
+@import './titlebar.css';
+
 html,
 body,
 #root {
@@ -79,21 +81,6 @@ textarea {
   overflow: hidden;
 }
 
-.plug-titlebar {
-  position: absolute;
-  top: 0;
-  right: 0;
-  height: 38px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  background: transparent;
-  color: var(--plug-muted);
-  -webkit-app-region: no-drag;
-  user-select: none;
-  z-index: 1000;
-}
-
 .plug-brand-logo {
   width: 16px;
   height: 16px;
@@ -102,40 +89,6 @@ textarea {
   vertical-align: middle;
   display: inline-block;
   object-fit: cover;
-}
-
-.plug-titlebar-controls {
-  display: flex;
-  height: 38px;
-  -webkit-app-region: no-drag;
-}
-
-.plug-titlebar-btn {
-  width: 44px;
-  height: 38px;
-  border: none;
-  background: transparent;
-  color: var(--plug-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-}
-
-.plug-titlebar-btn:hover {
-  background: var(--plug-hover);
-  color: var(--plug-foreground);
-}
-
-.plug-titlebar-btn:focus-visible {
-  outline: 2px solid var(--plug-accent);
-  outline-offset: -2px;
-}
-
-.plug-titlebar-btn.close:hover {
-  background: #c53b3b;
-  color: #ffffff;
 }
 
 .plug-brand-dot {

@@ -248,6 +248,8 @@ To support [plugin pane automation](AUTOMATION.md#plugin-panes), a Layout can ex
 
 Set `searchIcon: "file"` on a `workspace.right` panel to request a file button beside Settings. The default Layout moves the first matching tool there and keeps other tools in the toolbar.
 
+Windows from `ctx.openWindow()` inherit Plug's live theme and title bar. Render into `child.document.body` as usual. Use the available body height for full-height panels and set `child.document.title` to update the caption.
+
 A plugin command can call `ctx.views.openWorkspace(contributionId, itemId?)` to reveal its own right panel. It returns false if the Layout cannot open it. The default Layout provides `placement.dock.setDetached`. Pass a focus callback to retain the mounted panel while its UI renders in a child window. Pass null to dock again, or null and false when disposing the detached view. The plugin owns the child window and its close behavior.
 
 A `workspace.right` panel can supply a pure synchronous `items(ctx)` function returning

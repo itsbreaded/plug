@@ -240,3 +240,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-234 | 2026-12-19 | Align Ctrl+F across Files & Git, keep the query focused during typing and use Monaco Find where it fits. See [area 05](README.md#05-mods-and-plugin-delivery). | Owner |
 | D-235 | 2026-12-19 | Support [detaching Files & Git](README.md#05-mods-and-plugin-delivery) under the mod-controlled window model in D-049. | Owner |
 | D-236 | 2026-12-19 | Limit new Files & Git palette commands to the [seven panel and window actions](README.md#files--git-panel-commands-and-settings). Redesign the panel settings to inherit the active theme and match Plug Settings. | Owner |
+| D-237 | 2026-12-19 | [Detached plugin title bars](README.md#input-and-panel-contracts) inherit the active Plug theme and match the main window. Apply this in the shared window host. | Owner |

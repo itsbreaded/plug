@@ -85,12 +85,13 @@ const api: PlugBridge = {
   providerChanged: (owner, commands) => ipcRenderer.send('plug:provider-changed', owner, commands),
   pluginDiagnostic: (record) => ipcRenderer.send('plug:plugin-diagnostic', record),
   info: () => ipcRenderer.invoke('plug:info') as Promise<BootstrapInfo>,
-  windowMinimize: () => ipcRenderer.invoke('plug:window:minimize') as Promise<{ ok: boolean }>,
-  windowToggleMaximize: () =>
-    ipcRenderer.invoke('plug:window:toggle-maximize') as Promise<{ ok: boolean; maximized: boolean }>,
-  windowClose: () => ipcRenderer.invoke('plug:window:close') as Promise<{ ok: boolean }>,
-  isWindowMaximized: () => ipcRenderer.invoke('plug:window:is-maximized') as Promise<{ maximized: boolean }>,
-  onWindowMaximized: (callback) => subscribe<boolean>('plug:window:maximized', callback),
+  windowMinimize: (frame) => ipcRenderer.invoke('plug:window:minimize', frame) as Promise<{ ok: boolean }>,
+  windowToggleMaximize: (frame) =>
+    ipcRenderer.invoke('plug:window:toggle-maximize', frame) as Promise<{ ok: boolean; maximized: boolean }>,
+  windowClose: (frame) => ipcRenderer.invoke('plug:window:close', frame) as Promise<{ ok: boolean }>,
+  isWindowMaximized: (frame) => ipcRenderer.invoke('plug:window:is-maximized', frame) as Promise<{ maximized: boolean }>,
+  onWindowMaximized: (callback, frame) =>
+    subscribe<boolean>(frame === undefined ? 'plug:window:maximized' : 'plug:window:maximized:' + frame, callback),
   getWorld: () => ipcRenderer.invoke('plug:world:get') as Promise<WorldSnapshot>,
   diagnostics: () => ipcRenderer.invoke('plug:diagnostics') as Promise<DiagnosticsSnapshot>,
   openFolder: (kind) => ipcRenderer.invoke('plug:open-folder', kind) as Promise<string>,

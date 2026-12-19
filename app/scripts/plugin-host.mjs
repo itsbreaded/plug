@@ -104,8 +104,28 @@ try {
   assert.ok(await cdp.evaluate("!window.popup.require && !window.popup.plug"));
   await cdp.evaluate("window.popup.document.querySelector('button').click()");
   await wait("window.popup.document.body.innerText === 'Reviewed'");
-  await cdp.evaluate("window.popup.close()");
+  const chrome = 'window.popup.document.body.shadowRoot';
+  const caption = chrome + "?.querySelector('.plug-window-caption')";
+  await wait(caption + "?.textContent === 'Review'");
+  await wait(caption + "?.querySelector('img').naturalWidth > 0");
+  assert.ok(await cdp.evaluate("window.popup.document.querySelector('button').getBoundingClientRect().top >= 38"));
+  await cdp.evaluate("window.popup.document.title = 'Edited review'");
+  await wait(caption + "?.textContent === 'Edited review'");
+  const controls = chrome + ".querySelectorAll('.plug-titlebar-btn')";
+  const labels = "Array.from(" + controls + ", el => el.getAttribute('aria-label'))";
+  assert.deepEqual(await cdp.evaluate(labels), ['Minimize', 'Maximize', 'Close']);
+  const frame = await cdp.evaluate('window.popup.name');
+  assert.match(frame, /^plug-panel-/);
+  await cdp.evaluate(controls + "[0].dispatchEvent(new popup.PointerEvent('pointerover', { bubbles:true, composed:true }))");
+  await wait("popup.document.querySelector('.plug-tooltip:popover-open')?.textContent === 'Minimize'");
+  await cdp.evaluate(controls + '[1].click()');
+  await wait(labels + "[1] === 'Restore'");
+  assert.equal(await cdp.evaluate("(async () => (await plug.isWindowMaximized()).maximized)()"), false);
+  await cdp.evaluate(controls + '[1].click()');
+  await wait(labels + "[1] === 'Maximize'");
+  await cdp.evaluate(controls + '[2].click()');
   await wait("document.querySelector('#review')?.innerText === 'Reviewed'");
+  assert.equal(await cdp.evaluate(`(async () => (await plug.windowToggleMaximize(${JSON.stringify(frame)})).ok)()`), false);
   // Block only the initial entry URL. Chromium caches the failed import by URL.
   const attempts = [];
   const intercept = event => {

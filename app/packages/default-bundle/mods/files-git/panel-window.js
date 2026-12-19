@@ -36,10 +36,8 @@ export function usePanelWindow(ctx, host, target, view) {
       if (current.current) return focus();
       if (!dock?.setDetached) throw Error('This layout cannot detach panels');
       const popup = ctx.openWindow({ title: 'Files & Git', width: 960, height: 760 });
-      const doc = popup.document;
-      doc.body.style.cssText = 'margin:0;height:100vh;overflow:hidden;background:var(--plug-background);color:var(--plug-foreground)';
-      doc.body.style.fontFamily = 'var(--plug-font-ui)';
-      doc.body.style.userSelect = 'none';
+      popup.document.body.style.overflow = 'hidden';
+      popup.document.body.style.userSelect = 'none';
       current.current = popup;
       popup.addEventListener('pagehide', () => {
         if (current.current === popup && !ctx.signal.aborted) host.current?.('dock');

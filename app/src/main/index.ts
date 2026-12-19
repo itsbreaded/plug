@@ -333,7 +333,10 @@ async function bootstrap(): Promise<void> {
   world.setLogSink((entry) => storage.log(entry));
 
   let mainWindow: BrowserWindow | null = null;
-  const ownedWindows = new Map<number, BrowserWindow>();
+  const ownedWindows = new Map<string, BrowserWindow>();
+  // Only an omitted target refers to the main window. A stale child must never
+  // redirect a minimize or maximize request to another window.
+  const windowForFrame = (frame?: string) => frame === undefined ? mainWindow : ownedWindows.get(frame);
   const renderRequests = new Map<string, (result?: unknown) => void>();
   const invokeRenderer = (call: RendererCall, signal: AbortSignal): Promise<unknown> => new Promise((resolve, reject) => {
     if (!mainWindow || mainWindow.isDestroyed() || signal.aborted) {
@@ -380,7 +383,7 @@ async function bootstrap(): Promise<void> {
       mainWindow.setTitle(method.endsWith('.clear') ? 'Plug' : String(params.title).slice(0, 400));
       return { title: mainWindow.getTitle() };
     }
-    const window = ownedWindows.get(Number(params.windowId));
+    const window = [...ownedWindows.values()].find(child => child.id === Number(params.windowId));
     if (!window || window.isDestroyed()) throw new AutomationError('target_gone', 'Owned window is unavailable');
     if (method === 'window.focus') window.focus();
     else window.close();
@@ -637,19 +640,25 @@ async function bootstrap(): Promise<void> {
       if (!backgroundTest) mainWindow?.show();
     });
     mainWindow.webContents.setWindowOpenHandler(({ url, frameName }) => {
-      if (url !== 'about:blank' || !/^plug-panel-[a-f0-9-]{36}$/.test(frameName)) return { action: 'deny' };
+      if (url !== 'about:blank' || ownedWindows.has(frameName) || !/^plug-panel-[a-f0-9-]{36}$/.test(frameName)) return { action: 'deny' };
       const background = backgroundTest;
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
-          show: !background, autoHideMenuBar: true,
-          webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true, webSecurity: true },
+          show: !background, autoHideMenuBar: true, frame: false,
+          icon: windowIcon.isEmpty() ? iconPath : windowIcon,
+          webPreferences: {
+            sandbox: true, nodeIntegration: false, contextIsolation: true, webSecurity: true,
+            ...(background ? { backgroundThrottling: false, offscreen: true } : {}),
+          },
         },
       };
     });
-    mainWindow.webContents.on('did-create-window', child => {
-      ownedWindows.set(child.id, child);
-      child.once('closed', () => ownedWindows.delete(child.id));
+    mainWindow.webContents.on('did-create-window', (child, { frameName }) => {
+      ownedWindows.set(frameName, child);
+      child.once('closed', () => ownedWindows.delete(frameName));
+      child.on('maximize', () => send('plug:window:maximized:' + frameName, true));
+      child.on('unmaximize', () => send('plug:window:maximized:' + frameName, false));
       child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       child.webContents.on('will-navigate', event => event.preventDefault());
     });
@@ -813,22 +822,25 @@ async function bootstrap(): Promise<void> {
     ipcMain.handle('plug:note-dismiss', (_event, id: string) => {
       takeNativeNote(id)?.close();
     });
-    ipcMain.handle('plug:window:minimize', () => {
-      mainWindow?.minimize();
-      return { ok: true };
+    ipcMain.handle('plug:window:minimize', (_, frame?: string) => {
+      const target = windowForFrame(frame);
+      target?.minimize();
+      return { ok: !!target };
     });
-    ipcMain.handle('plug:window:toggle-maximize', () => {
-      if (!mainWindow) return { ok: false, maximized: false };
-      if (mainWindow.isMaximized()) mainWindow.unmaximize();
-      else mainWindow.maximize();
-      return { ok: true, maximized: mainWindow.isMaximized() };
+    ipcMain.handle('plug:window:toggle-maximize', (_, frame?: string) => {
+      const target = windowForFrame(frame);
+      if (!target) return { ok: false, maximized: false };
+      if (target.isMaximized()) target.unmaximize();
+      else target.maximize();
+      return { ok: true, maximized: target.isMaximized() };
     });
-    ipcMain.handle('plug:window:close', () => {
-      mainWindow?.close();
-      return { ok: true };
+    ipcMain.handle('plug:window:close', (_, frame?: string) => {
+      const target = windowForFrame(frame);
+      target?.close();
+      return { ok: !!target };
     });
-    ipcMain.handle('plug:window:is-maximized', () => ({
-      maximized: mainWindow?.isMaximized() ?? false,
+    ipcMain.handle('plug:window:is-maximized', (_, frame?: string) => ({
+      maximized: windowForFrame(frame)?.isMaximized() ?? false,
     }));
     ipcMain.handle('plug:world:get', () => dispatcher.presentedWorld());
     ipcMain.handle(

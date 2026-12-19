@@ -1,0 +1,91 @@
+.plug-titlebar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: var(--plug-titlebar-height, 38px);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  background: transparent;
+  color: var(--plug-muted);
+  -webkit-app-region: no-drag;
+  user-select: none;
+  z-index: 1000;
+}
+
+.plug-titlebar-controls {
+  display: flex;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+
+.plug-titlebar-btn {
+  width: 44px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--plug-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.plug-titlebar-btn:hover {
+  background: var(--plug-hover);
+  color: var(--plug-foreground);
+}
+
+.plug-titlebar-btn:focus-visible {
+  outline: 2px solid var(--plug-accent);
+  outline-offset: -2px;
+}
+
+.plug-titlebar-btn.close:hover {
+  background: #c53b3b;
+  color: #ffffff;
+}
+
+/* Detached windows reserve the same strip the Layout uses for its tabs. */
+:host {
+  display: block;
+  box-sizing: border-box !important;
+  margin: 0;
+  padding-top: var(--plug-titlebar-height, 38px) !important;
+  height: 100vh;
+  font: 13px var(--plug-font-ui);
+  color: var(--plug-foreground);
+  background: var(--plug-background);
+}
+
+:host .plug-titlebar {
+  position: fixed;
+  left: 0;
+  background: var(--plug-chrome);
+  font: 13px var(--plug-font-ui);
+}
+
+.plug-window-caption {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 12px;
+  color: var(--plug-foreground);
+  -webkit-app-region: drag;
+}
+
+.plug-window-caption img {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.plug-window-caption span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

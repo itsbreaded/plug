@@ -102,7 +102,8 @@ export function installTooltips(win: Window): () => void {
 
   function enter(event: PointerEvent): void {
     if (event.pointerType === 'touch' || event.buttons) return;
-    const next = titledElement(event.target);
+    // Detached window controls live inside the body's shadow root.
+    const next = titledElement(event.target === doc.body ? event.composedPath()[0] ?? null : event.target);
     if (next === target) return;
     clearHover();
     const title = next?.getAttribute('title');

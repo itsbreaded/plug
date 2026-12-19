@@ -115,11 +115,11 @@ export interface PlugBridge {
   providerChanged(owner: string, commands: string[]): void;
   pluginDiagnostic(record: PluginDiagnostic): void;
   info(): Promise<BootstrapInfo>;
-  windowMinimize(): Promise<{ ok: boolean }>;
-  windowToggleMaximize(): Promise<{ ok: boolean; maximized: boolean }>;
-  windowClose(): Promise<{ ok: boolean }>;
-  isWindowMaximized(): Promise<{ maximized: boolean }>;
-  onWindowMaximized(callback: (maximized: boolean) => void): () => void;
+  windowMinimize(frame?: string): Promise<{ ok: boolean }>;
+  windowToggleMaximize(frame?: string): Promise<{ ok: boolean; maximized: boolean }>;
+  windowClose(frame?: string): Promise<{ ok: boolean }>;
+  isWindowMaximized(frame?: string): Promise<{ maximized: boolean }>;
+  onWindowMaximized(callback: (maximized: boolean) => void, frame?: string): () => void;
   getWorld(): Promise<WorldSnapshot>;
   diagnostics(): Promise<DiagnosticsSnapshot>;
   openFolder(

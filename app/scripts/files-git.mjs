@@ -82,6 +82,16 @@ try {
     window.open = (...args) => window.filesChild = open(...args);
   }`);
   const external = expression => expression.replace('document.', 'window.filesChild?.document?.');
+  const connectDetached = async () => {
+    const pages = await (await fetch(`http://127.0.0.1:${host.cdpPort}/json/list`)).json();
+    const page = pages.find(page => page.type === 'page' && page.url === 'about:blank');
+    assert.ok(page, 'Expected a detached Files & Git window');
+    const client = new Cdp(page.webSocketDebuggerUrl);
+    await client.connect();
+    await client.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await client.send('Emulation.setDeviceMetricsOverride', { width: 960, height: 760, deviceScaleFactor: 1, mobile: false });
+    return client;
+  };
   const panel = select('files-git');
   await palette('Focus Files & Git');
   await wait(panel + '?.contains(document.activeElement)');
@@ -180,19 +190,31 @@ try {
   console.log('Cold review (ms)', Date.now() - firstReview);
   await palette('Detach Window');
   const diff = select('git-diff-rows') + "?.shadowRoot?.textContent.includes('icon')";
+  await wait('window.filesChild && !window.filesChild.closed');
+  const reviewWindow = await connectDetached();
   await wait(external(diff));
   await wait('!' + panel);
   await palette('Focus Files & Git');
   await wait(external(panel) + '?.contains(window.filesChild.document.activeElement)');
+  await wait(external(select('workspace-settings')));
   await cdp.evaluate(external(select('workspace-settings')) + '.click()');
   await wait(external(settings));
   const background = 'window.filesChild.getComputedStyle(' + external(settings) + ').backgroundColor';
+  const titleBar = "window.filesChild.document.body.shadowRoot.querySelector('.plug-titlebar')";
+  const barColor = 'window.filesChild.getComputedStyle(' + titleBar + ').backgroundColor';
+  const mainColor = "getComputedStyle(document.querySelector('.plug-topbar')).backgroundColor";
+  await wait(titleBar + "?.textContent.includes('Files & Git')");
+  await wait(barColor + ' === ' + mainColor);
+  const darkBar = await cdp.evaluate(barColor);
   const dark = await cdp.evaluate(background);
   await cdp.evaluate("window.__plug.setSettings({theme:'light'})");
   await wait(background + ' !== ' + JSON.stringify(dark));
+  await wait(barColor + ' === ' + mainColor + ' && ' + barColor + ' !== ' + JSON.stringify(darkBar));
   await cdp.evaluate("window.__plug.setSettings({theme:'dark'})");
   await wait(background + ' === ' + JSON.stringify(dark));
+  await wait(barColor + ' === ' + JSON.stringify(darkBar));
   await cdp.evaluate(external(select('settings-close')) + '.click()');
+  reviewWindow.close();
   await palette('Dock Window');
   await wait(diff);
   await wait('window.filesChild.closed');
@@ -282,13 +304,17 @@ try {
   await palette('Refresh');
   await click('workspace-detach');
   await wait(external(source));
-  const pages = await (await fetch(`http://127.0.0.1:${host.cdpPort}/json/list`)).json();
-  const child = new Cdp(pages.find(page => page.type === 'page' && page.url === 'about:blank').webSocketDebuggerUrl);
-  await child.connect();
+  const child = await connectDetached();
   try {
-    await child.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-    await child.send('Emulation.setDeviceMetricsOverride', { width: 960, height: 760, deviceScaleFactor: 1, mobile: false });
     await wait(external(text) + "?.includes('testconst')");
+    for (const [width, theme] of [[1280, 'light'], [680, 'dark']]) {
+      await cdp.evaluate(`window.__plug.setSettings({theme:"${theme}"})`);
+      await wait(barColor + ' === ' + mainColor);
+      await child.send('Emulation.setDeviceMetricsOverride', { width, height: 760, deviceScaleFactor: 1, mobile: false });
+      await sleep(300);
+      assert.equal(await child.evaluate(panel + '.getBoundingClientRect().top'), 38);
+      await child.screenshot(join(run.screensDir, 'detached-' + width + '.png'));
+    }
     const box = await child.evaluate(target + '.getBoundingClientRect().toJSON()');
     for (const type of ['mousePressed', 'mouseReleased'])
       await child.send('Input.dispatchMouseEvent', { type, x: box.x + 8, y: box.y + 8, button: 'left', clickCount: 1 });
@@ -298,7 +324,7 @@ try {
     await child.key('z', 'KeyZ', 90, { modifiers: 2, ctrlKey: true });
     await wait('!' + external(text) + "?.includes('xtestconst')");
   } finally { child.close(); }
-  await cdp.evaluate('window.filesChild.close()');
+  await cdp.evaluate(titleBar + ".querySelector('.close').click()");
   await wait(text + "?.includes('testconst')");
   assert.equal(fs.readFileSync(file, 'utf8'), initial);
   console.log('PASS: panel palette, detached diff and unsaved draft');
