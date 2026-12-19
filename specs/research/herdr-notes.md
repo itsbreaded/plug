@@ -70,6 +70,8 @@ The installed Files & Git package checked on 2026-12-18 differs from a90e453 in 
 
 ### Editable import exercise
 
+2026-12-18. [Import parity review](../reviews/2026-12-18-import-parity.md) at b7bb0ac used generated modules from mxtywk9t-z9bg6 with a fake host and synthetic placement changes in Node. The Jira draft reset on fresh initialization. The vault listed a missing draft only with a null file response. The command, agent discovery, local timeout and shared redraw probes exercised adapter calls directly. These checks did not exercise live Jira, SSH or actual desktop input.
+
 2026-12-18. In the supplied multiagent-git, context.js tracks directories by machine and path. main.js retains views by machine, tab and directory and tracks their live pane owners. file-editor-load.js keys shared documents by machine and path. Recreating the guest on focus changes lost these maps. The [import test](../../app/scripts/mod-import.mjs) held a sample read open across a Space switch. Run mxtytz7m-9ghip read it twice. Run mxtyunwh-pq8lc read it once across both Space and pane changes. Run mxtywk9t-z9bg6 repeated the single-read check, closed its disposable split and passed the remaining layout checks at both widths with the test app launched with muted audio. [Direct loading](../../app/scripts/mod-compat.mjs) passed local and disposable peer operations in mxtyupsh-p2rgw.
 
 D-202. The multiagent-git manifest describes its features as “Explorer, Source Control and Obsidian”. Its toolbar label is “Files & Git”. The [isolated import exercise](../../app/scripts/mod-import.mjs) checks the generated manifest and toolbar at 1280 and 680 px with the original source offline and the loader disabled. Run `plug-import-mxtwdljg-jz0d2` also opened Source Control.
