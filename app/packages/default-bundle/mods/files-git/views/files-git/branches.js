@@ -1,8 +1,11 @@
 // Read the full upstream ref and remote separately. Neither remote nor branch
 // names can be recovered reliably by splitting a display label on a slash.
 async function branchInfo(repo) {
-  const [remotes, text, head] = await Promise.all([
+  // Compare Git's effective fetch and push URLs, including rewrites and extra
+  // push destinations. Keep this output private to the menu, as URLs may include credentials.
+  const [remotes, endpoints, text, head] = await Promise.all([
     repo.remotes(),
+    repo.read(['remote', '-v']),
     repo.read(['for-each-ref', '--format=%(refname)%09%(symref)%09%(HEAD)%09%(upstream:remotename)%09%(upstream:remoteref)',
       'refs/heads', 'refs/remotes']),
     repo.result(['rev-parse', '--verify', 'HEAD']),
@@ -23,7 +26,7 @@ async function branchInfo(repo) {
   const locals = new Set([branch, ...branches.filter(item => item.local).map(item => item.name)]);
   const available = branches.filter(item => item.local || !remotes.some(name =>
     item.name.startsWith(name + '/') && locals.has(item.name.slice(name.length + 1))));
-  return { branches: available, remotes, branch, remote, target, head: head.code ? null : head.stdout.trim() };
+  return { branches: available, remotes, endpoints, branch, remote, target, head: head.code ? null : head.stdout.trim() };
 }
 
 export function branchMenu(bindings, panel, cx) {
@@ -63,7 +66,7 @@ export function branchMenu(bindings, panel, cx) {
         const fresh = await branchInfo(repo);
         if (!open() || source.busy !== lock || !source.isCurrent(context)) return;
         if (fresh.head !== info.head || fresh.branch !== info.branch || fresh.remote !== info.remote ||
-            fresh.target !== info.target || fresh.remotes.join('\n') !== info.remotes.join('\n'))
+            fresh.target !== info.target || fresh.endpoints !== info.endpoints || fresh.remotes.join('\n') !== info.remotes.join('\n'))
           throw Error('Branch or remote changed. Reopen the menu and try again.');
         if (changesFiles && [...source.editor.dirtyPaths(context)].some(path => pathIsUnder(path, context.root)))
           throw Error('Save your open drafts before changing the working tree.');
