@@ -159,6 +159,8 @@ Superseded by D-096. This record describes the retired browser prototype.
 
 ## Settings review
 
+D-196. The shared 11 px scrollbar left the font highlight 11 px short of the search field in the original run. With the scrollbar inside the menu inset, `plug-settings-mxtrzceb-nsxsv` measured zero offset on both edges at 1280 and 680 px and after filtering at 680 px.
+
 D-195. Run `plug-settings-mxtrwhxk-y3p5s` checked the section order and compared computed font family and size in both samples before saving and after restoring defaults. Screenshots at 1280 and 680 px show the draft Consolas 15 px in both sections. The image and restart exercise `plug-app-mxtrwhxc-yhpgg` passed.
 
 2026-12-18, D-193/D-194. The isolated [settings run](../../app/scripts/settings-check.mjs) `plug-settings-mxtrjwbh-e30ez` checked Appearance search, font changes, defaults and legacy navigation. [Discovery](../../app/scripts/appearance-discovery.mjs) `plug-appearance-mxtrlzur-v8c3z` verified the seven categories and live theme switching. [Image theme run](../../app/scripts/background-check.mjs) `plug-app-mxtrjt6f-m7sbe` loaded a local PNG, previewed its palette at 650 and 1280 px, checked the new user JSON, switched away and back and restarted with the theme and image. Machine and Space settings survived. No terminal remount was needed. The file input used CDP in a disposable app home.

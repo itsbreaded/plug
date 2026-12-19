@@ -196,8 +196,10 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-font-picker { position:relative; }
 .plug-font-trigger, .plug-font-menu [role=option] { display:flex; align-items:center; justify-content:space-between; gap:6px; cursor:pointer; }
 .plug-font-trigger span:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.plug-font-menu { position:absolute; top:calc(100% + 4px); z-index:5; left:0; right:0; border:1px solid var(--plug-border); border-radius:7px; padding:7px; background:var(--plug-surface); box-shadow:0 6px 18px var(--plug-shadow); }
-.plug-font-menu [role=listbox] { max-height:154px; overflow-y:auto; margin-top:5px; }
+.plug-font-menu { --font-inset:7px; position:absolute; top:calc(100% + 4px); z-index:5; left:0; right:0; border:1px solid var(--plug-border); border-radius:7px; padding:var(--font-inset); background:var(--plug-surface); box-shadow:0 6px 18px var(--plug-shadow); }
+.plug-font-menu [role=listbox] { max-height:154px; overflow-y:auto; margin-top:5px; margin-right:calc(-1 * var(--font-inset)); scrollbar-gutter:stable; }
+.plug-font-menu [role=listbox]::-webkit-scrollbar { width:var(--font-inset); }
+.plug-font-menu [role=listbox]::-webkit-scrollbar-thumb { border-width:1px; }
 .plug-font-menu [role=option] { padding:7px; border-radius:4px; font-size:12px; overflow-wrap:anywhere; }
 .plug-font-menu [role=option].active, .plug-font-menu [role=option]:hover { background:var(--plug-hover); }
 .plug-font-menu [aria-selected=true] { color:var(--plug-accent); }

@@ -174,10 +174,19 @@ try {
   const fonts = await ev("[...document.querySelectorAll('#plug-font-list span')].map(s=>s.textContent)");
   console.log('Font choices',fonts);
   assert(!fonts.includes('Arial'));
+  const checkFontEdges = async () => {
+    const offsets = await ev(`(()=>{
+      const search=$('.plug-font-menu input').getBoundingClientRect();
+      const row=$('#plug-font-list [role=option]').getBoundingClientRect();
+      return [row.left-search.left,search.right-row.right];
+    })()`);
+    assert.deepEqual(offsets,[0,0],'Font highlight insets '+offsets);
+  };
   for (const width of [1280,680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
     await sleep(150);
     await cdp.screenshot(join(run.screensDir,'font-picker-'+width+'.png'));
+    await checkFontEdges();
     assert.equal(await ev("$('.plug-settings-content').scrollWidth-$('.plug-settings-content').clientWidth"),0);
   }
   await ev("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
@@ -188,6 +197,7 @@ try {
   await ev(`const searchFont=$('.plug-font-menu input');searchFont.value=${JSON.stringify(choice)};
     searchFont.dispatchEvent(new Event('input',{bubbles:true}))`);
   await wait("$('#plug-font-list span')?.textContent==="+JSON.stringify(choice));
+  await checkFontEdges();
   await ev("$('#plug-font-list [role=option]').click()");
   await ev(`$('[aria-label="Increase font size"]').click()`);
   await wait("$('.plug-font-sample').style.fontSize==='"+(defaults.terminalFontSize+1)+"px'");
