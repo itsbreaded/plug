@@ -400,7 +400,7 @@ async function bootstrap(): Promise<void> {
         }
       }
       modSnapshot = snapshot;
-      dispatcher.localChange('provider.changed', { revision: snapshot.revision });
+      dispatcher.localChange('provider.changed', { source: 'catalog', revision: snapshot.revision });
       logs('mods', 'snapshot', { reason, revision: snapshot.revision, errors: snapshot.errors.length });
       send('plug:mods', snapshot);
     },
@@ -674,6 +674,13 @@ async function bootstrap(): Promise<void> {
     });
     const diagnosticEvents = new Set<string>();
     let diagnosticWindow = 0;
+    ipcMain.on('plug:provider-changed', (event, owner, commands) => {
+      if (!isMainFrame(event) || typeof owner !== 'string' || !Array.isArray(commands) ||
+          !commands.every(id => typeof id === 'string')) return;
+      dispatcher.localChange('provider.changed', {
+        source: 'runtime', revision: modSnapshot.revision, owner, available: commands.length > 0, commands,
+      });
+    });
     ipcMain.on('plug:plugin-diagnostic', (event, record: PluginDiagnostic) => {
       if (!isMainFrame(event) || !record || typeof record.id !== 'string' ||
         !['bundled', 'user'].includes(record.source) || typeof record.generation !== 'string' ||

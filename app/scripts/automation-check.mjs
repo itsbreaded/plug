@@ -44,6 +44,34 @@ const startCli = (args) => {
   });
   return { child, lines: createInterface({ input: child.stdout })[Symbol.asyncIterator]() };
 };
+const fixtureIds = ['delay', 'faulty', 'hello'];
+async function observeProvider(change, expected) {
+  const watcher = startCli(['events', 'subscribe', '--family', 'provider']);
+  const deadline = setTimeout(() => watcher.child.kill(), 15000);
+  try {
+    const initial = JSON.parse((await watcher.lines.next()).value);
+    assert.equal(initial.event, 'session.snapshot');
+    let seq = initial.seq;
+    change();
+    for await (const line of watcher.lines) {
+      const event = JSON.parse(line);
+      assert.ok(event.seq > seq);
+      seq = event.seq;
+      assert.equal(event.event, 'provider.changed');
+      if (event.data.source === 'catalog' || event.data.owner !== 'hello-fixture') continue;
+      assert.equal(event.data.source, 'runtime');
+      const ids = expected.shift();
+      assert.equal(event.data.available, ids.length > 0);
+      assert.deepEqual(event.data.commands, ids);
+      if (!expected.length) return;
+    }
+    assert.fail('Missing runtime provider event');
+  } finally {
+    clearTimeout(deadline);
+    watcher.child.kill();
+  }
+}
+
 async function observePane(family, paneId, change, matches) {
   const watcher = startCli(['events', 'subscribe', '--family', family, '--machine', 'local', '--pane', paneId]);
   const deadline = setTimeout(() => watcher.child.kill(), 15000);
@@ -1137,7 +1165,10 @@ try {
       changes:{slot:'workspace.right',items:()=>[{id:'a',title:'Change A'},{id:'b',title:'Change B'}],
         render(ctx, p){return 'Change '+p.itemId}},
     },
-    commands: { hello: {
+    commands: { optional: {
+    title:'Optional', enabledBySetting:'showOptional', automation:{description:'Gated',target:null,effects:[],input:{type:'null'},output:{type:'null'}},
+    run(){return null}
+  }, hello: {
     title:'Hello', automation:{description:'Fixture query',target:null,effects:[],input:{type:'null'},output:{type:'object'}},
     run(){return {value:${value}}}
   }, faulty: {
@@ -1162,16 +1193,20 @@ try {
   const running = history().find(entry => entry.command === 'delay');
   assert.equal(running.outcome, 'running');
   assert.ok(running.logId && !running.finishedAt);
-  fs.writeFileSync(join(mod, 'main.js'), commandSource(2));
+  const reloadFixture = source => observeProvider(() => fs.writeFileSync(join(mod, 'main.js'), source), [[], fixtureIds]);
+  await reloadFixture(commandSource(2));
   const retired = JSON.parse((await delaying.lines.next()).value);
   assert.equal(retired.error.code, 'provider_retired');
   const stopped = history().find(entry => entry.logId === running.logId);
   assert.equal(stopped.outcome, 'retired');
   assert.ok(stopped.finishedAt);
   await wait(() => call(['command', 'invoke', '--owner', 'hello-fixture', '--command', 'hello']).value === 2, 'reloaded command');
+  await reloadFixture(commandSource(3).replace('export default {', "export default {start(){throw Error('fixture failure')},"));
+  assert.deepEqual(call(['command', 'invoke', '--owner', 'hello-fixture', '--command', 'hello']), { value: 2 });
+  await reloadFixture(commandSource(2));
   const ownedView = ['agent', 'view', 'set', '--source', 'plugin:hello-fixture'];
   assert.equal(call(ownedView).active, true);
-  assert.equal(call(['plugin', 'disable', '--owner', 'hello-fixture']).enabled, false);
+  await observeProvider(() => assert.equal(call(['plugin', 'disable', '--owner', 'hello-fixture']).enabled, false), [[]]);
   assert.equal(clearView('--source', 'unrelated').active, false);
   assert.equal(cli(ownedView).error.code, 'plugin_disabled');
   checks.retiredAgentView = true;
@@ -1182,7 +1217,19 @@ try {
   assert.equal(plugin().enabled, false);
   assert.equal(plugin().active, false);
   assert.equal(cli(overlay('open')).status, 5);
-  assert.equal(call(['plugin', 'enable', ...owner]).enabled, true);
+  await observeProvider(() => assert.equal(call(['plugin', 'enable', ...owner]).enabled, true), [fixtureIds]);
+  for (const showOptional of [true, false]) {
+    const ids = showOptional ? [...fixtureIds, 'optional'] : fixtureIds;
+    await observeProvider(() => {
+      const file = join(run.appHome, 'settings.json');
+      const settings = JSON.parse(fs.readFileSync(file, 'utf8'));
+      settings.pluginSettings = { ...settings.pluginSettings, 'hello-fixture': { showOptional } };
+      fs.writeFileSync(file, JSON.stringify(settings));
+      assert.equal(call(['server', 'reload-config']).reloaded, true);
+    }, [ids]);
+    assert.deepEqual(call(['command', 'list', ...owner]).map(item => item.id).sort(), ids);
+  }
+  checks.runtimeProviderChanges = true;
   await wait(() => plugin().active, 'fixture reactivation');
   assert.equal(plugin().hasError, false);
   assert.ok(call(['plugin', 'action', 'list', ...owner]).some(item => item.id === 'hello'));

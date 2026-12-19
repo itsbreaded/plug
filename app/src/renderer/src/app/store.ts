@@ -480,6 +480,7 @@ export class Kernel {
       this.pluginPaneId = partial.overlay?.startsWith('plugin:') ? 'overlay-' + crypto.randomUUID() : null;
     }
     this.state = { ...this.state, ...partial };
+    if (partial.settings || partial.pluginRevision !== undefined) this.publishCommandChanges();
     this.emit();
   }
 
@@ -1191,6 +1192,31 @@ export class Kernel {
 
   private stopPlugin(plugin: LoadedPlugin): void {
     plugin.controller.abort();
+  }
+
+  private publishedCommands = new Map<string, string[]>();
+
+  private advertisedCommands(plugin: LoadedPlugin) {
+    return Object.entries(plugin.module.commands ?? {}).flatMap(([id, command]) =>
+      command.automation && this.availablePluginCommand(plugin, id)
+        ? [{ ...command.automation, owner: plugin.id, id, available: true }] : []);
+  }
+
+  private publishCommandChanges(): void {
+    const next = new Map<string, string[]>();
+    for (const plugin of this.plugins.values()) {
+      const ids = this.advertisedCommands(plugin).map(command => command.id).sort();
+      if (!ids.length) continue;
+      next.set(plugin.id, ids);
+      const old = this.publishedCommands.get(plugin.id);
+      if (old?.length !== ids.length || ids.some((id, index) => id !== old[index])) {
+        this.bridge.providerChanged(plugin.id, ids);
+      }
+    }
+    for (const owner of this.publishedCommands.keys()) {
+      if (!next.has(owner)) this.bridge.providerChanged(owner, []);
+    }
+    this.publishedCommands = next;
   }
 
   private publishPlugins(): void {
@@ -2065,9 +2091,7 @@ export class Kernel {
     }
     if (method === 'command.list' || method === 'plugin.action.list') {
       return [...this.plugins.values()].filter((plugin) => !plugin.ctx.signal.aborted && (!params.owner || plugin.id === params.owner))
-        .flatMap((plugin) => Object.entries(plugin.module.commands ?? {}).flatMap(([id, command]) =>
-          command.automation && this.availablePluginCommand(plugin, id)
-            ? [{ ...command.automation, owner: plugin.id, id, available: true }] : []));
+        .flatMap((plugin) => this.advertisedCommands(plugin));
     }
     if (method === 'command.invoke' || method === 'plugin.action.invoke') {
       if (agent && target) checkAgent(this.state.world, target, agent);

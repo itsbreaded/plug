@@ -112,6 +112,7 @@ export interface PlugBridge {
   hostCancel(id: string): void;
   pluginProcess(instance: string, handle: string, request: ProcessRequest): Promise<ProcessReply>;
   pluginSecret(id: string, request: SecretRequest): Promise<string | boolean | undefined>;
+  providerChanged(owner: string, commands: string[]): void;
   pluginDiagnostic(record: PluginDiagnostic): void;
   info(): Promise<BootstrapInfo>;
   windowMinimize(): Promise<{ ok: boolean }>;

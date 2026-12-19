@@ -475,7 +475,7 @@
   "events.subscribe": {
     "owner": "Event and wait broker",
     "status": "Partial · shared structure, reorder and sequence verified. Slow readers tested on Windows and Linux",
-    "check": "Pane focus and native agent changes verified. Check provider availability during plugin reload."
+    "check": "Pane focus, native agent changes and runtime provider reload, rollback, disable and reactivation verified, including settings-gated commands."
   },
   "events.wait": {
     "owner": "Event and wait broker",

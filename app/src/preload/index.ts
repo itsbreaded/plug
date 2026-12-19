@@ -82,6 +82,7 @@ const api: PlugBridge = {
   hostCancel: (id) => ipcRenderer.send('plug:host:cancel', id),
   pluginProcess: (instance, handle, request) => ipcRenderer.invoke('plug:plugin-process', instance, handle, request),
   pluginSecret: (id, request) => ipcRenderer.invoke('plug:plugin-secret', id, request),
+  providerChanged: (owner, commands) => ipcRenderer.send('plug:provider-changed', owner, commands),
   pluginDiagnostic: (record) => ipcRenderer.send('plug:plugin-diagnostic', record),
   info: () => ipcRenderer.invoke('plug:info') as Promise<BootstrapInfo>,
   windowMinimize: () => ipcRenderer.invoke('plug:window:minimize') as Promise<{ ok: boolean }>,
