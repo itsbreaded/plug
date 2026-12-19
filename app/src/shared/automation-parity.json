@@ -60,22 +60,14 @@
     "check": "observe visible result and provider-unavailable paths"
   },
   "product_announcement.dismiss": {
-    "owner": "Presentation providers",
-    "status": "Pending",
-    "check": "observe visible result and provider-unavailable paths",
-    "unavailable": {
-      "reason": "announcement_provider_unavailable",
-      "message": "No product announcement provider supports dismissal."
-    }
+    "owner": "product_announcement.dismiss",
+    "status": "Requires one enabled presentation provider",
+    "check": "Verify visible dismissal, stale version or ID refusal and missing or ambiguous providers."
   },
   "release_notes.dismiss": {
-    "owner": "Presentation providers",
-    "status": "Pending",
-    "check": "observe visible result and provider-unavailable paths",
-    "unavailable": {
-      "reason": "release_notes_provider_unavailable",
-      "message": "No release notes provider supports dismissal."
-    }
+    "owner": "release_notes.dismiss",
+    "status": "Requires one enabled presentation provider",
+    "check": "Verify visible dismissal, stale version or ID refusal and missing or ambiguous providers."
   },
   "command.invoke": {
     "owner": "Mod command registry",

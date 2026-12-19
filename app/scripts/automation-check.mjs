@@ -51,6 +51,77 @@ const wait = async (fn, description) => {
   throw new Error(`Timed out waiting for ${description}`);
 };
 
+async function checkNoticeProviders(page) {
+  const notes = ['release-notes', 'dismiss', '--version', '1.2.3'];
+  const announcement = ['product-announcement', 'dismiss', '--version', '1.2.3', '--id', 'onboarding'];
+  const available = () => call(['api', 'schema', '--live']).methods;
+  assert.equal(available()['release_notes.dismiss'].available, false);
+  assert.equal(cli(notes).status, 5);
+  assert.equal(cli(announcement.slice(0, -2)).status, 2);
+  const add = owner => {
+    const dir = join(run.appHome, 'mods', owner);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(join(dir, 'mod.json'), JSON.stringify({ title: 'Updates' }));
+    fs.writeFileSync(join(dir, 'main.js'), `
+      const seen = new Set();
+      function command(method, stale) {
+        return {
+          title:method, automation:{method,description:method,target:null,effects:['local'],
+            input:{type:'object'},output:{type:'object'}},
+          run({views,args}) {
+            if(seen.has(method) || args.version !== '1.2.3' ||
+              (method==='product_announcement.dismiss' && args.id!=='onboarding')) return {error:stale};
+            seen.add(method);
+            views.closeOverlay();
+            return {dismissed:true};
+          }
+        };
+      }
+      export default {
+        panels:{updates:{slot:'workspace.overlay',render(){
+          return !seen.has('release_notes.dismiss') ? 'Release notes 1.2.3' :
+            !seen.has('product_announcement.dismiss') ? 'Onboarding announcement' : 'All seen';
+        }}},
+        commands:{notes:command('release_notes.dismiss','stale_release_notes'),
+          announcement:command('product_announcement.dismiss','stale_announcement')}
+      };`);
+  };
+  const owner = 'notice-fixture';
+  add(owner);
+  await wait(() => available()['release_notes.dismiss'].available, 'notice provider');
+  add('other-notice');
+  await wait(() => call(['command', 'list']).filter(x => x.method === 'release_notes.dismiss').length === 2,
+    'competing providers');
+  assert.equal(available()['release_notes.dismiss'].available, false);
+  assert.equal(cli(notes).error.code, 'unavailable');
+  call(['plugin', 'disable', '--owner', 'other-notice']);
+  const open = async text => {
+    call(['plugin', 'pane', 'open', '--owner', owner, '--contribution', 'updates']);
+    await page.waitFor('document.body.innerText.includes(' + JSON.stringify(text) + ')', { label: text });
+  };
+  for (const [args, text, code] of [[notes, 'Release notes 1.2.3', 'stale_release_notes'],
+    [announcement, 'Onboarding announcement', 'stale_announcement']]) {
+    await open(text);
+    const stale = cli(args.map(x => x === '1.2.3' ? '1.2.2' : x));
+    assert.equal(stale.status, 4);
+    assert.equal(stale.error.code, code);
+    if (args === announcement) assert.equal(cli([...args.slice(0, -1), 'other']).error.code, code);
+    assert.ok(await page.evaluate('document.body.innerText.includes(' + JSON.stringify(text) + ')'));
+    for (const width of [1240, 540]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
+      await sleep(150);
+      await page.screenshot(join(appDir, 'results', 'automation-' + args[0] + '-' + width + '.png'));
+    }
+    await page.send('Emulation.clearDeviceMetricsOverride');
+    assert.deepEqual(call(args), { dismissed: true });
+    await page.waitFor('!document.body.innerText.includes(' + JSON.stringify(text) + ')', { label: 'dismiss ' + text });
+    assert.equal(cli(args).error.code, code);
+  }
+  await open('All seen');
+  call(['plugin', 'disable', '--owner', owner]);
+  assert.equal(cli(announcement).status, 5);
+}
+
 async function protocolCheck(discovery, gaps) {
   const socket = net.createConnection(discovery.endpoint);
   const lines = createInterface({ input: socket })[Symbol.asyncIterator]();
@@ -890,6 +961,8 @@ try {
   call(['plugin', 'disable', ...owner]);
   assert.equal(fs.readFileSync(join(mod, 'main.js'), 'utf8'), commandSource(2));
   checks.modCommandLifecycle = true;
+  await checkNoticeProviders(page);
+  checks.noticeProviders = true;
   const git = (...args) => {
     const result = spawnSync('git', args, { encoding: 'utf8', cwd: run.workDir, env: run.env, windowsHide: true });
     assert.equal(result.status, 0, result.stderr);

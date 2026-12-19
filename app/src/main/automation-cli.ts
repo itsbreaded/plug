@@ -27,7 +27,7 @@ function print(reply: Reply) {
 function exitCode(code: string): number {
   if (['invalid_params'].includes(code)) return 2;
   if (['instance_unavailable', 'protocol_mismatch'].includes(code)) return 3;
-  if (['target_gone', 'ambiguous_target', 'stale_target'].includes(code)) return 4;
+  if (['target_gone', 'ambiguous_target', 'stale_target', 'stale_release_notes', 'stale_announcement'].includes(code)) return 4;
   if (['conflict', 'unavailable', 'stale_content'].includes(code)) return 5;
   if (['timeout', 'cancelled'].includes(code)) return 6;
   return 1;

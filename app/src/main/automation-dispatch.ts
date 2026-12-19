@@ -505,6 +505,11 @@ export class AutomationDispatcher {
       if (record(result) && typeof result.error === 'string') {
         throw new AutomationError(result.error, 'Provider operation failed');
       }
+      if (method === 'release_notes.dismiss' || method === 'product_announcement.dismiss') {
+        if (!record(result) || result.dismissed !== true)
+          throw new AutomationError('invalid_result', 'The provider did not confirm dismissal');
+        return { dismissed: true };
+      }
       return typeof provider.resultKey === 'string' && record(result) ? result[provider.resultKey] : result;
     }
     if (descriptor.effect === 'input') {

@@ -1,17 +1,21 @@
 // Compile only static contracts for offline discovery. Runtime bindings come from enabled plugins.
 import { worktreeMethods } from './mods/git-worktrees/methods';
 
-function integration(description: string) {
+const text = { type: 'string' as const, minLength: 1 };
+
+function localAction(description: string, properties: Record<string, typeof text>) {
   return {
     description, owner: 'provider' as const, target: null, effect: 'local' as const,
-    params: { type: 'object' as const, properties: { target: { type: 'string' as const, minLength: 1 } },
-      required: ['target'], additionalProperties: false },
+    params: { type: 'object' as const, properties,
+      required: Object.keys(properties), additionalProperties: false },
     result: { type: 'object' as const },
   };
 }
 
 export const providerMethods = {
   ...worktreeMethods,
-  'integration.install': integration('Add a local startup hook for Codex review'),
-  'integration.uninstall': integration('Remove the unchanged Plug startup hook for Codex'),
+  'release_notes.dismiss': localAction('Dismiss the current release notes for this version', { version: text }),
+  'product_announcement.dismiss': localAction('Dismiss the current announcement by version and ID', { version: text, id: text }),
+  'integration.install': localAction('Add a local startup hook for Codex review', { target: text }),
+  'integration.uninstall': localAction('Remove the unchanged Plug startup hook for Codex', { target: text }),
 };

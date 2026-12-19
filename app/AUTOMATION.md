@@ -72,7 +72,18 @@ Use `plug command list --json` to discover owner-qualified commands and their in
 
 `resume: "preserve_existing_session"` describes how startup guidance treats a resume. It does not confirm recovery. On local Windows, `recoveryTest` records the harness and core versions tested and whether a conversation or only a shell returned. A null result means no published test for that target. No result guarantees that a particular session will resume.
 
-### Optional Codex guidance on Windows
+### Dismissing plugin notices
+
+A plugin that owns a notice can advertise a command with `automation.target` set to `null` and either of these `automation.method` values. Plug ships no default notice feed. Check the live schema for an enabled provider. Missing or competing providers return `unavailable`.
+
+| Method | Example | Provider check before marking seen |
+| --- | --- | --- |
+| `release_notes.dismiss` | `plug release-notes dismiss --version 1.2.3` | Match the current notes version or return `{error: "stale_release_notes"}`. |
+| `product_announcement.dismiss` | `plug product-announcement dismiss --version 1.2.3 --id onboarding` | Match both version and ID or return `{error: "stale_announcement"}`. |
+
+Use the same dismissal handler as the UI. Check the current notice inside that handler and leave other overlays alone. Return `{dismissed: true}` after success. A stale response exits with code 4.
+
+## Optional Codex guidance on Windows
 
 The portable build includes an optional [SessionStart hook](https://developers.openai.com/codex/hooks/). Start Plug with Node.js on PATH and the intended Codex home. In Search, choose **List harness startup coverage**, check the displayed file and select **Install hook**. In Codex, review the specific command with `/hooks`, then start fresh sessions with `codex --no-daemon`. Tested with Codex CLI 0.179.0. A shared daemon can inherit another terminal's environment.
 
