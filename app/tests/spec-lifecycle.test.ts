@@ -128,6 +128,16 @@ it('requires evidence, a real review date and a next step for each delivery gap'
   }
 });
 
+it('keeps each delivery summary linked to its own evidence in the same document', () => {
+  for (const [id, , state, , evidence] of rows(index)) {
+    if (state === 'Reference') continue;
+    expect(evidence, id).toContain('](#' + id + '-');
+    const sections = index.split(/^### /m).slice(1).filter(section => section.startsWith(id + ' '));
+    expect(sections, id).toHaveLength(1);
+    expect(sections[0]?.split(/^## /m)[0], id).toMatch(/\n[^#\s].+/);
+  }
+});
+
 it('resolves local links in the spec directory including evidence headings', () => {
   for (const name of documents) {
     const doc = read(name);
