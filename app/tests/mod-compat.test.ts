@@ -492,3 +492,35 @@ it('parks Obsidian editors during navigation while still allowing eviction and s
   expect(evictFirst).toHaveBeenCalledTimes(2);
   expect(closeSecond).toHaveBeenCalledTimes(1);
 });
+
+it('joins a pending card check only in the same vault and machine', () => {
+  class Editor {
+    access?: { checking: boolean };
+    open = vi.fn();
+    detach = vi.fn();
+  }
+  const editors = [new Editor(), new Editor()];
+  const cards = {
+    editors,
+    editor: editors[0],
+    folder: 'tickets',
+    machine: 'peer',
+    syncFolder: vi.fn(),
+    syncSelection: vi.fn(),
+    deactivate: vi.fn(),
+    select(_file: string) {
+      this.editor = this.editors.at(-1)!;
+      this.editor.access ??= { checking: true };
+    },
+  };
+  retainCards(cards);
+  cards.select('card.md');
+  const pending = cards.editor;
+  editors.reverse();
+  cards.select('card.md');
+  expect(cards.editor).toBe(pending);
+  expect(cards.editors).toBe(editors);
+  cards.machine = 'local';
+  cards.select('card.md');
+  expect(cards.editor).not.toBe(pending);
+});

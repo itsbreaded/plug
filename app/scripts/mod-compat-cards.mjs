@@ -47,7 +47,10 @@ function fixture(home, label) {
     );
   return dir;
 }
-const local = process.argv[3] || fixture(run.runDir, 'Local');
+// Exercise both sides of the scan boundary without needing a real vault.
+const earlyLocal = !process.argv.includes('--early-peer');
+const vault = process.argv.slice(3).find((arg) => arg !== '--early-peer');
+const local = vault || fixture(run.runDir, 'Local');
 const remote = fixture(peer.runDir, 'Peer');
 let app;
 try {
@@ -63,8 +66,26 @@ try {
   await ev(`window.api=__plug.kernel.getApi();window.q=s=>document.querySelector(s);
     window.images=()=>[...document.querySelectorAll('[data-compat] img[src^="blob:"]')].filter(el=>el.naturalWidth).map(el=>el.src);
     window.host=__plug.kernel.plugins.get('imported-multiagent-git').ctx.host;
+    const createURL=URL.createObjectURL.bind(URL);
+    window.prepared=[];
+    URL.createObjectURL=blob=>{
+      const url=createURL(blob);
+      if(blob.type.startsWith('image/')) prepared.push(url);
+      return url;
+    };
     window.copies=0;window.finished=0;const gate=new Promise(resolve=>window.releaseImages=resolve);const original=host.run;
+    const scan=new Promise(resolve=>window.releaseScan=resolve);
+    const note=new Promise(resolve=>window.releaseNote=resolve);
     host.run=async (...args)=>{
+      if(args[0]==='powershell' && args[1]?.some(s=>s.includes('-Filter *.md'))){
+        window.scanning=true; await scan;
+      }
+      if(args[0]==='hc' && ${!earlyLocal} && args[1].includes('vault')){
+        window.peerScanning=true; await note;
+      }
+      if(args[0]==='hc' && args[1][0]==='file' && args[1].at(-1).endsWith('DZ-3337.md')){
+        window.reading=true; await note;
+      }
       if(args[0]==='node' && args[1]?.[1]?.includes('fs.readFileSync(path).toString("base64")')){
         copies++; await gate; const result=await original(...args); finished++;return result;
       }
@@ -86,15 +107,36 @@ try {
     [...document.querySelectorAll('.plug-tools .plug-btn')].find(el=>el.textContent.includes('Files & Git')).click()`);
   await wait("!!q('[data-gpui=workspace-obsidian]')");
   await ev("q('[data-gpui=workspace-obsidian]').click()");
-  await wait('copies>0');
+  await wait('!!window.scanning');
+  if (!earlyLocal) {
+    await ev('releaseScan()');
+    await wait('copies>0');
+  }
   await ev("go('Other')");
   await wait("api.getActiveContext().spaceEntry.space.name==='Other' && !!q('[data-gpui=obsidian-filter]')");
+  await ev('releaseScan()');
+  await wait('copies>0');
   await ev('releaseImages()');
-  await wait('finished===2');
+  await wait('finished===2 && prepared.length>=2');
+  const localReady = await ev('prepared.slice()');
+  assert.deepEqual(await ev('images()'), []);
+  // The preview must be usable even if all validation reads stall on return.
+  await ev(`window.holdReads=()=>{
+    const blocked=new Promise(resolve=>window.resumeReads=resolve);
+    for(const name of ['run','readText']){
+      const current=host[name];
+      host[name]=async (...args)=>{await blocked;return current(...args)};
+      blocked.then(()=>host[name]=current);
+    }
+  };holdReads()`);
+  const returned = Date.now();
   await ev("go('DZ-3337 local')");
   await wait('images().length===2');
+  await ev('resumeReads()');
+  console.log('First return with local images ms', Date.now() - returned);
   assert.equal(await ev('copies'), 2);
   const first = await ev('images()');
+  assert.ok(first.every((url) => localReady.includes(url)));
   console.log('Local ready', await ev('copies'));
   await ev("go('Other')");
   await wait('images().length===0');
@@ -102,9 +144,20 @@ try {
   await wait('images().length===2');
   assert.deepEqual(await ev('images()'), first, 'Same machine must reuse both attachments');
   await ev("go('DZ-3337 peer')");
+  await wait(earlyLocal ? '!!window.reading' : '!!window.peerScanning');
+  await ev("go('DZ-3337 local')");
+  await wait('images().includes(' + JSON.stringify(first[0]) + ')');
+  await ev('releaseNote()');
+  await wait('finished===4 && prepared.length>=4');
+  const peerReady = await ev('prepared.slice()');
+  await ev('holdReads()');
+  assert.deepEqual(await ev('images()'), first);
+  await ev("go('DZ-3337 peer')");
   await wait('images().length===2 && !images().includes(' + JSON.stringify(first[0]) + ')');
   const second = await ev('images()');
+  await ev('resumeReads()');
   const before = await ev('copies');
+  assert.ok(second.every((url) => peerReady.includes(url)));
   assert.equal(before, 4);
   assert.ok(second.every((url) => !first.includes(url)));
   console.log('Peer ready', before);
@@ -121,7 +174,7 @@ try {
     );
     console.log(name, 'return ms', Date.now() - start, 'total transfers', await ev('copies'));
     assert.deepEqual(await ev('images()'), expected);
-    if (!process.argv[3]) {
+    if (!vault) {
       const width = name.endsWith('peer') ? 680 : 1280;
       await app.cdp.send('Emulation.setDeviceMetricsOverride', {
         width,

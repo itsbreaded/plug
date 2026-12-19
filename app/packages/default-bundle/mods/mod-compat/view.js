@@ -262,6 +262,81 @@ function Peek({ ctx, target, close }) {
   );
 }
 
+// A vault scan can finish after its Space has gone off screen. Use the
+// guest's own matching and editor logic without changing the visible list,
+// saved selection, scroll position or focus.
+function finishCard(cards, entry, request, cx) {
+  const { machine, folder, scope, ticket } = request;
+  if (
+    cards.machine === machine &&
+    cards.folder === folder &&
+    cards.scope === scope &&
+    cards.ticket === ticket
+  )
+    return;
+  const editors = cards.editors.filter((editor) => !cards.selected || editor !== cards.editor);
+  if (!editors.length) return;
+  const background = {
+    ...request,
+    ...entry,
+    editors,
+    editor: { closeFind() {} },
+    editorClock: cards.editorClock,
+    saved: { [scope]: cards.saved[scope] },
+    saveSelection() {},
+    autoScroll: { stop() {} },
+    rows: () => [],
+    query: { set_value() {} },
+    select(file, task) {
+      if (!file || (cards.machine === machine && cards.folder === folder && cards.selected === file)) return;
+      cards.select.call(this, file, task);
+    },
+  };
+  cards.syncSelection.call(background, cx, false, true);
+  cards.editorClock = background.editorClock;
+}
+
+function trackCardScans(cards) {
+  const { load, deactivate } = cards;
+  const scans = new Map();
+  cards.deactivate = function (...args) {
+    scans.clear();
+    return deactivate.apply(this, args);
+  };
+  cards.load = function (cx, ...args) {
+    const key = this.machine + '\u0000' + this.folder;
+    const previous = this.loads.get(key);
+    const requests = new Map();
+    // load also schedules a folder watcher. Only the completed listing
+    // releases requests, and a forced reload supersedes the old task.
+    const context = Object.create(cx);
+    context.spawn = (fn) =>
+      cx.spawn(async (task) => {
+        await fn(task);
+        if (scans.get(key) !== requests || this.loads.has(key)) return;
+        scans.delete(key);
+        const entry = this.vaults.get(key);
+        if (!entry?.loaded || entry.error) return;
+        for (const request of requests.values()) finishCard(this, entry, request, task);
+      });
+    load.call(this, context, ...args);
+    if (this.loads.get(key) !== previous) {
+      scans.set(key, requests);
+      remember();
+    }
+  };
+  return remember;
+
+  function remember() {
+    const { machine, folder, scope, ticket, editorContext } = cards;
+    const requests = scans.get(machine + '\u0000' + folder);
+    if (!requests || (!ticket && !cards.saved[scope]?.file)) return;
+    requests.delete(scope);
+    requests.set(scope, { machine, folder, scope, ticket, editorContext });
+    if (requests.size > cards.editors.length) requests.delete(requests.keys().next().value);
+  }
+}
+
 // The supplied Files & Git panel already owns a four-editor LRU. Its vault and
 // empty-selection paths call detach(), which drops the buffer, pending reads
 // and prepared Markdown. Leave those slots available for its normal lookup.
@@ -276,6 +351,10 @@ export function retainCards(cards) {
   )
     return;
   const { syncFolder, select } = cards;
+  const remember =
+    cards.loads && cards.vaults && cards.saved && typeof cards.load === 'function'
+      ? trackCardScans(cards)
+      : null;
   const blank = new cards.editor.constructor(
     cards.autoScroll,
     () => {},
@@ -294,11 +373,36 @@ export function retainCards(cards) {
       return detach.apply(this, args);
     };
   }
+  // During the containment check there is no selected document yet. Let
+  // repeated opens join that check instead of taking another editor slot.
+  const opening = new WeakMap();
   cards.select = function (file, ...args) {
+    const pending =
+      file &&
+      this.editors.find((editor) => {
+        const target = opening.get(editor);
+        return (
+          editor.access?.checking &&
+          target?.access === editor.access &&
+          target.file === file &&
+          target.machine === this.machine &&
+          target.folder === this.folder
+        );
+      });
+    const editors = this.editors;
+    if (pending) {
+      this.editor = pending;
+      this.editors = [pending];
+    }
     navigating = !file;
     try {
-      return select.call(this, file, ...args);
+      const result = select.call(this, file, ...args);
+      const { editor, machine, folder } = this;
+      if (file && editor.access?.checking)
+        opening.set(editor, { access: editor.access, file, machine, folder });
+      return result;
     } finally {
+      this.editors = editors;
       navigating = false;
     }
   };
@@ -310,6 +414,7 @@ export function retainCards(cards) {
     } finally {
       navigating = false;
     }
+    remember?.();
     if (this.loaded && this.folder && (this.folder !== folder || this.machineLoaded !== machineLoaded)) {
       // Restore from the cached listing before the local rescan finishes.
       this.syncSelection(cx, false, true);

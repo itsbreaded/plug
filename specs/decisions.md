@@ -210,3 +210,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-204 | 2026-12-18 | Silence audio during [isolated app tests](architecture.md#enforcing-the-boundary), including Win98 startup. | Owner |
 | D-205 | 2026-12-19 | Apply [Appearance choices](experience.md#settings) on selection. Use labeled defaults instead of Save or Restore defaults buttons. Supersedes the manual save and revert behavior in D-201. | Owner |
 | D-206 | 2026-12-19 | Remove the horizontal dividers above and below [Settings search](experience.md#settings). | Owner |
+| D-207 | 2026-12-19 | Finish [Files & Git ticket loads](mods.md#experimental-mod-compatibility) after leaving a Space, including the document and embedded images. | Owner |
