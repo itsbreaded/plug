@@ -221,6 +221,7 @@ export default function create(plugBindings) {
         );
         // Cards follow Obsidian: a single newline is a line break.
         editor.softBreaks = true;
+        editor.rememberMode = false;
         editor.usedAt = 0;
         return editor;
       });
@@ -612,6 +613,8 @@ export default function create(plugBindings) {
             this.editors[0],
           );
           if (editor !== this.editor) editor.detach();
+          // A reused slot starts in Preview. Returning to a cached card keeps its mode.
+          editor.mode = 'Preview';
         }
         // A card kept in a parked editor is re-read: it may have changed while
         // another card was open.

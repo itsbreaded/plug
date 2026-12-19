@@ -56,6 +56,7 @@ export default function create(plugBindings) {
   class FileEditor {
     selected = null;
     mode = 'Source';
+    rememberMode = true;
     imageViewport = new ImageViewport();
     svgSource = false;
     sourceOnly = false;
@@ -174,7 +175,7 @@ export default function create(plugBindings) {
     }
 
     saveView() {
-      updateEditorView({ mode: this.mode });
+      if (this.rememberMode) updateEditorView({ mode: this.mode });
     }
 
     resizeText(preview, delta, cx) {

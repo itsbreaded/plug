@@ -91,6 +91,12 @@ try {
   await click(select('markdown-Preview'));
   await click(select('workspace-expand'));
   console.log('PASS: simultaneous source and Markdown panes');
+  // An explicit Source preference in Explorer must not affect new Obsidian cards.
+  await click(select('markdown-Source'));
+  const source = select('git-file-source') + "?.shadowRoot?.querySelector('.view-lines')";
+  await wait(source);
+  const explorerMode = "JSON.parse(localStorage.getItem('plug:files-git:shared:files-git.editorView')).mode";
+  assert.equal(await cdp.evaluate(explorerMode), 'Source');
   const space = 'window.__plug.kernel.getActiveContext().spaceEntry.key';
   const first = JSON.stringify(await cdp.evaluate(space));
   await click(select('workspace-obsidian'));
@@ -101,10 +107,19 @@ try {
   await wait(select('obsidian-card') + "?.innerText.includes('TEST-456')");
   await cdp.evaluate('window.__plug.kernel.selectSpace(' + first + ')');
   await wait(select('obsidian-card') + "?.innerText.includes('TEST-123')");
-  await click(select('markdown-Preview'));
   await wait(find('h1') + "?.textContent === 'First ticket'");
   await wait(find('p br'));
-  console.log('PASS: ticket switch in flight and return to Obsidian preview');
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    await wait(find('p br'));
+    await cdp.screenshot(join(run.screensDir, 'obsidian-' + width + '.png'));
+  }
+  await click(select('markdown-Source'));
+  await wait(source);
+  await click(select('markdown-Preview'));
+  await wait(find('p br'));
+  assert.equal(await cdp.evaluate(explorerMode), 'Source');
+  console.log('PASS: Obsidian defaults to Preview on ticket return and preserves Explorer mode');
 } catch (error) {
   console.error(await host?.cdp.evaluate(find('article') + '?.innerHTML.slice(-1200)'));
   console.error(await host?.cdp.evaluate('document.body.innerText.slice(-420)'));
