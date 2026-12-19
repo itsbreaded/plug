@@ -762,6 +762,7 @@ export function observedActivity(world, batches) {
         row.createdMs !== t.created_ms || !Number.isSafeInteger(row.createdMs) ||
         row.pid !== t.raw?.pid || !(row.pid > 0) || typeof row.harness !== 'string' || !row.harness ||
         !['idle', 'working', 'blocked'].includes(row.state)) continue;
+    if (row.foregroundPid !== undefined && row.foregroundPid !== (t.raw?.foreground?.pid ?? null)) continue;
     if (t.machine === null && row.peerId !== null) continue;
     if (t.machine !== null && (!row.peerId || !world.machines.some(m =>
         m.connected && m.name === t.machine && m.raw?.id === row.peerId))) continue;

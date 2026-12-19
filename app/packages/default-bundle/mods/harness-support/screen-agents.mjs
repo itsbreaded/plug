@@ -86,8 +86,49 @@ export function manifestCommand(reload) {
   };
 }
 
+function basename(path) {
+  return typeof path === 'string' ? path.split(/[\\/]/).pop().toLowerCase().replace(/\.exe$/, '') : '';
+}
+
+// Inspect only the entry point. Never search a prompt, arbitrary arguments or
+// shell history for an agent name. Persistent shells can outlive their task.
+function wrappedProgram(runtime, argv) {
+  const args = argv.slice(1);
+  if (runtime === 'cmd') {
+    const index = args.findIndex(arg => /^\/[ck]$/i.test(arg));
+    if (index < 0 || args[index].toLowerCase() !== '/c') return '';
+    const command = args[index + 1]?.trim() ?? '';
+    const match = /^(?:call\s+)?(?:"{1,2}([^"]+)"|([^\s"]+))/i.exec(command);
+    if (!match || /[&|<>]/.test(command.slice(match[0].length))) return '';
+    return basename(match[1] ?? match[2]).replace(/\.(cmd|bat)$/, '');
+  }
+  if (runtime === 'powershell' || runtime === 'pwsh') {
+    const index = args.findIndex(arg => /^[-/](?:file|f|command|c|enc.*|noexit)$/i.test(arg));
+    if (index < 0 || !/^[-/]f(?:ile)?$/i.test(args[index])) return '';
+    return basename(args[index + 1]).replace(/\.ps1$/, '');
+  }
+  const python = /^python(?:\d+(?:\.\d+)?)?$/.test(runtime);
+  const node = runtime === 'node' || runtime === 'bun';
+  if (!python && !node && !['sh', 'bash', 'zsh', 'fish'].includes(runtime)) return runtime;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--') return basename(args[i + 1]).replace(/\.(?:[cm]?js|ts|py)$/, '');
+    if (!arg.startsWith('-')) return basename(arg).replace(/\.(?:[cm]?js|ts|py)$/, '');
+    if (arg === '-' || (node ? /^(?:-[ep]|--(?:eval|print)(?:=|$))/.test(arg)
+      : python ? /^-[cm]/.test(arg) : /^-[^-]*c/.test(arg))) return '';
+    if (['-r', '--require', '--loader', '--import', '--experimental-loader', '--inspect-port',
+      '-W', '-X', '-S', '-L', '-o'].includes(arg)) i++;
+  }
+  return '';
+}
+
 export function executable(terminal) {
-  return terminal.argv?.[0]?.split(/[\\/]/).pop()?.toLowerCase().replace(/\.exe$/, '');
+  const leader = terminal.raw?.foreground;
+  if (leader != null && (!Number.isSafeInteger(leader.pid) || leader.pid <= 0)) return '';
+  const argv = leader == null ? terminal.argv : leader.argv;
+  const args = Array.isArray(argv) && argv.every(arg => typeof arg === 'string') ? argv : [];
+  const runtime = basename(leader?.name) || basename(args[0]);
+  return wrappedProgram(runtime, args);
 }
 
 export async function screenAgents(ctx, candidates) {
@@ -108,7 +149,7 @@ export async function screenAgents(ctx, candidates) {
     if (current.status !== 'ready' || current.instanceId !== view.instanceId || current.buffer !== view.buffer ||
         current.rows.map(row => row.text).join('\n') !== screen) return;
     return { target, row: { ...target, ...match, source: 'screen', fresh: false, sessionId: null, name: null,
-      terminalCreatedMs: terminal.created_ms, pid: terminal.raw.pid,
+      terminalCreatedMs: terminal.created_ms, pid: terminal.raw.pid, foregroundPid: terminal.raw.foreground?.pid ?? null,
       promptAvailable: false, promptUnavailableReason: 'no_program_report' } };
   }));
   return rows.filter(Boolean);

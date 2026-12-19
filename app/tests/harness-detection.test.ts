@@ -18,6 +18,28 @@ it('compiles every bundled rule and recognizes exact command names and aliases',
   expect(engine.detect(shell, { screen: 'Working (3s)', title: 'Action Required' })).toBeNull();
 });
 
+it('prefers the reported leader and checks only the actual script entry point', () => {
+  const detect = (...argv: string[]) => engine.detect(executable({
+    argv: ['codex'], raw: { foreground: { pid: 12, name: argv[0], argv } },
+  }), { screen: 'Working (2s)' });
+  for (const args of [
+    ['cmd.exe', '/d', '/s', '/c', '""C:\\Test Folder\\Codex.cmd" --no-daemon"'],
+    ['pwsh.exe', '-File', 'C:\\Tools\\codex.ps1'],
+    ['node', '--require', 'boot.js', 'C:\\Tools\\codex.js'],
+    ['bun', '--', '/bin/codex.ts'],
+    ['python3.12', '-W', 'ignore', '/bin/codex.py'],
+    ['bash', '/bin/codex'],
+  ]) expect(detect(...args)?.harness).toBe('codex');
+  for (const args of [
+    ['powershell.exe', '-NoExit', '-Command', 'codex'],
+    ['cmd', '/k', 'codex'], ['cmd', '/c', 'echo codex'], ['cmd', '/c', 'codex && other'],
+    ['bash', '-lc', 'codex'], ['node', '-e', 'codex.js'], ['bun', '--eval=1', 'codex'],
+    ['node', '--import', 'codex.js', 'other.js'], ['python', '-m', 'codex'],
+    ['vim', 'codex'], ['node', 'other.js', 'codex.js'],
+  ]) expect(detect(...args)).toBeNull();
+  expect(executable({ argv: ['codex'], raw: { foreground: { pid: 0 } } })).toBe('');
+});
+
 it('uses only current Codex evidence and respects priority and transcript suppression', () => {
   const codex = (screen: string, title = '') => engine.detect('codex', { screen, title });
   expect(codex('Working (4s)', 'Action Required')).toMatchObject({ state: 'blocked', matchedRule: 'osc_title_blocked' });

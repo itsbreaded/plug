@@ -245,7 +245,7 @@ The default Layout supplies `placement.dock` with `expanded`, `expand(boolean)` 
 An unframed panel can call `placement.dock.header(extraControls)` to include the standard
 header with its own controls. Switching tools or closing the dock unmounts the panel.
 
-In `agent.activity`, call `placement.publishAgentActivity?.(rows)` with [AgentActivityObservation](packages/plug-sdk/src/index.ts) records. Call the returned cleanup before replacing the batch and on unmount. Stop sampling on abort. The default Layout matches each observation to a live core, peer, terminal, creation time and process. The first matching observation supplies idle, working or blocked status until the terminal reports its own status. The Layout never writes these hints to the shared world or uses them for input or recovery.
+In `agent.activity`, call `placement.publishAgentActivity?.(rows)` with [AgentActivityObservation](packages/plug-sdk/src/index.ts) records. Call the returned cleanup before replacing the batch and on unmount. Stop sampling on abort. The default Layout matches each observation to a live core, peer, terminal, creation time and process. Set `foregroundPid` to the core-reported leader PID or `null` when absent to invalidate a hint when the foreground changes. The first matching observation supplies idle, working or blocked status until the terminal reports its own status. The Layout never writes these hints to the shared world or uses them for input or recovery.
 
 `ctx.views.slots()` lists what the active Layout advertises. Use a different slot or offer a
 command when a Layout lacks a region. The Layout owns tab selection, region sizing, docking

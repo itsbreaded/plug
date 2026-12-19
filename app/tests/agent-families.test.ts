@@ -17,6 +17,12 @@ it('drops display hints on native reports, disconnection and identity changes', 
     { terminals: [{ ...terminal, status: { state: 'idle' } }] }, { terminals: [{ ...terminal, state: 'finished' }] }]) {
     expect(observedActivity({ ...world, ...patch }, [[hint]]).size).toBe(0);
   }
+  const withLeader = { ...world, terminals: [{ ...terminal, raw: { pid: 18, foreground: { pid: 21 } } }] };
+  const observations = [[{ ...hint, foregroundPid: 21 }]];
+  expect(observedActivity(withLeader, observations).size).toBe(1);
+  expect(observedActivity(world, observations).size).toBe(0);
+  withLeader.terminals[0]!.raw.foreground.pid = 18;
+  expect(observedActivity(withLeader, observations).size).toBe(0);
   expect(terminal).not.toHaveProperty('status');
 });
 

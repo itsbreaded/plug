@@ -38,12 +38,12 @@
   },
   "server.agent_manifests": {
     "owner": "server.agent_manifests",
-    "status": "Bundled rules for direct launches. Remote updates and TOML overrides pending.",
+    "status": "Bundled rules for direct launches and reported foreground leaders. Remote updates and TOML overrides pending.",
     "check": "List active versions, reload rules and verify screen detection with native report precedence."
   },
   "server.reload_agent_manifests": {
     "owner": "server.reload_agent_manifests",
-    "status": "Bundled rules for direct launches. Remote updates and TOML overrides pending.",
+    "status": "Bundled rules for direct launches and reported foreground leaders. Remote updates and TOML overrides pending.",
     "check": "List active versions, reload rules and verify screen detection with native report precedence."
   },
   "notification.show": {
@@ -196,12 +196,12 @@
   },
   "agent.list": {
     "owner": "Harness provider (D-065)",
-    "status": "Partial: native reports and read-only direct-launch screen detection",
+    "status": "Partial: native reports and read-only direct and foreground screen detection",
     "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
   },
   "agent.get": {
     "owner": "Harness provider (D-065)",
-    "status": "Partial: native reports and read-only direct-launch screen detection",
+    "status": "Partial: native reports and read-only direct and foreground screen detection",
     "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
   },
   "agent.read": {
@@ -211,7 +211,7 @@
   },
   "agent.explain": {
     "owner": "Harness provider (D-065)",
-    "status": "Partial: native reports and read-only direct-launch screen detection",
+    "status": "Partial: native reports and read-only direct and foreground screen detection",
     "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
   },
   "agent.send_keys": {

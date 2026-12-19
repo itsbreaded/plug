@@ -473,6 +473,7 @@ export class AutomationDispatcher {
             const peer = snapshot.machines.find(item => item.name === target.machine && item.connected)?.raw;
             return record(peer) ? peer.id : undefined;
           };
+          const foregroundPid = (raw: Record<string, unknown>) => record(raw.foreground) ? raw.foreground.pid : null;
           const placed = structure(now).panes.some(p => !p.stale && p.machine === target.machine &&
             p.spaceId === target.spaceId && p.tabId === target.tabId && p.paneId === target.paneId &&
             p.terminal === target.terminal);
@@ -484,7 +485,8 @@ export class AutomationDispatcher {
               !world.coreId || now.coreId !== world.coreId || current.created_ms !== row.terminalCreatedMs ||
               (target.machine !== null && (!peerId(world) || peerId(world) !== peerId(now))) ||
               start.created_ms !== current.created_ms || !record(start.raw) || start.raw.pid !== row.pid ||
-              !record(current.raw) || current.raw.pid !== row.pid)
+              !record(current.raw) || current.raw.pid !== row.pid ||
+              foregroundPid(start.raw) !== row.foregroundPid || foregroundPid(current.raw) !== row.foregroundPid)
             throw new AutomationError('unavailable', 'No current agent detection');
           return row;
         }

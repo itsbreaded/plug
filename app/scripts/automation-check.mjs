@@ -372,6 +372,52 @@ try {
   checks.screenAgentActivity = true;
   checks.agentManifests = true;
 
+  // The same PowerShell terminal outlives both foreground programs. Leave
+  // blocker text visible when they exit to catch stale screen-only matches.
+  fs.writeFileSync(join(run.workDir, 'codex.js'), `
+    console.log("press enter to confirm or esc to cancel");
+    setInterval(() => { if (require('fs').existsSync(process.argv[2])) process.exit(); }, 100);
+  `);
+  fs.writeFileSync(join(run.workDir, 'codex.cmd'), '@"' + process.execPath + '" codex.js %1\r\n');
+  const shellPane = call(['space', 'create', '--cwd', run.workDir, '--focus', '--',
+    'powershell.exe', '-NoLogo', '-NoProfile', '-NoExit']);
+  const shellTarget = ['--pane', shellPane.paneId];
+  const shellAgent = () => call(['agent', 'list']).find(row => row.paneId === shellPane.paneId);
+  call(['pane', 'wait-for-output', ...shellTarget, '--match', 'PS ']);
+  for (const [entry, program] of [['.\\codex.cmd', 'cmd.exe'], ['node codex.js', 'node.exe']]) {
+    const marker = 'finish-' + program;
+    call(['pane', 'send-text', ...shellTarget, '--text', entry + ' ' + marker]);
+    call(['pane', 'send-keys', ...shellTarget, '--keys', 'enter']);
+    const found = await wait(() => {
+      const row = shellAgent();
+      return row?.state === 'blocked' && row;
+    }, 'foreground ' + program);
+    const info = call(['pane', 'process-info', ...shellTarget]);
+    assert.equal(info.foreground.name.toLowerCase(), program);
+    assert.equal(found.foregroundPid, info.foreground.pid);
+    assert.notEqual(found.foregroundPid, info.pid);
+    assert.equal(found.harness, 'codex');
+    assert.equal(found.source, 'screen');
+    assert.equal(call(['agent', 'explain', ...shellTarget]).foregroundPid, found.foregroundPid);
+    await screenMark('blocked', true);
+    if (program === 'cmd.exe') {
+      for (const width of [1240, 730]) {
+        await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
+        await sleep(200);
+        await page.screenshot(join(appDir, 'results', 'automation-foreground-' + width + '.png'));
+      }
+      await page.send('Emulation.clearDeviceMetricsOverride');
+    }
+    fs.writeFileSync(join(run.workDir, marker), '');
+    await wait(() => !shellAgent(), 'foreground returned to shell');
+    await page.waitFor("!document.querySelector('.plug-agent-section')", { label: 'shell has no agent row' });
+    assert.equal(call(['pane', 'process-info', ...shellTarget]).foreground.pid, info.pid);
+    assert.equal(cli(['agent', 'get', ...shellTarget]).error.code, 'unavailable');
+    assert.match(call(['pane', 'read', ...shellTarget]).text, /press enter to confirm/);
+  }
+  call(['space', 'close', '--space', shellPane.spaceId]);
+  checks.foregroundAgents = true;
+
   const unicode = join(run.workDir, 'space café');
   fs.mkdirSync(unicode);
   const space = call(['space', 'create', '--machine', 'local', '--cwd', unicode, '--name', 'Demo']);

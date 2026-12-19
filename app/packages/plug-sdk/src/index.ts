@@ -417,6 +417,8 @@ export interface AgentActivityObservation {
   address: string;
   createdMs: number;
   pid: number;
+  /** When supplied, invalidate the estimate on foreground changes. */
+  foregroundPid?: number | null;
   harness: string;
   state: 'idle' | 'working' | 'blocked';
 }

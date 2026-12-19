@@ -59,7 +59,7 @@ function listAgents(ctx) {
     if (before.coreId !== after.coreId) return live;
     // Polling can replace the snapshot during a worker round trip.
     const key = (world, {target, terminal}) => JSON.stringify([target, terminal.created_ms, terminal.raw.pid,
-      executable(terminal), terminal.title, world.machines.find(m => m.name === target.machine)?.raw?.id]);
+      terminal.raw.foreground?.pid, executable(terminal), terminal.title, world.machines.find(m => m.name === target.machine)?.raw?.id]);
     const keys = new Set(current.map(item => key(after, item)));
     const valid = new Set(candidates.filter(item => keys.has(key(before, item))).map(item => item.target));
     return live.concat(detected.filter(({target}) => valid.has(target)).map(item => item.row));
@@ -81,7 +81,7 @@ function Activity({ ctx, publish }) {
         rows = agents.filter(row => row.source === 'screen').map(row => ({
           coreId: world.coreId, peerId: row.machine === null ? null :
             world.machines.find(m => m.name === row.machine && m.connected)?.raw?.id,
-          address: row.terminal, createdMs: row.terminalCreatedMs, pid: row.pid,
+          address: row.terminal, createdMs: row.terminalCreatedMs, pid: row.pid, foregroundPid: row.foregroundPid,
           harness: row.harness, state: row.state,
         }));
       } catch {
@@ -297,7 +297,7 @@ export default {
     'agent.list': {
       title: 'List reported and screen-detected agents',
       automation: {
-        description: 'List OSC 7501 reports and read-only direct-launch screen detections',
+        description: 'List OSC 7501 reports and read-only screen detections',
         target: null, effects: [],
         input: { type: 'object', properties: { machine: { anyOf: [{ type: 'string' }, { type: 'null' }] } }, additionalProperties: false },
         output: { type: 'array', items: { type: 'object' } },
