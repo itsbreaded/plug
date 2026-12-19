@@ -8,11 +8,12 @@ import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCo
 import { introduction } from '../packages/default-bundle/mods/harness-support/introduction.mjs';
 
 const qwenOnly = process.argv[2] === '--qwen';
-const portable = qwenOnly ? join(appDir, 'dist', 'Plug-win32-x64') : resolve(process.argv[2] ?? join(appDir, 'dist', 'Plug-win32-x64'));
+const kiloOnly = process.argv[2] === '--kilo';
+const portable = qwenOnly || kiloOnly ? join(appDir, 'dist', 'Plug-win32-x64') : resolve(process.argv[2] ?? join(appDir, 'dist', 'Plug-win32-x64'));
 const run = prepareRun({ prefix: 'plug-guidance', runsDir: join(os.tmpdir(), 'plug-guidance') });
 console.log(run.runDir);
 run.versions = { electronPath: join(portable, 'Plug.exe') };
-for (const key of Object.keys(run.env)) if (/^(QWEN|DASHSCOPE|CLI_VERSION|CODEX|COPILOT|OPENCODE|GH_|GITHUB_|OPENAI|ANTHROPIC|AZURE_OPENAI|GITHUB_TOKEN)/i.test(key)) delete run.env[key];
+for (const key of Object.keys(run.env)) if (/^(KILO|QWEN|DASHSCOPE|CLI_VERSION|CODEX|COPILOT|OPENCODE|GH_|GITHUB_|OPENAI|ANTHROPIC|AZURE_OPENAI|GITHUB_TOKEN)/i.test(key)) delete run.env[key];
 const agent = join(run.runDir, 'pi');
 const claude = join(run.runDir, 'claude');
 const pathKey = Object.keys(run.env).find(key => key.toLowerCase() === 'path');
@@ -99,6 +100,21 @@ const fixtures = new Map([
     'base_url = "' + baseUrl + '"', 'wire_api = "responses"', 'request_max_retries = 0', 'stream_max_retries = 0',
   ].join('\n')],
 ]);
+const kiloEnv = {};
+if (kiloOnly) {
+  assert.ok(process.argv[3] && ['kilo.exe', 'kilo.cmd'].some(name => fs.existsSync(join(process.argv[3], name))),
+    'Pass the isolated Kilo executable or npm .bin directory');
+  Object.assign(kiloEnv, {
+    KILO_TEST_HOME: run.env.USERPROFILE, KILO_CONFIG: ocConfig, KILO_DISABLE_AUTOUPDATE: 'true',
+    KILO_DISABLE_MODELS_FETCH: 'true', DO_NOT_TRACK: '1', TEMP: run.runDir, TMP: run.runDir,
+    HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1', NO_PROXY: 'localhost,127.0.0.1',
+  });
+  for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME'])
+    kiloEnv[key] = run.env[key];
+  fixtures.set(join(run.workDir, 'AGENTS.md'), 'Existing Kilo project instructions.');
+  fixtures.set(join(extra, 'user.md'), 'Existing Kilo instructions.');
+  fixtures.set(join(extra, 'inline.md'), 'Inline Kilo instructions.');
+}
 if (qwenOnly) {
   assert.ok(process.argv[3] && fs.existsSync(join(process.argv[3], 'qwen.cmd')), 'Pass the isolated npm .bin directory');
   const home = join(run.env.USERPROFILE, '.qwen');
@@ -120,10 +136,10 @@ function call(args, input, allowStarting = false) {
   assert.equal(result.status, 0, result.stderr || result.stdout);
   return JSON.parse(result.stdout).result;
 }
-async function capture(argv, prompt, shell = false) {
+async function capture(argv, prompt, shell = false, env = {}) {
   console.log(prompt);
   const args = [...argv, prompt];
-  const pane = call(['api', 'call', 'space.create', '--stdin'], JSON.stringify({ cwd: run.workDir, env: { GH_TOKEN: '', GITHUB_TOKEN: '', COPILOT_GITHUB_TOKEN: '', GH_CONFIG_DIR: join(run.runDir, 'gh') },
+  const pane = call(['api', 'call', 'space.create', '--stdin'], JSON.stringify({ cwd: run.workDir, env: { ...kiloEnv, ...env, GH_TOKEN: '', GITHUB_TOKEN: '', COPILOT_GITHUB_TOKEN: '', GH_CONFIG_DIR: join(run.runDir, 'gh') },
     argv: shell ? ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
       args[0] + ' ' + args.slice(1).map(arg => "'" + arg.replaceAll("'", "''") + "'").join(' ')] : args }));
   for (let attempt = 0; attempt < 150; attempt++) {
@@ -144,19 +160,20 @@ try {
   const { cdp } = host;
   await cdp.evaluate("window.api=__plug.kernel.getApi(); api.openOverlay('settings:plugins'); true");
   const info = 'document.querySelector(\'[data-plugin-id="harness-support"] .plug-plugin-info-button\')';
-  await cdp.waitFor('!!' + info);
+  // The generic About button can appear before the plugin publishes its panel.
+  await cdp.waitFor('!!' + info + " && api.getPluginViews('plugin.info').some(view => view.pluginId === 'harness-support')");
   const area = "document.querySelector('dialog.plug-plugin-info[open]')";
   const readyOnOpen = await cdp.evaluate(`new Promise(resolve => {
     const observer = new MutationObserver(() => {
       const dialog = ${area};
       if (!dialog) return;
       observer.disconnect();
-      resolve(dialog.textContent.includes('Manual guidance') && dialog.textContent.includes('Claude Code') && dialog.textContent.includes('Qwen Code'));
+      resolve(dialog.textContent.includes('Manual guidance') && dialog.textContent.includes('Claude Code') && dialog.textContent.includes('Qwen Code') && dialog.textContent.includes('Kilo Code'));
     });
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     ${info}.click();
   })`);
-  assert.equal(readyOnOpen, true, 'Missing coverage when Plug Startup Instructions opened');
+  if (!readyOnOpen) assert.fail('Missing coverage when Plug Startup Instructions opened: ' + await cdp.evaluate(area + '.textContent.slice(0, 400)'));
   // Renderer readiness can precede publication of the CLI discovery record.
   let coverage;
   for (let attempt = 0; !coverage; attempt++) {
@@ -165,7 +182,7 @@ try {
   }
   assert.equal(coverage.length, 27);
   assert.deepEqual(coverage.filter(row => row.startup === 'direct_and_shell').map(row => row.harness).sort(),
-    ['claude', 'copilot', 'omp', 'opencode', 'pi', 'qwen']);
+    ['claude', 'copilot', 'kilo', 'omp', 'opencode', 'pi', 'qwen']);
   assert.equal(coverage.find(row => row.harness === 'codex').reason, 'startup_hook_requires_trust');
   await cdp.evaluate(area + ".querySelector('summary').click()");
   assert.ok((await cdp.evaluate(area + '.innerText')).includes(introduction));
@@ -175,7 +192,8 @@ try {
     await cdp.screenshot(join(run.screensDir, width + '.png'));
     assert.equal(await cdp.evaluate(area + '.scrollWidth - ' + area + '.clientWidth'), 0);
   }
-  if (qwenOnly) await checkQwen();
+  if (kiloOnly) await checkKilo();
+  else if (qwenOnly) await checkQwen();
   else await checkOtherHarnesses();
   for (const [file, value] of fixtures) assert.equal(fs.readFileSync(file, 'utf8'), value);
   console.log('Startup checks passed', messages.length);
@@ -202,6 +220,25 @@ async function checkQwen() {
   const custom = await capture([...launch, '--append-system-prompt', 'Custom instructions.', '-p'], 'Custom Qwen task.');
   assert.ok(custom.includes('Custom instructions'));
   assert.ok(!custom.includes(introduction));
+}
+
+async function checkKilo() {
+  const launch = ['kilo', 'run', '--model', 'localtest/fixture'];
+  for (const shell of [false, true]) {
+    const first = (shell ? 'Shell' : 'Direct') + ' Kilo task.';
+    const fresh = await capture(launch, first, shell);
+    assert.equal(fresh.split(introduction).length - 1, 1);
+    assert.ok(fresh.includes('Existing Kilo instructions.'));
+    assert.ok(fresh.includes('Existing Kilo project instructions.'));
+    const resumed = await capture([...launch, '--continue'], 'Continue ' + first, shell);
+    assert.ok(resumed.split(first).length >= 3);
+    assert.ok(!resumed.includes(introduction));
+    const custom = await capture(launch, 'Custom ' + first, shell, {
+      KILO_CONFIG_CONTENT: JSON.stringify({ instructions: [join(extra, 'inline.md')] }),
+    });
+    assert.ok(custom.includes('Inline Kilo instructions.'));
+    assert.ok(!custom.includes(introduction));
+  }
 }
 
 async function checkOtherHarnesses() {

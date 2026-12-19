@@ -1,6 +1,12 @@
 {
   "windows": [
     {
+      "harness": "kilo",
+      "sourceExecutable": "kilo.exe",
+      "verifiedVersion": "7.10.0",
+      "nativeMechanism": "config_instructions"
+    },
+    {
       "harness": "qwen",
       "sourceExecutable": "qwen.exe",
       "verifiedVersion": "0.30.6",

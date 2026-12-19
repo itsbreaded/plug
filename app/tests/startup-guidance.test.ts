@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { planLaunch as kilo } from '../packages/default-bundle/mods/harness-support/windows-kilo-launch.mjs';
 import { planLaunch as qwen } from '../packages/default-bundle/mods/harness-support/windows-qwen-launch.mjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startupCoverage } from '../packages/default-bundle/mods/harness-support/main.js';
@@ -90,6 +91,33 @@ describe('Plug Startup Instructions startup guidance', () => {
       for (const option of options) expect(plan(shim, [...explicit, option])).toEqual([process.execPath, option]);
     }
     expect(probe).not.toHaveBeenCalled();
+  });
+
+  it('limits Kilo instructions to fresh sessions and preserves explicit configuration', () => {
+    packaged('7.10.0');
+    vi.stubEnv('KILO_CONFIG_CONTENT', undefined);
+    vi.stubEnv('KILO_BIN_PATH', undefined);
+    for (const args of [['serve'], ['attach'], ['run', '--continue'], ['run', '-s123'], ['run', '--session=id'],
+      ['run', '--cloud-fork'], ['run', '--attach', 'http://localhost'], ['run', '--fork'], ['run', '-c']]) {
+      expect(kilo(shim, [...explicit, ...args])).toEqual([process.execPath, ...args]);
+      expect(process.env.KILO_CONFIG_CONTENT).toBeUndefined();
+    }
+    vi.stubEnv('KILO_CONFIG_CONTENT', '{"instructions":["custom.md"]}');
+    kilo(shim, explicit);
+    expect(process.env.KILO_CONFIG_CONTENT).toBe('{"instructions":["custom.md"]}');
+    expect(probe).not.toHaveBeenCalled();
+    vi.stubEnv('KILO_CONFIG_CONTENT', undefined);
+    packaged('7.10.1');
+    kilo(shim, explicit);
+    expect(process.env.KILO_CONFIG_CONTENT).toBeUndefined();
+    packaged('7.10.0');
+    for (const args of [[], ['run', 'a & b']]) {
+      vi.stubEnv('KILO_CONFIG_CONTENT', undefined);
+      expect(kilo(shim, [...explicit, ...args])).toEqual([process.execPath, ...args]);
+      const config = JSON.parse(process.env.KILO_CONFIG_CONTENT!);
+      expect(config.instructions).toHaveLength(1);
+      expect(readFileSync(config.instructions[0], 'utf8').trim()).toBe(introduction);
+    }
   });
 
   it('limits Qwen guidance to verified fresh npm launches', () => {
