@@ -1,5 +1,7 @@
 # Glossary
 
+> **Closed reference.** See the [single product spec](README.md#delivery-register) for current requirements, evidence and remaining work. Keep this snapshot for historical links.
+
 Terms as used in this project. Where existing clients use a different word, it is noted.
 
 ## The app

@@ -5,7 +5,7 @@ description: Cut, resume or verify a Plug desktop release on GitHub, automatical
 
 # Release Plug
 
-Work from the repository root in PowerShell. Follow AGENTS.md, [spec 13](../../../specs/distribution.md) and the checked-in [release workflow](../../../.github/workflows/release.yml). An explicit request to cut a release authorizes publishing that release. For a check or dry run, inspect and test only. Never print credentials, force-push, move a public tag or create a second release by hand.
+Work from the repository root in PowerShell. Follow AGENTS.md, [area 13](../../../specs/README.md#delivery-register) and the checked-in [release workflow](../../../.github/workflows/release.yml). An explicit request to cut a release authorizes publishing that release. For a check or dry run, inspect and test only. Never print credentials, force-push, move a public tag or create a second release by hand.
 
 ## Establish the release scope
 
@@ -25,7 +25,7 @@ $tag = 'v' + (node -p "require('./app/package.json').version")
 git diff -- app/package.json app/package-lock.json
 ```
 
-Confirm a stable unused tag, matching root and workspace lock versions and no unexpected dependency changes. Update spec 13 and its roadmap row with the release checkpoint, or add dated unchanged-scope evidence per specs/README.md. A version-only diff will fail lifecycle checks without coverage.
+Confirm a stable unused tag, matching root and workspace lock versions and no unexpected dependency changes. Update area 13 of specs/README.md with the release checkpoint and verification evidence. A version-only diff will fail lifecycle checks without coverage.
 
 Use the workflow's Node major and installed locked dependencies. Run `npm.cmd --prefix app ci` if needed. Stop on any failed native command. Do not leave SPEC_BASE set for ordinary tests.
 
@@ -67,4 +67,4 @@ node .agents/skills/plug-release/scripts/verify.mjs $tag
 
 For failures inspect `gh run view RUN_ID --log-failed` and `gh release view $tag`. After publication retry only a failed transient verification job with `gh run rerun RUN_ID --failed`. Never rerun a successful publish step. Fix permanent errors on main. Use a fresh version for corrected binaries and preserve the failed tag.
 
-Record links, SHA, assets, actual upgrade path and limitations in spec 13 and the delivery register. Run check:specs, commit and push evidence to main, verify the new checks and clean status. Report release URL, commits and gaps. Keep the release tag on the shipped commit.
+Record links, SHA, assets, actual upgrade path and limitations in area 13 of specs/README.md. Run check:specs, commit and push evidence to main, verify the new checks and clean status. Report release URL, commits and gaps. Keep the release tag on the shipped commit.

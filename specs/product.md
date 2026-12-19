@@ -1,5 +1,7 @@
 # Product
 
+> **Closed reference.** See the [single product spec](README.md#delivery-register) for current requirements, evidence and remaining work. Keep this snapshot for historical links.
+
 ## Public product tour
 
 **Accepted (D-160).** The [README](../README.md) shows shipped features, installation and the actual UI. Use the [README refresh skill](../.agents/skills/plug-readme/SKILL.md) after visible changes. Capture an isolated workspace with fictional activity and review every image and link before publication. Keep reference notes portable and exclude personal paths, hosts, credentials and session identifiers from tracked examples.

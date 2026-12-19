@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../../specs/', import.meta.url));
 const documents = readdirSync(root).filter(f => f.endsWith('.md'));
 const read = (file: string) => readFileSync(join(root, file), 'utf8');
 const index = read('README.md');
-const roadmap = read('roadmap.md');
+
 const rows = (doc: string) => doc.split(/\r?\n/)
   .filter(line => /^\|\s*\d+\s*\|/.test(line))
   .map(line => line.split('|').slice(1, -1).map(cell => cell.trim()));
@@ -35,39 +35,32 @@ it('preserves stable spec identities and accepted decision history', () => {
   expect(new Set(after.map(line => line.split('|')[1].trim())).size).toBe(after.length);
 });
 
-function covered(ids: string[], changedSpecs: Set<string>, changedRows: Set<string>, notes: string[]) {
-  return ids.some(id => (changedSpecs.has(id) && changedRows.has(id)) ||
-    notes.some(line => line.startsWith('**Unchanged scope (' + id + ')** ') && line.split('** ')[1]?.trim()));
+// Dates, labels and status changes alone cannot establish what happened.
+function changedAreas(before: string[][], after: string[][]) {
+  const previous = new Map(before.map(row => [row[0], row]));
+  return new Set(after.filter(([id, , , , evidence]) =>
+    evidence?.trim() && previous.get(id)?.[4]?.trim() !== evidence.trim()).map(([id]) => id));
 }
 
-it('rejects a mismatched register row or a note for a different spec', () => {
-  const ids = ['01', '02'];
-  expect(covered(ids, new Set(['01']), new Set(['02']), [])).toBe(false);
-  expect(covered(ids, new Set(), new Set(), ['**Unchanged scope (99)** unrelated'])).toBe(false);
-  expect(covered(ids, new Set(['01']), new Set(['01']), [])).toBe(true);
-  expect(covered(ids, new Set(), new Set(), ['**Unchanged scope (02)** No behavior change.'])).toBe(true);
+it('requires new evidence in the relevant area even when closing a gap', () => {
+  const before = [['07', 'Layout', 'Partial', '2026-12-18', 'Pin wired', 'Test errors']];
+  const stale = [['07', 'Layout', 'Verified', '2026-12-19', 'Pin wired', 'Closed']];
+  expect(changedAreas(before, stale).size).toBe(0);
+  const updated = [...stale, ['12', 'Spaces', 'Verified', '2026-12-19', 'Restart passed']];
+  expect([...changedAreas(before, updated)]).toEqual(['12']);
 });
 
-it('pairs product changes with an owning spec and delivery update or new impact evidence', () => {
-  const files = changedFiles();
-  const product = [...files].filter(file => /^app\/(src\/|packages\/|skills\/|scripts\/|resources\/|electron\.vite\.config\.ts|runner\.mjs|package(-lock)?\.json$)/.test(file));
+it('pairs product changes with evidence in the single product spec', () => {
+  const product = [...changedFiles()].filter(file =>
+    /^(?:optional\/|app\/(?:src\/|packages\/|skills\/|scripts\/|resources\/|electron\.vite\.config\.ts|runner\.mjs|package(-lock)?\.json$))/.test(file));
   if (!product.length) return;
   const specs = rows(index);
-  const changedSpecs = new Set(specs.filter(([, link]) => files.has('specs/' + fileOf(link))).map(([id]) => id));
-  const previous = rows(git('show', base + ':specs/roadmap.md'));
-  const changedRows = new Set(rows(roadmap).filter(row =>
-    !previous.some(old => old.join('|') === row.join('|'))).map(([id]) => id));
-  const notes: string[] = [];
-  for (const file of files) {
-    if (!/^specs\/(research|reviews)\/.*\.md$/.test(file)) continue;
-    const old = git('ls-tree', '--name-only', base, '--', file) ? git('show', base + ':' + file) : '';
-    const path = join(root, '..', file);
-    if (!existsSync(path)) continue;
-    const existing = new Set(old.split(/\r?\n/));
-    notes.push(...readFileSync(path, 'utf8').split(/\r?\n/).filter(line => !existing.has(line)));
-  }
-  // Dedicated entry points have known owners. Shared services span multiple specs.
+  const changed = changedAreas(rows(git('show', base + ':specs/README.md')), specs);
+  // Shared services span multiple areas. Review their callers in addition to these dedicated routes.
   const routes: [RegExp, string[]][] = [
+    [/^optional\//, ['05']],
+    [/^app\/packages\/default-bundle\/mods\/session-restoration\//, ['06']],
+    [/^app\/scripts\/helper-sidebar\.mjs$/, ['14']],
     [/^app\/(?:skills\/import-herdr-mod\/|scripts\/workspace-tools\.mjs$)/, ['05']],
     [/^app\/(?:src\/(?:renderer\/terminal|shared)\/terminal-link\.ts|scripts\/terminal-links\.mjs)$/, ['08']],
     [/^app\/(?:src\/(?:main|shared)\/automation|scripts\/(?:automation|codex-prompt)|packages\/default-bundle\/mods\/harness-support\/prompt)/, ['10']],
@@ -76,9 +69,11 @@ it('pairs product changes with an owning spec and delivery update or new impact 
     [/^app\/packages\/default-bundle\/mods\/git-worktrees\//, ['10', '12']],
   ];
   const ids = specs.map(([id]) => id);
-  const missing = product.filter(file => !covered(routes.find(([pattern]) => pattern.test(file))?.[1] ?? ids,
-    changedSpecs, changedRows, notes));
-  expect(missing, 'Update the owning spec and roadmap row or record unchanged scope. See specs/README.md#change-checks.').toEqual([]);
+  const missing = product.filter(file => {
+    const owners = routes.find(([pattern]) => pattern.test(file))?.[1] ?? ids;
+    return !owners.some(id => changed.has(id));
+  });
+  expect(missing, 'Update the affected evidence in specs/README.md. See #change-checks.').toEqual([]);
 });
 
 it('keeps research discoverable and reviews in their designated directory', () => {
@@ -90,38 +85,40 @@ it('keeps research discoverable and reviews in their designated directory', () =
   }
 });
 
-it('tracks each numbered spec exactly once with the same stable number and file', () => {
-  const specs = rows(index);
-  const ids = specs.map(([id]) => id);
-  const files = specs.map(([, link]) => fileOf(link));
-  expect(specs.length).toBeGreaterThan(0);
+it('keeps one product spec and preserves the historical references', () => {
+  const areas = rows(index);
+  const ids = areas.map(([id]) => id);
+  const history = areas.map(([, link]) => fileOf(link));
+  const baseline = rows(git('show', base + ':specs/README.md'));
+  expect(ids, 'Keep feature detail inside existing areas').toEqual(baseline.map(([id]) => id));
   expect(new Set(ids).size).toBe(ids.length);
-  expect(new Set(files).size).toBe(files.length);
-  for (const file of files) expect(file).toBeTruthy();
-  const keys = (doc: string) => rows(doc).map(([id, link]) => [id, fileOf(link)]).sort();
-  expect(keys(roadmap)).toEqual(keys(index));
-  // Supporting documents are explicitly listed under Planning and governance.
-  const governance = index.split('## Planning and governance')[1].split('\n## ')[0];
-  const supporting = [...governance.matchAll(/\]\(([^)#]+)(?:#[^)]+)?\)/g)].map(m => m[1]);
-  for (const name of documents.filter(f => f !== 'README.md')) {
-    if (!files.includes(name)) expect(supporting, name).toContain(name);
+  expect(new Set(history).size).toBe(history.length);
+  const archived = [...history, 'roadmap.md', 'automation-parity.md', 'files-git.md'];
+  for (const name of archived) {
+    expect(name).toBeTruthy();
+    expect(read(name!), name).toContain('**Closed reference.**');
   }
+  const allowed = new Set(['README.md', 'decisions.md', 'open-questions.md', ...archived]);
+  expect(documents.filter(name => !allowed.has(name)), 'Extend specs/README.md in place').toEqual([]);
 });
 
-it('requires dated status, evidence for delivered work and a next step for unfinished work', () => {
-  const lifecycle = index.split('## Spec lifecycle')[1].split('\n## ')[0];
-  const states = [...lifecycle.matchAll(/^\| ([A-Za-z ]+) \|/gm)].map(m => m[1]).filter(s => s !== 'State');
-  for (const row of rows(roadmap)) {
-    const [id, , state, reviewed, scope, next] = row;
+it('requires evidence, a real review date and a next step for each delivery gap', () => {
+  const states = ['Reference', 'Decision', 'Partial', 'Defect', 'Verifying', 'Verified'];
+  const previous = rows(git('show', base + ':specs/README.md'));
+  const changed = changedAreas(previous, rows(index));
+  for (const row of rows(index)) {
+    const [id, , state, reviewed, evidence, next] = row;
+    const prior = previous.find(old => old[0] === id);
+    if (prior && prior[2] !== state && state === 'Verified') {
+      expect(changed.has(id), 'Closing area ' + id + ' needs new evidence').toBe(true);
+    }
     expect(row, id).toHaveLength(6);
     expect(states, id).toContain(state);
     expect(reviewed, id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(new Date(reviewed).toISOString().slice(0, 10), id).toBe(reviewed);
-    expect(scope, id).toBeTruthy();
-    const link = /\[[^\]]+\]\([^)]+\)/;
-    if (['Partial', 'Verified'].includes(state)) expect(scope, id).toMatch(link);
-    if (['Blocked', 'Superseded'].includes(state)) expect(scope + next, id).toMatch(link);
-    if (!['Reference', 'Verified', 'Superseded'].includes(state)) expect(next, id).toMatch(/\w/);
+    expect(evidence, id).toBeTruthy();
+    if (state !== 'Reference') expect(evidence, id).toMatch(/\[[^\]]+\]\([^)]+\)/);
+    if (!['Reference', 'Verified'].includes(state)) expect(next, id).toMatch(/\w/);
   }
 });
 

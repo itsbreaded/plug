@@ -1,5 +1,7 @@
 # Space creation and sidebar actions
 
+> **Closed reference.** See the [single product spec](README.md#delivery-register) for current requirements, evidence and remaining work. Keep this snapshot for historical links.
+
 **Accepted scope · D-070.** See the [delivery register](roadmap.md#delivery-register) for progress. Both sidebar plus buttons create a Space immediately. New Spaces, Tabs and split Panes follow the source directory under D-130. The bundled Layout provides the Space context menu. See [reference evidence](research/herdr-notes.md#space-creation-and-sidebar-evidence) and [OQ-023](open-questions.md#oq-023--space-working-directory-policy) for the remaining settings questions.
 
 The [choice control audit](reviews/2026-12-18-choice-controls.md) tracks explicit folder and worktree branch selection (F-01 and F-02). The following creation defaults still apply.

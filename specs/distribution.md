@@ -1,5 +1,7 @@
 # Desktop distribution and updates
 
+> **Closed reference.** See the [single product spec](README.md#delivery-register) for current requirements, evidence and remaining work. Keep this snapshot for historical links.
+
 **Migration skill (D-208).** Include [import-herdr-mod](../app/skills/import-herdr-mod/SKILL.md) under `resources/app/skills/` beside the CLI skill, with the mod authoring guide and examples available by relative path. The [package check](../app/scripts/check-bundled-mods.mjs) compares shipped skills and bundled mods against the source tree.
 
 **Accepted** under D-128 and D-167. Packages may ship unsigned and without notarization. Users decide whether to install them. [Packaging follow-ups](open-questions.md#oq-t09--packaging-distribution-auto-update) track core installation and bundled edits.

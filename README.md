@@ -112,4 +112,4 @@ Layouts control the shell, plugins add behavior, and themes set the colors. Edit
 
 Start with the [plugin template](app/packages/mod-template/) and [authoring guide](app/MODDING.md), or use the [automation CLI](app/AUTOMATION.md) to create Spaces and split panes from scripts.
 
-[Development and testing](app/README.md) · [Roadmap](specs/roadmap.md) · [Contributor instructions](AGENTS.md)
+[Development and testing](app/README.md) · [Product spec](specs/README.md) · [Contributor instructions](AGENTS.md)

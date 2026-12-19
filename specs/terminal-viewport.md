@@ -1,5 +1,7 @@
 # Terminal viewport on focus and return
 
+> **Closed reference.** See the [single product spec](README.md#delivery-register) for current requirements, evidence and remaining work. Keep this snapshot for historical links.
+
 **Status: Implemented and verified (2026-12-18).** User-visible behavior remains Accepted (D-042, D-043, D-044). See [Verification](#verification).
 
 ## Behavior

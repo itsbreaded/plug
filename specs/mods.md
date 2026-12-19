@@ -1,5 +1,7 @@
 # Mods
 
+> **Closed reference.** See the [single product spec](README.md#delivery-register) for current requirements, evidence and remaining work. Keep this snapshot for historical links.
+
 **Status:** The mod model is **Accepted** (D-007). The v1 formats and renderer broker are **Accepted and implemented** (D-029); the full API, layout contract and management behavior remain open.
 
 A **mod** is anything loaded at runtime from files. There are three kinds, and the bundled settings manager groups them that way:

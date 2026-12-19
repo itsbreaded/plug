@@ -1,5 +1,7 @@
 # Delivery roadmap
 
+> **Closed reference.** See the [single product spec](README.md#delivery-register) for current requirements, evidence and remaining work. Keep this snapshot for historical links.
+
 ## Delivery register
 
 Use the [spec lifecycle](README.md#spec-lifecycle) to update these rows. Dates record the last status review. Follow the evidence links for what ran and when. This is a dependency order, not a release commitment.

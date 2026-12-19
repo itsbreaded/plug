@@ -1,40 +1,55 @@
-# Spec index
+# Plug product spec
 
-Agents follow [AGENTS.md](../AGENTS.md#agent-responsibility) from discovery through handoff. Apply the [lifecycle](#spec-lifecycle) and [file placement rules](#where-changes-belong) without waiting for a documentation request.
+This is the **only active product spec**. Start here for accepted behavior, evidence and remaining work. The 14 area numbers are stable references. Their linked documents and the [old roadmap](roadmap.md) are closed snapshots. They preserve detailed acceptance examples, historical decisions and test records. Earlier accepted requirements still apply unless superseded. Closing a document does not complete its outstanding work.
 
-These specs define Plug's scope, contracts, and intended behavior. For delivery status and remaining work, see the [roadmap](roadmap.md); for binding choices and unresolved tradeoffs, use the registers below.
+## Product contract
 
-## Numbered reading order
+Plug is a Windows-first Electron client for herdr-core. Share desktop Machines, Spaces, Tabs and terminal Panes with Herdr desktop. Core owns terminals and shared arrangements. Keep focus, appearance and local presentation in Plug. Never resurrect a terminal removed elsewhere from private state.
 
-Start with 01–03, then read the area you are changing. Numbers order the index by dependency, not delivery status; file paths stay stable.
+Keep the terminal engine and minimal recovery in the kernel. Normal UI belongs in replaceable Layouts, Plugins and Themes. Trusted user and bundled packages use the same loader. Keep user customizations separate from shipped files. External agents edit those files. Keep the default usable without optional integrations.
 
-| No. | Spec | Owns |
-|---|---|---|
-| 01 | [Glossary](glossary.md) | Shared vocabulary: Kernel, Mod, Machine, Space, Tab, Pane, Terminal, Harness |
-| 02 | [Product](product.md) | Goals, scope, owner workflow, non-goals |
-| 03 | [Architecture](architecture.md) | Kernel boundary, terminal subsystem, trust, recovery |
-| 04 | [herdr-core integration](herdr-core.md) | Terminal and Space interoperability, machines, SSH, harness integration |
-| 05 | [Mods](mods.md) | Layout, Plugin, and Theme contracts and lifecycle |
-| 06 | [Storage and restore](storage-and-restore.md) | Persistence, layout restore, [automatic recovery and hibernation](storage-and-restore.md#session-restoration) |
-| 07 | [Default experience](experience.md) | Bundled layout, menus, keybindings, settings, notifications |
-| 08 | [Terminal selection and copy](terminal-selection.md) | Selection, clipboard, scrollback gestures, copy mode |
-| 09 | [Terminal viewport](terminal-viewport.md) | Pane focus, Tab/Space return, cold load, reconnect viewport |
-| 10 | [External automation](automation.md) | CLI, local API, caller targeting, Herdr parity, mod commands and delivery tests |
-| 11 | [Harness self-discovery](harness-discovery.md) | How agents learn about Plug at startup and discover live commands and mod authoring |
-| 12 | [Space creation and sidebar actions](space-actions.md) | Directory inheritance, one-click creation, Space menus, colors and worktrees |
-| 13 | [Desktop distribution and updates](distribution.md) | GitHub builds, installer releases and desktop updates |
-| 14 | [Subagents](subagents.md) | Core child terminals, delegation, nested Agents rows, helper focus, peek and lifetime |
+## Delivery register
+
+Read the **[code audit](reviews/2026-12-19-delivery.md)** for reproduction steps and test limits. Fix stale destructive targets first (14), then link replay (08). Harness integration, recovery and discovery remain release requirements (04, 06, 11). The automation inventory includes explicit capability gaps (10).
+
+| ID | Area history | State | Reviewed | Required behavior and current evidence | Next acceptance check |
+|---|---|---|---|---|---|
+| 01 | [Glossary](glossary.md) | Reference | 2026-12-19 | Use Machine, Space, Tab, Pane, terminal, Layout, Plugin and Theme consistently. A pane is a placement, a terminal is a process managed by core. | Maintain vocabulary here. |
+| 02 | [Product](product.md) | Reference | 2026-12-19 | Deliver reliable desktop parity with optional customization. Assess release readiness across the whole register, especially D-010 and D-066. | Keep the public tour aligned with shipped behavior. |
+| 03 | [Architecture](architecture.md) | Decision | 2026-12-19 | Protect terminals from plugin failures and retain recovery without mods. [Contract and broker checks](reviews/2026-12-19-delivery.md) passed. SDK fields still cross manual adapters. | Ratify remaining enforcement in OQ-010 before treating schema generation and import restrictions as committed scope. |
+| 04 | [herdr-core integration](herdr-core.md) | Partial | 2026-12-19 | Share desktop state, follow external closes, connect SSH machines and support all harnesses. [Core and status paths](reviews/2026-12-19-delivery.md) exist. Managed integration coverage is incomplete. | Verify status, notification and session identity per harness and update through ProxyJump. Resolve finished-terminal visibility in OQ-017. |
+| 05 | [Mods](mods.md) | Partial | 2026-12-19 | Load self-contained packages, isolate failures and preserve edits. [Broker tests](reviews/2026-12-19-delivery.md) passed. Use the [external migration skill](../app/skills/import-herdr-mod/SKILL.md) for editable native ports. The bundled importer is retired. | Port a complete Layout and its dependencies in isolation. Verify the staged optional Files & Git source editor and compare against the original plugin, including in-flight documents and images. Keep OQ-028 and OQ-030 separate from migration defects. |
+| 06 | [Storage and restore](storage-and-restore.md) | Partial | 2026-12-19 | Preserve placement and recover eligible conversations once without reviving intentional exits. [Core fixture](research/windows-session-recovery.md) covers reporters. The plugin displays status only. | Implement managed recovery and Hibernate/Wake. Verify exact pane, cwd, arguments and no duplicates after abrupt shutdown on a disposable Windows VM and remote peer. |
+| 07 | [Default experience](experience.md) | Partial | 2026-12-19 | Provide a themed, keyboard-accessible shell, Search, settings, sidebar and independent tool overflow. [Pin and notification paths](reviews/2026-12-19-delivery.md) exist. Jira still requires typed prefixes and SSH suggestions omit custom sessions. | Force pin failure, verify focus, test a Windows notification-center click and resolve outstanding [choice controls](reviews/2026-12-18-choice-controls.md). Shortcut extensions remain OQ-019. |
+| 08 | [Terminal selection and copy](terminal-selection.md) | Defect | 2026-12-19 | Keep selection, clipboard and web link behavior through viewer changes. [Selection passed but labeled OSC 8 links failed after reattach and restart](reviews/2026-12-19-delivery.md). | Trace replay and verify labeled and plain links on first paint, reconnect and fresh attach. Drag-through-history extensions and copy mode remain proposals. |
+| 09 | [Terminal viewport](terminal-viewport.md) | Verified | 2026-12-18 | Preserve history position and the live bottom across focus, resizing and Space return. [Windows viewport evidence](terminal-viewport.md#retained-pane-return-on-2026-12-18) covers these paths. | Repeat geometry and child grid checks if viewer code changes. |
+| 10 | [External automation](automation.md) | Partial | 2026-12-19 | Expose caller-aware CLI and API operations with explicit capability failures. [Audit](reviews/2026-12-19-delivery.md) confirms unavailable guarded input and missing methods. | Compare the public schema with the [102-operation baseline](automation-parity.md), starting with agent lifecycle, integrations and Tab movement. Verify separate-host worktrees. Never silently downgrade guarded input. |
+| 11 | [Harness self-discovery](harness-discovery.md) | Partial | 2026-12-19 | Supply Plug context and native guidance where supported with a manual fallback. [Five local startup definitions](../app/packages/default-bundle/mods/harness-support/startup.json) exist. Remote startup and Codex are manual. | Verify trusted additive Codex startup and the remaining harness inventory without modifying global or repository instructions. |
+| 12 | [Space creation and sidebar actions](space-actions.md) | Defect | 2026-12-19 | Use the target pane directory and machine for creation, recheck placement and preserve Space colors. [Space color survived restart](reviews/2026-12-19-delivery.md). Changing machines retains a typed folder and worktree preview hides branch creation. | Scope folders per machine and make new branches explicit. Check an unfocused remote split, failure on an invalid explicit directory and a different-host checkout. |
+| 13 | [Desktop distribution and updates](distribution.md) | Verifying | 2026-12-19 | Ship versioned desktop builds, bundled skills and recoverable updates. [Windows and Unix evidence](distribution.md#desktop-v019) covers specific release paths. | Verify Linux interactive authorization, installed Unix public-feed upgrades and macOS Keychain on suitable hosts. |
+| 14 | [Subagents](subagents.md) | Defect | 2026-12-19 | Show real helper families and preserve independent children. [Placement, peek and exit passed](reviews/2026-12-19-delivery.md). Stale kill and duplicate focus reproduced in mocks. | Require zero destructive calls on replacement. Preserve current matching placement, document hc delegation and repeat on SSH reconnect. |
+
+## Spec lifecycle
+
+**Accepted (D-211).** One row per area contains the contract, evidence and next acceptance check. Update that row in the same change as the behavior. Keep the evidence concise. Add detail here only when needed to disambiguate behavior.
+
+- **Defect** means an incorrect path was traced or reproduced. **Partial** means a required path is missing. **Verifying** means the implementation exists and named checks remain. **Decision** means a choice is open. **Verified** requires passing evidence for the stated scope. **Reference** is vocabulary or a standing principle.
+- Use the most consequential outstanding state. Keep each remaining check when closing a subset. Replace a gap with its observed result, a linked decision retiring it, or an explicit blocker and the condition for retry. Avoid a second backlog.
+- Before handoff, compare every requested outcome with its actual result. Follow the [AI development guide](../AGENTS.md#agent-responsibility). A class, menu option, mock, refusal, passing documentation check or test of another path cannot establish end-to-end success.
+
+## Where changes belong
+
+Edit this document in place. Expand a row or add a section here for a new capability. Do not create a separate feature spec, roadmap, plan or completion report. Preserve the old filenames for inbound links. The [UI reference](experience.md#bundled-ui-style-guide) remains useful for examples. Prefer themed controls, keyboard access and scoped pickers for discoverable choices. Keep each folder picker's last confirmed location independent.
 
 ## Planning and governance
 
-| Document | Use it for |
-|---|---|
-| [Roadmap](roadmap.md#delivery-register) | Current delivery state, evidence and next work for every numbered spec |
-| [Files & Git migration](files-git.md) | Optional user plugin migration and acceptance plan for spec 05 |
-| [Automation parity](automation-parity.md) | Operation-level coverage and exceptions for spec 10 |
-| [Decisions](decisions.md) | Binding decisions (`D-nnn`); supersede rather than rewrite |
-| [Open questions](open-questions.md) | Unsettled choices (`OQ-nnn`, `OQ-Tnn`), proposed defaults, resolved-question history |
-| [Reviews](reviews/README.md) · [Template](reviews/TEMPLATE.md) | Review workflow and findings |
+- [Decisions](decisions.md) preserve owner choices. Append superseding decisions. [Open questions](open-questions.md) hold unresolved choices and their proposed defaults.
+- [Dated reviews](reviews/README.md) and research hold reproducible evidence when needed. Record the disposition here. Existing detailed comparisons such as [automation parity](automation-parity.md) are historical evidence. The [Files & Git comparison](files-git.md) belongs to area 05.
+- [Archived delivery register](roadmap.md#delivery-register) preserves the pre-consolidation evidence links.
+
+## Change checks
+
+Run `npm.cmd --prefix app run check:specs` from the root. Set `SPEC_BASE` to the revision before a multi-commit change. CI uses the pull request base or previous main revision. Checks require meaningful changes to the affected row, retain history and reject new standalone product specs. For an internal change with no contract or status impact, record the actual check and unchanged outcome in that row. Dates alone do not count.
 
 ## Research and verification, oldest first
 
@@ -42,58 +57,3 @@ Start with 01–03, then read the area you are changing. Numbers order the index
 2. [Windows terminal spike](research/windows-terminal-spike.md) — terminal engine and image workflow experiments.
 3. [Plug app verification](research/plug-app-verification.md) — dated implementation evidence, test results and limitations across releases.
 4. [Windows session recovery fixture](research/windows-session-recovery.md) — native OSC 7577 coverage and remaining placement checks.
-
-## Spec lifecycle
-
-**Accepted (D-071).** The [delivery register](roadmap.md#delivery-register) owns current progress. This index owns stable numbers and reading order. Each spec owns its requirements and acceptance criteria. A decision accepts a requirement. Only evidence verifies delivery. A verified refusal of an unavailable feature still leaves a delivery gap.
-
-| State | When to use it |
-|---|---|
-| Reference | A standing definition or design guide with no completion milestone. Track its deliverable requirements in the relevant feature rows. |
-| Proposed | The scope awaits a decision. Link the question or proposal. |
-| Planned | Accepted work has no implementation yet. Identify the first check or task. |
-| In progress | Work has begun. Identify the current slice and next checkpoint. |
-| Partial | Some behavior works. Link the evidence and name the remaining accepted scope. |
-| Blocked | No further progress on this scope until a named issue is resolved. Link the blocker and state what unblocks it. |
-| Verifying | The implementation exists and acceptance checks remain. List the outstanding checks. |
-| Verified | All accepted scope passed the required checks after the last relevant change. Link dated evidence. |
-| Deferred | Work is deliberately postponed. Record the reason and trigger for revisiting it. |
-| Superseded | The scope has a replacement. Link the successor and retain the old number and history. |
-
-1. **Create.** Extend the owning spec first. For a new area add a unique number and stable file to this index and a matching register row in the same change. Link the decision or question, define observable acceptance criteria and name dependencies. Supporting inventories belong under their parent spec.
-2. **Start and evolve.** Read the row, current decisions, relevant questions and unresolved review findings. Update the row when work starts or scope changes. For mixed work, keep the parent Partial and identify the active or blocked slice in the next-work column or a linked checklist. Only pause dependent work. Preserve prior evidence and immutable decisions.
-3. **Hand off.** Update the review date, completed scope, evidence and next concrete step, including any failed or skipped checks. Reconcile dependent specs, parity tables, review resolution logs and OQs. Update only affected rows. A new date means someone reviewed the row against evidence.
-4. **Close.** Apply [Verification and Done](../AGENTS.md#verification-and-done). Record the tested revision or working tree, date, environment, commands, outcomes and limitations. Link them from the register. Resolve applicable blockers before marking Verified. Keep later proposals separate from the verified scope. An active feature may remain Verified while unrelated optional work is proposed.
-5. **Reopen or retire.** A regression, invalidated evidence or newly accepted scope moves the affected work out of Verified immediately. Record what changed and the next test. Retain historical results. For a replacement, link old and new specs both ways, redirect dependencies and never reuse an ID.
-
-At each review and before release, compare the rows against actual implementation, remaining gaps and evidence. Check decisions and blockers even when the automated checks pass.
-
-## Where changes belong
-
-| Change | Agent updates |
-|---|---|
-| User-visible behavior or contract | Owning numbered spec at the root of `specs/`, its register row, relevant acceptance tests and user guides. Keep related specs linked. |
-| New feature area | Add one numbered spec, a matching delivery row and links from affected areas. Keep existing IDs and filenames stable. |
-| Decision, question or change of direction | Append the owner decision in [decisions.md](decisions.md), update affected contracts, and resolve or narrow the question in [open-questions.md](open-questions.md). Preserve prior decisions. |
-| Evidence or review | Append dated observations to the relevant [research record](#research-and-verification-oldest-first) or spec. Put reviews under `specs/reviews/YYYY-MM-DD-<scope>.md` using the template. Link new research records here. |
-| Detailed coverage | Update the parent spec's linked checklist, such as [automation parity](automation-parity.md). Register supporting documents under Planning and governance. Avoid parallel status lists in the app or repository root. |
-| Agent instructions | Maintain [AGENTS.md](../AGENTS.md) as the entry point. Keep other onboarding files as links to the canonical rules. |
-
-## Change checks
-
-Run `npm.cmd --prefix app run check:specs` before handoff. It checks the working tree against HEAD, including new files. For work spanning commits set `SPEC_BASE` to the commit before the work began. [GitHub Actions](../.github/workflows/specs.yml) uses the pull request base or previous main revision. The check runs in the unit suite too.
-
-- For product code changes, update the affected numbered spec and its roadmap row. The test checks for a matching pair. It cannot infer every affected area, so agents must check each one against their own diff.
-- The [lifecycle test](../app/tests/spec-lifecycle.test.ts) maps dedicated files to their owning numbers. Update its routes when moving or adding dedicated entry points. Shared services can affect multiple areas. Review their actual callers.
-- When the contract or delivery row genuinely remains accurate, record why in that change's verification or review entry. Use a line such as `**Unchanged scope (09)** Replaced a test helper. The viewport contract and delivery state are unchanged. The isolated viewport suite passed.` Use the actual ID and outcome. This avoids cosmetic edits. Update whichever records did change.
-- Read failures as work to complete. Do not bypass checks by editing dates, dropping rows or moving a feature to governance. If evidence is missing, correct the state and identify what remains.
-
-Research records what was observed at the time; it does not override later accepted decisions.
-
-## Conventions
-
-- **Accepted** is binding. **Proposed** is a recommendation. **Open** needs a decision. **Deferred** is deliberately postponed. **Implemented** describes delivery, not acceptance or verification.
-- Keep decision and question IDs stable. On resolution, record the decision and link to it from the question; retain the question for history.
-- Use **MUST**, **SHOULD**, and **MAY** for requirements. Give each rule one home and link to it from related specs.
-- Update user-visible behavior specs with the code change; decisions and documentation-only cleanup may ship separately.
-- Record reference facts and verification evidence separately from requirements. See [AGENTS.md](../AGENTS.md) for repository rules.

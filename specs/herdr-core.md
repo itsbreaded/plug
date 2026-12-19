@@ -1,5 +1,7 @@
 # herdr-core integration
 
+> **Closed reference.** See the [single product spec](README.md#delivery-register) for current requirements, evidence and remaining work. Keep this snapshot for historical links.
+
 Unix desktop connections follow [core socket precedence](research/herdr-notes.md#unix-core-discovery). Isolated runs require a private owned directory and socket plus the same identity checks as Windows.
 
 **Status:** Integration requirements and the desktop sharing mechanism are **Accepted** (D-002, D-020, D-026). Harness provider ownership is accepted under D-065. Other integration choices remain open. See [reference research](research/herdr-notes.md) and [implementation verification](research/plug-app-verification.md).

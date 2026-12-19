@@ -1,5 +1,7 @@
 # Default bundled experience
 
+> **Closed reference.** See the [single product spec](README.md#delivery-register) for current requirements, evidence and remaining work. Keep this snapshot for historical links.
+
 The Mac bundle layers Command shortcuts for terminal copy, paste, select all, tab creation and selection, Spaces, palette, zoom and settings before user key overrides, independently of general settings. Control+C remains terminal interrupt without a selection.
 
 **Status:** [Day-one scope](product.md#day-one-scope-accepted) is Accepted; the current bundle implements part of it. Open behavior below is not a claim of support.

@@ -1,5 +1,7 @@
 # Architecture
 
+> **Closed reference.** See the [single product spec](README.md#delivery-register) for current requirements, evidence and remaining work. Keep this snapshot for historical links.
+
 **Status:** The boundary rules below are **Accepted**. The v1 implementation is described where decisions settle it; the full kernel charter and mechanism/policy split remain **Proposed** ([OQ-010](open-questions.md#oq-010--ratify-the-kernel-charter)). See [decisions](decisions.md) for binding decisions and [implementation verification](research/plug-app-verification.md) for evidence.
 
 ## Shape

@@ -1,5 +1,7 @@
 # Storage and restoration
 
+> **Closed reference.** See the [single product spec](README.md#delivery-register) for current requirements, evidence and remaining work. Keep this snapshot for historical links.
+
 **Accepted (D-014):** layout persistence and harness session restoration are bundled policy. **Implemented:** shared and local state have separate stores (D-026, D-036); the kernel provides local JSON storage in v1 (OQ-006/OQ-T05). [Session restoration](#session-restoration) is accepted under D-061. See the [delivery register](roadmap.md#delivery-register) for progress.
 
 ## State ownership

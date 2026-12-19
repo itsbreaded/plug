@@ -1,5 +1,7 @@
 # Files & Git migration
 
+> **Closed reference.** See [area 05](README.md#delivery-register) for current work. The comparison checklist below preserves the original acceptance cases.
+
 **Accepted (D-210, spec 05).** Upgrade the existing optional imported-multiagent-git user plugin in place within its panel. Keep the Files & Git launcher, Explorer, Source Control and Obsidian navigation, toolbar order, menus, typography, icons, panel widths, drag handles, split previews, shortcuts and theme integration. The existing imported Plug copy is the visual baseline. Herdr desktop is a read-only workflow reference. Follow [editable imports](mods.md#editable-desktop-imports), D-207 and D-209. No kernel feature, automatic conversion, new default plugin or runtime package resolver.
 
 ## Migration and acceptance plan

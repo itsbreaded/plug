@@ -1,5 +1,7 @@
 # Terminal selection and copy
 
+> **Closed reference.** See the [single product spec](README.md#delivery-register) for current requirements, evidence and remaining work. Keep this snapshot for historical links.
+
 **Scope.** Phase 1 has [Windows verification evidence](#implementation-verification) and [remaining coverage to check](roadmap.md#delivery-register). Phases 2–3 are **Proposed**. This spec owns selection and copy behavior within the [terminal parity scope](experience.md#terminal-and-multiplexer-behavior-herdr-parity-target). Use the pinned Ghostty/WTerm surface (D-024/D-025); neither selection nor copy mode is persisted or synced. The kernel owns input arbitration and clipboard mechanics, including recovery; the bundled UI owns settings, default bindings, feedback and menus.
 
 ## Historical source audit before Phase 1

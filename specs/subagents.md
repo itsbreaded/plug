@@ -1,5 +1,7 @@
 # Subagents in the Agents sidebar
 
+> **Closed reference.** See the [single product spec](README.md#delivery-register) for current requirements, evidence and remaining work. Keep this snapshot for historical links.
+
 **Partial · 14 · D-156.** A developer can watch an agent delegate work, see which helper needs attention and open that terminal without rearranging the workspace. Follow the [desktop reference and core probes](research/herdr-notes.md#subagent-terminals-and-desktop-helpers). [Delivery register](roadmap.md#delivery-register).
 
 **Implemented locally (2026-12-18).** The default Layout shows core child terminals in Agents, including background programs without shared placement. [Local evidence](research/herdr-notes.md#subagent-terminals-and-desktop-helpers) covers a live Codex child and a [repeatable scripted family](../app/scripts/helper-sidebar.mjs). Cross-machine helper navigation, reconnect races and live SSH tree termination remain separate acceptance checks.

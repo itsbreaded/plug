@@ -1,5 +1,7 @@
 # External automation
 
+> **Closed reference.** See the [single product spec](README.md#delivery-register) for current requirements, evidence and remaining work. Keep this snapshot for historical links.
+
 Linux and macOS packages carry bin/plug alongside the desktop executable. The CLI uses a short private Unix socket under /tmp and case-sensitive home comparisons.
 
 For background delegation and its relationship to pane-based agent commands, see [subagents](subagents.md#scope-and-ownership) (D-156).
