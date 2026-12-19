@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import { spawnSync } from 'node:child_process';
-import { homedir } from 'node:os';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { diagnosticSubmissionSteps, promptPolicy, submissionSteps } from '../packages/default-bundle/mods/harness-support/prompt.mjs';
 import { appDir, hcCommand, launchApp, verifyNoDefaultEndpoint, prepareRun, sleep, startIsolatedCore, stopIsolatedCore, writeReport } from './lib-run.mjs';
@@ -12,6 +12,10 @@ import { reviewFixture } from './lib-codex-hooks.mjs';
 
 const exe = process.env.PLUG_TEST_CODEX_EXE;
 assert.ok(exe && fs.existsSync(exe), 'Set PLUG_TEST_CODEX_EXE to a local Codex executable');
+const shared = process.argv.includes('--shared');
+let server, origin, socketDirectory;
+const inherited = process.argv.includes('--inherited');
+assert.ok(!inherited || shared);
 const lifecycle = process.argv.includes('--lifecycle');
 const shell = process.argv.includes('--shell');
 assert.ok(!shell || lifecycle, 'Use --shell with --lifecycle');
@@ -22,6 +26,7 @@ assert.ok(!turns || !process.argv.includes('--hooks'));
 const hooks = turns || process.argv.includes('--hooks');
 const managed = process.argv.includes('--managed');
 assert.ok(!managed || !hooks);
+assert.ok(!shared || (lifecycle && !shell && !hooks && !managed), 'Use --shared with --lifecycle alone');
 assert.ok(!(hooks || managed) || lifecycle);
 const checks = {};
 // Windows recovery state must be inside the current account's profile.
@@ -111,9 +116,32 @@ supports_websockets = false
     packaged: lifecycle ? join(appDir, 'dist', 'Plug-win32-x64', 'Plug.exe') : undefined });
   host = await open();
   for (let i = 0; i < 50 && !fs.existsSync(join(run.appHome, 'automation-v1.json')); i++) await sleep(100);
-  const verifyHook = (hooks || managed) && await reviewFixture(run, host.cdp, invoke, exe, profile, { managed, turns, ends });
+  const verifyHook = (hooks || managed || shared) && await reviewFixture(run, host.cdp, invoke, exe, profile, { managed, turns, ends });
+  let transport = ['--no-daemon'];
+  if (shared) {
+    // AF_UNIX on Windows requires a short path with an owner-only ACL.
+    socketDirectory = fs.mkdtempSync(join(tmpdir(), 'plug-socket-'));
+    const account = execFileSync('whoami.exe', { windowsHide:true, encoding:'utf8' }).trim();
+    execFileSync('icacls.exe', [socketDirectory, '/inheritance:r', '/grant:r', account + ':(OI)(CI)F'], { windowsHide:true });
+    const socket = join(socketDirectory, 'server.sock');
+    const endpoint = 'unix://' + socket;
+    const env = { ...harnessEnv };
+    for (const key of Object.keys(env)) if (/^(PLUG_|HC_)/i.test(key) && key !== 'PLUG_TEST_CODEX_TOKEN') delete env[key];
+    if (inherited) {
+      origin = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
+        cwd:run.workDir, argv:[exe, 'app-server', '--listen', endpoint], env:{ CODEX_HOME:profile, PLUG_TEST_CODEX_TOKEN:'fixture-only' }, focus:true,
+      }));
+    } else server = spawn(exe, ['app-server', '--listen', endpoint], {
+      env, cwd:run.workDir, windowsHide:true, stdio:['ignore', 'ignore', 'inherit'],
+    });
+    // existsSync returns false for Windows socket reparse points.
+    const ready = () => fs.readdirSync(socketDirectory).includes('server.sock');
+    for (let i = 0; i < 100 && server?.exitCode == null && !ready(); i++) await sleep(100);
+    assert.ok(ready(), 'Private server did not start');
+    transport = ['--remote', endpoint];
+  }
   const pane = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
-    cwd: run.workDir, argv: shell ? ['powershell.exe', '-NoLogo', '-NoProfile', '-NoExit'] : [exe, '--no-daemon'],
+    cwd: run.workDir, argv: shell ? ['powershell.exe', '-NoLogo', '-NoProfile', '-NoExit'] : [exe, ...transport],
     focus: true, env: {
       CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only',
       OPENAI_BASE_URL: `http://127.0.0.1:${model.address().port}/v1`,
@@ -203,7 +231,7 @@ supports_websockets = false
     invoke(['tab', 'close', '--tab', other.tabId]);
     const secondPrompt = 'Review the second fixture independently.';
     const neighbor = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
-      cwd: run.workDir, argv: [exe, '--no-daemon', secondPrompt], focus: true,
+      cwd: run.workDir, argv: [exe, ...transport, secondPrompt], focus: true,
       env: { CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only',
         OPENAI_BASE_URL: `http://127.0.0.1:${model.address().port}/v1` },
     }));
@@ -221,12 +249,26 @@ supports_websockets = false
       }
       checks.managedGuidance = true;
     }
+    if (shared) {
+      const events = fs.readFileSync(join(profile, 'events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+      assert.equal(events.length, 2);
+      assert.notEqual(events[0].session, events[1].session);
+      for (const event of events) {
+        assert.equal(event.source, 'startup');
+        assert.equal(event.terminal, origin?.terminal);
+        assert.equal(event.pane, origin?.paneId);
+        assert.equal(event.supplied, false);
+      }
+      for (const request of calls) assert.ok(!JSON.stringify(request).includes(introduction));
+      checks.sharedGuidanceSkipped = true;
+    }
     const original = hooks && verifyHook(pane, calls.find(call => userInput(call).some(isPrompt)));
     if (hooks) {
       const second = verifyHook(neighbor, calls.find(call => userInput(call).includes(secondPrompt)));
       assert.notEqual(original, second);
       checks.separateHookSessions = true;
     }
+    if (origin) invoke(['space','close','--space', origin.spaceId]);
     await checkRecovery(pane, neighbor, open);
     if (managed) {
       verifyHook();
@@ -346,15 +388,23 @@ supports_websockets = false
   if (!diagnostic) assert.ok(intact, 'Native prompt differed from the exact payload');
 } finally {
   release.resolve();
+  if (server && server.exitCode === null && !server.killed) {
+    await new Promise(resolve => { server.once('close', resolve); server.kill(); });
+  }
   await host?.close();
   if (core) stopIsolatedCore(run);
+  if (socketDirectory) {
+    try { fs.unlinkSync(join(socketDirectory, 'server.sock')); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    fs.rmdirSync(socketDirectory);
+  }
   model.closeAllConnections();
   await new Promise((resolve) => model.close(resolve));
   const report = lifecycle ? (shell ? 'codex-lifecycle-shell' : 'codex-lifecycle')
     : diagnostic ? 'codex-prompt-native-multiline-diagnostic' : multiline ? 'codex-prompt-native-multiline' : 'codex-prompt-native';
-  const file = writeReport(report + (ends ? '-ends' : turns ? '-turns' : hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
+  const file = writeReport(report + (inherited ? '-shared-pane' : shared ? '-shared' : ends ? '-ends' : turns ? '-turns' : hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
     runId: run.runId, checks, observed, intact, multiline, diagnostic,
-    acceptancePassed: Boolean((!managed || checks.managedRemoval) && (!hooks || checks.forkAndSwitch) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
+    acceptancePassed: Boolean((!shared || checks.sharedGuidanceSkipped) && (!managed || checks.managedRemoval) && (!hooks || checks.forkAndSwitch) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
     refusedByPolicy, version, coreId: core?.manifest.coreId, fixtureRequests: calls.length, matchingRequests,
   });
   console.log(JSON.stringify({ observed, intact, version, file, checks }));

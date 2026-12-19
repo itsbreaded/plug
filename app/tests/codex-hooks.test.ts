@@ -2,7 +2,30 @@ import { afterEach, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { editHooks, manage } from '../packages/default-bundle/mods/harness-support/codex-hooks.mjs';
+import { dedicatedCodex, editHooks, manage } from '../packages/default-bundle/mods/harness-support/codex-hooks.mjs';
+
+it('only accepts a dedicated foreground Codex on the reported local terminal', () => {
+  const current = (name: string, ...argv: string[]) => ({
+    machine: null, terminal: 't2', foreground: { pid: 9, name, argv: ['C:\\Bin\\' + name, ...argv] },
+  });
+  const direct = current('codex.exe', '--no-daemon', 'first prompt');
+  expect(dedicatedCodex(direct, 't2')).toBe(true);
+  expect(dedicatedCodex(current('cmd.exe', '/c', '""C:\\Test Files\\codex.cmd" --no-daemon"'), 't2')).toBe(true);
+  expect(dedicatedCodex(current('cmd.exe', '/c', 'codex.cmd --no-daemon resume id Continue', 'the', 'task'), 't2')).toBe(true);
+  expect(dedicatedCodex(direct, 't3')).toBe(false);
+  for (const info of [
+    undefined, { ...direct, machine: 'peer' }, { ...direct, foreground: null },
+    { ...direct, foreground: { ...direct.foreground, pid: 0 } },
+    current('codex.exe', 'app-server', '--listen', 'unix://'),
+    current('codex.exe', '--no-daemon', 'app-server'),
+    current('codex.exe', '--no-daemon', '--remote=unix://'),
+    current('codex.exe', 'prompt with --no-daemon'),
+    current('cmd.exe', '/c', 'codex.cmd app-server --no-daemon'),
+    current('cmd.exe', '/c', 'codex.cmd --no-daemon && other'),
+    current('cmd.exe', '/c', 'echo codex.cmd --no-daemon'),
+    current('cmd.exe', '/c', 'codex.cmd --no-daemon', 'app-server'),
+  ]) expect(dedicatedCodex(info, 't2')).toBe(false);
+});
 
 const homes: string[] = [];
 function fixture() {

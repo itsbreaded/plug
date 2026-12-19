@@ -13,6 +13,27 @@ const entry = {
   hooks: [{ type: 'command', command: '& ' + quote(process.execPath) + ' ' + quote(script) + ' ' + marker }],
 };
 
+// A shared app-server can inherit perfectly valid Plug IDs from its own
+// terminal. Only the tested dedicated Windows invocations can use them.
+export function dedicatedCodex(info, terminal) {
+  const leader = info?.foreground;
+  if (!terminal || info?.machine !== null || info.terminal !== terminal ||
+      !Number.isSafeInteger(leader?.pid) || leader.pid <= 0) return false;
+  const args = leader.argv;
+  if (!Array.isArray(args) || !args.every(arg => typeof arg === 'string')) return false;
+  const program = args[0]?.split(/[\\/]/).pop().toLowerCase();
+  if (program !== leader.name?.toLowerCase()) return false;
+  if (program === 'codex.exe') {
+    return args[1] === '--no-daemon' && !args.slice(2).some(arg =>
+      arg === 'app-server' || arg === 'remote-control' || /^--remote(?:=|$)/.test(arg));
+  }
+  if (program !== 'cmd.exe' || args.length < 3 || args[1].toLowerCase() !== '/c') return false;
+  // Core can split a quoted initial prompt across later cmd.exe arguments.
+  const command = args.slice(2).join(' ').trim();
+  return /^(?:"{1,2}(?:[^"]*[\\/])?codex\.cmd"|(?:[^\s"]*[\\/])?codex\.cmd)\s+--no-daemon(?:\s|"?$)/i.test(command)
+    && !/[&|<>^%\r\n]|\b(?:app-server|remote-control)\b|--remote(?:=|\s|$)/i.test(command);
+}
+
 function requireSafe(condition) {
   if (!condition) throw Error('conflict');
 }
