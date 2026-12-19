@@ -66,6 +66,36 @@ try {
   await wait("reviewTerminal.read(agent, {area:'screen',count:1}).status==='ready'");
   await ev("window.plug.sendInput(agent,new TextEncoder().encode('x'))");
   await wait("reviewNotes.some(n=>n.source==='terminal' && n.event==='done' && n.terminalAddress===agent)");
+  await wait("!!document.querySelector('.plug-toast.success .plug-toast-action')");
+  await ev(`window.doneCard=document.querySelector('.plug-toast.success');
+    k.addToast({title:'Claude Code needs attention',tone:'warning'});
+    k.addToast({title:'Build failed',body:'The build stopped while compiling the desktop client.',tone:'error'});
+    k.addToast({title:'Review finished',body:'Ready for review'})`);
+  for (const [theme, width] of [['dark', 1280], ['light', 360]]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:760,deviceScaleFactor:1,mobile:false});
+    await ev(`k.setSettings({theme:'${theme}'})`);
+    await wait(`document.querySelector('.plug-root')?.dataset.theme==='${theme}'`);
+    await sleep(150);
+    assert.ok(await ev(`(() => {
+      const t=k.getState().theme;
+      const css=document.createElement('div').style;
+      const color=value=>{css.color=value; return css.color};
+      return doneCard.isConnected && Object.entries({info:t.accent,success:t.done,warning:t.warning,error:t.danger})
+        .every(([tone,token])=>{
+          const card=document.querySelector('.plug-toast.'+tone);
+          const icon=card?.querySelector('.plug-toast-icon');
+          const box=card?.getBoundingClientRect();
+          return icon && getComputedStyle(icon).color===color(token)
+            && getComputedStyle(card).backgroundColor===color(t.raised)
+            && box.left>=0 && box.right<=innerWidth && card.scrollWidth<=card.clientWidth;
+        });
+    })()`), theme+' notification colors and fit');
+    await cdp.screenshot(join(run.screensDir, 'toasts-'+theme+'.png'));
+  }
+  await ev("document.querySelectorAll('.plug-toast-close').forEach(button=>button.click())");
+  await wait("!document.querySelector('.plug-toast') && active()===first");
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await ev("k.setSettings({theme:'dark'})");
   await ev("api.openOverlay('settings:notifications'); true");
   await wait("!!choice('review') && !!choice('build')");
   await ev(`const input=document.querySelector('.plug-settings-search-input');

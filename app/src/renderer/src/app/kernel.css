@@ -196,16 +196,19 @@ body,
 }
 
 .plug-toast {
+  --toast-color: var(--plug-accent);
+  box-sizing: border-box;
   pointer-events: auto;
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
+  gap: 12px;
+  padding: 12px 10px 12px 14px;
+  border-radius: 12px;
   border: 1px solid var(--plug-border);
   background: var(--plug-raised);
   color: var(--plug-foreground);
-  box-shadow: 0 8px 24px var(--plug-shadow);
+  box-shadow: 0 6px 20px var(--plug-shadow);
+  font-family: var(--plug-font-ui);
   cursor: default;
 }
 
@@ -217,21 +220,31 @@ body,
 .plug-toast[data-position$="-left"] { left: 14px; }
 .plug-toast[data-position="top-right"] { right: 14px; }
 .plug-toast[data-position="bottom-left"] { bottom: 42px; }
-.plug-toast-text strong { overflow-wrap: anywhere; }
+.plug-toast.error { --toast-color: var(--plug-danger); }
+.plug-toast.warning { --toast-color: var(--plug-warning); }
+.plug-toast.success { --toast-color: var(--plug-done); }
 
-.plug-toast.error {
-  border-color: var(--plug-danger);
+.plug-toast-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 50%;
+  color: var(--toast-color);
+  background: color-mix(in srgb, currentColor 14%, transparent);
 }
 
-.plug-toast.warning {
-  border-color: var(--plug-warning);
+.plug-toast:has(.plug-toast-action) {
+  cursor: pointer;
 }
 
-.plug-toast.success {
-  border-color: var(--plug-done);
+.plug-toast:has(.plug-toast-action):hover {
+  border-color: color-mix(in srgb, var(--plug-accent) 55%, var(--plug-border));
 }
 
 .plug-toast-text {
+  align-self: center;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -239,6 +252,12 @@ body,
   flex: 1;
   font-size: 12px;
   line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.plug-toast-text strong {
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .plug-toast-action {
@@ -262,16 +281,22 @@ body,
 }
 
 .plug-toast-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  border-radius: 6px;
   border: none;
   background: transparent;
   color: var(--plug-muted);
   cursor: pointer;
-  font-size: 16px;
-  line-height: 1;
-  padding: 0 2px;
+  padding: 0;
 }
 
 .plug-toast-close:hover {
+  background: color-mix(in srgb, var(--plug-foreground) 10%, transparent);
   color: var(--plug-foreground);
 }
 

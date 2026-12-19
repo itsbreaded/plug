@@ -178,6 +178,13 @@ function RecoveryShell({ kernel, error }: { kernel: Kernel; error: string }): Re
   );
 }
 
+const toastIcons = {
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-9v.2" /></>,
+  success: <path d="m5 12 4.5 4.5L19 7" />,
+  warning: <path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 10v4m0 3v.2" />,
+  error: <><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6m0-6-6 6" /></>,
+};
+
 function ToastHost(): React.ReactElement | null {
   const kernel = useKernel();
   const state = useSyncExternalStore(kernel.subscribe, () => kernel.getState());
@@ -186,22 +193,22 @@ function ToastHost(): React.ReactElement | null {
     <div className="plug-toasts" aria-live="polite">
       {state.toasts.map((toast) => {
         const actionable = Boolean(toast.terminalAddress);
-        const activate = () => {
-          kernel.activateNote(toast);
-        };
+        const tone = toast.tone || 'info';
+        const content = <>
+          <strong>{toast.title}</strong>
+          {toast.body ? <span>{toast.body}</span> : null}
+        </>;
         return (
-          <div key={toast.id} data-position={toast.position} className={`plug-toast ${toast.tone || 'info'}`}
-            onClick={actionable ? activate : undefined}>
+          <div key={toast.id} data-position={toast.position} className={`plug-toast ${tone}`}
+            onClick={actionable ? () => kernel.activateNote(toast) : undefined}>
+            <svg className="plug-toast-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              {toastIcons[tone]}
+            </svg>
             {actionable ? (
-              <button type="button" className="plug-toast-text plug-toast-action">
-                <strong>{toast.title}</strong>
-                {toast.body ? <span>{toast.body}</span> : null}
-              </button>
+              <button type="button" className="plug-toast-text plug-toast-action">{content}</button>
             ) : (
-              <div className="plug-toast-text">
-                <strong>{toast.title}</strong>
-                {toast.body ? <span>{toast.body}</span> : null}
-              </div>
+              <div className="plug-toast-text">{content}</div>
             )}
             <button
               type="button"
@@ -209,7 +216,9 @@ function ToastHost(): React.ReactElement | null {
               aria-label="Dismiss notification"
               onClick={(event) => { event.stopPropagation(); kernel.dismissToast(toast.id); }}
             >
-              ×
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <path d="m4 4 8 8m0-8-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
             </button>
           </div>
         );
