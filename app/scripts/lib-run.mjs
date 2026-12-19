@@ -546,6 +546,7 @@ export class Cdp {
 
   async screenshot(file) {
     const buf = await this.screenshotBytes();
+    fs.mkdirSync(dirname(file), { recursive: true });
     fs.writeFileSync(file, buf);
     return buf;
   }
