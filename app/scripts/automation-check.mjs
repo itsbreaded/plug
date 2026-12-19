@@ -386,6 +386,15 @@ try {
   assert.equal(inferred.fresh, false);
   assert.equal(inferred.sessionId, null);
   assert.equal(inferred.state, 'working');
+  // Core publishes the direct executable before its first foreground sample.
+  // Avoid crossing that identity transition during unrelated manifest checks.
+  const leader = await wait(() => {
+    const row = screenEntry();
+    return row?.foregroundPid != null && row;
+  }, 'initial foreground sample for direct Codex fixture');
+  assert.equal(leader.pid, inferred.pid);
+  assert.equal(leader.foregroundPid, inferred.pid);
+  assert.equal(leader.terminalCreatedMs, inferred.terminalCreatedMs);
   const directory = join(run.appHome, 'agent-detection');
   fs.mkdirSync(directory);
   const override = join(directory, 'codex.toml');
