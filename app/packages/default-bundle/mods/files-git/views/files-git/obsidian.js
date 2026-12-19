@@ -44,7 +44,7 @@ const message = plugBindings.module3.message;
 const tip = plugBindings.module3.tip;
 
 
-const SELECT_KEY = "multiagent-git.obsidian";
+const SELECT_KEY = "files-git.obsidian";
 const MAX_CARDS = 2000;
 const MAX_TABS = 100;
 const ROW_HEIGHT = 24;

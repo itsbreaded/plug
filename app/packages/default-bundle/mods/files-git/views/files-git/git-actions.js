@@ -75,9 +75,9 @@ async function removeIndex(repo, index) {
       () => repo.exec("sh", ["-c", 'rm -f -- "$1"', "remove-index", index], { on: repo.on }),
       () => repo.exec("powershell", ["-NoProfile", "-Command",
         `Remove-Item -LiteralPath ${psPath(index)} -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath ${psPath(index)}) { exit 1 }`], { on: repo.on }));
-    if (result.code !== 0) console.log("multiagent-git: could not remove temporary index", index, result.stderr.trim());
+    if (result.code !== 0) console.log("files-git: could not remove temporary index", index, result.stderr.trim());
   } catch (error) {
-    console.log("multiagent-git: could not remove temporary index", index, String(error));
+    console.log("files-git: could not remove temporary index", index, String(error));
   }
 }
 

@@ -68,7 +68,7 @@ export default function createView(bindings) {
   scope.module10 = module10(scope);
   scope.module11 = module11(scope);
   scope.module12 = module12(scope);
-  scope.module13 = bindings.adapt("browser-preview.js", module13(scope));
+  scope.module13 = module13(scope);
   scope.module14 = module14(scope);
   scope.module15 = module15(scope);
   scope.module16 = module16(scope);

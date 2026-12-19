@@ -1,8 +1,8 @@
 export default function create(plugBindings) {
 const WORKING_GROUP_KEYS = plugBindings.module10.WORKING_GROUP_KEYS;
 
-const PIN_KEY = "multiagent-git.pins";
-const VIEW_KEY = "multiagent-git.views";
+const PIN_KEY = "files-git.pins";
+const VIEW_KEY = "files-git.views";
 const VERSION = 1;
 const MAX_ROWS = 200;
 const MAX_STORAGE = 1024 * 1024;

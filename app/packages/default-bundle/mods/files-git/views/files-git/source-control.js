@@ -672,7 +672,7 @@ class SourceControl {
         .when(!!state.history.commit, row => row.child(button("history-back", "← Commits", palette, (_e, cx) => this.backHistory(cx))))
         .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(palette.muted)
           .child(cleanLabel(state.history.commit ? `${state.history.commit.short} ${state.history.commit.subject}` : `${state.history.commits.length} commits`)))
-        .child(iconButton("history-refresh", svg("mods/multiagent-git/refresh.svg").size(13), palette,
+        .child(iconButton("history-refresh", svg("mods/files-git/refresh.svg").size(13), palette,
           (_e, cx) => this.loadHistory(cx, true), { hint: "Reload history" }))))
       .when(state.mode === "History" && state.history.loading && !state.history.commits.length,
         node => node.child(message("Loading history…", palette)))

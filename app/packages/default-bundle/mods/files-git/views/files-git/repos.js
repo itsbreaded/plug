@@ -20,7 +20,7 @@ const ROOTS_LIMIT = plugBindings.module50.ROOTS_LIMIT;
 // Per-space repository set. The pin stays the one folder per tab (panel-state);
 // this store only remembers which repositories belong to a ticket space, so the
 // panel can offer them and keep their review state cached.
-const STORE_KEY = "multiagent-git.roots";
+const STORE_KEY = "files-git.roots";
 const VERSION = 1;
 const MAX_SPACES = 64;
 const MAX_STORAGE = 512 * 1024;

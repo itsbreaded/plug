@@ -6,7 +6,7 @@ import { appDir, prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sle
 
 const run = prepareRun({ prefix: 'plug-files-git' });
 run.env.PLUG_BACKGROUND_TEST = '1';
-const id = 'imported-multiagent-git';
+const id = 'files-git';
 const bundled = !process.argv[2];
 if (!bundled) {
   const { stage } = await import('./stage.mjs');

@@ -471,9 +471,9 @@ class DiffView {
     return v_flex().flex_1().min_h(0).min_w(0)
       .child(bar
         .child(div().w(1).h(16).flex_none().bg(palette.border).mx(1))
-        .child(iconButton("diff-previous", svg("mods/multiagent-git/arrow-up.svg").size(13), palette,
+        .child(iconButton("diff-previous", svg("mods/files-git/arrow-up.svg").size(13), palette,
           (_e, cx) => this.move(-1, rows, cx), { hint: "Previous change" }))
-        .child(iconButton("diff-next", svg("mods/multiagent-git/arrow-down.svg").size(13), palette,
+        .child(iconButton("diff-next", svg("mods/files-git/arrow-down.svg").size(13), palette,
           (_e, cx) => this.move(1, rows, cx), { hint: "Next change" }))
         .child(button("diff-text-smaller", "-", palette, (_e, cx) => this.resizeText(-1, cx), false,
           `Smaller ${this.markdownSide ? "preview" : "diff"} text`))

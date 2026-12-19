@@ -18,7 +18,7 @@ test('staging refuses collisions, nested output, unrelated mods and changed edit
   const manifest = join(original, 'mod.json');
   fs.writeFileSync(manifest, '{}');
   await assert.rejects(stage(original, output), /standalone/);
-  fs.writeFileSync(manifest, JSON.stringify({ id: 'imported-multiagent-git' }));
+  fs.writeFileSync(manifest, JSON.stringify({ id: 'files-git' }));
   const marker = 'Editor: { new: (s) => input(s, true) },';
   for (const source of ['customized', marker + marker]) {
     fs.writeFileSync(join(original, 'gpui.js'), source);

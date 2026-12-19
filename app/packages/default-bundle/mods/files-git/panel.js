@@ -28,7 +28,7 @@ async function asset(path, binary) {
   return { code: 0, stdout: url.split(',')[1] };
 }
 
-export function plugin(id, views, standalone, resumeHome, palette = []) {
+export function plugin(id, views, standalone, palette = []) {
   const enabled = (name) => Object.hasOwn(views, name);
   const mounted = new Map();
   const start = async (ctx, cx, root, placement) => {
@@ -37,8 +37,7 @@ export function plugin(id, views, standalone, resumeHome, palette = []) {
       child: start,
       enabled,
       asset,
-      resumeHome,
-      missing: (name) => 'Missing imported dialog: ' + name,
+      missing: (name) => 'Missing Files & Git dialog: ' + name,
     });
     if (!cx.stopped && !placement.depth) {
       const name = root.split('/').pop();
@@ -69,7 +68,7 @@ export function plugin(id, views, standalone, resumeHome, palette = []) {
             const target =
               copies.find((c) => c.placement.paneBound && c.placement.address === active) ??
               copies.find((c) => !c.placement.paneBound && !c.placement.props?.background);
-            if (!target) throw Error('Open ' + name + ' first');
+            if (!target) throw Error('Open Files & Git first');
             target.instance.command(command.slice(name.length + 1));
           },
         },

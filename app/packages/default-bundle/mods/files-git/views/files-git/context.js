@@ -14,7 +14,7 @@ const panelSettings = plugBindings.module2.panelSettings;
 const normalizePath = plugBindings.module1.normalizePath;
 
 
-const PANEL = "multiagent-git-panel";
+const PANEL = "files-git-panel";
 const DOCK_SIZE = { px: 520 };
 
 function findLayoutNode(node, id) {

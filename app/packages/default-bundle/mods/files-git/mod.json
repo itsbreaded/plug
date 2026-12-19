@@ -1,5 +1,5 @@
 {
-  "id": "imported-multiagent-git",
+  "id": "files-git",
   "title": "Files & Git",
   "description": "Browse and edit files, review Git changes and open Obsidian notes from the file button beside Search.",
   "enabledByDefault": false

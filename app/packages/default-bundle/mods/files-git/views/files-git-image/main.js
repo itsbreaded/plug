@@ -213,24 +213,24 @@ class ImageViewer extends View {
     const title = `${name || fileName || "Image"}${scale > 0 ? ` · ${percent}%` : ""}`;
     const source = path ? `${appHome()}/${path}` : "";
     const controls = div().absolute().top(12).left(0).right(0).flex().justify_center()
-      .child(h_flex().id("multiagent-git-image-toolbar").items_center().gap(6).px(10).py(6).rounded(9)
+      .child(h_flex().id("files-git-image-toolbar").items_center().gap(6).px(10).py(6).rounded(9)
         .bg(t.popover).border_1().border_color(t.border)
         .on_mouse_down("left", (_event, task) => task.stop_propagation())
         .child(div().min_w(0).max_w(360).truncate().text_size(11.5).text_color(t.muted).child(title))
-        .child(this.button("multiagent-git-image-zoom-out", "−",
+        .child(this.button("files-git-image-zoom-out", "−",
           (_event, task) => this.zoomBy(1 / 1.25, null, naturalWidth, naturalHeight, task), t))
-        .child(this.button("multiagent-git-image-fit", "Fit",
+        .child(this.button("files-git-image-fit", "Fit",
           (_event, task) => this.fit(task), t, this.zoom === null))
-        .child(this.button("multiagent-git-image-zoom-in", "+",
+        .child(this.button("files-git-image-zoom-in", "+",
           (_event, task) => this.zoomBy(1.25, null, naturalWidth, naturalHeight, task), t))
-        .child(this.button("multiagent-git-image-actual", "1:1",
+        .child(this.button("files-git-image-actual", "1:1",
           (_event, task) => this.actual(task), t, this.zoom === 1))
-        .child(this.button("multiagent-git-image-copy", "Copy",
+        .child(this.button("files-git-image-copy", "Copy",
           (_event, task) => task.spawn(async () => { if (source) await copyImage(source, fileName || name, task); }), t))
-        .child(this.button("multiagent-git-image-download", "Download",
+        .child(this.button("files-git-image-download", "Download",
           (_event, task) => task.spawn(async () => { if (source) await downloadImage(source, fileName || name); }), t))
-        .child(this.button("multiagent-git-image-close", "Close", () => this.dismiss(overlay), t)));
-    const root = div().id("multiagent-git-image-overlay").size_full().relative().bg("#00000000")
+        .child(this.button("files-git-image-close", "Close", () => this.dismiss(overlay), t)));
+    const root = div().id("files-git-image-overlay").size_full().relative().bg("#00000000")
       .track_focus(this.handle)
       .on_size_change((size, task) => {
         const next = { width: Math.round(size.width / zoom), height: Math.round(size.height / zoom) };
@@ -277,7 +277,7 @@ class ImageViewer extends View {
     const displayHeight = naturalHeight * scale;
     const left = this.size ? this.size.width / 2 + this.pan.x - displayWidth / 2 : 0;
     const top = this.size ? this.size.height / 2 + this.pan.y - displayHeight / 2 : 0;
-    const picture = div().id("multiagent-git-image-picture")
+    const picture = div().id("files-git-image-picture")
       .absolute().left(left).top(top).w(displayWidth).h(displayHeight).flex_none()
       .cursor_pointer()
       .on_mouse_down("left", (event, task) => {

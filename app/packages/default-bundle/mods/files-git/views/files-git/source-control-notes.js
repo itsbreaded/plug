@@ -21,7 +21,7 @@ const notesMethods = {
   },
 
   allNotes() {
-    const value = shared("multiagent-git.notes");
+    const value = shared("files-git.notes");
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   },
 
@@ -38,19 +38,19 @@ const notesMethods = {
     }
     const entry = { ...note, text: cleanLabel(note.text).slice(0, 4000),
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, created: Date.now() };
-    setShared("multiagent-git.notes", { ...all, [key]: [...notes, entry] });
+    setShared("files-git.notes", { ...all, [key]: [...notes, entry] });
   },
 
   clearNotes() {
     const key = this.repoKey(), all = this.allNotes();
     if (!all[key]?.length) return;
-    setShared("multiagent-git.notes", { ...all, [key]: [] });
+    setShared("files-git.notes", { ...all, [key]: [] });
   },
 
   openNotesSend(cx) {
     const notes = this.notesForRepo();
     if (!notes.length) return;
-    openOverlay({ mod: "multiagent-git-notes", kind: "dialog", width: 380, height: 460,
+    openOverlay({ mod: "files-git-notes", kind: "dialog", width: 380, height: 460,
       props: { repoKey: this.repoKey(), root: this.context.root, notes } });
   },
 

@@ -321,7 +321,7 @@ function markdownPreview(id, text, scroll, textSize, prepared, find, softBreaks 
     return indent > 0 ? v_flex().pl(indent).min_w(0).child(view) : view;
   };
   const openFullSize = (asset, name, naturalWidth, naturalHeight, fileName) => openOverlay({
-    mod: "multiagent-git-image",
+    mod: "files-git-image",
     kind: "dialog",
     frame: "none",
     width: 1,

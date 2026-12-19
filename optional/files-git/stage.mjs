@@ -16,7 +16,7 @@ export async function stage(source, output) {
   const path = relative(fs.realpathSync(source), fs.realpathSync(resolve(output, '..')));
   if (!isAbsolute(path) && path !== '..' && !path.startsWith('..' + sep)) throw Error('Stage outside the original mod');
   if (fs.existsSync(output)) throw Error('Destination already exists');
-  if (JSON.parse(fs.readFileSync(join(source, 'mod.json'))).id !== 'imported-multiagent-git')
+  if (JSON.parse(fs.readFileSync(join(source, 'mod.json'))).id !== 'files-git')
     throw Error('Expected the standalone Files & Git import');
   const controls = fs.readFileSync(join(source, 'gpui.js'), 'utf8');
   const hook = 'Editor: { new: (s) => input(s, true) },';

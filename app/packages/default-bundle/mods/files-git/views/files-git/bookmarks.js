@@ -23,7 +23,7 @@ const message = plugBindings.module3.message;
 
 // Per-machine bookmark list for the Explorer/Source Control folder picker.
 // key: "" for this computer, else the machine name. value: [{ id, name, path }]
-const KEY = "multiagent-git.bookmarks";
+const KEY = "files-git.bookmarks";
 const MAX_PER_MACHINE = 200;
 const NAME_LIMIT = 120;
 const PATH_LIMIT = 4096;
@@ -182,7 +182,7 @@ class Bookmarks {
               .child(div().truncate().text_size(10).text_color(palette.dim).child(cleanLabel(entry.path)))))
           .child(iconButton(`bookmark-edit-${entry.id}`, svg("mods/workspace-chrome/square-pen.svg").size(12), palette,
             (event, task) => edit(machine, entry, task, event), { hint: "Edit bookmark" }))
-          .child(iconButton(`bookmark-remove-${entry.id}`, svg("mods/multiagent-git/trash.svg").size(12), palette,
+          .child(iconButton(`bookmark-remove-${entry.id}`, svg("mods/files-git/trash.svg").size(12), palette,
             (_e, task) => this.remove(task, machine, entry.id), { danger: true, hint: "Remove bookmark" })))))
         .child(Scrollbar.vertical("bookmark-list").mode("always").absolute().inset_0())));
   }

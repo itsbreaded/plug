@@ -30,7 +30,7 @@ const field = plugBindings.module3.field;
 const message = plugBindings.module3.message;
 
 
-const PICKER_OPEN_KEY = "multiagent-git.pickerOpen";
+const PICKER_OPEN_KEY = "files-git.pickerOpen";
 
 // The remote folder picker and the per-pane state that keeps it open. These
 // methods drive the panel instance; main.js mixes them into the View.
@@ -122,7 +122,7 @@ const directoryPickerMethods = {
     const target = this.directoryTarget;
     if (!target) return;
     try {
-      localStorage.setItem("multiagent-git.directoryPicker", JSON.stringify({
+      localStorage.setItem("files-git.directoryPicker", JSON.stringify({
         tab: target.tab, pane: target.pane ?? null, on: target.on ?? null, use: this.directoryUse,
         value: this.directory.value().slice(0, 4096), updated: Date.now(),
       }));
@@ -132,12 +132,12 @@ const directoryPickerMethods = {
   restoreDirectory(context, cx) {
     if (checking()) return;
     let saved;
-    try { saved = JSON.parse(localStorage.getItem("multiagent-git.directoryPicker") ?? "null"); } catch { return; }
+    try { saved = JSON.parse(localStorage.getItem("files-git.directoryPicker") ?? "null"); } catch { return; }
     if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
     if (saved.tab !== context.tab || (saved.on ?? null) !== (context.on ?? null)
       || (saved.pane ?? null) !== (context.pane ?? null)) return;
     if (!Number.isFinite(saved.updated) || Date.now() - saved.updated > 10 * 60 * 1000) {
-      try { localStorage.removeItem("multiagent-git.directoryPicker"); } catch {}
+      try { localStorage.removeItem("files-git.directoryPicker"); } catch {}
       return;
     }
     this.directoryTarget = context;
@@ -155,7 +155,7 @@ const directoryPickerMethods = {
     if (forgetOpen && this.directoryTarget) {
       this.rememberPickerOpen(this.directoryTarget.pane ?? null, false);
     }
-    try { localStorage.removeItem("multiagent-git.directoryPicker"); } catch {}
+    try { localStorage.removeItem("files-git.directoryPicker"); } catch {}
     if (this.popup?.kind === "directory") this.popup = null;
     this.directoryTarget = null;
     this.directoryUse = "folder";

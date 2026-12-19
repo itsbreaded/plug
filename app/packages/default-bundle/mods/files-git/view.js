@@ -424,11 +424,10 @@ export function retainCards(cards) {
 
 export async function mount(ctx, cx, root, placement, services) {
   const { enabled, create, child: mountChild, asset } = services;
-  const prefix = 'compat:' + root + ':';
+  const prefix = 'plug:' + root + ':';
   const directory = root.slice(0, root.lastIndexOf('/'));
   const name = root.slice(root.lastIndexOf('/') + 1);
-  const settingsBridge = placement.settingsBridge ?? { open: false, command: null };
-  const sharedKey = (k) => 'compat:' + directory + ':shared:' + k;
+  const sharedKey = (k) => 'plug:' + directory + ':shared:' + k;
   const storage = {
     removeItem: (k) => {
       cx.check();
@@ -475,25 +474,14 @@ export async function mount(ctx, cx, root, placement, services) {
     dialog = node;
     cx.notify();
   }
-  // Only map the selected package's installer assets. Keep appHome private.
-  function guestPath(path) {
-    const prefix = cache.home + '/mods/multiagent-session-resume/kit/';
-    if (typeof path === 'string' && path.startsWith(prefix) && enabled('multiagent-session-resume')) {
-      const name = path.slice(prefix.length);
-      if (!asset && ['install.ps1', 'install.py'].includes(name))
-        return directory + '/multiagent-session-resume/kit/' + name;
-    }
-    return path;
-  }
   const layout = {
     id: 'main',
     get hidden() {
       return !!placement.dock?.current?.expanded;
     },
-    active: name === 'multiagent-jira' ? 'jira-view' : 'workspace-view',
+    active: 'workspace-view',
     children: [
-      { id: 'multiagent-git-panel', hidden: name !== 'multiagent-git' },
-      ...(name === 'multiagent-tabs' && enabled('multiagent-jira') ? [{ id: 'jira-view' }] : []),
+      { id: 'files-git-panel', hidden: name !== 'files-git' },
     ],
   };
   const h = ctx.React.createElement;
@@ -573,7 +561,6 @@ export async function mount(ctx, cx, root, placement, services) {
     // A dismissed overlay must release its shared state before the next open.
     old?.instance?.close();
     old?.cx.dispose();
-    if (old?.properties?.jiraSettingsDialog) settingsBridge.open = false;
     if (old) cx.notify();
   }
   const cleanup = cx.cleanup;
@@ -594,7 +581,6 @@ export async function mount(ctx, cx, root, placement, services) {
     child = guest;
     mountChild(ctx, guest.cx, directory + '/' + mod, {
       ...placement,
-      settingsBridge,
       closing: false,
       parentImages: { get: (path) => cache.urls.get(cache.home + '/' + path) },
       openSibling: openChild,
@@ -637,7 +623,7 @@ export async function mount(ctx, cx, root, placement, services) {
         return placement.close();
       }
       if (child && child.id === id) return closeChild();
-      if (!id && name !== 'multiagent-git-modes') placement.dock?.current?.close();
+      if (!id) placement.dock?.current?.close();
     },
     machines: () => ctx.api.getState().world.machines,
     settings: () => {
@@ -681,7 +667,7 @@ export async function mount(ctx, cx, root, placement, services) {
         }
         return result;
       }
-      return ctx.host.run(file, args.map(guestPath), dir, deadline);
+      return ctx.host.run(file, args, dir, deadline);
     },
     readTextFile: async (path, options) => {
       cx.check();
@@ -701,16 +687,13 @@ export async function mount(ctx, cx, root, placement, services) {
       }
       if (bridge.selected.has(path)) return bridge.selected.get(path).text();
       if (path === cache.home + '/settings.json') return null;
-      return optionalText(() => ctx.host.readText(guestPath(path)));
+      return optionalText(() => ctx.host.readText(path));
     },
     writeTextFile: (path, text, expected) => {
       cx.check();
       return writeText(ctx.host, path, text, expected, cx.check);
     },
-    appHome: () =>
-      (name === 'multiagent-session-resume' || name === 'multiagent-tabs') && services.resumeHome
-        ? services.resumeHome
-        : cache.home,
+    appHome: () => cache.home,
     notify: (title, body) => {
       cx.check();
       ctx.notify(String(title?.title ?? title), title?.body ?? body);
@@ -729,8 +712,8 @@ export async function mount(ctx, cx, root, placement, services) {
       cx.check();
       const open = placement.closing ? placement.openSibling : openChild;
       if (cmd === 'mod.open') return open(size.name, {});
-      if (cmd === 'layout.show' && id === 'multiagent-git-panel' && name !== 'multiagent-git')
-        return open('multiagent-git', {});
+      if (cmd === 'layout.show' && id === 'files-git-panel' && name !== 'files-git')
+        return open('files-git', {});
       if (id === 'panel' && cmd === 'layout.show' && child) return;
       if (cmd === 'tab.rename' && !size.name)
         return open('prompt', {
@@ -740,11 +723,11 @@ export async function mount(ctx, cx, root, placement, services) {
             .find((t) => t.id === id)?.name,
           command: { name: cmd, args: { id } },
         });
-      if (cmd === 'multiagent-git.collapse') return placement.dock?.current?.expand(false);
+      if (cmd === 'files-git.collapse') return placement.dock?.current?.expand(false);
       if (cmd === 'layout.select') {
         if (size.child === 'workspace-view')
           return placement.close ? placement.close() : placement.dock?.current?.close();
-        const target = { 'jira-view': 'multiagent-jira', files: 'files', changes: 'changes' }[size.child];
+        const target = { files: 'files', changes: 'changes' }[size.child];
         if (target) return open(target, {});
       }
       if (!cmd.startsWith('layout.')) {
@@ -768,7 +751,7 @@ export async function mount(ctx, cx, root, placement, services) {
       if (closing || cx.stopped) return;
       if (placement.closing) return placement.openSibling(mod, props);
       if (enabled(mod)) return openChild(mod, props);
-      if (mod === 'multiagent-git-notes') {
+      if (mod === 'files-git-notes') {
         const text = props.notes.map((n) => n.file + ':' + n.startLine + ' — ' + n.text).join('\n');
         return show(
           'Review notes',
@@ -788,7 +771,7 @@ export async function mount(ctx, cx, root, placement, services) {
           ),
         );
       }
-      if (mod !== 'multiagent-git-image') return openChild(mod, props);
+      if (mod !== 'files-git-image') return openChild(mod, props);
       show(props.name, h('div', { style: { width: props.width, height: props.height } }, image(props.path)));
     },
   };
@@ -857,38 +840,13 @@ export async function mount(ctx, cx, root, placement, services) {
     actions: api,
     globals: bridge.globals,
     fetch: bridge.fetch,
-    // The desktop browser extension starts terminals and controls a native split.
-    // Supply a passive preview here without creating terminals behind Plug's Layout.
-    adapt(file, exports) {
-      // Herdr shares the settings mailbox between the Jira page and its modal.
-      if (name === 'multiagent-jira' && file === 'constants.js' && exports.settingsBridge)
-        return { ...exports, settingsBridge };
-      if (file !== 'browser-preview.js' || !exports.browserPreviewMethods) return exports;
-      return {
-        ...exports,
-        browserPreviewMethods: {
-          openBrowserPreview(doc) {
-            if (doc.conflict || this.dirty(doc))
-              return cx.error(Error('Resolve conflicts and save before previewing.'));
-            if (typeof doc.original !== 'string') return cx.error(Error('Wait for the HTML file to load.'));
-            show(
-              'Static HTML preview · Scripts and external resources disabled',
-              h('iframe', {
-                sandbox: '',
-                title: 'Static HTML preview',
-                style: { border: 0, width: '100%', height: '80%', background: 'white' },
-                srcDoc:
-                  "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\">" +
-                  doc.original,
-              }),
-            );
-          },
-          closeBrowserPreview() {
-            dialog = null;
-            cx.notify();
-          },
-        },
-      };
+    preview: {
+      show,
+      error: (error) => cx.error(error),
+      close() {
+        dialog = null;
+        cx.notify();
+      },
     },
     kit: ui.kit,
     base: ui.base,
@@ -901,7 +859,7 @@ export async function mount(ctx, cx, root, placement, services) {
   const view = new View();
   view.init?.(props, cx);
   // Files & Git already keys shared drafts by machine and absolute path.
-  const follows = name === 'multiagent-git';
+  const follows = name === 'files-git';
   if (follows) retainCards(view.obsidian);
   preserveDrafts(view, follows ? root : JSON.stringify([root, tab, machine]), cx);
   return {

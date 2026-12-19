@@ -6,7 +6,7 @@ const setShared = plugBindings.actions.setShared;
 const shared = plugBindings.actions.shared;
 
 
-const VIEW_KEY = "multiagent-git.editorView";
+const VIEW_KEY = "files-git.editorView";
 const SIZE_MIN = 10, SIZE_MAX = 28;
 
 function clampSize(value, fallback) {

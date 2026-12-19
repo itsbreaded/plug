@@ -3,7 +3,7 @@ const setShared = plugBindings.actions.setShared;
 const shared = plugBindings.actions.shared;
 
 
-const KEY = "multiagent-git.settings";
+const KEY = "files-git.settings";
 
 const SETTING_DEFAULTS = { refreshSeconds: 8, listLimit: 2000, folderLimit: 5000, fileListMax: 320, defaultFull: false, vaults: {} };
 

@@ -78,7 +78,7 @@ const VIEWS_PER_TAB = 4;
 
 const PANE_FLAG_LIMIT = 200;
 
-class MultiAgentGit extends View {
+class FilesGit extends View {
   init(_props, cx) {
     this.createdAt = Date.now();
     this.focusRequestAt = 0;
@@ -160,7 +160,7 @@ class MultiAgentGit extends View {
             else if (!findLayoutNode(layout(), PANEL)?.hidden) run("layout.hide", { id: PANEL });
           }
           if (command === "close") this.close(task);
-          // Bound under `mod:multiagent-git`, so the key already proves this
+          // Bound under `mod:files-git`, so the key already proves this
           // panel has the keyboard; a lost inner focus must not eat it too.
           if (command === "find") this.openFind(task);
           if (command === "stage-all" || command === "unstage-all" || command === "commit") this.source.command(command, task);
@@ -191,7 +191,7 @@ class MultiAgentGit extends View {
   // applying it here keeps the mode state in this mod.
   consumeModeRequest(cx) {
     if (checking() || findLayoutNode(layout(), PANEL)?.hidden) return;
-    const request = shared("multiagent-git.modeRequest");
+    const request = shared("files-git.modeRequest");
     if (!request || typeof request !== "object" || !Number.isFinite(request.at)) return;
     if (request.at <= (this.modeRequestAt ?? 0)) return;
     this.modeRequestAt = request.at;
@@ -286,12 +286,12 @@ class MultiAgentGit extends View {
   legacySourceSelection(context, consume = false) {
     if (!context?.tab || !context.root) return null;
     let all;
-    try { all = JSON.parse(localStorage.getItem("multiagent-git.view") ?? "{}"); } catch { return null; }
+    try { all = JSON.parse(localStorage.getItem("files-git.view") ?? "{}"); } catch { return null; }
     const saved = all?.[context.tab];
     if (!saved || saved.repo !== JSON.stringify([context.on ?? null, context.root])) return null;
     if (consume) {
       delete all[context.tab];
-      try { localStorage.setItem("multiagent-git.view", JSON.stringify(all)); } catch {}
+      try { localStorage.setItem("files-git.view", JSON.stringify(all)); } catch {}
     }
     const mode = ["Working Tree", "Compare", "History"].includes(saved.mode) ? saved.mode : null;
     const group = WORKING_GROUP_KEYS.includes(saved.group) ? saved.group : null;
@@ -624,7 +624,7 @@ class MultiAgentGit extends View {
     return null;
   }
 
-  // `keys.json` binds Ctrl+F under `mod:multiagent-git` because the native
+  // `keys.json` binds Ctrl+F under `mod:files-git` because the native
   // code editor consumes it before the panel's key handler; a focused terminal
   // still owns it through the `terminal` section.
   openFind(cx) {
@@ -820,7 +820,7 @@ class MultiAgentGit extends View {
 
   render(cx) {
     // The tab bar hands off one reveal request, including on first mount.
-    const focusRequest = Number(shared("multiagent-git.focusRequest")) || 0;
+    const focusRequest = Number(shared("files-git.focusRequest")) || 0;
     if (!checking() && focusRequest > this.focusRequestAt && focusRequest >= this.createdAt - 2000) {
       const panel = findLayoutNode(layout(), PANEL);
       if (panel && !panel.hidden) {
@@ -892,7 +892,7 @@ class MultiAgentGit extends View {
       .when(ahead > 0, node => node.child(div().text_size(10.5).text_color(palette.ansi2).child(`↑${ahead}`)))
       .when(behind > 0, node => node.child(div().text_size(10.5).text_color(palette.ansi1).child(`↓${behind}`)))
       .when(changes > 0, node => node.child(div().w(6).h(6).flex_none().rounded_full().bg(palette.ansi3)));
-    return v_flex().id("multiagent-git").size_full().min_h(0).min_w(0).relative().overflow_hidden()
+    return v_flex().id("files-git").size_full().min_h(0).min_w(0).relative().overflow_hidden()
       .bg(palette.background).text_color(palette.foreground).text_size(12).track_focus(this.handle)
       .on_size_change((size, task) => {
         this.size = size;
@@ -921,7 +921,7 @@ class MultiAgentGit extends View {
         })
         .child(tabButton("Explorer", "mods/workspace-chrome/files.svg", "explorer"))
         .child(tabButton("Source Control", "mods/workspace-chrome/git-compare.svg", "source-control"))
-        .child(tabButton("Obsidian", "mods/multiagent-git/obsidian.svg", "obsidian"))
+        .child(tabButton("Obsidian", "mods/files-git/obsidian.svg", "obsidian"))
         .child(div().w(1).h(18).flex_none().bg(palette.border).mx(2))
         // Obsidian: the open card is the header. Its chip switches cards; the
         // folder icon is the vault picker on this machine. Repo controls
@@ -956,7 +956,7 @@ class MultiAgentGit extends View {
           .child(svg("mods/workspace-chrome/chevron-down.svg").size(12).flex_none().text_color(palette.dim))))
         // Quiet repo controls leave the row in a narrow panel; the menu keeps them.
         .when(this.tab !== "Obsidian" && !narrow, row => row.child(iconButton("bookmark-star",
-          svg(`mods/multiagent-git/${bookmarked ? "star-filled" : "star"}.svg`).size(13), palette,
+          svg(`mods/files-git/${bookmarked ? "star-filled" : "star"}.svg`).size(13), palette,
           (event, task) => {
             if (!directory) return;
             if (this.togglePopup("bookmark-dialog", event, task, cx => this.bookmarks.closeDialog(cx))) {
@@ -965,7 +965,7 @@ class MultiAgentGit extends View {
           },
           { selected: bookmarked, hint: bookmarked ? "Edit bookmark" : "Bookmark this folder" })))
         .when(this.tab !== "Obsidian" && !narrow, row => row.child(iconButton("bookmark-list",
-          svg(`mods/multiagent-git/${this.bookmarks.open ? "bookmark-filled" : "bookmark"}.svg`).size(13), palette,
+          svg(`mods/files-git/${this.bookmarks.open ? "bookmark-filled" : "bookmark"}.svg`).size(13), palette,
           (event, task) => {
             if (this.togglePopup("bookmarks", event, task, cx => this.bookmarks.closeMenu(cx))) {
               this.bookmarks.openMenu(task);
@@ -984,13 +984,13 @@ class MultiAgentGit extends View {
           { hint: `Obsidian cards folder on ${context.on ?? "this computer"}: ${vault || "not chosen"}` })))
         .when(this.tab === "Obsidian" && this.obsidian.loading, row => row.child(div().w(26).h(26).flex().items_center().justify_center()
           .child(svg("mods/workspace-chrome/spinner.svg").size(13).text_color(palette.muted).spin(900))))
-        .when(this.tab === "Obsidian" && !this.obsidian.loading, row => row.child(iconButton("obsidian-refresh", svg("mods/multiagent-git/refresh.svg").size(14), palette,
+        .when(this.tab === "Obsidian" && !this.obsidian.loading, row => row.child(iconButton("obsidian-refresh", svg("mods/files-git/refresh.svg").size(14), palette,
           (_e, task) => this.obsidian.reload(task), { hint: "Reload cards" })))
         .when(this.tab !== "Obsidian" && !narrow && loading, row => row.child(div().w(26).h(26).flex().items_center().justify_center()
           .child(svg("mods/workspace-chrome/spinner.svg").size(13).text_color(palette.muted).spin(900))))
-        .when(this.tab !== "Obsidian" && !narrow && !loading, row => row.child(iconButton("workspace-refresh", svg("mods/multiagent-git/refresh.svg").size(14), palette,
+        .when(this.tab !== "Obsidian" && !narrow && !loading, row => row.child(iconButton("workspace-refresh", svg("mods/files-git/refresh.svg").size(14), palette,
           (_e, task) => this.requestRefresh(task), { hint: "Refresh" })))
-        .when(!narrow, row => row.child(iconButton("workspace-settings", svg("mods/multiagent-git/settings.svg").size(14), palette,
+        .when(!narrow, row => row.child(iconButton("workspace-settings", svg("mods/files-git/settings.svg").size(14), palette,
           (event, task) => {
             this.togglePopup("settings", event, task, closeTask => closeTask.notify());
             task.notify();
@@ -1046,7 +1046,7 @@ class MultiAgentGit extends View {
   }
 }
 
-Object.assign(MultiAgentGit.prototype, directoryPickerMethods, popupManagerMethods, repoSwitcherMethods);
+Object.assign(FilesGit.prototype, directoryPickerMethods, popupManagerMethods, repoSwitcherMethods);
 
-return { default: MultiAgentGit };
+return { default: FilesGit };
 }
