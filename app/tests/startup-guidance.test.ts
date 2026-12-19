@@ -57,6 +57,9 @@ describe('Plug Startup Instructions startup guidance', () => {
     const rows = (machine: string | null) => startupCoverage(machine, startup, world);
     const row = (machine: string | null, name: string) =>
       rows(machine).find((entry: { harness: string }) => entry.harness === name);
+    expect(row(null, 'crush')).toMatchObject({ startup: 'manual', version: null, recoveryTest: null,
+      optionalStartup: null, reason: 'startup_hook_context_ignored' });
+    expect(row('peer', 'crush').reason).toBe('remote_boundary');
     expect(row(null, 'gemini')).toMatchObject({ startup: 'manual', version: null, optionalStartup: null,
       reason: 'startup_hook_can_send_without_input' });
     expect(row(null, 'mastracode')).toMatchObject({ startup: 'manual', version: null,
@@ -78,10 +81,12 @@ describe('Plug Startup Instructions startup guidance', () => {
     world.connected = false;
     expect(row(null, 'codex').liveReports).toBeNull();
     startup.cliPackaged = false;
+    expect(row(null, 'crush').reason).not.toBe('startup_hook_context_ignored');
     expect(row(null, 'mastracode').reason).not.toBe('startup_hook_context_ignored');
     expect(row(null, 'gemini').reason).not.toBe('startup_hook_can_send_without_input');
     startup.cliPackaged = true;
     startup.platform = 'linux';
+    expect(row(null, 'crush').reason).not.toBe('startup_hook_context_ignored');
     expect(row(null, 'mastracode').reason).not.toBe('startup_hook_context_ignored');
     expect(row(null, 'gemini').reason).not.toBe('startup_hook_can_send_without_input');
     expect(row(null, 'pi').recoveryTest).toBeNull();

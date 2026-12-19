@@ -197,7 +197,7 @@ export function startupCoverage(machine, startup, world) {
       recoveryHook: 'unmanaged',
       reason: machine !== null ? 'remote_boundary' : automatic ? null
         : testedWindows && harness === 'gemini' ? 'startup_hook_can_send_without_input'
-        : testedWindows && harness === 'mastracode' ? 'startup_hook_context_ignored'
+        : testedWindows && (harness === 'mastracode' || harness === 'crush') ? 'startup_hook_context_ignored'
         : harness === 'codex' && startup?.cliPackaged ? 'startup_hook_requires_trust' : startup?.reason ?? 'native_context_unverified',
       fallback: machine === null ? 'Ask the agent to run plug --skill in a local Plug terminal' : 'Use the local Plug CLI with --machine',
     };
