@@ -48,7 +48,7 @@ export const styles = `
 [data-files-git] [style*="--fg-active-border"]:active { border-color: var(--fg-active-border) !important; }
 `;
 
-async function asset(path, binary) {
+export async function asset(path, binary) {
   const response = await fetch(new URL('./assets/' + path, import.meta.url));
   if (!response.ok) throw Error('Missing artwork: ' + path);
   if (!binary) return response.text();

@@ -234,24 +234,10 @@ export default function create(plugBindings) {
           'data-files-id': 'quick-open',
           tabIndex: -1,
           onKeyDown: UI.bind((event, cx) => this.keyCommand(event, cx)),
-          onMouseDown: UI.bind((_event, cx) => cx.stop_propagation(), 'left'),
-          onWheel: UI.bind((_e, cx) => cx.stop_propagation()),
+          onMouseDown: e => e.stopPropagation(),
+          onWheel: e => e.stopPropagation(),
           ref: UI.attach(this.focus),
-          style: {
-            display: 'flex',
-            flexDirection: 'column',
-            position: 'absolute',
-            left: placement.left,
-            top: placement.top,
-            width: placement.width,
-            maxHeight: 340,
-            border: '1px solid',
-            borderColor: palette.accent,
-            borderRadius: 6,
-            background: palette.popover,
-            padding: 8,
-            gap: 4,
-          },
+          style: plugBindings.widgets.pickerStyle(palette, placement),
         },
         UI.h(
           'div',
@@ -287,70 +273,23 @@ export default function create(plugBindings) {
             )
           : null,
         !!matches.length
-          ? UI.h(
-              'div',
-              { style: { position: 'relative' } },
-              UI.h(
-                'div',
-                {
-                  'data-files-id': 'quick-open-list',
-                  ref: UI.attach(this.scroll),
-                  style: { display: 'flex', flexDirection: 'column', maxHeight: 240, overflowY: 'auto' },
-                },
-                matches.map((path, index) =>
-                  activate(
-                    UI.decorate(
-                      UI.when(
-                        UI.h('div', {
-                          'data-files-id': `quick-file-${path}`,
-                          style: {
-                            display: 'flex',
-                            paddingInline: 6,
-                            height: 24,
-                            gap: 6,
-                            alignItems: 'center',
-                            cursor: 'pointer',
-                          },
-                        }),
-                        this.selected === index,
-                        (row) => UI.decorate(row, { style: { background: palette.selected } }),
-                      ),
-                      { title: path, style: { '--fg-hover-background': palette.hover } },
-                      UI.h(
-                        'div',
-                        {
-                          style: {
-                            minWidth: 0,
-                            whiteSpace: 'nowrap',
-                            textOverflow: 'ellipsis',
-                            overflow: 'hidden',
-                          },
-                        },
-                        path.split('/').pop(),
-                      ),
-                      path.includes('/')
-                        ? UI.h(
-                            'div',
-                            {
-                              style: {
-                                flex: '1 1 0%',
-                                minWidth: 0,
-                                whiteSpace: 'nowrap',
-                                textOverflow: 'ellipsis',
-                                overflow: 'hidden',
-                                color: palette.dim,
-                              },
-                            },
-                            path.slice(0, path.lastIndexOf('/')),
-                          )
-                        : null,
-                    ),
-                    path,
-                    (_event, cx) => this.choose(path, cx),
-                  ),
-                ),
-              ),
-            )
+          ? UI.h(UI.VirtualList, {
+              'data-files-id': 'quick-open-list', ref: UI.attach(this.scroll), count: matches.length, height: 25,
+              style: { height: matches.length * 25, maxHeight: 240, minHeight: 25, flexShrink: 1 },
+              rowKey: index => matches[index],
+              build: ({ start, end }) => matches.slice(start, end).map((path, index) => {
+                const slash = path.lastIndexOf('/');
+                const clip = { minWidth: 0, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' };
+                return activate(UI.h('div', {
+                  'data-files-id': 'quick-file-' + path, title: path,
+                  style: { display: 'flex', paddingInline: 8, gap: 6, alignItems: 'center', borderRadius: 4,
+                    cursor: 'pointer', background: this.selected === start + index ? palette.selected : 'transparent',
+                    '--fg-hover-background': palette.hover },
+                }, UI.h('span', { style: clip }, path.slice(slash + 1)),
+                slash >= 0 && UI.h('span', { style: { ...clip, flex: '1 1 0%', color: palette.dim } }, path.slice(0, slash))),
+                path, (_event, cx) => this.choose(path, cx));
+              }),
+            })
           : null,
       );
     }

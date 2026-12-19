@@ -204,7 +204,7 @@ export function controls(ctx, cx, icon, libraries, getDocument) {
     icon, decorate, invoke: cx.invoke,
     placeMenu(element, point) {
       const { computePosition, flip, shift, autoUpdate } = libraries;
-      const anchor = { getBoundingClientRect: () => new DOMRect(point.x, point.y, 0, 0) };
+      const anchor = point.getBoundingClientRect ? point : { getBoundingClientRect: () => new DOMRect(point.x, point.y, 0, 0) };
       let active = true;
       const stop = autoUpdate(anchor, element, async () => {
         const { x, y } = await computePosition(anchor, element, {

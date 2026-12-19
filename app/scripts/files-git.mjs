@@ -287,6 +287,17 @@ try {
   await wait(row);
   const folderIcon = select('explorer-assets') + "?.querySelector('span[style*=mask]')";
   await wait(folderIcon);
+  const pickerRect = () => cdp.evaluate(row + '.getBoundingClientRect().toJSON()');
+  const initialRow = await pickerRect();
+  for (const [trigger, menu] of [['repo-strip-more', 'panel-repositories'], ['more-bookmarks', 'bookmark-menu']]) {
+    if (trigger === 'more-bookmarks') await click('workspace-more');
+    await click(trigger);
+    await wait(select(menu));
+    assert.deepEqual(await pickerRect(), initialRow);
+    await cdp.evaluate(select('panel-popup-backdrop') + "?.dispatchEvent(new MouseEvent('mousedown', {bubbles:true}))");
+    await wait('!' + select(menu));
+  }
+  console.log('PASS: Directories and Bookmarks overlay Explorer without shifting rows');
   await click('explorer-assets');
   await click('explorer-assets/icons');
   await wait(select('explorer-assets/icons/000.txt'));

@@ -111,7 +111,17 @@ export default function create(plugBindings) {
     return index < 0 ? length - 1 : (index + length - 1) % length;
   }
 
-  function field(id, state, palette) {
+  function pickerStyle(palette, { left, top, width, position = 'absolute' }, limit = 340) {
+    return {
+      display: 'flex', flexDirection: 'column', position, left, top, width,
+      maxHeight: typeof top === 'number' ? 'min(' + limit + 'px, calc(100% - ' + (top + 8) + 'px))' : limit,
+      maxWidth: '100%', overflowY: 'auto', overscrollBehavior: 'contain',
+      border: '1px solid ' + palette.border, borderRadius: 6, boxShadow: '0 4px 14px #0003',
+      background: palette.popover, color: palette.foreground, fontSize: 12, fontWeight: 400, padding: 6, gap: 4,
+    };
+  }
+
+  function field(id, state, palette, props = {}) {
     return UI.h(
       'div',
       {
@@ -126,7 +136,7 @@ export default function create(plugBindings) {
           borderColor: palette.border,
         },
       },
-      UI.h(UI.Field, { state: state, style: { height: '100%', fontSize: 12, color: palette.foreground } }),
+      UI.h(UI.Field, { ...props, state: state, style: { height: '100%', fontSize: 12, color: palette.foreground } }),
     );
   }
 
@@ -152,6 +162,7 @@ export default function create(plugBindings) {
     iconButton: iconButton,
     moveIndex: moveIndex,
     field: field,
+    pickerStyle,
     message: message,
     cleanLabel: cleanLabel,
   };

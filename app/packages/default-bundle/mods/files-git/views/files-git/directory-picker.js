@@ -1,5 +1,6 @@
+import { folderBrowser, isAbsoluteFolder } from './folder-browser.js';
+
 export default function create(plugBindings) {
-  const UI = plugBindings.ui;
   const { localStorage } = plugBindings;
 
   const checking = plugBindings.actions.checking;
@@ -15,19 +16,14 @@ export default function create(plugBindings) {
   const panelSettings = plugBindings.panelSettings.panelSettings;
   const setVaultFolder = plugBindings.panelSettings.setVaultFolder;
 
-  const directoryParts = plugBindings.paths.directoryParts;
-  const parentDirectory = plugBindings.paths.parentDirectory;
   const sameDirectoryPath = plugBindings.paths.sameDirectoryPath;
-
-  const button = plugBindings.widgets.button;
-  const field = plugBindings.widgets.field;
-  const message = plugBindings.widgets.message;
 
   const PICKER_OPEN_KEY = 'files-git.pickerOpen';
 
   // The remote folder picker and the per-pane state that keeps it open. These
   // methods drive the panel instance; main.js mixes them into the View.
   const directoryPickerMethods = {
+    ...folderBrowser({ ui: plugBindings.ui, widgets: plugBindings.widgets, paths: plugBindings.paths, listDirectory, panelSettings }),
     chooseDirectory(cx, event) {
       const context = this.workspace.current;
       if (!context?.tab) return;
@@ -92,25 +88,8 @@ export default function create(plugBindings) {
       this.directoryGeneration = null;
       const cwd = start || context.cwd || '';
       this.setDirectoryValue(cwd && !cwd.endsWith('/') ? `${cwd}/` : cwd);
-      // Add is for a path the person already has: do not spend a slow remote
-      // listing before the button can run. Suggestions start when the field
-      // changes; the chip and vault pickers keep their browse-on-open behavior.
-      if (this.directoryAnchor === 'add') {
-        this.directoryParent = directoryParts(this.directory.value().trim()).parent || null;
-        this.directoryLoading = false;
-        this.directoryFolders = [];
-        this.directorySuggestions = null;
-        this.directoryLoadError = null;
-        this.directoryLimited = false;
-      } else {
-        this.loadDirectorySuggestions(cx);
-      }
-    },
-
-    setDirectoryValue(value) {
-      this.directoryIgnoreChange = true;
-      this.directory.set_value(value);
-      this.directoryIgnoreChange = false;
+      // Suggestions load independently so a known path can be submitted immediately.
+      this.loadDirectorySuggestions(cx);
     },
 
     persistDirectory() {
@@ -124,6 +103,7 @@ export default function create(plugBindings) {
             pane: target.pane ?? null,
             on: target.on ?? null,
             use: this.directoryUse,
+            add: !!this.directoryAddMode,
             value: this.directory.value().slice(0, 4096),
             updated: Date.now(),
           }),
@@ -153,7 +133,8 @@ export default function create(plugBindings) {
         return;
       }
       this.directoryTarget = context;
-      this.directoryAnchor = 'chip';
+      this.directoryAddMode = saved.add === true;
+      this.directoryAnchor = this.directoryAddMode ? 'add' : 'chip';
       this.directoryUse = saved.use === 'vault' ? 'vault' : 'folder';
       this.popup = { kind: 'directory', anchor: null, close: (task) => this.closeDirectory(task) };
       this.rememberPickerOpen(context.pane, true);
@@ -166,6 +147,8 @@ export default function create(plugBindings) {
 
     closeDirectory(cx, notify = true, forgetOpen = true) {
       this.directoryAnchor = 'chip';
+      this.directoryAddMode = false;
+      this.directoryError = null;
       if (forgetOpen && this.directoryTarget) {
         this.rememberPickerOpen(this.directoryTarget.pane ?? null, false);
       }
@@ -185,319 +168,12 @@ export default function create(plugBindings) {
       if (notify) cx.notify();
     },
 
-    scheduleDirectory(cx) {
-      if (!this.directoryTarget || this.directoryIgnoreChange) return;
-      // Add validates a known path and must never wait on a remote listing;
-      // browsing lives in the path chip's picker.
-      if (this.directoryAnchor === 'add') return;
-      const generation = (this.directoryGeneration = {});
-      this.directoryLoading = true;
-      this.directoryLoadError = null;
-      this.directoryLimited = false;
-      cx.timer.after(240, (task) => {
-        if (this.directoryGeneration !== generation || !this.directoryTarget) return;
-        this.loadDirectorySuggestions(task, generation);
-      });
-      cx.notify();
-    },
-
-    loadDirectorySuggestions(cx, generation = (this.directoryGeneration = {})) {
-      const location = this.directoryTarget;
-      if (!location) return;
-      // Survive a mod reload/layout remount; only the debounced value is written.
-      this.persistDirectory();
-      const { parent, leaf } = directoryParts(this.directory.value().trim());
-      this.directoryLoadError = null;
-      if (!parent) {
-        this.directoryLoading = false;
-        this.directorySuggestions = null;
-        this.directoryFolders = [];
-        this.directoryParent = null;
-        this.directoryLimited = false;
-        this.directoryLoadError = 'Type an absolute folder path, such as C:/Users or /home';
-        cx.notify();
-        return;
-      }
-      const key = `${location.on ?? 'local'}|${parent}`;
-      const cached = this.directoryCache.get(key);
-      if (cached) {
-        // The picker clears this cache when it opens; within one open picker a
-        // directory already listed is reused instead of hitting the machine.
-        this.directoryParent = parent;
-        this.directoryLoading = false;
-        this.directoryFolders = cached.folders;
-        this.directoryLimited = cached.limited;
-        this.filterDirectory(leaf, cx);
-        return;
-      }
-      this.directoryParent = parent;
-      this.directoryFolders = [];
-      this.directorySuggestions = null;
-      this.directoryLimited = false;
-      this.directoryLoading = true;
-      cx.notify();
-      cx.spawn(async (task) => {
-        try {
-          let cached = this.directoryCache.get(key),
-            folders,
-            limited;
-          if (cached) {
-            folders = cached.folders;
-            limited = cached.limited;
-          } else {
-            const limit = panelSettings().folderLimit;
-            const entries = await listDirectory(parent, location.on, { foldersOnly: true, limit });
-            if (
-              this.directoryGeneration !== generation ||
-              !this.directoryTarget ||
-              this.directoryParent !== parent
-            )
-              return;
-            limited = entries.length > limit;
-            folders = entries
-              .slice(0, limit)
-              .filter((entry) => entry.dir && entry.name !== '.git')
-              .sort((a, b) => a.name.localeCompare(b.name));
-            if (this.directoryCache.size > 30) this.directoryCache.clear();
-            this.directoryCache.set(key, { folders, limited });
-          }
-          if (this.directoryGeneration !== generation || !this.directoryTarget || this.directoryParent !== parent)
-            return;
-          this.directoryFolders = folders;
-          this.directoryLimited = limited;
-          this.directoryLoading = false;
-          this.filterDirectory(leaf, task);
-        } catch (error) {
-          if (this.directoryGeneration === generation && this.directoryTarget) {
-            this.directoryLoading = false;
-            this.directorySuggestions = [];
-            this.directoryLoadError = String(error);
-            task.notify();
-          }
-        }
-      });
-    },
-
-    filterDirectory(leaf, cx) {
-      const needle = leaf.toLowerCase();
-      const matches = this.directoryFolders
-        .filter((entry) => entry.name.toLowerCase().includes(needle))
-        .map((entry) => ({ name: entry.name, path: `${this.directoryParent}${entry.name}/` }));
-      this.directorySuggestions = matches;
-      this.directoryLoadError = null;
-      this.directoryScroll.scroll_to_item(0);
-      cx.notify();
-    },
-
-    renderDirectoryPicker(palette, directoryRows, directoryHeight, placement) {
-      return UI.when(
-        UI.h(
-          'div',
-          {
-            'data-files-id': 'remote-directory-picker',
-            onMouseDown: UI.bind((_e, cx) => cx.stop_propagation(), 'left'),
-            onWheel: UI.bind((_e, cx) => cx.stop_propagation()),
-            style: {
-              display: 'flex',
-              flexDirection: 'column',
-              position: 'absolute',
-              left: placement.left,
-              top: placement.top,
-              width: placement.width,
-              border: '1px solid',
-              borderColor: palette.accent,
-              borderRadius: 6,
-              background: palette.popover,
-              padding: 8,
-              gap: 6,
-            },
-          },
-          UI.h(
-            'div',
-            { style: { display: 'flex', gap: 4, alignItems: 'center' } },
-            UI.h(
-              'div',
-              {
-                style: {
-                  flex: 'none',
-                  height: 18,
-                  paddingInline: 5,
-                  display: 'flex',
-                  alignItems: 'center',
-                  borderRadius: 4,
-                  background: palette.raised,
-                  fontSize: 10,
-                  color: palette.muted,
-                },
-              },
-              this.directoryTarget?.on ?? 'This computer',
-            ),
-            field('remote-directory', this.directory, palette),
-            this.directoryUse === 'vault'
-              ? button(
-                  'pin-directory',
-                  'Use',
-                  palette,
-                  (_e, task) => this.pinTyped(task),
-                  false,
-                  'Use this folder for Markdown cards',
-                )
-              : this.directoryAddMode
-                ? button(
-                    'pin-directory',
-                    'Add directory',
-                    palette,
-                    (_e, task) => this.pinTyped(task),
-                    false,
-                    'Add this directory to the ticket',
-                  )
-                : button(
-                    'pin-directory',
-                    'Pin',
-                    palette,
-                    (_e, task) => this.pinTyped(task),
-                    false,
-                    'Pin this folder',
-                  ),
-            button('remote-directory-cancel', 'Cancel', palette, (_e, task) => this.closeDirectory(task)),
-          ),
-          !!this.directoryError ? message(this.directoryError, palette) : null,
-          this.directoryLoading ? message('Looking up folders…', palette) : null,
-          !this.directoryLoading && !!this.directoryLoadError ? message(this.directoryLoadError, palette) : null,
-        ),
-        !this.directoryLoading && !this.directoryLoadError && !!this.directorySuggestions,
-        (list) =>
-          UI.decorate(
-            list,
-            {},
-            UI.h(
-              'div',
-              { style: { position: 'relative', height: directoryHeight, flex: 'none' } },
-              UI.h(
-                'div',
-                {
-                  'data-files-id': 'remote-folder-list',
-                  ref: UI.attach(this.directoryScroll),
-                  style: {
-                    display: 'flex',
-                    flexDirection: 'column',
-                    width: '100%',
-                    height: '100%',
-                    minWidth: 0,
-                    overflowY: 'auto',
-                  },
-                },
-                directoryRows.map((row) => this.directoryRow(row, palette)),
-              ),
-            ),
-          ),
-      );
-    },
-
-    directoryRow(row, palette) {
-      if (row.kind === 'parent')
-        return UI.h(
-          'div',
-          {
-            title: row.text,
-            style: {
-              height: 24,
-              paddingInline: 8,
-              fontSize: 10.5,
-              color: palette.dim,
-              whiteSpace: 'nowrap',
-              textOverflow: 'ellipsis',
-              overflow: 'hidden',
-            },
-          },
-          row.text,
-        );
-      if (row.kind === 'up')
-        return UI.h(
-          'div',
-          {
-            'data-files-id': 'remote-directory-up',
-            onClick: UI.bind((_e, task) => this.directoryUp(task)),
-            style: {
-              display: 'flex',
-              height: 24,
-              paddingInline: 8,
-              gap: 6,
-              alignItems: 'center',
-              borderRadius: 4,
-              cursor: 'pointer',
-              '--fg-hover-background': palette.hover,
-            },
-          },
-          UI.h('div', { style: { color: palette.muted } }, '↑'),
-          UI.h('div', { style: { color: palette.muted } }, 'Parent folder'),
-        );
-      if (row.kind === 'folder')
-        return UI.h(
-          'div',
-          {
-            'data-files-id': `remote-folder-${row.entry.path}`,
-            onClick: UI.bind((_e, task) => this.chooseDirectorySuggestion(row.entry, task)),
-            style: {
-              display: 'flex',
-              height: 24,
-              paddingInline: 8,
-              gap: 6,
-              alignItems: 'center',
-              borderRadius: 4,
-              cursor: 'pointer',
-              '--fg-hover-background': palette.hover,
-            },
-          },
-          UI.h(
-            'div',
-            { style: { flex: 'none', width: 13, height: 13, color: palette.muted } },
-            UI.icon('mods/files/folder.svg'),
-          ),
-          UI.h(
-            'div',
-            { style: { minWidth: 0, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' } },
-            row.entry.name,
-          ),
-        );
-      if (row.kind === 'limit')
-        return UI.h(
-          'div',
-          { style: { height: 24, paddingInline: 8, fontSize: 10.5, color: palette.dim } },
-          `Showing the first ${panelSettings().folderLimit.toLocaleString()} folders`,
-        );
-      return UI.h('div', { style: { height: 24, paddingInline: 8, color: palette.dim } }, 'No matching folders');
-    },
-
-    chooseDirectorySuggestion(entry, cx) {
-      if (!entry) return;
-      this.setDirectoryValue(entry.path);
-      this.directoryParent = null;
-      this.directoryGeneration = null;
-      this.loadDirectorySuggestions(cx);
-      cx.timer.after(0, () => {
-        if (this.directoryTarget) this.directory.focus();
-      });
-    },
-
-    directoryUp(cx) {
-      const up = parentDirectory(this.directory.value());
-      if (!up) return;
-      this.setDirectoryValue(up);
-      this.directoryParent = null;
-      this.directoryGeneration = null;
-      this.loadDirectorySuggestions(cx);
-      cx.timer.after(0, () => {
-        if (this.directoryTarget) this.directory.focus();
-      });
-    },
-
     pinTyped(cx) {
       const path = this.directory.value().trim();
       if (!path || !this.directoryTarget) return;
       const location = this.directoryTarget;
       if (this.directoryUse === 'vault') {
-        if (!normalizeVault(path)) {
+        if (!isAbsoluteFolder(path) || !normalizeVault(path)) {
           this.directoryError = 'Enter an absolute folder path, such as C:/Users or /home';
           cx.notify();
           return;

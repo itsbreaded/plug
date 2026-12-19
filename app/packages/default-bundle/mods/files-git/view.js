@@ -425,6 +425,55 @@ export function retainCards(cards) {
   };
 }
 
+export function panelIcons(h, cx, asset) {
+  const icons = new Map();
+  function icon(path) {
+    const file = path.split('/').pop();
+    if (!icons.has(path)) {
+      const fallback = {
+        'git-compare.svg': '⇄',
+        'chevron-left.svg': '‹',
+        'file.svg': '▯',
+        'file-text.svg': '▤',
+        'files.svg': '▤',
+        'x.svg': '×',
+        'chevron-down.svg': '⌄',
+        'chevron-right.svg': '›',
+        'folder.svg': '▰',
+        'plus.svg': '+',
+        'minus.svg': '−',
+        'zoom.svg': '□',
+        'spinner.svg': '…',
+        'git-branch.svg': '⑂',
+      };
+      icons.set(path, fallback[file] || '·');
+      if (/^(mods|icons)\/(?:[\w-]+\/)*[\w.-]+\.svg$/.test(path)) {
+        asset(path)
+          .then((svg) => {
+            if (!svg || cx.stopped) return;
+            const url = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+            icons.set(
+              path,
+              h('span', {
+                style: {
+                  display: 'block',
+                  width: '100%',
+                  height: '100%',
+                  background: 'currentColor',
+                  mask: url + ' center / contain no-repeat',
+                },
+              }),
+            );
+            cx.notify();
+          })
+          .catch(() => {});
+      }
+    }
+    return icons.get(path);
+  }
+  return icon;
+}
+
 export async function mount(ctx, cx, root, placement, services) {
   const { enabled, load, child: mountChild, asset } = services;
   const prefix = 'plug:' + root + ':';
@@ -743,51 +792,7 @@ export async function mount(ctx, cx, root, placement, services) {
       return openChild(mod, props);
     },
   };
-  const icons = new Map();
-  function icon(path) {
-    const file = path.split('/').pop();
-    if (!icons.has(path)) {
-      const fallback = {
-        'git-compare.svg': '⇄',
-        'chevron-left.svg': '‹',
-        'file.svg': '▯',
-        'file-text.svg': '▤',
-        'files.svg': '▤',
-        'x.svg': '×',
-        'chevron-down.svg': '⌄',
-        'chevron-right.svg': '›',
-        'folder.svg': '▰',
-        'plus.svg': '+',
-        'minus.svg': '−',
-        'zoom.svg': '□',
-        'spinner.svg': '…',
-        'git-branch.svg': '⑂',
-      };
-      icons.set(path, fallback[file] || '·');
-      if (/^(mods|icons)\/(?:[\w-]+\/)*[\w.-]+\.svg$/.test(path)) {
-        asset(path)
-          .then((svg) => {
-            if (!svg || cx.stopped) return;
-            const url = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
-            icons.set(
-              path,
-              h('span', {
-                style: {
-                  display: 'block',
-                  width: '100%',
-                  height: '100%',
-                  background: 'currentColor',
-                  mask: url + ' center / contain no-repeat',
-                },
-              }),
-            );
-            cx.notify();
-          })
-          .catch(() => {});
-      }
-    }
-    return icons.get(path);
-  }
+  const icon = panelIcons(h, cx, asset);
   const ui = controls(ctx, cx, icon, libraries(ctx), () => placement.panelWindow?.child?.document ?? document);
 
   const View = await create({

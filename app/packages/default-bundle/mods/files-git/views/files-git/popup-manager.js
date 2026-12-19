@@ -38,8 +38,7 @@ const popupManagerMethods = {
       if (this.directoryAnchor === "add") {
         // Adding from the strip or the Repositories list is not the path
         // chip's dropdown: give it the panel's width, below the strip.
-        const addWidth = panelWidth ? Math.min(380, Math.max(260, panelWidth - 16)) : 360;
-        return { left: Math.max(8, panelWidth - addWidth - 8), top: 68, width: addWidth };
+        return { left: Math.max(8, panelWidth - width - 8), top: 68, width };
       }
       // The vault picker opens at the press that asked for it.
       const anchor = this.popup?.kind === kind ? this.popup.anchor : null;
@@ -47,15 +46,15 @@ const popupManagerMethods = {
         const right = Math.max(8, panelWidth - width - 8);
         return {
           left: Math.min(Math.max(8, anchor.x - 8), right),
-          top: Math.min(Math.max(36, anchor.y + 19), Math.max(36, (this.size?.height ?? 0) / zoom - 120)),
+          top: Math.min(Math.max(36, anchor.y + 19), Math.max(36, (this.size?.height ?? 0) / zoom - 348)),
           width,
         };
       }
-      // The repo path is the path chip's dropdown: same width, directly under it.
+      // Anchor under the path chip, leaving room for a usable path input.
       if (this.directoryAnchor === "chip" && this.chipOrigin && this.chipSize) {
         const chipWidth = this.chipSize.width / zoom;
         const chipLeft = (this.chipOrigin.x - this.popupOrigin.x) / zoom;
-        const pickerWidth = Math.min(Math.max(chipWidth, 220), Math.max(220, panelWidth - 16));
+        const pickerWidth = Math.min(Math.max(chipWidth, 360), Math.max(220, panelWidth - 16));
         const centered = chipLeft + (chipWidth - pickerWidth) / 2;
         const left = Math.min(Math.max(8, centered), Math.max(8, panelWidth - pickerWidth - 8));
         // A press from another popup leaves a mismatched origin; never let the

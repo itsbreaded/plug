@@ -198,6 +198,23 @@ try {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 820, deviceScaleFactor: 1, mobile: false });
     await sleep(300);
     await cdp.screenshot(join(run.screensDir, 'compare-' + width + '.png'));
+    const options = select('compare-ref-options');
+    const geometry = () => cdp.evaluate('[' + [from, into, select('compare-run'), proposed].join(',') +
+      '].map(el => el.getBoundingClientRect().toJSON())');
+    const before = await geometry();
+    for (const [id, field] of [['target', from], ['base', into]]) {
+      await press(select('compare-choose-' + id));
+      await wait(options);
+      assert.deepEqual(await geometry(), before, id + ' moved Compare controls or results');
+      const rect = await cdp.evaluate(options + '.getBoundingClientRect().toJSON()');
+      const bottom = await cdp.evaluate(field + '.getBoundingClientRect().bottom');
+      assert.ok(rect.top >= bottom && rect.top <= bottom + 6 && rect.right <= width);
+      await cdp.screenshot(join(run.screensDir, 'compare-' + id + '-' + width + '.png'));
+      if (id === 'target') await cdp.key('Escape', 'Escape', 27);
+      else await press(select('mode-Compare'));
+      await wait('!' + options);
+      assert.deepEqual(await geometry(), before);
+    }
   }
   await click('source-comparison-proposal.txt');
   await wait(select('git-diff-rows') + "?.shadowRoot?.textContent.includes('proposed')");
@@ -247,6 +264,17 @@ try {
   await wait(from + "?.querySelector('input')?.value === 'topic/121'");
   await wait(into + "?.querySelector('input')?.value === 'master'");
   await wait("document.body.innerText.includes('topic/121 into master')");
+  await press(select('compare-choose-base'));
+  const compareList = select('compare-ref-options') + '?.firstElementChild';
+  await wait(compareList + '?.scrollHeight > 3000');
+  assert.ok(await cdp.evaluate(compareList + '.childElementCount < 40'));
+  await cdp.send('Input.insertText', { text: 'mast' });
+  await wait(into + "?.querySelector('input')?.value === 'mast'");
+  await wait(select('ref-refs/heads/master'));
+  await cdp.key('ArrowDown', 'ArrowDown', 40);
+  await cdp.key('Enter', 'Enter', 13);
+  await wait('!' + select('compare-ref-options'));
+  await wait(into + "?.querySelector('input')?.value === 'master'");
   await click('mode-Working Tree');
   await open();
   await cdp.send('Input.insertText', { text: 'work' });

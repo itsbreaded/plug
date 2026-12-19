@@ -471,23 +471,10 @@ export default function create(plugBindings) {
               if (this.forgetRepo(space, root, task)) this.closePopup(task);
             }
           }),
-          onMouseDown: UI.bind((_event, task) => task.stop_propagation(), 'left'),
-          onWheel: UI.bind((_event, task) => task.stop_propagation()),
+          onMouseDown: e => e.stopPropagation(),
+          onWheel: e => e.stopPropagation(),
           ref: UI.attach(this.repoMenuFocus),
-          style: {
-            display: 'flex',
-            flexDirection: 'column',
-            position: 'absolute',
-            left: placement.left,
-            top: placement.top,
-            width: placement.width,
-            border: '1px solid',
-            borderColor: palette.accent,
-            borderRadius: 6,
-            background: palette.popover,
-            padding: 4,
-            gap: 2,
-          },
+          style: plugBindings.widgets.pickerStyle(palette, placement),
         },
         UI.h(
           'div',
@@ -755,23 +742,9 @@ export default function create(plugBindings) {
             this.trackPress(event);
             task.stop_propagation();
           }, 'left'),
-          onWheel: UI.bind((_event, task) => task.stop_propagation()),
+          onWheel: e => e.stopPropagation(),
           ref: UI.attach(this.repoFocus),
-          style: {
-            display: 'flex',
-            flexDirection: 'column',
-            position: 'absolute',
-            left: placement.left,
-            top: placement.top,
-            width: placement.width,
-            maxHeight: 320,
-            border: '1px solid',
-            borderColor: palette.accent,
-            borderRadius: 6,
-            background: palette.popover,
-            padding: 4,
-            gap: 2,
-          },
+          style: plugBindings.widgets.pickerStyle(palette, placement),
         },
         UI.h(
           'div',

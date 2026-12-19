@@ -258,10 +258,7 @@ export function branchMenu(bindings, panel, cx) {
             input.focus();
           }
         },
-        style: { display: 'flex', flexDirection: 'column', position: 'absolute', left, top, width,
-          maxHeight: 'calc(100% - ' + (top + 8) + 'px)', overflowY: 'auto', border: '1px solid ' + palette.border,
-          boxShadow: '0 4px 14px #0003', borderRadius: 6, background: palette.popover, color: palette.foreground,
-          padding: 6, fontSize: 12 },
+        style: bindings.widgets.pickerStyle(palette, { left, top, width }, 460),
       }, info ? UI.decorate(actions(palette), { inert: !!pending, style: { opacity: pending ? 0.35 : 1 } })
         : error ? h('div', {}, error, button('branch-retry', 'Retry', palette, (_e, task) => load(task))) : 'Loading branches...',
       pending && info && h('div', { role: 'status', style: { position: 'absolute', inset: 0,

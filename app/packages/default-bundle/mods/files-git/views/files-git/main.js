@@ -47,7 +47,6 @@ export default function create(plugBindings) {
   const PICKER_OPEN_KEY = plugBindings.directoryPicker.PICKER_OPEN_KEY;
 
   const leafName = plugBindings.paths.leafName;
-  const parentDirectory = plugBindings.paths.parentDirectory;
   const pathIsUnder = plugBindings.paths.pathIsUnder;
   const splitPath = plugBindings.paths.splitPath;
 
@@ -112,23 +111,11 @@ export default function create(plugBindings) {
       this.popupDismissed = null; // { kind, seq }
       this.size = null;
       this.directoryUse = 'folder';
-      this.directory = UI.fieldState({ placeholder: "Absolute directory on the pane's machine" });
-      this.directorySuggestions = null;
-      this.directoryFolders = [];
-      this.directoryParent = null;
-      this.directoryLoading = false;
-      this.directoryLoadError = null;
-      this.directoryLimited = false;
-      this.directoryScroll = UI.target();
-      this.directoryGeneration = null;
-      this.directoryCache = new Map();
-      this.directoryIgnoreChange = false;
+      this.initDirectory();
       // Docked/expanded and folder-picker open belong to the pane you are
       // looking at, not the window.
       this.pickerOpenPanes = this.loadPaneFlags(PICKER_OPEN_KEY);
       this.pickerPaneKey = null;
-      this.directory.on('change', (_e, task) => this.scheduleDirectory(task));
-      this.directory.on('submit', (_e, task) => this.pinTyped(task));
       this.quickOpen = new QuickOpen(
         cx,
         (context, path, task) => {
@@ -952,21 +939,8 @@ export default function create(plugBindings) {
             this.trackPress(event);
             cx.stop_propagation();
           }, 'left'),
-          onWheel: UI.bind((_e, cx) => cx.stop_propagation()),
-          style: {
-            display: 'flex',
-            flexDirection: 'column',
-            position: 'absolute',
-            left: placement.left,
-            top: placement.top,
-            width: 210,
-            border: '1px solid',
-            borderColor: palette.accent,
-            borderRadius: 6,
-            background: palette.popover,
-            padding: 4,
-            gap: 2,
-          },
+          onWheel: e => e.stopPropagation(),
+          style: plugBindings.widgets.pickerStyle(palette, placement),
         },
         rows,
       );
@@ -1109,20 +1083,6 @@ export default function create(plugBindings) {
       const machine = context.on ?? '';
       const bookmarked = !!directory && !!this.bookmarks.entry(machine, directory);
       const loading = !!this.workspace.current?.loading && !context.loaded;
-      const directoryRows = [];
-      if (
-        this.directoryTarget &&
-        !this.directoryLoading &&
-        !this.directoryLoadError &&
-        this.directorySuggestions
-      ) {
-        if (this.directoryParent) directoryRows.push({ kind: 'parent', text: this.directoryParent });
-        if (parentDirectory(this.directory.value())) directoryRows.push({ kind: 'up' });
-        for (const entry of this.directorySuggestions) directoryRows.push({ kind: 'folder', entry });
-        if (!this.directorySuggestions.length) directoryRows.push({ kind: 'empty' });
-        if (this.directoryLimited) directoryRows.push({ kind: 'limit' });
-      }
-      const directoryHeight = Math.min(240, Math.max(24, directoryRows.length * 24));
       // Three modes have to fit beside the path in a docked panel: below the
       // threshold they are icon-only mode buttons with tooltips.
       const narrow = this.narrowHeader === true;
@@ -1691,12 +1651,7 @@ export default function create(plugBindings) {
             ? this.renderRepoMenu(palette, this.popupPlacement('repo-menu'))
             : null,
           !!this.directoryTarget && this.popup?.kind === 'directory'
-            ? this.renderDirectoryPicker(
-                palette,
-                directoryRows,
-                directoryHeight,
-                this.popupPlacement('directory'),
-              )
+            ? this.renderDirectoryPicker(palette, this.popupPlacement('directory'))
             : null,
           this.popup?.kind === 'settings' ? this.renderSettings() : null,
           this.popup?.kind === 'branches' ? this.popup.menu.render(palette, this.popupPlacement('branches')) : null,

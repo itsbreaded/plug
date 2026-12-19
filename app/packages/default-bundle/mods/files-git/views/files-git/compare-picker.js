@@ -4,11 +4,7 @@ export default function create(plugBindings) {
   const isWorkingTree = plugBindings.git.isWorkingTree;
   const WORKING_TREE = plugBindings.git.WORKING_TREE;
 
-  const activate = plugBindings.widgets.activate;
-  const button = plugBindings.widgets.button;
-  const field = plugBindings.widgets.field;
-  const moveIndex = plugBindings.widgets.moveIndex;
-  const tip = plugBindings.widgets.tip;
+  const { activate, button, field, moveIndex, pickerStyle } = plugBindings.widgets;
 
   const WORKING_OPTION = { name: WORKING_TREE, value: WORKING_TREE };
   const HEAD_OPTION = { name: 'HEAD', value: 'HEAD' };
@@ -29,7 +25,7 @@ export default function create(plugBindings) {
         this[name].on('focus', (_event, task) => this.open(name, task));
         this[name].on('change', (_event, task) => {
           this[name].gitRef = null;
-          if (this.endpoint !== name) return;
+          this.endpoint = name;
           this.query = this[name].value().trim().toLowerCase();
           this.selected = -1;
           this.scroll.scroll_to_item(0);
@@ -100,11 +96,34 @@ export default function create(plugBindings) {
       cx.notify();
     }
 
+    options(palette, matches) {
+      return UI.h('div', {
+        'data-files-id': 'compare-ref-options',
+        onMouseDown: event => event.preventDefault(),
+        onWheel: event => event.stopPropagation(),
+        style: { ...pickerStyle(palette, { left: 46, top: 'calc(100% + 4px)' }, 'min(240px, 35vh)'),
+          right: 0, zIndex: 1, padding: 4 },
+      }, UI.h(UI.VirtualList, {
+        count: matches.length, ref: UI.attach(this.scroll), height: 25,
+        style: { height: matches.length * 25, flexShrink: 1, minHeight: 0 },
+        rowKey: i => matches[i].value,
+        build: ({ start, end }) => matches.slice(start, end).map((ref, i) =>
+          activate(UI.h('div', {
+            'data-files-id': 'ref-' + ref.value, title: ref.value,
+            style: { lineHeight: '25px', paddingInline: 8, borderRadius: 4, whiteSpace: 'nowrap',
+              textOverflow: 'ellipsis', overflow: 'hidden', cursor: 'pointer',
+              background: start + i === this.selected ? palette.selected : 'transparent',
+              '--fg-hover-background': palette.hover },
+          }, ref.name), ref.name, (_event, cx) => this.choose(ref, cx))),
+      }));
+    }
+
     render(palette, state) {
       const base = this.ref('base'), target = this.ref('target');
       const ready = base && target;
       const workingComparison = isWorkingTree(base) || isWorkingTree(target);
       const matches = this.endpoint ? this.matches() : [];
+      const dismiss = (_e, cx) => { this.close(); cx.notify(); };
       return UI.h(
         'div',
         {
@@ -129,75 +148,39 @@ export default function create(plugBindings) {
         ].map(([name, label]) =>
           UI.h(
             'div',
-            { style: { display: 'flex', gap: 4, alignItems: 'center' } },
+            {
+              key: name,
+              ref: this.endpoint === name ? UI.outside(dismiss) : null,
+              onBlur: event => {
+                if (this.endpoint === name && !event.currentTarget.contains(event.relatedTarget)) {
+                  UI.invoke(dismiss);
+                }
+              },
+              style: { display: 'flex', gap: 4, alignItems: 'center', position: 'relative' },
+            },
             UI.h('div', { style: { width: 42, color: palette.dim } }, label),
-            field(`compare-${name}`, this[name], palette),
+            field('compare-' + name, this[name], palette, {
+              'aria-label': label,
+              onClick: UI.bind((_e, cx) => this.open(name, cx)),
+            }),
             this.ref(name) === 'HEAD' && state.snapshot?.branch &&
               UI.h('span', { title: state.snapshot.branch, style: { maxWidth: '36%', color: palette.muted,
                 overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, 'HEAD'),
-            button(
+            UI.decorate(button(
               `compare-choose-${name}`,
               '⌄',
               palette,
               (_event, cx) => {
+                if (this.endpoint === name) return dismiss(_event, cx);
                 this[name].focus();
                 this.open(name, cx);
               },
               false,
               name === 'target' ? 'Choose source branch' : 'Choose destination branch',
-            ),
+            ), { onMouseDown: e => e.preventDefault(), 'aria-expanded': this.endpoint === name && !!matches.length }),
+            this.endpoint === name && matches.length > 0 && this.options(palette, matches),
           ),
         ),
-        matches.length > 0
-          ? UI.h(
-              'div',
-              { style: { position: 'relative' } },
-              UI.h(
-                'div',
-                {
-                  'data-files-id': 'compare-ref-options',
-                  ref: UI.attach(this.scroll),
-                  style: {
-                    display: 'flex',
-                    flexDirection: 'column',
-                    maxHeight: 161,
-                    overflowY: 'auto',
-                    border: '1px solid',
-                    borderColor: palette.border,
-                  },
-                },
-                matches.map((ref, index) =>
-                  activate(
-                    UI.decorate(
-                      UI.when(
-                        tip(
-                          UI.h('div', {
-                            'data-files-id': `ref-${ref.value}`,
-                            style: {
-                              paddingInline: 7,
-                              height: 23,
-                              flex: 'none',
-                              whiteSpace: 'nowrap',
-                              textOverflow: 'ellipsis',
-                              overflow: 'hidden',
-                              cursor: 'pointer',
-                            },
-                          }),
-                          ref.value,
-                        ),
-                        index === this.selected,
-                        (row) => UI.decorate(row, { style: { background: palette.selected } }),
-                      ),
-                      { style: { '--fg-hover-background': palette.hover } },
-                      ref.name,
-                    ),
-                    ref.name,
-                    (_event, cx) => this.choose(ref, cx),
-                  ),
-                ),
-              ),
-            )
-          : null,
         ready && !workingComparison
           ? UI.h(
               'div',
