@@ -1044,13 +1044,7 @@ try {
   const hookFile = join(run.env.CODEX_HOME, 'hooks.json');
   const integrations = call(['integration', 'list']);
   assert.equal(integrations.find(row => row.harness === 'codex').managedStartup.file, hookFile);
-  if (process.platform === 'win32') {
-    const crush = integrations.find(row => row.harness === 'crush');
-    assert.equal(crush.startup, 'manual');
-    assert.equal(crush.reason, 'startup_hook_context_ignored');
-    assert.match(crush.fallback, /plug --skill/);
-    assert.equal(crush.recoveryTest, null);
-  }
+  assert.equal(integrations.length, 26);
   assert.equal(cli(['integration', 'install', 'codex', '--machine', 'peer']).error.code, 'invalid_params');
   assert.equal(cli(['integration', 'install', 'unknown']).error.code, 'unavailable');
   call(['plugin', 'disable', '--owner', 'harness-support']);

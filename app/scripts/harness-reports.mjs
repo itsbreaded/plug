@@ -29,7 +29,7 @@ try {
     window.command=(command,args={})=>k.invokeAdvertisedCommand({owner:'harness-support',command,args},
       undefined,new AbortController().signal); true`);
   const harnesses = (await ev("command('integration.list',{machine:null})")).map(item => item.harness);
-  assert.equal(new Set(harnesses).size, 27);
+  assert.equal(new Set(harnesses).size, 26);
   const space = await ev("window.plug.action('space.new'," + JSON.stringify({
     name:'Reports',folder:run.workDir,argv:[process.execPath,'-e',fixture],
   }) + ")");

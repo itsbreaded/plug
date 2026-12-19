@@ -6,7 +6,6 @@
   "Codex": ["codex-cli", "openai-codex"],
   "Command Code": [],
   "Copilot": ["github-copilot", "github-copilot-cli", "ghcs"],
-  "Crush": [],
   "Cursor": ["cursor-agent", "agent"],
   "Devin": ["devin-cli"],
   "Droid": ["factory-droid"],

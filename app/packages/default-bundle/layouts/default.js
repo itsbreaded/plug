@@ -538,7 +538,7 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 
 // Marks and tint choices come from herdr-app's defaults/programs.json.
 const harnesses = new Map();
-const colored = new Set(['amp', 'antigravity', 'claude', 'codex', 'crush', 'kimi', 'kiro', 'pig']);
+const colored = new Set(['amp', 'antigravity', 'claude', 'codex', 'kimi', 'kiro', 'pig']);
 
 for (const [icon, ...aliases] of [
   ['amp', 'amp-local'],
@@ -547,7 +547,6 @@ for (const [icon, ...aliases] of [
   ['codex'],
   ['command-code', 'commandcode', 'command code'],
   ['copilot', 'github-copilot', 'ghcs'],
-  ['crush'],
   ['cursor', 'agent', 'cursor-agent'],
   ['dsh-tui'],
   ['gemini', 'gemini-cli'],

@@ -229,3 +229,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-223 | 2026-12-19 | Provide everyday branch and remote operations including create, switch and push in Files & Git. Keep the existing layout and compact visual style. | Owner |
 | D-224 | 2026-12-19 | Codex is currently the primary harness. Prioritize its user experience and verification while retaining the existing harness coverage requirements. | Owner |
 | D-225 | 2026-12-19 | Require end-to-end assistant checks for Codex and Claude Code for the next release. Keep Codex first and preserve existing support for other assistants. Supersedes the all-harness release gate in D-010, D-065 and D-224 for this release. Resolves OQ-044. Recovery and automation scope remain separate decisions. | Owner |
+| D-226 | 2026-12-19 | Remove Crush from Plug's integrations, launcher choices, branded icons and dedicated tests. Keep generic terminal reporting available to any program. | Owner |

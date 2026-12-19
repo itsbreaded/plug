@@ -16,7 +16,6 @@ const programs = [
   ['kiro', 'Kiro', 'kiro-cli'],
   ['hermes', 'Hermes'],
   ['qoder', 'Qoder', 'qodercli'],
-  ['crush', 'Crush'],
   ['gemini', 'Gemini'],
   ['omp', 'oh-my-pi'],
 ];
