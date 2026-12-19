@@ -1,6 +1,6 @@
 import { RecoveryList } from './recovery-list.mjs';
 
-function recoveryStatus(world, machine) {
+export function recoveryStatus(world, machine) {
   const documents = world.docs.filter(doc => machine === undefined || doc.machine === machine);
   const terminals = new Map(world.terminals.map(terminal => [terminal.address, terminal]));
   const panes = [];
@@ -23,6 +23,12 @@ function recoveryStatus(world, machine) {
         machine: doc.machine, spaceId: space.id, tabId: tab.id, paneId: node.id,
         space: space.name || space.folder || 'Untitled Space',
         address, status,
+        harness: connected && status !== 'finished' ? terminal?.status?.app || null : null,
+        reason: !connected ? 'Reconnect to check this terminal.'
+          : !terminal ? 'Waiting for the terminal list.'
+          : status === 'finished' ? 'Exited terminals stay closed.'
+          : status === 'not_kept' ? 'Core will not restart this terminal after loss.'
+          : status === 'unknown' ? 'Core did not report a recovery setting.' : null,
       });
     };
     for (const space of doc.spaces) for (const tab of space.tabs) visit(tab.root, space, tab);

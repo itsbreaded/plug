@@ -379,6 +379,7 @@ try {
   await wait("Boolean($('[data-plugin-id=session-restoration]'))");
   await openInfo('session-restoration');
   await wait("$('dialog li')?.textContent.includes('Enabled')");
+  assert.ok(await ev("$('dialog').textContent.includes('Otherwise a shell opens')"));
   for (const width of [1280, 680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
     await cdp.screenshot(join(run.screensDir, 'session-restoration-' + width + '.png'));

@@ -195,10 +195,10 @@ async function exercise() {
       assert.equal(JSON.parse(remote('get', address)).created_ms, before.created_ms);
       link.reconnect();
       await host.cdp.waitFor(connected, { label: 'isolated peer reconnected after loss', timeoutMs: 30000 });
-      await host.cdp.waitFor(`window.__plug.getState().world.docs.find(doc => doc.machine === 'peer')?.spaces
+      await host.cdp.waitFor(`(() => { const root = window.__plug.getState().world.docs.find(doc => doc.machine === 'peer')?.spaces
         .find(space => space.id === ${JSON.stringify(session.spaceId)})?.tabs
-        .find(tab => tab.id === ${JSON.stringify(session.tabId)})?.root.children
-        .some(child => child.id === ${JSON.stringify(session.paneId)} && child.content.terminal === ${JSON.stringify(address)})`,
+        .find(tab => tab.id === ${JSON.stringify(session.tabId)})?.root;
+        return root?.type === 'block' && root.id === ${JSON.stringify(session.paneId)} && root.content.terminal === ${JSON.stringify(address)}; })()`,
       { label: 'original peer pane' });
       assert.equal(launches(session).length, 2);
       assert.deepEqual(localAddresses(), localTerminals);
@@ -221,12 +221,12 @@ async function exercise() {
     for (const [fixture, space] of [[first, selected[0]], [second, selected[1]]]) {
       assert.equal(space.folder, folder);
       const tab = space.tabs.find(tab => tab.id === fixture.tabId);
-      assert.deepEqual(tab.root.children, [{
+      assert.deepEqual(tab.root, {
         id: fixture.paneId,
         type: 'block',
         content: { terminal: fixture.address },
         size: { weight: 1 },
-      }]);
+      });
     }
     assert.equal(active, second.address, 'recovery changed the active pane');
   }
