@@ -91,13 +91,21 @@ it.runIf(process.platform === 'win32')('refuses local removal through either spe
     ];
     for (const path of [checkout, junction]) {
       for (const { spaces, terminals } of cases) {
+        const resolve = vi.fn((folder: string) => realpath(folder));
         const result = await provider.commands['worktree.remove'].run({
-          args: { repo, path }, signal: new AbortController().signal, host: { run, realpath },
+          args: { repo, path }, signal: new AbortController().signal, host: { run, realpath: resolve },
           api: { getState: () => ({ world: { connected: true, docs: [{ machine: null, spaces }], terminals } }) },
         });
+        // Surface the OS error if a junction could not be resolved during the guard.
+        for (const read of resolve.mock.results) await read.value;
         expect(result).toEqual({ error: 'conflict' });
       }
     }
+    const inaccessible = join(home, 'unresolvable');
+    expect(await provider.commands['worktree.remove'].run({
+      args: { repo, path: checkout }, signal: new AbortController().signal, host: { run, realpath },
+      api: { getState: () => ({ world: { connected: true, docs: [{ machine: null, spaces: [{ folder: inaccessible }] }], terminals: [] } }) },
+    })).toEqual({ error: 'unavailable' });
     expect(run.mock.calls.filter(([, args]) => args[2] === 'worktree' && args[3] === 'remove')).toHaveLength(0);
     expect(await provider.commands['worktree.remove'].run({
       args: { repo, path: checkout, machine: 'peer' }, signal: new AbortController().signal, host: { run, realpath },
