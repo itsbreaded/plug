@@ -5,7 +5,8 @@ import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const entries = {
-  'layouts/default': { forms: '*', layers: '*', navigation: 'searchPicker' },
+  'layouts/default': { forms: '*', layers: '*', navigation: 'searchPicker', palette: '*', resize: '*' },
+  'layouts/minimal': { forms: '*', layers: 'layerCss', palette: '*' },
   'mods/session-restoration': { forms: '*' },
   'mods/jira': { forms: '*' },
   'mods/files-git': { forms: '*', layers: '*', navigation: '*', viewport: '*' },

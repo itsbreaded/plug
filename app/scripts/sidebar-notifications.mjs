@@ -511,7 +511,16 @@ try {
   await wait('!!findButton("Open worktree")', 'open worktree action');
   await ev('findButton("Open worktree").click(); true');
   await wait('!![...document.querySelectorAll(\'[role="dialog"] button\')].find(el=>el.textContent.includes("feature/sidebar"))', 'existing worktree');
-  await ev(`[...document.querySelectorAll('[role="dialog"] button')].find(el=>el.textContent.includes("feature/sidebar")).click(); true`);
+  await host.cdp.send('Emulation.setDeviceMetricsOverride', {width:650, height:760, deviceScaleFactor:1, mobile:false});
+  await wait('document.activeElement?.getAttribute("aria-label")==="Search worktrees"', 'filter focused');
+  await host.cdp.key('ArrowDown','ArrowDown',40);
+  await wait('document.activeElement.getAttribute("aria-activedescendant")==="plug-tree-1"', 'second worktree');
+  await host.cdp.send('Input.insertText', {text:'feature/sidebar'});
+  await wait('document.querySelectorAll("#plug-worktrees button").length===1', 'filtered checkout');
+  assert.ok(await ev('document.querySelector(".plug-modal-body").scrollWidth<=document.querySelector(".plug-modal-body").clientWidth'));
+  await host.cdp.screenshot(join(run.screensDir, 'open-worktree-650.png'));
+  await host.cdp.key('Enter','Enter',13);
+  await host.cdp.send('Emulation.clearDeviceMetricsOverride');
   await wait('!document.querySelector(\'[role="dialog"]\')', 'existing worktree selected');
   assert.equal(await ev('ctx().address'), checkout);
   await ev('openSpaceMenu("Renamed"); true');

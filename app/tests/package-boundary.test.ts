@@ -62,7 +62,12 @@ it('keeps bundled UI packages self-contained and the SDK independent of the kern
     for (const name of readdirSync(app + dir, { recursive: true, encoding: 'utf8' })) {
       const file = dir + name.replaceAll('\\', '/');
       if (!/\.[cm]?[jt]sx?$/.test(file) || (file.includes('/generated/') && !file.endsWith('/bundled-ui.js'))) continue;
-      for (const spec of violations(file, readFileSync(app + file, 'utf8'))) errors.push(file + ' imports ' + spec);
+      const code = readFileSync(app + file, 'utf8');
+      for (const spec of violations(file, code)) errors.push(file + ' imports ' + spec);
+      // CSS alone misses activation and repeat handling. Keep native download links and custom chrome.
+      if (file.startsWith(bundle) && /<button\b[^<>]*className=["'](?:[^"']*\s)?plug-btn\b/.test(code)) {
+        errors.push(file + ' uses a raw plug-btn instead of forms(React).Button');
+      }
     }
   }
   expect(errors).toEqual([]);

@@ -2,6 +2,7 @@ node_modules/
 /packages/default-bundle/mods/jira/generated/
 /packages/default-bundle/mods/session-restoration/generated/
 /packages/default-bundle/layouts/default/generated/
+/packages/default-bundle/layouts/minimal/generated/
 .runs/
 results/
 out/

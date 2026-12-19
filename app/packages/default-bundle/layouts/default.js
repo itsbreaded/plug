@@ -1,5 +1,5 @@
 import { notificationCss, notificationPage, notificationSearch } from './default/notifications.js';
-import { forms, formCss, layers, layerCss, menuKey, searchPicker } from './default/generated/bundled-ui.js';
+import { forms, formCss, layers, layerCss, menuKey, searchPicker, commandPalette, paletteCss, trackResize, resizeKey } from './default/generated/bundled-ui.js';
 
 export const title = 'Default';
 export const description = 'Baseline Plug shell: Spaces sidebar, tabs, split panes, palette, settings, machines and recovery-friendly terminal panes.';
@@ -11,6 +11,7 @@ export const pluginSlots = [
 export const css = `
 ${formCss}
 ${layerCss}
+${paletteCss}
 ${notificationCss}
 .plug-shell { display:flex; flex:1; min-height:0; min-width:0; background:var(--plug-background); color:var(--plug-foreground); }
 .plug-sidebar { position:relative; display:flex; flex-direction:column; flex:0 0 auto; min-height:0; background:var(--plug-chrome); }
@@ -21,7 +22,6 @@ ${notificationCss}
   .plug-sidebar { transition:none; }
 }
 .plug-rail { display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 0; width:100%; }
-.plug-brand { display:flex; align-items:center; gap:7px; font-size:14px; font-weight:650; letter-spacing:.01em; white-space:nowrap; }
 .plug-space-list { display:flex; flex-direction:column; gap:2px; }
 .plug-space { display:flex; align-items:center; gap:6px; padding:6px 6px 6px 8px; border-radius:6px; border:1px solid transparent; cursor:pointer; min-width:0; }
 .plug-space:hover { background:var(--plug-hover); }
@@ -43,17 +43,12 @@ ${notificationCss}
 .plug-agent:hover { background:var(--plug-hover); }
 .plug-agent-sub { font-size:10px; color:var(--plug-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .plug-agents-empty { color:var(--plug-dim); font-size:11px; padding:4px 7px; }
-.plug-sidebar-footer { border-top:1px solid var(--plug-border); padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
-.plug-machine-line { display:flex; align-items:center; gap:5px; min-width:0; }
-.plug-machine-line span.name { color:var(--plug-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-sidebar-resize { position:absolute; top:0; right:-4px; width:8px; height:100%; cursor:col-resize; z-index:5; background:transparent; touch-action:none; -webkit-app-region:no-drag; }
 .plug-sidebar-resize::after { content:''; position:absolute; top:0; bottom:0; left:50%; width:1px; background:transparent; pointer-events:none; }
-.plug-sidebar-resize:hover::after, .plug-sidebar-resize:active::after { background:var(--plug-resize-hover); }
+.plug-sidebar-resize:is(:hover,:active,:focus-visible)::after { background:var(--plug-resize-hover); }
 .plug-notes { border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-surface); overflow:hidden; }
-.plug-notes.focused { border-color:var(--plug-accent); }
 .plug-notes-head { display:flex; justify-content:space-between; padding:5px 7px; font-size:10px; color:var(--plug-muted); text-transform:uppercase; letter-spacing:.07em; border-bottom:1px solid var(--plug-border); }
 .plug-notes-hint { color:var(--plug-dim); text-transform:none; letter-spacing:0; }
-.plug-notes textarea { display:block; width:100%; resize:vertical; border:none; outline:none; background:var(--plug-surface); color:var(--plug-foreground); padding:7px 8px; font-family:var(--plug-font-ui); font-size:12px; line-height:1.45; }
 .plug-work { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; }
 .plug-topbar { display:flex; align-items:stretch; gap:8px; height:38px; min-height:38px; background:var(--plug-chrome); padding:0 136px 0 8px; -webkit-app-region:no-drag; }
 .plug-topbar .plug-tabs, .plug-topbar button { -webkit-app-region:no-drag; }
@@ -98,8 +93,6 @@ ${notificationCss}
   .plug-dock { position:absolute; inset:0; width:100% !important; max-width:none; z-index:7; }
   .plug-dock-grip { display:none; }
 }
-.plug-topbar-right { margin-left:auto; display:flex; align-items:center; gap:4px; }
-.plug-topbar-title { font-size:11px; color:var(--plug-dim); max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:6px; }
 .plug-work-body { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; background:var(--plug-background); }
 .plug-work-content { flex:1; min-height:0; min-width:0; position:relative; display:flex; flex-direction:column; }
 .plug-work-content[inert], .plug-terminal-workspace[inert] { isolation:isolate; }
@@ -134,7 +127,7 @@ ${notificationCss}
 }
 .plug-split.column > .plug-splitter::after { top:50%; height:1px; left:0; right:max(0px,var(--pane-right,1px)); }
 .plug-dock-grip:is(:hover,:active,:focus-visible)::after,
-.plug-splitter:hover::after, .plug-splitter:active::after, .plug-splitter.dragging::after { background:var(--plug-resize-hover); }
+.plug-splitter:is(:hover,:active,:focus-visible,.dragging)::after { background:var(--plug-resize-hover); }
 /* Dividers occupy the first pixel of the following region. Carry shared edges
    down the split tree so a focused leaf covers only its own part of the seam. */
 .plug-split.row > .plug-split-child:not(:last-child),
@@ -142,7 +135,7 @@ ${notificationCss}
 .plug-split.column > .plug-split-child:not(:last-child),
 .plug-work-row:has(+ .plug-plugin-bottom) { --pane-bottom:-1px; }
 .plug-split.column > .plug-split-child:not(:first-child) { --pane-top:0px; }
-.plug-sidebar-resize:is(:hover,:active), .plug-dock-grip:is(:hover,:active,:focus-visible),
+.plug-sidebar-resize:is(:hover,:active,:focus-visible), .plug-dock-grip:is(:hover,:active,:focus-visible),
 .plug-splitter:is(:hover,:active,.dragging) { z-index:42; }
 .plug-pane { container-type:inline-size; position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; border-radius:0; border:0; background:var(--plug-background); overflow:clip; overflow-clip-margin:1px; }
 .plug-pane::after, .plug-pane > .plug-focus-layer { inset:var(--pane-top,1px) var(--pane-right,1px) var(--pane-bottom,1px) 0; }
@@ -290,19 +283,10 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-empty-state { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; color:var(--plug-muted); padding:24px; text-align:center; }
 .plug-empty-state h2 { margin:0; font-size:16px; color:var(--plug-foreground); font-weight:600; }
 .plug-empty-state p { margin:0; max-width:480px; line-height:1.55; font-size:12px; }
-.plug-statusbar { display:flex; align-items:center; gap:12px; height:25px; min-height:25px; padding:0 10px; background:var(--plug-chrome); border-top:1px solid var(--plug-border); color:var(--plug-dim); font-size:10px; white-space:nowrap; overflow:hidden; }
-.plug-status-item { display:inline-flex; align-items:center; gap:5px; min-width:0; }
-.plug-status-item strong { color:var(--plug-muted); font-weight:550; }
 .plug-status-right { display:flex; align-items:center; gap:8px; max-width:40%; overflow:auto; }
 .plug-status-right:empty { display:none; }
-.plug-status-optional { flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; }
-.plug-status-btn { border:none; background:transparent; color:inherit; cursor:pointer; padding:0; font-size:10px; }
-.plug-status-btn:hover { color:var(--plug-foreground); }
-.plug-status-btn.error { color:var(--plug-danger); }
 .plug-modal.wide { width:min(940px, 100%); }
 .plug-modal.settings-modal { width:85vw; max-width:960px; height:75vh; max-height:75vh; min-height:420px; flex-direction:row; border-radius:8px; }
-.plug-modal-close { border:none; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:18px; line-height:1; padding:0 3px; border-radius:5px; }
-.plug-modal-close:hover { background:var(--plug-hover); color:var(--plug-foreground); }
 .plug-settings-nav { width:200px; flex:0 0 200px; display:flex; flex-direction:column; padding:10px 0; background:var(--plug-surface); border-right:1px solid var(--plug-border); overflow-y:auto; }
 .plug-settings-nav-label { padding:0 14px 9px; font-size:10px; font-weight:650; letter-spacing:.11em; text-transform:uppercase; color:var(--plug-dim); }
 .plug-settings-tab { width:100%; border:none; background:transparent; color:var(--plug-muted); padding:8px 14px; cursor:pointer; font-size:12px; text-align:left; border-left:2px solid transparent; white-space:nowrap; }
@@ -318,14 +302,13 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-settings-search input { flex:1; min-width:0; border:none; outline:none; background:transparent; color:var(--plug-foreground); font-size:13px; padding:2px 0; }
 .plug-settings-search input::placeholder { color:var(--plug-dim); }
 .plug-settings-content { flex:1; min-height:0; overflow-y:auto; padding:8px 18px 18px; display:flex; flex-direction:column; gap:12px; }
-.plug-settings-section { display:flex; flex-direction:column; gap:9px; }
 .plug-settings-search-results { display:flex; flex-direction:column; gap:3px; padding-top:8px; }
 .plug-settings-result { display:flex; flex-direction:column; gap:2px; width:100%; text-align:left; padding:7px 9px; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--plug-foreground); cursor:pointer; }
+.plug-settings-result[aria-selected=true] { background:var(--plug-selected); }
 .plug-settings-result:hover { background:var(--plug-hover); border-color:var(--plug-border); }
 .plug-settings-result-title { font-size:12px; }
 .plug-settings-result-sub { font-size:10.5px; color:var(--plug-dim); }
 .plug-settings-content .plug-field { gap:5px; }
-.plug-settings-content .plug-section-title { margin-top:4px; }
 .plug-settings-content .plug-list-row { background:var(--plug-raised); }
 .plug-settings-content .plug-form-grid { gap:12px 14px; }
 .plug-label { font-size:11px; color:var(--plug-muted); font-weight:550; }
@@ -359,19 +342,8 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-tag { font-size:9px; padding:1px 5px; border-radius:4px; border:1px solid var(--plug-border); color:var(--plug-muted); background:var(--plug-raised); text-transform:uppercase; letter-spacing:.04em; }
 .plug-tag.active { border-color:var(--plug-accent); color:var(--plug-accent); }
 .plug-tag.error { border-color:var(--plug-danger); color:var(--plug-danger); }
-.plug-section-title { font-size:11px; font-weight:600; color:var(--plug-foreground); margin:0 0 2px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .plug-error-line { padding:7px 9px; border-radius:6px; border:1px solid color-mix(in srgb, var(--plug-danger) 50%, var(--plug-border)); background:color-mix(in srgb, var(--plug-danger) 8%, var(--plug-background)); color:var(--plug-foreground); font-size:11px; overflow-wrap:anywhere; }
-.plug-palette { width:min(620px, 100%); border-radius:10px; border:1px solid var(--plug-border); background:var(--plug-surface); box-shadow:0 24px 60px var(--plug-shadow); overflow:hidden; }
-.plug-palette-input { width:100%; border:none; outline:none; background:var(--plug-surface); color:var(--plug-foreground); padding:13px 15px; font-size:14px; border-bottom:1px solid var(--plug-border); }
-.plug-palette-list { max-height:52vh; overflow:auto; padding:6px; display:flex; flex-direction:column; gap:1px; }
-.plug-palette-group { padding:7px 8px 3px; font-size:9px; text-transform:uppercase; letter-spacing:.09em; color:var(--plug-dim); }
-.plug-palette-item { display:flex; align-items:center; gap:8px; padding:7px 9px; border:none; background:transparent; color:var(--plug-foreground); text-align:left; border-radius:6px; cursor:pointer; font-size:12px; }
 .plug-settings-content [tabindex="-1"]:focus { outline:2px solid var(--plug-accent); outline-offset:-2px; }
-.plug-palette-item:hover, .plug-palette-item.selected { background:var(--plug-selected); }
-.plug-palette-item > span, .plug-palette-item small { min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
-.plug-palette-item small { max-width:55%; margin-left:auto; color:var(--plug-dim); font-size:10px; }
-.plug-palette-empty { padding:16px; color:var(--plug-dim); text-align:center; font-size:12px; }
-.plug-help-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
 .plug-icon { flex:0 0 auto; display:block; }
 .plug-spin { animation:plug-spin .9s linear infinite; transform-origin:50% 50%; }
 @keyframes plug-spin { to { transform:rotate(360deg); } }
@@ -392,8 +364,8 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-sidebar-panel.spaces { flex:var(--plug-spaces-share) 1 0; min-height:80px; }
 .plug-sidebar-panel.agents { flex:calc(100 - var(--plug-spaces-share)) 1 0; min-height:120px; }
 .plug-sidebar-split { position:relative; flex:0 0 auto; height:7px; margin:0 5px; cursor:row-resize; z-index:6; background:transparent; touch-action:none; }
-.plug-sidebar-split::after { content:''; position:absolute; left:0; right:0; top:50%; height:1px; transform:translateY(-50%); background:var(--plug-border); }
-.plug-sidebar-split:hover::after, .plug-sidebar-split:active::after { background:var(--plug-resize-hover); }
+.plug-sidebar-split::after { content:''; position:absolute; left:0; right:0; top:50%; height:1px; transform:translateY(-50%); background:var(--plug-resize); }
+.plug-sidebar-split:is(:hover,:active,:focus-visible,.dragging)::after { background:var(--plug-resize-hover); }
 .plug-panel-head { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 6px; color:var(--plug-dim); font-size:10px; font-weight:650; text-transform:uppercase; letter-spacing:.09em; flex:0 0 auto; }
 .plug-panel-head .plug-panel-count { font-size:10px; font-weight:500; letter-spacing:0; color:var(--plug-dim); }
 .plug-machine { display:flex; flex-direction:column; gap:1px; margin-bottom:4px; }
@@ -497,8 +469,7 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 @media (prefers-reduced-motion: reduce) {
   .plug-spin, .plug-working-indicator.pulse::before, .plug-space-mark.working { animation:none; }
 }
-@media (max-width: 880px) { .plug-form-grid, .plug-help-grid { grid-template-columns:1fr; } .plug-status-optional { display:none; } }
-@media (max-width: 640px) { .plug-topbar-title { display:none; } .plug-sidebar-footer .plug-form-row { gap:4px; } }
+@media (max-width: 880px) { .plug-form-grid { grid-template-columns:1fr; } }
 `;
 
 // Marks and tint choices come from herdr-app's defaults/programs.json.
@@ -1290,11 +1261,11 @@ export default function createLayout(api) {
             <//>
           </div>
         </div>
-        <label className="plug-appearance-row">
+        <${SettingsRow}>
           Hide direct pane clicks
           <input id="plug-focus-clicks" type="checkbox" checked=${onClicks === false} disabled=${effect === 'none'}
             onChange=${e => void api.setSettings({ animatePaneClicks: !e.currentTarget.checked })} />
-        </label>
+        <//>
       </div>
     </section>`;
   }
@@ -1501,8 +1472,8 @@ export default function createLayout(api) {
         <${ProgramIcon} program=${terminalProgram(temporary)} />
         <span className="plug-helper-label">${helperLabel(temporary)}</span>
         <span className="plug-pane-tools">
-          <button type="button" className="plug-btn small" data-helper-back=""
-            title="Return to original terminal (Shift+Escape)" onClick=${controls.back}>Back</button>
+          <${Button} variant="small" data-helper-back=""
+            title="Return to original terminal (Shift+Escape)" onClick=${controls.back}>Back<//>
         </span>
       </div>
       <div className="plug-pane-body">
@@ -1563,10 +1534,10 @@ export default function createLayout(api) {
         </span>
         <span className="plug-pane-tools">
           <${AgentStatus} tone=${tone} />
-          ${terminal?.parent && terminal.state === 'live' && html`<button type="button"
-            className="plug-btn small" data-helper-park=${address} disabled=${controls.pending}
+          ${terminal?.parent && terminal.state === 'live' && html`<${Button}
+            variant="small" data-helper-park=${address} disabled=${controls.pending}
             title="Remove this pane and keep the helper running under its parent"
-            onClick=${() => controls.park(terminal, spaceEntry, tabEntry, node)}>Send back</button>`}
+            onClick=${() => controls.park(terminal, spaceEntry, tabEntry, node)}>Send back<//>`}
           <span className="plug-pane-actions">
             <span className="plug-pane-buttons">
               <button type="button" className="plug-pane-btn" title=${shortcutHint('Split right', 'pane.split:right')} onClick=${(e) => { e.stopPropagation(); split('right'); }}>◫</button>
@@ -1604,59 +1575,43 @@ export default function createLayout(api) {
       const raw = view.weights[`${tabKeyValue}:${child.id}`] ?? child.size?.weight ?? 1;
       return Number.isFinite(raw) && raw > 0 ? raw : 1;
     };
-    const onPointerDown = (event) => {
-      if (event.button !== 0 || cancel.current) return;
-      event.preventDefault();
+    const wa = weightOf(children[index]);
+    const total = wa + weightOf(children[index + 1]);
+    const apply = value => api.setWeights(tabKeyValue, { [aId]: value, [bId]: total - value });
+    const clamp = value => Math.max(total * .1, Math.min(total * .9, value));
+    const vertical = orientation === 'row';
+    const onPointerDown = event => {
       const bar = event.currentTarget;
-      const pointer = event.pointerId;
-      const size = orientation === 'row' ? 'width' : 'height';
-      const totalPx = bar.previousElementSibling.getBoundingClientRect()[size] +
+      const size = vertical ? 'width' : 'height';
+      const pixels = bar.previousElementSibling.getBoundingClientRect()[size] +
         bar.nextElementSibling.getBoundingClientRect()[size];
-      if (totalPx < 10) return;
-      const start = orientation === 'row' ? event.clientX : event.clientY;
-      const wa = weightOf(children[index]);
-      const wb = weightOf(children[index + 1]);
-      const totalW = Math.max(0.001, wa + wb);
-      const minA = totalW * 0.1;
-      const maxA = totalW * 0.9;
+      if (pixels < 10) return;
+      const host = bar.ownerDocument.defaultView;
+      const coordinate = vertical ? 'clientX' : 'clientY';
+      const start = event[coordinate];
       let next = wa;
       let applied = wa;
       let frame = null;
-      const commit = () => {
+      const flush = () => {
         frame = null;
         if (applied === next || !bar.isConnected) return;
         applied = next;
-        api.setWeights(tabKeyValue, { [aId]: next, [bId]: totalW - next });
+        apply(next);
       };
-      const move = (ev) => {
-        if (ev.pointerId !== pointer) return;
-        const delta = ((orientation === 'row' ? ev.clientX : ev.clientY) - start) / totalPx * totalW;
-        next = Math.max(minA, Math.min(maxA, wa + delta));
-        if (frame === null) frame = requestAnimationFrame(commit);
-      };
-      const cleanup = () => {
-        if (frame !== null) cancelAnimationFrame(frame);
-        cancel.current = null;
-        window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', up);
-        window.removeEventListener('pointercancel', abort);
-        window.removeEventListener('blur', cleanup);
-        bar.classList.remove('dragging');
-      };
-      const abort = (ev) => { if (ev.pointerId === pointer) cleanup(); };
-      const up = (ev) => {
-        if (ev.pointerId !== pointer) return;
-        cleanup();
-        commit();
-      };
-      cancel.current = cleanup;
-      bar.classList.add('dragging');
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', up);
-      window.addEventListener('pointercancel', abort);
-      window.addEventListener('blur', cleanup);
+      const clear = () => { if (frame !== null) host.cancelAnimationFrame(frame); };
+      trackResize(event, cancel, {
+        move(e) {
+          next = clamp(wa + (e[coordinate] - start) / pixels * total);
+          if (frame === null) frame = host.requestAnimationFrame(flush);
+        },
+        commit() { clear(); flush(); },
+        cancel: clear,
+      });
     };
-    return html`<div className="plug-splitter" onPointerDown=${onPointerDown} />`;
+    return html`<div className="plug-splitter" role="separator" tabIndex="0" aria-label="Resize panes"
+      aria-orientation=${vertical ? 'vertical' : 'horizontal'} aria-valuenow=${Math.round(wa * 100 / total)}
+      onKeyDown=${event => resizeKey(event, delta => apply(clamp(wa + delta * total * .05)))}
+      onPointerDown=${onPointerDown} />`;
   }
 
   function SplitView({ node, machine, spaceEntry, tabEntry, activePaneId }) {
@@ -1808,19 +1763,13 @@ export default function createLayout(api) {
       menu.querySelector('[aria-checked="true"]')?.focus();
     };
     const navigate = (event) => {
-      const items = [...popup.current.querySelectorAll('[role="menuitemradio"]')];
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
         close();
         return;
       }
-      if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault();
-      const current = items.indexOf(event.target);
-      const index = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
-        : (current + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
-      items[index]?.focus();
+      menuKey(event);
     };
     return html`<${React.Fragment}><button ref=${trigger} type="button" className="plug-mini-btn plug-agent-sort"
       title=${`Sort agents · ${label}`} aria-label=${`Sort agents, ${label}`}
@@ -1829,10 +1778,10 @@ export default function createLayout(api) {
     </button>
     <div ref=${popup} id=${id} className="plug-agent-sort-menu" role="menu" popover="auto" aria-label="Sort agents"
       onToggle=${event => setOpen(event.newState === 'open')} onKeyDown=${navigate}>
-      ${agentSortChoices.map(([value, title]) => html`<button key=${value} type="button" className="plug-btn small"
+      ${agentSortChoices.map(([value, title]) => html`<${Button} key=${value} variant="small"
         role="menuitemradio" tabIndex=${-1} aria-checked=${grouping === value} onClick=${() => { onChange(value); close(); }}>
         ${title}
-      </button>`)}
+      <//>`)}
     </div><//>`;
   }
 
@@ -1884,6 +1833,8 @@ export default function createLayout(api) {
     const spaces = H.listSpaces(world);
     const view = React.useSyncExternalStore(subscribeView, () => agentView);
     const panelsRef = useRef(null);
+    const panelDrag = useRef(null);
+    React.useLayoutEffect(() => () => panelDrag.current?.(), [collapsed]);
     usePanelScroll(panelsRef, !collapsed && world.connected && world.docs.length > 0);
     const spaceDrag = useRef(null);
     const suppressSpaceClick = useRef(false);
@@ -2032,29 +1983,27 @@ export default function createLayout(api) {
       const next = { ...collapsedSections, [id]: !collapsedSections[id] };
       setCollapsedSections(next);
     };
-    const startPanelResize = (event) => {
-      event.preventDefault();
-      const panel = panelsRef.current;
-      if (!panel) return;
-      const rect = panel.getBoundingClientRect();
+    const resizePanels = event => {
+      const rect = panelsRef.current.getBoundingClientRect();
       const divider = event.currentTarget.offsetHeight;
       const available = rect.height - divider;
       if (available < 1) return;
-      const minPercent = Math.min(90, (80 / available) * 100);
-      const maxPercent = Math.max(minPercent, Math.min(90, ((available - 120) / available) * 100));
+      const min = Math.min(90, Math.max(10, 80 / available * 100));
+      const max = Math.max(min, Math.min(90, (available - 120) / available * 100));
       let latest = spacesPercent;
-      const move = (ev) => {
-        const percent = Math.max(minPercent, Math.min(maxPercent, ((ev.clientY - rect.top - divider / 2) / available) * 100));
-        latest = percent;
-        setSpacesPercent(percent);
+      const update = value => {
+        latest = Math.max(min, Math.min(max, value));
+        setSpacesPercent(latest);
       };
-      const up = () => {
-        window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', up);
-        writeLocal('plug.sidebar.spacesPercent', Math.round(latest * 10) / 10);
-      };
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', up);
+      const commit = () => writeLocal('plug.sidebar.spacesPercent', Math.round(latest * 10) / 10);
+      if (event.type === 'keydown') {
+        resizeKey(event, delta => { update(spacesPercent + delta * 5); commit(); });
+        return;
+      }
+      trackResize(event, panelDrag, {
+        move: e => update((e.clientY - rect.top - divider / 2) / available * 100),
+        commit, cancel: () => setSpacesPercent(spacesPercent),
+      });
     };
     const unpinned = agentRows.filter((row) => !row.pinned);
     const sections = view?.sorted ? [{ id: 'sorted', items: agentRows }] : [
@@ -2193,7 +2142,9 @@ export default function createLayout(api) {
           </div>`;
         })}
       </div>
-      <div className="plug-sidebar-split" role="separator" aria-orientation="horizontal" title="Resize Spaces and Agents" onPointerDown=${startPanelResize} />
+      <div className="plug-sidebar-split" role="separator" aria-orientation="horizontal" title="Resize Spaces and Agents"
+        aria-label="Resize Spaces and Agents" tabIndex="0" aria-valuenow=${Math.round(spacesPercent)}
+        onKeyDown=${resizePanels} onPointerDown=${resizePanels} />
       <div className="plug-sidebar-panel agents">
         <div className="plug-panel-head">
           <span>Agents</span>
@@ -2402,7 +2353,7 @@ export default function createLayout(api) {
       menu.style.top = rect.bottom + 3 + 'px';
       menu.style.right = Math.max(6, window.innerWidth - rect.right) + 'px';
       menu.showPopover();
-      const item = menu.querySelector('[aria-pressed=true]') || menu.querySelector('button');
+      const item = menu.querySelector('button[aria-pressed=true]:enabled') || menu.querySelector('button:enabled');
       item?.focus();
     }
     return html`<button type="button" className="plug-tab-add" ref=${trigger} aria-label=${label} title=${label}
@@ -2411,10 +2362,7 @@ export default function createLayout(api) {
         onClick=${event => { if (event.target.closest('button')) popup.current?.hidePopover(); }}
         onKeyDown=${event => {
           if (event.key === 'Escape') { event.stopPropagation(); popup.current.hidePopover(); trigger.current?.focus(); }
-          if (!['ArrowDown','ArrowUp'].includes(event.key)) return;
-          event.preventDefault();
-          const buttons = [...popup.current.querySelectorAll('button')];
-          buttons[(buttons.indexOf(document.activeElement) + (event.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+          menuKey(event);
         }}>${children}</div>`;
   }
 
@@ -2437,10 +2385,10 @@ export default function createLayout(api) {
     }, []);
     // Reserve 108px plus the gap per tool and 34px for the overflow button.
     const count = views.length * 112 <= budget ? views.length : Math.max(0, Math.floor((budget - 34) / 112));
-    const button = view => html`<button type="button" className="plug-btn small"
+    const button = view => html`<${Button} variant="small"
       key=${JSON.stringify([view.pluginId, view.contributionId, view.itemId])}
       title=${view.detail ? view.title + ' · ' + view.detail : view.title} aria-pressed=${sameView(view, selected) || detached.some(entry => sameView(entry.view, view) && entry.launcher?.visible)}
-      onClick=${() => open(view)}><span>${view.title}</span></button>`;
+      onClick=${() => open(view)}><span>${view.title}</span><//>`;
     return html`<div className="plug-tools" ref=${bar} data-has-selection=${views.slice(count).some(view => sameView(view, selected))}>
       ${views.slice(0, count).map(button)}
       ${count < views.length && html`<${Overflow} label="More tools" icon="•••">
@@ -2462,8 +2410,8 @@ export default function createLayout(api) {
     const header = extra => html`<div className="plug-dock-bar">
       <strong title=${view.detail}>${view.title}</strong>
       ${extra}
-      ${!narrow && html`<button className="plug-btn small" aria-label="Toggle expanded tool" onClick=${() => expand(!expanded)}>${expanded ? 'Dock' : 'Expand'}</button>`}
-      <button className="plug-btn small" aria-label="Close tool" title="Close tool" onClick=${close}>×</button>
+      ${!narrow && html`<${Button} variant="small" aria-label="Toggle expanded tool" onClick=${() => expand(!expanded)}>${expanded ? 'Dock' : 'Expand'}<//>`}
+      <${Button} variant="small" aria-label="Close tool" title="Close tool" onClick=${close}>×<//>
     </div>`;
     return html`<aside className=${'plug-dock' + (expanded ? ' expanded' : '')} aria-label=${view.title}
       inert=${hidden} style=${{ width: (preview ?? width) + 'px' }}>
@@ -2471,12 +2419,10 @@ export default function createLayout(api) {
         onPointerDown=${e => { if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove=${move} onPointerUp=${() => { if (preview != null) saveWidth(preview); setPreview(null); }}
         onLostPointerCapture=${() => setPreview(null)}
-        onKeyDown=${e => {
-          if (!['ArrowLeft','ArrowRight'].includes(e.key)) return;
-          e.preventDefault();
+        onKeyDown=${e => resizeKey(e, delta => {
           const dock = e.currentTarget.parentElement;
-          saveWidth(clamp(dock.offsetWidth + (e.key === 'ArrowLeft' ? 24 : -24), dock.parentElement));
-        }} />
+          saveWidth(clamp(dock.offsetWidth - delta * 24, dock.parentElement));
+        })} />
       ${!view.unframed && header(null)}
       <div className="plug-dock-body" ref=${panelRef} tabIndex="-1">${api.renderPluginPanels('workspace.right',
         { ...activePlacement(active), dock: { expanded, expand, close, header, setDetached, hidden } }, view)}</div>
@@ -2565,10 +2511,10 @@ export default function createLayout(api) {
       })}
       </div>
       ${overflow && html`<${Overflow} label="All tabs" icon="⌄">
-        ${tabs.map((tab, idx) => html`<button type="button" className="plug-btn small" key=${tab.tab.id}
+        ${tabs.map((tab, idx) => html`<${Button} variant="small" key=${tab.tab.id}
           aria-pressed=${tab.tab.id === tabEntry?.tab.id}
           onClick=${() => { revealTab(); api.selectTab(spaceEntry.key, tab.tab.id); }}>
-          ${idx+1}. ${tabTitle(tab.tab,idx)}</button>`)}
+          ${idx+1}. ${tabTitle(tab.tab,idx)}<//>`)}
       </${Overflow}>`}
       ${spaceEntry ? html`<button type="button" className="plug-tab-add" title=${shortcutHint('New tab', 'tab.new')} onClick=${() => void api.tabNew(spaceEntry.key, spaceEntry.machine)}>＋</button>` : null}
     </div>`;
@@ -2604,10 +2550,9 @@ export default function createLayout(api) {
     return items;
   }
 
+  const CommandPalette = commandPalette(api);
   function PaletteModal({ state, settingsIndex, openSetting, revealWorkspace }) {
     const [query, setQuery] = useState('');
-    const [selected, setSelected] = useState(0);
-    const listRef = useRef(null);
     const items = useMemo(() => {
       const layoutItems = [
         { group: 'Plug', title: 'Open settings', words: 'settings preferences', run: () => api.openOverlay('settings') },
@@ -2626,62 +2571,9 @@ export default function createLayout(api) {
       }));
       return rankedMatches([...items, ...destinations, ...settings], normalized, query.trim());
     }, [items, destinations, settingsIndex, openSetting, query]);
-    useEffect(() => {
-      if (selected >= filtered.length) setSelected(filtered.length ? filtered.length - 1 : 0);
-    }, [filtered.length, selected]);
-    useEffect(() => {
-      const row = listRef.current?.querySelector('.plug-palette-item.selected');
-      if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
-    }, [selected, filtered.length, query]);
-    const runItem = (item) => {
-      api.openOverlay(null);
-      try {
-        const result = item.run();
-        if (result && typeof result.catch === 'function') result.catch((e) => api.notify({ title: 'Command failed', body: String(e && e.message ? e.message : e), tone: 'error' }));
-      } catch (e) {
-        api.notify({ title: 'Command failed', body: String(e && e.message ? e.message : e), tone: 'error' });
-      }
-    };
-    let lastGroup = '';
-    const rows = [];
-    filtered.forEach((item, idx) => {
-      if (!query.trim() && item.group !== lastGroup) {
-        rows.push(html`<div key=${`g-${item.group}`} className="plug-palette-group">${item.group}</div>`);
-        lastGroup = item.group;
-      }
-      rows.push(html`<button
-        key=${item.key ?? `${item.group}:${item.title}:${idx}`}
-        type="button"
-        title=${item.sub ? item.title + ' \u00b7 ' + item.sub : undefined}
-        className=${`plug-palette-item ${idx === selected ? 'selected' : ''}`}
-        onMouseEnter=${() => setSelected(idx)}
-        onClick=${() => runItem(item)}
-      >
-        <span>${item.terminal ? html`<${LivePaneTitle} terminal=${item.terminal} />` : item.title}</span>
-        <small>${item.sub ? item.group + ' \u00b7 ' + item.sub : item.group}</small>
-      </button>`);
-    });
-    return html`<div className="plug-overlay" onMouseDown=${(e) => { if (e.target === e.currentTarget) api.openOverlay(null); }}>
-      <div className="plug-palette" onMouseDown=${(e) => e.stopPropagation()}>
-        <input
-          className="plug-palette-input"
-          autoFocus
-          aria-label="Command palette" placeholder="Search commands, settings, spaces, tabs and panes…"
-          value=${query}
-          onInput=${(e) => { setQuery(e.currentTarget.value); setSelected(0); }}
-          onKeyDown=${(e) => {
-            if (e.nativeEvent.isComposing) return;
-            if (e.key === 'ArrowDown') { e.preventDefault(); if (filtered.length) setSelected((s) => Math.min(filtered.length - 1, s + 1)); }
-            else if (e.key === 'ArrowUp') { e.preventDefault(); setSelected((s) => Math.max(0, s - 1)); }
-            else if (e.key === 'Enter') { e.preventDefault(); if (filtered[selected]) runItem(filtered[selected]); }
-            else if (e.key === 'Escape') { e.preventDefault(); api.openOverlay(null); }
-          }}
-        />
-        <div className="plug-palette-list" ref=${listRef}>
-          ${rows.length ? rows : html`<div className="plug-palette-empty">No results.</div>`}
-        </div>
-      </div>
-    </div>`;
+    return html`<${CommandPalette} items=${filtered} query=${query} setQuery=${setQuery}
+      placeholder="Search commands, settings, spaces, tabs and panes\u2026"
+      renderTitle=${item => item.terminal ? html`<${LivePaneTitle} terminal=${item.terminal} />` : item.title} />`;
   }
 
   const sshExamples = [
@@ -2799,8 +2691,8 @@ export default function createLayout(api) {
     }
     const feedback = (entry) => entry ? html`<span className=${'plug-machine-feedback ' + (entry.connecting ? 'plug-hint' : 'plug-error-line')}
       role=${entry.connecting ? 'status' : 'alert'}>${entry.text}</span>` : null;
-    const button = (label, click, style = '') => html`<button type="button" className=${'plug-btn small ' + style}
-      disabled=${!!busy} onClick=${click}>${label}</button>`;
+    const button = (label, click, style = '') => html`<${Button} variant="small" className=${style}
+      disabled=${!!busy} onClick=${click}>${label}<//>`;
     const local = { name: 'This computer', connected: world.connected, version: world.coreVersion };
     return html`<div className="plug-settings-page plug-machines">
       <section><h3>Machines</h3>
@@ -2845,9 +2737,9 @@ export default function createLayout(api) {
       ${error && html`<div role="alert" className="plug-error-line">${error}</div>`}
       ${!addFeedback?.connecting && (busy || message) && html`<div role="status" className="plug-hint">${busy ? busy + '…' : message}</div>`}
       </section><section id="plug-ssh-config"><h3>From SSH config
-        <button type="button" className="plug-btn small plug-refresh" disabled=${!!busy}
+        <${Button} variant="small" className="plug-refresh" disabled=${!!busy}
           aria-busy=${scanning} aria-disabled=${scanning || !!busy}
-          onClick=${() => { if (!scanning) refresh(n => n + 1); }}>Refresh</button>
+          onClick=${() => { if (!scanning) refresh(n => n + 1); }}>Refresh<//>
       </h3>
       ${scanError && html`<div role="alert" className="plug-error-line">${scanError}</div>`}
       ${suggestions?.length ? html`<div className="plug-machine-list">
@@ -2858,10 +2750,10 @@ export default function createLayout(api) {
             </div>
             <div>${addFeedback?.section === 'suggestion' && addFeedback.alias === s.alias ? feedback(addFeedback) : null}</div>
             <div className="plug-settings-actions">
-              <button type="button" className="plug-btn small" disabled=${!!busy || !!scanError}
-                aria-disabled=${scanning || !!busy || !!scanError} onClick=${() => { if (!scanning) add(s.alias); }}>Add</button>
-              <button type="button" className="plug-btn small" disabled=${!!busy || scanning || !!scanError}
-                onClick=${() => customize(s.alias)}>Customize</button>
+              <${Button} variant="small" disabled=${!!busy || !!scanError}
+                aria-disabled=${scanning || !!busy || !!scanError} onClick=${() => { if (!scanning) add(s.alias); }}>Add<//>
+              <${Button} variant="small" disabled=${!!busy || scanning || !!scanError}
+                onClick=${() => customize(s.alias)}>Customize<//>
             </div>
           </div>`)}
         </div>` : !scanError && html`<div className="plug-hint">${suggestions ? 'No new hosts in ~/.ssh/config.' : 'Reading SSH config…'}</div>`}
@@ -3027,11 +2919,11 @@ export default function createLayout(api) {
         ${chord && !chord.includes('-') && chord.length === 1 && html`<span className="plug-hint">This key will no longer type its character in the terminal.</span>`}
         ${error && html`<div className="plug-error-line">${error}</div>`}
         <div className="plug-settings-actions">
-          ${original && html`<button type="button" className="plug-btn danger" disabled=${busy} onClick=${()=>change(true)}>Remove</button>`}
-          <button type="button" className="plug-btn" disabled=${busy} onClick=${()=>setEdit(null)}>Cancel</button>
-          <button type="button" className="plug-btn primary" disabled=${busy || !chord || duplicate} onClick=${()=>change(false)}>
+          ${original && html`<${Button} variant="danger" disabled=${busy} onClick=${()=>change(true)}>Remove<//>`}
+          <${Button} disabled=${busy} onClick=${()=>setEdit(null)}>Cancel<//>
+          <${Button} variant="primary" disabled=${busy || !chord || duplicate} onClick=${()=>change(false)}>
             ${conflict && !duplicate ? 'Reassign' : 'Save'}
-          </button>
+          <//>
         </div>
       </div>`;
     };
@@ -3042,15 +2934,15 @@ export default function createLayout(api) {
         <${Select} aria-label="Filter actions" value=${category} onChange=${e=>setCategory(e.currentTarget.value)}>
           ${['All actions','Unassigned',...groups].map(group=>html`<option key=${group} value=${group}>${group}</option>`)}
         <//>
-        <button type="button" className="plug-btn" disabled=${!defaults || busy}
-          onClick=${()=>{ setEdit(null); setReset(true); }}>Restore defaults</button>
+        <${Button} disabled=${!defaults || busy}
+          onClick=${()=>{ setEdit(null); setReset(true); }}>Restore defaults<//>
       </div>
       <div className="plug-hint">Click a shortcut to change or remove it. Use + to add another.</div>
       ${reset && html`<div className="plug-appearance-group plug-settings-pad">
         <span>Replace all Global and Terminal shortcuts with the bundled defaults?</span>
         <div className="plug-settings-actions">
-          <button className="plug-btn" disabled=${busy} onClick=${()=>setReset(false)}>Cancel</button>
-          <button className="plug-btn primary" disabled=${busy} onClick=${()=>save({...keys,global:defaults.global,terminal:defaults.terminal})}>Reset all</button>
+          <${Button} disabled=${busy} onClick=${()=>setReset(false)}>Cancel<//>
+          <${Button} variant="primary" disabled=${busy} onClick=${()=>save({...keys,global:defaults.global,terminal:defaults.terminal})}>Reset all<//>
         </div>
       </div>`}
       ${error && !edit && html`<div className="plug-error-line">${error}</div>`}
@@ -3133,12 +3025,6 @@ export default function createLayout(api) {
       choose(item) { if (item) { onChange(item.stack); close(); } },
     });
     const options = picker.matches;
-    const keyDown = e => {
-      if (!e.nativeEvent.isComposing && picker.key(e.key.toLowerCase().replace(/^arrow/, ''))) {
-        e.stopPropagation();
-        e.preventDefault();
-      }
-    };
     return html`<div className="plug-field plug-font-picker"
       onBlur=${e=>{ if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
       <span className="plug-label">Font</span>
@@ -3149,7 +3035,7 @@ export default function createLayout(api) {
       ${open && html`<div className="plug-font-menu">
         <${Field} ref=${input} role="combobox" aria-expanded="true" aria-controls="plug-font-list"
           aria-activedescendant=${options.length ? 'plug-font-'+index : undefined} aria-label="Search fonts"
-          data-plug-escape-local="" placeholder="Search monospace fonts" value=${search} onKeyDown=${keyDown}
+          data-plug-escape-local="" placeholder="Search monospace fonts" value=${search} onKeyDown=${picker.onKeyDown}
           onInput=${e=>{ setSearch(e.currentTarget.value); setIndex(0); }} />
         <div ref=${list} id="plug-font-list" role="listbox" aria-label="Terminal fonts">
           ${options.map((item,i)=>html`<div key=${item.name} ...${picker.option(i)} id=${'plug-font-'+i}
@@ -3230,9 +3116,9 @@ export default function createLayout(api) {
         </div>
         <div className="plug-appearance-row">
           <span role="status">${labels[phase]}</span>
-          ${phase !== 'unavailable' && phase !== 'installing' ? html`<button type="button" className="plug-btn"
+          ${phase !== 'unavailable' && phase !== 'installing' ? html`<${Button}
             disabled=${phase === 'checking' || phase === 'downloading'}
-            onClick=${() => void api.bridge.checkAppUpdate()}>Check for updates</button>` : null}
+            onClick=${() => void api.bridge.checkAppUpdate()}>Check for updates<//>` : null}
         </div>
       </section>
     </div>`;
@@ -3321,10 +3207,10 @@ export default function createLayout(api) {
               }
               e.target.value = '';
             }} />
-            <button className="plug-btn plug-background-file" title=${draft.path}
+            <${Button} className="plug-background-file" title=${draft.path}
               onClick=${() => document.getElementById('plug-background-file').click()}>
               ${draft.path.split(/[\\/]/).pop() || 'Choose PNG or JPEG…'}
-            </button>
+            <//>
           </div>
           <label className="plug-field"><span className="plug-label">Fit</span>
             <${Select} value=${draft.fit} onChange=${e => update({ fit: e.target.value })}>
@@ -3365,6 +3251,7 @@ export default function createLayout(api) {
     const pluginSettingsBack = useRef(null);
     const [query, setQuery] = useState('');
     const searchContent = useRef(null);
+    const [resultIndex, setResultIndex] = useState(0);
     const [keyFilter, setKeyFilter] = useState('');
     const pending = useRef(null);
     const [destination, setDestination] = useState(null);
@@ -3526,6 +3413,16 @@ export default function createLayout(api) {
         api.openOverlay('settings:' + entry.section);
       }} />`;
     const searchResults = normalizedQuery ? rankedMatches(searchEntries, normalizedQuery) : [];
+    const activeResult = Math.min(resultIndex, searchResults.length - 1);
+    const results = searchPicker({
+      items: searchResults, index: activeResult, wrap: false,
+      move(index) {
+        setResultIndex(index);
+        searchContent.current?.querySelectorAll('.plug-settings-result')[index]?.scrollIntoView({ block: 'nearest' });
+      },
+      choose(entry) { if (entry) visit(entry); },
+      close: () => api.openOverlay(null),
+    });
     const previewFont = { fontFamily: fontFamily.trim() || settings.terminalFontFamily, fontSize: fontSizePx(fontSize) };
     function changeFontSize(value) {
       setFontSize(value);
@@ -3553,21 +3450,19 @@ export default function createLayout(api) {
               ${status.message ? html`<div className="plug-error-line">${status.message}</div>` : null}
             </div>` : null}
           </div>
-          ${!disabled && hasSettings(meta.id) ? html`<button type="button" className="plug-btn small plug-plugin-gear" title=${`${meta.title} settings`}
+          ${!disabled && hasSettings(meta.id) ? html`<${Button} variant="small" className="plug-plugin-gear" title=${`${meta.title} settings`}
             aria-label=${`${meta.title} settings`} onClick=${() => selectPluginSettings(meta.id)}>
             <${Icon} name="settings" size=${13} />
-          </button>` : null}
-          ${!disabled ? html`<button className="plug-btn small plug-refresh" type="button"
+          <//>` : null}
+          ${!disabled ? html`<${Button} variant="small" className="plug-refresh"
             disabled=${!!meta.error} aria-busy=${!!status?.pending} aria-disabled=${!!status?.pending || !!meta.error} onClick=${async () => {
               if (status?.pending) return;
               const result = await api.reloadPlugin(meta.id);
               if (result.status === 'ready') api.notify({ title: `${meta.title} reloaded`, tone: 'success' });
-            }}>Reload</button>` : null}
-          <button
-            type="button"
-            className=${`plug-btn small ${disabled ? 'primary' : ''}`}
+            }}>Reload<//>` : null}
+          <${Button} variant=${disabled ? "small primary" : "small"}
             onClick=${() => void api.toggleMod('plugin', meta.id)}
-          >${disabled ? 'Enable' : 'Disable'}</button>
+          >${disabled ? 'Enable' : 'Disable'}<//>
         </div>`;
       })}
     </div>`;
@@ -3594,14 +3489,14 @@ export default function createLayout(api) {
         <//>`;
       }
       if (field.type === 'textarea') {
-        return html`<div key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-field">
-          <label className="plug-label">${field.label}</label>
+        return html`<label key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-field">
+          <span className="plug-label">${field.label}</span>
           <textarea className="plug-textarea" value=${String(value ?? '')} onInput=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.value)} />
-        </div>`;
+        </label>`;
       }
       const inputType = field.type === 'number' ? 'number' : 'text';
-      return html`<div key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-field">
-        <label className="plug-label">${field.label}</label>
+      return html`<label key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-field">
+        <span className="plug-label">${field.label}</span>
         <${Field}
           type=${inputType}
           value=${String(value ?? '')}
@@ -3610,7 +3505,7 @@ export default function createLayout(api) {
             void api.setPluginSetting(pluginId, field.key, field.type === 'number' ? Number(raw) : raw);
           }}
         />
-      </div>`;
+      </label>`;
     };
     return html`<div className="plug-overlay center" onMouseDown=${(e) => { if (e.target === e.currentTarget) api.openOverlay(null); }}>
       ${infoPlugin ? html`<${PluginInfoDialog} plugin=${infoPlugin} dismiss=${() => setInfoId(null)}
@@ -3637,27 +3532,27 @@ export default function createLayout(api) {
               className="plug-settings-search-input"
               autoFocus
               placeholder="Search settings" aria-label="Search settings"
-              onKeyDown=${event=>{
-                if (event.key !== 'Enter' || event.nativeEvent.isComposing || !searchResults.length) return;
-                event.preventDefault();
-                searchContent.current?.querySelector('.plug-settings-result')?.click();
-              }}
+              role="combobox" aria-expanded=${!!normalizedQuery}
+              aria-controls=${normalizedQuery ? 'plug-settings-matches' : undefined}
+              aria-activedescendant=${searchResults.length ? 'plug-setting-' + activeResult : undefined}
+              onKeyDown=${normalizedQuery ? results.onKeyDown : undefined}
               value=${query}
               onInput=${e=>{
+                setResultIndex(0);
                 if (searchContent.current) searchContent.current.scrollTop = 0;
                 setQuery(e.currentTarget.value);
               }}
             />
           </div>
           <div className="plug-settings-content" ref=${searchContent} key=${normalizedQuery ? 'search' : tab}>
-            ${normalizedQuery ? html`<div className="plug-settings-search-results">
+            ${normalizedQuery ? html`<div className="plug-settings-search-results" id="plug-settings-matches" role="listbox" aria-label="Matching settings">
               ${searchResults.length === 0
                 ? html`<div className="plug-hint" style=${{ padding: '10px 2px' }}>No settings match “${query.trim()}”.</div>`
                 : searchResults.map((entry, idx) => html`<button
                     key=${`${entry.section}:${entry.title}:${idx}`}
                     type="button"
                     className="plug-settings-result"
-                    onClick=${() => visit(entry)}
+                    id=${'plug-setting-' + idx} ...${results.option(idx)}
                   >
                     <span className="plug-settings-result-title">${entry.title}</span>
                     <span className="plug-settings-result-sub">${entry.page ? entry.sub : entry.sectionName + ' · ' + entry.sub}</span>
@@ -3669,20 +3564,20 @@ export default function createLayout(api) {
                 <div className="plug-appearance-group">
                   <${AppearancePicker} label="Layout" items=${layouts} selected=${state.layout?.id || settings.layout}
                     folder="userLayouts" onChange=${layout => void api.setSettings({ layout }).then(() => api.openOverlay(null))} />
-                  <label className="plug-appearance-row">
+                  <${SettingsRow}>
                     <span>Helpers<span className="plug-hint" style=${{display:'block'}}>Default for new agent families. Helpers that need you always expand.</span></span>
                     <${Select} id="plug-helpers" value=${readLocal('plug.agents.helpers', 'shown')}
                       onChange=${e => writeLocal('plug.agents.helpers', e.currentTarget.value)}>
                       <option value="shown">Shown</option><option value="folded">Folded</option>
                     <//>
-                  </label>
-                  <label className="plug-appearance-row">
+                  <//>
+                  <${SettingsRow}>
                     <span>Follow terminal background
                       <span className="plug-hint" style=${{display:'block'}}>Use colors from a gradient or image. Plain uses the selected theme.</span>
                     </span>
                     <input id="plug-follow-background" type="checkbox" checked=${!!settings.followTerminalBackground}
                       onChange=${e => void api.setSettings({ followTerminalBackground: e.currentTarget.checked })} />
-                  </label>
+                  <//>
                   ${!settings.followTerminalBackground && html`<${AppearancePicker} label="Theme" items=${themes} selected=${state.themeId || settings.theme}
                     folder="userThemes" onChange=${theme => void api.setSettings({ theme })} />`}
                   <${ThemeHue} value=${state.themeHue ?? 0} disabled=${state.themeId === 'kernel-fallback'} />
@@ -3720,9 +3615,9 @@ export default function createLayout(api) {
                   <div className="plug-appearance-row">
                     Interface zoom
                     <div className="plug-appearance-zoom">
-                      <button type="button" className="plug-btn" aria-label="Zoom out" onClick=${() => void api.dispatchAction('app.zoom_out')}>−</button>
-                      <button type="button" className="plug-btn" title="Reset zoom to 100%" onClick=${() => void api.dispatchAction('app.zoom_reset')}>${Math.round((settings.zoom ?? 1) * 100)}%</button>
-                      <button type="button" className="plug-btn" aria-label="Zoom in" onClick=${() => void api.dispatchAction('app.zoom_in')}>+</button>
+                      <${Button} aria-label="Zoom out" onClick=${() => void api.dispatchAction('app.zoom_out')}>−<//>
+                      <${Button} title="Reset zoom to 100%" onClick=${() => void api.dispatchAction('app.zoom_reset')}>${Math.round((settings.zoom ?? 1) * 100)}%<//>
+                      <${Button} aria-label="Zoom in" onClick=${() => void api.dispatchAction('app.zoom_in')}>+<//>
                     </div>
                   </div>
                 </div>
@@ -3735,11 +3630,11 @@ export default function createLayout(api) {
               ${settingsPluginId ? html`<section aria-label=${selectedPlugin ? `${selectedPlugin.title} settings` : 'Plugin settings'}>
                 <h3><span className="plug-form-row">${selectedPlugin?.title || 'Plugin settings'}
                     ${selectedPlugin && infoButton(selectedPlugin)}</span>
-                  <button type="button" ref=${pluginSettingsBack} className="plug-btn small" onClick=${() => {
+                  <${Button} ref=${pluginSettingsBack} variant="small" onClick=${() => {
                     const id = settingsPluginId;
                     setSettingsPluginId(null);
                     requestAnimationFrame(() => document.querySelector(`.plug-plugin-row[data-plugin-id="${CSS.escape(id)}"] .plug-plugin-gear`)?.focus());
-                  }}>Back to plugins</button>
+                  }}>Back to plugins<//>
                 </h3>
                 ${pluginSchemas.filter(schema => schema.pluginId === settingsPluginId).map(schema =>
                   [...Map.groupBy(schema.fields, field => field.group || '')].map(([group, fields]) => html`
@@ -3765,8 +3660,8 @@ export default function createLayout(api) {
               </section>` : html`<section>
                 <h3>Installed plugins
                   <span className="plug-form-row">
-                    <button type="button" className="plug-btn small" id="plug-user-mods" onClick=${() => void api.openFolder('userMods')}>User folder</button>
-                    <button type="button" className="plug-btn small" onClick=${() => void api.openFolder('bundled')}>Bundled files</button>
+                    <${Button} variant="small" id="plug-user-mods" onClick=${() => void api.openFolder('userMods')}>User folder<//>
+                    <${Button} variant="small" onClick=${() => void api.openFolder('bundled')}>Bundled files<//>
                   </span>
                 </h3>
                 ${renderPluginList(mods.plugins)}
@@ -3802,30 +3697,30 @@ export default function createLayout(api) {
                 ${[['App home','appHome',info?.appHome],['Bundled files','bundled',info?.bundledDir],
                   ['User plugins','userMods'],['Logs','logs']].map(([label,id,path])=>html`<div key=${id} className="plug-appearance-row" data-folder=${id}>
                   <div className="plug-settings-path">${path ? html`<details><summary>${label}</summary><span className="plug-settings-code">${path}</span></details>` : label}</div>
-                  <button type="button" className="plug-btn small" aria-label=${'Open '+label} onClick=${()=>void api.openFolder(id)}>Open</button>
+                  <${Button} variant="small" aria-label=${'Open '+label} onClick=${()=>void api.openFolder(id)}>Open<//>
                 </div>`)}
               </div>
             </section>
             <section>
               <h3 id="plug-diagnostics">Diagnostics
-                <button type="button" className="plug-btn small" onClick=${async () => {
+                <${Button} variant="small" onClick=${async () => {
                   try {
                     await api.writeClipboardText(JSON.stringify(await api.bridge.diagnostics(), null, 2));
                     api.notify({ title:'Diagnostics copied to clipboard', tone:'success' });
                   } catch (e) {
                     api.notify({ title:'Diagnostics failed', body:String(e.message || e), tone:'error' });
                   }
-                }}>Copy diagnostics</button>
+                }}>Copy diagnostics<//>
               </h3>
               <div className="plug-appearance-group plug-settings-pad">
                 <span className="plug-hint">${errors.length ? 'Mod and runtime errors (' + errors.length + ')' : 'No mod or runtime errors recorded.'}</span>
             <div className="plug-settings-actions">
               <${Field} aria-label="Filter diagnostics by plugin or path"
                 placeholder="Filter diagnostics" value=${diagnosticFilter} onInput=${(e) => setDiagnosticFilter(e.currentTarget.value)} />
-              <button type="button" className="plug-btn small" onClick=${async () => {
+              <${Button} variant="small" onClick=${async () => {
                 const diag = await api.bridge.diagnostics();
                 setPluginDiagnostics(diag.logs.filter((event) => event.event === 'plugin-lifecycle').slice(-100).reverse());
-              }}>Load plugin events</button>
+              }}>Load plugin events<//>
             </div>
             ${errors.filter((err) => err.path.toLowerCase().includes(diagnosticFilter.toLowerCase()))
               .map((err, i) => html`<div key=${`${err.path}:${i}`} className="plug-error-line"><strong>${err.path}</strong>: ${err.message}</div>`)}
@@ -3879,7 +3774,7 @@ export default function createLayout(api) {
       <div className="plug-modal narrow" onMouseDown=${(e) => e.stopPropagation()}>
         <div className="plug-modal-head">
           <span className="plug-modal-title">New space</span>
-          <button type="button" className="plug-modal-close" onClick=${onClose}>×</button>
+          <button type="button" className="plug-modal-close" aria-label="Close new space" onClick=${onClose}>×</button>
         </div>
         <div className="plug-modal-body">
           <div className="plug-field">
@@ -3891,7 +3786,7 @@ export default function createLayout(api) {
             <div style=${{display:'flex', gap:6}}>
               <${Field} aria-label="Space folder" disabled=${busy || picking}
                 placeholder="Blank: focused terminal folder or home" value=${folder} onInput=${e => { setFolder(e.currentTarget.value); setError(''); }} />
-              ${!machine && html`<button type="button" className="plug-btn" disabled=${busy || picking}
+              ${!machine && html`<${Button} disabled=${busy || picking}
                 onClick=${async () => {
                   if (picker.current) return;
                   const controller = picker.current = new AbortController();
@@ -3909,7 +3804,7 @@ export default function createLayout(api) {
                     picker.current = null;
                     if (!controller.signal.aborted) setPicking(false);
                   }
-                }}>Browse</button>`}
+                }}>Browse<//>`}
             </div>
             <span className="plug-hint">${machine ? 'Enter a path on ' + machine + '.' : 'Choose a folder on this computer.'}</span>
           </div>
@@ -3924,8 +3819,8 @@ export default function createLayout(api) {
           ${error ? html`<div role="alert" className="plug-error-line">${error}</div>` : null}
         </div>
         <div className="plug-modal-foot">
-          <button type="button" className="plug-btn" onClick=${onClose}>Cancel</button>
-          <button type="button" className="plug-btn primary" disabled=${busy || picking} onClick=${() => void submit()}>${busy ? 'Creating…' : 'Create space'}</button>
+          <${Button} onClick=${onClose}>Cancel<//>
+          <${Button} variant="primary" disabled=${busy || picking} onClick=${() => void submit()}>${busy ? 'Creating…' : 'Create space'}<//>
         </div>
       </div>
     </div>`;
@@ -3962,7 +3857,7 @@ export default function createLayout(api) {
       <div className="plug-modal narrow" onMouseDown=${(e) => e.stopPropagation()}>
         <div className="plug-modal-head">
           <span className="plug-modal-title">Rename ${target.kind}</span>
-          <button type="button" className="plug-modal-close" onClick=${onClose}>×</button>
+          <button type="button" className="plug-modal-close" aria-label="Close rename" onClick=${onClose}>×</button>
         </div>
         <div className="plug-modal-body">
           <div className="plug-field">
@@ -3972,8 +3867,8 @@ export default function createLayout(api) {
           ${error ? html`<div className="plug-error-line">${error}</div>` : null}
         </div>
         <div className="plug-modal-foot">
-          <button type="button" className="plug-btn" onClick=${onClose}>Cancel</button>
-          <button type="button" className="plug-btn primary" disabled=${busy} onClick=${() => void submit()}>Save</button>
+          <${Button} onClick=${onClose}>Cancel<//>
+          <${Button} variant="primary" disabled=${busy} onClick=${() => void submit()}>Save<//>
         </div>
       </div>
     </div>`;
@@ -3990,8 +3885,8 @@ export default function createLayout(api) {
         <div className="plug-modal-head"><span className="plug-modal-title">Close ${spaceTitle(entry.space)}?</span></div>
         <div className="plug-modal-body">Terminals in this Space will end.</div>
         <div className="plug-modal-foot">
-          <button type="button" className="plug-btn" autoFocus disabled=${busy} onClick=${close}>Cancel</button>
-          <button type="button" className="plug-btn danger" disabled=${busy} onClick=${async () => {
+          <${Button} autoFocus disabled=${busy} onClick=${close}>Cancel<//>
+          <${Button} variant="danger" disabled=${busy} onClick=${async () => {
             setBusy(true);
             try {
               await api.spaceClose(entry);
@@ -4000,7 +3895,7 @@ export default function createLayout(api) {
               api.notify({ title: 'Could not close Space', body: String(error), tone: 'error' });
               setBusy(false);
             }
-          }}>Close Space</button>
+          }}>Close Space<//>
         </div>
       </section>
     </div>`;
@@ -4031,20 +3926,20 @@ export default function createLayout(api) {
           <strong className="plug-helper-label">${helperLabel(terminal)}</strong>
           <span className="plug-hint">${terminal.address}</span>
           ${destination && html`<span className="plug-helper-placement">
-            <button type="button" className="plug-btn small" disabled=${pending} data-helper-place="tab"
+            <${Button} variant="small" disabled=${pending} data-helper-place="tab"
               title=${'Keep in ' + spaceTitle(destination.space) + (destination.machine ? ' on ' + destination.machine : '')}
-              onClick=${() => place('tab')}>Keep as tab</button>
+              onClick=${() => place('tab')}>Keep as tab<//>
             ${!pending && (canShow || canSplit) && html`<${Overflow} label="More helper placements"
               icon=${html`<${Icon} name="chevron-down" size=${12} />`}>
               ${canSplit && [['right', 'Split right'], ['down', 'Split down']].map(([id, label]) =>
-                html`<button type="button" className="plug-btn small" key=${id}
-                  data-helper-place=${id} onClick=${() => place(id)}>${label}</button>`)}
-              ${canShow && html`<button type="button" className="plug-btn small"
-                data-helper-place="show" onClick=${() => place('show')}>Show in current pane</button>`}
+                html`<${Button} variant="small" key=${id}
+                  data-helper-place=${id} onClick=${() => place(id)}>${label}<//>`)}
+              ${canShow && html`<${Button} variant="small"
+                data-helper-place="show" onClick=${() => place('show')}>Show in current pane<//>`}
             <//>`}
           </span>`}
-          <button type="button" className="plug-btn small" data-helper-close=""
-            title="Close helper (Shift+Escape)" disabled=${pending} onClick=${close}>Close</button>
+          <${Button} variant="small" data-helper-close=""
+            title="Close helper (Shift+Escape)" disabled=${pending} onClick=${close}>Close<//>
         </header>
         <div style=${{display:'flex',flexDirection:'column',minHeight:0}}>
           ${error && html`<div className="plug-helper-error" role="alert">${error}</div>`}
@@ -4389,6 +4284,16 @@ export default function createLayout(api) {
     const width = dragWidth ?? (collapsed ? railWidth : settings.sidebarWidth ?? 264);
     const draggedWidth = (drag, clientX) =>
       Math.max(railWidth, Math.min(maxSidebarWidth, drag.width + clientX - drag.x));
+    const saveSidebarWidth = finalWidth => {
+      if (finalWidth < collapseAt) {
+        if (!collapsed) return api.setSettings({ sidebarCollapsed: true });
+        return;
+      }
+      return api.setSettings({
+        sidebarCollapsed: false,
+        sidebarWidth: Math.max(minSidebarWidth, Math.min(maxSidebarWidth, Math.round(finalWidth))),
+      });
+    };
     const startResize = (event) => {
       if (event.button !== 0 || sidebarDrag.current) return;
       event.preventDefault();
@@ -4412,15 +4317,7 @@ export default function createLayout(api) {
       sidebarDrag.current = {};
       try {
         if (event.type !== 'pointerup' || Math.abs(event.clientX - drag.x) < 4) return;
-        const finalWidth = draggedWidth(drag, event.clientX);
-        if (finalWidth < collapseAt) {
-          if (!collapsed) await api.setSettings({ sidebarCollapsed: true });
-        } else {
-          await api.setSettings({
-            sidebarCollapsed: false,
-            sidebarWidth: Math.max(minSidebarWidth, Math.round(finalWidth)),
-          });
-        }
+        await saveSidebarWidth(draggedWidth(drag, event.clientX));
       } catch {
         // The settings API reports failures. Return to the stored width.
       } finally {
@@ -4460,6 +4357,13 @@ export default function createLayout(api) {
           onRenameSpace=${openRenameSpace}
         />
         <div className="plug-sidebar-resize" title="Drag to resize, collapse, or expand the sidebar"
+          tabIndex="0" role="separator" aria-label="Resize sidebar" aria-orientation="vertical"
+          aria-valuemin=${railWidth} aria-valuemax=${maxSidebarWidth} aria-valuenow=${Math.round(width)}
+          onKeyDown=${event => resizeKey(event, delta => {
+            if (sidebarDrag.current || (collapsed && delta < 0)) return;
+            const next = collapsed ? minSidebarWidth : width <= minSidebarWidth && delta < 0 ? railWidth : width + delta * 24;
+            void saveSidebarWidth(next)?.catch(() => {});
+          })}
           onPointerDown=${startResize} onPointerMove=${moveResize} onPointerUp=${endResize}
           onPointerCancel=${endResize} onLostPointerCapture=${endResize} />
       </aside>
@@ -4490,10 +4394,10 @@ export default function createLayout(api) {
                 </p>
                 ${world.connected
                   ? activeSpace
-                    ? html`<button type="button" className="plug-btn primary" onClick=${() => void api.tabNew(activeSpace.key, activeSpace.machine)}>New tab</button>`
-                    : html`<button type="button" className="plug-btn primary" onClick=${() => openNewSpace(null)}>New space</button>`
+                    ? html`<${Button} variant="primary" onClick=${() => void api.tabNew(activeSpace.key, activeSpace.machine)}>New tab<//>`
+                    : html`<${Button} variant="primary" onClick=${() => openNewSpace(null)}>New space<//>`
                   : null}
-                ${!world.connected && world.error ? html`<button type="button" className="plug-btn" onClick=${() => void api.dispatchAction('mod.reload')}>Reload mods</button>` : null}
+                ${!world.connected && world.error ? html`<${Button} onClick=${() => void api.dispatchAction('mod.reload')}>Reload mods<//>` : null}
               </div>`}
           </div>
           ${selectedPlugin ? html`<div className="plug-plugin-tab-view" role="tabpanel" ref=${panelRef} tabIndex="-1">
@@ -4533,7 +4437,7 @@ export default function createLayout(api) {
           data-plug-overlay-focus tabIndex="-1">
           <div className="plug-plugin-modal-head">
             <strong>${overlayTitle}</strong>
-            <button className="plug-btn small" type="button" onClick=${() => api.openOverlay(null)}>Close</button>
+            <${Button} variant="small" onClick=${() => api.openOverlay(null)}>Close<//>
           </div>
           <div className="plug-plugin-modal-body">${overlayViews}</div>
         </section>

@@ -1,3 +1,5 @@
+import { forms } from './forms.js';
+
 export function moveIndex(index, key, length) {
   if (!length) return -1;
   if (key === 'down') return index < 0 ? 0 : (index + 1) % length;
@@ -5,9 +7,9 @@ export function moveIndex(index, key, length) {
 }
 
 // Headless so a virtual viewport and a short native list share keyboard and pointer behavior.
-export function searchPicker({ items, query, text, index, move, choose, close, wrap = true }) {
+export function searchPicker({ items, query = '', text, index, move, choose, close, wrap = true }) {
   const needle = query.trim().toLowerCase();
-  const matches = items.filter(item => text(item).toLowerCase().includes(needle));
+  const matches = needle ? items.filter(item => text(item).toLowerCase().includes(needle)) : items;
   function key(name) {
     if (name === 'escape') close();
     else if (name === 'enter') choose(matches[index]);
@@ -20,6 +22,11 @@ export function searchPicker({ items, query, text, index, move, choose, close, w
   }
   return {
     matches, key,
+    onKeyDown(event) {
+      if (event.nativeEvent?.isComposing || !key(event.key.toLowerCase().replace(/^arrow/, ''))) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
     option(i) {
       return { role: 'option', 'aria-selected': i === index,
         onMouseDown: event => event.preventDefault(), onClick: () => choose(matches[i]) };
@@ -60,13 +67,14 @@ export function treeKey(key, { rows, cursor, id, parent, expanded, open, move, s
 
 export function navigation(React) {
   const h = React.createElement;
+  const { Button } = forms(React);
   function Toolbar({ label, style, ...props }) {
     return h('div', { role: 'group', 'aria-label': label, ...props,
       style: { display: 'flex', minHeight: 30, paddingInline: 7, gap: 3, flexWrap: 'wrap',
         alignItems: 'center', flex: 'none', ...style } });
   }
   function Breadcrumb({ path, fallback, ...props }) {
-    return h('button', { type: 'button', className: 'plug-btn ghost plug-breadcrumb', ...props },
+    return h(Button, { variant: 'ghost', className: 'plug-breadcrumb', ...props },
       path.length ? path.join('  /  ') : fallback);
   }
   return { Toolbar, Breadcrumb };

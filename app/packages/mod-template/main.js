@@ -23,13 +23,15 @@ export default {
   panels: {
     'sidebar.extra': {
       render(ctx) {
-        const React = ctx.React;
-        const html = ctx.html;
-        function Panel() {
-          const greeting = String(ctx.getSetting('greeting'));
-          return html`<div className="plug-notes"><div className="plug-notes-head"><span>Hello Plugin</span><span className="plug-notes-hint">template</span></div><div style=${{ padding: '7px 8px', fontSize: '12px' }}>${greeting}</div></div>`;
-        }
-        return html`<${Panel} />`;
+        return ctx.html`<section style=${{
+          border:'1px solid var(--plug-border)', borderRadius:7, background:'var(--plug-surface)', overflow:'hidden',
+        }}>
+          <header style=${{
+            display:'flex', justifyContent:'space-between', padding:'5px 7px', fontSize:10,
+            color:'var(--plug-muted)', borderBottom:'1px solid var(--plug-border)',
+          }}>Hello Plugin<span style=${{color:'var(--plug-dim)'}}>template</span></header>
+          <div style=${{padding:'7px 8px', fontSize:12}}>${String(ctx.getSetting('greeting'))}</div>
+        </section>`;
       },
     },
   },

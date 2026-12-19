@@ -96,7 +96,7 @@ export function deriveLayout(run, id, source) {
   const target = join(run.appHome, 'layouts', id);
   fs.cpSync(join(layouts, 'default'), target, { recursive: true });
   return (source ?? fs.readFileSync(join(layouts, 'default.js'), 'utf8'))
-    .replaceAll('./default/generated/', './' + id + '/generated/');
+    .replaceAll('./default/', './' + id + '/');
 }
 
 export function prepareRun(options = {}) {

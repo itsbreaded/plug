@@ -28,12 +28,12 @@ try {
  for (const win of [1400,940]) {
   await ev(`window.plugTest.setWindowSize(${win},800)`);
   await cdp.waitFor(`innerWidth===${win}`);
-  assert.deepEqual(await ev('[...document.querySelectorAll(".plug-search-bar button")].map(button => button.title.split(" (")[0])'), ['Search', 'Settings']);
+  assert.deepEqual(await ev('[...document.querySelectorAll(".plug-search-bar button")].map(button => button.title.split(" (")[0])'), ['Search', 'Files & Git', 'Settings']);
   await drag(95);
   await cdp.waitFor('sb.classList.contains("collapsed") && sb.getBoundingClientRect().width===44');
   assert.ok((await ev('transitions.pop()')) > 44);
   await cdp.screenshot(join(resultsDir,`sidebar-drag-collapsed-${win}.png`));
-  assert.deepEqual(await ev('[...document.querySelectorAll(".plug-rail button")].map(button => button.title.split(" (")[0])'), ['Search or run', 'Settings']);
+  assert.deepEqual(await ev('[...document.querySelectorAll(".plug-rail button")].map(button => button.title.split(" (")[0])'), ['Search or run', 'Files & Git', 'Settings']);
   await drag(145);
   await cdp.waitFor('!sb.classList.contains("collapsed") && sb.getBoundingClientRect().width===190');
   const tween=await ev('transitions.pop()');
@@ -42,6 +42,12 @@ try {
   await cdp.waitFor('!sb.classList.contains("resizing") && sb.getBoundingClientRect().width===240');
   await cdp.screenshot(join(resultsDir,`sidebar-drag-expanded-${win}.png`));
   console.log(win,'drag collapse, drag expand, resize, and header controls verified');
+ }
+ await ev("document.querySelector('.plug-sidebar-resize').focus()");
+ for (const [key, target] of [['ArrowRight',264],['ArrowLeft',240],['ArrowLeft',216],['ArrowLeft',192],
+   ['ArrowLeft',190],['ArrowLeft',44],['ArrowRight',190]]) {
+  await cdp.key(key,key,key==='ArrowLeft'?37:39);
+  await cdp.waitFor(`document.activeElement?.getAttribute('aria-valuenow')==='${target}' && sb.getBoundingClientRect().width===${target}`);
  }
  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
  assert.equal(await ev('getComputedStyle(sb).transitionDuration'),'0s');

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import * as React from 'react';
 import { forms } from '../bundled-ui/forms.js';
-import { layers } from '../bundled-ui/layers.js';
+import { layers, menuKey } from '../bundled-ui/layers.js';
 import { pickerStyle, searchPicker, treeKey } from '../bundled-ui/navigation.js';
 import { attach, target } from '../bundled-ui/viewport.js';
 
@@ -19,6 +19,22 @@ it('keeps inputs and native dialogs mounted when a consumer rerenders', () => {
   expect(event.preventDefault).toHaveBeenCalledOnce();
 });
 
+it('uses the owning document and skips disabled menu commands', () => {
+  const first = { focus:vi.fn() }, last = { focus:vi.fn() };
+  const menu = {
+    ownerDocument:{ activeElement:last },
+    querySelectorAll:(selector: string) => selector === 'button:not(:disabled)' ? [first,last] : [],
+  };
+  const event = {currentTarget:menu, key:'ArrowDown', stopPropagation:vi.fn(), preventDefault:vi.fn()};
+  expect(menuKey(event)).toBe(true);
+  expect(first.focus).toHaveBeenCalledOnce();
+  menuKey({ ...event, key:'End' });
+  expect(last.focus).toHaveBeenCalledOnce();
+  menuKey({ ...event, key:'Home' });
+  expect(first.focus).toHaveBeenCalledTimes(2);
+  expect(menuKey({ ...event, key:'Escape' })).toBe(false);
+});
+
 it('uses the theme surface when the caller has no custom popover color', () => {
   const theme = { raised:'#abc', border:'#bbb', foreground:'#000' };
   expect(pickerStyle(theme, { left:1, top:2, width:300 }).background).toBe(theme.raised);
@@ -32,6 +48,8 @@ it('keeps feature identities and pointer selection separate from the search labe
   };
   const picker = searchPicker(params);
   expect(picker.matches).toHaveLength(2);
+  picker.onKeyDown({ nativeEvent:{isComposing:true}, key:'Enter' });
+  expect(choose).not.toHaveBeenCalled();
   picker.key('enter');
   expect(choose).toHaveBeenLastCalledWith(params.items[1]);
   picker.option(0).onClick();
@@ -87,11 +105,15 @@ it('delivers queued focus and scroll once, including after a viewport remount', 
 it('packages only local UI dependencies for each entry', async () => {
   const recovery = await import('../packages/default-bundle/mods/session-restoration/generated/bundled-ui.js');
   const jira = await import('../packages/default-bundle/mods/jira/generated/bundled-ui.js');
+  const minimal = await import('../packages/default-bundle/layouts/minimal/generated/bundled-ui.js');
   const layout = await import('../packages/default-bundle/layouts/default/generated/bundled-ui.js');
   const files = await import('../packages/default-bundle/mods/files-git/generated/bundled-ui.js');
   expect(Object.keys(recovery).sort()).toEqual(['formCss', 'forms']);
   expect(recovery.formCss).toBe(jira.formCss);
   expect(Object.keys(jira).sort()).toEqual(['formCss', 'forms']);
+  expect(minimal.paletteCss).toBe(layout.paletteCss);
+  expect(minimal.commandPalette).toBeTypeOf('function');
+  expect(minimal).not.toHaveProperty('viewport');
   expect(layout.searchPicker).toBeTypeOf('function');
   expect(files.searchPicker).toBeTypeOf('function');
   expect(files.viewport).toBeTypeOf('function');

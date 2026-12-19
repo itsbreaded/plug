@@ -6,6 +6,8 @@ export const layerCss = `
 .plug-modal.narrow { width:min(480px, 100%); }
 .plug-modal-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px 14px; border-bottom:1px solid var(--plug-border); background:var(--plug-raised); }
 .plug-modal-title { font-size:13px; font-weight:600; }
+.plug-modal-close { border:none; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:18px; line-height:1; padding:0 3px; border-radius:5px; }
+.plug-modal-close:hover { background:var(--plug-hover); color:var(--plug-foreground); }
 .plug-modal-body { flex:1; min-height:0; overflow:auto; padding:14px; display:flex; flex-direction:column; gap:14px; }
 .plug-modal-foot { display:flex; justify-content:flex-end; gap:8px; padding:10px 14px; border-top:1px solid var(--plug-border); background:var(--plug-raised); }
 .plug-menu-item { display:flex; align-items:center; gap:7px; min-height:26px; padding:4px 9px; border:0; border-radius:3px; background:transparent; color:var(--plug-foreground); font:inherit; font-size:12px; line-height:16px; text-align:left; cursor:pointer; }

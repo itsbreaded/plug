@@ -113,6 +113,11 @@ try {
   await ev("$('.plug-settings-result').click()");
   await wait("document.activeElement.id==='plug-helpers'");
   await search('Machines','Machines');
+  await ev("$('.plug-settings-search-input').focus()");
+  await cdp.key('ArrowDown','ArrowDown',40);
+  await wait("document.activeElement.getAttribute('aria-activedescendant')==='plug-setting-1' && $('#plug-setting-1').ariaSelected==='true'");
+  await cdp.key('ArrowUp','ArrowUp',38);
+  await wait("$('#plug-setting-0').ariaSelected==='true'");
   assert.equal(await ev("[...document.querySelectorAll('.plug-settings-result-sub')].slice(1).every(row=>row.textContent.startsWith('Machines'))"),true);
   for (const width of [1280,680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});

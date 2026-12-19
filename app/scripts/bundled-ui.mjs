@@ -239,6 +239,46 @@ try {
   await cdp.send('Input.insertText',{text:'2'});
   await wait("jiraInput.value==='TEST2'");
   assert.ok(await ev("!performance.getEntriesByType('resource').some(e=>/\\/jira\\/.*(engine|diagrams|worker)\\.js/.test(e.name))"));
+  await ev("api.setSettings({layout:'default', theme:'plum'})");
+  await wait("q('.plug-sidebar-split')");
+  await ev(`window.split = q('.plug-sidebar-split');
+    window.percent = () => Number(split.getAttribute('aria-valuenow'));
+    window.drag = (type, pointerId = 7, button = 0) => {
+      const panel = split.parentElement.getBoundingClientRect();
+      (type === 'pointerdown' ? split : window).dispatchEvent(new PointerEvent(type, {
+        bubbles:true, pointerId, button, clientY:panel.top + panel.height * .7,
+      }));
+    }; split.focus()`);
+  const start = await ev('percent()');
+  await cdp.key('ArrowDown', 'ArrowDown', 40);
+  await wait('percent()===' + (start + 5));
+  await wait("api.getState().view.layoutState.default['plug.sidebar.spacesPercent']===" + (start + 5));
+  for (const action of ["drag('pointercancel')", "window.dispatchEvent(new Event('blur'))"]) {
+    await ev("drag('pointerdown',7,2); drag('pointermove'); drag('pointerdown'); drag('pointermove',8)");
+    await sleep(80);
+    assert.equal(await ev('percent()'),start+5);
+    await ev("drag('pointermove')");
+    await wait('percent()>65');
+    await ev(action + "; drag('pointermove'); drag('pointerup')");
+    await wait('percent()===' + (start + 5));
+  }
+  await ev("drag('pointerdown'); api.setSettings({layout:'minimal'})");
+  await wait("q('.plug-minimal')");
+  await ev("window.dispatchEvent(new PointerEvent('pointerup',{pointerId:7})); api.openOverlay('palette')");
+  await wait("q('.plug-minimal-palette input')===document.activeElement");
+  await cdp.key('ArrowDown','ArrowDown',40);
+  await wait("q('.plug-palette-item.selected span')?.textContent==='New tab'");
+  for (const width of widths) await capture(cdp, 'terminals-palette', width);
+  const count = await ev("api.helpers.listTabs(api.getActiveContext().spaceEntry).length");
+  await cdp.key('Enter','Enter',13);
+  await wait("!q('.plug-palette') && api.helpers.listTabs(api.getActiveContext().spaceEntry).length===" + (count + 1));
+  await ev("api.openOverlay('settings')");
+  await wait("q('.plug-minimal-modal-foot .primary')");
+  assert.equal(await ev("getComputedStyle(q('.plug-minimal-modal-foot .primary')).backgroundColor"), 'rgb(238, 170, 255)');
+  for (const width of widths) await capture(cdp,'terminals-settings',width);
+  await ev("q('.plug-minimal-modal-foot .primary').click()");
+  await wait("Number(q('.plug-sidebar-split')?.getAttribute('aria-valuenow'))===" + (start + 5));
+  console.log('PASS split keyboard, pointer filtering, cancellation, Layout switch and Terminals palette');
   console.log('PASS independent plugins, keyboard, styles, dock, expansion, detached resize, hue and reload');
 } catch (error) {
   console.error(error.message);
