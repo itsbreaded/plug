@@ -66,22 +66,45 @@ async function publish(host, path, text, expected) {
     saveFile.toString() +
     ')(fs, ...JSON.parse(fs.readFileSync(0,"utf8")))';
   const child = await host.spawn('node', ['-e', script]);
+  const result = await pipeText(child, JSON.stringify([path, text, expected]));
+  checkSave(result);
+}
+
+export async function writeRemoteText(host, path, text, on, check) {
+  const child = await host.spawn('hc', ['file', 'write', '--on', on, '--', path]);
+  checkSave(await pipeText(child, text, check, 120000));
+}
+
+function checkSave({ code, stderr }) {
+  if (code !== 0) throw Error(stderr.match(/^Error: (.+)$/m)?.[1] || stderr.trim() || 'Could not save file');
+}
+
+export async function pipeText(child, text, check = () => {}, timeout = 30000) {
+  const timer = setTimeout(() => child.cancel().catch(() => {}), timeout);
   const drain = (async () => {
-    let error = '';
-    for await (const { bytes } of child.output) error += new TextDecoder().decode(bytes);
-    return error;
+    const output = { stdout: '', stderr: '' };
+    const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
+    for await (const { stream, bytes } of child.output)
+      output[stream] += decoders[stream].decode(bytes, { stream: true });
+    for (const stream of Object.keys(output)) output[stream] += decoders[stream].decode();
+    return output;
   })();
-  const bytes = new TextEncoder().encode(JSON.stringify([path, text, expected]));
+  const bytes = new TextEncoder().encode(text);
   try {
-    for (let start = 0; start < bytes.length; start += 65536)
-      await child.write(bytes.slice(start, start + 65536));
+    for (let start = 0; start < bytes.length; start += 65536) {
+      check();
+      await child.write(bytes.subarray(start, start + 65536));
+    }
+    check();
     await child.end();
-    const [result, error] = await Promise.all([child.completed, drain]);
-    if (result.code !== 0) throw Error(error.match(/^Error: (.+)$/m)?.[1] || 'Could not save file');
+    const [result, output] = await Promise.all([child.completed, drain]);
+    return { ...result, ...output };
   } catch (error) {
     await child.cancel().catch(() => {});
-    await drain.catch(() => {});
+    await Promise.allSettled([child.completed, drain]);
     throw error;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

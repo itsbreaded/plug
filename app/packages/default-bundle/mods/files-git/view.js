@@ -1,6 +1,6 @@
 import { desktop, dispatch } from './desktop.js';
 import { workspace } from './workspace.js';
-import { imageCache, writeText } from './files.js';
+import { imageCache, pipeText, writeRemoteText, writeText } from './files.js';
 import { controls } from './react-controls.js';
 
 // When the panel actually unmounts, keep only
@@ -46,7 +46,7 @@ export async function optionalText(read) {
     throw error;
   }
 }
-export function preserveDrafts(view, key, cx) {
+export function preserveDrafts(view, key, cx, peerId) {
   if (!(view.drafts instanceof Map)) return;
   const cleanup = cx.cleanup;
   cx.cleanup = () => {
@@ -57,7 +57,7 @@ export function preserveDrafts(view, key, cx) {
       const value = doc.editor.value();
       if (value === doc.savedValue) continue;
       const { original, savedValue, crlf, bom } = doc;
-      drafts.set(id, { value, original, savedValue, crlf, bom });
+      drafts.set(JSON.stringify([id, peerId(doc.on)]), { value, original, savedValue, crlf, bom });
     }
     if (drafts.size) suspended.set(key, drafts);
     cleanup?.();
@@ -67,10 +67,12 @@ export function preserveDrafts(view, key, cx) {
     if (cx.stopped) return;
     const drafts = suspended.get(key);
     if (drafts)
-      for (const [id, draft] of drafts) {
-        const doc = view.drafts.get(id);
+      for (const [id, doc] of view.drafts) {
+        const saved = JSON.stringify([id, peerId(doc.on)]);
+        const draft = drafts.get(saved);
+        if (!draft) continue;
         if (!doc?.editable || !doc.editor || doc.loading) continue;
-        drafts.delete(id);
+        drafts.delete(saved);
         if (!drafts.size) suspended.delete(key);
         if (doc.editor.value() === draft.value) continue;
         const { value, ...basis } = draft;
@@ -450,9 +452,13 @@ export async function mount(ctx, cx, root, placement, services) {
     folder: spaces().find((s) => s.active)?.folder,
   };
   cx.open_url = (url) => ctx.host.openExternal(url);
+  // Parallel Git reads may share one in-flight identity probe. Never cache
+  // a successful probe across later requests or across panel lifetimes.
+  let probing;
   async function verifyCore() {
     cx.check();
-    const result = await ctx.host.run('hc', ['server', 'status', '--json']);
+    probing ??= ctx.host.run('hc', ['server', 'status', '--json']).finally(() => { probing = null; });
+    const result = await probing;
     const expected = ctx.api.getState().world.coreId;
     if (!expected || result.code || JSON.parse(result.stdout).core?.id !== expected)
       throw Error('hc and Plug must use the same core to access remote files');
@@ -614,15 +620,23 @@ export async function mount(ctx, cx, root, placement, services) {
     },
     exec: async (file, args, { cwd: dir, on, stdin, input, timeout } = {}) => {
       cx.check();
-      if (stdin != null || input != null) throw Error('Process input unsupported');
+      if (input != null || (stdin != null && typeof stdin !== 'string')) throw Error('Expected text input');
       const deadline = Math.min(600000, Math.max(1, Math.ceil(Number(timeout) || 30000)));
       if (on || world.machine || file === 'hc') await verifyCore();
       if (on) {
-        if (!world.accepts(on)) throw Error('Unexpected remote machine');
+        world.checkPeer(on);
         const argsForHost = ['exec', '--on', on];
         if (dir) argsForHost.push('--cwd', dir);
         argsForHost.push('--timeout', String(Math.ceil(deadline / 1000)));
-        const result = await ctx.host.run('hc', [...argsForHost, '--', file, ...args]);
+        if (stdin != null) argsForHost.push('--stdin');
+        argsForHost.push('--', file, ...args);
+        const result = stdin == null
+          ? await ctx.host.run('hc', argsForHost)
+          : await pipeText(await ctx.host.spawn('hc', argsForHost), stdin, () => {
+              cx.check();
+              world.checkPeer(on);
+            }, deadline);
+        world.checkPeer(on);
         // The guest probes for sh on unknown machines. A failed spawn is distinct from an exit code.
         if (result.code) {
           let failure;
@@ -633,14 +647,17 @@ export async function mount(ctx, cx, root, placement, services) {
         }
         return result;
       }
+      if (stdin != null)
+        return pipeText(await ctx.host.spawn(file, args, { cwd: dir }), stdin, cx.check, deadline);
       return ctx.host.run(file, args, dir, deadline);
     },
     readTextFile: async (path, options) => {
       cx.check();
       if (options?.on) {
-        if (!world.accepts(options.on)) throw Error('Unexpected remote machine');
         await verifyCore();
+        world.checkPeer(options.on);
         const res = await ctx.host.run('hc', ['file', 'read', '--on', options.on, '--', path]);
+        world.checkPeer(options.on);
         if (res.code) {
           let error;
           try {
@@ -653,6 +670,13 @@ export async function mount(ctx, cx, root, placement, services) {
       }
       if (path === cache.home + '/settings.json') return null;
       return optionalText(() => ctx.host.readText(path));
+    },
+    writeRemoteText: async (path, text, on) => {
+      await verifyCore();
+      const check = () => { cx.check(); world.checkPeer(on); };
+      check();
+      await writeRemoteText(ctx.host, path, text, on, check);
+      check();
     },
     writeTextFile: (path, text, expected) => {
       cx.check();
@@ -790,8 +814,9 @@ export async function mount(ctx, cx, root, placement, services) {
   // Files & Git already keys shared drafts by machine and absolute path.
   const follows = name === 'files-git';
   if (follows) retainCards(view.obsidian);
-  preserveDrafts(view, follows ? root : JSON.stringify([root, tab, machine]), cx);
+  preserveDrafts(view, follows ? root : JSON.stringify([root, tab, machine]), cx, world.peerId);
   return {
+    replaced: world.replaced,
     follow() {
       if (cx.stopped) return;
       if (follows) cx.invoke(() => view.workspace?.tick?.(cx));

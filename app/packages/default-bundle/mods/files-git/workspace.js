@@ -1,10 +1,19 @@
 // Preserve the active Space and machine identity in guest snapshots. Never let a peer path fall through to a local process.
 export function workspace(api, placement) {
-  const visited = new Set();
+  // A machine name can be reassigned. Bind each open workspace to the
+  // identity behind the alias, retaining it across transient disconnects.
+  const peers = new Map();
+  const connectedId = (on, world = api.getState().world) => world.machines
+    .find(machine => machine.name === on && machine.connected)?.raw?.id;
+  function remember(on) {
+    const id = connectedId(on);
+    if (id && !peers.has(on)) peers.set(on, id);
+    return id;
+  }
   function current() {
     const entry = api.listSpaces().find((s) => s.key === placement.spaceKey);
     if (!entry || entry.machine !== (placement.machine ?? null)) throw Error('Workspace changed. Reopen the mod tab.');
-    visited.add(entry.machine);
+    if (entry.machine && !peers.has(entry.machine)) remember(entry.machine);
     return entry;
   }
   function spaces() {
@@ -76,7 +85,18 @@ export function workspace(api, placement) {
       return placement.tabKey || 'local';
     },
     // Pending work can finish on the peer where it started.
-    accepts: (on) => on === placement.machine || visited.has(on),
+    peerId: on => peers.get(on),
+    checkPeer(on) {
+      const id = on === placement.machine ? remember(on) : connectedId(on);
+      if (!id || peers.get(on) !== id) throw Error('Remote machine disconnected or replaced. Reopen the file.');
+    },
+    replaced(world) {
+      for (const [on, id] of peers) {
+        const current = connectedId(on, world);
+        if (current && current !== id) return true;
+      }
+      return false;
+    },
     spaces,
     panes,
     focused: () => panes().find((p) => p.focused) ?? null,

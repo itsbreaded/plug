@@ -1,9 +1,5 @@
 export default function create(plugBindings) {
-const randomUUID = plugBindings.crypto.randomUUID;
-
-const fs = plugBindings.fs;
-
-const appHome = plugBindings.actions.appHome;
+const writeRemoteText = plugBindings.actions.writeRemoteText;
 const exec = plugBindings.actions.exec;
 const readTextFile = plugBindings.actions.readTextFile;
 const window = plugBindings.actions.window;
@@ -16,7 +12,6 @@ const psLiteral = plugBindings.psQuote.psLiteral;
 
 
 const windowsPath = psLiteral;
-const SAVE_TIMEOUT = 120000;
 
 async function onMachine(on, unix, windows) {
   if (!on && window()?.platform === "windows") return windows();
@@ -60,6 +55,14 @@ async function pathIsContained(path, root, on = null) {
   const prefixes = containmentPrefixes(path, root);
   if (!prefixes?.length) return prefixes !== null;
   const windowsShaped = /^(?:[A-Za-z]:|\/\/|\\\\)/.test(root);
+  if (!on && windowsShaped) {
+    // Local saves and previews already use Node. Avoid a PowerShell startup on
+    // every Explorer selection, and stop at the first junction or symlink.
+    const script = 'const fs=require("node:fs"); for (const p of process.argv.slice(1)) ' +
+      'if (fs.lstatSync(p,{throwIfNoEntry:false})?.isSymbolicLink()) process.exit(1)';
+    const checked = await exec("node", ["-e", script, "--", ...prefixes]);
+    return checked.code === 0;
+  }
   const shCheck = () => exec("sh", ["-c", 'for p in "$@"; do [ -L "$p" ] && exit 1; done; exit 0', "prefix-links", ...prefixes], { on });
   const powershellCheck = () => exec("powershell", ["-NoProfile", "-Command",
     `$bad = $false; foreach ($p in @(${prefixes.map(psLiteral).join(",")})) { ` +
@@ -111,72 +114,6 @@ async function findFolderFiles(cwd, on, options = {}) {
       "ForEach-Object { [Console]::Write($_.FullName.Substring($prefix).Replace('\\','/') + [char]0) }"], { cwd, on, timeout }));
   if (result.code !== 0 && !result.stdout) throw new Error(result.stderr.trim() || "Unable to find files in this folder");
   return result.stdout.split("\0").filter(Boolean).map(path => path.replace(/^\.\//, ""));
-}
-
-// Windows command-line quoting (CommandLineToArgvW): keeps a path with spaces
-// as one argument for the hc command line built below.
-function windowsArgument(value) {
-  const text = String(value);
-  if (text && !/[\s"]/.test(text)) return text;
-  let out = '"', slashes = 0;
-  for (const ch of text) {
-    if (ch === "\\") { slashes++; continue; }
-    if (ch === '"') { out += "\\".repeat(slashes * 2 + 1) + '"'; slashes = 0; continue; }
-    if (slashes) { out += "\\".repeat(slashes); slashes = 0; }
-    out += ch;
-  }
-  if (slashes) out += "\\".repeat(slashes * 2);
-  return out + '"';
-}
-
-// The PowerShell command below carries only base64, so a path never needs
-// PowerShell quoting (single quotes, `$` and smart quotes are all safe).
-function utf8Base64(text) {
-  const bytes = [];
-  for (const ch of String(text ?? "")) {
-    const code = ch.codePointAt(0);
-    if (code < 0x80) bytes.push(code);
-    else if (code < 0x800) bytes.push(0xc0 | code >> 6, 0x80 | code & 0x3f);
-    else if (code < 0x10000) bytes.push(0xe0 | code >> 12, 0x80 | code >> 6 & 0x3f, 0x80 | code & 0x3f);
-    else bytes.push(0xf0 | code >> 18, 0x80 | code >> 12 & 0x3f, 0x80 | code >> 6 & 0x3f, 0x80 | code & 0x3f);
-  }
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let out = "";
-  for (let index = 0; index < bytes.length; index += 3) {
-    const a = bytes[index], b = bytes[index + 1], c = bytes[index + 2];
-    out += alphabet[a >> 2]
-      + alphabet[(a & 3) << 4 | (b ?? 0) >> 4]
-      + (b === undefined ? "=" : alphabet[(b & 15) << 2 | (c ?? 0) >> 6])
-      + (c === undefined ? "=" : alphabet[c & 63]);
-  }
-  return out;
-}
-
-// Stream the exact bytes to the file on its machine. `hc file write` goes
-// through herdr-core's own write path (the same one writeTextFile uses there);
-// a local file feeds it on stdin because exec has no stdin of its own. The
-// temp copy is private to this save and unlinked once hc has finished; a
-// timeout that outlives the local call can still finish the write remotely.
-async function writeRemoteText(path, text, on) {
-  const dir = `${appHome()}/save-tmp`;
-  await fs.mkdir(dir, { recursive: true });
-  const temp = `${dir}/herdr-save-${randomUUID()}.txt`;
-  await writeTextFile(temp, text, null);
-  try {
-    const args = ["file", "write", "--on", on, path].map(windowsArgument).join(" ");
-    const result = window()?.platform === "windows"
-      ? await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command",
-        "$ErrorActionPreference = 'Stop'; "
-        + `$text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${utf8Base64(args)}')); `
-        + `$source = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${utf8Base64(temp)}')); `
-        + "$p = Start-Process -FilePath 'hc' -ArgumentList $text -RedirectStandardInput $source -NoNewWindow -Wait -PassThru; "
-        + "exit $p.ExitCode"], { timeout: SAVE_TIMEOUT })
-      : await exec("sh", ["-c", 'exec hc file write --on "$1" "$2" < "$3"', "herdr-save", on, path, temp], { timeout: SAVE_TIMEOUT });
-    if (result.code !== 0) throw new Error(result.stderr.trim() || `Could not save ${path} on ${on}`);
-  } finally {
-    // Herdr's fs/promises module has no rm(); unlink is the file removal.
-    try { await fs.unlink(temp); } catch {}
-  }
 }
 
 // Write UTF-8 text only while the file still matches `expected` (null: absent),

@@ -136,7 +136,12 @@ export function viewPanel(id, start) {
     const [view, setView] = R.useState(null);
     const target = usePlacement(R, name, placement, view, ctx.api);
     ctx.api.useTheme();
-    ctx.api.useWorld();
+    const world = ctx.api.useWorld();
+    const replaced = view?.replaced(world) ?? false;
+    const [generation, restart] = R.useReducer(n => n + 1, 0);
+    R.useLayoutEffect(() => {
+      if (replaced) restart();
+    }, [replaced]);
     R.useEffect(() => {
       setView(null);
       report('');
@@ -151,11 +156,11 @@ export function viewPanel(id, start) {
         },
       );
       return () => cx.dispose();
-    }, [ctx, name, target]);
+    }, [ctx, name, target, generation]);
     let body,
       issue = error;
     try {
-      body = view?.render();
+      if (!replaced) body = view?.render();
     } catch (e) {
       issue = e.message;
     }
