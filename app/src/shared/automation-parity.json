@@ -206,8 +206,8 @@
   },
   "agent.read": {
     "owner": "Harness provider (D-065)",
-    "status": "Partial · OSC 7501 only",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "status": "Native reports and screen detections by pane. Session IDs unavailable.",
+    "check": "Read recent and visible output without changing focus. Discard results on process replacement."
   },
   "agent.explain": {
     "owner": "Harness provider (D-065)",
@@ -236,8 +236,8 @@
   },
   "agent.focus": {
     "owner": "Harness provider (D-065)",
-    "status": "Partial · OSC 7501 only",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "status": "Native reports and screen detections by pane. Session IDs unavailable.",
+    "check": "Focus a background detection and reject stale processes, peers and placements before switching."
   },
   "agent.start": {
     "owner": "Harness provider (D-065)",

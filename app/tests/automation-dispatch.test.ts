@@ -2,7 +2,7 @@ import type { WorldSnapshot } from '@plug/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { AutomationDispatcher } from '../src/main/automation-dispatch';
 import { WorldService } from '../src/main/world-service';
-import { checkAgent, methods, reportedIdentity, validate } from '../src/shared/automation';
+import { checkAgent, methods, agentIdentity, validate } from '../src/shared/automation';
 
 const fixture = () => {
   const service = new WorldService({ pipePath: 'fixture', clipboardReader: async () => ({ hasText: false, text: '', hasImage: false, imagePng: null }) });
@@ -97,6 +97,66 @@ describe('automation targeting', () => {
   );
 });
 
+describe('screen-detected agent targeting', () => {
+  const selector = { machine: null, paneId: 'p' };
+  const target = { ...selector, spaceId: 's', tabId: 't', terminal: 't1' };
+  function setup() {
+    const f = fixture();
+    const raw = { pid: 101, foreground: { pid: 102 } };
+    f.snapshot.terminals.push({ id: 't1', address: 't1', machine: null, labels: {}, created_ms: 10, state: 'live', raw });
+    const entry = { ...target, coreId: 'core', peerId: null, source: 'screen', harness: 'codex', terminalCreatedMs: 10, fresh: false,
+      state: 'working', pid: 101, foregroundPid: 102 };
+    f.render.mockResolvedValueOnce([entry]);
+    return { ...f, raw, entry };
+  }
+
+  it('refuses a stale detection before focus even when the parent shell survives', async () => {
+    const f = setup();
+    f.entry.foregroundPid = 99;
+    await expect(f.dispatch('agent.focus', selector, f.context)).rejects.toMatchObject({ code: 'target_gone' });
+    expect(f.context.started).not.toHaveBeenCalled();
+    expect(f.render).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a detection from a replaced peer with matching process IDs', async () => {
+    const f = setup();
+    f.snapshot.machines[0]!.raw = { id: 'new' };
+    Object.assign(f.snapshot.terminals[0]!, { machine: 'remote', address: 'remote/t1' });
+    Object.assign(f.entry, { machine: 'remote', terminal: 'remote/t1', peerId: 'old' });
+    await expect(f.dispatch('agent.focus', { machine: 'remote', paneId: 'p' }, f.context))
+      .rejects.toMatchObject({ code: 'target_gone' });
+    expect(f.context.started).not.toHaveBeenCalled();
+  });
+
+  it('discards an in-flight screen read on a native takeover', async () => {
+    const f = setup();
+    f.render.mockImplementationOnce(async () => {
+      f.snapshot.terminals[0]!.status = { app: 'codex', state: 'working' };
+      return { text: 'new agent' };
+    });
+    await expect(f.dispatch('agent.read', { ...selector, source: 'visible' }, f.context))
+      .rejects.toMatchObject({ code: 'target_gone' });
+    expect(f.render).toHaveBeenLastCalledWith(expect.objectContaining({ method: 'pane.read',
+      agent: expect.objectContaining({ pid: 101, foregroundPid: 102 }) }), f.context.signal);
+  });
+
+  it('checks the foreground again in the renderer before switching panes', () => {
+    const f = setup();
+    const identity = agentIdentity(f.snapshot, target, true)!;
+    expect(agentIdentity(f.snapshot, target)).toBeUndefined();
+    checkAgent(f.snapshot, target, identity);
+    f.raw.foreground.pid++;
+    expect(() => checkAgent(f.snapshot, target, identity)).toThrow('Agent or terminal changed');
+  });
+
+  it.each(['agent.rename', 'agent.wait'] as const)('never authorizes %s from a screen', async method => {
+    const f = setup();
+    await expect(f.dispatch(method, { ...selector, name: 'test' }, f.context)).rejects.toMatchObject({ code: 'unavailable' });
+    expect(f.render).not.toHaveBeenCalled();
+    expect(f.context.started).not.toHaveBeenCalled();
+  });
+});
+
 describe('agent.wait', () => {
   function setup() {
     const f = fixture();
@@ -165,7 +225,7 @@ describe('agent.wait', () => {
     const target = { machine: 'remote', terminal: 'remote/t1', spaceId: 's', tabId: 't', paneId: 'p' };
     f.snapshot.terminals.push({ ...f.snapshot.terminals[0], address: 'remote/t1', machine: 'remote' });
     f.snapshot.machines[0].raw = { id: 'original' };
-    const expected = reportedIdentity(f.snapshot, target)!;
+    const expected = agentIdentity(f.snapshot, target)!;
     expect(expected.peerId).toBe('original');
     checkAgent(f.snapshot, target, expected);
     f.snapshot.machines[0].raw = { id: 'replacement' };

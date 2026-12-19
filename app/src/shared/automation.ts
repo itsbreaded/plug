@@ -159,8 +159,8 @@ export const methods = {
   'agent.explain': method('Explain the source of an agent report', 'read', 'pane', object(agentSelectors), 'provider'),
   'agent.rename': method('Name a reported agent in this profile or clear its name', 'local', 'pane',
     object({ ...agentSelectors, name: text }, ['name']), 'provider'),
-  'agent.focus': method('Focus the Pane of a reported agent', 'local', 'pane', object(agentSelectors), 'provider'),
-  'agent.read': method('Read output of a reported agent', 'read', 'pane', object({ ...agentSelectors, source, lines }), 'provider'),
+  'agent.focus': method('Focus a reported or screen-detected agent\'s Pane', 'local', 'pane', object(agentSelectors), 'provider'),
+  'agent.read': method('Read output of a reported or screen-detected agent', 'read', 'pane', object({ ...agentSelectors, source, lines }), 'provider'),
   'agent.prompt': method('Submit a guarded prompt to a specific agent session', 'input', 'pane', object({
     ...selectors, sessionId: str, text: str,
   }, ['sessionId', 'text']), 'provider', {
@@ -186,24 +186,35 @@ export type Method = keyof typeof methods;
 export type Params = Record<string, unknown>;
 export type Caller = { paneId?: string; terminal?: string };
 export type Target = { machine: string | null; spaceId: string; tabId?: string; paneId?: string; terminal?: string | null };
-export type AgentIdentity = { coreId: string; peerId?: string; terminalCreatedMs: number; harness: string; pid?: number };
+type ProcessIdentity = { coreId: string; peerId?: string; terminalCreatedMs: number };
+export type AgentIdentity = ProcessIdentity & (
+  | { harness: string; pid?: number; foregroundPid?: never }
+  | { harness?: never; pid: number; foregroundPid: number | null }
+);
 export type RendererCall = { method: string; params: Params; target?: Target; agent?: AgentIdentity };
 
-export function reportedIdentity(world: WorldSnapshot, target: Target): AgentIdentity | undefined {
+export function agentIdentity(world: WorldSnapshot, target: Target, allowScreen = false): AgentIdentity | undefined {
   const t = world.terminals.find(item => item.address === target.terminal);
-  if (!world.connected || !world.coreId || t?.state !== 'live' || typeof t.status?.app !== 'string' || !t.status.app ||
+  if (!world.connected || !world.coreId || t?.state !== 'live' || t.machine !== target.machine ||
       typeof t.created_ms !== 'number' || !Number.isSafeInteger(t.created_ms)) return;
   const peer = target.machine && world.machines.find(m => m.name === target.machine && m.connected)?.raw;
   const peerId = record(peer) && typeof peer.id === 'string' ? peer.id : undefined;
   if (target.machine && !peerId) return;
   const pid = record(t.raw) && typeof t.raw.pid === 'number' ? t.raw.pid : undefined;
-  return { coreId: world.coreId, peerId, terminalCreatedMs: t.created_ms, harness: t.status.app, pid };
+  const base = { coreId: world.coreId, peerId, terminalCreatedMs: t.created_ms };
+  if (typeof t.status?.app === 'string' && t.status.app) return { ...base, harness: t.status.app, pid };
+  if (!allowScreen || t.status || !pid || !Number.isSafeInteger(pid) || pid < 1 || !record(t.raw)) return;
+  const leader = t.raw.foreground;
+  if (leader == null) return { ...base, pid, foregroundPid: null };
+  if (record(leader) && typeof leader.pid === 'number' && Number.isSafeInteger(leader.pid) && leader.pid > 0)
+    return { ...base, pid, foregroundPid: leader.pid };
 }
 
 export function checkAgent(world: WorldSnapshot, target: Target, expected: AgentIdentity) {
-  const now = reportedIdentity(world, target);
+  const now = agentIdentity(world, target, expected.foregroundPid !== undefined);
   if (!now || now.coreId !== expected.coreId || now.peerId !== expected.peerId ||
-      now.terminalCreatedMs !== expected.terminalCreatedMs || now.pid !== expected.pid || now.harness !== expected.harness)
+      now.terminalCreatedMs !== expected.terminalCreatedMs || now.pid !== expected.pid ||
+      now.foregroundPid !== expected.foregroundPid || now.harness !== expected.harness)
     throw new AutomationError('target_gone', 'Agent or terminal changed');
 }
 export type Reply = { v: number; id: string; result?: unknown; error?: { code: string; message: string; retryable: boolean; details?: Params }; event?: string; seq?: number; data?: unknown };

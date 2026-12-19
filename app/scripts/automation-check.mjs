@@ -341,6 +341,14 @@ try {
   const background = call(['space', 'create', '--cwd', run.workDir, '--focus']);
   await wait(() => call(['pane', 'current', '--focused']).paneId === background.paneId, 'switch away from agent');
   assert.equal(call(['agent', 'explain', ...screenTarget]).matchedRule, 'screen_working_fallback');
+  assert.match(call(['agent', 'read', ...screenTarget]).text, /Working \(12s\)/);
+  assert.equal(call(['pane', 'current', '--focused']).paneId, background.paneId);
+  assert.equal(call(['agent', 'focus', ...screenTarget]).focused, true);
+  await wait(() => call(['pane', 'current', '--focused']).paneId === screenPane.paneId, 'focus detected agent');
+  assert.match(call(['agent', 'read', ...screenTarget, '--source', 'visible']).text, /Working \(12s\)/);
+  call(['pane', 'focus', '--pane', background.paneId]);
+  await wait(() => call(['pane', 'current', '--focused']).paneId === background.paneId, 'return to background');
+  assert.equal(cli(['agent', 'wait', ...screenTarget, '--until', 'working']).error.code, 'unavailable');
   assert.equal(cli(['agent', 'rename', ...screenTarget, '--name', 'unsafe']).error.code, 'unavailable');
   const settingsFile = join(run.appHome, 'settings.json');
   const selectLayout = layout => {

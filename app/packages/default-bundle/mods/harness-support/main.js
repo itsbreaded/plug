@@ -17,11 +17,11 @@ function reportedAgents(ctx, machine, candidates) {
     const address = parent.machine ? `${parent.machine}/${node.content.terminal}` : node.content.terminal;
     const terminal = terminals.get(address);
     const status = terminal?.status;
-    if (candidates && world.coreId && !parent.stale &&
-        (parent.machine === null || world.machines.some(m => m.name === parent.machine && m.connected && m.raw?.id)) &&
+    const peerId = parent.machine === null ? null : world.machines.find(m => m.name === parent.machine && m.connected)?.raw?.id;
+    if (candidates && world.coreId && !parent.stale && (parent.machine === null || peerId) &&
         terminal?.state === 'live' && !status &&
         Number.isSafeInteger(terminal.created_ms) && terminal.raw?.pid > 0 && executable(terminal)) {
-      candidates.push({ target: { ...parent, paneId: node.id, terminal: address }, terminal });
+      candidates.push({ target: { ...parent, paneId: node.id, terminal: address, coreId: world.coreId, peerId }, terminal });
     }
     if (!terminal || terminal.state === 'finished' || typeof status?.app !== 'string' || !status.app) return;
     results.push({ ...parent, paneId: node.id, terminal: address, harness: status.app,
@@ -58,10 +58,10 @@ function listAgents(ctx) {
     const live = reportedAgents(ctx, machine, current);
     if (before.coreId !== after.coreId) return live;
     // Polling can replace the snapshot during a worker round trip.
-    const key = (world, {target, terminal}) => JSON.stringify([target, terminal.created_ms, terminal.raw.pid,
-      terminal.raw.foreground?.pid, executable(terminal), terminal.title, world.machines.find(m => m.name === target.machine)?.raw?.id]);
-    const keys = new Set(current.map(item => key(after, item)));
-    const valid = new Set(candidates.filter(item => keys.has(key(before, item))).map(item => item.target));
+    const key = ({target, terminal}) => JSON.stringify([target, terminal.created_ms, terminal.raw.pid,
+      terminal.raw.foreground?.pid, executable(terminal), terminal.title]);
+    const keys = new Set(current.map(key));
+    const valid = new Set(candidates.filter(item => keys.has(key(item))).map(item => item.target));
     return live.concat(detected.filter(({target}) => valid.has(target)).map(item => item.row));
   });
 }
@@ -89,13 +89,11 @@ function startActivity(ctx) {
     const blockers = new Set();
     try {
       const agents = await listAgents(ctx);
-      const world = ctx.api.getState().world;
       for (const agent of agents) {
         if (agent.source === 'screen' && agent.visibleBlocker) blockers.add(agent.terminal);
       }
       rows = agents.filter(row => row.source === 'screen').map(row => ({
-        coreId: world.coreId, peerId: row.machine === null ? null :
-          world.machines.find(m => m.name === row.machine && m.connected)?.raw?.id,
+        coreId: row.coreId, peerId: row.peerId,
         address: row.terminal, createdMs: row.terminalCreatedMs, pid: row.pid, foregroundPid: row.foregroundPid,
         harness: row.harness, state: row.state,
       }));

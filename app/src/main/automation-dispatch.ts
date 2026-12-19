@@ -3,7 +3,7 @@ import { openScrollback } from './scrollback-editor';
 import { closeTarget } from '../shared/close-target';
 import { EventEmitter } from 'node:events';
 import type { LayoutNode, WorldSnapshot } from '@plug/sdk';
-import { checkAgent, reportedIdentity, type AgentIdentity, literalTerminalText, methods, providerMethods, protocol, record, validate, type Caller, type Method, type Params, type RendererCall, type Target } from '../shared/automation';
+import { checkAgent, agentIdentity, type AgentIdentity, literalTerminalText, methods, providerMethods, protocol, record, validate, type Caller, type Method, type Params, type RendererCall, type Target } from '../shared/automation';
 import { AutomationError } from '../shared/automation-error';
 import type { AutomationDispatch } from './automation-server';
 import { listPanes, qualifyAddress } from './doc-tree';
@@ -277,8 +277,8 @@ export class AutomationDispatcher {
     });
   }
 
-  private agentGuard(target: Resource, start: WorldSnapshot) {
-    const identity = reportedIdentity(start, target);
+  private agentGuard(target: Resource, start: WorldSnapshot, allowScreen = false) {
+    const identity = agentIdentity(start, target, allowScreen);
     if (!identity) throw new AutomationError('unavailable', 'Target has no live program report');
     const validateTarget = (world: WorldSnapshot) => {
       checkAgent(world, target, identity);
@@ -291,6 +291,14 @@ export class AutomationDispatcher {
       const entry = Array.isArray(entries) && entries.find(item => item.machine === target.machine &&
         item.spaceId === target.spaceId && item.tabId === target.tabId && item.paneId === target.paneId &&
         item.terminal === target.terminal);
+      if (identity.foregroundPid !== undefined) {
+        if (entry?.source !== 'screen') throw new AutomationError('unavailable', 'No current agent detection');
+        if (entry.coreId !== identity.coreId || entry.peerId !== (identity.peerId ?? null) ||
+            entry.terminalCreatedMs !== identity.terminalCreatedMs || entry.pid !== identity.pid ||
+            entry.foregroundPid !== identity.foregroundPid)
+          throw new AutomationError('target_gone', 'Screen detection belongs to another process');
+        return entry;
+      }
       if (!entry?.fresh) throw new AutomationError('unavailable', 'Agent report is no longer fresh');
       if (entry.terminalCreatedMs !== identity.terminalCreatedMs || (entry.pid ?? undefined) !== identity.pid || entry.harness !== identity.harness)
         throw new AutomationError('target_gone', 'Agent report belongs to another terminal or harness');
@@ -457,45 +465,19 @@ export class AutomationDispatcher {
         } }, context.signal);
       }
       if (method.startsWith('agent.')) {
-        const inspectScreen = target && (method === 'agent.get' || method === 'agent.explain') &&
-          !params.agent && !reportedIdentity(world, target);
-        const guard = target && !inspectScreen ? this.agentGuard(target, world) : undefined;
+        const allowScreen = !params.agent && ['agent.get', 'agent.explain', 'agent.read', 'agent.focus'].includes(method);
+        const guard = target ? this.agentGuard(target, world, allowScreen) : undefined;
         const scoped = target ? { machine: target.machine } : Object.hasOwn(params, 'machine') ? { machine: params.machine } : {};
         const entries = await this.renderer({ method: 'command.invoke', params: {
           owner: 'harness-support', command: 'agent.list', args: scoped,
         } }, context.signal);
         if (method === 'agent.list') return entries;
-        if (inspectScreen && target) {
-          const now = this.world.getSnapshot();
-          const start = world.terminals.find(t => t.address === target.terminal);
-          const current = now.terminals.find(t => t.address === target.terminal);
-          const peerId = (snapshot: WorldSnapshot) => {
-            const peer = snapshot.machines.find(item => item.name === target.machine && item.connected)?.raw;
-            return record(peer) ? peer.id : undefined;
-          };
-          const foregroundPid = (raw: Record<string, unknown>) => record(raw.foreground) ? raw.foreground.pid : null;
-          const placed = structure(now).panes.some(p => !p.stale && p.machine === target.machine &&
-            p.spaceId === target.spaceId && p.tabId === target.tabId && p.paneId === target.paneId &&
-            p.terminal === target.terminal);
-          const row = Array.isArray(entries) && entries.find(item => item.source === 'screen' &&
-            item.machine === target.machine && item.spaceId === target.spaceId && item.tabId === target.tabId &&
-            item.paneId === target.paneId && item.terminal === target.terminal);
-          if (!row || !placed || !start || start.status || start.state !== 'live' ||
-              !current || current.status || current.state !== 'live' || !now.connected ||
-              !world.coreId || now.coreId !== world.coreId || current.created_ms !== row.terminalCreatedMs ||
-              (target.machine !== null && (!peerId(world) || peerId(world) !== peerId(now))) ||
-              start.created_ms !== current.created_ms || !record(start.raw) || start.raw.pid !== row.pid ||
-              !record(current.raw) || current.raw.pid !== row.pid ||
-              foregroundPid(start.raw) !== row.foregroundPid || foregroundPid(current.raw) !== row.foregroundPid)
-            throw new AutomationError('unavailable', 'No current agent detection');
-          return row;
-        }
         if (!guard || !target) throw new AutomationError('target_gone', 'Agent target is unavailable');
         const state = guard.validateTarget(this.world.getSnapshot());
         const entry = guard.report(entries);
         if (params.agent !== undefined && entry.name !== params.agent)
           throw new AutomationError('target_gone', 'Agent name changed');
-        if (entry.state !== state) throw new AutomationError('unavailable', 'Agent state changed during the request');
+        if (guard.identity.foregroundPid === undefined && entry.state !== state) throw new AutomationError('unavailable', 'Agent state changed during the request');
         if (method === 'agent.get' || method === 'agent.explain') return entry;
         if (method === 'agent.rename') {
           context.signal.throwIfAborted();
