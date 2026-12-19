@@ -23,7 +23,7 @@ For protocol methods, events and fields, see [reference research](research/herdr
 
 ## Sharing with herdr-app desktop
 
-See [subagent terminals](subagents.md#terminal-model) for how core parent links relate to pane placement (D-156). Only explicit Plug `terminal.kill` performs the [hidden descendant walk](subagents.md#focus-peek-and-lifetime) under D-157. Structural close and launch rollback continue to use single-target core calls.
+See [subagent terminals](subagents.md#terminal-model) for how core parent links relate to pane placement (D-156). For [explicit placement](subagents.md#helper-placement) (D-203), core `terminal.keep` controls recovery while the shared document records the pane. Parent lifetime flags remain unchanged. Only explicit Plug `terminal.kill` performs the [hidden descendant walk](subagents.md#focus-peek-and-lifetime) under D-157. Structural close and launch rollback continue to use single-target core calls.
 
 **Accepted (D-141).** When a successful terminal list no longer contains a bound terminal, quietly omit that pane from the displayed tree. Promote surviving siblings into collapsed slots and normalize the remaining sizes. Omit Tabs and Spaces emptied by removal. Preserve deliberately empty Spaces, mod panes and pending remote launches. Do not write this projection to the shared document. For explicit close, bind the displayed descendants and any omitted bindings at selection. Reject changes before the first write and on retry. Recheck missing terminals against a fresh list and exclude them from cleanup. Report failed kills without repeating the removal. See [workspace restore](storage-and-restore.md#workspace-restore).
 

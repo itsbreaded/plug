@@ -314,9 +314,10 @@ function useGlobalKeys(kernel: Kernel): void {
         }
         return;
       }
-      if (document.querySelector('.plug-overlay')) return;
       const target = event.target;
       const targetElement = target instanceof Element ? target : null;
+      const transient = targetElement?.closest<HTMLElement>('[data-plug-transient]')?.dataset.plugTerminalAddress;
+      if (!transient && document.querySelector('.plug-overlay')) return;
       const inTerminal = !!targetElement?.closest('.terminal-surface');
       if (!inTerminal && (isEditableTarget(target) || targetElement?.closest('[data-plug-keys-local]'))) return;
       const selectionOwner = kernel.manager.getSelectionOwner();
@@ -353,9 +354,13 @@ function useGlobalKeys(kernel: Kernel): void {
       if (action) {
         event.preventDefault();
         event.stopPropagation();
-        void kernel.dispatchAction(action);
+        // A temporary viewer must never send a paste or close to the covered pane.
+        if (transient) {
+          if (action.startsWith('terminal.')) void kernel.dispatchTransientAction(action, transient);
+        } else void kernel.dispatchAction(action);
         return;
       }
+      if (transient) return;
       const command = chord && kernel.layoutShortcut(chord);
       if (command) {
         event.preventDefault();

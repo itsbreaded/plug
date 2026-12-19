@@ -206,3 +206,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-200 | 2026-12-18 | Place [Terminal background](experience.md#settings) above Terminal font, superseding only the section order in D-195. | Owner |
 | D-201 | 2026-12-18 | Make the [background choices](experience.md#settings) and their effects clear across Plain, Gradient, Image and inherited artwork. | Owner |
 | D-202 | 2026-12-18 | Preserve the display title of an [imported plugin](mods.md#editable-desktop-imports), including Files & Git. | Owner |
+| D-203 | 2026-12-18 | Offer [helper placement](subagents.md#helper-placement) from the default peek, including temporary viewing and sending a placed helper back to the background. | Owner |

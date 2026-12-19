@@ -57,6 +57,62 @@ try {
   assert.equal(await ev("q('.plug-agent-mark').classList.contains('idle')"), true);
   assert.deepEqual(await ev("Array.from(document.querySelectorAll('.plug-helper-label'),e=>e.innerText)"), ['review', 'tests', 'docs']);
   await shot('expanded');
+  const getChild = () => JSON.parse(hcCommand(['get', child], run.env).stdout);
+  const original = getChild();
+  const originalPane = await ev('k.getActiveAddress()');
+  const openChild = async () => {
+    await click('[data-helper=' + child + ']');
+    await wait("!!q('.plug-helper-peek [data-helper-place=tab]')");
+  };
+  for (const place of ['show', 'right', 'down', 'tab']) {
+    await openChild();
+    if (place !== 'tab') {
+      await click('.plug-helper-placement .plug-tab-add');
+      await wait("!!q('.plug-helper-placement :popover-open')");
+      if (place === 'show') await shot('placements');
+    }
+    await click('[data-helper-place=' + place + ']');
+    if (place === 'show') {
+      await wait(`!!q('[data-helper-temporary=${child}] .terminal-surface')`);
+      assert.equal(await ev('JSON.stringify(k.getState().world.docs)'), before);
+      await wait(`k.manager.getInputOwner()==='${child}'`);
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'q', code: 'KeyQ', text: 'q' });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'q', code: 'KeyQ' });
+      await sleep(250);
+      assert.match(hcCommand(['read', '--lines', '0', child], run.env).stdout, /input-q/);
+      // Catch paste before IPC so this exercise never reads the user's clipboard.
+      await ev(`window.pastes=[];window.savedBridge=k.bridge;k.bridge={
+        ...savedBridge,action:async(name,args)=>{pastes.push([name,args.address])}
+      };true`);
+      try {
+        await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'v', code: 'KeyV', modifiers: 10 });
+        await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'v', code: 'KeyV', modifiers: 10 });
+        assert.deepEqual(await ev('pastes'), [['terminal.paste', child]]);
+      } finally {
+        await ev('k.bridge=savedBridge;true');
+      }
+      await shot('temporary');
+      await click('[data-helper-back]');
+      await wait("!q('[data-helper-temporary]')");
+    } else {
+      await wait(`k.getActiveAddress()==='${child}' && !!q('[data-helper-park=${child}]')`);
+      assert.equal(getChild().keep, true);
+      if (place !== 'tab') {
+        const axis = place === 'right' ? 'x' : 'y';
+        assert.ok(await ev(`q('[data-plug-terminal-address=${child}]').getBoundingClientRect().${axis} >
+          q('[data-plug-terminal-address=${originalPane}]').getBoundingClientRect().${axis}`));
+      }
+      await shot(place);
+      await click('[data-helper-park=' + child + ']');
+      await wait(`k.getActiveAddress()==='${originalPane}' && !q('[data-helper-park=${child}]')`);
+    }
+    const current = getChild();
+    assert.equal(current.created_ms, original.created_ms);
+    assert.equal(current.parent, parent);
+    assert.equal(current.keep, false);
+    assert.equal(current.state, 'live');
+    console.log('Verified helper placement', place);
+  }
   await ev("k.getApi().openOverlay('settings')");
   await wait("!!q('#plug-helpers')");
   await ev("q('#plug-helpers').value='folded';q('#plug-helpers').dispatchEvent(new Event('change',{bubbles:true}))");
@@ -91,7 +147,7 @@ try {
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'w', code: 'KeyW', text: 'w' });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'w', code: 'KeyW' });
   await wait("!q('[data-helper]') && !!q('.plug-agent-section-head.working')");
-  await click('.plug-helper-peek button');
+  await click('.plug-helper-peek [data-helper-close]');
   await wait("!q('.plug-helper-peek')");
   assert.match(hcCommand(['read', '--lines', '0', nested], run.env).stdout, /input-w/);
   assert.doesNotMatch(hcCommand(['read', '--lines', '0', parent], run.env).stdout, /input-w/);
@@ -99,7 +155,7 @@ try {
   await wait("!!q('[data-helper]')");
   await click('[data-helper=' + child + ']');
   await wait("!!q('.plug-helper-peek')");
-  await click('.plug-helper-peek button');
+  await click('.plug-helper-peek [data-helper-close]');
   await click('.plug-agent-sort');
   await click('.plug-agent-sort-menu button:last-child');
   await wait("q('.plug-agent-section-label').innerText==='Development' && !!q('[data-helper]')");

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { agentFamilies } from '../packages/default-bundle/layouts/default.js';
+import * as H from '../src/renderer/src/app/world-utils';
+import { agentFamilies, helperDestination } from '../packages/default-bundle/layouts/default.js';
 
 const term = (address: string, parent?: string, state?: string) =>
   ({ address, parent, state: 'live', status: { state } });
@@ -41,4 +42,19 @@ it('bounds guides and terminates on cycles, missing parents and very deep snapsh
   expect(families[0].helpers).toHaveLength(9999);
   expect(families[0].helpers.at(-1).guides).toHaveLength(4);
   expect(families[1].helpers).toHaveLength(1);
+});
+
+it('keeps on the helper machine, preferring the active Space then the nearest placed ancestor', () => {
+  const space = (id: string) => ({
+    id, tabs: [{ id, root: { id, type: 'block', content: { terminal: id } } }],
+  });
+  const peer = { machine: 'peer', spaces: [space('t1'), space('t2')] };
+  const world = { docs: [peer], terminals: [term('peer/t3', 'peer/t2'), term('peer/t2', 'peer/t1')] };
+  const helper = { machine: 'peer', parent: 'peer/t3' };
+  const local = { spaceEntry: { machine: null } };
+  const active = { spaceEntry: { machine: 'peer', space: space('t1') } };
+  expect(helperDestination(world, active, helper, H)).toBe(active.spaceEntry);
+  expect(helperDestination(world, local, helper, H)?.space.id).toBe('t2');
+  expect(helperDestination(world, local, { ...helper, parent: 'missing' }, H)?.space.id).toBe('t1');
+  expect(helperDestination({ ...world, docs: [] }, local, helper, H)).toBeUndefined();
 });

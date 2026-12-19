@@ -60,6 +60,17 @@ Blocked
 - **Local view.** Store the Appearance preference and up to 256 recent family overrides per Layout, keyed by core, address and creation time. Restore across reload and restart, prune obsolete identities, and bound indentation at narrow widths. Use keyboard-operable controls with accessible labels and expanded state. Keep active row, scroll and keyboard focus stable during reorder. Reuse one projection for visible rows, focus navigation and notification targets. Opening a parent never marks descendants seen.
 - Apply normal notification preferences to the individual terminal, with enough parent and machine context to distinguish repeated names. A family changing groups MUST NOT generate a second alert or reset the parent's elapsed time. Where compact rail navigation is available, keep placed agents flat in their existing order. The full list supplies the tree.
 
+## Helper placement
+
+**Accepted (D-203).** The default Layout offers these actions from a live background helper's peek.
+
+- **Keep as tab** opens the same terminal in the active Space on its machine. If another machine is active, prefer an ancestor's Space on the helper's machine, then the first available Space there.
+- **Split right** and **Split down** place it beside the current pane on the same machine.
+- **Show in current pane** temporarily gives the helper input focus in the current pane locally. Back or Shift+Escape returns to the original terminal. Switching away clears this view. No shared placement changes.
+- **Send back** on a placed helper removes its pane and returns the helper to the background. Prefer the previous terminal for focus, then the parent when available. Ordinary pane close keeps its usual behavior.
+
+Shared moves reuse the existing terminal and parent link. Verify the core, machine, address, creation time, live parent reference and destination before changing placement. Reject ambiguous or stale bindings. Coordinate the shared document edit with core's keep flag and clear matching desktop placement labels when sending back. On conflict, check the current binding before attempting metadata recovery. These separate requests cannot be atomic.
+
 ## Focus, peek and lifetime
 
 **Required.** Revalidate the exact live target on activation. Focus an existing pane wherever it lives, including another machine or Space. For multiple placements prefer the current placement then deterministic shared order. Use a local terminal peek for a helper without a pane. Route applicable notification clicks through the same resolver. Do not attach a different terminal if the target disappeared.

@@ -102,6 +102,8 @@ Grey areas still to settle in OQ-010: whether machine management is a bundled pl
 
 ## Terminal subsystem
 
+A focused transient terminal owns terminal input and clipboard shortcuts. Suppress structural shortcuts targeting the underlying pane during [helper viewing](subagents.md#helper-placement) (D-203).
+
 **Terminal backgrounds (D-190, D-198).** Panes and the live palette resolve one shared client background. [TerminalPane](../app/src/renderer/src/app/TerminalPane.tsx) layers artwork behind the transparent default cells. Text, explicit cell colors, input and terminal lifetime remain independent. The renderer shares decoded images and object URLs by local file path while mounted and revokes URLs on last release. [Background colors](mods.md#theme) use the shared image decode or gradient stops, including temporary Layout previews (D-201). The renderer validates sampled tokens and applies the saved hue to the result when following the image (D-199). A missing or invalid image leaves the normal terminal surface visible. The bundled Layout owns [configuration](experience.md#settings).
 
 - **Accepted and implemented:** the kernel owns the Ghostty/libghostty terminal surface, including Kitty virtual placements (`U=1` / `U+10EEEE`). xterm.js was rejected for v1; herdr-core is not patched, forked or modified (D-003, D-004, D-025; OQ-T02 resolved).

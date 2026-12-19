@@ -477,6 +477,11 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-helper-fold.working { color:var(--plug-working); }
 .plug-helper-fold.done { color:var(--plug-done); }
 .plug-helper-fold:not(:disabled):hover { color:var(--plug-foreground); background:var(--plug-hover); }
+.plug-helper-placement { display:inline-flex; align-items:stretch; flex:none; }
+.plug-helper-placement > .plug-btn:has(+ button) { border-radius:5px 0 0 5px; }
+.plug-helper-placement .plug-tab-add { display:grid; place-items:center; padding:0 4px; border:1px solid var(--plug-border); border-left:0; border-radius:0 5px 5px 0; color:var(--plug-foreground); background:var(--plug-selected); }
+.plug-helper-placement .plug-tab-add:hover { background:var(--plug-hover); }
+.plug-helper-error { color:var(--plug-danger); font-size:11px; white-space:normal; }
 .plug-helper-peek::backdrop { background:var(--plug-scrim); }
 .plug-helper-peek { padding:0; margin:auto; display:grid; grid-template-rows:auto minmax(0,1fr); width:min(1000px,94vw); height:80vh; background:var(--plug-background); border:1px solid var(--plug-border); border-radius:8px; overflow:hidden; color:var(--plug-foreground); }
 .plug-helper-peek header { display:flex; align-items:center; gap:8px; padding:6px 10px; background:var(--plug-chrome); border-bottom:1px solid var(--plug-border); }
@@ -642,6 +647,20 @@ export function agentFamilies(terminals, listed) {
     }
   }
   return Array.from(agents.keys(), address => families.get(address)).filter(Boolean);
+}
+
+export function helperDestination(world, active, helper, H) {
+  if (active.spaceEntry?.machine === helper.machine) return active.spaceEntry;
+  const spaces = H.listSpaces(world).filter(entry => entry.machine === helper.machine);
+  const terminals = new Map(world.terminals.map(t => [t.address, t]));
+  const seen = new Set();
+  for (let id = helper.parent; id && !seen.has(id); id = terminals.get(id)?.parent) {
+    seen.add(id);
+    const pane = H.findPaneByAddress(world, id);
+    const entry = pane && spaces.find(s => s.key === pane.spaceKey);
+    if (entry) return entry;
+  }
+  return spaces[0];
 }
 
 function helperLabel(t) {
@@ -1047,6 +1066,7 @@ export default function createLayout(api) {
 
   const PluginMenu = React.createContext(null);
   const AgentActivity = React.createContext(null);
+  const HelperPlacement = React.createContext(null);
   const sameView = (first, second) => first?.pluginId === second?.pluginId && first?.contributionId === second?.contributionId && first?.itemId === second?.itemId;
   const activePlacement = (active) => ({
     machine: active.machine, spaceKey: active.spaceEntry?.key, tabKey: active.tabEntry?.tabKey,
@@ -1369,6 +1389,29 @@ export default function createLayout(api) {
     const modPane = !node.content.terminal && node.content.mod
       ? html`<div className="plug-empty-state"><strong>${node.content.mod}</strong><span>Mod pane</span></div>`
       : null;
+    const controls = React.useContext(HelperPlacement);
+    const temporary = isActive && controls?.temporary;
+    if (temporary) return html`<div ref=${paneRef} className="plug-pane active" data-plug-pane-id=${node.id}
+      data-plug-keys-local="" data-helper-temporary=${temporary.address}
+      onKeyDownCapture=${event => {
+        if (event.shiftKey && event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          controls.back();
+        }
+      }}>
+      <div className="plug-pane-header" style=${{cursor:'default'}}>
+        <${ProgramIcon} program=${terminalProgram(temporary)} />
+        <span className="plug-helper-label">${helperLabel(temporary)}</span>
+        <span className="plug-pane-tools">
+          <button type="button" className="plug-btn small" data-helper-back=""
+            title="Return to original terminal (Shift+Escape)" onClick=${controls.back}>Back</button>
+        </span>
+      </div>
+      <div className="plug-pane-body">
+        <${TerminalPane} address=${temporary.address} transient=${true} active=${true} autoFocus=${true} />
+      </div>
+    </div>`;
     const isDropTarget = !!(drag && drag.sourceId !== node.id && drag.targetId === node.id && drag.zone);
     return html`<div
       ref=${paneRef}
@@ -1411,6 +1454,10 @@ export default function createLayout(api) {
         </span>
         <span className="plug-pane-tools">
           <${AgentStatus} tone=${tone} />
+          ${terminal?.parent && terminal.state === 'live' && html`<button type="button"
+            className="plug-btn small" data-helper-park=${address} disabled=${controls.pending}
+            title="Remove this pane and keep the helper running under its parent"
+            onClick=${() => controls.park(terminal, spaceEntry, tabEntry, node)}>Send back</button>`}
           <span className="plug-pane-actions">
             <span className="plug-pane-buttons">
               <button type="button" className="plug-pane-btn" title=${shortcutHint('Split right', 'pane.split:right')} onClick=${(e) => { e.stopPropagation(); split('right'); }}>◫</button>
@@ -3771,7 +3818,7 @@ export default function createLayout(api) {
     </div>`;
   }
 
-  function HelperPeek({ terminal, close }) {
+  function HelperPeek({ terminal, close, destination, canSplit, canShow, place, pending, error }) {
     const dialog = useRef(null);
     React.useLayoutEffect(() => {
       const el = dialog.current;
@@ -3795,9 +3842,26 @@ export default function createLayout(api) {
           <${ProgramIcon} program=${terminalProgram(terminal)} />
           <strong className="plug-helper-label">${helperLabel(terminal)}</strong>
           <span className="plug-hint">${terminal.address}</span>
-          <button type="button" className="plug-btn small" title="Close helper (Shift+Escape)" onClick=${close}>Close</button>
+          ${destination && html`<span className="plug-helper-placement">
+            <button type="button" className="plug-btn small" disabled=${pending} data-helper-place="tab"
+              title=${'Keep in ' + spaceTitle(destination.space) + (destination.machine ? ' on ' + destination.machine : '')}
+              onClick=${() => place('tab')}>Keep as tab</button>
+            ${!pending && (canShow || canSplit) && html`<${Overflow} label="More helper placements"
+              icon=${html`<${Icon} name="chevron-down" size=${12} />`}>
+              ${canSplit && [['right', 'Split right'], ['down', 'Split down']].map(([id, label]) =>
+                html`<button type="button" className="plug-btn small" key=${id}
+                  data-helper-place=${id} onClick=${() => place(id)}>${label}</button>`)}
+              ${canShow && html`<button type="button" className="plug-btn small"
+                data-helper-place="show" onClick=${() => place('show')}>Show in current pane</button>`}
+            <//>`}
+          </span>`}
+          <button type="button" className="plug-btn small" data-helper-close=""
+            title="Close helper (Shift+Escape)" disabled=${pending} onClick=${close}>Close</button>
         </header>
-        <${TerminalPane} address=${terminal.address} transient=${true} active=${true} />
+        <div style=${{display:'flex',flexDirection:'column',minHeight:0}}>
+          ${error && html`<div className="plug-helper-error" role="alert">${error}</div>`}
+          <${TerminalPane} address=${terminal.address} transient=${true} active=${true} />
+        </div>
       </dialog>
     </div>`;
   }
@@ -3838,7 +3902,11 @@ export default function createLayout(api) {
     const { pluginRevision } = api.useKernelState();
     const overlayName = api.useOverlay();
     const [peek, setPeek] = useState(null);
+    const [pending, setPending] = useState(false);
+    const [placementError, setPlacementError] = useState(null);
+    const returnTo = useRef(new Map());
     const openHelper = (target) => {
+      setPlacementError(null);
       const snapshot = api.getState().world;
       const current = H.terminalForAddress(snapshot, target.address);
       if (!snapshot.connected || current?.state !== 'live' || current.created_ms !== target.created_ms) return;
@@ -3852,7 +3920,60 @@ export default function createLayout(api) {
     const candidate = peek && H.terminalForAddress(world, peek.address);
     const helper = candidate?.state === 'live' && candidate.created_ms === peek.created &&
       world.connected && world.coreId === peek.core && !overlayName &&
-      !H.findPaneByAddress(world, peek.address) ? candidate : null;
+      !H.findPaneByAddress(world, peek.address) &&
+      (!peek.inline || (peek.inline.tab === active.tabEntry?.tabKey && peek.inline.pane === active.pane?.id &&
+        peek.inline.address === active.address && !selectedView)) ? candidate : null;
+    const destination = helper && helperDestination(world, active, helper, H);
+    const canShow = !!(active.address && active.pane && active.tabEntry && !selectedView && !overlayName);
+    const canSplit = canShow && active.machine === helper?.machine;
+    const helperKey = t => JSON.stringify([world.coreId, t.address, t.created_ms]);
+    const back = () => {
+      setPeek(null);
+      api.focusPane(active.spaceEntry.key, active.tabEntry.tab.id, active.pane.id);
+    };
+    const changePlacement = async (t, place, entry, tab, pane) => {
+      if (pending) return;
+      const park = place === 'park';
+      const key = helperKey(t);
+      if (place === 'show') {
+        closeDock();
+        setPeek({ ...peek, inline: { tab: tab.tabKey, pane: pane.id, address: active.address } });
+        return;
+      }
+      setPending(true);
+      setPlacementError(null);
+      try {
+        const result = await api.action(park ? 'terminal.park' : 'terminal.keep', {
+          address: t.address, parent: t.parent, created_ms: t.created_ms, coreId: world.coreId,
+          machine: entry.machine, spaceId: entry.space.id, place,
+          tabId: tab?.tab.id, paneId: pane?.id, anchor: pane?.content.terminal,
+        });
+        if (!result.refreshed) throw Error('Placement saved. Waiting for the workspace to refresh.');
+        if (park) {
+          const previous = returnTo.current.get(key);
+          returnTo.current.delete(key);
+          const snapshot = api.getState().world;
+          const focus = [previous, t.parent].find(id => id && H.findPaneByAddress(snapshot, id));
+          if (focus) api.focusTerminalAddress(focus);
+        } else {
+          if (returnTo.current.size >= 128) returnTo.current.delete(returnTo.current.keys().next().value);
+          returnTo.current.set(key, active.address);
+          setSelectedView(null);
+          closeDock();
+          setPeek(null);
+          api.focusPane(entry.key, result.tabId, result.paneId);
+        }
+      } catch (error) {
+        if (park) api.notify({ title: 'Could not send helper back', body: String(error), tone: 'error' });
+        else setPlacementError(String(error));
+      } finally {
+        setPending(false);
+      }
+    };
+    const placementControls = {
+      temporary: peek?.inline && helper, back, pending,
+      park: (terminal, entry, tab, pane) => changePlacement(terminal, 'park', entry, tab, pane),
+    };
     React.useLayoutEffect(() => {
       if (peek && !helper) setPeek(null);
     }, [peek, helper]);
@@ -4035,7 +4156,7 @@ export default function createLayout(api) {
     };
     const activeTab = active.tabEntry;
     const activeSpace = active.spaceEntry;
-    return html`<${AgentActivity.Provider} value=${activity}><${PluginMenu.Provider} value=${showMenu}><div className="plug-shell" ref=${shell}>
+    return html`<${HelperPlacement.Provider} value=${placementControls}><${AgentActivity.Provider} value=${activity}><${PluginMenu.Provider} value=${showMenu}><div className="plug-shell" ref=${shell}>
       <aside className=${`plug-sidebar${collapsed ? ' collapsed' : ''}${dragWidth !== null ? ' resizing' : ''}`}
         style=${{ width: `${width}px` }}>
         <${Sidebar}
@@ -4103,7 +4224,10 @@ export default function createLayout(api) {
           </details>` : null}
         </div>
       </div>
-      ${helper && html`<${HelperPeek} key=${helper.address} terminal=${helper} close=${() => setPeek(null)} />`}
+      ${helper && !peek.inline && html`<${HelperPeek} key=${helper.address} terminal=${helper}
+        close=${() => { if (!pending) setPeek(null); }} pending=${pending} error=${placementError}
+        destination=${destination} canShow=${canShow} canSplit=${canSplit}
+        place=${place => changePlacement(helper, place, destination, active.tabEntry, active.pane)} />`}
       <${SearchOverlays} revealWorkspace=${() => { setSelectedView(null); closeDock(); }} />
       ${overlayView?.unframed ? overlayViews : overlayViews.length ? html`<div className="plug-overlay" onKeyDown=${(event) => {
         if (event.key !== 'Tab') return;
@@ -4136,7 +4260,7 @@ export default function createLayout(api) {
       ${overlayName === 'space-folder' ? html`<${NewSpaceModal} initialMachine=${active.machine || ''} onClose=${() => api.openOverlay(null)} />` : null}
       ${renameTarget ? html`<${RenameModal} target=${renameTarget} onClose=${() => setRenameTarget(null)} />` : null}
       ${closeTarget ? html`<${ConfirmSpaceClose} entry=${closeTarget} close=${() => setCloseTarget(null)} />` : null}
-    </div></${PluginMenu.Provider}></${AgentActivity.Provider}>`;
+    </div></${PluginMenu.Provider}></${AgentActivity.Provider}></${HelperPlacement.Provider}>`;
   }
 
   DefaultLayout.effectiveArrangement = applyLocalLayout;

@@ -16,6 +16,52 @@ const setup = (request: (method: string, params?: Record<string, unknown>) => un
   return { service, rpc };
 };
 
+describe('placing a running helper', () => {
+  const target = { address: 't2', parent: 't1', coreId: null, created_ms: 12,
+    spaceId: 's', tabId: 's-tab', paneId: 'p', place: 'right', anchor: 't1' };
+
+  function fixture() {
+    const helper = { ...target, state: 'live', keep: false, labels: {} };
+    const doc = { spaces: [space('s', [leaf('p', 't1')])] };
+    const { service } = setup(() => {});
+    const writes: boolean[] = [];
+    const rpc = vi.fn(async (method: string, params: Record<string, unknown>) => {
+      if (method === 'terminal.list') return { terminals: [structuredClone(helper)] };
+      if (method === 'doc.get') return { version: 1, value: structuredClone(doc) };
+      if (method === 'terminal.keep') {
+        helper.keep = Boolean(params.keep);
+        writes.push(helper.keep);
+        return helper;
+      }
+      if (method === 'doc.set') {
+        doc.spaces[0]!.tabs[0]!.root.children = [leaf('p', 't3')];
+        throw conflict();
+      }
+      throw Error('Unexpected call ' + method);
+    });
+    Object.assign(service, { client: { isConnected: true, request: rpc } });
+    return { service, rpc, helper, doc, writes };
+  }
+
+  it('restores keep after a split destination changes during commit without touching the process', async () => {
+    const { service, rpc, writes } = fixture();
+    await expect(service.action('terminal.keep', target)).rejects.toThrow('destination changed');
+    expect(writes).toEqual([true, false]);
+    expect(rpc.mock.calls.map(([method]) => method)).not.toContain('terminal.kill');
+  });
+
+  it('refuses stale helpers, wrong machines and duplicate placements before mutation', async () => {
+    const { service, doc, rpc } = fixture();
+    await expect(service.action('terminal.keep', { ...target, created_ms: 11 })).rejects.toThrow('changed');
+    await expect(service.action('terminal.keep', { ...target, machine: 'peer' })).rejects.toThrow('Invalid');
+    doc.spaces[0]!.tabs[0]!.root.children.push(leaf('another', 't2'));
+    await expect(service.action('terminal.keep', target)).rejects.toThrow('already has');
+    doc.spaces[0]!.tabs[0]!.root.children.push(leaf('third', 't2'));
+    await expect(service.action('terminal.park', { ...target, paneId: 'another' })).rejects.toThrow('multiple');
+    expect(rpc.mock.calls.every(([method]) => ['terminal.list', 'doc.get'].includes(method))).toBe(true);
+  });
+});
+
 describe('explicit terminal kill', () => {
   function tree() {
     const terminal = (address: string, parent?: string) => ({

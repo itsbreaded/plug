@@ -26,6 +26,7 @@ import {
   newId,
   normalizeDoc,
   parseAddress,
+  placeHelper,
   qualifyAddress,
   removePaneNode,
   splitPaneNode,
@@ -1011,6 +1012,9 @@ export class WorldService extends EventEmitter {
         return this.closeStructure('pane', args);
       case 'terminal.kill':
         return this.actionTerminalKill(args);
+      case 'terminal.keep':
+      case 'terminal.park':
+        return this.actionHelperPlacement(args, name === 'terminal.park');
       case 'terminal.pin': {
         const address = argString(args, 'address');
         const client = this.client;
@@ -1439,6 +1443,81 @@ export class WorldService extends EventEmitter {
       return { changed: true, value: doc, result: undefined };
     });
     return { ok: true, refreshed: await this.refreshAfterMutation() };
+  }
+
+  private async actionHelperPlacement(args: Record<string, unknown>, park: boolean) {
+    const address = argString(args, 'address');
+    const { machine, localId } = parseAddress(address);
+    const place = park ? 'park' : argString(args, 'place', 'tab');
+    if (place !== 'tab' && place !== 'right' && place !== 'down' && !(park && place === 'park'))
+      throw Error('Invalid helper placement.');
+    if (!address || machine !== (args.machine ?? null) || !Number.isSafeInteger(args.created_ms))
+      throw Error('Invalid helper destination or identity.');
+    const client = this.client;
+    if (!client?.isConnected) throw Error('Core not connected.');
+    const verify = async () => {
+      const list = await client.request<RawListResult>('terminal.list', { all: false });
+      const terminal = list.terminals.find(t => t.address === address);
+      if (client !== this.client || !client.isConnected || args.coreId !== this.snapshot.coreId ||
+          !terminal?.parent || terminal.parent !== args.parent || terminal.state !== 'live' ||
+          terminal.created_ms !== args.created_ms || typeof terminal.keep !== 'boolean')
+        throw Error('The helper changed or disconnected. Reopen it and try again.');
+      return terminal;
+    };
+    const spaceId = argString(args, 'spaceId');
+    const tabId = argString(args, 'tabId');
+    const paneId = argString(args, 'paneId');
+    const anchor = argString(args, 'anchor');
+    let changedKeep = false;
+    let cleared: Record<string, string> | undefined;
+    try {
+      const result = await this.withDoc(machine, async doc => {
+        const t = await verify();
+        const position = placeHelper(doc, localId, { spaceId, tabId, paneId, place, anchor },
+          t.name || t.template || address);
+        const labels = t.labels ?? {};
+        if ((labels['herdr.space'] && labels['herdr.space'] !== spaceId) ||
+            (labels['herdr.tab'] && labels['herdr.tab'] !== position.tabId))
+          throw Error('Another client has assigned this helper to a different location.');
+        // Clear adoption labels before parking so desktop cannot immediately re-adopt it.
+        if (park && (labels['herdr.space'] || labels['herdr.tab'])) {
+          const saved = { 'herdr.space': labels['herdr.space'] || '', 'herdr.tab': labels['herdr.tab'] || '' };
+          await client.request('terminal.label', { terminal: address, labels: { 'herdr.space': '', 'herdr.tab': '' } });
+          cleared = saved;
+        }
+        if (t.keep !== !park) {
+          await client.request('terminal.keep', { terminal: address, keep: !park });
+          changedKeep = true;
+        }
+        if (changedKeep || cleared) await verify();
+        return { changed: true, result: position };
+      });
+      return { ...result, refreshed: await this.refreshAfterMutation() };
+    } catch (error) {
+      // A lost acknowledgement may mean the placement already committed.
+      // Only undo our own metadata when the original binding still holds.
+      if (changedKeep || cleared) {
+        try {
+          const spaces = await this.currentDocSpaces(machine);
+          const bound = spaces.some(s => s.tabs.some(tab =>
+            listPanes(tab.root).some(p => p.content.terminal === localId)));
+          const t = await verify();
+          if (bound === park) {
+            if (changedKeep && t.keep === !park)
+              await client.request('terminal.keep', { terminal: address, keep: park });
+            if (cleared && !t.labels?.['herdr.space'] && !t.labels?.['herdr.tab'])
+              await client.request('terminal.label', { terminal: address, labels: cleared });
+          }
+        } catch (rollback) {
+          throw new AutomationError('partial_effect', 'Could not verify helper placement after an error. Check its current location.', {
+            cause: errorMessage(error), rollback: errorMessage(rollback),
+          });
+        } finally {
+          await this.refreshAfterMutation();
+        }
+      }
+      throw error;
+    }
   }
 
   // Only explicit kill walks the family. Ordinary close and rollback must let

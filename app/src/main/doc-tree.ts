@@ -119,6 +119,42 @@ export function findPaneByTerminal(
   return null;
 }
 
+/** Change the placement of an existing child without launching or closing a PTY. */
+export function placeHelper(doc: SpaceDocValue, localId: string, target: {
+  spaceId: string; tabId: string; paneId: string; anchor: string; place: 'tab' | 'right' | 'down' | 'park';
+}, name: string) {
+  const { spaceId, tabId, paneId, place } = target;
+  const space = doc.spaces.find(s => s.id === spaceId);
+  if (!space) throw Error('The destination Space is no longer available.');
+  const bindings = doc.spaces.flatMap(s => s.tabs.flatMap(tab =>
+    listPanes(tab.root).filter(p => p.content.terminal === localId)));
+  if (place === 'park') {
+    const hit = findPaneInDoc(doc, spaceId, tabId, paneId);
+    if (!hit || bindings.length !== 1 || bindings[0] !== hit.pane)
+      throw Error('The helper moved or is visible in multiple panes.');
+    const { node } = removePaneNode(hit.tab.root, paneId);
+    if (node) hit.tab.root = node;
+    else space.tabs = space.tabs.filter(tab => tab !== hit.tab);
+    return { spaceId, tabId, paneId };
+  }
+  if (bindings.length) throw Error('This helper already has a pane.');
+  const block: PaneBlock = {
+    type: 'block', id: newId('p'), content: { terminal: localId }, size: { weight: 1 },
+  };
+  if (place === 'tab') {
+    const id = newId('tb');
+    space.tabs.push({ id, name, root: { id, type: 'row', children: [block] } });
+    return { spaceId, tabId: id, paneId: block.id };
+  }
+  const hit = findPaneInDoc(doc, spaceId, tabId, paneId);
+  if (!target.anchor || hit?.pane.content.terminal !== target.anchor)
+    throw Error('The split destination changed.');
+  const next = splitPaneNode(hit.tab.root, paneId, place, block, newId('n'));
+  if (!next) throw Error('The split pane disappeared.');
+  hit.tab.root = next;
+  return { spaceId, tabId, paneId: block.id };
+}
+
 export function validSplitRatio(ratio: number | undefined): number {
   if (typeof ratio !== 'number' || !Number.isFinite(ratio)) return 0.5;
   return Math.min(0.9, Math.max(0.1, ratio));

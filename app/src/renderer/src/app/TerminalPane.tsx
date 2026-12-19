@@ -6,11 +6,12 @@ export interface TerminalPaneProps {
   address: string;
   active?: boolean;
   transient?: boolean;
+  autoFocus?: boolean;
   className?: string;
   renderStatus?: (status: { kind: 'error' | 'finished' | 'missing'; message: string; exitCode?: number }) => React.ReactNode;
 }
 
-export function TerminalPane({ address, active = false, transient = false, className = '', renderStatus }: TerminalPaneProps) {
+export function TerminalPane({ address, active = false, transient = false, autoFocus = false, className = '', renderStatus }: TerminalPaneProps) {
   const kernel = useKernel();
   const manager = kernel.manager;
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -34,6 +35,12 @@ export function TerminalPane({ address, active = false, transient = false, class
     };
   }, [manager, address, transient]);
 
+  useLayoutEffect(() => {
+    if (!autoFocus) return;
+    const frame = requestAnimationFrame(() => manager.focus(address));
+    return () => cancelAnimationFrame(frame);
+  }, [manager, address, autoFocus]);
+
   const terminal = state.world.terminals.find((t) => t.address === address);
   const background = resolveBackground(state);
   const finished = terminal?.state === 'finished';
@@ -43,6 +50,7 @@ export function TerminalPane({ address, active = false, transient = false, class
     <div
       className={`plug-terminal-wrap ${className}`}
       data-plug-terminal-address={address}
+      data-plug-transient={transient || undefined}
       data-active={active ? 'true' : 'false'}
     >
       {background && <TerminalBackdrop value={background} />}

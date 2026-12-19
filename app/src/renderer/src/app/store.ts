@@ -2455,12 +2455,18 @@ export class Kernel {
     });
   }
 
-  private async dispatchBuiltinAction(actionString: string, args?: unknown, allowPlugin = false): Promise<void> {
+  async dispatchTransientAction(action: string, address: string): Promise<void> {
+    if (!action.startsWith('terminal.') || this.manager.getInputOwner() !== address) return;
+    await this.dispatchBuiltinAction(action, undefined, false, address);
+  }
+
+  private async dispatchBuiltinAction(actionString: string, args?: unknown, allowPlugin = false, transient?: string): Promise<void> {
     const colon = actionString.indexOf(':');
     const name = colon >= 0 ? actionString.slice(0, colon) : actionString;
     const arg = colon >= 0 ? actionString.slice(colon + 1) : '';
     const ctx = this.getActiveContext();
-    const { spaceEntry, tabEntry, pane, machine, address: activeAddress } = ctx;
+    const { spaceEntry, tabEntry, pane, machine } = ctx;
+    const activeAddress = transient ?? ctx.address;
     try {
       switch (name) {
         case 'space.new': {
@@ -2605,7 +2611,7 @@ export class Kernel {
         }
         case 'terminal.copy': {
           const owner = this.manager.getSelectionOwner();
-          const target = owner ?? activeAddress;
+          const target = transient ?? owner ?? activeAddress;
           if (!target) return;
           const result = await this.manager.copySelection(target);
           if (result.copied) {
@@ -2621,7 +2627,7 @@ export class Kernel {
         }
         case 'terminal.select_all': {
           const owner = this.manager.getSelectionOwner();
-          const target = owner ?? activeAddress;
+          const target = transient ?? owner ?? activeAddress;
           if (!target) return;
           const ok = await this.manager.selectAll(target);
           if (!ok) {
