@@ -201,8 +201,8 @@
   },
   "agent.rename": {
     "owner": "Harness provider (D-065)",
-    "status": "Pending",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "status": "Partial for live program reports",
+    "check": "Unique profile aliases and named lookups. Retire on observed process, harness or peer replacement. Durable conversation identity remains unavailable."
   },
   "agent.view.set": {
     "owner": "Active Layout",

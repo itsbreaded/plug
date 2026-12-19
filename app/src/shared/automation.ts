@@ -26,6 +26,7 @@ const object = (properties: Record<string, Schema> = {}, required: string[] = []
   ({ type: 'object', properties, required, additionalProperties: false }) as const;
 const machine = { anyOf: [str, { type: 'null' }] } as const;
 const selectors = { machine, spaceId: str, tabId: str, paneId: str, current: bool, focused: bool };
+const agentSelectors = { ...selectors, agent: str };
 const launch = {
   cwd: str, argv: { type: 'array', items: text, minItems: 1, maxItems: 4096 },
   env: { type: 'object', additionalProperties: text }, focus: bool,
@@ -151,11 +152,13 @@ export const methods = {
   'agent.view.clear': method('Clear the local Agents view if its source matches', 'local', null, object({ source: str }), 'renderer'),
   'agent.list': method('List live program-reported agents', 'read', null, object({ machine }), 'provider', resultList),
   'agent.wait': method('Wait for a reported agent state, defaulting to idle, done, blocked or error', 'read', 'pane',
-    object({ ...selectors, until: { type: 'array', items: oneOf('working', 'idle', 'done', 'blocked', 'error'), maxItems: 5 } }), 'provider'),
-  'agent.get': method('Read a program-reported agent', 'read', 'pane', object(selectors), 'provider'),
-  'agent.explain': method('Explain the source of an agent report', 'read', 'pane', object(selectors), 'provider'),
-  'agent.focus': method('Focus the Pane of a reported agent', 'local', 'pane', object(selectors), 'provider'),
-  'agent.read': method('Read output of a reported agent', 'read', 'pane', object({ ...selectors, source, lines }), 'provider'),
+    object({ ...agentSelectors, until: { type: 'array', items: oneOf('working', 'idle', 'done', 'blocked', 'error'), maxItems: 5 } }), 'provider'),
+  'agent.get': method('Read a program-reported agent', 'read', 'pane', object(agentSelectors), 'provider'),
+  'agent.explain': method('Explain the source of an agent report', 'read', 'pane', object(agentSelectors), 'provider'),
+  'agent.rename': method('Name a reported agent in this profile or clear its name', 'local', 'pane',
+    object({ ...agentSelectors, name: text }, ['name']), 'provider'),
+  'agent.focus': method('Focus the Pane of a reported agent', 'local', 'pane', object(agentSelectors), 'provider'),
+  'agent.read': method('Read output of a reported agent', 'read', 'pane', object({ ...agentSelectors, source, lines }), 'provider'),
   'agent.prompt': method('Submit a guarded prompt to a specific agent session', 'input', 'pane', object({
     ...selectors, sessionId: str, text: str,
   }, ['sessionId', 'text']), 'provider', {
@@ -181,7 +184,7 @@ export type Method = keyof typeof methods;
 export type Params = Record<string, unknown>;
 export type Caller = { paneId?: string; terminal?: string };
 export type Target = { machine: string | null; spaceId: string; tabId?: string; paneId?: string; terminal?: string | null };
-export type AgentIdentity = { coreId: string; peerId?: string; terminalCreatedMs: number; harness: string };
+export type AgentIdentity = { coreId: string; peerId?: string; terminalCreatedMs: number; harness: string; pid?: number };
 export type RendererCall = { method: string; params: Params; target?: Target; agent?: AgentIdentity };
 
 export function reportedIdentity(world: WorldSnapshot, target: Target): AgentIdentity | undefined {
@@ -191,13 +194,14 @@ export function reportedIdentity(world: WorldSnapshot, target: Target): AgentIde
   const peer = target.machine && world.machines.find(m => m.name === target.machine && m.connected)?.raw;
   const peerId = record(peer) && typeof peer.id === 'string' ? peer.id : undefined;
   if (target.machine && !peerId) return;
-  return { coreId: world.coreId, peerId, terminalCreatedMs: t.created_ms, harness: t.status.app };
+  const pid = record(t.raw) && typeof t.raw.pid === 'number' ? t.raw.pid : undefined;
+  return { coreId: world.coreId, peerId, terminalCreatedMs: t.created_ms, harness: t.status.app, pid };
 }
 
 export function checkAgent(world: WorldSnapshot, target: Target, expected: AgentIdentity) {
   const now = reportedIdentity(world, target);
   if (!now || now.coreId !== expected.coreId || now.peerId !== expected.peerId ||
-      now.terminalCreatedMs !== expected.terminalCreatedMs || now.harness !== expected.harness)
+      now.terminalCreatedMs !== expected.terminalCreatedMs || now.pid !== expected.pid || now.harness !== expected.harness)
     throw new AutomationError('target_gone', 'Agent or terminal changed');
 }
 export type Reply = { v: number; id: string; result?: unknown; error?: { code: string; message: string; retryable: boolean; details?: Params }; event?: string; seq?: number; data?: unknown };

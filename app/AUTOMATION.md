@@ -46,7 +46,11 @@ For an agent prompt, use `plug agent prompt --pane <id> --session-id <session> -
 
 Use [agent views](#agent-views) to show a temporary subset of agent families in the sidebar.
 
-Use `plug agent wait --pane <id> --timeout-ms 30000` for the current agent to report idle, done, blocked or error. Repeat `--until` to choose states. A reported `error` is a state in the result. An explicit `--until done` still waits for done. Wait for the first entry in `plug agent list` before calling `agent wait`. Agent reads, focus and waits check the machine, pane, terminal creation time and harness. An in-process conversation switch with the same harness is indistinguishable without a durable session ID.
+Use `plug agent rename --pane <id> --name reviewer` to give a reporting process a name in this Plug profile. Names start with a lowercase ASCII letter and contain up to 32 lowercase letters, digits, underscores or hyphens. Names must be unique. Pass an empty name to clear one. These commands leave pane titles and core labels alone.
+
+Use `--agent reviewer` in place of a pane selector for `agent get`, `explain`, `read`, `wait`, `focus` and `rename`. Names survive plugin reload and remain reserved while a configured peer is offline. Plug drops them on observed report loss, process or harness replacement, or machine removal. The terminal PID may identify a parent shell. Names cannot establish conversation identity or authorize input or session restoration.
+
+Use `plug agent wait --pane <id> --timeout-ms 30000` for the current agent to report idle, done, blocked or error. Repeat `--until` to choose states. A reported `error` is a state in the result. An explicit `--until done` still waits for done. Wait for the first entry in `plug agent list` before calling `agent wait`. Agent reads, focus and waits check the machine, pane, terminal creation time, available process ID and harness. An in-process conversation switch with the same harness is indistinguishable without a durable session ID.
 
 Use `plug plugin link --path <absolute-directory> --disabled` to register a trusted development plugin in this profile. Use `plug plugin list --json` to check the ID, path and activation status, then `plug plugin enable --owner <id>`. Omit `--disabled` to follow the plugin default and saved preferences. Use `plug plugin unlink --owner <id>` to remove the registration and stop the plugin. Source files and preferences remain in place. See [external plugins](MODDING.md#external-plugins).
 

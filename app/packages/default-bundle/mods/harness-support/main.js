@@ -1,7 +1,9 @@
+import { agentName, renameAgent, startNames } from './agent-names.mjs';
 import { Guidance, prepareGuidance } from './guidance.mjs';
 import { promptAdmission, promptPolicy } from './prompt.mjs';
 
-function reportedAgents(world, machine) {
+function reportedAgents(ctx, machine) {
+  const world = ctx.api.getState().world;
   const results = [];
   const terminals = new Map(world.terminals.map((terminal) => [terminal.address, terminal]));
   const visit = (node, parent) => {
@@ -15,6 +17,7 @@ function reportedAgents(world, machine) {
     const status = terminal?.status;
     if (!terminal || terminal.state === 'finished' || typeof status?.app !== 'string' || !status.app) return;
     results.push({ ...parent, paneId: node.id, terminal: address, harness: status.app,
+      name: agentName(ctx, world, terminal), pid: terminal.raw?.pid ?? null,
       state: status.state ?? null, kind: status.kind ?? null, source: 'osc7501',
       terminalCreatedMs: terminal.created_ms ?? null, turn: terminal.turn ?? null,
       reportedAt: terminal.status_ms ?? null, sessionId: null,
@@ -72,7 +75,10 @@ function StartupCoverageDialog({ ctx }) {
 }
 
 export default {
-  activate: prepareGuidance,
+  async activate(ctx) {
+    await prepareGuidance(ctx);
+    return startNames(ctx);
+  },
   panels: {
     guidance: {
       slot: 'plugin.info', title: 'Startup guidance',
@@ -95,7 +101,7 @@ export default {
         output: { type: 'object' },
       },
       run(ctx) {
-        const agent = reportedAgents(ctx.api.getState().world, ctx.placement.machine).find((item) =>
+        const agent = reportedAgents(ctx, ctx.placement.machine).find((item) =>
           item.paneId === ctx.placement.paneId && item.terminal === ctx.placement.address);
         const reason = promptAdmission(agent, ctx.args.sessionId);
         if (reason && reason !== 'session_identity_unavailable') return { available: false, reason };
@@ -110,6 +116,18 @@ export default {
         };
       },
     },
+    'agent.rename': {
+      title: 'Name a reported agent',
+      automation: {
+        description: 'Set a profile-local agent alias or clear it with an empty string',
+        target: 'pane', effects: ['storage'],
+        input: { type: 'object', properties: {
+          name: { type: 'string' }, expectedName: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+        }, required: ['name', 'expectedName'], additionalProperties: false },
+        output: { type: 'object' },
+      },
+      run(ctx) { return renameAgent(ctx, reportedAgents(ctx)); },
+    },
     'agent.list': {
       title: 'List reported agents',
       automation: {
@@ -118,7 +136,7 @@ export default {
         input: { type: 'object', properties: { machine: { anyOf: [{ type: 'string' }, { type: 'null' }] } }, additionalProperties: false },
         output: { type: 'array', items: { type: 'object' } },
       },
-      run(ctx) { return reportedAgents(ctx.api.getState().world, ctx.args?.machine); },
+      run(ctx) { return reportedAgents(ctx, ctx.args?.machine); },
     },
     'integration.list': {
       title: 'List harness startup coverage',

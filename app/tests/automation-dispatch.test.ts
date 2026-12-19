@@ -131,6 +131,28 @@ describe('agent.wait', () => {
       expect(f.render).toHaveBeenCalledTimes(1);
     });
 
+  it('refuses to rename a new process in the same terminal', async () => {
+    const f = setup();
+    f.snapshot.terminals[0]!.raw = { pid: 11 };
+    f.render.mockImplementationOnce(async () => {
+      f.snapshot.terminals[0]!.raw = { pid: 12 };
+      return [{ ...f.entry()[0], pid: 11 }];
+    });
+    await expect(f.dispatch('agent.rename', { machine: null, paneId: 'p', name: 'review' }, f.context))
+      .rejects.toMatchObject({ code: 'target_gone' });
+    expect(f.context.started).not.toHaveBeenCalled();
+    expect(f.render).toHaveBeenCalledTimes(1);
+  });
+
+  it('guards an alias lookup against a subsequent reassignment', async () => {
+    const f = setup();
+    f.render.mockResolvedValueOnce([{ ...f.entry()[0], name: 'review' }]);
+    await expect(f.dispatch('agent.focus', { agent: 'review' }, f.context))
+      .rejects.toMatchObject({ code: 'target_gone' });
+    expect(f.context.started).not.toHaveBeenCalled();
+    expect(f.render).toHaveBeenCalledTimes(2);
+  });
+
   it('rejects an old renderer report for a reused terminal address', async () => {
     const f = setup();
     f.status.state = 'idle';

@@ -1950,6 +1950,7 @@ export class Kernel {
             ? [{ ...command.automation, owner: plugin.id, id, available: true }] : []));
     }
     if (method === 'command.invoke' || method === 'plugin.action.invoke') {
+      if (agent && target) checkAgent(this.state.world, target, agent);
       return this.invokeAdvertisedCommand(params, target, signal);
     }
     if (method === 'plugin.list') return this.state.mods.plugins.map((mod) => ({

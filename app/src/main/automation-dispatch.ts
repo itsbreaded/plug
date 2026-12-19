@@ -174,6 +174,23 @@ export class AutomationDispatcher {
   }
 
   private async resolve(target: NonNullable<(typeof methods)[Method]['target']>, params: Params, context: Context, destructive: boolean): Promise<Resource> {
+    if (typeof params.agent === 'string') {
+      if (target !== 'pane' || params.paneId !== undefined || params.current || params.focused)
+        throw new AutomationError('invalid_params', 'Choose either an agent name or a pane selector');
+      const entries = await this.renderer({ method: 'command.invoke', params: {
+        owner: 'harness-support', command: 'agent.list', args: {},
+      } }, context.signal);
+      const named = Array.isArray(entries) && entries.filter(agent => agent.name === params.agent && matches(agent, params));
+      if (!named || !named.length) throw new AutomationError('target_gone', 'No matching agent name');
+      if (named.length !== 1) throw new AutomationError('ambiguous_target', 'Ambiguous agent name');
+      const entry = named[0];
+      if (!entry.fresh) throw new AutomationError('unavailable', 'Agent report is no longer fresh');
+      const pinned = { machine: entry.machine, spaceId: entry.spaceId, tabId: entry.tabId, paneId: entry.paneId };
+      const pane = structure(this.world.getSnapshot()).panes.find(p => matches(p, pinned) && p.terminal === entry.terminal);
+      if (!pane || pane.stale) throw new AutomationError('target_gone', 'Named agent placement changed');
+      this.agentGuard(pane, this.world.getSnapshot()).report(named);
+      return pane;
+    }
     const rows = structure(this.world.getSnapshot());
     const key = `${target}Id` as 'spaceId' | 'tabId' | 'paneId';
     const explicit = params[key] !== undefined;
@@ -272,7 +289,7 @@ export class AutomationDispatcher {
         item.spaceId === target.spaceId && item.tabId === target.tabId && item.paneId === target.paneId &&
         item.terminal === target.terminal);
       if (!entry?.fresh) throw new AutomationError('unavailable', 'Agent report is no longer fresh');
-      if (entry.terminalCreatedMs !== identity.terminalCreatedMs || entry.harness !== identity.harness)
+      if (entry.terminalCreatedMs !== identity.terminalCreatedMs || (entry.pid ?? undefined) !== identity.pid || entry.harness !== identity.harness)
         throw new AutomationError('target_gone', 'Agent report belongs to another terminal or harness');
       return entry;
     };
@@ -310,6 +327,8 @@ export class AutomationDispatcher {
         if (failure) throw failure;
         const state = validateTarget(this.world.getSnapshot());
         const entry = report(entries);
+        if (params.agent !== undefined && entry.name !== params.agent)
+          throw new AutomationError('target_gone', 'Agent name changed');
         if (entry.state === state && states.includes(state)) return entry;
       }
     } finally {
@@ -444,8 +463,21 @@ export class AutomationDispatcher {
         if (!guard || !target) throw new AutomationError('target_gone', 'Agent target is unavailable');
         const state = guard.validateTarget(this.world.getSnapshot());
         const entry = guard.report(entries);
+        if (params.agent !== undefined && entry.name !== params.agent)
+          throw new AutomationError('target_gone', 'Agent name changed');
         if (entry.state !== state) throw new AutomationError('unavailable', 'Agent state changed during the request');
         if (method === 'agent.get' || method === 'agent.explain') return entry;
+        if (method === 'agent.rename') {
+          context.signal.throwIfAborted();
+          context.started();
+          const result = await this.renderer({ method: 'command.invoke', target, agent: guard.identity, params: {
+            owner: 'harness-support', command: method, args: { name: params.name, expectedName: entry.name ?? null },
+          } }, context.signal);
+          guard.validateTarget(this.world.getSnapshot());
+          if (!record(result)) throw new AutomationError('invalid_result', 'Missing renamed agent');
+          if (typeof result.error === 'string') throw new AutomationError(result.error, 'Could not name the reported agent');
+          return guard.report([result]);
+        }
         if (method === 'agent.read') {
           const output = await this.read(target, params, context, guard.identity);
           guard.validateTarget(this.world.getSnapshot());
