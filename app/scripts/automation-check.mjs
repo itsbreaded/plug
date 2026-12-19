@@ -140,7 +140,7 @@ try {
   assert.equal(Object.keys(offline.parity).length, 102);
   assert.equal(offline.parity['tab.move'].owner, 'tab.move');
   assert.equal(offline.parity['pane.process_info'].owner, 'pane.process_info');
-  assert.equal(offline.parity['pane.input.set'].status, 'Pending');
+  assert.equal(offline.parity['pane.input.set'].owner, 'pane.input.set');
   for (const op of ['install', 'uninstall']) {
     assert.equal(offline.methods['integration.' + op].effect, 'local');
     assert.equal(offline.methods['integration.' + op].owner, 'provider');
@@ -942,6 +942,8 @@ try {
   assert.deepEqual(call(['command', 'list']), []);
   assert.equal(cli(['agent', 'list']).status, 5);
   assert.equal(call(['api', 'schema', '--live']).methods['agent.view.set'].available, false);
+  assert.equal(call(['api', 'schema', '--live']).methods['pane.input.set'].available, false);
+  assert.equal(cli(['pane', 'input', 'set', '--pane', plain.paneId, '--right-click', 'pane']).error.code, 'unavailable');
   assert.equal(cli(working).error.code, 'unavailable');
   assert.equal(call(['space', 'close', '--space', plain.spaceId]).cleanupFailures.length, 0);
   assert.equal(cli(['plugin', 'link', '--path', external]).status, 5);

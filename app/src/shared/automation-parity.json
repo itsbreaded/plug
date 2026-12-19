@@ -350,9 +350,9 @@
     "check": "verify selected IDs, viewport and independent desktop selection"
   },
   "pane.input.set": {
-    "owner": "Core terminal facts and surface capabilities",
-    "status": "Pending",
-    "check": "verify available facts, missing process details and editor support"
+    "owner": "pane.input.set",
+    "status": "Implemented in the default Layout",
+    "check": "Right-click menu, SGR press and release, modified clicks, disabled tracking and absent Layout"
   },
   "pane.link.activate": {
     "owner": "pane.link.activate",

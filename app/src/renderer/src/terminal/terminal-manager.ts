@@ -1225,6 +1225,11 @@ export class TerminalManager {
     this.setStreamFocused(record, false);
   }
 
+  mouseTracking(address: string): boolean {
+    const record = this.records.get(address);
+    return !!record?.attached && record.surface.getMouseTracking() !== 0;
+  }
+
   getSelectedText(address: string): string {
     return this.records.get(address)?.surface.getSelectedText() ?? '';
   }

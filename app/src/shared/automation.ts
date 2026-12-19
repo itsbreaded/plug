@@ -97,6 +97,8 @@ export const methods = {
   'pane.resize': method('Change the first child share of a split by a signed fraction', 'local', 'tab', object({
     ...selectors, containerId: str, delta: { type: 'number', minimum: -1, maximum: 1 },
   }, ['containerId', 'delta']), 'renderer'),
+  'pane.input.set': method('Route right clicks to the Layout or a mouse-reporting pane', 'local', 'pane',
+    object({ ...selectors, rightClick: oneOf('plug', 'herdr', 'pane', 'default') }, ['rightClick']), 'renderer'),
   'pane.zoom': method('Set Pane zoom', 'local', 'pane', object({ ...selectors, zoom: bool }, ['zoom']), 'renderer'),
   'pane.rename': method('Set a shared Pane name or clear it with an empty name', 'shared', 'pane', object({ ...selectors, name: text }, ['name'])),
   'pane.swap': method('Swap two Panes in the local Tab arrangement', 'local', 'pane', object({ ...selectors, targetId: str }, ['targetId']), 'renderer'),

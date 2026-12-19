@@ -27,6 +27,12 @@ if ($LASTEXITCODE) { throw $job.error.message }
 
 Run `plug pane rename --pane <id> --name "Build output"` to set a name shared with Herdr desktop. Pass an empty name to clear it and show the program's live title again. The default Layout also offers **Rename** on the pane header's context menu. `pane.get` and `pane.list` include `name` when set. This changes the shared pane block only. It leaves the terminal and agent identity intact.
 
+### Pane right clicks
+
+Use `plug pane input set --pane <id> --right-click pane` to forward an unmodified right click to a mouse-reporting terminal program and focus its pane. Modified clicks and clicks without mouse tracking open the pane menu. Use `plug` (or Herdr's `herdr` spelling) to always open the menu. Opening the menu leaves focus on the original pane.
+
+The default Layout keeps this setting locally while the pane is live, including across Tab changes. Use `default` to restore normal terminal handling. Closing the pane, losing the live connection or reloading the Layout clears the setting. The API method is `pane.input.set` with `rightClick` and the usual pane selector.
+
 ### Retained text queries
 
 Use `plug pane copy-search` and `plug pane copy-motion` to calculate ranges and cursor positions without moving the viewport, changing selection or writing to the clipboard. Pass `--pane <id>` and a JSON `--cursor` such as `{"row":0,"col":0}`. Rows start at the oldest retained row. Columns are zero-based display cells. To locate a visible row, add its index to `historyRows - offsetFromBottom + start` from a visible read.

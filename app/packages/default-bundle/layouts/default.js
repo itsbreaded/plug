@@ -777,6 +777,16 @@ export default function createLayout(api) {
   }
   const { useState, useEffect, useMemo, useRef } = React;
   const H = api.helpers;
+  const rightClicks = new Map();
+  let routedRightPress = false;
+  const inputKey = (world, terminal, paneId) => {
+    if (!world.connected || !world.coreId || terminal?.state !== 'live' ||
+        !Number.isSafeInteger(terminal.created_ms)) return null;
+    const peer = terminal.machine === null ? null :
+      world.machines.find(m => m.name === terminal.machine && m.connected)?.raw?.id;
+    if (terminal.machine !== null && !peer) return null;
+    return JSON.stringify([world.coreId, peer, paneId, terminal.address, terminal.created_ms]);
+  };
 
   const ICONS = {
     x: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M6 18L18 6"/></svg>`,
@@ -1510,6 +1520,18 @@ export default function createLayout(api) {
       ref=${paneRef}
       className=${`plug-pane ${isActive ? 'active' : ''} ${drag && drag.sourceId === node.id ? 'dragging-source' : ''} ${isDropTarget ? 'drop-target' : ''}`}
       data-plug-pane-id=${node.id}
+      onMouseDownCapture=${event => {
+        if (event.button !== 2 || !event.target.closest('.plug-terminal-host')) return;
+        const route = rightClicks.get(inputKey(world, terminal, node.id));
+        if (!route) return;
+        routedRightPress = true;
+        if (route === 'pane' && !event.shiftKey && !event.ctrlKey && !event.altKey &&
+            !event.metaKey && api.terminalMouseTracking(address)) {
+          focus();
+          return; // WTerm owns the entire gesture, including release outside the pane.
+        }
+        showMenu?.(event, 'pane', placement);
+      }}
       onPointerDownCapture=${(event) => {
         if (event.button === 0 && !event.target.closest('.plug-pane-actions')) markAgentSeen(address);
       }}
@@ -4014,6 +4036,18 @@ export default function createLayout(api) {
     const world = api.useWorld();
     const settings = api.useSettings();
     const { paneFocusRequest, appUpdate } = api.useKernelState();
+    useEffect(() => {
+      if (!rightClicks.size) return;
+      const terminals = new Map(world.terminals.map(terminal => [terminal.address, terminal]));
+      const live = new Set();
+      for (const doc of world.docs) for (const space of doc.spaces) for (const tab of space.tabs) {
+        for (const pane of H.listPanes(tab.root)) {
+          const terminal = terminals.get(H.paneAddress(doc.machine, pane));
+          live.add(inputKey(world, terminal, pane.id));
+        }
+      }
+      for (const key of rightClicks.keys()) if (!live.has(key)) rightClicks.delete(key);
+    }, [world]);
     const [seenDone, setSeenDone] = useSavedState('plug.agents.seenDone', {});
     const markAgentSeen = React.useCallback((address) => {
       if (!address) return;
@@ -4326,7 +4360,15 @@ export default function createLayout(api) {
     };
     const activeTab = active.tabEntry;
     const activeSpace = active.spaceEntry;
-    return html`<${HelperPlacement.Provider} value=${placementControls}><${AgentActivity.Provider} value=${activity}><${PluginMenu.Provider} value=${showMenu}><div className="plug-shell" ref=${shell}>
+    return html`<${HelperPlacement.Provider} value=${placementControls}><${AgentActivity.Provider} value=${activity}><${PluginMenu.Provider} value=${showMenu}><div className="plug-shell" ref=${shell}
+      onMouseDownCapture=${() => { routedRightPress = false; }}
+      onContextMenuCapture=${event => {
+        // Windows dispatches contextmenu at release, potentially over a different pane or Space.
+        if (!routedRightPress || event.button !== 2) return;
+        routedRightPress = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }}>
       <aside className=${`plug-sidebar${collapsed ? ' collapsed' : ''}${dragWidth !== null ? ' resizing' : ''}`}
         style=${{ width: `${width}px` }}>
         <${Sidebar}
@@ -4427,6 +4469,14 @@ export default function createLayout(api) {
     </div></${PluginMenu.Provider}></${AgentActivity.Provider}></${HelperPlacement.Provider}>`;
   }
 
+  DefaultLayout.paneInput = (target, rightClick) => {
+    const world = api.getState().world;
+    const key = inputKey(world, H.terminalForAddress(world, target.terminal), target.paneId);
+    if (!key) return false;
+    if (rightClick === 'default') rightClicks.delete(key);
+    else rightClicks.set(key, rightClick);
+    return true;
+  };
   DefaultLayout.agentView = (method, params, signal) => {
     if (method === 'agent.view.set') replaceView(compileAgentView(params), signal);
     else if (params.source == null || compileAgentView(params).source === agentView?.source) clearView();

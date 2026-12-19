@@ -154,6 +154,7 @@ export interface LayoutApi extends LayoutPluginApi {
     targetPaneId: string,
     direction: PaneDropDirection,
   ): void;
+  terminalMouseTracking(address: string): boolean;
   focusTerminalAddress(address: string): void;
   getActiveAddress(): string | null;
   getActiveContext(): ActiveContext;
@@ -378,6 +379,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     setWeight: (tabKeyValue, nodeId, weight) => kernel.setWeight(tabKeyValue, nodeId, weight),
     movePane: (tabKeyValue, sourcePaneId, targetPaneId, direction) =>
       kernel.movePane(tabKeyValue, sourcePaneId, targetPaneId, direction),
+    terminalMouseTracking: address => kernel.manager.mouseTracking(address),
     focusTerminalAddress: (address) => kernel.focusTerminalAddress(address),
     getActiveAddress: () => kernel.getActiveAddress(),
     getActiveContext: () => kernel.getActiveContext(),

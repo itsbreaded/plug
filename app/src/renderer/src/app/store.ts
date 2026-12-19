@@ -37,7 +37,7 @@ import { createPortal } from 'react-dom';
 import type { AppUpdateStatus, HostOperation, PluginDiagnostic, SecretRequest } from '../../../shared/bridge';
 import { PluginHistory } from './plugin-history';
 import { AutomationError } from '../../../shared/automation-error';
-import { checkAgent, record as isAutomationRecord, validate, type CopyRequest, type RendererCall, type Schema } from '../../../shared/automation';
+import { checkAgent, record as isAutomationRecord, validate, type CopyRequest, type RendererCall, type Target, type Schema } from '../../../shared/automation';
 import { TerminalManager } from '../terminal/terminal-manager';
 import type { LayoutApi, LayoutAppearance } from './api';
 import { directions, neighbor, parseArrangement, type Direction, type PaneRect } from './automation-layout';
@@ -76,6 +76,7 @@ export interface LayoutState {
 }
 
 type LayoutAutomation = {
+  paneInput?: (target: Target, rightClick: string) => boolean;
   agentView?: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => unknown;
   effectiveArrangement?: (root: LayoutNode, tabKey: string, view: LocalView) => LayoutNode;
   paneRects?: (tabKey: string) => PaneRect[];
@@ -1981,6 +1982,7 @@ export class Kernel {
       }
       return { owner, contribution };
     }
+    if (method === 'pane.input.available') return typeof (this.state.layout?.Component as LayoutAutomation)?.paneInput === 'function';
     if (method === 'agent.view.available') return typeof (this.state.layout?.Component as LayoutAutomation)?.agentView === 'function';
     if (method === 'agent.view.set' || method === 'agent.view.clear') {
       const view = (this.state.layout?.Component as LayoutAutomation)?.agentView;
@@ -2098,6 +2100,13 @@ export class Kernel {
     if (!tab) throw new AutomationError('unavailable', 'Tab geometry is unavailable');
     const tabKey = tabKeyOf(key, tab.id);
     const layout = this.state.layout?.Component as LayoutAutomation | undefined;
+    if (method === 'pane.input.set') {
+      const input = layout?.paneInput;
+      const rightClick = params.rightClick === 'herdr' ? 'plug' : String(params.rightClick);
+      if (!pane || !target.terminal || !input?.(target, rightClick))
+        throw new AutomationError('unavailable', 'This pane cannot configure right-click routing');
+      return { paneId: pane.id, rightClick };
+    }
     if (method === 'pane.zoom' && pane) {
       const active = this.state.view.zoomed[tabKey] === pane.id;
       if (active !== params.zoom) this.toggleZoom(key, tab.id, pane.id);

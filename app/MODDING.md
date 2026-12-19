@@ -94,6 +94,8 @@ reloads; use `api.dispatchAction` / kernel actions for Space/tab/pane mutations 
 focus/zoom/weights/swaps.
 
 Use `TerminalInfo.parent` as the core-provided parent address and `template` as an optional label.
+To support [per-pane right clicks](AUTOMATION.md#pane-right-clicks), provide a synchronous `Component.paneInput(target, rightClick)` on the returned Layout component. Return true if the setting was applied. Plug checks the placement and passes `plug`, `pane` or `default`. Check `api.terminalMouseTracking(address)` at press time. For a child gesture, leave mouse encoding and release to the terminal surface. For a Layout menu, stop the press during capture. Prevent the matching browser context menu even if the release lands elsewhere.
+
 For a temporary preview of a live unplaced terminal, render `TerminalPane` with `transient` set to
 true. The kernel releases the viewer on unmount unless a placement takes over in the same render.
 Leave this flag off on normal panes. See [helper behavior](../specs/subagents.md).
