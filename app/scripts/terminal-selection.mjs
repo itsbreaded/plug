@@ -177,6 +177,93 @@ async function waitClipboard(cdp, expected, label) {
   });
 }
 
+async function checkPaneBoundary(cdp, run, screenshots) {
+  const argv = label => ['node', '-e', `
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    for (let i = 0; i < 150; i++) console.log('${label} row ' + i + ' selectable text');
+  `];
+  const left = await cdp.evaluate(`window.plug.action('space.new', ${JSON.stringify({
+    name: 'Selection boundary', folder: run.workDir, argv: argv('LEFT'),
+  })}).then(r => r.terminal.address)`);
+  await cdp.waitFor(`window.__plug.getState().world.terminals.some(t => t.address === ${JSON.stringify(left)})`);
+  await cdp.evaluate(`window.__plug.kernel.focusTerminalAddress(${JSON.stringify(left)})`);
+  await cdp.waitFor(`window.__plug.kernel.getActiveAddress() === ${JSON.stringify(left)}`);
+  await cdp.evaluate(`window.__plug.dispatchAction('pane.split:right', {argv:${JSON.stringify(argv('RIGHT'))}})`);
+  await cdp.waitFor(`window.__plug.kernel.getActiveAddress() !== ${JSON.stringify(left)}`);
+  const right = await cdp.evaluate('window.__plug.kernel.getActiveAddress()');
+  const panes = `${JSON.stringify([left, right])}.map(a => window.__plug.kernel.manager.records.get(a)?.surface)`;
+  await cdp.waitFor(`${panes}.every(s => s?.getScrollbackCount() > 60)`, { label: 'both panes have history' });
+  const mouse = (type, x, y) => cdp.send('Input.dispatchMouseEvent', {
+    type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: type === 'mouseMoved' ? 0 : 1,
+  });
+  for (const [i, width] of [[0, 1200], [1, 940]]) {
+    await cdp.evaluate(`window.plugTest.setWindowSize(${width}, 700)`);
+    await sleep(350);
+    const source = i ? right : left;
+    const other = i ? 'LEFT' : 'RIGHT';
+    const state = () => cdp.evaluate(`(() => {
+      const [s, peer] = ${panes}${i ? '.reverse()' : ''};
+      const sel = document.getSelection();
+      return { local: s.element.contains(sel.anchorNode) && s.element.contains(sel.focusNode),
+        text: s.getSelectionState().text, top: s.element.scrollTop, peer: peer.element.scrollTop,
+        peerSelected: sel.containsNode(peer.element, true) };
+    })()`);
+    const [start, end] = await cdp.evaluate(`${panes}${i ? '.reverse()' : ''}.map(s => {
+      s.clearSelection();
+      s.setScrollTop(180);
+      const b = s.element.getBoundingClientRect();
+      return { x:b.left + 75, y:b.top + 110, top:b.top };
+    })`);
+    await sleep(150);
+    const local = s => s.local && !s.peerSelected && s.peer === 180 && s.text.length > 0 && !s.text.includes(other);
+    await mouse('mousePressed', start.x, start.y);
+    for (let n = 1; n <= 8; n++) {
+      await mouse('mouseMoved', start.x + (end.x - start.x) * n / 8, start.y);
+      await sleep(20);
+    }
+    const sideways = await state();
+    await cdp.send('Input.dispatchMouseEvent', {
+      type:'mouseWheel', x:end.x, y:start.y, buttons:1, deltaX:0, deltaY:-120,
+    });
+    await sleep(180);
+    const wheel = await state();
+    await mouse('mouseReleased', end.x, start.y);
+    await sleep(150);
+    const released = await state();
+    const clip = (await readClipboard(cdp)).text;
+    check('sidewaysSelection' + width, local(sideways) && sideways.top === 180 &&
+      local(wheel) && wheel.top < 180 && local(released) && clip === released.text,
+      { sideways, wheel, released, clip });
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseWheel', x: end.x, y: start.y, deltaX: 0, deltaY: -120,
+    });
+    await sleep(180);
+    const free = await state();
+    check('wheelAfterRelease' + width, free.top === released.top && free.peer < released.peer, { released, free });
+    await cdp.evaluate(`${panes}[${1 - i}].setScrollTop(180)`);
+
+    await clearSelection(cdp, source);
+    await mouse('mousePressed', start.x, start.y);
+    await mouse('mouseMoved', start.x, start.y - 40);
+    await mouse('mouseMoved', start.x, start.top - 15);
+    await cdp.waitFor(`${panes}[${i}].element.scrollTop === 0`, { label:'source reaches oldest row' });
+    await mouse('mouseMoved', 60, 12);
+    await sleep(180);
+    const oldest = await state();
+    const file = join(run.screensDir, 'selection-top-' + width + '.png');
+    await cdp.screenshot(file);
+    screenshots.push(file);
+    await mouse('mouseReleased', 60, 12);
+    await sleep(100);
+    const outside = await state();
+    check('oldestRowSelection' + width, local(oldest) && oldest.top === 0 && oldest.text.includes('row 0') &&
+      local(outside) && outside.text === oldest.text && (await readClipboard(cdp)).text === clip,
+      { oldest, outside });
+    await clearSelection(cdp, source);
+  }
+}
+
 async function main() {
   const run = prepareRun({ prefix: 'plug-selection' });
   run.env.PLUG_BACKGROUND_TEST ??= '1';
@@ -921,6 +1008,7 @@ async function main() {
       { releaseOutsideClip, outsideClickTarget, yBefore, yAfter, afterOutsideClick, afterOutsideKey },
     );
 
+    await checkPaneBoundary(cdp, run, screenshots);
     const debugFinal = await clipboardDebug(cdp);
     check('clipboardStatsConsistent', debugFinal.attempts === debugFinal.successes + debugFinal.failures, debugFinal);
 

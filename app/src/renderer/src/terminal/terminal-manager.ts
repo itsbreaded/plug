@@ -215,6 +215,12 @@ export class TerminalManager {
 
   private readonly onDocumentPointerDown = (event: PointerEvent): void => {
     this.childDrag = null;
+    // A release outside the window may never have reached the previous pane.
+    if (event.button === 0) {
+      for (const record of this.records.values()) {
+        if (record.gesture) this.retireGesture(record);
+      }
+    }
     const target = event.target;
     const pane = target instanceof Element ? target.closest('.plug-pane') : null;
     this.releaseFocusOutside(target, pane);
@@ -600,7 +606,7 @@ export class TerminalManager {
       this.beginGesture(record, event, tracking);
       // Chromium treats Shift+press as extending the hidden textarea's caret.
       // Release it after registering the gesture so focus recovery stays suspended.
-      if (tracking && event.shiftKey && !event.altKey && !surface.getSelectionState().owns) {
+      if (event.shiftKey && !event.altKey && !surface.getSelectionState().owns) {
         surface.blur();
         document.getSelection()?.removeAllRanges();
       }
@@ -678,13 +684,43 @@ export class TerminalManager {
     };
     record.gesture = gesture;
     const element = record.surface.element;
+    let x = event.clientX;
+    let y = event.clientY;
+    let frame = 0;
+    if (!gesture.altKey) element.classList.add('plug-selecting');
+    // Chromium's native range belongs to the whole document. Keep its original
+    // anchor and project the moving end back onto the source terminal's text.
+    const constrain = (force = false) => {
+      if (gesture.altKey || !gesture.moved || !element.isConnected) return;
+      const selection = document.getSelection();
+      if (!selection || !element.contains(selection.anchorNode)) return;
+      if (!force && element.contains(selection.focusNode)) return;
+      const box = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const left = box.left + parseFloat(style.paddingLeft);
+      const top = box.top + parseFloat(style.paddingTop);
+      const right = box.left + element.clientWidth - parseFloat(style.paddingRight);
+      const bottom = box.top + element.clientHeight - parseFloat(style.paddingBottom);
+      const point = document.caretPositionFromPoint(
+        Math.max(left, Math.min(x, right - 1)), Math.max(top, Math.min(y, bottom - 1)),
+      );
+      if (point && element.contains(point.offsetNode)) {
+        if (point.offsetNode !== selection.focusNode || point.offset !== selection.focusOffset) {
+          selection.extend(point.offsetNode, point.offset);
+        }
+      } else if (!element.contains(selection.focusNode)) {
+        selection.collapse(selection.anchorNode, selection.anchorOffset);
+      }
+    };
     const onMove = (ev: MouseEvent) => {
       if (!record.gesture) return;
       if (ev.buttons === 0) {
         this.finishGesture(record, false);
         return;
       }
-      if (Math.hypot(ev.clientX - gesture.startX, ev.clientY - gesture.startY) >= 4) {
+      x = ev.clientX;
+      y = ev.clientY;
+      if (Math.hypot(x - gesture.startX, y - gesture.startY) >= 4) {
         gesture.moved = true;
       }
       // Chromium starts scrolling a native selection while the pointer is
@@ -694,27 +730,32 @@ export class TerminalManager {
         const bounds = element.getBoundingClientRect();
         gesture.insideScrollSeq = ev.clientY >= bounds.top && ev.clientY < bounds.bottom
           ? record.surface.getScrollInputSeq() : undefined;
+        cancelAnimationFrame(frame);
+        if (x < bounds.left || x >= bounds.right || y < bounds.top || y >= bounds.bottom) {
+          frame = requestAnimationFrame(() => constrain(true));
+        }
       }
     };
     const onUp = (ev: MouseEvent) => {
       if (ev.button !== 0 || !record.gesture) return;
-      this.finishGesture(record, true);
+      const target = ev.target instanceof Element ? ev.target.closest('.terminal-surface') : null;
+      constrain(target !== element);
+      this.finishGesture(record, !gesture.moved || !!target);
     };
-    const onCancel = () => {
-      if (record.gesture) this.finishGesture(record, false);
-    };
-    const onBlur = () => {
-      if (record.gesture) this.finishGesture(record, false);
-    };
-    window.addEventListener('mousemove', onMove, true);
-    window.addEventListener('mouseup', onUp, true);
-    window.addEventListener('pointercancel', onCancel, true);
-    window.addEventListener('blur', onBlur);
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    if (!gesture.altKey) {
+      document.addEventListener('selectionchange', () => constrain(), { signal });
+      element.addEventListener('scroll', () => constrain(true), { signal });
+    }
+    window.addEventListener('mousemove', onMove, { signal, capture: true });
+    window.addEventListener('wheel', ev => record.surface.scrollSelection(ev), { signal, capture: true, passive: false });
+    window.addEventListener('mouseup', onUp, { signal, capture: true });
+    window.addEventListener('pointercancel', () => this.finishGesture(record, false), { signal, capture: true });
     record.gestureCleanup = () => {
-      window.removeEventListener('mousemove', onMove, true);
-      window.removeEventListener('mouseup', onUp, true);
-      window.removeEventListener('pointercancel', onCancel, true);
-      window.removeEventListener('blur', onBlur);
+      listeners.abort();
+      cancelAnimationFrame(frame);
+      element.classList.remove('plug-selecting');
     };
   }
 

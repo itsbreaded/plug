@@ -425,7 +425,7 @@ export class GhosttySurface {
     scrollback: 0,
     cell: [9, 17],
   };
-  private onWheelCapture: ((event: WheelEvent) => void) | null = null;
+  private onWheelCapture: ((event: WheelEvent, selecting?: boolean) => void) | null = null;
   private onScroll: (() => void) | null = null;
 
   constructor({
@@ -994,12 +994,12 @@ export class GhosttySurface {
     // Capture sees WTerm's programmatic scroll marker before its own scroll listener
     // clears it; user scrolls (wheel, scrollbar drag, scripted scrollTop) have no marker.
     el.addEventListener('scroll', this.onScroll, { passive: true, capture: true });
-    this.onWheelCapture = (event: WheelEvent) => {
+    this.onWheelCapture = (event: WheelEvent, selecting = false) => {
       const core = this.core;
       if (!core || !this.wt || event.defaultPrevented || this.isHorizontalPan(event)) return;
       const internal = internalWTerm(this.wt);
       const max = Math.max(0, el.scrollHeight - el.clientHeight);
-      const local = max > 0 && (event.shiftKey || max - el.scrollTop > 5);
+      const local = selecting || (max > 0 && (event.shiftKey || max - el.scrollTop > 5));
       const route = local ? 'history' : core.mouseTracking() ? 'mouse' :
         core.usingAltScreen() ? 'arrows' : 'history';
       const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
@@ -1039,6 +1039,14 @@ export class GhosttySurface {
       internal._shouldScrollToBottom = internal._pinnedToBottom;
     };
     el.addEventListener('wheel', this.onWheelCapture, { passive: false, capture: true });
+  }
+
+  /** While selecting, wheel input belongs to this viewport, even over a different child. */
+  scrollSelection(event: WheelEvent): void {
+    this.onUserWheel(event);
+    this.onWheelCapture?.(event, true);
+    event.preventDefault();
+    event.stopImmediatePropagation();
   }
 
   /**
