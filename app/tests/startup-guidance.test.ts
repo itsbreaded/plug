@@ -66,3 +66,9 @@ describe('Plug Startup Instructions startup guidance', () => {
     expect(process.env.OPENCODE_CONFIG_CONTENT).toBe('{"instructions":["mine.md"]}');
   });
 });
+
+it('ships an interactive child workflow with parent routing and output verification', () => {
+  const guide = readFileSync(new URL('../skills/plug/SKILL.md', import.meta.url), 'utf8');
+  for (const step of ['hc templates', 'HC_TERMINAL_ID', 'hc run --bg', 'codex --no-daemon',
+    'hc send $parent', 'hc wait review', 'hc read --lines', 'hc kill review']) expect(guide).toContain(step);
+});

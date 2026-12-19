@@ -58,3 +58,17 @@ it('keeps on the helper machine, preferring the active Space then the nearest pl
   expect(helperDestination(world, local, { ...helper, parent: 'missing' }, H)?.space.id).toBe('t1');
   expect(helperDestination({ ...world, docs: [] }, local, helper, H)).toBeUndefined();
 });
+
+it('keeps an active duplicate placement and falls back to document order otherwise', () => {
+  const spaces = ['first', 'current'].map(id => ({
+    id, tabs: [{ id, root: { id, type: 'block', content: { terminal: 't1' } } }],
+  }));
+  const world = { docs: [{ machine: null, spaces }] } as unknown as Parameters<typeof H.listSpaces>[0];
+  const spaceEntry = H.findSpaceEntry(world, 'current');
+  const tabEntry = H.resolveActiveTab(spaceEntry, 'current');
+  const pane = H.resolveActivePane(tabEntry, 'current');
+  const active = { machine: null, spaceEntry, tabEntry, pane, address: 't1' };
+  expect(H.findPaneByAddress(world, 't1', active)?.spaceId).toBe('current');
+  expect(H.findPaneByAddress(world, 't1')?.spaceId).toBe('first');
+  expect(H.findPaneByAddress(world, 't2', active)).toBeNull();
+});

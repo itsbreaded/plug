@@ -477,7 +477,7 @@ export class Kernel {
     if (note.terminalAddress) {
       const target = terminalForAddress(this.state.world, note.terminalAddress);
       const current = note.terminalCreatedMs == null || target?.created_ms === note.terminalCreatedMs;
-      const pane = current && findPaneByAddress(this.state.world, note.terminalAddress);
+      const pane = current && findPaneByAddress(this.state.world, note.terminalAddress, this.getActiveContext());
       if (pane) {
         this.patch({ overlay: null, notificationHelper: null, notificationFocus: this.state.notificationFocus + 1 });
         const key = tabKeyOf(pane.spaceKey, pane.tabId);
@@ -975,7 +975,7 @@ export class Kernel {
           })));
         },
         getActiveAddress: () => { signal.throwIfAborted(); return api.getActiveAddress(); },
-        locatePane: address => { signal.throwIfAborted(); return findPaneByAddress(this.state.world, address); },
+        locatePane: address => { signal.throwIfAborted(); return findPaneByAddress(this.state.world, address, this.getActiveContext()); },
         focusPane: (space, tab, pane) => { signal.throwIfAborted(); api.focusPane(space, tab, pane); },
         toggleZoom: (space, tab, pane) => { signal.throwIfAborted(); api.toggleZoom(space, tab, pane); },
         TerminalPreview: ({ address }) => {
@@ -2280,7 +2280,7 @@ export class Kernel {
   }
 
   focusTerminalAddress(address: string): void {
-    const loc = findPaneByAddress(this.state.world, address);
+    const loc = findPaneByAddress(this.state.world, address, this.getActiveContext());
     if (loc) {
       this.focusPane(loc.spaceKey, loc.tabId, loc.paneId, true);
       return;

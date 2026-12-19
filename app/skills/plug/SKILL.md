@@ -5,6 +5,21 @@ description: Operate a running Plug desktop instance from a shell and extend it 
 
 # Operate Plug
 
+## Delegate inside a core terminal
+
+Only delegate when authorized. Run `hc --skill` and `hc templates` first. Capture the parent's HC_TERMINAL_ID before launch. In PowerShell, interpolate the parent address into the task in the parent shell. Use an interactive child so Plug can display its progress. Codex requires `--no-daemon` even in templates.
+
+```powershell
+$parent = $env:HC_TERMINAL_ID
+if (!$parent) { throw 'No parent core terminal' }
+hc run --bg --name review --cwd "$PWD" codex --no-daemon "Review src only. No edits or delegation. Report findings or blockers with hc send $parent"
+hc read --lines 60 review
+```
+
+Check the first task actually arrived. Report trust or policy blockers instead of claiming an empty review. Use `hc wait review` for status and `hc read --lines 100 review` for output. Verify the reply and identity before ending only your own finished helper with `hc kill review`. Closing a preview only hides it.
+
+## Discover the running app
+
 On Linux and macOS use `"$PLUG_CLI"` in place of `plug` in a new local Plug terminal. For example, run `"$PLUG_CLI" doctor --json`.
 
 The Windows portable distribution puts the console CLI at `bin\plug.exe`. Use its full path if `plug` is unavailable in your shell. Select an app home with `--app-home` or `PLUG_HOME`. The CLI connects only to the selected running instance.

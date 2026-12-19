@@ -186,7 +186,10 @@ try {
   await wait(live(protectedLeaf));
   await click('[data-helper=' + hidden + ']');
   await wait("!!q('.plug-helper-peek')");
-  const result = await ev(`window.plug.action('terminal.kill',{address:'${branch}'})`);
+  const result = await ev(`window.plug.action('terminal.kill',{
+    address:'${branch}', coreId:k.getState().world.coreId,
+    created_ms:k.getState().world.terminals.find(t=>t.address==='${branch}').created_ms
+  })`);
   assert.deepEqual(result.killed, [grandchild, hidden, branch]);
   await wait(`!${live(branch)} && !${live(hidden)} && !${live(grandchild)} && !q('.plug-helper-peek')`);
   for (const address of [parent, child, labeled, protectedLeaf]) assert.ok(await ev(live(address)));

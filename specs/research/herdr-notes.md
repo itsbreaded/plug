@@ -355,3 +355,7 @@ The installed OMP 19.7.0 CLI accepts `--append-system-prompt` for an ordinary se
 ## Notification sound categories
 
 Inspected the Windows references read-only on 2026-12-18 for [D-165](../experience.md#notification-sounds). The supplied herdr-app home declares `playSound` in `herdr.d.ts` lines 51–53 with two named choices, done and blocked, plus MP3 paths. The local settings file enables sounds. Herdr TUI revision `fc0f99a5`, `src/app/actions.rs` lines 45–65, maps a transition to Blocked to Request and a qualifying background completion to Done. Its `docs/next/website/src/content/docs/configuration.mdx` lines 508–512 describe one shared path overridden by done_path and request_path. Neither reference establishes separate error or terminal exit sounds. Plug already emits those two additional notifications. Only the category split informs this change. Existing Plug delivery and focus rules remain in effect.
+
+## Explicit helper targeting and delegation
+
+On 2026-12-19, installed hc 0.1.23 `hc schema` identifies MachineView.id as the permanent remote core ID. A machine name can be reused. Bind explicit kills to the local core ID, remote ID when applicable, qualified address and created_ms captured at selection. The final terminal.kill RPC still accepts an address and cannot atomically compare creation times. The local checks narrow that race. `hc --skill` and `hc --help` confirm template discovery, interactive background children, Codex --no-daemon, wait for status, read for output and kill for termination.

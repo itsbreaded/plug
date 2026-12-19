@@ -118,6 +118,7 @@ export function terminalForAddress(world: WorldSnapshot, address: string | null)
 export function findPaneByAddress(
   world: WorldSnapshot,
   address: string,
+  active?: ActiveContext,
 ): {
   machine: string | null;
   spaceId: string;
@@ -126,6 +127,12 @@ export function findPaneByAddress(
   spaceKey: string;
   tabKey: string;
 } | null {
+  if (active?.address === address && active.spaceEntry && active.tabEntry && active.pane) {
+    return {
+      machine: active.machine, spaceId: active.spaceEntry.space.id, tabId: active.tabEntry.tab.id,
+      paneId: active.pane.id, spaceKey: active.spaceEntry.key, tabKey: active.tabEntry.tabKey,
+    };
+  }
   const slash = address.indexOf('/');
   const machine = slash > 0 ? address.slice(0, slash) : null;
   const localId = slash > 0 ? address.slice(slash + 1) : address;

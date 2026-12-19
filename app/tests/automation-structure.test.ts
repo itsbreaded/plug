@@ -85,7 +85,7 @@ describe('explicit terminal kill', () => {
     const request = async (method: string, params: Record<string, unknown>) => {
       if (method === 'terminal.list') {
         fixture.onList(++lists);
-        return { machines: [{ name: 'remote', state: 'connected' }], terminals: structuredClone(terminals) };
+        return { machines: [{ name: 'remote', state: 'connected', id: 'peer' }], terminals: structuredClone(terminals) };
       }
       if (method === 'doc.get') return { version: 1, value: fixture.doc(params.on, ++reads) };
       if (method === 'terminal.kill') {
@@ -95,16 +95,43 @@ describe('explicit terminal kill', () => {
       }
       throw Error('Unexpected ' + method);
     };
-    Object.assign(service, { client: { isConnected: true, request } });
-    return fixture;
+    const snapshot = { coreId: 'core', terminals: structuredClone(terminals), machines: [
+      { name: 'remote', connected: true, raw: { id: 'peer' } },
+    ] };
+    Object.assign(service, { client: { isConnected: true, request }, snapshot });
+    return Object.assign(fixture, { snapshot });
   }
+
+  it('rejects stale, incomplete or replaced selections before walking descendants', async () => {
+    for (const args of [
+      { address: 't1' },
+      { address: 't1', coreId: 'old', created_ms: 10 },
+      { address: 't1', coreId: 'core', created_ms: 9 },
+      { address: 'remote/t1', coreId: 'core', created_ms: 10, peerId: 'replaced' },
+    ]) {
+      const f = tree();
+      f.onList = vi.fn();
+      await expect(f.service.action('terminal.kill', args)).rejects.toMatchObject({ code: 'target_gone' });
+      expect(f.onList).not.toHaveBeenCalled();
+      expect(f.killed).toEqual([]);
+    }
+  });
+
+  it('requires the original remote core even when the alias and birth time match', async () => {
+    const f = tree();
+    f.snapshot.machines[0].raw.id = 'old';
+    await expect(f.service.action('terminal.kill', {
+      address: 'remote/t1', coreId: 'core', created_ms: 10, peerId: 'old',
+    })).rejects.toMatchObject({ code: 'target_gone' });
+    expect(f.killed).toEqual([]);
+  });
 
   it('walks qualified parent links leaves first and stops at a pane or Space label', async () => {
     for (const boundary of ['none', 'pane', 'label']) {
       const f = tree();
       if (boundary === 'label') f.child.labels['herdr.space'] = 'placed';
       if (boundary === 'pane') f.doc = machine => ({ spaces: machine ? [space('s', [leaf('p', 't1')])] : [] });
-      await f.service.action('terminal.kill', { address: 't1' });
+      await f.service.action('terminal.kill', { address: 't1', coreId: 'core', created_ms: 10 });
       expect(f.killed).toEqual(boundary === 'none' ? ['t2', 'remote/t1', 't1'] : ['t1']);
     }
   });
@@ -122,7 +149,7 @@ describe('explicit terminal kill', () => {
         if (machine && change === 'unreadable') throw Error('offline');
         return { spaces: machine && change === 'placement' && count > 2 ? [space('s', [leaf('p', 't1')])] : [] };
       };
-      await expect(f.service.action('terminal.kill', { address: 't1' })).rejects.toMatchObject({
+      await expect(f.service.action('terminal.kill', { address: 't1', coreId: 'core', created_ms: 10 })).rejects.toMatchObject({
         code: 'partial_effect', details: { killed: ['t1'], failures: expect.arrayContaining(['remote/t1']) },
       });
       expect(f.killed).toEqual(['t1']);
@@ -132,11 +159,11 @@ describe('explicit terminal kill', () => {
   it('refuses a replaced root and reports failed calls without retrying', async () => {
     const stale = tree();
     stale.onList = count => { if (count === 2) stale.root.created_ms++; };
-    await expect(stale.service.action('terminal.kill', { address: 't1' })).rejects.toMatchObject({ code: 'conflict' });
+    await expect(stale.service.action('terminal.kill', { address: 't1', coreId: 'core', created_ms: 10 })).rejects.toMatchObject({ code: 'conflict' });
     expect(stale.killed).toEqual([]);
     const f = tree();
     f.fail = 't1';
-    await expect(f.service.action('terminal.kill', { address: 't1' })).rejects.toMatchObject({
+    await expect(f.service.action('terminal.kill', { address: 't1', coreId: 'core', created_ms: 10 })).rejects.toMatchObject({
       code: 'partial_effect', details: { killed: ['t2', 'remote/t1'], failures: ['t1'] },
     });
   });

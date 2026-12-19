@@ -1559,10 +1559,23 @@ export class WorldService extends EventEmitter {
     if (!client?.isConnected) throw new Error('core not connected');
     const connected = () => client === this.client && client.isConnected && this.snapshot.coreId === core;
     const selected = this.snapshot.terminals.find(t => t.address === address);
+    const peer = parseAddress(address).machine;
+    const peers = new Map<string, string>();
+    for (const machine of this.snapshot.machines) {
+      if (machine.connected && isRecord(machine.raw) && typeof machine.raw.id === 'string' && machine.raw.id)
+        peers.set(machine.name, machine.raw.id);
+    }
+    // Bind to the selection made by the caller, before planning any descendant kills.
+    if (!core || args.coreId !== core || !Number.isSafeInteger(args.created_ms) ||
+        selected?.state !== 'live' || selected.created_ms !== args.created_ms ||
+        (peer && (!peers.has(peer) || peers.get(peer) !== args.peerId))) {
+      throw new AutomationError('target_gone', 'Refresh the terminal selection before killing it');
+    }
     const list = async () => {
       if (!connected()) throw new Error('Core connection changed');
       const result = await client.request<RawListResult>('terminal.list', { all: false });
-      const machines = new Set(result.machines?.filter(m => m.state === 'connected').map(m => m.name));
+      const machines = new Set(result.machines?.filter(m =>
+        m.state === 'connected' && peers.has(m.name) && peers.get(m.name) === m.id).map(m => m.name));
       return new Map(result.terminals.filter(t => {
         const machine = parseAddress(t.address).machine;
         return t.state === 'live' && (!machine || machines.has(machine));
@@ -1571,7 +1584,7 @@ export class WorldService extends EventEmitter {
     const initial = await list();
     const root = initial.get(address);
     if (!root || !Number.isSafeInteger(root.created_ms) ||
-        (selected && selected.created_ms !== root.created_ms)) {
+        selected.created_ms !== root.created_ms) {
       throw new AutomationError('target_gone', 'The selected terminal has exited or changed');
     }
 
