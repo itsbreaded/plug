@@ -31,6 +31,14 @@ The [Codex Hooks reference](https://developers.openai.com/docs/hooks) supplies a
 
 [Claude Code's Hooks reference](https://code.claude.com/docs/en/hooks) provides session IDs and startup reasons for resume, clear and fork. SessionStart stdout is captured for agent context. [Rex's Claude integration](https://www.superlogical.com/rex/docs/features/session-restore) shows a terminal-specific registration route, but does not establish that route for core on Windows. The Claude CLI was not available on the local PATH or in the standard user binary directory, so runtime feasibility remains open.
 
+## Codex terminal fallback
+
+2026-12-19. Windows hc 0.1.23 and Codex CLI 0.179.0. After building portable Plug, set PLUG_TEST_CODEX_EXE to the native executable. From app run `npm.cmd run test:prompt:native -- --lifecycle` and repeat with `--shell` for the npm codex.cmd launcher inside PowerShell. The two launch paths passed in plug-codex-prompt-mxu62r1b-jaigx and plug-codex-prompt-mxu62r1c-4gc9o. Both used a disposable Codex home, isolated core and a loopback Responses server.
+
+The composer sometimes appeared before the first program report. Waiting for that report first made idle, working and done observable through Plug's agent wait command. The server held the reply until focus moved to another Tab. One exact request matched the fixture prompt. The completion toast focused the original terminal. The reports contained no durable session identity.
+
+After terminating the isolated Plug process and restarting its isolated core, one live terminal remained with the original creation time, folder, Space, Tab and pane. The new process was PowerShell and Plug reported no active agent. This verifies terminal fallback only. A future native Codex restart needs transcript continuity and duplicate checks before claiming conversation recovery.
+
 ## In-place hibernate and Wake constraints
 
 The local hc 0.1.23 schema exposes terminal input, keep, kill and new terminal creation. It exposes neither an atomic foreground-owner check plus process stop nor an exact-argv launch into a retained shell. The PowerShell fixture proves that a cooperating child can clear and return to its shell. It does not provide a way to ask an arbitrary agent to do so under an exclusive claim. That work needs a cooperating harness transport or a core primitive with terminal-incarnation and lease checks before the actions can be offered.

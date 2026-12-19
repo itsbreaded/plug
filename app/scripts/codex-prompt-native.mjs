@@ -2,13 +2,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import { spawnSync } from 'node:child_process';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { diagnosticSubmissionSteps, promptPolicy, submissionSteps } from '../packages/default-bundle/mods/harness-support/prompt.mjs';
-import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore, writeReport } from './lib-run.mjs';
+import { appDir, hcCommand, launchApp, verifyNoDefaultEndpoint, prepareRun, sleep, startIsolatedCore, stopIsolatedCore, writeReport } from './lib-run.mjs';
 
 const exe = process.env.PLUG_TEST_CODEX_EXE;
 assert.ok(exe && fs.existsSync(exe), 'Set PLUG_TEST_CODEX_EXE to a local Codex executable');
-const run = prepareRun({ prefix: 'plug-codex-prompt' });
+const lifecycle = process.argv.includes('--lifecycle');
+const shell = process.argv.includes('--shell');
+assert.ok(!shell || lifecycle, 'Use --shell with --lifecycle');
+assert.ok(!lifecycle || !process.argv.includes('--multiline'));
+const checks = {};
+// Windows recovery state must be inside the current account's profile.
+const run = prepareRun({ prefix: 'plug-codex-prompt',
+  runsDir: lifecycle ? join(homedir(), '.cache', 'plug-session-runs') : undefined });
+const release = Promise.withResolvers();
 const profile = join(run.runDir, 'codex-profile');
 const cli = join(appDir, 'dist', 'Plug-win32-x64', 'bin', 'plug.exe');
 const multiline = process.argv.includes('--multiline');
@@ -20,7 +29,7 @@ const calls = [];
 const model = http.createServer((request, response) => {
   const chunks = [];
   request.on('data', (chunk) => chunks.push(chunk));
-  request.on('end', () => {
+  request.on('end', async () => {
     if (request.url !== '/v1/responses') { response.writeHead(404).end(); return; }
     calls.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
     const item = { id: 'msg_fixture', type: 'message', role: 'assistant', status: 'completed',
@@ -35,6 +44,7 @@ const model = http.createServer((request, response) => {
       { type: 'response.output_item.done', output_index: 0, item },
       { type: 'response.completed', response: envelope },
     ];
+    if (lifecycle) await release.promise;
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     response.end(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''));
   });
@@ -85,17 +95,43 @@ supports_websockets = false
 `);
   version = spawnSync(exe, ['--version'], { env: harnessEnv, cwd: run.workDir, windowsHide: true, encoding: 'utf8', timeout: 5000 }).stdout.trim();
   core = await startIsolatedCore(run);
-  host = await launchApp(run, { testMode: true, mode: 'codex-prompt' });
+  const open = () => launchApp(run, { mode: 'codex-prompt',
+    packaged: lifecycle ? join(appDir, 'dist', 'Plug-win32-x64', 'Plug.exe') : undefined });
+  host = await open();
   for (let i = 0; i < 50 && !fs.existsSync(join(run.appHome, 'automation-v1.json')); i++) await sleep(100);
   const pane = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
-    cwd: run.workDir, argv: [exe, '--no-daemon'], focus: true, env: {
+    cwd: run.workDir, argv: shell ? ['powershell.exe', '-NoLogo', '-NoProfile', '-NoExit'] : [exe, '--no-daemon'],
+    focus: true, env: {
       CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only',
       OPENAI_BASE_URL: `http://127.0.0.1:${model.address().port}/v1`,
     },
   }));
+  if (shell) {
+    await host.cdp.waitFor('window.__plug?.kernel?.getActiveAddress() === ' + JSON.stringify(pane.terminal),
+      { label: 'disposable PowerShell' });
+    invoke(['pane', 'wait-for-output', '--pane', pane.paneId, '--match', 'PS ']);
+    invoke(['pane', 'send-text', '--pane', pane.paneId, '--text', 'codex.cmd --no-daemon']);
+    invoke(['pane', 'send-keys', '--pane', pane.paneId, '--keys', 'enter']);
+  }
   const record = `window.__plug.kernel.manager.records.get(${JSON.stringify(pane.terminal)})`;
   await host.cdp.waitFor(`Boolean(${record}?.surface?.core && /fixture-model|›/.test(${record}.surface.getState().joinedText))`,
     { timeoutMs: 20000, label: 'native Codex prompt' });
+  const state = until => {
+    const agent = invoke(['agent', 'wait', '--pane', pane.paneId, '--until', until, '--timeout-ms', '8000']);
+    assert.equal(agent.state, until);
+    assert.equal(agent.harness, 'codex');
+    assert.equal(agent.terminal, pane.terminal);
+    assert.equal(agent.source, 'osc7501');
+    assert.equal(agent.sessionId, null);
+    assert.equal(agent.fresh, true);
+    checks[until] = true;
+  };
+  if (lifecycle) {
+    // Startup paints the composer before core has the first OSC report.
+    await host.cdp.waitFor(`window.__plug.kernel.getState().world.terminals.some(t =>
+      t.address === ${JSON.stringify(pane.terminal)} && t.status?.app === 'codex')`, { label: 'initial OSC report' });
+    state('idle');
+  }
   const modes = await host.cdp.evaluate(`({ bracketed: ${record}.surface.core.bracketedPaste(),
     cursorApplication: ${record}.surface.core.cursorKeysApp(), kitty: ${record}.surface.core.kittyKeyboardFlags?.() ?? 0 })`);
   assert.ok(modes.bracketed, 'Native multiline fixture needs bracketed paste');
@@ -127,18 +163,77 @@ supports_websockets = false
   assert.ok(submitted, `No native prompt in ${calls.length} fixture request(s)`);
   observed = true;
   intact = submitted === payload;
+  if (lifecycle) {
+    state('working');
+    const other = invoke(['tab', 'create', '--space', pane.spaceId, '--focus']);
+    const focus = address => host.cdp.waitFor('window.__plug.kernel.getActiveAddress() === ' + JSON.stringify(address),
+      { label: 'focused terminal ' + address });
+    await focus(other.terminal);
+    release.resolve();
+    await host.cdp.waitFor("!!document.querySelector('.plug-toast-action')", { label: 'Codex notification' });
+    state('done');
+    await focus(other.terminal);
+    await host.cdp.evaluate("document.querySelector('.plug-toast-action').click()");
+    await focus(pane.terminal);
+    checks.notificationFocus = true;
+    invoke(['tab', 'close', '--tab', other.tabId]);
+    await checkRecovery(pane, open);
+  }
   await sleep(450);
   matchingRequests = calls.filter((request) => userInput(request).some(isPrompt)).length;
   assert.equal(matchingRequests, 1, 'Expected one native request for this submitted user prompt');
   if (!diagnostic) assert.ok(intact, 'Native prompt differed from the exact payload');
 } finally {
+  release.resolve();
   await host?.close();
   if (core) stopIsolatedCore(run);
   model.closeAllConnections();
   await new Promise((resolve) => model.close(resolve));
-  const file = writeReport(diagnostic ? 'codex-prompt-native-multiline-diagnostic.json' : multiline ? 'codex-prompt-native-multiline.json' : 'codex-prompt-native.json', {
-    observed, intact, multiline, diagnostic, acceptancePassed: !diagnostic && observed && intact && matchingRequests === 1,
+  const report = lifecycle ? (shell ? 'codex-lifecycle-shell' : 'codex-lifecycle')
+    : diagnostic ? 'codex-prompt-native-multiline-diagnostic' : multiline ? 'codex-prompt-native-multiline' : 'codex-prompt-native';
+  const file = writeReport(report + '.json', {
+    runId: run.runId, checks, observed, intact, multiline, diagnostic,
+    acceptancePassed: Boolean((!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
     refusedByPolicy, version, coreId: core?.manifest.coreId, fixtureRequests: calls.length, matchingRequests,
   });
-  console.log(JSON.stringify({ observed, intact, version, file }));
+  console.log(JSON.stringify({ observed, intact, version, file, checks }));
+}
+
+async function checkRecovery(pane, open) {
+  const id = core.manifest.coreId;
+  const read = (...args) => {
+    verifyNoDefaultEndpoint(run);
+    const reply = hcCommand(args, run.env);
+    assert.equal(reply.status, 0, 'isolated hc ' + args[0]);
+    return JSON.parse(reply.stdout);
+  };
+  const before = read('get', pane.terminal);
+  assert.equal(before.keep, true);
+  assert.equal(before.cwd, run.workDir);
+  await host.close();
+  host = null;
+  assert.equal(read('server', 'status').core.id, id);
+  stopIsolatedCore(run);
+  core = null;
+  core = await startIsolatedCore(run);
+  assert.equal(core.manifest.coreId, id);
+  host = await open();
+  await host.cdp.waitFor('window.__plug?.kernel?.getActiveAddress() === ' + JSON.stringify(pane.terminal),
+    { label: 'original pane after core restart' });
+  const after = read('get', pane.terminal);
+  assert.equal(after.created_ms, before.created_ms);
+  assert.equal(after.cwd, before.cwd);
+  assert.ok(after.pid && before.pid !== after.pid);
+  const placements = invoke(['pane', 'list']).filter(item => item.terminal === pane.terminal);
+  assert.deepEqual(placements.map(p => [p.spaceId, p.tabId, p.paneId]), [[pane.spaceId, pane.tabId, pane.paneId]]);
+  // This checks the observed stock Windows fallback. A resumed Codex process
+  // requires a new transcript continuity check before claiming recovery.
+  assert.equal(after.state, 'live');
+  assert.match(after.argv[0], /(?:^|[\\/])(?:powershell|pwsh)(?:\.exe)?$/i);
+  assert.equal(after.status?.app, undefined);
+  assert.equal(invoke(['agent', 'list']).length, 0);
+  assert.equal(invoke(['pane', 'list']).length, 1);
+  checks.restartedProgram = after.argv[0];
+  checks.conversationResumed = false;
+  checks.placement = true;
 }
