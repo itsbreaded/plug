@@ -481,7 +481,9 @@ async function bootstrap(): Promise<void> {
   function deliverNative(toast: DeliveredNotification, category: NotificationKey) {
     try {
       const settings = storage.getSettings();
-      if (!backgroundTest && !mainWindow?.isFocused() && Notification.isSupported()) {
+      // Minimize can precede blur, or leave focus on the last active window.
+      const viewing = mainWindow?.isFocused() && !mainWindow.isMinimized();
+      if (!backgroundTest && !viewing && Notification.isSupported()) {
         const { tone, silent } = notificationAudio(settings.sounds, category);
         if (tone) send('plug:notification-sound', tone);
         const n = new Notification({

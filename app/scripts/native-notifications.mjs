@@ -20,15 +20,18 @@ function desktop(log, command) {
   const { BrowserWindow, Notification } = electron;
   const record = (...data) => fs.appendFileSync(log, JSON.stringify(data) + '\n');
   const notes = new Map();
+  // On Windows the last active window can still report focus while minimized.
+  let focused = true, minimized = true;
   require('node:v8').setFlagsFromString('--expose_gc');
   const collect = require('node:vm').runInNewContext('gc');
   const bindings = Object.create(electron);
   Object.defineProperty(bindings, 'BrowserWindow', { value: function (options) {
     const win = new BrowserWindow({ ...options, show: false,
       webPreferences: { ...options.webPreferences, offscreen: true, backgroundThrottling: false } });
-    win.isFocused = () => false;
-    win.isMinimized = () => true;
-    for (const key of ['restore', 'focus', 'show', 'maximize']) win[key] = () => record(key);
+    win.isFocused = () => focused;
+    win.isMinimized = () => minimized;
+    win.restore = () => { minimized = false; record('restore'); };
+    for (const key of ['focus', 'show', 'maximize']) win[key] = () => record(key);
     return win;
   } });
   function Banner(options) {
@@ -60,6 +63,7 @@ function desktop(log, command) {
     if (!line || line === previous) return;
     const [id, title, action] = JSON.parse(line);
     previous = line;
+    if (action === 'blur') focused = false;
     collect();
     const note = notes.get(title)?.deref();
     if (note && action !== 'probe') {
@@ -123,7 +127,10 @@ try {
   assert.equal(count('restore'), 1);
   assert.equal(count('focus'), 1);
   assert.equal(await dispatch('Expired', 'probe'), false);
-  console.log('PASS expired banner, late activation and release');
+  await ev("review.send({event:'done', title:'Visible', terminalAddress:other})");
+  assert(!events().some(([kind, name]) => kind === 'banner' && name === 'Visible'));
+  await dispatch('Visible', 'blur');
+  console.log('PASS minimized delivery, late activation, release and focused-window suppression');
   await send('Stale', true);
   assert(await dispatch('Stale', 'click'));
   await host.cdp.waitFor("!k.getState().toasts.some(t=>t.title==='Stale')", { timeoutMs: 1600 });
@@ -148,6 +155,7 @@ try {
   assert.equal(await dispatch('Batch1', 'probe'), true);
   assert.equal(await dispatch('Batch20', 'click'), true);
   assert.equal(count('focus'), 2);
+  assert.equal(count('restore'), 1);
   console.log('PASS bounded history');
 } finally {
   try { await host?.close(); } finally { stopIsolatedCore(run); }
