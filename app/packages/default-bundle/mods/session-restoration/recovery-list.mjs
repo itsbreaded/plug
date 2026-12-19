@@ -1,6 +1,7 @@
 const states = {
   kept: { label: 'Enabled', color: 'var(--plug-done)' },
   shell: { label: 'Check pane', color: 'var(--plug-blocked)' },
+  busy: { label: 'In use', color: 'var(--plug-muted)' },
   not_kept: { label: 'Off', color: 'var(--plug-muted)' },
   finished: { label: 'Finished', color: 'var(--plug-dim)' },
   unknown: { label: 'Unknown', color: 'var(--plug-blocked)' },

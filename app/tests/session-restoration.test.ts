@@ -20,7 +20,7 @@ function fixture() {
   const peer = { name: 'peer', connected: true, raw: { id: 'first' } };
   const pane = { type: 'block', id: 'p', content: { terminal: 't1' } };
   const terminal = {
-    address: 'peer/t1', machine: 'peer', id: 't1', state: 'live', created_ms: 123, raw: { pid: 10, keep: true },
+    address: 'peer/t1', machine: 'peer', id: 't1', state: 'live', created_ms: 123, raw: { pid: 10, keep: true, foreground: null as null | { pid: number; name: string; argv?: string[] } },
     argv: ['C:\\Windows\\PowerShell.exe', 'private-argument'], status: { app: 'private-name' } as { app: string } | null,
   };
   const world = { connected: true, coreId: 'local', machines: [peer], terminals: [terminal],
@@ -97,6 +97,15 @@ it('shows the Codex picker hint only for the last observed harness in that shell
   update();
   terminal.raw.pid++;
   terminal.status = null;
+  expect(row().reason).not.toContain('codex resume');
+  terminal.raw.foreground = { pid: terminal.raw.pid, name: 'PowerShell.exe', argv: ['PowerShell.exe'] };
+  expect(row().reason).toContain('codex resume');
+  terminal.raw.foreground = { pid: terminal.raw.pid + 1, name: 'node.exe' };
+  expect(row()).toMatchObject({ status: 'busy', binding: null });
+  expect(row().reason).not.toContain('codex resume');
+  terminal.raw.foreground = { pid: terminal.raw.pid, name: 'pwsh.exe', argv: ['pwsh', '-Command', 'other'] };
+  expect(row().reason).not.toContain('codex resume');
+  terminal.raw.foreground = { pid: terminal.raw.pid, name: 'PowerShell.exe', argv: ['PowerShell.exe'] };
   expect(row().reason).toContain('codex resume');
   terminal.status = { app: 'codex' };
   update();
@@ -127,11 +136,32 @@ it('rechecks the shell and placement before leaving settings, including legacy r
   checkPane(ctx, snapshot, dismiss);
   terminal.raw.pid--;
   checkPane(ctx, { ...snapshot, tabId: 'moved' }, dismiss);
+  terminal.raw.foreground = { pid: terminal.raw.pid + 1, name: 'other.exe' };
+  checkPane(ctx, snapshot, dismiss);
+  terminal.raw.foreground = null;
   expect(dismiss).not.toHaveBeenCalled();
   expect(focusPane).not.toHaveBeenCalled();
   checkPane(ctx, snapshot, dismiss);
   expect(dismiss).toHaveBeenCalledOnce();
   expect(focusPane).toHaveBeenCalledWith('key', 'tab', 'p');
+});
+
+it('retains evidence through incomplete process and machine snapshots', () => {
+  const { world, terminal, update, history, row } = fixture();
+  update();
+  terminal.status = null;
+  terminal.raw.pid = 0;
+  expect(update()).toBe(false);
+  expect(history.size).toBe(1);
+  terminal.raw.pid = 12;
+  expect(row().status).toBe('shell');
+  world.terminals = [];
+  Object.assign(world.docs[0], { error: 'temporarily unavailable' });
+  expect(update()).toBe(false);
+  expect(history.size).toBe(1);
+  Object.assign(world.docs[0], { error: undefined });
+  expect(update()).toBe(true);
+  expect(history.size).toBe(0);
 });
 
 it('bounds observations without rewriting unchanged oversized snapshots', () => {

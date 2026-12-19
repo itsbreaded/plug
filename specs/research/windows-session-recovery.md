@@ -37,7 +37,9 @@ The [Codex Hooks reference](https://developers.openai.com/docs/hooks) supplies a
 
 The composer sometimes appeared before the first program report. Waiting for that report first made idle, working and done observable through Plug's agent wait command. The server held the reply until focus moved to another Tab. One exact request matched the fixture prompt. The completion toast focused the original terminal. The reports contained no durable session identity.
 
-After terminating the isolated Plug process and restarting its isolated core, one live terminal remained with the original creation time, folder, Space, Tab and pane. The new process was PowerShell and Plug reported no active agent. The packaged checks in plug-codex-prompt-mxu6evpl-2dttg and plug-codex-prompt-mxu6evpn-j23uf also confirmed the Session Restoration warning at 440 and 1280 pixels. This verifies terminal fallback only. A future native Codex restart needs transcript continuity and duplicate checks before claiming conversation recovery.
+After terminating the isolated Plug process and restarting its isolated core, one live terminal remained with the original creation time, folder, Space, Tab and pane. The new process was PowerShell and Plug reported no active agent. The packaged checks in plug-codex-prompt-mxu6evpl-2dttg and plug-codex-prompt-mxu6evpn-j23uf also confirmed the Session Restoration warning at 440 and 1280 pixels. This verifies terminal fallback only.
+
+A restored Windows PowerShell can carry `-NoExit -Command` solely for core's directory tracker. The exact signature in herdr-core 0a7e36a crates/herdr-core/src/platform/windows_exec.rs (PROMPT_HOOK) is also recognized by windows_resume.rs. Ignore unrecognized command strings for picker advice, including any additional helper command. An old launcher name alone cannot distinguish an available shell from a shell running a foreground task. Foreground information is advisory and cannot authorize input. A future native Codex restart needs transcript continuity and duplicate checks before claiming conversation recovery.
 
 ## In-place hibernate and Wake constraints
 

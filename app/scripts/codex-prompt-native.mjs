@@ -471,7 +471,38 @@ async function checkRecovery(pane, neighbor, open) {
   const checkButton = target => `document.querySelector(${JSON.stringify('dialog[open] li button[aria-label="Check pane ' + target.terminal + '"]')})`;
   const check = checkButton(pane);
   await cdp.waitFor('!!' + check + ' && !!' + checkButton(neighbor), { label: 'two separate shell warnings' });
-  assert.equal(await cdp.evaluate(check + ".closest('li').textContent.includes('codex resume')"), true);
+  const pickerHint = check + "?.closest('li').textContent.includes('codex resume')";
+  await cdp.waitFor(pickerHint, { label: 'Codex picker at the returned shell' });
+  // Only interact with the newly restored shell in this isolated core.
+  const idle = read('get', pane.terminal);
+  assert.equal(idle.pid, after.pid);
+  assert.equal(idle.foreground?.pid, after.pid);
+  assert.equal(idle.cwd, run.workDir);
+  fs.writeFileSync(join(run.workDir, 'busy.cjs'), `
+    const timer = setInterval(() => {
+      if (require('fs').existsSync('release-busy')) clearInterval(timer);
+    }, 100);
+    setTimeout(() => process.exit(), 20000).unref();
+  `);
+  invoke(['pane', 'send-text', '--pane', pane.paneId, '--text', 'node busy.cjs']);
+  invoke(['pane', 'send-keys', '--pane', pane.paneId, '--keys', 'enter']);
+  await cdp.waitFor("!!document.querySelector('dialog[open]')?.textContent.includes('Another process is in the foreground')",
+    { label: 'busy foreground suppresses recovery advice', timeoutMs: 10000 });
+  assert.equal(await cdp.evaluate('!!' + check), false);
+  assert.equal(await cdp.evaluate('!!' + checkButton(neighbor)), true);
+  const busy = read('get', pane.terminal).foreground;
+  assert.match(busy.name, /^node(?:\.exe)?$/i);
+  assert.notEqual(busy.pid, after.pid);
+  for (const width of [1280, 440]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
+    await sleep(150);
+    assert.equal(await cdp.evaluate("Array.from(document.querySelectorAll('dialog[open] li')).every(row => row.scrollWidth <= row.clientWidth)"), true);
+    await cdp.screenshot(join(run.screensDir, 'busy-' + width + '.png'));
+  }
+  fs.writeFileSync(join(run.workDir, 'release-busy'), '');
+  await cdp.waitFor(pickerHint, { label: 'picker hint restored on shell return', timeoutMs: 10000 });
+  assert.equal(read('get', pane.terminal).foreground?.pid, after.pid);
+  checks.busyPaneGuard = true;
   for (const width of [1280, 440]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
     await sleep(150);

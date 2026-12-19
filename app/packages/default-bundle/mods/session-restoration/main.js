@@ -9,13 +9,14 @@ function binding(world, terminal) {
   const peer = terminal.machine === null ? null :
     world.machines.find(m => m.connected && m.name === terminal.machine)?.raw?.id;
   if (!world.connected || !world.coreId || (terminal.machine !== null && !peer) || !terminal.id ||
-      !Number.isSafeInteger(terminal.created_ms) || !Number.isSafeInteger(terminal.raw?.pid) ||
-      terminal.raw.pid <= 0) return null;
+      !Number.isSafeInteger(terminal.created_ms)) return null;
   return JSON.stringify([world.coreId, peer, terminal.id, terminal.created_ms]);
 }
 
 export function observe(world, history) {
   if (!world.connected || !world.coreId) return false;
+  // An incomplete machine snapshot is not proof that its terminals were closed.
+  const complete = new Set(world.docs.filter(doc => !doc.error).map(doc => doc.machine));
   const current = new Set();
   const additions = [];
   let changed = false;
@@ -23,10 +24,10 @@ export function observe(world, history) {
     const key = binding(world, terminal);
     if (!key) continue;
     const previous = history.get(key);
-    const { keep, pid } = terminal.raw;
+    const { keep, pid } = terminal.raw ?? {};
     if (terminal.state === 'finished' || keep === false) continue;
     current.add(key);
-    if (terminal.state !== 'live' || keep !== true) continue;
+    if (terminal.state !== 'live' || keep !== true || !Number.isSafeInteger(pid) || pid <= 0) continue;
     const codex = /^(?:herdr:)?codex$/i.test(terminal.status?.app);
     if (terminal.status?.app && (previous?.pid !== pid || previous.codex !== codex)) {
       if (previous === undefined) additions.push([key, { pid, codex }]);
@@ -40,7 +41,8 @@ export function observe(world, history) {
       changed = true;
     }
   }
-  const connected = new Set([null, ...world.machines.filter(m => m.connected).map(m => m.raw?.id)]);
+  const connected = new Set(world.machines.filter(m => m.connected && complete.has(m.name)).map(m => m.raw?.id));
+  if (complete.has(null)) connected.add(null);
   for (const key of history.keys()) {
     const [core, peer] = JSON.parse(key);
     if (core === world.coreId && connected.has(peer) && !current.has(key)) {
@@ -98,11 +100,30 @@ async function start(ctx) {
   return () => saving;
 }
 
+function isShell(path) {
+  return typeof path === 'string' && /^(?:powershell|pwsh|cmd|bash|sh|zsh|fish|nu|dash|ksh|tcsh)(?:\.exe)?$/i.test(path.split(/[\\/]/).pop());
+}
+
+// A shell launcher can be running another program. Even the shell itself
+// can be executing a script. Only give picker instructions at a known shell.
 function shellAfterAgent(world, terminal, history) {
   if (!history || terminal.status || terminal.state !== 'live') return false;
   const previous = history.get(binding(world, terminal));
-  const exe = terminal.argv?.[0]?.split(/[\\/]/).pop();
-  return previous && previous.pid !== terminal.raw.pid && /^(?:powershell|pwsh|cmd|bash|sh|zsh|fish)(?:\.exe)?$/i.test(exe);
+  const { pid, foreground } = terminal.raw;
+  if (!previous || !Number.isSafeInteger(pid) || pid <= 0 || previous.pid === pid || !isShell(terminal.argv?.[0])) return false;
+  if (!Number.isSafeInteger(foreground?.pid) || foreground.pid <= 0) return 'unconfirmed';
+  if (foreground.pid !== pid || !isShell(foreground.name || foreground.argv?.[0])) return 'busy';
+  if (!Array.isArray(foreground.argv) || !foreground.argv.length) return 'unconfirmed';
+  const args = foreground.argv.slice(1);
+  // Exact cwd prompt signature from hc 0.1.23 windows_exec.rs. A resume
+  // helper or other command appended to the hook must not match.
+  if (args.length === 3 && args[0] === '-NoExit' && args[1] === '-Command' &&
+      args[2] === '$global:__hc_prompt = $function:prompt; function global:prompt { $p = & $global:__hc_prompt; ' +
+        '$l = $ExecutionContext.SessionState.Path.CurrentLocation; ' +
+        "if ($l.Provider.Name -eq 'FileSystem') { try { [Environment]::CurrentDirectory = $l.ProviderPath } catch {} }; $p }") {
+    return 'ready';
+  }
+  return args.every(arg => /^-(?:nologo|noprofile|noexit|i|l|interactive|login|-login)$/i.test(arg)) ? 'ready' : 'unconfirmed';
 }
 
 export function recoveryStatus(world, machine, history) {
@@ -125,15 +146,17 @@ export function recoveryStatus(world, machine, history) {
           : terminal.raw?.keep === true ? 'kept'
             : terminal.raw?.keep === false ? 'not_kept' : 'unknown';
       const shell = status === 'kept' && shellAfterAgent(world, terminal, history);
-      const key = shell ? binding(world, terminal) : null;
+      const key = shell && shell !== 'busy' ? binding(world, terminal) : null;
       panes.push({
-        binding: key, shellPid: shell ? terminal.raw.pid : null,
+        binding: key, shellPid: key ? terminal.raw.pid : null,
         machine: doc.machine, spaceId: space.id, tabId: tab.id, paneId: node.id,
         space: space.name || space.folder || 'Untitled Space',
-        address, status: shell ? 'shell' : status,
+        address, status: shell === 'busy' ? 'busy' : shell ? 'shell' : status,
         harness: connected && status !== 'finished' ? terminal?.status?.app || null : null,
-        reason: shell && history.get(key)?.codex
-          ? 'A shell reopened. To choose your Codex conversation, run codex resume in this pane.'
+        reason: shell === 'busy' ? 'Another process is in the foreground. Check it before resuming a conversation.'
+          : shell === 'unconfirmed' ? 'A shell reopened. Check what is running before resuming a conversation.'
+          : shell && history.get(key)?.codex
+            ? 'A shell reopened. To choose your Codex conversation, run codex resume in this pane.'
           : shell ? 'A shell reopened. The previous agent is no longer reporting. Check the pane before resuming manually.'
           : !connected ? 'Reconnect to check this terminal.'
           : !terminal ? 'Waiting for the terminal list.'
