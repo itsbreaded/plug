@@ -395,8 +395,8 @@
   },
   "pane.send_text": {
     "owner": "Terminal I/O",
-    "status": "Verified for single-line literal text on a writable stream · unmounted gap",
-    "check": "F-02 verifies CR/LF refusal and explicit raw submission against a line-reading PTY"
+    "status": "Verified for single-line literal text on mounted and background panes",
+    "check": "Verify CR/LF refusal and explicit submission. Capture local and peer background bytes with unchanged grid and focus."
   },
   "pane.send_keys": {
     "owner": "Terminal I/O",
@@ -405,8 +405,8 @@
   },
   "pane.send_input": {
     "owner": "Terminal I/O",
-    "status": "Verified on writable stream · unmounted gap",
-    "check": "capture exact bytes in an isolated PTY and distinguish visible text from core history"
+    "status": "Verified on mounted and background panes",
+    "check": "Capture exact bytes locally and on a peer without mounting the target. Check cancellation and stale bindings."
   },
   "pane.read": {
     "owner": "Terminal I/O",

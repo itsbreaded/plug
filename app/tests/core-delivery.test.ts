@@ -34,6 +34,58 @@ it('keeps terminal launch facts separate from missing or replaced foreground pro
   await expect(read()).rejects.toMatchObject({ code: 'target_gone' });
 });
 
+describe('background pane input', () => {
+  it('releases a late viewer after cancellation without closing an unrelated channel', async () => {
+    const { client, reply } = fixture();
+    const close = vi.spyOn(client, 'closeStream');
+    const controller = new AbortController();
+    const result = client.request('terminal.attach', {}, controller.signal);
+    controller.abort();
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+    reply(2, { result: { channel: 8 } });
+    reply(1, { result: { channel: 9 } });
+    expect(close).toHaveBeenCalledExactlyOnceWith(9);
+  });
+
+  it.each(['success', 'rebound', 'cancelled', 'closed', 'wrong address', 'finished', 'offline'])('handles %s while attaching', async mode => {
+    const world = new WorldService({ pipePath: 'fixture', clipboardReader: async () =>
+      ({ hasText: false, text: '', hasImage: false, imagePng: null }) });
+    const root = { id: 'p', type: 'block', content: { terminal: 't1' } };
+    const target = { machine: null, spaceId: 's', tabId: 'tab', paneId: 'p', terminal: 't1' };
+    const controller = new AbortController();
+    const request = vi.fn(async (method: string) => {
+      if (method === 'doc.get') return { value: { spaces: [{ id: 's', tabs: [{ id: 'tab', root }] }] } };
+      if (method !== 'terminal.attach') throw Error(method);
+      if (mode === 'finished') throw { rpc: { data: { kind: 'finished' } } };
+      if (mode === 'offline') throw Error('connection lost');
+      if (mode === 'rebound') root.content.terminal = 't2';
+      if (mode === 'cancelled') controller.abort();
+      if (mode === 'closed') world['onStreamClose'](7, null);
+      return { channel: 7, terminal: { address: mode === 'wrong address' ? 't2' : 't1', state: 'live' } };
+    });
+    const sendData = vi.fn(), closeStream = vi.fn(), started = vi.fn();
+    Object.assign(world, { client: { isConnected: true, request, sendData, closeStream } });
+    const bytes = Buffer.from([1, 2]);
+    const result = world.automationTerminal(target, 'input', bytes, controller.signal, started);
+    if (mode === 'success') {
+      await expect(result).resolves.toEqual({ terminal: 't1', delivered: true });
+      expect(sendData).toHaveBeenCalledExactlyOnceWith(7, bytes);
+      expect(started).toHaveBeenCalledOnce();
+    } else {
+      await expect(result).rejects.toMatchObject(mode === 'cancelled' ? { name: 'AbortError' } :
+        { code: mode === 'offline' ? 'unavailable' : 'target_gone' });
+      expect(started).not.toHaveBeenCalled();
+      expect(sendData).not.toHaveBeenCalled();
+    }
+    expect(request).toHaveBeenCalledWith('terminal.attach', {
+      terminal: 't1', observe: false, resumed: true, cols: 0, rows: 0, history: 0,
+    }, controller.signal);
+    if (['closed', 'finished', 'offline'].includes(mode)) expect(closeStream).not.toHaveBeenCalled();
+    else expect(closeStream).toHaveBeenCalledExactlyOnceWith(7);
+    expect(world['streams'].size).toBe(0);
+  });
+});
+
 describe('core prompt delivery', () => {
   it('waits through a draft past the ordinary RPC timeout without replaying', async () => {
     vi.useFakeTimers();

@@ -1041,10 +1041,14 @@ export class WorldService extends EventEmitter {
     const { machine, spaceId, tabId, paneId, terminal } = target;
     const client = this.client;
     if (!client?.isConnected) throw new AutomationError('unavailable', 'Core is disconnected');
-    const hit = findPaneInDoc({ spaces: await this.currentDocSpaces(machine) }, spaceId, tabId ?? '', paneId ?? '');
-    if (!terminal || !hit?.pane.content.terminal || qualifyAddress(machine, hit.pane.content.terminal) !== terminal) {
-      throw new AutomationError('target_gone', 'Pane binding changed');
-    }
+    if (!terminal) throw new AutomationError('target_gone', 'Pane has no terminal');
+    const checkBinding = async () => {
+      const hit = findPaneInDoc({ spaces: await this.currentDocSpaces(machine) }, spaceId, tabId ?? '', paneId ?? '');
+      if (client !== this.client || !hit?.pane.content.terminal || qualifyAddress(machine, hit.pane.content.terminal) !== terminal) {
+        throw new AutomationError('target_gone', 'Pane binding changed');
+      }
+    };
+    await checkBinding();
     signal.throwIfAborted();
     if (operation === 'process') {
       const t = await client.request<RawTerminal>('terminal.get', { terminal });
@@ -1070,7 +1074,47 @@ export class WorldService extends EventEmitter {
       return { source: 'core', terminal, lines: value, text: text.slice(-200000), truncated: text.length > 200000 };
     }
     if (operation === 'input' && !this.streams.has(terminal)) {
-      throw new AutomationError('unavailable', 'No writable terminal stream is attached');
+      // A missing renderer must not turn literal input into terminal.send (which submits).
+      // A resumed, zero-grid viewer leaves the current grid intact. Never publish it to the renderer.
+      const closed = new Set<number>();
+      this.openingChannels.add(closed);
+      let channel: number | undefined;
+      try {
+        const attached = await client.request<RawAttachResult>('terminal.attach', {
+          terminal, observe: false, resumed: true, cols: 0, rows: 0, history: 0,
+        }, signal).catch(error => {
+          signal.throwIfAborted();
+          const kind = isRecord(error) && isRecord(error.rpc) && isRecord(error.rpc.data) && error.rpc.data.kind;
+          if (kind === 'not_found' || kind === 'finished')
+            throw new AutomationError('target_gone', 'Terminal unavailable');
+          throw new AutomationError('unavailable', 'Could not attach a temporary input stream');
+        });
+        if (!Number.isInteger(attached?.channel) || attached.channel <= 0) {
+          throw new AutomationError('unavailable', 'Core did not open a writable stream');
+        }
+        channel = attached.channel;
+        if (attached.terminal?.address !== terminal || attached.terminal.state !== 'live')
+          throw new AutomationError('target_gone', 'Terminal unavailable');
+        await checkBinding();
+        signal.throwIfAborted();
+        if (!client.isConnected || closed.has(channel))
+          throw new AutomationError('target_gone', 'Input stream closed');
+        started();
+        try {
+          client.sendData(channel, value as Buffer);
+        } catch {
+          throw new AutomationError('outcome_unknown', 'Inspect the terminal before retrying input');
+        }
+        return { terminal, delivered: true };
+      } finally {
+        this.openingChannels.delete(closed);
+        if (channel !== undefined && client === this.client) {
+          this.takeUnclaimed(channel);
+          if (client.isConnected && !closed.has(channel)) {
+            try { client.closeStream(channel); } catch { /* Disconnect retires the channel. */ }
+          }
+        }
+      }
     }
     started();
     if (operation === 'keys' || operation === 'run') {

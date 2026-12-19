@@ -939,6 +939,36 @@ try {
   assert.equal(closed.error.code, 'target_gone', JSON.stringify(closed));
   checks.closedOutputWait = true;
   checks.inheritedCallerAndOutputWait = true;
+  async function backgroundInput(pane, file, machineArgs = []) {
+    const focused = call(['pane', 'current', '--focused']).paneId;
+    assert.notEqual(focused, pane.paneId);
+    const target = [...machineArgs, '--pane', pane.paneId];
+    const grid = () => {
+      const result = hcCommand(['get', pane.terminal], run.env);
+      assert.equal(result.status, 0, result.stderr);
+      const { cols, rows } = JSON.parse(result.stdout);
+      assert.ok(cols && rows);
+      return [cols, rows];
+    };
+    const visible = () => cli(['pane', 'read', ...target, '--source', 'visible']);
+    assert.notEqual(visible().status, 0);
+    const before = grid();
+    call(['pane', 'send-text', ...target, '--text', 'hidden + text']);
+    call(['pane', 'send-input', ...target, '--bytes', 'AQI=']);
+    const expected = Buffer.from('hidden + text\x01\x02');
+    await wait(() => fs.existsSync(file) && fs.statSync(file).size >= expected.length, 'background bytes');
+    assert.deepEqual(fs.readFileSync(file), expected);
+    assert.deepEqual(grid(), before);
+    assert.notEqual(visible().status, 0);
+    assert.equal(call(['pane', 'current', '--focused']).paneId, focused);
+  }
+  const unseenFile = join(run.workDir, 'hidden-input.bin');
+  const unseen = call(['tab', 'create', '--space', space.spaceId, '--', process.execPath, '-e',
+    'process.stdin.setRawMode(true);process.stdin.on("data",b=>require("node:fs").appendFileSync(process.argv[1],b));console.log("HIDDEN_READY")', unseenFile]);
+  call(['pane', 'wait-for-output', '--pane', unseen.paneId, '--match', 'HIDDEN_READY']);
+  await backgroundInput(unseen, unseenFile);
+  call(['tab', 'close', '--tab', unseen.tabId]);
+  checks.hiddenPaneInput = true;
   const inputFixture = call(['tab', 'create', '--space', space.spaceId, '--focus', '--', process.execPath, '-e',
     'process.stdout.write(String.fromCharCode(27)+"]7501;state=working:app=fixture"+String.fromCharCode(7));process.stdin.setRawMode(true);process.stdin.on("data",d=>{console.log("BYTE:"+d.toString("hex"));if(d.toString()==="fail")process.stdout.write(String.fromCharCode(27)+"]7501;state=error:app=fixture"+String.fromCharCode(7))});console.log("RAW_READY");setTimeout(()=>{},20000)']);
   call(['pane', 'wait-for-output', '--pane', inputFixture.paneId, '--match', 'RAW_READY']);
@@ -1233,6 +1263,14 @@ try {
   assert.equal(refused.error.details.inputWritten, false);
   assert.deepEqual(refused.error.details.policy.afterPaste, []);
   assert.ok(!fs.existsSync(remoteInput));
+  const peerFile = join(remoteRun.workDir, 'background.bin');
+  const peerTab = call(['api', 'call', 'tab.create', '--stdin'], { input: JSON.stringify({
+    machine, spaceId: remote.spaceId, focus: false, cwd: remoteRun.workDir,
+    argv: [process.execPath, '-e', remoteScript, peerFile],
+  }) });
+  call(['pane', 'wait-for-output', '--machine', machine, '--pane', peerTab.paneId, '--match', 'REMOTE_READY:false']);
+  await backgroundInput(peerTab, peerFile, ['--machine', machine]);
+  checks.hiddenPeerInput = true;
   call(['space', 'close', '--machine', machine, '--space', remote.spaceId]);
   checks.isolatedRemotePromptRefusal = true;
   const mod = join(run.appHome, 'mods', 'hello-fixture');

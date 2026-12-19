@@ -383,6 +383,10 @@ On 2026-12-19 Herdr TUI fc0f99a5, src/app/actions.rs move_workspace_block, gathe
 
 Herdr TUI src/app/agents.rs start_agent checks the existing pane, managed status, available shell and input writer before registering a managed agent, submitting the command and tracking readiness. Installed hc 0.1.23 exposes terminal.run for a new terminal. Its terminal.send and terminal.keys operations do not reserve an idle shell in an existing pane. A new tab or a write based on an earlier foreground query cannot satisfy that contract. Keep managed launch open pending a verified ownership and readiness path.
 
+## Background terminal input
+
+Core 0a7e36a `crates/herdr-core/src/viewers.rs` ignores observer input. A writable viewer can use `resumed: true` with zero rows and columns. Its attach avoids the initial size claim. Typing can transfer viewer leadership, but apply_size preserves the existing dimensions and leaves the sized flag unchanged for this request. The temporary viewer never mounts in Plug. Its frames are DATA followed by CLOSE, forwarded in order by remote/viewers.rs. No acknowledgement of processing by the child is available. This cannot reserve a shell for managed launch.
+
 ## Foreground agent recognition
 
 Herdr fc0f99a5 src/detect/mod.rs (lookup_agent, identify_agent_process_in_job, normalized_process_name and agent_name_from_known_package_path) prefers the group leader, then ranks the other members of the foreground job. Its executable inventory includes OMP and Mastracode beyond the 22 bundled rule files. In src/detect/manifest.rs, detect_with_osc uses fallback_explain for a known process without rules, returning idle with no visible blocker.

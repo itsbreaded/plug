@@ -43,6 +43,7 @@ export class CoreClient extends EventEmitter {
   private closed = true;
   private nextId = 1;
   private pending = new Map<number, PendingEntry>();
+  private abandonedAttaches = new Set<number>();
   private closeEmitted = false;
 
   constructor({
@@ -180,6 +181,7 @@ export class CoreClient extends EventEmitter {
       entry.reject(new Error('core connection closed'));
     }
     this.pending.clear();
+    this.abandonedAttaches.clear();
     if (wasLive) this.emit('close', { reason });
   }
 
@@ -222,6 +224,10 @@ export class CoreClient extends EventEmitter {
         } else {
           entry.resolve(msg.result);
         }
+      } else if (this.abandonedAttaches.delete(msg.id)) {
+        // A cancelled attach can still allocate a viewer on this connection.
+        const channel = msg.result?.channel;
+        if (Number.isInteger(channel) && channel > 0 && this.isConnected) this.closeStream(channel);
       } else {
         this.emit('notification', msg);
       }
@@ -263,17 +269,22 @@ export class CoreClient extends EventEmitter {
     const id = this.nextId++;
     return new Promise<T>((resolve, reject) => {
       // Cancelling observation cannot retract a request already written to core.
+      const abandon = (reason: unknown) => {
+        if (!this.pending.delete(id)) return;
+        if (method === 'terminal.attach') this.abandonedAttaches.add(id);
+        reject(reason);
+      };
       let cleanup: () => void;
       if (typeof deadline === 'number') {
         const timer = setTimeout(() => {
-          if (this.pending.delete(id)) reject(new Error(`rpc timeout: ${method}`));
+          abandon(new Error(`rpc timeout: ${method}`));
         }, deadline);
         timer.unref?.();
         cleanup = () => clearTimeout(timer);
       } else {
         deadline.throwIfAborted();
         const abort = () => {
-          if (this.pending.delete(id)) reject(deadline.reason);
+          abandon(deadline.reason);
         };
         deadline.addEventListener('abort', abort, { once: true });
         cleanup = () => deadline.removeEventListener('abort', abort);

@@ -35,7 +35,7 @@ plug pane read --pane $split.result.paneId --lines 40
 plug pane wait-for-output --pane $split.result.paneId --match 'tests passed' --timeout-ms 20000
 ```
 
-Create and split preserve focus by default. `pane.run` acknowledges delivery. Observe output or program status for the process outcome. `pane.send_text` and `pane.send_input` need a writable attached stream.
+Create and split preserve focus by default. `pane.run` acknowledges delivery. Observe output or program status for the process outcome. `pane.send_text` inserts a single line without submitting it. `pane.send_input` writes explicit base64 bytes. Both can target a background pane without focusing it. Neither checks agent identity or protects a draft.
 
 Use `plug pane process-info --pane <id> --json` to inspect the launcher and any reported foreground leader. PIDs belong to the target machine. A missing foreground report leaves the running program unknown. Arguments can include private values, so avoid sharing them in logs.
 
