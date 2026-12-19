@@ -35,6 +35,10 @@ plug pane wait-for-output --pane $split.result.paneId --match 'tests passed' --t
 
 Create and split preserve focus by default. `pane.run` acknowledges delivery. Observe output or program status for the process outcome. `pane.send_text` and `pane.send_input` need a writable attached stream.
 
+Use `plug pane process-info --pane <id> --json` to inspect the launcher and any reported foreground leader. PIDs belong to the target machine. A missing foreground report leaves the running program unknown. Arguments can include private values, so avoid sharing them in logs.
+
+Use `plug agent wait --pane <id> --until done --until blocked --timeout-ms 20000 --json` for reported program state. The current state can satisfy the wait immediately. A state report alone cannot confirm that a particular request ran or identify a conversation.
+
 For another agent's prompt, prefer `plug agent prompt --pane <id> --session-id <session> --text <text> --json` when live capabilities show it is available. Get the session identity from `plug agent get`. If guarded delivery is unavailable, report the reason and preserve the recipient's draft. After an uncertain delivery, inspect the target before deciding what to do. A submitted prompt and an observed turn start are separate outcomes.
 
 Reorder Tabs with `plug tab move --tab <source-id> --peer <target-id> --position before` or `after`. Both Tabs must belong to the same Space. Check `plug tab list --space <space-id>` afterward.

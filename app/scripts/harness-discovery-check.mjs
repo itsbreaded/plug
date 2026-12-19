@@ -68,6 +68,8 @@ try {
   assert.equal(version.stdout.trim(), 'omp/19.7.0');
   const offlineSkill = call(['--skill']);
   assert.match(offlineSkill.text, /pane wait-for-output/);
+  assert.match(offlineSkill.text, /pane process-info/);
+  assert.match(offlineSkill.text, /agent wait/);
   assert.equal(call(['capabilities']).live, false);
   assert.equal(call(['mod', 'guide']).live, false);
   assert.equal(call(['doctor']).live, false);
