@@ -52,6 +52,8 @@ it('distinguishes package entry points from other scripts and option values', ()
     ['pi', 'node', 'node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js'],
     ['kimi', 'bun', '--', 'node_modules/@moonshot-ai/kimi-code/dist/main.mjs'],
     ['qwen', 'node', 'node_modules/@qwen-code/qwen-code/dist/index.js'],
+    ['qwen', 'node', 'node_modules/@qwen-code/qwen-code/cli-entry.js'],
+    ['qwen', 'node', 'node_modules/@qwen-code/qwen-code/cli.js'],
     ['letta', 'node', '--require', 'bootstrap', 'node_modules/@letta-ai/letta-code/letta.js', '--backend', 'local'],
     ['cline', '.cline.exe'], ['opencode', 'opencode2'], ['muse', '/opt/muse-bin-0.1.0-R708.1'],
   ]) expect(detect(...args)?.harness, args.join(' ')).toBe(id);

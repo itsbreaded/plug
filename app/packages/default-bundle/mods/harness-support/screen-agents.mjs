@@ -120,6 +120,8 @@ const packages = new Map([
   ['@oh-my-pi/pi-coding-agent/dist/cli.js', 'omp'],
   ['@moonshot-ai/kimi-code/dist/main.mjs', 'kimi'],
   ['@qwen-code/qwen-code/dist/index.js', 'qwen'],
+  ['@qwen-code/qwen-code/cli-entry.js', 'qwen'],
+  ['@qwen-code/qwen-code/cli.js', 'qwen'],
   ['mastracode/dist/cli.js', 'mastracode'],
   ['@letta-ai/letta-code/letta.js', 'letta'],
 ]);

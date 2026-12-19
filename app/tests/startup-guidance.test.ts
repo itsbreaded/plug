@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { planLaunch as qwen } from '../packages/default-bundle/mods/harness-support/windows-qwen-launch.mjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startupCoverage } from '../packages/default-bundle/mods/harness-support/main.js';
 import { introduction } from '../packages/default-bundle/mods/harness-support/introduction.mjs';
@@ -72,6 +75,43 @@ describe('Plug Startup Instructions startup guidance', () => {
       for (const option of options) expect(plan(shim, [...explicit, option])).toEqual([process.execPath, option]);
     }
     expect(probe).not.toHaveBeenCalled();
+  });
+
+  it('limits Qwen guidance to verified fresh npm launches', () => {
+    const root = mkdtempSync(join(tmpdir(), 'plug-qwen-'));
+    try {
+      const pkg = join(root, 'node_modules', '@qwen-code', 'qwen-code');
+      const entry = join(pkg, 'cli-entry.js');
+      mkdirSync(pkg, { recursive: true });
+      writeFileSync(join(pkg, 'package.json'), JSON.stringify({ bin: { qwen: 'cli-entry.js' } }));
+      writeFileSync(entry, '');
+      vi.stubEnv('QWEN_CODE_RELAUNCH_ARGS', '');
+      vi.stubEnv('CLI_VERSION', '');
+      for (const dir of [root, join(root, 'node_modules', '.bin')]) {
+        mkdirSync(dir, { recursive: true });
+        const node = join(dir, 'node.exe');
+        writeFileSync(node, '');
+        writeFileSync(join(dir, 'qwen.cmd'), '');
+        vi.stubEnv('PATH', dir);
+        packaged('0.30.6');
+        expect(qwen(shim, ['-p', 'a & b'])).toEqual([node, entry, '--append-system-prompt', introduction, '-p', 'a & b']);
+        probe.mockClear();
+        for (const flag of ['--continue', '-r', '--resume=id', '--session-id=x', '--fork-session',
+          '--system-prompt', '--append-system-prompt=mine', 'serve', 'auth', '--help']) {
+          expect(qwen(shim, [flag])).toEqual([node, entry, flag]);
+        }
+        expect(probe).not.toHaveBeenCalled();
+        packaged('0.30.7');
+        expect(qwen(shim, [])).toEqual([node, entry]);
+      }
+      packaged('0.30.6');
+      vi.stubEnv('CLI_VERSION', '0.30.6');
+      probe.mockClear();
+      expect(qwen(shim, [])).toHaveLength(2);
+      expect(probe).not.toHaveBeenCalled();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('leaves unknown releases and missing CLI launches alone', () => {

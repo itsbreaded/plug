@@ -7,11 +7,12 @@ import { spawnSync } from 'node:child_process';
 import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 import { introduction } from '../packages/default-bundle/mods/harness-support/introduction.mjs';
 
-const portable = resolve(process.argv[2] ?? join(appDir, 'dist', 'Plug-win32-x64'));
+const qwenOnly = process.argv[2] === '--qwen';
+const portable = qwenOnly ? join(appDir, 'dist', 'Plug-win32-x64') : resolve(process.argv[2] ?? join(appDir, 'dist', 'Plug-win32-x64'));
 const run = prepareRun({ prefix: 'plug-guidance', runsDir: join(os.tmpdir(), 'plug-guidance') });
 console.log(run.runDir);
 run.versions = { electronPath: join(portable, 'Plug.exe') };
-for (const key of Object.keys(run.env)) if (/^(CODEX|COPILOT|OPENCODE|GH_|GITHUB_|OPENAI|ANTHROPIC|AZURE_OPENAI|GITHUB_TOKEN)/i.test(key)) delete run.env[key];
+for (const key of Object.keys(run.env)) if (/^(QWEN|DASHSCOPE|CLI_VERSION|CODEX|COPILOT|OPENCODE|GH_|GITHUB_|OPENAI|ANTHROPIC|AZURE_OPENAI|GITHUB_TOKEN)/i.test(key)) delete run.env[key];
 const agent = join(run.runDir, 'pi');
 const claude = join(run.runDir, 'claude');
 const pathKey = Object.keys(run.env).find(key => key.toLowerCase() === 'path');
@@ -27,7 +28,7 @@ const messages = [];
 const server = http.createServer(async (req, res) => {
   let data = '';
   for await (const chunk of req) data += chunk;
-  if (!req.url.startsWith('/v1/')) return res.writeHead(404).end();
+  if (req.method !== 'POST' || !req.url.startsWith('/v1/')) return res.writeHead(404).end();
   const body = JSON.parse(data);
   if (req.url.startsWith('/v1/messages')) {
     messages.push([{ role: 'system', content: body.system }, ...body.messages]);
@@ -98,11 +99,24 @@ const fixtures = new Map([
     'base_url = "' + baseUrl + '"', 'wire_api = "responses"', 'request_max_retries = 0', 'stream_max_retries = 0',
   ].join('\n')],
 ]);
+if (qwenOnly) {
+  assert.ok(process.argv[3] && fs.existsSync(join(process.argv[3], 'qwen.cmd')), 'Pass the isolated npm .bin directory');
+  const home = join(run.env.USERPROFILE, '.qwen');
+  run.env.QWEN_HOME = home;
+  run.env.QWEN_RUNTIME_DIR = join(run.runDir, 'qwen-runtime');
+  fixtures.set(join(run.workDir, 'QWEN.md'), 'Project Qwen instructions.');
+  fs.mkdirSync(home, { recursive: true });
+  fixtures.set(join(home, 'QWEN.md'), 'Existing Qwen instructions.');
+  Object.assign(run.env, { OPENAI_API_KEY: 'fixture-only', OPENAI_BASE_URL: baseUrl,
+    QWEN_DISABLE_AUTO_UPDATE: '1', QWEN_TELEMETRY_ENABLED: 'false',
+    HTTPS_PROXY: 'http://127.0.0.1:1', NO_PROXY: 'localhost,127.0.0.1' });
+}
 for (const [file, value] of fixtures) fs.writeFileSync(file, value);
 
-function call(args, input) {
+function call(args, input, allowStarting = false) {
   const result = spawnSync(join(portable, 'bin', 'plug.exe'), ['--app-home', run.appHome, '--json', ...args],
     { cwd: run.workDir, env: run.env, input, encoding: 'utf8', timeout: 12000, windowsHide: true });
+  if (allowStarting && result.status === 3 && (result.stderr + result.stdout).includes('instance_unavailable')) return null;
   assert.equal(result.status, 0, result.stderr || result.stdout);
   return JSON.parse(result.stdout).result;
 }
@@ -137,16 +151,21 @@ try {
       const dialog = ${area};
       if (!dialog) return;
       observer.disconnect();
-      resolve(dialog.textContent.includes('Manual guidance') && dialog.textContent.includes('Claude Code'));
+      resolve(dialog.textContent.includes('Manual guidance') && dialog.textContent.includes('Claude Code') && dialog.textContent.includes('Qwen Code'));
     });
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     ${info}.click();
   })`);
   assert.equal(readyOnOpen, true, 'Missing coverage when Plug Startup Instructions opened');
-  const coverage = call(['integration', 'list']);
+  // Renderer readiness can precede publication of the CLI discovery record.
+  let coverage;
+  for (let attempt = 0; !coverage; attempt++) {
+    coverage = call(['integration', 'list'], undefined, attempt < 20);
+    if (!coverage) await sleep(100);
+  }
   assert.equal(coverage.length, 27);
   assert.deepEqual(coverage.filter(row => row.startup === 'direct_and_shell').map(row => row.harness).sort(),
-    ['claude', 'copilot', 'omp', 'opencode', 'pi']);
+    ['claude', 'copilot', 'omp', 'opencode', 'pi', 'qwen']);
   assert.equal(coverage.find(row => row.harness === 'codex').reason, 'startup_hook_requires_trust');
   await cdp.evaluate(area + ".querySelector('summary').click()");
   assert.ok((await cdp.evaluate(area + '.innerText')).includes(introduction));
@@ -156,6 +175,36 @@ try {
     await cdp.screenshot(join(run.screensDir, width + '.png'));
     assert.equal(await cdp.evaluate(area + '.scrollWidth - ' + area + '.clientWidth'), 0);
   }
+  if (qwenOnly) await checkQwen();
+  else await checkOtherHarnesses();
+  for (const [file, value] of fixtures) assert.equal(fs.readFileSync(file, 'utf8'), value);
+  console.log('Startup checks passed', messages.length);
+} finally {
+  try { await host?.close(); } finally {
+    stopIsolatedCore(run);
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+async function checkQwen() {
+  const launch = ['qwen', '--auth-type', 'openai', '--openai-base-url', baseUrl, '--model', 'fixture', '--no-telemetry'];
+  for (const shell of [false, true]) {
+    const first = shell ? 'Shell Qwen task.' : 'Direct Qwen task.';
+    const fresh = await capture([...launch, '-p'], first, shell);
+    assert.equal(fresh.split(introduction).length, 2);
+    assert.ok(fresh.includes('Existing Qwen instructions'));
+    assert.ok(fresh.includes('Project Qwen instructions'));
+    const resumed = await capture([...launch, '--continue', '-p'], 'Continue ' + first, shell);
+    assert.ok(resumed.split(first).length >= 3);
+    assert.ok(resumed.split(introduction).length <= 2);
+  }
+  const custom = await capture([...launch, '--append-system-prompt', 'Custom instructions.', '-p'], 'Custom Qwen task.');
+  assert.ok(custom.includes('Custom instructions'));
+  assert.ok(!custom.includes(introduction));
+}
+
+async function checkOtherHarnesses() {
   for (const [name, args, marker] of [
     ['copilot', ['-p'], 'Existing Copilot instructions.'],
     ['opencode', ['run', '--model', 'localtest/fixture'], 'Existing OpenCode instructions.'],
@@ -196,7 +245,7 @@ try {
     assert.equal(resumed.includes(introduction), false);
   }
   const custom = await capture([...pi, '--append-system-prompt', 'Custom instructions.'], 'Custom Pi task.');
-  assert.match(custom, /Custom instructions/);
+  assert.ok(custom.includes('Custom instructions'));
   assert.ok(!custom.includes(introduction));
 
   for (const shell of [false, true]) {
@@ -221,12 +270,4 @@ try {
   const override = await capture([native, 'exec', '--skip-git-repo-check', '-c', 'developer_instructions="Probe only."'], 'Override test.');
   assert.match(override, /Probe only/);
   assert.ok(!override.includes('Existing developer instructions.'));
-  for (const [file, value] of fixtures) assert.equal(fs.readFileSync(file, 'utf8'), value);
-  console.log('Startup checks passed', messages.length);
-} finally {
-  try { await host?.close(); } finally {
-    stopIsolatedCore(run);
-    server.closeAllConnections();
-    server.close();
-  }
 }

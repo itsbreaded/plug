@@ -1,8 +1,9 @@
 import { introduction } from './introduction.mjs';
 
-const names = { claude: 'Claude Code', codex: 'Codex', pi: 'Pi', omp: 'OMP', copilot: 'GitHub Copilot CLI', opencode: 'OpenCode', cursor: 'Cursor Agent', 'antigravity-cli': 'Antigravity CLI', gemini: 'Gemini CLI', kiro: 'Kiro CLI' };
+const names = { qwen: 'Qwen Code', claude: 'Claude Code', codex: 'Codex', pi: 'Pi', omp: 'OMP', copilot: 'GitHub Copilot CLI', opencode: 'OpenCode', cursor: 'Cursor Agent', 'antigravity-cli': 'Antigravity CLI', gemini: 'Gemini CLI', kiro: 'Kiro CLI' };
 const paths = {
   pi: 'pi from npm',
+  qwen: 'qwen from npm',
   omp: 'omp.exe',
   claude: 'claude.exe',
   copilot: 'copilot.exe (standalone CLI)',

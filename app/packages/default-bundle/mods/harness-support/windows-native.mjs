@@ -4,6 +4,7 @@ import { delimiter, isAbsolute, join, resolve } from 'node:path';
 import { introduction } from './introduction.mjs';
 
 const packages = {
+  qwen: ['@qwen-code/qwen-code'],
   pi: ['@earendil-works/pi-coding-agent', '@mariozechner/pi-coding-agent'],
   claude: ['@anthropic-ai/claude-code'],
   copilot: ['@github/copilot'],
@@ -14,7 +15,8 @@ const packages = {
 function npmCommand(dir, name, directories) {
   for (const pkg of packages[name] ?? []) {
     try {
-      const root = join(dir, 'node_modules', pkg);
+      const root = name === 'qwen' && /[\\/]node_modules[\\/]\.bin$/i.test(dir)
+        ? join(dir, '..', pkg) : join(dir, 'node_modules', pkg);
       const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
       const file = resolve(root, manifest.bin[name]);
       if (!existsSync(file)) continue;
@@ -56,8 +58,8 @@ export function nativeLaunch(shim, incoming, name, expected, passThrough, config
   const options = boundary === -1 ? args : args.slice(0, boundary);
   const cli = process.env.PLUG_CLI;
   // Never probe VS Code's bootstrapper. Only the standalone CLI was tested.
-  const supported = !program.toLowerCase().includes('copilot-shim') && (name === 'pi' ? prefix.length === 1 : !prefix.length);
-  if (supported && process.env.PLUG === '1' && cli && existsSync(cli) &&
+  const supported = !program.toLowerCase().includes('copilot-shim') && (['pi', 'qwen'].includes(name) ? prefix.length === 1 : !prefix.length);
+  if (supported && expected && process.env.PLUG === '1' && cli && existsSync(cli) &&
       !options.some(arg => passThrough.has(arg.split('=')[0]))) {
     const version = spawnSync(program, [...prefix, '--version'], {
       env: { ...process.env, OMP_DISABLE_AUTO_UPDATE: '1', DISABLE_AUTOUPDATER: '1' },
