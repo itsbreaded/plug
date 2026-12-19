@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { diagnosticSubmissionSteps, promptPolicy, submissionSteps } from '../packages/default-bundle/mods/harness-support/prompt.mjs';
 import {
-  appDir, Cdp, freePort, hcCommand, prepareRun, sleep, startIsolatedCore, stopIsolatedCore, writeReport,
+  appDir, Cdp, freePort, hcCommand, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore, writeReport,
 } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-automation' });
@@ -19,8 +19,8 @@ if (gitBin && fs.existsSync(join(gitBin, 'sh.exe'))) {
 }
 const dist = join(appDir, 'dist', 'Plug-win32-x64');
 const executable = join(dist, 'bin', 'plug.exe');
-const cli = (args, options = {}) => {
-  const child = spawnSync(executable, ['--app-home', run.appHome, '--json', ...args], {
+const cli = (args, { appHome = run.appHome, ...options } = {}) => {
+  const child = spawnSync(executable, ['--app-home', appHome, '--json', ...args], {
     encoding: 'utf8', timeout: 20000, windowsHide: true, env: run.env, ...options,
   });
   if (child.error) throw child.error;
@@ -266,20 +266,44 @@ try {
     watcher.child.kill();
   }
   checks.eventsSnapshotAndCommittedChange = true;
-  const order = () => call(['tab', 'list', '--space', space.spaceId]).map(item => item.tabId);
-  const bindings = () => call(['pane', 'list', '--space', space.spaceId])
+  const order = options => call(['tab', 'list', '--space', space.spaceId], options).map(item => item.tabId);
+  const bindings = options => call(['pane', 'list', '--space', space.spaceId], options)
     .map(p => [p.tabId, p.paneId, p.terminal]).sort();
   const originalBindings = bindings();
-  const move = ['tab', 'move', '--tab', tab.tabId, '--position', 'before', '--peer'];
-  assert.equal(call([...move, space.tabId]).moved, true);
-  assert.deepEqual(order(), [tab.tabId, space.tabId]);
-  assert.deepEqual(bindings(), originalBindings);
-  assert.equal(call([...move, space.tabId]).moved, false);
-  assert.equal(cli([...move, 'absent']).error.code, 'target_gone');
-  assert.deepEqual(order(), [tab.tabId, space.tabId]);
-  assert.equal(call(['tab', 'move', '--tab', tab.tabId, '--position', 'after', '--peer', space.tabId]).moved, true);
-  assert.deepEqual(order(), [space.tabId, tab.tabId]);
-  assert.deepEqual(bindings(), originalBindings);
+  // Independent Plug profile and automation endpoint, same disposable core.
+  const observer = { appHome: join(run.runDir, 'observer') };
+  fs.mkdirSync(observer.appHome);
+  fs.writeFileSync(join(observer.appHome, 'isolation.json'), JSON.stringify({ ...core.manifest, ...observer }));
+  const other = await launchApp({ ...run, ...observer }, {
+    packaged: join(dist, 'Plug.exe'), windowState: join(run.runDir, 'observer-window.json'),
+    userDataDir: join(run.runDir, 'observer-user-data'),
+  });
+  try {
+    const observe = async expected => {
+      await wait(() => JSON.stringify(order(observer)) === JSON.stringify(expected), 'second client Tab order');
+      assert.deepEqual(bindings(observer), originalBindings);
+    };
+    await other.cdp.waitFor('!!window.__plug?.getState().world?.docs?.some(d => d.spaces.length)');
+    const discovery = JSON.parse(fs.readFileSync(join(observer.appHome, 'automation-v1.json'), 'utf8'));
+    assert.notEqual(discovery.endpoint, info.endpoint);
+    assert.notEqual(discovery.pid, info.pid);
+    await observe([space.tabId, tab.tabId]);
+    const move = ['tab', 'move', '--tab', tab.tabId, '--position', 'before', '--peer'];
+    assert.equal(call([...move, space.tabId]).moved, true);
+    assert.deepEqual(order(), [tab.tabId, space.tabId]);
+    assert.deepEqual(bindings(), originalBindings);
+    await observe(order());
+    assert.equal(call([...move, space.tabId]).moved, false);
+    assert.equal(cli([...move, 'absent']).error.code, 'target_gone');
+    assert.deepEqual(order(), [tab.tabId, space.tabId]);
+    assert.equal(call(['tab', 'move', '--tab', tab.tabId, '--position', 'after', '--peer', space.tabId]).moved, true);
+    assert.deepEqual(order(), [space.tabId, tab.tabId]);
+    assert.deepEqual(bindings(), originalBindings);
+    await observe(order());
+    checks.secondClientTabOrdering = true;
+  } finally {
+    await other.close();
+  }
   checks.sharedTabOrdering = true;
   const viaPane = call(['tab', 'create', '--space', space.spaceId, '--', process.execPath, '-e',
     'const child=require("node:child_process"); const reply=JSON.parse(child.execFileSync(process.argv[1],["pane","current","--current","--json"],{encoding:"utf8"}));console.log("CALLER:"+reply.result.paneId);setTimeout(()=>{},20000)', executable]);
