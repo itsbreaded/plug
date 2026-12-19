@@ -1953,8 +1953,8 @@ export class Kernel {
     if (method === 'ui.inspect') return { layout: this.state.layout?.id ?? null, theme: this.state.themeId, overlay: this.state.overlay };
     if (method === 'server.reload_config') {
       const previous = this.state.settings;
-      const settings = await this.bridge.getSettings();
-      this.patch({ settings });
+      const [settings, keys] = await Promise.all([this.bridge.getSettings(), this.bridge.getKeys()]);
+      this.patch({ settings, keys });
       this.refreshAppearance();
       this.applyZoom(settings.zoom);
       await this.handleModsSnapshot(await this.bridge.reloadMods());

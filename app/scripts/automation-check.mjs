@@ -286,6 +286,35 @@ try {
   }
   await page.send('Emulation.clearDeviceMetricsOverride');
   checks.layoutRoundTrip = true;
+  const title = (...args) => call(['client', 'window-title', ...args]).title;
+  assert.equal(title('set', '--title', 'Plug fixture'), 'Plug fixture');
+  assert.equal(title('clear'), 'Plug');
+  const keysFile = join(run.appHome, 'keys.json');
+  const savedKeys = fs.existsSync(keysFile) ? fs.readFileSync(keysFile, 'utf8') : null;
+  const keys = JSON.parse(savedKeys ?? '{}');
+  const pressShortcut = () => page.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
+    bubbles:true, cancelable:true, ctrlKey:true, shiftKey:true, key:'Y', code:'KeyY'
+  }))`);
+  assert.equal(await pressShortcut(), true);
+  fs.writeFileSync(keysFile, JSON.stringify({ ...keys, global: { ...keys.global, 'ctrl-shift-y': 'app.palette' } }));
+  const settingsFile = join(run.appHome, 'settings.json');
+  const original = fs.existsSync(settingsFile) ? fs.readFileSync(settingsFile, 'utf8') : null;
+  const currentTheme = call(['ui', 'inspect']).theme;
+  const alternateTheme = currentTheme === 'light' ? 'dark' : 'light';
+  fs.writeFileSync(settingsFile, JSON.stringify({ ...JSON.parse(original ?? '{}'), theme: alternateTheme }));
+  assert.equal(call(['server', 'reload-config']).reloaded, true);
+  await wait(() => call(['ui', 'inspect']).theme === alternateTheme, 'reloaded theme');
+  assert.equal(await pressShortcut(), false, 'Reload must install new keyboard bindings');
+  await page.waitFor("!!document.querySelector('.plug-palette-input')", { label:'reloaded palette shortcut' });
+  assert.equal(call(['popup', 'close']).closed, true);
+  if (savedKeys === null) fs.unlinkSync(keysFile);
+  else fs.writeFileSync(keysFile, savedKeys);
+  if (original === null) fs.unlinkSync(settingsFile);
+  else fs.writeFileSync(settingsFile, original);
+  call(['server', 'reload-config']);
+  await wait(() => call(['ui', 'inspect']).theme === currentTheme, 'restored theme');
+  assert.equal(await pressShortcut(), true, 'Reload must retire removed bindings');
+  checks.titleAndReload = true;
   const watcher = startCli(['events', 'subscribe', '--family', 'tab']);
   let tab;
   try {
@@ -579,7 +608,9 @@ try {
   const mod = join(run.appHome, 'mods', 'hello-fixture');
   fs.mkdirSync(mod);
   fs.writeFileSync(join(mod, 'mod.json'), JSON.stringify({ title: 'Fixture Command' }));
-  const commandSource = (value) => `export default { commands: { hello: {
+  const commandSource = (value) => `export default {
+    panels:{ detail:{slot:'workspace.overlay',render(){return 'Fixture overlay'}} },
+    commands: { hello: {
     title:'Hello', automation:{description:'Fixture query',target:null,effects:[],input:{type:'null'},output:{type:'object'}},
     run(){return {value:${value}}}
   }, delay: {
@@ -600,6 +631,32 @@ try {
   await wait(() => call(['command', 'invoke', '--owner', 'hello-fixture', '--command', 'hello']).value === 2, 'reloaded command');
   assert.equal(call(['plugin', 'disable', '--owner', 'hello-fixture']).enabled, false);
   assert.equal(cli(['command', 'invoke', '--owner', 'hello-fixture', '--command', 'hello']).status, 5);
+  const owner = ['--owner', 'hello-fixture'];
+  const plugin = () => call(['plugin', 'list']).find(item => item.id === 'hello-fixture');
+  const overlay = (...args) => ['plugin', 'pane', ...args, ...owner, '--contribution', 'detail'];
+  assert.equal(plugin().enabled, false);
+  assert.equal(plugin().active, false);
+  assert.equal(cli(overlay('open')).status, 5);
+  assert.equal(call(['plugin', 'enable', ...owner]).enabled, true);
+  await wait(() => plugin().active, 'fixture reactivation');
+  assert.equal(plugin().hasError, false);
+  assert.ok(call(['plugin', 'action', 'list', ...owner]).some(item => item.id === 'hello'));
+  assert.deepEqual(call(['plugin', 'action', 'invoke', ...owner, '--command', 'hello']), { value: 2 });
+  const recent = call(['plugin', 'log', 'list', ...owner, '--lines', '1']);
+  assert.equal(recent.length, 1);
+  assert.equal(recent[0].pluginId, 'hello-fixture');
+  assert.equal(call(overlay('open')).contribution, 'detail');
+  await page.waitFor("document.body.innerText.includes('Fixture overlay')", {label:'plugin overlay'});
+  call(overlay('focus'));
+  assert.equal(call(['popup', 'close']).closed, true);
+  await page.waitFor("!document.body.innerText.includes('Fixture overlay')", {label:'overlay dismissed'});
+  assert.equal(call(['popup', 'close']).closed, false);
+  assert.equal(cli(overlay('close')).status, 4);
+  call(overlay('open'));
+  call(overlay('close'));
+  assert.equal(call(['ui', 'inspect']).overlay, null);
+  call(['plugin', 'disable', ...owner]);
+  assert.equal(fs.readFileSync(join(mod, 'main.js'), 'utf8'), commandSource(2));
   checks.modCommandLifecycle = true;
   const git = (...args) => {
     const result = spawnSync('git', args, { encoding: 'utf8', cwd: run.workDir, env: run.env, windowsHide: true });

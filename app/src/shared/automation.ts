@@ -119,7 +119,7 @@ export const methods = {
   'client.window_title.set': method('Set the Plug window title', 'local', null, object({ title: str }, ['title'])),
   'client.window_title.clear': method('Restore the Plug window title', 'local', null, object()),
   'notification.show': method('Show a Plug notification', 'local', null, object({ title: str, body: text }, ['title'])),
-  'server.reload_config': method('Reload settings and the mod catalog', 'local', null, object(), 'renderer'),
+  'server.reload_config': method('Reload settings, key bindings and the mod catalog', 'local', null, object(), 'renderer'),
   'popup.close': method('Close the active overlay', 'local', null, object(), 'renderer'),
   ...providerMethods,
   'agent.list': method('List live program-reported agents', 'read', null, object({ machine }), 'provider', resultList),

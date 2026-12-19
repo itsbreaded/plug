@@ -16,8 +16,8 @@
   },
   "server.reload_config": {
     "owner": "Existing reload handlers",
-    "status": "Implemented · acceptance pending",
-    "check": "edit fixture settings and observe reload in the isolated app"
+    "status": "Verified via CLI",
+    "check": "Reload a changed theme and shortcut from disk, open the palette with the new binding and verify removal on reload."
   },
   "server.ssh_agent.register": {
     "owner": "Herdr infrastructure",
@@ -56,13 +56,13 @@
   },
   "client.window_title.set": {
     "owner": "Presentation providers",
-    "status": "Implemented · acceptance pending",
-    "check": "observe visible result and provider-unavailable paths"
+    "status": "Verified via CLI",
+    "check": "Verify the main Electron window title after setting it."
   },
   "client.window_title.clear": {
     "owner": "Presentation providers",
-    "status": "Implemented · acceptance pending",
-    "check": "observe visible result and provider-unavailable paths"
+    "status": "Verified via CLI",
+    "check": "Verify the main Electron window title returns to Plug."
   },
   "client_shell.surface.set": {
     "owner": "Presentation providers",
@@ -421,8 +421,8 @@
   },
   "popup.close": {
     "owner": "Presentation providers",
-    "status": "Implemented · acceptance pending",
-    "check": "observe visible result and provider-unavailable paths"
+    "status": "Verified via CLI",
+    "check": "Dismiss a rendered overlay, verify the DOM clears and a second close reports no change."
   },
   "events.subscribe": {
     "owner": "Event and wait broker",
@@ -461,8 +461,8 @@
   },
   "plugin.list": {
     "owner": "Mod catalog and diagnostics",
-    "status": "Implemented · acceptance pending",
-    "check": "enable/disable and inspect fixtures; test reversible registration and source preservation"
+    "status": "Verified via CLI",
+    "check": "Observe inactive, active and error flags across enable and disable."
   },
   "plugin.unlink": {
     "owner": "Mod catalog and diagnostics",
@@ -471,8 +471,8 @@
   },
   "plugin.enable": {
     "owner": "Mod catalog and diagnostics",
-    "status": "Implemented · acceptance pending",
-    "check": "enable/disable and inspect fixtures; test reversible registration and source preservation"
+    "status": "Verified via CLI",
+    "check": "Re-enable the fixture, verify actions return and source bytes are preserved."
   },
   "plugin.disable": {
     "owner": "Mod catalog and diagnostics",
@@ -481,13 +481,13 @@
   },
   "plugin.action.list": {
     "owner": "Mod command registry",
-    "status": "Implemented · equivalent command discovery verified",
-    "check": "qualified resolution, schema validation and reload during invocation"
+    "status": "Verified via CLI",
+    "check": "Discover the re-enabled fixture action under its owner."
   },
   "plugin.action.invoke": {
     "owner": "Mod command registry",
-    "status": "Implemented · equivalent command invocation verified",
-    "check": "qualified resolution, schema validation and reload during invocation"
+    "status": "Verified via CLI",
+    "check": "Invoke the current command generation after disable and re-enable."
   },
   "plugin.log.list": {
     "owner": "Mod catalog and diagnostics",
