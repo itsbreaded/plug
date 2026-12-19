@@ -49,6 +49,8 @@ In this example, the route search project runs locally, the mobile client builds
 
 The **Agents** sidebar groups sessions by activity or Space. Pin an agent you want to keep in sight. Supported tools report when they’re working, waiting for you or finished.
 
+Open a completion notification to return to the terminal that sent it, including terminals on SSH hosts. In **Settings → Notifications**, choose which events appear inside Plug or as desktop popups, and where desktop popups appear.
+
 Press **Ctrl+Shift+P** to search across Spaces, tabs, panes, commands and settings. Try a project name to find its running terminals without opening each tab.
 
 <p align="center">
