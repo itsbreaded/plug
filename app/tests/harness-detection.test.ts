@@ -41,6 +41,35 @@ it('prefers the reported leader and checks only the actual script entry point', 
   expect(executable({ argv: ['codex'], raw: { foreground: { pid: 0 } } })).toBe('');
 });
 
+it('distinguishes package entry points from other scripts and option values', () => {
+  const detect = (...argv: string[]) => engine.detect(executable({ argv }), { screen: 'Working (2s)' });
+  expect(executable({ raw: { foreground: { pid: 123, name: 'MainThread',
+    argv: ['node', '/home/user/.fnm/bin/qwen'] } } })).toBe('qwen');
+  const base = 'C:\\Tools\\Cursor-Agent\\versions\\2.1';
+  for (const [id, ...args] of [
+    ['cursor', base + '\\node.exe', base + '\\index.js'],
+    ['pi', 'node', '--import', 'hook.js', '/lib/node_modules/@earendil-works/pi-coding-agent/dist/cli.js'],
+    ['pi', 'node', 'node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js'],
+    ['kimi', 'bun', '--', 'node_modules/@moonshot-ai/kimi-code/dist/main.mjs'],
+    ['qwen', 'node', 'node_modules/@qwen-code/qwen-code/dist/index.js'],
+    ['letta', 'node', '--require', 'bootstrap', 'node_modules/@letta-ai/letta-code/letta.js', '--backend', 'local'],
+    ['cline', '.cline.exe'], ['opencode', 'opencode2'], ['muse', '/opt/muse-bin-0.1.0-R708.1'],
+  ]) expect(detect(...args)?.harness, args.join(' ')).toBe(id);
+  for (const args of [
+    [base + '\\node.exe', 'C:\\other\\index.js'], ['node', '/tmp/versions/2.1/index.js'],
+    ['node', '--require', 'node_modules/@earendil-works/pi-coding-agent/dist/cli.js', 'other.js'],
+    ['node', 'notnode_modules/@qwen-code/qwen-code/dist/index.js'],
+    ['node', 'node_modules/@moonshot-ai/kimi-code/dist/main.mjs/example.js'],
+    ['muse-binary'], ['muse-bin-'], ['letta', '--backend=local', 'list'],
+    ['bun', 'letta.js', '--prompt=hello'], ['letta-code', '--json'], ['letta', '-v'],
+  ]) expect(detect(...args), args.join(' ')).toBeNull();
+  for (const [id, ...args] of [
+    ['omp', 'omp'], ['omp', 'bun', 'node_modules/@oh-my-pi/pi-coding-agent/dist/cli.js'],
+    ['mastracode', 'mastra-code'], ['mastracode', 'node', 'node_modules/mastracode/dist/cli.js'],
+  ]) expect(detect(...args)).toMatchObject({ harness: id, state: 'idle', matchedRule: null,
+    fallbackReason: 'default_known_agent_idle_fallback' });
+});
+
 it('uses only current Codex evidence and respects priority and transcript suppression', () => {
   const codex = (screen: string, title = '') => engine.detect('codex', { screen, title });
   expect(codex('Working (4s)', 'Action Required')).toMatchObject({ state: 'blocked', matchedRule: 'osc_title_blocked' });

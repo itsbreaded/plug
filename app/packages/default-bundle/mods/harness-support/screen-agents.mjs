@@ -45,7 +45,7 @@ async function createEngine({ signal, home, host, storage }, validateOnly = fals
       }
       const engine = compileManifests(data.agents, data.overrides, typeof toml === 'undefined' ? undefined : toml.parse, data.remote);
       self.onmessage = ({data}) => postMessage({id:data.id, value:engine.detect(data.program, data.input)});
-      postMessage({id:0,value:engine.manifests});
+      postMessage({id:0,value:{ manifests:engine.manifests, names:engine.names }});
     };`;
   const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
   let worker;
@@ -104,10 +104,10 @@ async function engineFor(ctx, reload = false) {
   if (!reload && registry.engine && !registry.engine.closed) return registry.engine;
   // Replace only after compilation succeeds. Concurrent readers share the same load.
   registry.loading = createEngine(registry).then(async candidate => {
-    const manifests = await candidate.ready;
-    if (!manifests || registry.signal.aborted) return;
-    candidate.manifests = manifests;
-    candidate.names = new Set(manifests.flatMap(row => [row.agent, ...row.aliases]));
+    const registryData = await candidate.ready;
+    if (!registryData || registry.signal.aborted) return;
+    candidate.manifests = registryData.manifests;
+    candidate.names = registryData.names;
     registry.engine?.close();
     registry.engine = candidate;
     return candidate;
@@ -135,6 +135,55 @@ function basename(path) {
   return typeof path === 'string' ? path.split(/[\\/]/).pop().toLowerCase().replace(/\.exe$/, '') : '';
 }
 
+// Some package managers launch a generic cli.js. Match the installed package
+// and exact entry path, never just a directory or an argument to another CLI.
+const packages = new Map([
+  ['@earendil-works/pi-coding-agent/dist/cli.js', 'pi'],
+  ['@earendil-works/pi-coding-agent/dist/bundle/cli.js', 'pi'],
+  ['@oh-my-pi/pi-coding-agent/dist/cli.js', 'omp'],
+  ['@moonshot-ai/kimi-code/dist/main.mjs', 'kimi'],
+  ['@qwen-code/qwen-code/dist/index.js', 'qwen'],
+  ['mastracode/dist/cli.js', 'mastracode'],
+  ['@letta-ai/letta-code/letta.js', 'letta'],
+]);
+
+function scriptName(path, runtime, nodePath) {
+  if (!path) return '';
+  if (runtime === 'node' || runtime === 'bun') {
+    const script = path.toLowerCase().replaceAll('\\', '/');
+    const parts = script.split('/');
+    const modules = parts.lastIndexOf('node_modules');
+    const id = modules < 0 ? undefined : packages.get(parts.slice(modules + 1).join('/'));
+    if (id) return id;
+    if (runtime === 'node' && /(?:^|\/)cursor-agent\/versions\/[^\s/]+\/index\.js$/.test(script)
+        && nodePath.toLowerCase().replaceAll('\\', '/') === script.replace(/index\.js$/, 'node.exe')) return 'cursor';
+  }
+  return basename(path).replace(/\.(?:[cm]?js|ts|py)$/, '');
+}
+
+const lettaBatchFlags = new Set([
+  '-p', '--print', '--prompt', '--json', '--stream-json', '--run', '--disable-memory-guard',
+  '--output-format', '--input-format', '--include-partial-messages', '--from-agent', '--environment',
+  '--env', '--pre-load-skills', '--tags', '--ephemeral', '--stateless', '--max-turns', '--memfs-startup',
+  '-h', '--help', '-v', '--version', '--info', '--update', '--upgrade',
+]);
+
+function interactiveLetta(args) {
+  if (args.some(arg => lettaBatchFlags.has(arg.split('=', 1)[0]))) return false;
+  let i = 0;
+  while (args[i] === '--backend' || args[i]?.startsWith('--backend=')) i += args[i] === '--backend' ? 2 : 1;
+  return i >= args.length || args[i].startsWith('-');
+}
+
+function programName(name, args) {
+  if (name === '.cline') return 'cline';
+  if (name === 'opencode2') return 'opencode';
+  if (name === 'mastra-code' || name === 'mastra code') return 'mastracode';
+  if (/^muse-bin-\d/.test(name)) return 'muse';
+  if (['letta', 'letta-code', 'letta code'].includes(name) && !interactiveLetta(args)) return '';
+  return name;
+}
+
 // Inspect only the entry point. Never search a prompt, arbitrary arguments or
 // shell history for an agent name. Persistent shells can outlive their task.
 function wrappedProgram(runtime, argv) {
@@ -150,15 +199,17 @@ function wrappedProgram(runtime, argv) {
   if (runtime === 'powershell' || runtime === 'pwsh') {
     const index = args.findIndex(arg => /^[-/](?:file|f|command|c|enc.*|noexit)$/i.test(arg));
     if (index < 0 || !/^[-/]f(?:ile)?$/i.test(args[index])) return '';
-    return basename(args[index + 1]).replace(/\.ps1$/, '');
+    return programName(basename(args[index + 1]).replace(/\.ps1$/, ''), args.slice(index + 2));
   }
   const python = /^python(?:\d+(?:\.\d+)?)?$/.test(runtime);
   const node = runtime === 'node' || runtime === 'bun';
-  if (!python && !node && !['sh', 'bash', 'zsh', 'fish'].includes(runtime)) return runtime;
+  if (!python && !node && !['sh', 'bash', 'zsh', 'fish'].includes(runtime)) return programName(runtime, args);
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--') return basename(args[i + 1]).replace(/\.(?:[cm]?js|ts|py)$/, '');
-    if (!arg.startsWith('-')) return basename(arg).replace(/\.(?:[cm]?js|ts|py)$/, '');
+    if (arg === '--' || !arg.startsWith('-')) {
+      const entry = arg === '--' ? i + 1 : i;
+      return programName(scriptName(args[entry], runtime, argv[0]), args.slice(entry + 1));
+    }
     if (arg === '-' || (node ? /^(?:-[ep]|--(?:eval|print)(?:=|$))/.test(arg)
       : python ? /^-[cm]/.test(arg) : /^-[^-]*c/.test(arg))) return '';
     if (['-r', '--require', '--loader', '--import', '--experimental-loader', '--inspect-port',
@@ -172,7 +223,9 @@ export function executable(terminal) {
   if (leader != null && (!Number.isSafeInteger(leader.pid) || leader.pid <= 0)) return '';
   const argv = leader == null ? terminal.argv : leader.argv;
   const args = Array.isArray(argv) && argv.every(arg => typeof arg === 'string') ? argv : [];
-  const runtime = basename(leader?.name) || basename(args[0]);
+  const name = basename(leader?.name);
+  // Linux /proc/comm can name Node's main thread instead of the executable.
+  const runtime = !name || name === 'mainthread' ? basename(args[0]) : name;
   return wrappedProgram(runtime, args);
 }
 

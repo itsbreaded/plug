@@ -366,6 +366,12 @@ On 2026-12-19 Herdr TUI fc0f99a5, src/app/actions.rs move_workspace_block, gathe
 
 Herdr TUI src/app/agents.rs start_agent checks the existing pane, managed status, available shell and input writer before registering a managed agent, submitting the command and tracking readiness. Installed hc 0.1.23 exposes terminal.run for a new terminal. Its terminal.send and terminal.keys operations do not reserve an idle shell in an existing pane. A new tab or a write based on an earlier foreground query cannot satisfy that contract. Keep managed launch open pending a verified ownership and readiness path.
 
+## Foreground agent recognition
+
+Herdr fc0f99a5 src/detect/mod.rs (lookup_agent, identify_agent_process_in_job, normalized_process_name and agent_name_from_known_package_path) prefers the group leader, then ranks the other members of the foreground job. Its executable inventory includes OMP and Mastracode beyond the 22 bundled rule files. In src/detect/manifest.rs, detect_with_osc uses fallback_explain for a known process without rules, returning idle with no visible blocker.
+
+Core 0a7e36a crates/herdr-core/src/foreground.rs reports one pid, name, argv and cwd. Windows reports the program selected by the platform. A generic leader can hide the interactive child. Match the reported entry point on the target machine, avoid resolving remote paths against local installations and keep screen estimates separate from native session identity. See [launcher checks](../../app/tests/harness-detection.test.ts).
+
 ## Desktop terminal visibility
 
 On 2026-12-19 Herdr TUI fc0f99a5 emits PaneExited in src/app/api.rs and removes the pane in src/app/actions.rs handle_pane_died. That code owns a separate workspace tree. The installed desktop's --skill describes the label contract. Windows runs plug-visibility-mxu3te4q-7zt7y and plug-visibility-mxu3uc6n-7hxfa used temporary HERDR_APP_HOME directories and isolated core sessions. Compared herdr-app ls, hc get, hc ls --all and the herdr-app shared document before and after termination.

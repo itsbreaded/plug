@@ -433,7 +433,7 @@ try {
   checks.screenAgentActivity = true;
   checks.agentManifests = true;
 
-  // The same PowerShell terminal outlives both foreground programs. Leave
+  // The same PowerShell terminal outlives several foreground programs. Leave
   // blocker text visible when they exit to catch stale screen-only matches.
   fs.writeFileSync(join(run.workDir, 'codex.js'), `
     console.log("press enter to confirm or esc to cancel");
@@ -445,22 +445,35 @@ try {
   const shellTarget = ['--pane', shellPane.paneId];
   const shellAgent = () => call(['agent', 'list']).find(row => row.paneId === shellPane.paneId);
   call(['pane', 'wait-for-output', ...shellTarget, '--match', 'PS ']);
-  for (const [entry, program] of [['.\\codex.cmd', 'cmd.exe'], ['node codex.js', 'node.exe']]) {
-    const marker = 'finish-' + program;
+  // A real package path with no manifest should start idle despite stale Codex text.
+  const ompDir = join(run.workDir, 'node_modules', '@oh-my-pi', 'pi-coding-agent', 'dist');
+  fs.mkdirSync(ompDir, { recursive: true });
+  fs.copyFileSync(join(run.workDir, 'codex.js'), join(ompDir, 'cli.js'));
+  for (const [entry, program, harness, state] of [
+    ['.\\codex.cmd', 'cmd.exe', 'codex', 'blocked'],
+    ['node codex.js', 'node.exe', 'codex', 'blocked'],
+    ['node node_modules/@oh-my-pi/pi-coding-agent/dist/cli.js', 'node.exe', 'omp', 'idle'],
+  ]) {
+    const marker = 'finish-' + program + '-' + harness;
     call(['pane', 'send-text', ...shellTarget, '--text', entry + ' ' + marker]);
     call(['pane', 'send-keys', ...shellTarget, '--keys', 'enter']);
     const found = await wait(() => {
       const row = shellAgent();
-      return row?.state === 'blocked' && row;
+      return row?.state === state && row;
     }, 'foreground ' + program);
     const info = call(['pane', 'process-info', ...shellTarget]);
     assert.equal(info.foreground.name.toLowerCase(), program);
     assert.equal(found.foregroundPid, info.foreground.pid);
     assert.notEqual(found.foregroundPid, info.pid);
-    assert.equal(found.harness, 'codex');
+    assert.equal(found.harness, harness);
     assert.equal(found.source, 'screen');
     assert.equal(call(['agent', 'explain', ...shellTarget]).foregroundPid, found.foregroundPid);
-    await screenMark('blocked', true);
+    if (state === 'idle') {
+      assert.equal(found.fallbackReason, 'default_known_agent_idle_fallback');
+      await page.waitFor('!!' + idleHead, { label: 'idle package launcher' });
+      await page.evaluate("if (" + idleHead + ".getAttribute('aria-expanded') === 'false') " + idleHead + ".click()");
+    }
+    await screenMark(state, true);
     if (program === 'cmd.exe') {
       for (const width of [1240, 730]) {
         await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
