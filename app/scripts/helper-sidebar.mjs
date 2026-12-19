@@ -18,6 +18,7 @@ writeFileSync(script, String.raw`
     if (String(bytes).includes('b')) report('blocked');
     if (String(bytes).includes('w')) report('working');
     if (String(bytes).includes('d')) report('done');
+    if (String(bytes).includes('x')) process.exit(0);
   });
 `);
 let app;
@@ -42,8 +43,8 @@ try {
     spaceId: space.spaceId, folder: run.workDir, argv: [process.execPath, script, 'idle'],
   }) + ')');
   const parent = tab.terminal.address;
-  const spawn = (name, owner, status) => {
-    const res = hcCommand(['run', '--bg', '--no-notify', '--name', name, '--parent', owner,
+  const spawn = (name, owner, status, flags = []) => {
+    const res = hcCommand(['run', '--bg', '--no-notify', ...flags, '--name', name, '--parent', owner,
       '--cwd', run.workDir, '--', process.execPath, script, status], run.env);
     assert.equal(res.status, 0, res.stderr);
     return JSON.parse(res.stdout).address;
@@ -73,8 +74,11 @@ try {
   await wait('!!window.__plug?.kernel && !!document.querySelector(".plug-helper-fold")');
   await ev('window.q=s=>document.querySelector(s); window.k=__plug.kernel; true');
   assert.equal(await ev("q('.plug-helper-fold').ariaExpanded"), 'false');
-  const signal = hcCommand(['keys', nested, 'b'], run.env);
-  assert.equal(signal.status, 0, signal.stderr);
+  const signalChild = key => {
+    const result = hcCommand(['keys', nested, key], run.env);
+    assert.equal(result.status, 0, result.stderr);
+  };
+  signalChild('b');
   await wait("!!q('.plug-helper-fold:disabled') && !!q('.plug-agent-section-head.blocked') && !!q('.plug-helper .blocked')");
   await shot('blocked');
   await wait("!!q('.plug-toast-action')");
@@ -104,6 +108,31 @@ try {
   await click('.plug-agent-pin');
   await wait("!q('.plug-agent-section-head.pinned') && !!q('[data-helper]')");
   assert.equal(await ev('JSON.stringify(k.getState().world.docs)'), before);
+  // Completing a turn and closing a viewer must both leave the PTY alive.
+  const live = address => `k.getState().world.terminals.some(t=>t.address==='${address}' && t.state==='live')`;
+  signalChild('d');
+  await wait(`k.getState().world.terminals.find(t=>t.address==='${nested}')?.status?.state==='done'`);
+  await wait(`!!q('[data-helper=${nested}] .idle')`);
+  await click('[data-helper=' + nested + ']');
+  await wait("!!q('.plug-helper-peek')");
+  signalChild('x');
+  await wait(`!${live(nested)} && !q('.plug-helper-peek') && !q('[data-helper=${nested}]')`);
+  assert.ok(await ev(live(child)));
+  assert.ok(await ev(live(parent)));
+  const survivor = spawn('independent', parent, 'idle', ['--outlive-parent']);
+  await wait(`!!q('[data-helper=${survivor}]')`);
+  await ev(`k.focusTerminalAddress('${parent}')`);
+  await wait(`k.getActiveAddress()==='${parent}'`);
+  await ev("k.dispatchAction('tab.close')");
+  await wait(`!${live(parent)} && !${live(child)} && !q('[data-helper]')`);
+  assert.ok(await ev(live(survivor)));
+  const remaining = JSON.parse(hcCommand(['get', survivor], run.env).stdout);
+  assert.equal(remaining.state, 'live');
+  assert.equal(remaining.die_with_parent, false);
+  await app.close();
+  app = null;
+  assert.equal(JSON.parse(hcCommand(['get', survivor], run.env).stdout).state, 'live');
+  console.log('Verified done, helper exit during peek, parent tab close and independent survival.');
   console.log('Verified hierarchy, urgency, folds, notification peek, input isolation, grouping and pinning.');
 } catch (error) {
   console.error(await app?.cdp.evaluate('document.body.innerText.slice(0,800)'));
