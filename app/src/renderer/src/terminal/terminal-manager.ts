@@ -74,6 +74,8 @@ interface SurfaceRecord {
   attached: boolean;
   attachInFlight: boolean;
   streamMeta: StreamAttachResult | null;
+  /** The retained grid can outlive the stream that painted its links. */
+  paintedStream?: StreamAttachResult;
   leadsGrid?: boolean;
   pending: PendingChunk[];
   writeQueue: Promise<void>;
@@ -526,7 +528,7 @@ export class TerminalManager {
     });
     const modified = (event: MouseEvent) =>
       navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey;
-    let press: { url: string; x: number; y: number; mount: number } | null = null;
+    let press: { url: string; x: number; y: number; mount: number; stream: StreamAttachResult } | null = null;
     const cancelLink = () => { press = null; };
     const moved = (event: MouseEvent) => press &&
       Math.hypot(event.clientX - press.x, event.clientY - press.y) > 4;
@@ -542,7 +544,7 @@ export class TerminalManager {
       const dragged = moved(event);
       cancelLink();
       if (!start || dragged || !event.isTrusted || !modified(event) || event.button !== 0 ||
-          !record.attached || start.mount !== record.mountGeneration ||
+          !record.attached || start.stream !== record.streamMeta || start.mount !== record.mountGeneration ||
           surface.linkAt(target, event.clientX) !== start.url) return;
       void window.plug.openTerminalLink(start.url).catch(() => {});
     };
@@ -552,10 +554,13 @@ export class TerminalManager {
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (!target.closest('.term-grid')) return;
-      if (modified(event) && event.isTrusted && record.attached) {
+      if (modified(event) && event.isTrusted) {
         const url = surface.linkAt(target, event.clientX);
         if (url) {
-          press = { url, x: event.clientX, y: event.clientY, mount: record.mountGeneration };
+          const stream = record.streamMeta;
+          if (record.attached && stream && stream === record.paintedStream) {
+            press = { url, x: event.clientX, y: event.clientY, mount: record.mountGeneration, stream };
+          }
           // Keep WTerm from starting a child mouse gesture or a native anchor drag.
           event.preventDefault();
           event.stopPropagation();
@@ -1205,6 +1210,7 @@ export class TerminalManager {
           record.initialLive = false;
         }
         if (record.disposed || record.streamMeta !== stream) return;
+        record.paintedStream = stream;
         this.scheduleScrollRestore(record);
         try {
           await window.plug.creditStream(record.address, stream.channel, data.byteLength);
@@ -1333,6 +1339,7 @@ export class TerminalManager {
   viewportLink(address: string, row: number, col: number) {
     const record = this.records.get(address);
     if (!record?.initialized || !record.attached || !record.container?.isConnected || record.disposed) return null;
+    if (record.paintedStream !== record.streamMeta) return null;
     return record.surface.viewportLink(row, col);
   }
 

@@ -156,7 +156,7 @@ try {
   const { address, machine } = await ev('({address:ctx().address,machine:ctx().machine})');
   const expectedCalls = [[label,address,machine], [wrapped,address,machine]];
   assert.deepEqual(await ev('window.linkClicks'), expectedCalls);
-  const click = async (row, modifiers=2, drag=false) => {
+  const click = async (row, modifiers=2, drag=false, whilePressed) => {
     const { x, y } = await ev(`(()=>{
       const s=active(), rect=s.element.querySelectorAll('.term-row')[${row}].getBoundingClientRect();
       return {x:rect.left+s.getCellSize()[0]*(${row}===0?9:2), y:rect.top+rect.height/2};
@@ -164,6 +164,7 @@ try {
     const send = (type, dx=0) => host.cdp.send('Input.dispatchMouseEvent',
       {type, x:x+dx, y, button:'left', buttons:type==='mouseReleased'?0:1, clickCount:1, modifiers});
     await send('mousePressed');
+    if (whilePressed) await whilePressed();
     if (drag) await send('mouseMoved', 30);
     await send('mouseReleased',drag?30:0);
   };
@@ -254,6 +255,44 @@ try {
     if (!hasTarget) missing.push(phase + ' OSC 8 target');
     if (!hasWrap) missing.push(phase + ' soft wrap');
   }
+  // Hold the renderer queue across a real stream replacement. The old grid is
+  // still visible while the new channel is attached but has yet to paint.
+  const stale = await ev(`(async () => {
+    const record = k.manager.records.get(ctx().address);
+    await record.writeQueue;
+    const previous = record.streamMeta.channel;
+    await window.plug.detachTerminal(record.address);
+    if (record.attached) throw Error('detach event missing');
+    record.writeQueue = new Promise(resolve => { window.releaseFrame = resolve; });
+    await k.manager.attachStream(record);
+    if (!record.attached || previous === record.streamMeta.channel) throw Error('stream was not replaced');
+    return k.manager.viewportLink(record.address, 0, 9);
+  })()`);
+  assert.equal(stale, null, 'replacement stream must paint before link resolution');
+  const previousOpens = opened().length;
+  await click(0);
+  await sleep(100);
+  assert.equal(opened().length, previousOpens, 'previous screen must not open a browser');
+  await ev('window.releaseFrame(); true');
+  await wait("k.manager.viewportLink(ctx().address, 0, 9)?.url === " + JSON.stringify(plain), 'link after stream paint');
+  await click(0);
+  await sleep(150);
+  assert.deepEqual(opened().slice(previousOpens), [plain]);
+  // A press on a valid target cannot complete on another stream, even if
+  // the same URL appears at the same coordinates after replay.
+  await click(0, 2, false, async () => {
+    await ev(`(async () => {
+      const record = k.manager.records.get(ctx().address);
+      const previous = record.streamMeta;
+      await window.plug.detachTerminal(record.address);
+      await k.manager.attachStream(record);
+      if (!record.attached || record.streamMeta === previous) throw Error('stream was not replaced');
+    })()`);
+    await wait("k.manager.viewportLink(ctx().address, 0, 9)?.url === " + JSON.stringify(plain), 'repaint during press');
+  });
+  await sleep(150);
+  assert.deepEqual(opened().slice(previousOpens), [plain], 'press must not cross streams');
+  console.log('Verified link gating during stream replacement');
   if (missing.length) {
     const gap = 'Missing from core replay: ' + missing.join(', ');
     if (process.argv.includes('--require-replay')) assert.fail(gap);
