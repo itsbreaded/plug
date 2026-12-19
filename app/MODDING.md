@@ -251,7 +251,7 @@ Set `searchIcon: "file"` on a `workspace.right` panel to request a file button b
 
 Use the [detached view helpers](#detached-views) for native windows with Plug's live theme and title bar. Render into `child.document.body` as usual. Use the available body height for full-height panels and set `child.document.title` to update the caption.
 
-A plugin command can call `ctx.views.openWorkspace(contributionId, itemId?)` to reveal its own right panel. It returns false if the Layout cannot open it. The default Layout provides `placement.dock.setDetached`. Pass a focus callback to retain the mounted panel while its UI renders in a child window. Pass null to dock again, or null and false when disposing the detached view. The plugin decides when to restore the dock.
+A plugin command can call `ctx.views.openWorkspace(contributionId, itemId?)` to reveal its own right panel. It returns false if the Layout cannot open it. The default Layout provides `placement.dock.setDetached`. Pass a focus callback to retain the mounted panel while its UI renders in a child window. To let the launcher toggle a detached window, pass `setDetached(focus, true, { visible, toggle })` whenever visibility changes. Pass null to dock again, or null and false when disposing the detached view. The plugin decides when to restore the dock.
 
 A `workspace.right` panel can supply a pure synchronous `items(ctx)` function returning
 `{id, title, detail?}` entries for separate buttons. Use stable IDs unique within the panel.
@@ -525,7 +525,7 @@ Missing assets identify the requested package file when the module loader can at
 
 ### Detached views
 
-Use `ctx.useDetachedWindow({ title, width, height, onNativeClose })` in a React panel. It owns one window per hook. Calling `open()` again focuses the existing window. The hook clears `child` on close and closes the window on unmount. Use `onNativeClose` to restore a dock when the user closes the window. Calling `close()` yourself skips that callback.
+Use `ctx.useDetachedWindow({ title, width, height, onNativeClose })` in a React panel. It owns one window per hook. Calling `open()` again reveals and focuses the existing window. Use `setVisible(false)` to hide it and `setVisible(true)` to restore it. The hook reports `visible` as false while hidden or minimized. The hook clears `child` on close and closes the window on unmount. Use `onNativeClose` to restore a dock when the user closes the window. Calling `close()` yourself skips that callback.
 
 Keep state in the mounted panel and move the content through a portal.
 

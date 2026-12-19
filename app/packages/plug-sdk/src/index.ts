@@ -386,6 +386,8 @@ export interface PluginContext {
   /** React hook for a single detachable panel. Repeated opens focus its existing window. */
   useDetachedWindow(options?: PluginWindowOptions & { onNativeClose?(): void }): {
     child: Window | null;
+    visible: boolean;
+    setVisible(visible: boolean): void;
     open(): Window;
     close(): void;
   };
@@ -466,7 +468,7 @@ export interface PluginPlacement {
   dock?: {
     hidden?: boolean;
     /** Retain the mounted panel outside the dock until it returns. */
-    setDetached?(focus: (() => void) | null, restore?: boolean): void;
+    setDetached?(focus: (() => void) | null, restore?: boolean, launcher?: { visible: boolean; toggle(): void }): void;
     expanded: boolean;
     expand(value: boolean): void;
     close(): void;

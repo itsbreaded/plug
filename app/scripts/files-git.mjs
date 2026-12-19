@@ -44,9 +44,16 @@ try {
   const entry = join(run.runDir, 'files-picker.cjs');
   const picked = join(run.workDir, 'cards-' + 'long-'.repeat(16));
   const cancelled = join(run.runDir, 'picker-cancelled');
+  const visibility = join(run.runDir, 'detached-visibility');
   if (!process.argv[2]) {
     fs.mkdirSync(picked);
     fs.writeFileSync(entry, `
+      require('electron').app.on('browser-window-created', (_, win) => {
+        win.webContents.on('did-create-window', child => {
+          for (const event of ['show', 'hide']) child.on(event, () =>
+            require('node:fs').appendFileSync(${JSON.stringify(visibility)}, child.id + ':' + event + '\\n'));
+        });
+      });
       let first = true;
       require('electron').dialog.showOpenDialog = async () => {
         if (first) { first = false; return { canceled: false, filePaths: [${JSON.stringify(picked)}] }; }
@@ -328,7 +335,8 @@ try {
     await cdp.screenshot(join(run.screensDir, width + '.png'));
   }
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
-  const font = "parseFloat(getComputedStyle(" + editor + ".querySelector('.view-lines')).fontSize)";
+  const font = "((el) => el && parseFloat(getComputedStyle(el).fontSize))(" + editor + "?.querySelector('.view-lines'))";
+  await wait(font + ' > 0');
   const size = await cdp.evaluate(font);
   await click('text-larger');
   await wait(font + ' > ' + size);
@@ -374,6 +382,34 @@ try {
   const child = await connectDetached();
   try {
     await wait(external(text) + "?.includes('testconst')");
+    await wait(button + ".ariaPressed === 'true'");
+    // Wait for the detached layout to place the tree beside the editor.
+    await palette('Focus Files & Git');
+    await wait(external(row));
+    await wait(external(text) + "?.includes('testconst')");
+    await cdp.evaluate("window.detachedEditor = " + external(editor) + ".querySelector('.monaco-editor'); true");
+    const originalFrame = await cdp.evaluate('filesChild.name');
+    for (let i = 0; i < 2; i++) {
+      await cdp.evaluate(button + '.click()');
+      await wait(button + ".ariaPressed === 'false'");
+      assert.ok(await cdp.evaluate('!filesChild.closed && !' + panel));
+      await cdp.evaluate(button + '.click()');
+      await wait(button + ".ariaPressed === 'true'");
+      assert.equal(await cdp.evaluate('filesChild.name'), originalFrame);
+      assert.ok(await cdp.evaluate("detachedEditor.isConnected && detachedEditor === " + external(editor) + "?.querySelector('.monaco-editor')"));
+      await wait(external(text) + "?.includes('testconst')");
+    }
+    if (!process.argv[2]) {
+      const events = fs.readFileSync(visibility, 'utf8').trim().split('\n').slice(-3);
+      assert.deepEqual(events.map(event => event.split(':')[1]), ['show', 'hide', 'show']);
+      assert.equal(new Set(events.map(event => event.split(':')[0])).size, 1);
+    }
+    await palette('Toggle Files & Git');
+    await wait(button + ".ariaPressed === 'false'");
+    await palette('Focus Files & Git');
+    await wait(button + ".ariaPressed === 'true'");
+    assert.equal(await cdp.evaluate('filesChild.name'), originalFrame);
+    console.log('PASS: sidebar and palette hide and restore the same detached window, editor and draft');
     for (const [width, theme] of [[1280, 'light'], [680, 'dark']]) {
       await cdp.evaluate(`window.__plug.setSettings({theme:"${theme}"})`);
       await wait(barColor + ' === ' + mainColor);
@@ -579,6 +615,8 @@ try {
   await wait('window.filesChild.closed');
   await palette('Detach Window');
   await wait(external(panel));
+  await cdp.evaluate(button + '.click()');
+  await wait(button + ".ariaPressed === 'false'");
   await cdp.evaluate(toggle);
   await wait('window.filesChild.closed');
   await wait('!' + button);

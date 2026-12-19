@@ -2462,7 +2462,7 @@ export default function createLayout(api) {
         }}>${children}</div>`;
   }
 
-  function WorkspaceTools({ views, selected, open }) {
+  function WorkspaceTools({ views, selected, open, detached }) {
     const bar = useRef(null);
     const [budget, setBudget] = useState(0);
     React.useLayoutEffect(() => {
@@ -2483,7 +2483,7 @@ export default function createLayout(api) {
     const count = views.length * 112 <= budget ? views.length : Math.max(0, Math.floor((budget - 34) / 112));
     const button = view => html`<button type="button" className="plug-btn small"
       key=${JSON.stringify([view.pluginId, view.contributionId, view.itemId])}
-      title=${view.detail ? view.title + ' · ' + view.detail : view.title} aria-pressed=${sameView(view, selected)}
+      title=${view.detail ? view.title + ' · ' + view.detail : view.title} aria-pressed=${sameView(view, selected) || detached.some(entry => sameView(entry.view, view) && entry.launcher?.visible)}
       onClick=${() => open(view)}><span>${view.title}</span></button>`;
     return html`<div className="plug-tools" ref=${bar} data-has-selection=${views.slice(count).some(view => sameView(view, selected))}>
       ${views.slice(0, count).map(button)}
@@ -4310,15 +4310,17 @@ export default function createLayout(api) {
         expand(placement === 'zoomed');
       }
     };
-    const setDetached = (view, focus, restore = true) => {
+    const setDetached = (view, focus, restore = true, launcher) => {
       setFloating(entries => {
         const rest = entries.filter(entry => !sameView(view, entry.view));
-        return focus ? [...rest, { view, focus }] : rest;
+        return focus ? [...rest, { view, focus, launcher }] : rest;
       });
-      if (focus) closeDock();
+      if (focus) { if (sameView(view, dock)) closeDock(); }
       else if (restore) { setSelectedView(null); setDock(view); expand(false); }
     };
     const openTool = view => {
+      const launcher = detached.find(entry => sameView(view, entry.view))?.launcher;
+      if (launcher) return launcher.toggle();
       if (sameView(view, panel)) closeTool();
       else showTool(view, tools.includes(view) ? 'right' : 'tab');
     };
@@ -4507,7 +4509,7 @@ export default function createLayout(api) {
         style=${{ width: `${width}px` }}>
         <${Sidebar}
           searchButton=${searchTool && html`<button type="button" className="plug-icon-btn"
-            title=${searchTool.title} aria-label=${searchTool.title} aria-pressed=${sameView(searchTool, dock)}
+            title=${searchTool.title} aria-label=${searchTool.title} aria-pressed=${sameView(searchTool, dock) || detached.some(entry => sameView(entry.view, searchTool) && entry.launcher?.visible)}
             onClick=${() => openTool(searchTool)}><${Icon} name=${searchTool.searchIcon} size=${15} /></button>`}
           openHelper=${openHelper} shownHelper=${helper?.address}
           appUpdate=${appUpdate}
@@ -4526,7 +4528,7 @@ export default function createLayout(api) {
             selectedPlugin=${selectedPlugin}
             revealTab=${() => { setSelectedView(null); if (expanded || narrow) closeDock(); }} />
           <div className="plug-topbar-drag" aria-hidden="true" />
-          <${WorkspaceTools} views=${[...tools.filter(view => view !== searchTool), ...pluginTabs]} selected=${dock || selectedPlugin}
+          <${WorkspaceTools} detached=${detached} views=${[...tools.filter(view => view !== searchTool), ...pluginTabs]} selected=${dock || selectedPlugin}
             open=${openTool} />
           <div className="plug-status-right">${api.renderPluginPanels('status.right')}</div>
         </div>
@@ -4560,7 +4562,7 @@ export default function createLayout(api) {
           ${[...hiddenTools, ...detached.map(entry => entry.view), ...(dock ? [dock] : [])].map(view => html`
             <${RightDock} key=${JSON.stringify([view.pluginId, view.contributionId, view.itemId])}
               panelRef=${view === dock ? panelRef : null} view=${view} narrow=${narrow} active=${active}
-              hidden=${view !== dock} setDetached=${(focus, restore) => setDetached(view, focus, restore)}
+              hidden=${view !== dock} setDetached=${(focus, restore, launcher) => setDetached(view, focus, restore, launcher)}
               expanded=${view === dock && expanded} expand=${expand} close=${closeDock} />`)}
           </div>
           ${bottom.length ? html`<details className="plug-plugin-bottom" open><summary>Plugin panels</summary>

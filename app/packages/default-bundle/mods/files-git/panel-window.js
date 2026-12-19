@@ -1,11 +1,16 @@
 // The session and its models stay in Panel. Only the rendered controls move.
 export function usePanelWindow(ctx, host, target, view, hidden) {
   const { useLayoutEffect, useRef } = ctx.React;
-  const { child, open, close } = ctx.useDetachedWindow({
+  const { child, visible, setVisible, open, close } = ctx.useDetachedWindow({
     title: 'Files & Git', width: 960, height: 760,
     onNativeClose: () => target.dock.current?.setDetached(null, true),
   });
   const pending = useRef([]);
+  useLayoutEffect(() => {
+    if (child) target.dock.current?.setDetached?.(() => host.current?.('focus'), true, {
+      visible, toggle: () => host.current?.('toggle'),
+    });
+  }, [child, visible]);
   useLayoutEffect(() => () => {
     if (target.panelWindow?.child) target.dock.current?.setDetached?.(null, false);
   }, []);
@@ -17,11 +22,11 @@ export function usePanelWindow(ctx, host, target, view, hidden) {
       else if (target.spaceKey) pending.current.push(action);
     }
     function focus() {
-      child?.focus();
+      if (child) open();
       send('focus');
     }
-    function attach(restore = true) {
-      dock.setDetached(null, restore);
+    function attach() {
+      dock.setDetached(null);
       close();
     }
     function detach() {
@@ -30,18 +35,17 @@ export function usePanelWindow(ctx, host, target, view, hidden) {
       const popup = open();
       popup.document.body.style.overflow = 'hidden';
       popup.document.body.style.userSelect = 'none';
-      dock.setDetached(() => host.current?.('focus'));
     }
     function command(action) {
       if (action === 'detach') return detach();
       if (action === 'dock') return child ? attach() : focus();
       if (action === 'toggle') {
-        if (child) return attach(false);
+        if (child) return setVisible(!visible);
         return dock?.close();
       }
       if (action === 'focus') return focus();
       if (action === 'expand' && child) return focus();
-      child?.focus();
+      if (child) open();
       send(action);
     }
     command.hidden = hidden && !child;
@@ -50,7 +54,7 @@ export function usePanelWindow(ctx, host, target, view, hidden) {
     return () => { if (host.current === command) host.current = null; };
   });
   target.panelWindow = {
-    child, hidden: hidden && !child, detachable: !!target.dock.current?.setDetached, command: action => host.current?.(action),
+    child, hidden: child ? !visible : hidden, detachable: !!target.dock.current?.setDetached, command: action => host.current?.(action),
   };
   return child;
 }

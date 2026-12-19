@@ -47,9 +47,17 @@ export function pluginWindows(
     openWindow,
     useDetachedWindow({ onNativeClose, ...options } = {}) {
       const [child, setChild] = useState<Window | null>(null);
+      const [visible, updateVisible] = useState(false);
       const current = useRef<Window | null>(null);
       const notify = useRef(onNativeClose);
       useLayoutEffect(() => { notify.current = onNativeClose; });
+      function setVisible(value: boolean) {
+        const popup = current.current;
+        if (!popup || popup.closed || signal.aborted) return;
+        void window.plug.setWindowVisible(popup.name, value).then(result => {
+          if (current.current === popup && result.ok) updateVisible(!!result.visible);
+        });
+      }
       function release() {
         const popup = current.current;
         current.current = null;
@@ -57,15 +65,20 @@ export function pluginWindows(
       }
       useLayoutEffect(() => release, []);
       return {
-        child,
+        child, visible: !!child && visible, setVisible,
         open() {
           if (current.current && !current.current.closed) {
-            current.current.focus();
+            setVisible(true);
             return current.current;
           }
           const popup = openWindow(options);
           current.current = popup;
+          updateVisible(true);
+          const off = window.plug.onWindowVisible(popup.name, value => {
+            if (current.current === popup) updateVisible(value);
+          });
           popup.addEventListener('pagehide', () => {
+            off();
             if (current.current !== popup || signal.aborted) return;
             current.current = null;
             setChild(null);

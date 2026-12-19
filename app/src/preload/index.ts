@@ -85,6 +85,8 @@ const api: PlugBridge = {
   providerChanged: (owner, commands) => ipcRenderer.send('plug:provider-changed', owner, commands),
   pluginDiagnostic: (record) => ipcRenderer.send('plug:plugin-diagnostic', record),
   info: () => ipcRenderer.invoke('plug:info') as Promise<BootstrapInfo>,
+  setWindowVisible: (frame, visible) => ipcRenderer.invoke('plug:window:set-visible', frame, visible),
+  onWindowVisible: (frame, callback) => subscribe<boolean>('plug:window:visible:' + frame, callback),
   windowMinimize: (frame) => ipcRenderer.invoke('plug:window:minimize', frame) as Promise<{ ok: boolean }>,
   windowToggleMaximize: (frame) =>
     ipcRenderer.invoke('plug:window:toggle-maximize', frame) as Promise<{ ok: boolean; maximized: boolean }>,

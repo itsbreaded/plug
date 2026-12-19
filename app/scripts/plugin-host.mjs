@@ -149,6 +149,7 @@ try {
   await cdp.evaluate(controls + '[2].click()');
   await wait("document.querySelector('#review')?.innerText === 'Reviewed'");
   assert.equal(await cdp.evaluate(`(async () => (await plug.windowToggleMaximize(${JSON.stringify(frame)})).ok)()`), false);
+  assert.equal(await cdp.evaluate(`(async () => (await plug.setWindowVisible(${JSON.stringify(frame)}, false)).ok)()`), false);
   await cdp.evaluate("window.nativeCloses = 0; window.firstPanel = panel.open(); true");
   await wait("panel.child === firstPanel");
   assert.ok(await cdp.evaluate("panel.open() === firstPanel"));

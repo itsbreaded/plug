@@ -334,6 +334,13 @@ async function bootstrap(): Promise<void> {
 
   let mainWindow: BrowserWindow | null = null;
   const ownedWindows = new Map<string, BrowserWindow>();
+  function showOwnedWindow(child: BrowserWindow) {
+    if (child.isMinimized()) child.restore();
+    if (backgroundTest) {
+      child.setIgnoreMouseEvents(true);
+      child.showInactive();
+    } else child.show();
+  }
   // Only an omitted target refers to the main window. A stale child must never
   // redirect a minimize or maximize request to another window.
   const windowForFrame = (frame?: string) => frame === undefined ? mainWindow : ownedWindows.get(frame);
@@ -385,7 +392,7 @@ async function bootstrap(): Promise<void> {
     }
     const window = [...ownedWindows.values()].find(child => child.id === Number(params.windowId));
     if (!window || window.isDestroyed()) throw new AutomationError('target_gone', 'Owned window is unavailable');
-    if (method === 'window.focus') window.focus();
+    if (method === 'window.focus') showOwnedWindow(window);
     else window.close();
     return { windowId: params.windowId };
   }, () => {
@@ -646,6 +653,7 @@ async function bootstrap(): Promise<void> {
         action: 'allow',
         overrideBrowserWindowOptions: {
           show: !background, autoHideMenuBar: true, frame: false,
+          ...(background ? { opacity: 0, skipTaskbar: true, focusable: false } : {}),
           icon: windowIcon.isEmpty() ? iconPath : windowIcon,
           webPreferences: {
             sandbox: true, nodeIntegration: false, contextIsolation: true, webSecurity: true,
@@ -657,6 +665,11 @@ async function bootstrap(): Promise<void> {
     mainWindow.webContents.on('did-create-window', (child, { frameName }) => {
       ownedWindows.set(frameName, child);
       child.once('closed', () => ownedWindows.delete(frameName));
+      const visibility = (visible: boolean) => send('plug:window:visible:' + frameName, visible);
+      child.on('hide', () => visibility(false));
+      child.on('minimize', () => visibility(false));
+      child.on('show', () => visibility(true));
+      child.on('restore', () => visibility(true));
       child.on('maximize', () => send('plug:window:maximized:' + frameName, true));
       child.on('unmaximize', () => send('plug:window:maximized:' + frameName, false));
       child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -821,6 +834,14 @@ async function bootstrap(): Promise<void> {
     });
     ipcMain.handle('plug:note-dismiss', (_event, id: string) => {
       takeNativeNote(id)?.close();
+    });
+    ipcMain.handle('plug:window:set-visible', (event, frame: string, visible: boolean) => {
+      const child = ownedWindows.get(frame);
+      if (event.sender !== mainWindow?.webContents || !child || child.isDestroyed() || typeof visible !== 'boolean')
+        return { ok: false };
+      if (visible) showOwnedWindow(child);
+      else child.hide();
+      return { ok: true, visible: child.isVisible() && !child.isMinimized() };
     });
     ipcMain.handle('plug:window:minimize', (_, frame?: string) => {
       const target = windowForFrame(frame);
