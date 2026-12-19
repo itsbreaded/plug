@@ -10,7 +10,12 @@ import {
   inspectDirectory,
 } from '../packages/default-bundle/mods/mod-compat/catalog.js';
 import { saveFile, writeText } from '../packages/default-bundle/mods/mod-compat/files.js';
-import { guestWindow, observeGuest, optionalText } from '../packages/default-bundle/mods/mod-compat/view.js';
+import {
+  guestWindow,
+  observeGuest,
+  optionalText,
+  retainCards,
+} from '../packages/default-bundle/mods/mod-compat/view.js';
 import { usePlacement } from '../packages/default-bundle/mods/mod-compat/panel.js';
 import { browser, dispatch, discoverAgents } from '../packages/default-bundle/mods/mod-compat/desktop.js';
 import { controls } from '../packages/default-bundle/mods/mod-compat/gpui.js';
@@ -436,4 +441,54 @@ it('keeps remote helpers on their own machine and parks the existing placement',
     tabId: 'kept', paneId: 'child', spaceId: 's',
   }));
   expect(api.focusPane).toHaveBeenLastCalledWith('peer/s', 'tab', 'parent');
+});
+
+it('parks Obsidian editors during navigation while still allowing eviction and shutdown', () => {
+  class Editor {
+    open = vi.fn();
+    detach = vi.fn();
+  }
+  const editors = [new Editor(), new Editor()];
+  const [first, second] = editors;
+  const evictFirst = first.detach;
+  const closeSecond = second.detach;
+  const cards = {
+    editors,
+    editor: first,
+    selected: 'a' as string | null,
+    folder: 'vault',
+    machineLoaded: 'local',
+    loaded: true,
+    syncSelection: vi.fn(),
+    select(file: string | null) {
+      this.selected = file;
+      if (!file) this.editor.detach();
+      else {
+        first.detach();
+        this.editor = first;
+      }
+    },
+    syncFolder() {
+      this.machineLoaded = 'peer';
+      this.selected = null;
+      this.editor.detach();
+    },
+    deactivate() {
+      for (const editor of this.editors) editor.detach();
+    },
+  };
+  retainCards(cards);
+  cards.select(null);
+  expect(evictFirst).not.toHaveBeenCalled();
+  expect(editors).not.toContain(cards.editor);
+  cards.editor = second;
+  cards.selected = 'b';
+  cards.syncFolder();
+  expect(closeSecond).not.toHaveBeenCalled();
+  expect(cards.syncSelection).toHaveBeenCalledWith(undefined, false, true);
+  cards.select('c');
+  expect(evictFirst).toHaveBeenCalledTimes(1);
+  cards.deactivate();
+  expect(evictFirst).toHaveBeenCalledTimes(2);
+  expect(closeSecond).toHaveBeenCalledTimes(1);
 });

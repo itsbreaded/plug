@@ -262,6 +262,61 @@ function Peek({ ctx, target, close }) {
   );
 }
 
+// The supplied Files & Git panel already owns a four-editor LRU. Its vault and
+// empty-selection paths call detach(), which drops the buffer, pending reads
+// and prepared Markdown. Leave those slots available for its normal lookup.
+export function retainCards(cards) {
+  if (
+    !Array.isArray(cards?.editors) ||
+    !cards.editors.length ||
+    !cards.editors.includes(cards.editor) ||
+    cards.editor.constructor === Object ||
+    !['syncFolder', 'syncSelection', 'select', 'deactivate'].every((k) => typeof cards[k] === 'function') ||
+    !cards.editors.every((e) => typeof e.detach === 'function' && typeof e.open === 'function')
+  )
+    return;
+  const { syncFolder, select } = cards;
+  const blank = new cards.editor.constructor(
+    cards.autoScroll,
+    () => {},
+    cards.drafts,
+    () => false,
+  );
+  let navigating = false;
+  for (const editor of cards.editors) {
+    const detach = editor.detach;
+    editor.detach = function (...args) {
+      if (navigating && !cards.selected && cards.editor === this) {
+        // A list-only view must have no active document or keyboard target.
+        cards.editor = blank;
+        return;
+      }
+      return detach.apply(this, args);
+    };
+  }
+  cards.select = function (file, ...args) {
+    navigating = !file;
+    try {
+      return select.call(this, file, ...args);
+    } finally {
+      navigating = false;
+    }
+  };
+  cards.syncFolder = function (cx) {
+    const { folder, machineLoaded } = this;
+    navigating = true;
+    try {
+      syncFolder.call(this, cx);
+    } finally {
+      navigating = false;
+    }
+    if (this.loaded && this.folder && (this.folder !== folder || this.machineLoaded !== machineLoaded)) {
+      // Restore from the cached listing before the local rescan finishes.
+      this.syncSelection(cx, false, true);
+    }
+  };
+}
+
 export async function mount(ctx, cx, root, placement, services) {
   const { enabled, create, child: mountChild, asset } = services;
   const prefix = 'compat:' + root + ':';
@@ -742,6 +797,7 @@ export async function mount(ctx, cx, root, placement, services) {
   view.init?.(props, cx);
   // Files & Git already keys shared drafts by machine and absolute path.
   const follows = name === 'multiagent-git';
+  if (follows) retainCards(view.obsidian);
   preserveDrafts(view, follows ? root : JSON.stringify([root, tab, machine]), cx);
   return {
     follow() {
