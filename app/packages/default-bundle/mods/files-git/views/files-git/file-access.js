@@ -117,9 +117,8 @@ async function findFolderFiles(cwd, on, options = {}) {
 }
 
 // Write UTF-8 text only while the file still matches `expected` (null: absent),
-// locally or on another machine. The remote form reads the current file and
-// compares before writing; the destination has no compare-and-swap, so an edit
-// landing between that read and `hc file write` is not detected.
+// locally or on another machine. Preflight gives specific messages before
+// transfer. The destination compares again immediately before publication.
 async function writeWorkingFile(path, text, expected, on = null) {
   if (!on) {
     await writeTextFile(path, text, expected);
@@ -136,7 +135,7 @@ async function writeWorkingFile(path, text, expected, on = null) {
     if (expected === null) throw new Error("A file already exists at this path. Open it before saving.");
     throw new Error("The file changed on disk since it was read. Reload or compare the draft.");
   }
-  await writeRemoteText(path, text, on);
+  await writeRemoteText(path, text, expected, on);
 }
 
 return { containmentPrefixes: containmentPrefixes, pathIsContained: pathIsContained, fileExists: fileExists, findFolderFiles: findFolderFiles, writeWorkingFile: writeWorkingFile };

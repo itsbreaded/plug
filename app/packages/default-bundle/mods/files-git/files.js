@@ -1,7 +1,8 @@
-// This function runs under Node on the Plug host. Send contents over stdin, never argv.
-export function saveFile(fs, path, text, expected) {
-  if (typeof text !== 'string' || (expected !== null && typeof expected !== 'string'))
-    throw Error('Invalid text save');
+// Runs on the destination under Node. File contents travel only over stdin.
+function saveFile(fs, path, expectedSize, expectedHash, draftHash) {
+  const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+  const text = fs.readFileSync(0);
+  if (hash(text) !== draftHash) throw Error('Incomplete file transfer. Your draft was not saved.');
   const temp = path + '.plug-' + crypto.randomUUID();
   let owned = false;
   try {
@@ -13,7 +14,7 @@ export function saveFile(fs, path, text, expected) {
     } finally {
       fs.closeSync(fd);
     }
-    if (expected === null) {
+    if (expectedHash === '-') {
       // Publish without replacing a file created while the draft was open.
       fs.linkSync(temp, path);
       return;
@@ -22,7 +23,7 @@ export function saveFile(fs, path, text, expected) {
     if (!info.isFile() || info.nlink !== 1) throw Error('Expected a regular, unlinked file');
     fs.accessSync(path, fs.constants.W_OK);
     fs.chmodSync(temp, info.mode & 0o777);
-    if (info.size !== Buffer.byteLength(expected) || !fs.readFileSync(path).equals(Buffer.from(expected)))
+    if (info.size !== Number(expectedSize) || hash(fs.readFileSync(path)) !== expectedHash)
       throw Error('The file changed on disk. Reload or compare the draft.');
     // Rename publishes the complete file. A concurrent writer can still race this final step.
     const latest = fs.lstatSync(path);
@@ -43,14 +44,15 @@ export function saveFile(fs, path, text, expected) {
 // Serialize saves per destination across overlapping views. A queued writer must
 // compare again after the previous publication, even if its input looked current.
 const saving = new Map();
-export async function writeText(host, path, text, expected, check = () => {}) {
-  const key = /^(?:[a-z]:|[\\/]{2})/i.test(path) ? path.replaceAll('\\', '/').toLowerCase() : path;
+export async function writeText(host, path, text, expected, check = () => {}, on = null) {
+  const destination = /^(?:[a-z]:|[\\/]{2})/i.test(path) ? path.replaceAll('\\', '/').toLowerCase() : path;
+  const key = JSON.stringify([on, destination]);
   const pending = saving.get(key) ?? Promise.resolve();
   const next = pending
     .catch(() => {})
     .then(() => {
       check();
-      return publish(host, path, text, expected);
+      return publish(host, path, text, expected, check, on);
     });
   saving.set(key, next);
   try {
@@ -60,23 +62,33 @@ export async function writeText(host, path, text, expected, check = () => {}) {
   }
 }
 
-async function publish(host, path, text, expected) {
+async function fingerprint(bytes) {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function publish(host, path, text, expected, check, on) {
+  if (typeof text !== 'string' || (expected !== null && typeof expected !== 'string'))
+    throw Error('Invalid text save');
+  const encoder = new TextEncoder();
+  const before = expected === null ? null : encoder.encode(expected);
+  const [oldHash, draftHash] = await Promise.all([
+    before ? fingerprint(before) : '-', fingerprint(encoder.encode(text)),
+  ]);
   const script =
     'const fs=require("node:fs"),crypto=require("node:crypto"); (' +
-    saveFile.toString() +
-    ')(fs, ...JSON.parse(fs.readFileSync(0,"utf8")))';
-  const child = await host.spawn('node', ['-e', script]);
-  const result = await pipeText(child, JSON.stringify([path, text, expected]));
-  checkSave(result);
-}
-
-export async function writeRemoteText(host, path, text, on, check) {
-  const child = await host.spawn('hc', ['file', 'write', '--on', on, '--', path]);
-  checkSave(await pipeText(child, text, check, 120000));
-}
-
-function checkSave({ code, stderr }) {
-  if (code !== 0) throw Error(stderr.match(/^Error: (.+)$/m)?.[1] || stderr.trim() || 'Could not save file');
+    saveFile.toString() + ')(fs, ...process.argv.slice(1))';
+  const args = ['-e', script, '--', path, String(before?.length ?? 0), oldHash, draftHash];
+  check();
+  const child = on
+    ? await host.spawn('hc', ['exec', '--on', on, '--stdin', '--timeout', '120', '--', 'node', ...args])
+    : await host.spawn('node', args);
+  const result = await pipeText(child, text, check, on ? 120000 : 30000);
+  if (result.code !== 0) {
+    if (on && result.stderr.includes('spawn_failed'))
+      throw Error('Cannot start Node.js on ' + on + '. The draft was not saved.');
+    throw Error(result.stderr.match(/^Error: (.+)$/m)?.[1] || result.stderr.trim() || 'Could not save file');
+  }
 }
 
 export async function pipeText(child, text, check = () => {}, timeout = 30000) {

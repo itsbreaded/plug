@@ -401,4 +401,6 @@ Unlabeled workers, a kept terminal without labels and a Tab-only label stayed ou
 
 ### Files & Git over SSH, 2026-12-19
 
+Files & Git runs its save helper on the target with hc exec --stdin. Core 0a7e36a crates/herdr-core/src/exec.rs and files.rs cap stdin and file.write at 8 MiB. file.write follows links and replaces the target without an expected-content check. The helper streams only draft bytes, checks a SHA-256 digest of the received draft, then verifies the existing file on the target before rename. Missing Node or a failed comparison leaves the draft open. This narrows the race to the last local filesystem operations. There is no filesystem compare-and-swap guarantee.
+
 Verified with `hc exec --help` and `hc schema --json` that `hc exec --stdin --on` accepts input for the remote process. Windows run mxu5ezz3-tkfij piped a Git patch to a disposable Linux peer, checked the index bytes for a quoted filename and verified unstage preserved the working copy. Set `PLUG_TEST_SSH_TARGET` to an authorized Linux host with hc, Node and Git, then run `npm --prefix app run test:files-git:ssh` after build. The fixture verifies the separate socket and peer identity before testing.

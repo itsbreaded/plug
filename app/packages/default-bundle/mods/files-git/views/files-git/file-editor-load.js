@@ -555,7 +555,7 @@ export default function create(plugBindings) {
       } catch (error) {
         // A failed save is not a failed read: keep it until the next attempt, so
         // the periodic refresh cannot wipe it with an unrelated successful read.
-        document.saveError = `Couldn't save${document.on ? ` to ${document.on}` : ''}: ${error}`;
+        document.saveError = `Couldn't save${document.on ? ` on ${document.on}` : ''}. ${error?.message || error}`;
         await this.checkConflict(document, root);
         return null;
       } finally {

@@ -146,6 +146,38 @@ try {
   for (let i = 0; i < 100 && readFileSync(saveFile, 'utf8') !== saved; i++) await sleep(100);
   assert.ok(readFileSync(saveFile, 'utf8') === saved, 'Remote save must preserve BOM, CRLF and Unicode');
   console.log('PASS remote streamed write');
+
+  // Change the file after the editor has verified its old contents.
+  await ev(`{
+    const host = k.plugins.get('files-git').ctx.host;
+    const spawn = host.spawn;
+    host.spawn = async (...args) => {
+      if (args[0] !== 'hc' || !args[1].includes('peer') || !args[1].some(arg => arg.endsWith(${JSON.stringify(saveName)})))
+        return spawn(...args);
+      host.spawn = spawn;
+      await new Promise(resolve => { window.resumeWrite = resolve; });
+      const child = await spawn(...args);
+      child.completed.then(() => { window.writeEnded = true; });
+      return child;
+    };
+  } true`);
+  await edit('a', 'zconst');
+  await cdp.key('s', 'KeyS', 83, { modifiers: 2, ctrlKey: true });
+  await wait('window.resumeWrite != null');
+  const concurrent = saved.replace('zconst', 'bconst');
+  writeFileSync(saveFile, concurrent);
+  await ev('window.resumeWrite()');
+  await wait('window.writeEnded');
+  assert.equal(readFileSync(saveFile, 'utf8') === concurrent, true, 'A concurrent remote edit must survive');
+  await wait(contains('azconst'));
+  await wait('document.body.innerText.includes("on peer. The file changed on disk")');
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(250);
+    await cdp.screenshot(join(run.screensDir, 'remote-conflict-' + width + '.png'));
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  console.log('PASS remote conflict preserves disk and draft');
   await navigate('same.js');
   await wait(contains('yconst'));
   // Hold the pre-save read after it reached the original core. A new peer

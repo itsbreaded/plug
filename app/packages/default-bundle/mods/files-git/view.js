@@ -1,6 +1,6 @@
 import { desktop, dispatch } from './desktop.js';
 import { workspace } from './workspace.js';
-import { imageCache, pipeText, writeRemoteText, writeText } from './files.js';
+import { imageCache, pipeText, writeText } from './files.js';
 import { controls } from './react-controls.js';
 
 // When the panel actually unmounts, keep only
@@ -671,11 +671,11 @@ export async function mount(ctx, cx, root, placement, services) {
       if (path === cache.home + '/settings.json') return null;
       return optionalText(() => ctx.host.readText(path));
     },
-    writeRemoteText: async (path, text, on) => {
+    writeRemoteText: async (path, text, expected, on) => {
       await verifyCore();
       const check = () => { cx.check(); world.checkPeer(on); };
       check();
-      await writeRemoteText(ctx.host, path, text, on, check);
+      await writeText(ctx.host, path, text, expected, check, on);
       check();
     },
     writeTextFile: (path, text, expected) => {

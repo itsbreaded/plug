@@ -1,6 +1,61 @@
 import { expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { writeText } from '../packages/default-bundle/mods/files-git/files.js';
 import filesGit, { migratePreferences } from '../packages/default-bundle/mods/files-git/main.js';
 import gitModule from '../packages/default-bundle/mods/files-git/views/files-git/git.js';
+
+it('refuses an incomplete save or unavailable peer runtime without publishing partial data', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'plug-save-'));
+  const path = join(dir, 'a file.txt');
+  const original = 'original text';
+  const draft = 'new draft'.repeat(18000);
+  writeFileSync(path, original);
+  let mode = 'short';
+  const host = {
+    async spawn(file: string, args: string[]) {
+      expect(file).toBe('hc');
+      expect(args.slice(0, 4)).toEqual(['exec', '--on', 'peer', '--stdin']);
+      expect(args.join(' ')).not.toContain(original);
+      expect(args.join(' ')).not.toContain(draft);
+      const chunks: Buffer[] = [];
+      const output: { stream: string; bytes: Buffer }[] = [];
+      const completed = Promise.withResolvers<{ code: number }>();
+      return {
+        write(chunk: Uint8Array) { chunks.push(Buffer.from(chunk)); },
+        end() {
+          const input = Buffer.concat(chunks);
+          const result = mode === 'missing' ? { status: 1, stderr: Buffer.from('{"error":{"kind":"spawn_failed"}}') }
+            : spawnSync(process.execPath, args.slice(args.indexOf('node') + 1), {
+              windowsHide: true, input: mode === 'short' ? input.subarray(0, 60000) : input,
+            });
+          output.push({ stream: 'stderr', bytes: result.stderr });
+          completed.resolve({ code: result.status ?? 1 });
+        },
+        completed: completed.promise,
+        output: (async function* () { await completed.promise; yield* output; })(),
+      };
+    },
+  };
+  const save = () => writeText(host, path, draft, original, () => {}, 'peer');
+  try {
+    await expect(save()).rejects.toThrow('Incomplete file transfer');
+    mode = 'missing';
+    await expect(save()).rejects.toThrow('Cannot start Node.js on peer');
+    expect(readFileSync(path, 'utf8')).toBe(original);
+    mode = 'ok';
+    const first = save();
+    const second = save();
+    await first;
+    await expect(second).rejects.toThrow('changed on disk');
+    expect(readFileSync(path, 'utf8')).toBe(draft);
+    expect(readdirSync(dir)).toEqual(['a file.txt']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 it('reads Git metadata while waiting for the index, then runs status once after the fingerprint', async () => {
   const { GitRepository } = gitModule({ textUtils: { utf8Length: Buffer.byteLength } });
