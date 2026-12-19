@@ -128,6 +128,7 @@ export interface LayoutApi extends LayoutPluginApi {
   action(name: string, args?: Record<string, unknown>): Promise<unknown>;
   invokePluginCommand(owner: string, command: string, args: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
   dispatchAction(actionString: string, args?: unknown): Promise<void>;
+  pickDirectory(purpose: string): Promise<string | null>;
   spaceNew(opts?: { name?: string; folder?: string; machine?: string | null; inherit?: boolean }): Promise<unknown>;
   tabNew(
     spaceKeyValue: string,
@@ -281,6 +282,12 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     },
     invokePluginCommand: (owner, command, args, signal) => kernel.invokeAdvertisedCommand({ owner, command, args }, undefined, signal),
     dispatchAction: (actionString, args) => kernel.dispatchAction(actionString, args),
+    pickDirectory: async purpose => {
+      const result = await kernel.bridge.hostCall(crypto.randomUUID(), {
+        kind: 'pickDirectory', pluginId: 'layout:' + kernel.getState().layout?.id, purpose,
+      });
+      return typeof result === 'string' ? result : null;
+    },
     spaceNew: async (opts = {}) => {
       const machine = opts.machine ?? null;
       const focusEpoch = kernel.getSelectionEpoch();

@@ -1,4 +1,4 @@
-import { request, siteUrl, statuses } from './status.js';
+import { projectPrefixes, request, siteUrl, statuses } from './status.js';
 
 const suites = new WeakMap();
 
@@ -34,6 +34,20 @@ function settings(ctx) {
   const [busy, setBusy] = React.useState(false);
   const connection = ctx.getSetting('connection');
   const enabled = ctx.getSetting('statuses', true);
+  const [draft, setDraft] = React.useState('');
+  const prefixes = projectPrefixes(ctx.getSetting('prefixes', ''));
+  const suggestions = new Set();
+  for (const { space } of ctx.api.listSpaces()) {
+    for (const name of [space.name, ...space.tabs.map(tab => tab.name)]) {
+      const prefix = name?.match(/\b([A-Z][A-Z0-9_]*-)\d+\b/i)?.[1].toUpperCase();
+      if (prefix && !prefixes.includes(prefix)) suggestions.add(prefix);
+    }
+  }
+  const savePrefixes = (values, clear = false) => update(async () => {
+    await ctx.setSetting('prefixes', [...new Set(values)].join(', '));
+    if (clear) setDraft('');
+    suite.restart();
+  });
   const suite = suites.get(ctx);
   const secret = c => c.site + '/' + c.email;
   const key = connection && secret(connection);
@@ -130,16 +144,30 @@ function settings(ctx) {
       <div className="plug-hint">${ctx.views.slots().includes('space.inline')
         ? 'Show a badge for the first ticket found in the Space name or Tab names.'
         : 'Your current Layout does not display Space badges.'}</div>
-      <div style=${{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))' }}>
-        <label style=${field}>Project prefixes
-          <input className="plug-input" disabled=${busy || !enabled} placeholder="All projects or APP-, OPS-"
-            defaultValue=${ctx.getSetting('prefixes', '')} onBlur=${event => {
-              const value = event.target.value.trim();
-              if (value !== ctx.getSetting('prefixes', '')) update(async () => {
-                await ctx.setSetting('prefixes', value); suite.restart();
-              });
-            }} />
-        </label>
+      <div style=${{ display: 'grid', gap: 10, alignItems: 'start', gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))' }}>
+        <div style=${field}>
+          <label htmlFor="jira-prefix">Project prefixes</label>
+          <div className="plug-hint">${prefixes.length ? 'Match the start of each ticket key.' : 'All projects'}</div>
+          <div className="plug-settings-actions" style=${{justifyContent:"flex-start"}}>
+            ${prefixes.map(prefix => html`<button type="button" key=${prefix} className="plug-btn small"
+              disabled=${busy || !enabled} aria-label=${'Remove ' + prefix}
+              onClick=${() => savePrefixes(prefixes.filter(p => p !== prefix))}>${prefix} ${'\u00d7'}</button>`)}
+          </div>
+          ${suggestions.size > 0 && html`<select className="plug-select" aria-label="Add project from Spaces"
+            value="" disabled=${busy || !enabled} onChange=${e => savePrefixes([...prefixes, e.target.value])}>
+            <option value="" disabled>Choose from Spaces</option>
+            ${[...suggestions].sort().map(p => html`<option key=${p} value=${p}>${p}</option>`)}
+          </select>`}
+          <form style=${{ display:'flex', gap:6, minWidth:0 }} onSubmit=${e => {
+            e.preventDefault();
+            const added = projectPrefixes(draft);
+            if (enabled && !busy && added.length) savePrefixes([...prefixes, ...added], true);
+          }}>
+            <input id="jira-prefix" className="plug-input" disabled=${busy || !enabled} placeholder="Other prefix" value=${draft}
+              onInput=${e => setDraft(e.target.value)} />
+            <button type="submit" className="plug-btn small" disabled=${busy || !enabled || !projectPrefixes(draft).length}>Add</button>
+          </form>
+        </div>
         <label style=${field}>Refresh statuses every
           <select className="plug-select" disabled=${busy || !enabled} value=${ctx.getSetting('minutes', 15)}
             onChange=${event => {

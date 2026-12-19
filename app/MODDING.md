@@ -529,6 +529,10 @@ General key-action registration and automatic quarantine after repeated crashes 
 The renderer cache can retain old ESM generations until restart. A synchronous infinite loop
 can still hang the shared renderer.
 
+### Local folder selection
+
+Layouts can call `api.pickDirectory(purpose)` for a local folder. Use a stable purpose per control so the dialog remembers the last confirmed folder independently. Cancellation returns `null`. Remote paths belong to the selected machine.
+
 ### Explicit terminal termination
 
 Capture the selected terminal's `address` and `created_ms`, the world's `coreId` and, for SSH, the machine's `raw.id` as `peerId` before offering termination. Pass these fields together to the `terminal.kill` action. A stale or incomplete selection is rejected. Never retry with a refreshed identity without a new selection. Closing a preview should only hide the preview.

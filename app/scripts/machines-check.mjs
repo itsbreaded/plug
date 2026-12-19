@@ -124,7 +124,9 @@ try {
   await cdp.waitFor("[...document.querySelectorAll('.plug-ssh-suggestion')].some(row => row.textContent.includes('studio'))");
   await cdp.evaluate(`window.addRow = [...document.querySelectorAll('.plug-ssh-suggestion')]
     .find(row => row.querySelector('.plug-list-row-title').textContent === 'studio');
-    addRow.querySelector('button').click(); true`);
+    [...addRow.querySelectorAll('button')].find(b=>b.textContent==='Customize').click(); true`);
+  await cdp.waitFor("document.activeElement===document.querySelector('#plug-ssh-target') && document.activeElement.value==='studio'");
+  await cdp.evaluate("addRow.querySelector('button').click(); true");
   await cdp.waitFor("addRow.querySelector('[role=status]')?.textContent.includes('Connecting to studio')");
   assert.equal(await cdp.evaluate("document.querySelector('.plug-machines section:first-child').textContent.includes('Connecting to studio')"), false);
   await cdp.evaluate('failConnect(); true');

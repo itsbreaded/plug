@@ -1,5 +1,9 @@
 const minute = 60_000;
 
+export function projectPrefixes(value) {
+  return [...new Set(value.toUpperCase().split(/[\s,]+/).filter(Boolean))];
+}
+
 export function ticketKey(labels, prefixes) {
   for (const label of labels) {
     const key = label?.match(/\b([A-Z][A-Z0-9_]*-\d+)\b/i)?.[1].toUpperCase();
@@ -48,7 +52,7 @@ async function each(items, fn) {
 }
 
 export function statuses(ctx, config, publish) {
-  const prefixes = config.prefixes.toUpperCase().split(/[\s,]+/).filter(Boolean);
+  const prefixes = projectPrefixes(config.prefixes);
   const tickets = new Map();
   let stopped = false, busy = false, queued = false, timer;
   let lastSignature;

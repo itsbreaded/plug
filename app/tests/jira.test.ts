@@ -81,3 +81,12 @@ it('discards late results when disabled during a refresh', async () => {
   await vi.advanceTimersByTimeAsync(200);
   expect(f.publish).not.toHaveBeenCalled();
 });
+
+it('retains legacy prefix matching and deduplicates picker input', async () => {
+  const { projectPrefixes, ticketKey } = await import('../packages/default-bundle/mods/jira/status.js');
+  const saved = projectPrefixes('app, OPS- app');
+  expect(saved).toEqual(['APP', 'OPS-']);
+  expect(ticketKey(['APPLE-42'], saved)).toBe('APPLE-42');
+  expect(ticketKey(['OPSX-42'], saved)).toBeUndefined();
+  expect(projectPrefixes('')).toEqual([]);
+});

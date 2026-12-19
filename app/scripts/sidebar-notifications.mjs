@@ -65,6 +65,32 @@ try {
     window.openSpaceMenu=(name,y=110,x=12)=>[...document.querySelectorAll('.plug-space')].find(row=>row.querySelector('.plug-space-name').textContent===name)
       .dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y}));
     true`);
+  await ev("k.getApi().openOverlay('space-folder')");
+  await wait("!!document.querySelector('[aria-label=\"Space machine\"] option[value=remote-fixture]')", 'remote choice');
+  await ev(`window.folder=document.querySelector('[aria-label="Space folder"]');
+    window.selectMachine=value=>{
+      const field=document.querySelector('[aria-label="Space machine"]');
+      field.value=value; field.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    folder.value='local-only';folder.dispatchEvent(new Event('input',{bubbles:true}));true`);
+  for (const width of [650, 1280]) {
+    await host.cdp.send('Emulation.setDeviceMetricsOverride', {width, height:760, deviceScaleFactor:1, mobile:false});
+    await host.cdp.screenshot(join(run.screensDir, 'new-space-' + width + '.png'));
+  }
+  await host.cdp.send('Emulation.clearDeviceMetricsOverride');
+  await ev("selectMachine('remote-fixture')");
+  await wait("folder.value==='' && !findButton('Browse')", 'fresh remote folder');
+  await ev("folder.value='/remote';folder.dispatchEvent(new Event('input',{bubbles:true}));true");
+  await ev("selectMachine('')");
+  await wait("folder.value==='local-only' && !!findButton('Browse')", 'local draft restored');
+  await ev("selectMachine('remote-fixture')");
+  await wait("folder.value==='/remote'", 'remote draft restored');
+  await ev("findButton('Cancel').click();true");
+  const rejected = await ev(`window.plug.action('space.new', {
+    name:'Invalid directory', folder:${JSON.stringify(join(run.runDir,'missing-folder'))}
+  }).then(()=>false,()=>true)`);
+  assert.equal(rejected, true, 'an explicit missing folder must not fall back to home');
+  assert.equal(await ev("k.getState().world.docs.some(d=>d.spaces.some(s=>s.name==='Invalid directory'))"), false);
   const dragRegion = () => ev(`getComputedStyle(document.querySelector('.plug-topbar-drag')).getPropertyValue('-webkit-app-region')`);
   async function clickTitlebar() {
     assert.equal(await dragRegion(), 'no-drag', 'Menus suspend the native drag region');
@@ -334,6 +360,20 @@ try {
       await host.cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
     }
   }
+  await ev(`{
+    const api=k.getApi(), original=api.action;
+    api.action=async (name,...args)=>{
+      if (name!=='terminal.pin') return original(name,...args);
+      api.action=original;
+      window.pinFailed=true;
+      throw Error('simulated pin error');
+    };
+    const pin=document.querySelector('.plug-agent-pin');
+    pin.focus();pin.click();
+  } true`);
+  await wait("window.pinFailed && document.body.innerText.includes('Could not pin agent')", 'pin failure surfaced');
+  assert.ok(await ev("document.activeElement.matches('.plug-agent-pin') && !document.querySelector('.plug-agent-section-head.pinned')"));
+  assert.equal(await ev('ctx().address'), previous);
   await ev('document.querySelector(".plug-agent-pin").click(); true');
   await wait('!!document.querySelector(".plug-agent-section-head.pinned")', 'agent pinned');
   assert.equal(await ev('ctx().address'), previous);
@@ -457,8 +497,14 @@ try {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(branch,'feature/sidebar');
     branch.dispatchEvent(new Event('input',{bubbles:true})); true`);
   await ev('findButton("Preview destination").click(); true');
-  assert.equal(await wait('findButton("Create worktree") ? "ready" : document.querySelector("[role=alert]")?.textContent', 'worktree destination preview'), 'ready');
-  await ev('findButton("Create worktree").click(); true');
+  assert.equal(await wait('findButton("Create branch and worktree") ? "ready" : document.querySelector("[role=alert]")?.textContent', 'worktree destination preview'), 'ready');
+  assert.ok(await ev("document.body.innerText.includes('Create new branch feature/sidebar from HEAD')"));
+  for (const width of [650, 1280]) {
+    await host.cdp.send('Emulation.setDeviceMetricsOverride', {width, height:760, deviceScaleFactor:1, mobile:false});
+    await host.cdp.screenshot(join(run.screensDir, 'new-branch-' + width + '.png'));
+  }
+  await host.cdp.send('Emulation.clearDeviceMetricsOverride');
+  await ev('findButton("Create branch and worktree").click(); true');
   await wait('ctx().spaceEntry?.space.folder?.includes("feature-sidebar")', 'worktree opened as a Space');
   const checkout = await ev('ctx().address');
   await ev('openSpaceMenu("Renamed"); true');
@@ -491,6 +537,8 @@ try {
   } true`);
   await ev('findButton("Preview destination").click(); true');
   await wait('!!findButton("Create worktree")', 'existing branch previewed');
+  await wait("!!document.querySelector('#plug-local-branches option[value=deleted-preview]')", 'available local branch');
+  assert.ok(await ev("document.body.innerText.includes('Use existing branch deleted-preview')"));
   git('branch', '-D', 'deleted-preview');
   await ev('findButton("Create worktree").click(); true');
   await wait('document.querySelector("[role=alert]")?.textContent==="branch_changed"', 'deleted branch refused');
@@ -544,6 +592,8 @@ try {
   } true`);
   await ev(`k.getApi().spaceNew(${JSON.stringify({ machine: 'remote-fixture', name: 'Remote repo', folder: remoteRepo })})`);
   await wait('ctx().spaceEntry?.space.name==="Remote repo"', 'remote repository Space');
+  const backgroundTarget = await ev(`({machine:ctx().machine, spaceId:ctx().spaceEntry.space.id,
+    tabId:ctx().tabEntry.tab.id, paneId:ctx().pane.id, direction:'right'})`);
   await ev('openSpaceMenu("Remote repo"); true');
   await wait('!!findButton("New worktree")', 'remote Git menu');
   await ev('findButton("New worktree").click(); true');
@@ -552,9 +602,9 @@ try {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(branch,'feature/remote');
     branch.dispatchEvent(new Event('input',{bubbles:true})); } true`);
   await ev('findButton("Preview destination").click(); true');
-  assert.equal(await wait('findButton("Create worktree") ? "ready" : document.querySelector("[role=alert]")?.textContent',
+  assert.equal(await wait('findButton("Create branch and worktree") ? "ready" : document.querySelector("[role=alert]")?.textContent',
     'remote worktree destination preview'), 'ready');
-  await ev('findButton("Create worktree").click(); true');
+  await ev('findButton("Create branch and worktree").click(); true');
   await wait('ctx().machine==="remote-fixture" && ctx().spaceEntry?.space.folder?.includes("feature-remote")',
     'remote checkout opened on the repository machine');
   const remoteCheckout = await ev('ctx().address');
@@ -640,6 +690,12 @@ try {
   await ev(`k.focusTerminalAddress(${JSON.stringify(right)}); true`);
   await wait('!!document.querySelector(".plug-pane.active .plug-agent-status.blocked")', 'remote blocked state');
   assert.deepEqual(await indicators(), ['Needs you', 'Needs you']);
+  const background = await ev(`window.plug.action('pane.split',${JSON.stringify(backgroundTarget)})`);
+  assert.match(background.terminal.address, /^remote-fixture\//);
+  await wait(`k.getState().world.terminals.some(t=>t.address===${JSON.stringify(background.terminal.address)} && t.cwd)`, 'unfocused split cwd');
+  const inherited = await ev(`k.getState().world.terminals.find(t=>t.address===${JSON.stringify(background.terminal.address)}).cwd`);
+  assert.equal(inherited.replaceAll('\\','/').toLowerCase(), remoteRepo.replaceAll('\\','/').toLowerCase());
+  assert.equal(await ev('ctx().address'), right);
   console.log('Verified sidebar, grouping, agent-row hover, live toast themes and remote completion focus:', run.runDir);
 } finally {
   try { await host?.close(); }

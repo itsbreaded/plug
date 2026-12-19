@@ -1,3 +1,5 @@
+import { runGit } from './git.js';
+
 const targets = new WeakMap();
 export const worktreesSetting = 'worktrees.enabled';
 const worktreesEnabled = (ctx) => ctx.getSetting(worktreesSetting) === true;
@@ -69,6 +71,18 @@ function SpaceWorktree({ ctx, target }) {
   const [mode, setMode] = useState(target.mode);
   const machine = target.entry.machine;
   const machineArgs = machine ? { machine } : {};
+  const [branches, setBranches] = useState([]);
+  useEffect(() => {
+    if (mode !== 'new') return;
+    let active = true;
+    runGit(ctx, machine, target.repo, 'for-each-ref', '--format=%(refname:strip=2)', 'refs/heads')
+      .then(output => {
+        if (!active) return;
+        const taken = new Set(target.worktrees.map(tree => tree.branch));
+        setBranches(output.split(/\r?\n/).filter(name => name && !taken.has(name)));
+      }).catch(() => {}); // Manual names still go through authoritative preparation.
+    return () => { active = false; };
+  }, [ctx, mode, target, machine]);
   const canonical = (path) => {
     const value = String(path || '');
     const windows = /^(?:[a-z]:[\\/]|\\\\|\/\/)/i.test(target.worktrees[0]?.path);
@@ -117,11 +131,16 @@ function SpaceWorktree({ ctx, target }) {
     <section className="plug-modal narrow" role="dialog" aria-modal="true" aria-label=${mode === 'new' ? 'New worktree' : 'Open worktree'}>
       <div className="plug-modal-head"><span className="plug-modal-title">${mode === 'new' ? 'New worktree' : 'Open worktree'}</span></div>
       <div className="plug-modal-body">
-        <input className="plug-input" autoFocus data-plug-overlay-focus aria-label=${mode === 'new' ? 'Branch' : 'Search worktrees'}
+        ${mode === 'new' && html`<label className="plug-field">Branch
+          <span className="plug-hint">Choose a local branch or enter a new name.</span>
+          <datalist id="plug-local-branches">${branches.map(name => html`<option key=${name} value=${name} />`)}</datalist>
+        </label>`}
+        <input className="plug-input" list=${mode === 'new' ? 'plug-local-branches' : undefined} autoFocus data-plug-overlay-focus aria-label=${mode === 'new' ? 'Branch' : 'Search worktrees'}
           value=${query} disabled=${busy || Boolean(created)} onChange=${(event) => {
             setQuery(event.target.value); setPreview(null);
           }} />
-        ${preview ? html`<p>${preview.path}</p>` : null}
+        ${preview ? html`<p><strong>${preview.branch ? 'Create new branch ' + preview.branch + ' from HEAD' : 'Use existing branch ' + preview.ref}</strong></p>
+          <p style=${{overflowWrap:'anywhere'}}>${preview.path}</p>` : null}
         ${mode === 'open' ? (created ? [created] : target.worktrees)
           .filter((tree) => created || `${tree.branch || tree.head} ${tree.path}`.toLowerCase().includes(query.toLowerCase()))
           .map((tree) => html`<p key=${tree.path}><button type="button" className="plug-btn" disabled=${busy}
@@ -157,7 +176,7 @@ function SpaceWorktree({ ctx, target }) {
               return;
             }
             await open(tree);
-          })}>${preview ? 'Create worktree' : 'Preview destination'}</button>` : null}
+          })}>${preview ? (preview.branch ? 'Create branch and worktree' : 'Create worktree') : 'Preview destination'}</button>` : null}
       </div>
     </section>
   </div>`;

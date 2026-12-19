@@ -2709,8 +2709,14 @@ export default function createLayout(api) {
               <div className="plug-list-row-sub">${s.address}</div>
             </div>
             <div>${addFeedback?.section === 'suggestion' && addFeedback.alias === s.alias ? feedback(addFeedback) : null}</div>
-            <button type="button" className="plug-btn small" disabled=${!!busy || !!scanError}
-              aria-disabled=${scanning || !!busy || !!scanError} onClick=${() => { if (!scanning) add(s.alias); }}>Add</button>
+            <div className="plug-settings-actions">
+              <button type="button" className="plug-btn small" disabled=${!!busy || !!scanError}
+                aria-disabled=${scanning || !!busy || !!scanError} onClick=${() => { if (!scanning) add(s.alias); }}>Add</button>
+              <button type="button" className="plug-btn small" disabled=${!!busy} onClick=${() => {
+                setTarget(s.alias); setAddFeedback(null);
+                document.getElementById('plug-ssh-target')?.focus();
+              }}>Customize</button>
+            </div>
           </div>`)}
         </div>` : !scanError && html`<div className="plug-hint">${suggestions ? 'No new hosts in ~/.ssh/config.' : 'Reading SSH config…'}</div>`}
       </section><section id="plug-add-machine"><h3>Add manually</h3>
@@ -3694,8 +3700,12 @@ export default function createLayout(api) {
   function NewSpaceModal({ onClose, initialMachine = '' }) {
     const world = api.useWorld();
     const [name, setName] = useState('');
-    const [folder, setFolder] = useState('');
     const [machine, setMachine] = useState(initialMachine || '');
+    const [folders, setFolders] = useState({});
+    const peer = world.machines.find(m => m.name === machine && m.connected);
+    const scope = JSON.stringify([world.coreId, machine, peer?.raw?.id]);
+    const folder = folders[scope] ?? '';
+    const setFolder = value => setFolders(previous => ({ ...previous, [scope]: value }));
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     useEffect(() => {
@@ -3704,6 +3714,7 @@ export default function createLayout(api) {
       return () => window.removeEventListener('keydown', onKey);
     }, [onClose]);
     const submit = async () => {
+      if (machine && !peer) return setError('Choose a connected machine.');
       setBusy(true);
       setError('');
       try {
@@ -3728,12 +3739,23 @@ export default function createLayout(api) {
           </div>
           <div className="plug-field">
             <label className="plug-label">Folder</label>
-            <input className="plug-input" placeholder="Blank: focused terminal folder or home" value=${folder} onInput=${(e) => setFolder(e.currentTarget.value)} />
-            <span className="plug-hint">Remote machines use their own home when blank.</span>
+            <div style=${{display:'flex', gap:6}}>
+              <input className="plug-input" aria-label="Space folder" disabled=${busy}
+                placeholder="Blank: focused terminal folder or home" value=${folder} onInput=${e => setFolder(e.currentTarget.value)} />
+              ${!machine && html`<button type="button" className="plug-btn" disabled=${busy}
+                onClick=${async () => {
+                  try {
+                    const chosen = await api.pickDirectory('new-space');
+                    if (chosen) { setFolder(chosen); setError(''); }
+                  } catch (e) { setError(String(e)); }
+                }}>Browse</button>`}
+            </div>
+            <span className="plug-hint">${machine ? 'Enter a path on ' + machine + '.' : 'Choose a folder on this computer.'}</span>
           </div>
           <div className="plug-field">
             <label className="plug-label">Machine</label>
-            <select className="plug-select" value=${machine} onChange=${(e) => setMachine(e.currentTarget.value)}>
+            <select className="plug-select" aria-label="Space machine" disabled=${busy} value=${machine} onChange=${e => { setMachine(e.currentTarget.value); setError(''); }}>
+              ${machine && !peer && html`<option disabled value=${machine}>${machine} (offline)</option>`}
               <option value="">This machine (local core)</option>
               ${world.machines.filter((m) => m.connected).map((m) => html`<option key=${m.name} value=${m.name}>${m.name}</option>`)}
             </select>
