@@ -105,9 +105,9 @@
     "check": "observe single-Space CLI and desktop round-trip, including terminal bindings and uninterpreted fields"
   },
   "workspace.move_block": {
-    "owner": "Shared Space ordering (OQ-040)",
-    "status": "Pending",
-    "check": "verify block order, unaffected Spaces, machine scope and desktop round-trip independently"
+    "owner": "space.move_block",
+    "status": "Implemented within a machine",
+    "check": "Verify caller order, preserved bindings, explicit machine, stale destinations and conflict retries."
   },
   "workspace.report_metadata": {
     "owner": "Ordering, movement and metadata (OQ-040)",

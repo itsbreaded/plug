@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline';
 import { discoveryFile, maxFrame, methods, protocol, record, validate, wireError, type Method, type Params, type Reply } from '../shared/automation';
 import { AutomationError } from '../shared/automation-error';
 
-const flags: Record<string, string> = { space: 'spaceId', tab: 'tabId', pane: 'paneId', peer: 'targetId' };
+const flags: Record<string, string> = { space: 'spaceId', tab: 'tabId', pane: 'paneId', peer: 'targetId', member: 'spaceIds' };
 const booleanFlags = new Set(['focus', 'current', 'focused', 'zoom', 'present']);
 const numericFlags = new Set(['lines', 'ratio', 'delta', 'windowId']);
 const camel = (name: string) => name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
@@ -109,7 +109,7 @@ async function main() {
       (params.env as Params)[pair.slice(0, split)] = pair.slice(split + 1);
       continue;
     }
-    if (key === 'keys' || key === 'until') {
+    if (key === 'keys' || key === 'until' || key === 'spaceIds') {
       params[key] = [...(Array.isArray(params[key]) ? params[key] : []), next()];
       continue;
     }

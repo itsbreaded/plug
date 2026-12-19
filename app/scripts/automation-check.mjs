@@ -309,6 +309,29 @@ try {
     assert.deepEqual(bindings(), originalBindings);
     await observe(order());
     checks.secondClientTabOrdering = true;
+
+    const added = ['First','Middle','Last'].map(name => call(['space','create','--machine','local','--name',name]));
+    const [firstId, middleId, lastId] = added.map(item => item.spaceId);
+    const focused = call(['pane','current','--focused']).paneId;
+    const block = ['space','move-block','--machine','local','--member',lastId,'--member',firstId];
+    const verifyBlock = async expected => {
+      const ids = options => call(['space','list','--machine','local'], options).map(item => item.spaceId);
+      assert.deepEqual(ids(), expected);
+      await wait(() => JSON.stringify(ids(observer)) === JSON.stringify(expected), 'second client Space order');
+      assert.equal(call(['pane','current','--focused']).paneId, focused);
+      assert.deepEqual(bindings(observer), originalBindings);
+      for (const item of added)
+        assert.equal(call(['pane','get','--pane',item.paneId],observer).terminal, item.terminal);
+    };
+    assert.equal(call([...block,'--before-space-id',space.spaceId]).moved,true);
+    await verifyBlock([lastId,firstId,space.spaceId,middleId]);
+    assert.equal(cli([...block,'--before-space-id','missing']).error.code,'target_gone');
+    assert.equal(cli([...block,'--member',lastId]).error.code,'invalid_params');
+    assert.equal(call(block).moved,true);
+    assert.equal(call(block).moved,false);
+    await verifyBlock([space.spaceId,middleId,lastId,firstId]);
+    for (const item of added) call(['space','close','--space',item.spaceId]);
+    checks.secondClientSpaceBlock = true;
   } finally {
     await other.close();
   }

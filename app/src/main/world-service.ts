@@ -1016,6 +1016,8 @@ export class WorldService extends EventEmitter {
         return this.closeStructure('space', args);
       case 'space.rename':
         return this.actionSpaceRename(args);
+      case 'space.move_block':
+        return this.actionSpaceMoveBlock(args);
       case 'space.move':
         return this.actionSpaceMove(args);
       case 'tab.new':
@@ -1422,6 +1424,46 @@ export class WorldService extends EventEmitter {
       return { changed: true, value: doc, result: undefined };
     });
     return { ok: true, refreshed: await this.refreshAfterMutation() };
+  }
+
+  private async actionSpaceMoveBlock(args: Record<string, unknown>) {
+    const { machine, spaceIds, beforeSpaceId: before } = args;
+    if ((machine !== null && (typeof machine !== 'string' || !machine.trim())) ||
+        !Array.isArray(spaceIds) || !spaceIds.length || spaceIds.some(id => typeof id !== 'string' || !id) ||
+        (before !== undefined && (typeof before !== 'string' || !before)))
+      throw new AutomationError('invalid_params', 'Choose a machine and at least one Space');
+    const ids = new Set<string>(spaceIds);
+    if (ids.size !== spaceIds.length || (before !== undefined && ids.has(before)))
+      throw new AutomationError('invalid_params', 'Space IDs must be distinct from each other and the destination');
+    const moved = await this.withDoc(machine, (doc, raw) => {
+      // Re-resolve every ID on conflict. Never reconstruct an entry from the
+      // normalized subset, which omits fields owned by other desktop clients.
+      if (!isRecord(raw) || !Array.isArray(raw.spaces))
+        throw new AutomationError('target_gone', 'Space document unavailable');
+      const entries = new Map<string, unknown>();
+      const others: unknown[] = [];
+      let insertAt = -1;
+      for (const entry of raw.spaces) {
+        const id = isRecord(entry) && typeof entry.id === 'string' ? entry.id : null;
+        if (id && (ids.has(id) || id === before)) {
+          if (entries.has(id) || !isRecord(entry) || !Array.isArray(entry.tabs))
+            throw new AutomationError('conflict', 'Ambiguous or malformed Space');
+          entries.set(id, entry);
+          if (id === before) insertAt = others.length;
+          else continue;
+        }
+        others.push(entry);
+      }
+      const available = new Set(doc.spaces.map(s => s.id));
+      if (entries.size !== ids.size + Number(before !== undefined) || [...entries.keys()].some(id => !available.has(id)))
+        throw new AutomationError('target_gone', 'A selected Space or destination is missing on this machine');
+      const index = insertAt < 0 ? others.length : insertAt;
+      const spaces = [...others.slice(0, index), ...spaceIds.map(id => entries.get(id)), ...others.slice(index)];
+      const original = raw.spaces;
+      if (spaces.every((entry, i) => entry === original[i])) return { changed: false, result: false };
+      return { changed: true, value: { ...raw, spaces }, result: true };
+    }, args.automationSignal instanceof AbortSignal ? args.automationSignal : undefined);
+    return { ok: true, moved, refreshed: moved ? await this.refreshAfterMutation() : false };
   }
 
   private async actionSpaceMove(args: Record<string, unknown>): Promise<unknown> {

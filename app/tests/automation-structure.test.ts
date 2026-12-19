@@ -291,6 +291,37 @@ describe('structural automation and UI action retries', () => {
     await expect(service.action('tab.move', { ...move, targetId: 'gone' })).rejects.toMatchObject({ code: 'target_gone' });
   });
 
+  it('moves nonadjacent Spaces in caller order, retrying against the latest shared document', async () => {
+    const entries = ['a','b','c','d'].map(id => ({ ...space(id, [leaf(id, 't' + id)]), desktop: id }));
+    const [a,b,c,d] = entries;
+    const added = space('e', [leaf('e','te')]);
+    let raw: unknown = { spaces: entries, extension: 'old' };
+    let writes = 0;
+    const { service } = setup((method, args) => {
+      if (method === 'doc.get') return { version: writes, value: structuredClone(raw) };
+      if (method === 'doc.set') {
+        if (!writes++) {
+          raw = { spaces: [a,added,b,c,d], extension: 'new' };
+          throw conflict();
+        }
+        raw = args!.value;
+        return {};
+      }
+      return {};
+    });
+    const move = { machine: null, spaceIds: ['d','b'], beforeSpaceId: 'a' };
+    await expect(service.action('space.move_block', move)).resolves.toMatchObject({ moved: true });
+    expect(raw).toEqual({ spaces: [d,b,a,added,c], extension: 'new' });
+    await expect(service.action('space.move_block', move)).resolves.toMatchObject({ moved: false });
+    for (const invalid of [{ spaceIds: [] }, { spaceIds: ['d','d'] }, { beforeSpaceId: 'd' }])
+      await expect(service.action('space.move_block', { ...move, ...invalid })).rejects.toMatchObject({ code: 'invalid_params' });
+    for (const missing of [{ spaceIds: ['b','gone'] }, { beforeSpaceId: 'gone' }])
+      await expect(service.action('space.move_block', { ...move, ...missing })).rejects.toMatchObject({ code: 'target_gone' });
+    expect(writes).toBe(2);
+    await service.action('space.move_block', { machine: null, spaceIds: ['d','b'] });
+    expect(raw).toEqual({ spaces: [a,added,c,d,b], extension: 'new' });
+  });
+
   it.each(['space.rename','tab.rename','space.move'])('reads back %s after an overlapping poll', async method => {
     for (const fail of [false, true]) {
       let raw = { spaces: [space('s',[leaf('p','t1')]), space('b',[leaf('q','t2')])] };

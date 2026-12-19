@@ -359,3 +359,9 @@ Inspected the Windows references read-only on 2026-12-18 for [D-165](../experien
 ## Explicit helper targeting and delegation
 
 On 2026-12-19, installed hc 0.1.23 `hc schema` identifies MachineView.id as the permanent remote core ID. A machine name can be reused. Bind explicit kills to the local core ID, remote ID when applicable, qualified address and created_ms captured at selection. The final terminal.kill RPC still accepts an address and cannot atomically compare creation times. The local checks narrow that race. `hc --skill` and `hc --help` confirm template discovery, interactive background children, Codex --no-daemon, wait for status, read for output and kill for termination.
+
+## Space block movement and agent startup
+
+On 2026-12-19 Herdr TUI fc0f99a5, src/app/actions.rs move_workspace_block, gathers nonadjacent IDs in request order and keeps the other Spaces in document order. It inserts before a supplied ID or at the end. Empty, repeated, missing and self-referential targets do not mutate the list. Plug applies that ordering within one machine's herdr-app document and reports invalid or missing IDs separately from a valid no-op.
+
+Herdr TUI src/app/agents.rs start_agent checks the existing pane, managed status, available shell and input writer before registering a managed agent, submitting the command and tracking readiness. Installed hc 0.1.23 exposes terminal.run for a new terminal. Its terminal.send and terminal.keys operations do not reserve an idle shell in an existing pane. A new tab or a write based on an earlier foreground query cannot satisfy that contract. Keep managed launch open pending a verified ownership and readiness path.

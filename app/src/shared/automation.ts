@@ -54,6 +54,8 @@ export const methods = {
   'space.rename': method('Rename a Space', 'shared', 'space', object({ ...selectors, name: text }, ['name'])),
   'space.close': method('Close a Space and its terminals', 'shared', 'space', object(selectors)),
   'space.move': method('Move a Space within its machine', 'shared', 'space', object({ ...selectors, targetId: str, position: oneOf('before', 'after') }, ['targetId', 'position'])),
+  'space.move_block': method('Move Spaces in the given order before another Space or to the end', 'shared', null,
+    object({ machine, spaceIds: { type: 'array', items: str, minItems: 1 }, beforeSpaceId: str }, ['machine', 'spaceIds'])),
   'space.focus': method('Select a Space', 'local', 'space', object(selectors), 'renderer'),
   'tab.list': method('List Tabs', 'read', 'tab', object({ machine: selectors.machine, spaceId: str }), 'kernel', resultList),
   'tab.get': method('Read a Tab', 'read', 'tab', object(selectors)),
