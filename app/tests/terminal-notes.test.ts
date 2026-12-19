@@ -65,6 +65,67 @@ describe('agent notifications', () => {
     expect(resolve()).toBeUndefined();
   });
 
+  it('separates omitted program names and duplicate states by peer and terminal creation', () => {
+    const { world, notes, update } = fixture();
+    const peer = { name: 'remote', connected: true, raw: { id: 'one' } };
+    world.getSnapshot().machines = [peer];
+    update({ status: { app: 'codex', state: 'working' } });
+    peer.raw.id = 'two';
+    update({ status: { state: 'done' } });
+    peer.raw.id = 'three';
+    update({ status: { app: 'pi', state: 'done' } });
+    update({ created_ms: 2, status: { state: 'done' } });
+    update({ created_ms: 2, status: { state: 'done' } });
+    expect(notes.map(n => n.title)).toEqual(['Agent finished', 'Pi finished', 'Agent finished']);
+  });
+
+  it.each([['one', 1, 'new'], ['two', 1, 'listed'], ['one', 2, 'listed']] as const)(
+    'merges in-flight terminal facts only for the original peer and creation (%s, %i)', async (id, created_ms, expected) => {
+      const { world, update } = fixture();
+      world.getSnapshot().machines = [{ name: 'remote', connected: true, raw: { id: 'one' } }];
+      update({});
+      const address = 'remote/t17x';
+      const factsDuringRefresh = new Map();
+      Object.assign(world, { factsDuringRefresh, client: { isConnected: true, request: async (method: string) => {
+        if (method === 'doc.get') return { version: 1, value: { spaces: [] } };
+        if (method !== 'terminal.list') throw Error(method);
+        factsDuringRefresh.set(address, { title: 'new', status: { status: { app: 'codex', state: 'blocked' } } });
+        return { machines: [{ name: 'remote', state: 'connected', id }],
+          terminals: [{ address, created_ms, title: 'listed', state: 'live' }] };
+      } } });
+      await world.refresh();
+      const terminal = world.getSnapshot().terminals[0]!;
+      expect(terminal.title).toBe(expected);
+      expect(terminal.status?.app).toBe(expected === 'new' ? 'codex' : undefined);
+    });
+
+  it('holds replacement reports until their new placement is published', async () => {
+    const { world, update, notes } = fixture();
+    world.getSnapshot().machines = [{ name: 'remote', connected: true, raw: { id: 'old' } }];
+    update({ status: { app: 'codex', state: 'working' } });
+    const address = 'remote/t17x';
+    const ready = Promise.withResolvers<void>();
+    const doc = Promise.withResolvers<unknown>();
+    Object.assign(world, { client: { isConnected: true, request: async (method: string) => {
+      if (method === 'doc.get') { ready.resolve(); return doc.promise; }
+      if (method !== 'terminal.list') throw Error(method);
+      return { machines: [{ name: 'remote', state: 'connected', id: 'new' }],
+        terminals: [{ address, created_ms: 1, state: 'live' }] };
+    } } });
+    const polling = world.refresh();
+    await ready.promise;
+    const report = { method: 'event', params: { type: 'status', terminal: address,
+      data: { status: { app: 'pi', state: 'done' } } } };
+    (world as unknown as { onStatusData(channel: number, bytes: Buffer): void })
+      .onStatusData(1, Buffer.from(JSON.stringify(report) + '\n'));
+    expect(notes).toHaveLength(0);
+    expect(world.getSnapshot().terminals[0]?.status?.app).toBe('codex');
+    doc.resolve({ version: 1, value: { spaces: [] } });
+    await polling;
+    expect(world.getSnapshot().terminals[0]?.status?.app).toBe('pi');
+    expect(notes.map(n => n.title)).toEqual(['Pi finished']);
+  });
+
   it('identifies the harness and keeps routing separate from visible text', () => {
     const { notes, update } = fixture();
     update({ status: { app: 'herdr:codex', state: 'working' } });

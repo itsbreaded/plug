@@ -246,6 +246,7 @@ export class WorldService extends EventEmitter {
   private statusChannel: number | null = null;
   private statusDecoder = new StringDecoder('utf8');
   private statusLine = '';
+  private readonly replacedDuringRefresh = new Set<string>();
   private factsDuringRefresh = new Map<string, TerminalFacts>();
   private pollTimer: NodeJS.Timeout | null = null;
   private refreshPromise: Promise<void> | null = null;
@@ -263,7 +264,7 @@ export class WorldService extends EventEmitter {
   // before the awaiting caller gets to register its channel.
   private readonly openingChannels = new Set<Set<number>>();
   private readonly programNames: ReadonlyMap<string, string>;
-  private readonly lastActivity = new Map<string, { sig: string; program?: string; created?: number; screen?: { identity: string; blocked: boolean; delivered: boolean } }>();
+  private readonly lastActivity = new Map<string, { sig: string; program?: string; created?: number; peerId: string | null; screen?: { identity: string; blocked: boolean; delivered: boolean } }>();
   private hasSnapshot = false;
   private snapshot: WorldSnapshot;
   private logSink: (entry: Record<string, unknown>) => void = () => {};
@@ -520,6 +521,7 @@ export class WorldService extends EventEmitter {
       else continue;
       if (this.refreshPromise) {
         this.factsDuringRefresh.set(event.terminal, { ...this.factsDuringRefresh.get(event.terminal), ...facts });
+        if (this.replacedDuringRefresh.has(event.terminal)) continue;
       }
       if (!this.snapshot.connected) continue;
       const terminal = this.snapshot.terminals.find(t => t.address === event.terminal);
@@ -595,7 +597,10 @@ export class WorldService extends EventEmitter {
         throw e;
       })
       .finally(() => {
-        if (this.refreshPromise === promise) this.refreshPromise = null;
+        if (this.refreshPromise === promise) {
+          this.replacedDuringRefresh.clear();
+          this.refreshPromise = null;
+        }
       });
     this.refreshPromise = promise;
     return promise;
@@ -723,6 +728,19 @@ export class WorldService extends EventEmitter {
       this.newRemoteTerminals.delete(t.address);
       this.newRemoteTerminalSeen.delete(t.address);
     }
+    // Address-only events on a fresh connection belong to that connection.
+    // During a live poll, fence replacements at the list reply. Later reports
+    // belong to the new terminal and must wait for its placement to publish.
+    if (this.snapshot.connected) {
+      const prior = new Map(this.snapshot.terminals.map(t => [t.address, t]));
+      for (const terminal of terminals) {
+        const old = prior.get(terminal.address);
+        if (!old || (old.created_ms === terminal.created_ms &&
+            this.terminalPeer(old) === this.terminalPeer(terminal, machines))) continue;
+        this.factsDuringRefresh.delete(terminal.address);
+        this.replacedDuringRefresh.add(terminal.address);
+      }
+    }
     const liveAddresses = new Set(terminals.filter(t => t.state !== 'finished').map((terminal) => terminal.address));
     const now = Date.now();
     for (const address of [...this.newRemoteTerminals]) {
@@ -780,10 +798,15 @@ export class WorldService extends EventEmitter {
     this.emitSnapshot();
   }
 
+  private terminalPeer(t: TerminalInfo, machines = this.snapshot.machines): string | null {
+    if (t.machine === null) return null;
+    const raw = machines.find(m => m.name === t.machine && m.connected)?.raw;
+    return isRecord(raw) && typeof raw.id === 'string' ? raw.id : null;
+  }
+
   private processIdentity(t: TerminalInfo) {
     const raw = isRecord(t.raw) ? t.raw : {};
-    const peer = t.machine === null ? null : this.snapshot.machines.find(m => m.name === t.machine && m.connected);
-    const peerId = peer && isRecord(peer.raw) ? peer.raw.id : null;
+    const peerId = this.terminalPeer(t);
     const foreground = isRecord(raw.foreground) ? raw.foreground.pid : null;
     return { peerId, pid: raw.pid, foreground: foreground ?? null };
   }
@@ -820,17 +843,18 @@ export class WorldService extends EventEmitter {
       const sig = `${t.state || ''}:${statusState}:${t.reason || ''}`;
       const previous = this.lastActivity.get(t.address);
       // Some updates omit the app, and core may clear status at exit.
-      const sameTerminal = previous && previous.created === t.created_ms;
+      const peerId = this.terminalPeer(t);
+      const sameTerminal = previous && previous.created === t.created_ms && previous.peerId === peerId;
       const program = notificationProgram(t, this.programNames)
         ?? (sameTerminal && !t.status?.app && (statusState || t.state === 'finished') ? previous.program : undefined);
       const screen = sameTerminal ? previous.screen : undefined;
-      this.lastActivity.set(t.address, { sig, program, created: t.created_ms,
+      this.lastActivity.set(t.address, { sig, program, created: t.created_ms, peerId,
         screen: t.status || t.state !== 'live' ? undefined : screen });
       if (statusState === 'blocked' && screen?.delivered && t.state === 'live') {
-        const { peerId, pid, foreground } = this.processIdentity(t);
+        const { pid, foreground } = this.processIdentity(t);
         if (screen.identity === JSON.stringify([peerId, pid, foreground, program ?? t.status?.app])) continue;
       }
-      if (!this.hasSnapshot || previous === undefined || previous.sig === sig) continue;
+      if (!this.hasSnapshot || previous === undefined || (sameTerminal && previous.sig === sig)) continue;
       if (
         t.state === 'live' &&
         (statusState === 'done' || statusState === 'blocked' || statusState === 'error')
