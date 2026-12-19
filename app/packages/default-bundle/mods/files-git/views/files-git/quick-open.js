@@ -66,8 +66,18 @@ export default function create(plugBindings) {
       return JSON.stringify([context.on ?? null, context.root ?? null, context.cwd]);
     }
 
-    open(context, cx) {
+    switchMode(content, cx) {
+      if (this.content === content) return this.input.focus();
+      const query = this.input.value();
+      this.open(this.context, cx, content);
+      this.input.set_value(query);
+      this.search(cx);
+    }
+
+    open(context, cx, content = false) {
       if (!context?.cwd) return;
+      this.content = content;
+      this.input.options.placeholder = content ? 'Search text in repository' : 'Search files or enter a path';
       this.context = context;
       this.root = context.root || context.cwd;
       this.selected = 0;
@@ -78,6 +88,12 @@ export default function create(plugBindings) {
       const key = this.key(context);
       const cached = this.cache?.key === key ? this.cache : null;
       const request = (this.request = {});
+      if (content) {
+        this.loading = this.limited = false;
+        this.files = [];
+        cx.notify();
+        return;
+      }
       if (cached) {
         this.files = cached.files;
         this.limited = cached.limited;
@@ -95,6 +111,7 @@ export default function create(plugBindings) {
 
     retry(cx) {
       if (!this.context || this.loading) return;
+      if (this.content) return this.search(cx);
       const context = this.context;
       const request = (this.request = {});
       this.loading = true;
@@ -143,6 +160,7 @@ export default function create(plugBindings) {
     }
 
     stopSearch() {
+      this.delay?.cancel();
       this.job = null;
       this.worker?.terminate();
       this.worker = this.indexed = null;
@@ -151,6 +169,27 @@ export default function create(plugBindings) {
     }
 
     async search(cx) {
+      if (this.content) {
+        this.delay?.cancel();
+        this.error = this.matchesFound = this.job = null;
+        const query = this.input.value().trim();
+        if (!query) return;
+        const job = this.job = {};
+        this.delay = cx.timer.after(250, async task => {
+          try {
+            const paths = await this.context.repo.searchText(query, RESULT_LIMIT + 1);
+            if (this.job !== job || task.stopped) return;
+            this.matchesFound = { count: paths.length, paths: paths.slice(0, RESULT_LIMIT) };
+          } catch (error) {
+            if (this.job !== job || task.stopped) return;
+            this.error = String(error);
+          }
+          this.job = null;
+          if (this.pendingSubmit) this.submit(task);
+          task.notify();
+        });
+        return;
+      }
       const query = this.input.value().trim().replace(/\\/g, '/');
       const job = (this.job = {});
       this.matchesFound = null;
@@ -198,11 +237,13 @@ export default function create(plugBindings) {
       return this.input.value().trim() ? (this.matchesFound?.paths ?? []) : this.files.slice(0, RESULT_LIMIT);
     }
 
-    choose(path, cx) {
+    choose(match, cx) {
+      const path = this.content ? match.path : match;
+      const location = this.content ? match : undefined;
       const context = this.context;
       const full = /^(\/|[A-Z]:[\\/]|\\\\)/i.test(path) ? path : joinPath(this.root, path);
       this.close(cx, false);
-      this.openFile(context, full, cx);
+      this.openFile(context, full, cx, location);
     }
 
     submit(cx) {
@@ -210,7 +251,7 @@ export default function create(plugBindings) {
         this.pendingSubmit = true;
         return;
       }
-      const path = this.matches()[this.selected] || this.input.value().trim();
+      const path = this.matches()[this.selected] || (!this.content && this.input.value().trim());
       if (this.context && path) this.choose(path, cx);
     }
 
@@ -243,10 +284,13 @@ export default function create(plugBindings) {
           'div',
           { style: { display: 'flex', gap: 4, alignItems: 'center' } },
           field('quick-open-query', this.input, palette),
+          this.context.repo && button('quick-open-mode', this.content ? 'Files' : 'Text', palette,
+            (_event, task) => this.switchMode(!this.content, task), false,
+            this.content ? 'Find a file' : 'Search repository text (Ctrl+Shift+F)'),
           button('quick-open-close', 'Esc', palette, (_event, cx) => this.close(cx), false, 'Close Go to File'),
         ),
         this.limited ? message(`Showing files from the first ${FILE_LIMIT} paths`, palette) : null,
-        total > RESULT_LIMIT ? message(`Showing the first ${RESULT_LIMIT} of ${total} matches`, palette) : null,
+        total > RESULT_LIMIT ? message(this.content ? 'Showing the first 100 matching lines' : `Showing the first ${RESULT_LIMIT} of ${total} matches`, palette) : null,
         !!this.error && !matches.length
           ? UI.h(
               'div',
@@ -262,12 +306,13 @@ export default function create(plugBindings) {
                 palette,
                 (_event, cx) => this.retry(cx),
                 false,
-                'List this folder again',
+                this.content ? 'Search again' : 'List this folder again',
               ),
             )
           : null,
         !this.error && !matches.length
           ? message(
+              this.content ? (this.job ? 'Searching...' : this.input.value().trim() ? 'No matching lines' : 'Search saved files, including untracked files') :
               this.loading || this.job ? 'Finding files…' : 'No matching files · Enter opens the typed path',
               palette,
             )
@@ -276,9 +321,10 @@ export default function create(plugBindings) {
           ? UI.h(UI.VirtualList, {
               'data-files-id': 'quick-open-list', ref: UI.attach(this.scroll), count: matches.length, height: 25,
               style: { height: matches.length * 25, maxHeight: 240, minHeight: 25, flexShrink: 1 },
-              rowKey: index => matches[index],
-              build: ({ start, end }) => matches.slice(start, end).map((path, index) => {
-                const slash = path.lastIndexOf('/');
+              rowKey: index => this.content ? JSON.stringify([matches[index].path, matches[index].lineNumber]) : matches[index],
+              build: ({ start, end }) => matches.slice(start, end).map((match, index) => {
+                const path = this.content ? match.path + ':' + match.lineNumber : match;
+                const slash = this.content ? -1 : path.lastIndexOf('/');
                 const clip = { minWidth: 0, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' };
                 return activate(UI.h('div', {
                   'data-files-id': 'quick-file-' + path, title: path,
@@ -286,8 +332,9 @@ export default function create(plugBindings) {
                     cursor: 'pointer', background: this.selected === start + index ? palette.selected : 'transparent',
                     '--fg-hover-background': palette.hover },
                 }, UI.h('span', { style: clip }, path.slice(slash + 1)),
+                this.content && UI.h('span', { style: { ...clip, flex: '1 1 0%', color: palette.dim } }, match.snippet),
                 slash >= 0 && UI.h('span', { style: { ...clip, flex: '1 1 0%', color: palette.dim } }, path.slice(0, slash))),
-                path, (_event, cx) => this.choose(path, cx));
+                path, (_event, cx) => this.choose(match, cx));
               }),
             })
           : null,

@@ -1,3 +1,4 @@
+import { exploration } from './exploration.js';
 import { branchMenu } from './branches.js';
 export default function create(plugBindings) {
   const UI = plugBindings.ui;
@@ -118,8 +119,8 @@ export default function create(plugBindings) {
       this.pickerPaneKey = null;
       this.quickOpen = new QuickOpen(
         cx,
-        (context, path, task) => {
-          this.openExplorerFile(context, path, task);
+        (context, path, task, location) => {
+          this.openExplorerFile(context, path, task, location);
         },
         () => this.handle.focus(),
         () => {
@@ -258,6 +259,9 @@ export default function create(plugBindings) {
         () => visible() && (this.tab === 'Explorer' || view.source.editing),
         () => this.focusPanel(),
       );
+      view.editor.explore = exploration(plugBindings, view.editor, (path, location) => {
+        if (active()) this.openExplorerFile(context, path, cx, location);
+      });
       view.explorer = new Explorer(
         cx,
         view.editor,
@@ -593,13 +597,13 @@ export default function create(plugBindings) {
       cx.notify();
     }
 
-    openExplorerFile(context, path, cx) {
+    openExplorerFile(context, path, cx, location) {
       if (context !== this.workspace.current) return;
       this.autoScroll.stop(cx);
       // This switch also leaves Source Control; invalidate its confirmation.
       if (this.tab === 'Source Control') this.source.deactivate(cx);
       this.setViewTab('Explorer');
-      this.explorer.select(path, cx, true, true);
+      this.explorer.select(path, cx, true, true, location);
       this.explorer.ensure(cx);
     }
 
@@ -741,6 +745,14 @@ export default function create(plugBindings) {
     }
 
     findKey(event, cx) {
+      if (event.key === 'f' && (event.modifiers.control || event.modifiers.platform) &&
+          event.modifiers.shift && !event.modifiers.alt && this.workspace.current?.repo) {
+        cx.stop_propagation();
+        if (this.quickOpen.context) this.quickOpen.switchMode(true, cx);
+        else if (this.togglePopup('quick-open', null, cx, task => this.quickOpen.close(task, false)))
+          this.quickOpen.open(this.workspace.current, cx, true);
+        return;
+      }
       if (
         event.key === 'f' &&
         (event.modifiers.control || event.modifiers.platform) &&

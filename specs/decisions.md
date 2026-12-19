@@ -246,3 +246,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-240 | 2026-12-19 | Standardize [detached plugin windows](README.md#input-and-panel-contracts) across plugins, including Files & Git. Match the main window's themed scrollbar appearance and behavior. | Owner |
 | D-241 | 2026-12-19 | Keep Compare results in place when opening From or Into. Align [file, folder and branch pickers](README.md#branch-operations) throughout Files & Git, including SSH. | Owner |
 | D-242 | 2026-12-19 | The top-left [Files & Git launcher](README.md#files--git-panel-commands-and-settings) toggles visibility while detached just as it does in the dock. Keep the same window and session. | Owner |
+| D-243 | 2026-12-19 | Improve [code exploration in Files & Git](README.md#files--git-panel-commands-and-settings) with useful VS Code-style navigation and search, preserving the panel layout. | Owner |

@@ -36,7 +36,7 @@ export function sourceEditor(React) {
         container.style.cssText = 'position:absolute;inset:0';
         shadow.replaceChildren(style, container);
         const editor = engine.mount(container, state, value =>
-          latest.current.onChange({ target: { value } }));
+          latest.current.onChange({ target: { value } }), latest.current.workspace);
         instance.current = editor;
         editor.ownerDocument = doc;
         editor.contains = target => element.contains(target);
@@ -65,6 +65,7 @@ export function sourceEditor(React) {
     return React.createElement('div', {
       ref: host, tabIndex: 0, 'data-files-id': props['data-files-id'],
       style: { ...props.style, position: 'relative', padding: 0, overflow: 'hidden' },
+      'data-plug-keys-local': '',
       onBlur: props.onBlur, onFocus: props.onFocus,
     });
   });

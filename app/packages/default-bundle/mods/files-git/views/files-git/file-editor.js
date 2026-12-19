@@ -211,7 +211,9 @@ export default function create(plugBindings) {
           return;
         }
         document.focusWhenReady = null;
-        if (line > 1) {
+        const column = line?.startColumn ?? line?.column ?? 1;
+        line = line?.startLineNumber ?? line?.lineNumber ?? line;
+        if (line >= 1) {
           const text = document.editor.value();
           let offset = 0;
           for (let number = 1; number < line; number++) {
@@ -219,8 +221,10 @@ export default function create(plugBindings) {
             if (next < 0) break;
             offset = next + 1;
           }
+          const end = text.indexOf('\n', offset);
+          offset = Math.min(offset + column - 1, end < 0 ? text.length : end);
           document.editor.set_selected_range({ start: offset, end: offset });
-        } else if (line === 1) document.editor.set_selected_range({ start: 0, end: 0 });
+        }
         document.editor.focus();
       });
     }
@@ -468,6 +472,7 @@ export default function create(plugBindings) {
           ? null
           : UI.h(UI.Field, {
               state: document.editor,
+              workspace: this.explore?.(document),
               editor: true,
               'data-files-id': 'git-file-source',
               style: { flex: '1 1 0%', minHeight: 0, fontSize: codeSize },

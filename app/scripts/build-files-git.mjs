@@ -31,7 +31,7 @@ async function bundle(name, entry, extra = {}) {
 for (const name of ['LICENSE', 'ThirdPartyNotices.txt'])
   publish(name, fs.readFileSync(join(monaco, name), 'utf8'));
 await worker('editor', 'monaco-editor/editor/editor.worker.js');
-await worker('typescript', 'monaco-editor/languages/features/typescript/ts.worker.js');
+await worker('typescript', 'scripts/files-git-typescript.js');
 await worker('json', 'monaco-editor/languages/features/json/json.worker.js');
 await bundle('engine', 'scripts/files-git-engine.js', {
   define: { 'globalThis.MonacoEnvironment': 'localEnvironment' },

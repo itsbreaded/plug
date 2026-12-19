@@ -34,6 +34,8 @@ try {
   created = true;
   ssh("cd " + folder + " && git init -q && cat > 'remote \"sample\".js' && git add . && " +
     "git -c user.email=fixture@example.invalid -c user.name=Fixture -c commit.gpgsign=false commit -qm Base", initial);
+  ssh("cd " + folder + " && cat > caller.js && echo 'export function double(x) { return x * 2; }' > helper.js",
+    "import { double } from './helper';\nconst answer = double(21);");
   ssh('cd ' + folder + " && mkdir -p 'a folder/child' && for i in $(seq 1 65); do mkdir z-$i; done");
   host = await launchApp(run, { packaged: process.argv[2] });
   const { cdp } = host;
@@ -119,9 +121,31 @@ try {
   await ev(api + '.openOverlay(null)');
   console.log('PASS SSH path, Add and Markdown folder browsers, keyboard, cancel and machine-scoped selection');
   await wait(explorer);
+  await click(select('explorer-open'));
+  await click(select('quick-open-mode'));
+  const query = select('quick-open-query') + "?.querySelector('input')";
+  await wait(query + "?.placeholder === 'Search text in repository'");
+  await ev(query + '.focus()');
+  await cdp.send('Input.insertText', { text: 'answer' });
+  await click(select('quick-file-caller.js:2'));
+  const lines = select('git-file-source') + "?.shadowRoot?.querySelector('.view-lines')";
+  await wait(lines + "?.textContent.includes('answer')");
+  await ev(`(async () => {
+    window.engine = await import(performance.getEntriesByType('resource').find(e => e.name.includes('/engine.js')).name);
+    window.current = () => engine.editor.getEditors().find(e => e.getDomNode()?.isConnected);
+  })()`);
+  await wait("engine.editor.getModels().some(m => m.uri.path.endsWith('/helper.js'))");
+  await ev("current().focus(); current().setPosition({lineNumber:2, column:17}); current().trigger('keyboard', 'editor.action.revealDefinition', {})");
+  await wait(lines + "?.textContent.includes('function')");
+  await ev("current().getAction('plug.goBack').run()");
+  await wait(lines + "?.textContent.includes('answer')");
+  await ev("current().getAction('plug.goForward').run()");
+  await wait(lines + "?.textContent.includes('function')");
+  console.log('PASS: SSH repository text search, JS definition and back/forward');
+  await click(select('explorer-list-back'));
+  await wait(explorer);
   await ev(explorer + '.scrollTop = ' + explorer + '.scrollHeight');
   await click(row);
-  const lines = select('git-file-source') + "?.shadowRoot?.querySelector('.view-lines')";
   await wait(lines + "?.textContent.includes('greeting')");
   const rect = await ev(lines + '.getBoundingClientRect().toJSON()');
   for (const type of ['mousePressed', 'mouseReleased'])

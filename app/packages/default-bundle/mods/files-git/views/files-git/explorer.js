@@ -161,12 +161,12 @@ export default function create(plugBindings) {
       cx.notify();
     }
 
-    select(path, cx, focus = false, reveal = true) {
+    select(path, cx, focus = false, reveal = true, location) {
       path = normalizePath(path);
       this.state.selected = path;
       this.onSelect?.(path);
       if (focus) this.listFocus.focus();
-      this.editor.open(this.context, path, cx, focus);
+      this.editor.open(this.context, path, cx, focus, location);
       if (reveal) this.reveal(path, cx);
     }
 

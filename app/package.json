@@ -13,7 +13,7 @@
     "prebuild": "node scripts/build-files-git.mjs && node scripts/build-detection.mjs",
     "pretest:files-git": "node scripts/build-files-git.mjs",
     "test:files-git:ssh": "node scripts/files-git-ssh.mjs",
-    "test:files-git": "node scripts/files-git.mjs && node scripts/files-git-review.mjs && node scripts/files-git-branches.mjs && node scripts/files-git-notes.mjs && node scripts/files-git-media.mjs && node scripts/files-git-actions.mjs && node scripts/files-git-peer.mjs",
+    "test:files-git": "node scripts/files-git.mjs && node scripts/files-git-explore.mjs && node scripts/files-git-review.mjs && node scripts/files-git-branches.mjs && node scripts/files-git-notes.mjs && node scripts/files-git-media.mjs && node scripts/files-git-actions.mjs && node scripts/files-git-peer.mjs",
     "dev": "node scripts/dev.mjs",
     "build": "electron-vite build && node scripts/build-automation-pipe.mjs",
     "start": "electron .",

@@ -128,6 +128,23 @@ class GitRepository {
     });
   }
 
+  // Git emits NUL separators for paths and line numbers, even for unusual names.
+  async searchText(query, limit) {
+    const result = await this.result(['grep', '--untracked', '--no-color', '-I', '-i', '-n', '-z', '-F', '-e', query, '--']);
+    if (result.code === 1) return [];
+    if (result.code) throw Error(result.stderr.trim() || 'Repository search failed');
+    const matches = [];
+    const records = /([^\0]+)\0(\d+)\0([^\n]*)\n/gy;
+    let record;
+    while (matches.length < limit && (record = records.exec(result.stdout))) {
+      const [, path, number, text] = record;
+      const start = Math.max(0, text.toLowerCase().indexOf(query.toLowerCase()));
+      matches.push({ path, lineNumber: Number(number), column: start + 1,
+        snippet: text.slice(Math.max(0, start - 40), start + query.length + 80).trim() });
+    }
+    return matches;
+  }
+
   async listFiles(timeout) {
     const files = await this.read(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"],
       timeout ? { timeout } : {});

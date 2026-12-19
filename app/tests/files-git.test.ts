@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, symlinkSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { writeText } from '../packages/default-bundle/mods/files-git/files.js';
 import filesGit, { migratePreferences } from '../packages/default-bundle/mods/files-git/main.js';
+import { readImports } from '../packages/default-bundle/mods/files-git/views/files-git/exploration.js';
 import gitModule from '../packages/default-bundle/mods/files-git/views/files-git/git.js';
 
 it('refuses an incomplete save or unavailable peer runtime without publishing partial data', async () => {
@@ -228,4 +229,39 @@ it('copies prior Files & Git preferences once without replacing new choices or r
   migratePreferences(storage);
   expect(storage[bookmarks]).toBeUndefined();
   expect(storage[old + '/multiagent-git:multiagent-git.bookmarks']).toBe('saved');
+});
+
+it('searches literal Git text and decodes NUL-delimited paths, line numbers and UTF-16 columns', async () => {
+  const { GitRepository } = gitModule({ textUtils: { utf8Length: Buffer.byteLength } });
+  const repo = new GitRepository(async (_file: string, args: string[]) => {
+    expect(args.slice(-3)).toEqual(['-e', '-[a]', '--']);
+    return { code: 0, stdout: ['a:b\nc.ts', '42', '\u{1F30E} -[A]\nother.ts', '7', '-[a]\n'].join('\0') };
+  }, '/repo');
+  expect(await repo.searchText('-[a]', 1)).toEqual([
+    { path: 'a:b\nc.ts', lineNumber: 42, column: 4, snippet: '\u{1F30E} -[A]' },
+  ]);
+  const empty = new GitRepository(async () => ({ code: 1, stdout: '' }), '/repo');
+  expect(await empty.searchText('missing', 10)).toEqual([]);
+  const failed = new GitRepository(async () => ({ code: 128, stderr: 'offline' }), '/repo');
+  await expect(failed.searchText('missing', 10)).rejects.toThrow('offline');
+});
+
+it('reads only bounded regular imports inside the working directory', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'plug-imports-'));
+  try {
+    const cwd = join(dir, 'workspace');
+    mkdirSync(cwd);
+    writeFileSync(join(cwd, 'valid.ts'), 'export const x = 1;');
+    writeFileSync(join(dir, 'outside.ts'), 'excluded');
+    writeFileSync(join(cwd, 'large.ts'), 'x'.repeat(131073));
+    symlinkSync(dir, join(cwd, 'linked'), 'junction');
+    const result = spawnSync(process.execPath, ['-e', 'console.log(JSON.stringify((' + readImports + ')()))'], {
+      cwd, encoding: 'utf8', windowsHide: true,
+      input: JSON.stringify([['missing.ts', 'valid.ts'], ['../outside.ts'], ['linked/outside.ts'], ['large.ts']]),
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual([['valid.ts', 'export const x = 1;']]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
