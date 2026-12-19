@@ -44,14 +44,21 @@ const wait = async (condition, label) => {
   throw new Error(`Timed out waiting for ${label}`);
 };
 
+// Hold only the interactive fixture requests so even a fast machine can
+// observe the live agent before completion, without depending on sleeps.
+const releases = new WeakMap();
 const model = http.createServer((request, response) => {
   if (!request.url.startsWith('/v1/chat/completions')) { response.writeHead(404).end(); return; }
   const bytes = [];
   request.on('data', (data) => bytes.push(data));
-  request.on('end', () => {
+  request.on('end', async () => {
     const json = JSON.parse(Buffer.concat(bytes).toString('utf8'));
     requests.push(json.messages);
     toolCounts.set(json.messages, json.tools?.length ?? 0);
+    const user = requestText(json.messages.findLast(m => m.role === 'user')?.content);
+    if (recovery && /(?:Fixture |Continue fixture )(?:alpha|beta)/.test(user)) {
+      await new Promise(resolve => releases.set(json.messages, resolve));
+    }
     const base = { id: 'fixture', object: 'chat.completion.chunk', model: 'discovery-fixture' };
     if (!json.stream) {
       response.writeHead(200, { 'content-type': 'application/json' });
@@ -247,6 +254,33 @@ async function checkRecovery(harness) {
   const verifyCore = () => assert.equal(JSON.parse(hc('server', 'status')).core.id, id);
   const current = address => JSON.parse(hc('get', address));
   const fixtures = [];
+  const reported = async (terminal, state) => {
+    const agent = await wait(() => call(['agent', 'list']).find(row =>
+      row.terminal === terminal && row.harness === harness && row.state === state && row.fresh), harness + ' ' + state);
+    assert.equal(agent.source, 'osc7501');
+    assert.equal(agent.pid, current(terminal).pid);
+    const coverage = call(['integration', 'list']).find(row => row.harness === harness);
+    assert.equal(coverage.versionSource, 'tested_launcher');
+    assert.equal(coverage.recoveryTest.outcome, 'conversation');
+    assert.equal(coverage.recoveryTest.version, coverage.version);
+    assert.ok(coverage.liveReports >= 1);
+    assert.equal(agent.sessionId, null);
+    assert.equal(agent.promptAvailable, false);
+    return agent;
+  };
+  const checkTurn = async (prompt, terminal, key, resumed) => {
+    const messages = await captured(prompt);
+    const release = releases.get(messages);
+    assert.ok(release);
+    try {
+      const live = await reported(terminal, 'working');
+      assert.equal(live.name, null);
+      if (!resumed) assert.equal(call(['agent', 'rename', '--pane', live.paneId, '--name', key]).name, key);
+    } finally { release(); }
+    const done = await reported(terminal, 'done');
+    assert.equal(done.name, resumed ? null : key);
+    return messages;
+  };
   const sessions = join(agentDir, 'sessions');
   fs.mkdirSync(sessions, { recursive: true });
   const files = () => fs.readdirSync(sessions, { recursive: true }).filter(file => file.endsWith('.jsonl'));
@@ -280,7 +314,7 @@ async function checkRecovery(harness) {
         hc('keys', terminal, 'enter');
       }
     }
-    const messages = await captured(prompt);
+    const messages = await checkTurn(prompt, terminal, key, false);
     assert.equal(toolCounts.get(messages), 0, 'no tools at launch');
     assert.equal(JSON.stringify(messages).split(intro).length - 1, 1);
     await wait(() => current(terminal).status?.state === 'done', 'native completion');
@@ -336,8 +370,10 @@ async function checkRecovery(harness) {
     assert.equal(live.status?.app, harness);
     assert.equal(live.status.state, 'idle');
     const next = 'Continue fixture ' + key;
+    const fresh = await reported(terminal, 'idle');
+    assert.equal(fresh.name, null, 'a process alias cannot transfer to a replacement PID');
     hc('send', terminal, next);
-    const messages = await captured(next);
+    const messages = await checkTurn(next, terminal, key, true);
     assert.equal(toolCounts.get(messages), 0, 'no tools on resume');
     const users = messages.filter(item => item.role === 'user').map(item => requestText(item.content));
     assert.ok(users.some(text => text.includes(prompt)), 'original session missing');
@@ -347,4 +383,5 @@ async function checkRecovery(harness) {
   }
   assert.equal(files().length, 2);
   checks.exactConversationAndPlacement = true;
+  checks.reportedTurnsAndAliasRetirement = true;
 }

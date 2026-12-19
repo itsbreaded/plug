@@ -43,11 +43,31 @@ const harnesses = [
   'kiro', 'maki', 'gemini', 'cline', 'command-code', 'crush', 'muse', 'prime-agent',
 ];
 
-function startupCoverage(machine, startup) {
+// Verified against the isolated Windows core. These results describe the
+// tested versions only. OSC 7501 cannot confirm a resume registration.
+const windowsRecovery = {
+  pi: { version: '1.10.0', outcome: 'conversation' },
+  omp: { version: '19.7.0', outcome: 'conversation' },
+  codex: { version: '0.179.0', outcome: 'shell_only' },
+};
+
+export function startupCoverage(machine, startup, world) {
+  const connected = world?.connected && (machine === null ||
+    world.machines.some(item => item.name === machine && item.connected));
+  const counts = new Map();
+  if (connected) for (const terminal of world.terminals) {
+    if (terminal.machine !== machine || terminal.state !== 'live' || typeof terminal.status?.app !== 'string') continue;
+    const app = terminal.status.app.toLowerCase().replace(/^herdr:/, '');
+    counts.set(app, (counts.get(app) ?? 0) + 1);
+  }
   return harnesses.map((harness) => {
     const automatic = machine === null ? startup?.automatic?.find((item) => item.harness === harness) : null;
+    const test = machine === null && startup?.platform === 'win32' ? windowsRecovery[harness] : null;
     return {
       machine, harness, version: automatic?.verifiedVersion ?? null,
+      versionSource: automatic ? 'tested_launcher' : null,
+      liveReports: connected ? counts.get(harness) ?? 0 : null,
+      recoveryTest: test ? { ...test, coreVersion: '0.1.23', platform: 'win32' } : null,
       nativeMechanism: automatic?.nativeMechanism ?? null,
       startup: automatic ? 'direct_and_shell' : 'manual',
       resume: automatic ? 'preserve_existing_session' : 'unverified',
@@ -141,7 +161,7 @@ export default {
     'integration.list': {
       title: 'List harness startup coverage',
       automation: {
-        description: 'Report verified native context support and manual discovery fallback',
+        description: 'Report startup guidance, live program reports and tested recovery behavior',
         target: null, effects: [],
         input: { type: 'object', properties: { machine: { anyOf: [{ type: 'string' }, { type: 'null' }] },
           startup: { type: 'object' } }, required: ['machine'], additionalProperties: false },
@@ -156,7 +176,7 @@ export default {
         }
         const { machine, startup } = ctx.args;
         if (machine !== null && !ctx.api.getState().world.machines.some((entry) => entry.name === machine)) return [];
-        return startupCoverage(machine, startup);
+        return startupCoverage(machine, startup, ctx.api.getState().world);
       },
     },
   },

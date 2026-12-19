@@ -170,7 +170,7 @@ export const methods = {
   'agent.send_keys': method('Send ordered keys to a reported agent', 'input', 'pane', object({
     ...selectors, keys: { type: 'array', items: str, minItems: 1, maxItems: 256 },
   }, ['keys']), 'provider'),
-  'integration.list': method('List harness startup support and fallback reasons', 'read', null, object({ machine }), 'provider', resultList),
+  'integration.list': method('List harness startup support, live reports and tested recovery outcomes', 'read', null, object({ machine }), 'provider', resultList),
   'plugin.pane.open': method('Open a plugin overlay contribution', 'local', null, object({ owner: str, contribution: str }, ['owner', 'contribution']), 'renderer'),
   'plugin.pane.focus': method('Select a plugin overlay contribution', 'local', null, object({ owner: str, contribution: str }, ['owner', 'contribution']), 'renderer'),
   'plugin.pane.close': method('Close the selected plugin overlay contribution', 'local', null, object({ owner: str, contribution: str }, ['owner', 'contribution']), 'renderer'),

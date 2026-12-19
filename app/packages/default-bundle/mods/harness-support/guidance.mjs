@@ -23,7 +23,10 @@ export async function prepareGuidance(ctx) {
 export function Guidance({ ctx, coverage }) {
   const { html } = ctx;
   const status = reports.get(ctx);
-  const rows = status.failed ? [] : coverage(null, status);
+  const world = ctx.api.useWorld();
+  const rows = status.failed ? [] : coverage(null, status, world);
+  const verified = rows.filter(row => row.recoveryTest);
+  const reporting = rows.filter(row => row.liveReports > 0);
   const automatic = rows.filter(row => row.startup === 'direct_and_shell');
   const manual = rows.filter(row => row.startup === 'manual');
   return html`<div className="plug-settings-pad" style=${{ lineHeight: 1.5, overflowWrap: 'anywhere' }}>
@@ -49,6 +52,16 @@ export function Guidance({ ctx, coverage }) {
         <div className="plug-hint">${manual.map(label).join(', ')}</div>
       </details>` : null}
     </div>
-    <div className="plug-hint">On resume, Plug leaves the saved conversation as it is. If the agent needs a reminder, use the manual steps. For remote panes, run Plug commands locally and select the remote machine.</div>
+    <div><strong>Live reports on this computer</strong>
+      <div>${!world.connected ? 'Disconnected' : reporting.length
+        ? reporting.map(row => label(row) + ' (' + row.liveReports + ')').join(', ')
+        : 'No supported agents are reporting.'}</div>
+    </div>
+    ${verified.length ? html`<div><strong>Recovery tested on Windows</strong>
+      <div className="plug-hint">Results with herdr-core ${verified[0].recoveryTest.coreVersion}. Live reports cannot confirm whether a conversation will reopen.</div>
+      ${verified.map(row => html`<div key=${row.harness}><b>${label(row)} ${row.recoveryTest.version}</b>
+        ${row.recoveryTest.outcome === 'conversation' ? ' restored the conversation.' : ' reopened the shell only.'}</div>`)}
+    </div>` : null}
+    <div className="plug-hint">For remote panes, run Plug commands locally and select the remote machine.</div>
   </div>`;
 }

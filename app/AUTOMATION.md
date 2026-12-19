@@ -60,6 +60,12 @@ Run `plug server reload-config` after editing `settings.json` or `keys.json`. Pl
 
 Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. The [operation metadata](src/shared/automation-parity.json) records verified behavior and gaps.
 
+## Harness coverage
+
+`plug integration list` reports each supported harness on the selected machine. `liveReports` counts live terminals reporting that program and is null when disconnected. A zero count says nothing about installation. `versionSource: "tested_launcher"` identifies the tested startup version. Plug does not run programs to inventory installed versions.
+
+`resume: "preserve_existing_session"` describes how startup guidance treats a resume. It does not confirm recovery. On local Windows, `recoveryTest` records the harness and core versions tested and whether a conversation or only a shell returned. A null result means no published test for that target. No result guarantees that a particular session will resume.
+
 ## Agent views
 
 In the default Layout, show agents in the current Space with the most urgent first. The view follows Space changes and keeps helpers under their parent.

@@ -227,3 +227,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-221 | 2026-12-19 | Use a cogwheel for the Files & Git settings button. | Owner |
 | D-222 | 2026-12-19 | Keep Side by side and Inline in the existing Files & Git comparison toolbar with the same button style as adjacent actions. Hide controls that cannot affect the current comparison. | Owner |
 | D-223 | 2026-12-19 | Provide everyday branch and remote operations including create, switch and push in Files & Git. Keep the existing layout and compact visual style. | Owner |
+| D-224 | 2026-12-19 | Codex is currently the primary harness. Prioritize its user experience and verification while retaining the existing harness coverage requirements. | Owner |

@@ -442,7 +442,7 @@
   "integration.list": {
     "owner": "Harness provider (D-065)",
     "status": "Partial · [five Windows startup integrations and manual fallback](research/plug-app-verification.md#startup-guidance)",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "check": "Verify live report counts separately from launcher versions and Windows recovery results. Still verify stable session identity, replaced sessions and isolated hooks."
   },
   "integration.install": {
     "owner": "Harness provider (D-065)",

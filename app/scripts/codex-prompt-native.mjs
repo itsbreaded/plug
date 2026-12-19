@@ -165,6 +165,13 @@ supports_websockets = false
   intact = submitted === payload;
   if (lifecycle) {
     state('working');
+    const coverage = codexCoverage();
+    assert.equal(coverage.liveReports, 1);
+    assert.equal(coverage.startup, 'manual');
+    assert.equal(coverage.version, null);
+    assert.equal(coverage.recoveryTest.outcome, 'shell_only');
+    assert.ok(version.endsWith(coverage.recoveryTest.version));
+    checks.integration = true;
     const other = invoke(['tab', 'create', '--space', pane.spaceId, '--focus']);
     const focus = address => host.cdp.waitFor('window.__plug.kernel.getActiveAddress() === ' + JSON.stringify(address),
       { label: 'focused terminal ' + address });
@@ -197,6 +204,10 @@ supports_websockets = false
     refusedByPolicy, version, coreId: core?.manifest.coreId, fixtureRequests: calls.length, matchingRequests,
   });
   console.log(JSON.stringify({ observed, intact, version, file, checks }));
+}
+
+function codexCoverage() {
+  return invoke(['integration', 'list']).find(row => row.harness === 'codex');
 }
 
 async function checkRecovery(pane, open) {
@@ -232,6 +243,7 @@ async function checkRecovery(pane, open) {
   assert.match(after.argv[0], /(?:^|[\\/])(?:powershell|pwsh)(?:\.exe)?$/i);
   assert.equal(after.status?.app, undefined);
   assert.equal(invoke(['agent', 'list']).length, 0);
+  assert.equal(codexCoverage().liveReports, 0);
   assert.equal(invoke(['pane', 'list']).length, 1);
   const { cdp } = host;
   await cdp.evaluate("window.__plug.kernel.getApi().openOverlay('settings:plugins'); true");

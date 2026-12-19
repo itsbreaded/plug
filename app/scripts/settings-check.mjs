@@ -373,7 +373,9 @@ try {
   await openInfo('session-restoration');
   await wait("$('dialog').textContent.includes('Terminal recovery')");
   await ev("api.openOverlay(null); true");
-  await ev("api.spaceNew({name:'Recovery fixture'}); true");
+  const reporter = [process.execPath, '-e',
+    'process.stdout.write(String.fromCharCode(27)+"]7501;state=working:app=pi"+String.fromCharCode(7));process.stdin.resume()'];
+  await ev(`api.bridge.action('space.new',{name:'Recovery fixture', folder:${JSON.stringify(run.workDir)},argv:${JSON.stringify(reporter)}})`);
   await wait("k.getActiveContext().address != null");
   await ev("api.openOverlay('settings:plugins'); true");
   await wait("Boolean($('[data-plugin-id=session-restoration]'))");
@@ -386,6 +388,7 @@ try {
     assert.equal(await ev("$('.plug-settings-content').scrollWidth - $('.plug-settings-content').clientWidth"), 0);
   }
   await ev("api.openOverlay(null); true");
+  await ev("for (const { id } of k.getState().toasts) k.dismissToast(id); true");
   await ev("api.openOverlay('palette'); true");
   await wait("[...document.querySelectorAll('.plug-palette-item')].some(item => item.textContent.includes('List harness startup coverage'))");
   assert.equal(await ev("[...document.querySelectorAll('.plug-palette-item')].some(item => item.textContent.includes('Browse sessions'))"), false);
@@ -399,6 +402,12 @@ try {
   await ev("[...document.querySelectorAll('.plug-palette-item')].find(item => item.textContent.includes('List harness startup coverage')).click()");
   const coverageDialog = `document.querySelector('[role=dialog][aria-label="Harness startup coverage"]')`;
   await wait(`${coverageDialog}?.textContent.includes('Manual guidance')`);
+  await wait(`${coverageDialog}?.textContent.includes('Pi (1)')`);
+  if (process.platform === 'win32') {
+    const text = await ev(`${coverageDialog}.textContent`);
+    assert.match(text, /Pi 1\.10\.0\s+restored the conversation/);
+    assert.match(text, /Codex 0\.179\.0\s+reopened the shell only/);
+  }
   for (const width of [1280, 680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
     await cdp.screenshot(join(run.screensDir, 'startup-coverage-' + width + '.png'));

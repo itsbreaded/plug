@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { startupCoverage } from '../packages/default-bundle/mods/harness-support/main.js';
 import { introduction } from '../packages/default-bundle/mods/harness-support/introduction.mjs';
 import { planLaunch as claude } from '../packages/default-bundle/mods/harness-support/windows-claude-launch.mjs';
 import { planLaunch as copilot } from '../packages/default-bundle/mods/harness-support/windows-copilot-launch.mjs';
@@ -23,6 +24,32 @@ function packaged(version: string) {
 }
 
 describe('Plug Startup Instructions startup guidance', () => {
+  it('separates machine reports, launcher coverage and recovery evidence', () => {
+    const startup = { platform: 'win32', automatic: [{ harness: 'pi', verifiedVersion: 'fixture' }] };
+    const world = {
+      connected: true, machines: [{ name: 'peer', connected: true }],
+      terminals: [
+        { machine: null, state: 'live', status: { app: 'herdr:Codex' } },
+        { machine: null, state: 'finished', status: { app: 'codex' } },
+        { machine: 'peer', state: 'live', status: { app: 'pi' } },
+      ],
+    };
+    const rows = (machine: string | null) => startupCoverage(machine, startup, world);
+    const row = (machine: string | null, name: string) =>
+      rows(machine).find((entry: { harness: string }) => entry.harness === name);
+    expect(row(null, 'codex')).toMatchObject({ startup: 'manual', liveReports: 1, version: null,
+      recoveryTest: { outcome: 'shell_only' } });
+    expect(row(null, 'pi')).toMatchObject({ liveReports: 0, version: 'fixture', versionSource: 'tested_launcher',
+      recoveryTest: { outcome: 'conversation' } });
+    expect(row('peer', 'pi')).toMatchObject({ startup: 'manual', liveReports: 1, version: null, recoveryTest: null });
+    world.machines[0].connected = false;
+    expect(row('peer', 'pi').liveReports).toBeNull();
+    world.connected = false;
+    expect(row(null, 'codex').liveReports).toBeNull();
+    startup.platform = 'linux';
+    expect(row(null, 'pi').recoveryTest).toBeNull();
+  });
+
   it('uses the same introduction in the preview, prompt and instruction file', () => {
     const file = new URL('../packages/default-bundle/mods/harness-support/startup/plug.instructions.md', import.meta.url);
     expect(readFileSync(file, 'utf8').trim()).toBe(introduction);
