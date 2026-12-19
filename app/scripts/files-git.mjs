@@ -234,6 +234,36 @@ try {
     await wait(text + "?.includes('testconst')");
   }
   console.log('Mean warm switch (ms)', (Date.now() - warm) / 8, 'renderer heap MiB', before, await heap());
+  await focusEditor();
+  await cdp.key('f', 'KeyF', 70, { modifiers: 2, ctrlKey: true });
+  await wait(select('file-find-bar'));
+  // Exercise a retained model independently of Monaco's own background reads.
+  const probe = await cdp.evaluate(`(async () => {
+    const url = performance.getEntriesByType('resource').find(e => e.name.includes('/engine.js')).name;
+    const engine = await import(url);
+    const node = document.createElement('div');
+    const state = { text: 'large file line\\n'.repeat(20000), options: { language: 'plaintext' } };
+    const surface = engine.mount(node, state, text => { state.text = text; });
+    const model = state.sourceModel;
+    const view = engine.editor.getEditors().find(v => v.getModel() === model);
+    const find = () => !!view.getAction('files-git.find');
+    const update = () => surface.update(14, '#0b0f14', '#dadfe5');
+    update();
+    const registered = find();
+    const get = model.getValue.bind(model);
+    let reads = 0;
+    model.getValue = (...args) => { reads++; return get(...args); };
+    for (let i = 0; i < 10; i++) update();
+    model.getValue = get;
+    state.text = 'restored draft';
+    update();
+    const restored = get();
+    surface.dispose();
+    model.dispose();
+    return { reads, restored, registered, removed: !find() };
+  })()`);
+  assert.deepEqual(probe, { reads: 0, restored: 'restored draft', registered: true, removed: true });
+  console.log('PASS: Find disposal and large-buffer synchronization');
   await openFile('mixed.js');
   await wait(source + "?.tagName === 'TEXTAREA' && " + source + '?.readOnly');
   assert.equal(fs.readFileSync(join(run.workDir, 'mixed.js'), 'utf8'), 'one\r\ntwo\n');
@@ -249,9 +279,24 @@ try {
   const query = select('quick-open-query') + "?.querySelector('input')";
   await wait(query);
   await cdp.evaluate(query + '.focus()');
+  // Delay the first reply so Enter is queued while a newer query is typed.
+  await cdp.evaluate(`(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...args) {
+      if (message?.query === 'sample') {
+        const receive = this.onmessage;
+        this.onmessage = event => { window.resumeSearch = () => receive(event); };
+        Worker.prototype.postMessage = post;
+      }
+      return post.call(this, message, ...args);
+    };
+  })()`);
   await cdp.send('Input.insertText', { text: 'sample' });
+  await wait('window.resumeSearch');
+  await cdp.key('Enter', 'Enter', 13);
   await cdp.evaluate(query + '.select()');
   await cdp.send('Input.insertText', { text: 'invld.ts' });
+  await cdp.evaluate('window.resumeSearch(); delete window.resumeSearch');
   await wait(select('quick-file-invalid.ts'));
   await cdp.key('Enter', 'Enter', 13);
   for (const ext of ['ts', 'js', 'json']) {

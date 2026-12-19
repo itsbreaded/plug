@@ -51,6 +51,8 @@ export default function create(plugBindings) {
       this.onClosed = onClosed;
       this.input.on('submit', (_event, task) => this.submit(task));
       this.input.on('change', (_event, task) => {
+        // A queued Enter applies only to the query that was submitted.
+        this.pendingSubmit = false;
         this.selected = 0;
         this.scroll.scroll_to_item(0);
         this.search(task);

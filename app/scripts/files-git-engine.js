@@ -73,12 +73,17 @@ export function mount(container, state, changed) {
   }
   let fontSize;
   view.restoreViewState(state.sourceView ?? null);
+  // A cached model can outlive its surface. Read once on attachment, then
+  // synchronize on actual changes instead of flattening the buffer every render.
+  let syncedText = model.getValue();
   view.onDidChangeModelContent(() => {
-    const value = model.getValue();
-    if (value !== state.text) changed(value);
+    syncedText = model.getValue();
+    if (syncedText !== state.text) changed(syncedText);
   });
   // The panel opens its existing Find bar on key-up.
-  view.addCommand(KeyMod.CtrlCmd | KeyCode.KeyF, () => {});
+  const find = view.addAction({
+    id: 'files-git.find', label: 'Find', keybindings: [KeyMod.CtrlCmd | KeyCode.KeyF], run() {},
+  });
   return {
     focus: () => view.focus(),
     blur: () => container.getRootNode().activeElement?.blur(),
@@ -90,7 +95,7 @@ export function mount(container, state, changed) {
       view.revealRangeInCenterIfOutsideViewport(range);
     },
     update(size, background, foreground) {
-      if (state.text !== model.getValue()) model.setValue(state.text);
+      if (state.text !== syncedText) model.setValue(state.text);
       if (size !== fontSize) {
         fontSize = size;
         view.updateOptions({ fontSize });
@@ -99,6 +104,7 @@ export function mount(container, state, changed) {
     },
     dispose() {
       state.sourceView = view.saveViewState();
+      find.dispose();
       view.dispose();
       if (readonly) {
         model.dispose();

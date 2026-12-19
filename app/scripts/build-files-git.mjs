@@ -5,7 +5,8 @@ import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const monaco = join(root, 'node_modules/monaco-editor');
-const output = join(root, 'packages/default-bundle/mods/files-git/generated');
+const generated = './packages/default-bundle/mods/files-git/generated';
+const output = join(root, generated);
 const defaults = { absWorkingDir: root, bundle: true, minify: true, write: false, target: 'es2022' };
 
 fs.mkdirSync(output, { recursive: true });
@@ -75,5 +76,6 @@ publish('controls.js', `export default function libraries({ React, createPortal 
 await build({
   ...defaults, entryPoints: [join(output, '..', 'main.js')], format: 'esm',
   // Explorer serializes its file operations for a separate Node host.
-  external: [join(output, '*'), 'node:fs', 'node:path'],
+  // Match relative to absWorkingDir. Absolute globs miss generated files on Windows.
+  external: [generated + '/*', 'node:fs', 'node:path'],
 });
