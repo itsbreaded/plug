@@ -1,4 +1,4 @@
-// The imported panel tracks focus and selection through a textarea-shaped ref.
+// The panel tracks focus and selection through a textarea-shaped ref.
 export function sourceEditor(React, input) {
   const Surface = React.forwardRef(function Surface({ documentState: state, ...props }, ref) {
     const host = React.useRef(null);
@@ -22,7 +22,7 @@ export function sourceEditor(React, input) {
         contains: target => element.contains(target),
         setSelectionRange(start, end) { selection = [start, end]; },
       };
-      import('./engine.js').then(engine => {
+      import('./generated/engine.js').then(engine => {
         if (cancelled) return;
         const shadow = element.shadowRoot ?? element.attachShadow({ mode: 'open' });
         const style = document.createElement('style');
@@ -64,7 +64,7 @@ export function sourceEditor(React, input) {
   });
   return { new(state) {
     const field = input(state, true);
-    // The import leaves mixed endings read-only. Monaco normalizes them on load.
+    // Keep mixed endings read-only. Monaco normalizes them on load.
     if (!state.text.includes('\r')) {
       field.tag = Surface;
       field.props.documentState = state;

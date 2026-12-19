@@ -28,7 +28,7 @@ const utf8Length = plugBindings.module5.utf8Length;
 
 const PREVIEW_LIMIT = 400000;
 const READ_LIMIT = 1024 * 1024;
-const languages = { ts: "js", tsx: "js", jsx: "js", jsonc: "json", svelte: "html", vue: "html", svg: "html", toml: "yaml" };
+const languages = { ts: "typescript", tsx: "typescript", jsx: "js", jsonc: "json", svelte: "html", vue: "html", svg: "html", toml: "yaml" };
 
 function key(context, path) {
   return path ? JSON.stringify([context.on ?? null, pathKey(path)]) : null;

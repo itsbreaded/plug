@@ -52,6 +52,7 @@ export function preserveDrafts(view, key, cx) {
   cx.cleanup = () => {
     const drafts = suspended.get(key) ?? new Map();
     for (const [id, doc] of view.drafts) {
+      doc.editor?.sourceModel?.dispose();
       if (!doc.editable || !doc.editor) continue;
       const value = doc.editor.value();
       if (value === doc.savedValue) continue;

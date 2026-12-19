@@ -1,3 +1,4 @@
+import { sourceEditor } from './source-editor.js';
 import { renderMarkdown } from './markdown.js';
 
 const styles = {
@@ -641,6 +642,8 @@ export function controls(React, cx, icon, image) {
         events[name] = fn;
       },
       release() {
+        this.sourceModel?.dispose();
+        this.sourceModel = null;
         this.element = null;
         for (const key of Object.keys(events)) delete events[key];
       },
@@ -747,7 +750,7 @@ export function controls(React, cx, icon, image) {
       InputState: { new: inputState },
       EditorState: { new: inputState },
       Input: { new: (s) => input(s, false) },
-      Editor: { new: (s) => input(s, true) },
+      Editor: sourceEditor(React, input),
       TextView: { markdown },
       v_virtual_list: (id, count, height, key, build) => {
         const list = vertical().id(id).overflow_y_scroll();

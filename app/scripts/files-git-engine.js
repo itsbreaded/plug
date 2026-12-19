@@ -18,6 +18,12 @@ import 'monaco-editor/languages/definitions/markdown/register.js';
 import 'monaco-editor/languages/definitions/yaml/register.js';
 import 'monaco-editor/languages/definitions/powershell/register.js';
 
+import 'monaco-editor/languages/definitions/shell/register.js';
+import 'monaco-editor/languages/definitions/sql/register.js';
+import 'monaco-editor/languages/definitions/cpp/register.js';
+import 'monaco-editor/languages/definitions/csharp/register.js';
+import 'monaco-editor/languages/definitions/go/register.js';
+
 let palette;
 function applyTheme(background, foreground) {
   const key = background + foreground;
@@ -37,7 +43,9 @@ export function mount(container, state, changed) {
   const { language, readonly, soft_wrap, font_family } = state.options;
   const id = languages.getLanguages().find(item =>
     item.id === language || item.extensions?.includes('.' + language))?.id;
-  const model = editor.createModel(state.text, id ?? 'plaintext');
+  // The document owns undo history across switches. The surface owns the view.
+  state.sourceModel ??= editor.createModel(state.text, id ?? 'plaintext');
+  const model = state.sourceModel;
   let view;
   try {
     view = editor.create(container, {
@@ -48,6 +56,7 @@ export function mount(container, state, changed) {
     });
   } catch (error) {
     model.dispose();
+    state.sourceModel = null;
     throw error;
   }
   let fontSize;
@@ -79,7 +88,10 @@ export function mount(container, state, changed) {
     dispose() {
       state.sourceView = view.saveViewState();
       view.dispose();
-      model.dispose();
+      if (readonly) {
+        model.dispose();
+        state.sourceModel = null;
+      }
     },
   };
 }

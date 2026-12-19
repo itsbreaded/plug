@@ -9,6 +9,9 @@
     "packages/*"
   ],
   "scripts": {
+    "predev": "node scripts/build-files-git.mjs",
+    "prebuild": "node scripts/build-files-git.mjs",
+    "test:files-git": "node scripts/files-git.mjs",
     "dev": "node scripts/dev.mjs",
     "build": "electron-vite build && node scripts/build-automation-pipe.mjs",
     "start": "electron .",
@@ -74,6 +77,8 @@
     "electron": "45.7.0",
     "electron-builder": "26.18.1",
     "electron-vite": "6.0.0",
+    "esbuild": "0.28.2",
+    "monaco-editor": "0.58.0",
     "rcedit": "5.0.2",
     "typescript": "7.0.2",
     "vite": "8.4.4",
