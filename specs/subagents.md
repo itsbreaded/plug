@@ -2,7 +2,7 @@
 
 **Partial · 14 · D-156.** A developer can watch an agent delegate work, see which helper needs attention and open that terminal without rearranging the workspace. Follow the [desktop reference and core probes](research/herdr-notes.md#subagent-terminals-and-desktop-helpers). [Delivery register](roadmap.md#delivery-register).
 
-**Implemented locally (2026-12-18).** The default Layout shows core child terminals in Agents, including background programs without shared placement. [Local evidence](research/herdr-notes.md#subagent-terminals-and-desktop-helpers) covers a live Codex child and a [repeatable scripted family](../app/scripts/helper-sidebar.mjs). Cross-machine helper navigation, reconnect races and D-157 tree termination remain separate acceptance checks.
+**Implemented locally (2026-12-18).** The default Layout shows core child terminals in Agents, including background programs without shared placement. [Local evidence](research/herdr-notes.md#subagent-terminals-and-desktop-helpers) covers a live Codex child and a [repeatable scripted family](../app/scripts/helper-sidebar.mjs). Cross-machine helper navigation, reconnect races and live SSH tree termination remain separate acceptance checks.
 
 ## Scope and ownership
 
@@ -66,7 +66,7 @@ Blocked
 
 **Lifecycle requirements.** Present a temporary interactive terminal over the current workspace using the existing Ghostty session and input path. Identify the helper and machine, indicate disconnection, and provide a visible Close control and keyboard dismissal that respects terminal input. Preserve parent selection, drafts, scroll, split geometry and zoom. Explicit focus is required for input. Do not double-attach, steal an existing viewer's size on hover or restore a transient peek on startup. On dismissal detach only this view and restore prior focus. On exit, replacement, disconnect, Layout reload or promotion to a pane, release subscriptions and input safely. Closing a peek MUST NOT kill the helper or write the shared document.
 
-**Local lifecycle check (D-157).** A completed turn leaves an interactive background helper live and marked idle. Closing its peek releases the viewer. Process exit removes the row and dismisses an open peek. [Local tests](research/herdr-notes.md#subagent-terminals-and-desktop-helpers) confirm ordinary parent Tab closure respects core lifetime flags. Explicit tree termination below remains an implementation gap.
+**Local lifecycle check (D-157).** A completed turn leaves an interactive background helper live and marked idle. Closing its peek releases the viewer. Process exit removes the row and dismisses an open peek. [Local tests](research/herdr-notes.md#subagent-terminals-and-desktop-helpers) confirm ordinary parent Tab closure respects core lifetime flags. Explicit kill now walks hidden branches in reverse parent order. The selected terminal is last. Plug reads fresh shared placements and verifies creation times, parent links and labels along each path before each kill. A changed or unreadable path is skipped and reported. The core API accepts an address without a conditional creation time, so the final check and kill cannot be atomic.
 
 **Accepted lifetime rules (D-157).** A normal pane, Tab or Space close continues to target only its verified members. Let core apply dependent-child exit rules, including across machines. Do not enumerate and kill descendants during ordinary close. Respect surviving branches and the existing stale-target guards.
 

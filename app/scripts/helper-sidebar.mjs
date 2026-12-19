@@ -119,7 +119,23 @@ try {
   await wait(`!${live(nested)} && !q('.plug-helper-peek') && !q('[data-helper=${nested}]')`);
   assert.ok(await ev(live(child)));
   assert.ok(await ev(live(parent)));
-  const survivor = spawn('independent', parent, 'idle', ['--outlive-parent']);
+  // Explicit kill reaches hidden independent helpers, but a Space label
+  // protects the child and everything below it from the extra walk.
+  const independent = ['--outlive-parent'];
+  const branch = spawn('branch', parent, 'idle');
+  const hidden = spawn('hidden', branch, 'idle', independent);
+  const grandchild = spawn('hidden-leaf', hidden, 'idle', independent);
+  const labeled = spawn('placed', branch, 'idle', [...independent, '--label', 'herdr.space=elsewhere']);
+  const protectedLeaf = spawn('placed-leaf', labeled, 'idle', independent);
+  await wait(live(protectedLeaf));
+  await click('[data-helper=' + hidden + ']');
+  await wait("!!q('.plug-helper-peek')");
+  const result = await ev(`window.plug.action('terminal.kill',{address:'${branch}'})`);
+  assert.deepEqual(result.killed, [grandchild, hidden, branch]);
+  await wait(`!${live(branch)} && !${live(hidden)} && !${live(grandchild)} && !q('.plug-helper-peek')`);
+  for (const address of [parent, child, labeled, protectedLeaf]) assert.ok(await ev(live(address)));
+  assert.equal(await ev('JSON.stringify(k.getState().world.docs)'), before);
+  const survivor = spawn('independent', parent, 'idle', independent);
   await wait(`!!q('[data-helper=${survivor}]')`);
   await ev(`k.focusTerminalAddress('${parent}')`);
   await wait(`k.getActiveAddress()==='${parent}'`);

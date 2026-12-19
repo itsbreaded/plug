@@ -16,6 +16,86 @@ const setup = (request: (method: string, params?: Record<string, unknown>) => un
   return { service, rpc };
 };
 
+describe('explicit terminal kill', () => {
+  function tree() {
+    const terminal = (address: string, parent?: string) => ({
+      address, parent, state: 'live', created_ms: 10, labels: {} as Record<string, string>,
+    });
+    const root = terminal('t1');
+    const child = terminal('remote/t1', 't1');
+    const leaf = terminal('t2', 'remote/t1');
+    const terminals = [root, child, leaf];
+    const killed: string[] = [];
+    const service = new WorldService({ pipePath: 'fixture', clipboardReader: async () => ({
+      hasText: false, text: '', hasImage: false, imagePng: null,
+    }) });
+    const fixture = {
+      root, child, leaf, killed, service,
+      onList: (_count: number) => {},
+      doc: (_machine: unknown, _count: number): unknown => ({ spaces: [] }),
+      fail: '',
+    };
+    let lists = 0, reads = 0;
+    const request = async (method: string, params: Record<string, unknown>) => {
+      if (method === 'terminal.list') {
+        fixture.onList(++lists);
+        return { machines: [{ name: 'remote', state: 'connected' }], terminals: structuredClone(terminals) };
+      }
+      if (method === 'doc.get') return { version: 1, value: fixture.doc(params.on, ++reads) };
+      if (method === 'terminal.kill') {
+        if (params.terminal === fixture.fail) throw Error('failed');
+        killed.push(String(params.terminal));
+        return {};
+      }
+      throw Error('Unexpected ' + method);
+    };
+    Object.assign(service, { client: { isConnected: true, request } });
+    return fixture;
+  }
+
+  it('walks qualified parent links leaves first and stops at a pane or Space label', async () => {
+    for (const boundary of ['none', 'pane', 'label']) {
+      const f = tree();
+      if (boundary === 'label') f.child.labels['herdr.space'] = 'placed';
+      if (boundary === 'pane') f.doc = machine => ({ spaces: machine ? [space('s', [leaf('p', 't1')])] : [] });
+      await f.service.action('terminal.kill', { address: 't1' });
+      expect(f.killed).toEqual(boundary === 'none' ? ['t2', 'remote/t1', 't1'] : ['t1']);
+    }
+  });
+
+  it.each(['placement', 'replacement', 'reparent', 'label', 'unreadable'])(
+    'rechecks the whole path before killing a descendant after %s', async change => {
+      const f = tree();
+      f.onList = count => {
+        if (count !== 2) return;
+        if (change === 'replacement') f.child.created_ms++;
+        if (change === 'reparent') f.child.parent = 'other';
+        if (change === 'label') f.child.labels['herdr.space'] = 'moved';
+      };
+      f.doc = (machine, count) => {
+        if (machine && change === 'unreadable') throw Error('offline');
+        return { spaces: machine && change === 'placement' && count > 2 ? [space('s', [leaf('p', 't1')])] : [] };
+      };
+      await expect(f.service.action('terminal.kill', { address: 't1' })).rejects.toMatchObject({
+        code: 'partial_effect', details: { killed: ['t1'], failures: expect.arrayContaining(['remote/t1']) },
+      });
+      expect(f.killed).toEqual(['t1']);
+    },
+  );
+
+  it('refuses a replaced root and reports failed calls without retrying', async () => {
+    const stale = tree();
+    stale.onList = count => { if (count === 2) stale.root.created_ms++; };
+    await expect(stale.service.action('terminal.kill', { address: 't1' })).rejects.toMatchObject({ code: 'conflict' });
+    expect(stale.killed).toEqual([]);
+    const f = tree();
+    f.fail = 't1';
+    await expect(f.service.action('terminal.kill', { address: 't1' })).rejects.toMatchObject({
+      code: 'partial_effect', details: { killed: ['t2', 'remote/t1'], failures: ['t1'] },
+    });
+  });
+});
+
 describe('structural automation and UI action retries', () => {
   it.each(['space', 'tab', 'pane'])('does not kill moved terminals after a %s close conflict', async (kind) => {
     const pane = leaf('pane', 't1');

@@ -53,6 +53,8 @@ interface TerminalFacts {
 
 interface RawTerminal {
   address: string;
+  parent?: string | null;
+  template?: string | null;
   cols?: number;
   rows?: number;
   name?: string | null;
@@ -1276,6 +1278,7 @@ export class WorldService extends EventEmitter {
     return this.withDoc(machine, (doc) => {
       let changed = false;
       for (const space of [...doc.spaces]) {
+        if (!space.tabs.length) continue;
         for (const tab of [...space.tabs]) {
           const panes = listPanes(tab.root);
           if (!panes.some((p) => p.content.terminal === localId)) continue;
@@ -1438,19 +1441,125 @@ export class WorldService extends EventEmitter {
     return { ok: true, refreshed: await this.refreshAfterMutation() };
   }
 
+  // Only explicit kill walks the family. Ordinary close and rollback must let
+  // core apply die_with_parent without pursuing independent helpers.
   private async actionTerminalKill(args: Record<string, unknown>): Promise<unknown> {
     const address = argString(args, 'address');
     if (!address) throw new Error('terminal.kill requires an address');
-    const parsed = parseAddress(address);
-    await this.killTerminalQuiet(address);
-    try {
-      await this.pruneTerminalFromDoc(parsed.machine, parsed.localId);
-    } catch (e) {
-      this.log('prune-after-kill-failed', { address, error: errorMessage(e) });
+    const client = this.client;
+    const core = this.snapshot.coreId;
+    if (!client?.isConnected) throw new Error('core not connected');
+    const connected = () => client === this.client && client.isConnected && this.snapshot.coreId === core;
+    const selected = this.snapshot.terminals.find(t => t.address === address);
+    const list = async () => {
+      if (!connected()) throw new Error('Core connection changed');
+      const result = await client.request<RawListResult>('terminal.list', { all: false });
+      const machines = new Set(result.machines?.filter(m => m.state === 'connected').map(m => m.name));
+      return new Map(result.terminals.filter(t => {
+        const machine = parseAddress(t.address).machine;
+        return t.state === 'live' && (!machine || machines.has(machine));
+      }).map(t => [t.address, t]));
+    };
+    const initial = await list();
+    const root = initial.get(address);
+    if (!root || !Number.isSafeInteger(root.created_ms) ||
+        (selected && selected.created_ms !== root.created_ms)) {
+      throw new AutomationError('target_gone', 'The selected terminal has exited or changed');
     }
-    this.closeStreamForAddress(address, 'terminal-closed');
-    await this.refresh();
-    return { ok: true };
+
+    // Use the shared document, not the visible tab or an attached peek.
+    const placements = async (machine: string | null) => {
+      // Do not normalize away unreadable placements on this destructive path.
+      const { value } = await client.request<{ value: SpaceDocValue | null }>('doc.get', {
+        name: 'herdr-app', on: machine,
+      });
+      const placed = new Set<string>();
+      if (value === null) return placed;
+      for (const space of value.spaces) {
+        for (const tab of space.tabs) {
+          for (const pane of listPanes(tab.root)) {
+            if (pane.content.terminal) placed.add(qualifyAddress(machine, pane.content.terminal));
+          }
+        }
+      }
+      return placed;
+    };
+    const children = new Map<string, RawTerminal[]>();
+    for (const t of initial.values()) {
+      if (!t.parent || Object.hasOwn(t.labels ?? {}, 'herdr.space')) continue;
+      const siblings = children.get(t.parent) ?? [];
+      siblings.push(t);
+      children.set(t.parent, siblings);
+    }
+    const failures: string[] = [];
+    const plan = [root];
+    const visited = new Set([address]);
+    const docs = new Map<string | null, Set<string> | null>();
+    for (const parent of plan) {
+      for (const child of children.get(parent.address) ?? []) {
+        if (visited.has(child.address)) continue;
+        visited.add(child.address);
+        const { machine } = parseAddress(child.address);
+        if (!docs.has(machine)) docs.set(machine, await placements(machine).catch(() => null));
+        const placed = docs.get(machine);
+        if (!placed || !Number.isSafeInteger(child.created_ms)) failures.push(child.address);
+        else if (!placed.has(child.address)) plan.push(child);
+      }
+    }
+
+    // Visit leaves first while their ancestry can still be verified. A newly
+    // placed ancestor protects its entire branch, even across machine hops.
+    const verify = async (target: RawTerminal) => {
+      const path: RawTerminal[] = [];
+      let cursor = target;
+      while (cursor !== root) {
+        path.push(cursor);
+        const parent = cursor.parent && initial.get(cursor.parent);
+        if (!parent) return false;
+        cursor = parent;
+      }
+      const machines = new Set(path.map(t => parseAddress(t.address).machine));
+      const fresh = new Map(await Promise.all([...machines].map(async machine =>
+        [machine, await placements(machine)] as const)));
+      const current = await list();
+      for (const t of [...path, root]) {
+        const now = current.get(t.address);
+        if (!now || now.created_ms !== t.created_ms) return false;
+        if (t === root) continue;
+        const { machine } = parseAddress(t.address);
+        if (now.parent !== t.parent || Object.hasOwn(now.labels ?? {}, 'herdr.space') ||
+            fresh.get(machine)?.has(t.address) !== false) return false;
+      }
+      return connected();
+    };
+    const killed: string[] = [];
+    for (const target of plan.reverse()) {
+      const verified = await verify(target).catch(error => {
+        this.log('kill-verification-failed', { address: target.address, error: errorMessage(error) });
+        return false;
+      });
+      if (!verified || !connected() || !(await this.killTerminalQuiet(target.address))) {
+        failures.push(target.address);
+        continue;
+      }
+      killed.push(target.address);
+      this.closeStreamForAddress(target.address, 'terminal-closed');
+    }
+    if (killed.includes(address) && connected()) {
+      const { machine, localId } = parseAddress(address);
+      try {
+        await this.pruneTerminalFromDoc(machine, localId);
+      } catch (error) {
+        failures.push(address);
+        this.log('prune-after-kill-failed', { address, error: errorMessage(error) });
+      }
+    }
+    const refreshed = await this.refreshAfterMutation();
+    if (failures.length) {
+      throw new AutomationError(killed.length ? 'partial_effect' : 'conflict',
+        'Could not verify or finish terminal cleanup for ' + failures.join(', '), { killed, failures, refreshed });
+    }
+    return { ok: true, killed, refreshed };
   }
 
   private async actionMachineAdd(args: Record<string, unknown>): Promise<unknown> {
