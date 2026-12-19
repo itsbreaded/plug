@@ -24,7 +24,7 @@ If the saved target has disappeared, prefer the previously focused surviving pan
 
 **Image themes (D-197).** Recompute colors on restart from the effective background. Only the normal Theme selection and explicitly saved background settings persist. Sampling writes no palette, image copy or Theme file. Existing user Themes remain untouched.
 
-**Terminal backgrounds (D-190).** Persist validated [background values](../app/src/shared/terminal-background.ts) under `terminalBackgrounds` in settings.json. Keys are `all`, `machine:<name>` (empty name for local) and `space:<qualified Space key>`. Images stay on the client. Only the local path is saved, including for remote panes.
+**Terminal backgrounds (D-198).** Keep the validated [client background](../app/src/shared/terminal-background.ts) in `terminalBackgrounds.all`, including existing opacity. Ignore legacy machine and Space keys on read and omit them when saving. Images stay on the client. Only the local path is saved, including for remote panes.
 
 **D-165.** Merge [notification choices](experience.md#notification-sounds) by event at the settings writer. Saving one selector or the master switch preserves the other event keys and any older shared tone.
 

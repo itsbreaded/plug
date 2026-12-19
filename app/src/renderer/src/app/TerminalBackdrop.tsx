@@ -1,12 +1,10 @@
 ﻿import { useEffect, useState } from 'react';
 import type { TerminalBackground } from '@plug/sdk';
+import type { KernelState } from './store';
 
-export function resolveBackground(
-  backgrounds: Record<string, TerminalBackground> | undefined,
-  machine: string | null, space?: string,
-) {
-  return (space ? backgrounds?.['space:' + space] : undefined) ??
-    backgrounds?.['machine:' + (machine ?? '')] ?? backgrounds?.all;
+export function resolveBackground(state: KernelState) {
+  return (state.previewBackgrounds ?? state.settings.terminalBackgrounds)?.all
+    ?? state.layoutBackground ?? state.theme.terminalBackground;
 }
 
 // Share a decoded local image across splits and the settings preview.
@@ -61,7 +59,7 @@ export function TerminalBackdrop({ value, onImageReady }: {
   }, [image, path, onImageReady]);
 
   if (value.kind === 'plain') return null;
-  const opacity = Number.isFinite(value.opacity) ? Math.max(0, Math.min(1, value.opacity)) : 0.25;
+  const opacity = Number.isFinite(value.opacity) ? Math.max(0, Math.min(1, value.opacity)) : 0.05;
   const style = { position: 'absolute', inset: 0, pointerEvents: 'none', opacity } as const;
   if (value.kind === 'gradient' && [value.from, value.to].every(color => /^#[a-f0-9]{6}$/i.test(color))) {
     return <div className="plug-terminal-backdrop" style={{ ...style,

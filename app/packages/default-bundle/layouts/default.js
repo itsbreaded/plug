@@ -2901,43 +2901,17 @@ export default function createLayout(api) {
     </div>`;
   }
 
-  const emptyBackgrounds = {};
   function BackgroundSettings({ state, previewFont }) {
-    const { machine, spaceEntry } = api.getActiveContext();
-    const [scope, setScope] = useState('all');
-    const machineKey = 'machine:' + (machine ?? '');
-    const spaceKey = spaceEntry && 'space:' + spaceEntry.key;
-    const key = scope === 'space' && spaceKey ? spaceKey : scope === 'machine' ? machineKey : 'all';
-    const saved = state.settings.terminalBackgrounds ?? emptyBackgrounds;
-    const inherited = (key === spaceKey && saved[machineKey]) || (key !== 'all' && saved.all)
-      || state.layoutBackground || state.theme.terminalBackground;
-    return html`<section>
-      <h3>Terminal background</h3>
-      <div className="plug-appearance-group plug-settings-pad">
-        <${BackgroundEditor} key=${key} target=${key} saved=${saved} inherited=${inherited} live=${!!state.theme.paletteSource} previewFont=${previewFont}
-          scopePicker=${html`<label className="plug-field"><span className="plug-label">Apply to</span>
-            <select id="plug-background-scope" className="plug-select" value=${scope} onChange=${e => setScope(e.target.value)}>
-              <option value="all">All terminals</option>
-              <option value="machine">Machine · ${machine || 'Local'}</option>
-              ${spaceEntry && html`<option value="space">Space · ${spaceEntry.space.name || spaceEntry.space.id}</option>`}
-            </select></label>`} />
-      </div>
-    </section>`;
-  }
-
-  function BackgroundEditor({ target, saved, inherited, scopePicker, live, previewFont }) {
-    const [draft, setDraft] = useState(saved[target]);
+    const saved = state.settings.terminalBackgrounds?.all;
+    const inherited = state.layoutBackground ?? state.theme.terminalBackground;
+    const live = !!state.theme.paletteSource;
+    const [draft, setDraft] = useState(saved);
     const [saving, setSaving] = useState(false);
     const [readyPath, setReadyPath] = useState('');
     const imageReady = React.useCallback(path => setReadyPath(path), []);
-    const changed = JSON.stringify(draft) !== JSON.stringify(saved[target]);
+    const changed = JSON.stringify(draft) !== JSON.stringify(saved);
     const invalid = draft?.kind === 'image' && (!draft.path || draft.path !== readyPath);
-    const backgrounds = React.useMemo(() => {
-      const next = { ...saved };
-      if (draft) next[target] = draft;
-      else delete next[target];
-      return next;
-    }, [saved, target, draft]);
+    const backgrounds = React.useMemo(() => draft ? { all: draft } : {}, [draft]);
     useEffect(() => {
       if (!live || !changed || invalid) return;
       api.previewTerminalBackgrounds(backgrounds);
@@ -2947,10 +2921,10 @@ export default function createLayout(api) {
     const update = patch => setDraft({ ...draft, ...patch });
     function changeKind(next) {
       if (next === 'inherit') return setDraft(undefined);
-      if (saved[target]?.kind === next) return setDraft(saved[target]);
+      if (saved?.kind === next) return setDraft(saved);
       if (inherited?.kind === next) return setDraft(inherited);
-      if (next === 'image') return setDraft({ kind: next, path: '', fit: 'cover', opacity: 0.25 });
-      if (next === 'gradient') return setDraft({ kind: next, from: '#7256db', to: '#157a88', opacity: 0.35 });
+      if (next === 'image') return setDraft({ kind: next, path: '', fit: 'cover', opacity: 0.05 });
+      if (next === 'gradient') return setDraft({ kind: next, from: '#7256db', to: '#157a88', opacity: 0.05 });
       setDraft({ kind: 'plain' });
     }
     async function save() {
@@ -2959,59 +2933,61 @@ export default function createLayout(api) {
       finally { setSaving(false); }
     }
     const preview = draft || inherited;
-    return html`<div className="plug-form-grid">
-      ${scopePicker}
-      <label className="plug-field"><span className="plug-label">Background type</span>
-        <select id="plug-background-kind" className="plug-select" value=${kind} onChange=${e => changeKind(e.target.value)}>
-          <option value="inherit">${target === 'all' ? 'Layout or theme default' : 'Inherit'}</option>
-          <option value="plain">Plain</option>
-          <option value="image">Image</option>
-          <option value="gradient">Gradient</option>
-        </select>
-      </label>
-    </div>
-    ${kind === 'image' && html`<div className="plug-form-grid">
-      <div className="plug-field"><span className="plug-label">Local image</span>
-        <input hidden type="file" accept=".png,.jpg,.jpeg" id="plug-background-file" onChange=${e => {
-          const file = e.target.files[0];
-          if (file) {
-            const path = api.bridge.localFilePath(file);
-            if (path !== draft.path) setReadyPath('');
-            update({ path });
-          }
-          e.target.value = '';
-        }} />
-        <button className="plug-btn plug-background-file" title=${draft.path}
-          onClick=${() => document.getElementById('plug-background-file').click()}>
-          ${draft.path.split(/[\\/]/).pop() || 'Choose PNG or JPEG…'}
-        </button>
+    return html`<section>
+      <h3>Terminal background</h3>
+      <div className="plug-appearance-group plug-settings-pad">
+        <label className="plug-field"><span className="plug-label">Background type</span>
+          <select id="plug-background-kind" className="plug-select" value=${kind} onChange=${e => changeKind(e.target.value)}>
+            <option value="inherit">Layout or theme default</option>
+            <option value="plain">Plain</option>
+            <option value="image">Image</option>
+            <option value="gradient">Gradient</option>
+          </select>
+        </label>
+        ${kind === 'image' && html`<div className="plug-form-grid">
+          <div className="plug-field"><span className="plug-label">Local image</span>
+            <input hidden type="file" accept=".png,.jpg,.jpeg" id="plug-background-file" onChange=${e => {
+              const file = e.target.files[0];
+              if (file) {
+                const path = api.bridge.localFilePath(file);
+                if (path !== draft.path) setReadyPath('');
+                update({ path });
+              }
+              e.target.value = '';
+            }} />
+            <button className="plug-btn plug-background-file" title=${draft.path}
+              onClick=${() => document.getElementById('plug-background-file').click()}>
+              ${draft.path.split(/[\\/]/).pop() || 'Choose PNG or JPEG…'}
+            </button>
+          </div>
+          <label className="plug-field"><span className="plug-label">Fit</span>
+            <select className="plug-select" value=${draft.fit} onChange=${e => update({ fit: e.target.value })}>
+              <option value="cover">Cover</option><option value="contain">Contain</option>
+              <option value="stretch">Stretch</option><option value="tile">Tile</option>
+            </select>
+          </label>
+        </div>`}
+        ${kind === 'gradient' && html`<div className="plug-form-grid">
+          ${['from', 'to'].map(field => html`<label key=${field} className="plug-field">
+            <span className="plug-label">${field === 'from' ? 'From' : 'To'}</span>
+            <input type="color" className="plug-input" value=${draft[field]} onInput=${e => update({ [field]: e.target.value })} />
+          </label>`)}
+        </div>`}
+        ${(kind === 'image' || kind === 'gradient') && html`<label className="plug-field">
+          <span className="plug-label">Opacity · ${Math.round(draft.opacity * 100)}%</span>
+          <input type="range" min="0" max="100" value=${Math.round(draft.opacity * 100)}
+            onInput=${e => update({ opacity: Number(e.target.value) / 100 })} />
+        </label>`}
+        <div className="plug-background-preview" aria-label="Background preview"
+          style=${previewFont}>
+          ${preview && html`<${api.TerminalBackdrop} value=${preview} onImageReady=${imageReady} />`}
+          <div style=${{position:'relative'}}><span style=${{color:'var(--plug-accent)'}}>~/project › </span>git status<br />On branch main</div>
+        </div>
+        <div className="plug-settings-actions">
+          <button className="plug-btn primary" disabled=${saving || invalid || !changed} onClick=${save}>Save background</button>
+        </div>
       </div>
-      <label className="plug-field"><span className="plug-label">Fit</span>
-        <select className="plug-select" value=${draft.fit} onChange=${e => update({ fit: e.target.value })}>
-          <option value="cover">Cover</option><option value="contain">Contain</option>
-          <option value="stretch">Stretch</option><option value="tile">Tile</option>
-        </select>
-      </label>
-    </div>`}
-    ${kind === 'gradient' && html`<div className="plug-form-grid">
-      ${['from', 'to'].map(field => html`<label key=${field} className="plug-field">
-        <span className="plug-label">${field === 'from' ? 'From' : 'To'}</span>
-        <input type="color" className="plug-input" value=${draft[field]} onInput=${e => update({ [field]: e.target.value })} />
-      </label>`)}
-    </div>`}
-    ${(kind === 'image' || kind === 'gradient') && html`<label className="plug-field">
-      <span className="plug-label">Opacity · ${Math.round(draft.opacity * 100)}%</span>
-      <input type="range" min="0" max="100" value=${Math.round(draft.opacity * 100)}
-        onInput=${e => update({ opacity: Number(e.target.value) / 100 })} />
-    </label>`}
-    <div className="plug-background-preview" aria-label="Background preview"
-      style=${previewFont}>
-      ${preview && html`<${api.TerminalBackdrop} value=${preview} onImageReady=${imageReady} />`}
-      <div style=${{position:'relative'}}><span style=${{color:'var(--plug-accent)'}}>~/project › </span>git status<br />On branch main</div>
-    </div>
-    <div className="plug-settings-actions">
-      <button className="plug-btn primary" disabled=${saving || invalid || !changed} onClick=${save}>Save background</button>
-    </div>`;
+    </section>`;
   }
 
   function SearchOverlays({ revealWorkspace }) {
@@ -3137,7 +3113,7 @@ export default function createLayout(api) {
       ...notificationEvents.map(([event, label, keywords]) => setting('notifications', label, 'Choose and preview a sound',
         [keywords, 'sound tone preview', ...api.notificationSounds].join(' '), '#plug-sound-' + CSS.escape(event))),
       setting('appearance', 'Zoom', 'Change interface zoom', 'scale interface size appearance', '.plug-appearance-zoom'),
-      setting('appearance', 'Terminal background', 'Set a background for all terminals, a machine or a Space', 'wallpaper image gradient opacity tile fit', '#plug-background-kind'),
+      setting('appearance', 'Terminal background', 'Set one background for all terminals', 'wallpaper image gradient opacity tile fit', '#plug-background-kind'),
       setting('appearance', 'Terminal font family', 'Font used by terminal surfaces', 'font fonts mono monospace typography terminal', '.plug-font-trigger'),
       setting('appearance', 'Terminal font size', 'Font size for terminals', 'font px typography terminal', '#plug-font-size'),
       ...layouts.map((m) => setting('appearance', `Layout: ${m.title}`, m.id, `${m.description || ''} layout`, '#plug-userLayouts')),
@@ -3318,7 +3294,7 @@ export default function createLayout(api) {
                     folder="userLayouts" onChange=${layout => void api.setSettings({ layout }).then(() => api.openOverlay(null))} />
                   <${AppearancePicker} label="Theme" items=${themes} selected=${state.themeId || settings.theme}
                     folder="userThemes" onChange=${theme => void api.setSettings({ theme })} />
-                  ${state.theme.paletteSource && html`<div className="plug-hint">Colors follow the background image of the active Space. Choose an image under Terminal background below.</div>`}
+                  ${state.theme.paletteSource && html`<div className="plug-hint">Colors follow the terminal background image. Choose an image under Terminal background below.</div>`}
                   <${ThemeHue} value=${state.themeHue ?? 0} disabled=${state.themeId === 'kernel-fallback'} />
                 </div>
               </section>

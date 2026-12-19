@@ -12,12 +12,10 @@ export function isTerminalBackground(input: unknown): input is TerminalBackgroun
     ['cover', 'contain', 'stretch', 'tile'].includes(value.fit);
 }
 
-export function readBackgrounds(input: unknown): Record<string, TerminalBackground> {
-  const backgrounds: Record<string, TerminalBackground> = {};
-  if (input && typeof input === 'object') {
-    for (const [key, value] of Object.entries(input)) {
-      if (/^(all|machine:.*|space:.+)$/.test(key) && isTerminalBackground(value)) backgrounds[key] = value;
-    }
+export function readBackgrounds(input: unknown): { all?: TerminalBackground } {
+  // Older settings also contained machine and Space keys. Only the client default applies.
+  if (input && typeof input === 'object' && 'all' in input && isTerminalBackground(input.all)) {
+    return { all: input.all };
   }
-  return backgrounds;
+  return {};
 }

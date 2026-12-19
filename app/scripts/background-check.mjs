@@ -35,7 +35,8 @@ try {
   assert.equal(await cdp.evaluate('getComputedStyle(' + surface + ').backgroundColor'), 'rgba(0, 0, 0, 0)');
   const file = join(run.screensDir, 'sample.png');
   await cdp.screenshot(file);
-  await choose('scope', 'space');
+  assert.equal(await cdp.evaluate("!!document.querySelector('#plug-background-scope')"),false);
+  assert.equal(await cdp.evaluate(layer + '.style.opacity'),'0.05');
   await choose('kind', 'image');
   const {root} = await cdp.send('DOM.getDocument');
   const {nodeId} = await cdp.send('DOM.querySelector', {nodeId:root.nodeId, selector:'#plug-background-file'});
@@ -63,7 +64,11 @@ try {
     })()`);
     await cdp.waitFor(preview + ".style.backgroundSize === '" + size + "'");
   }
+  assert.equal(await cdp.evaluate(layer + '.style.opacity'),'0.05');
   await choose('kind', 'inherit');
+  await save();
+  await cdp.waitFor('!'+layer);
+  await choose('kind','gradient');
   await save();
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('gradient')");
   assert.equal(await cdp.evaluate(surface + '.dataset.instanceId'), instance);
@@ -106,8 +111,7 @@ try {
   await cdp.waitFor("api.getState().settings.terminalBackgrounds.all.kind==='image'");
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
   assert.deepEqual(await cdp.evaluate('api.getState().settings.terminalBackgrounds'), {
-    all:{kind:'image',path,opacity:0.25,fit:'cover'},
-    'machine:other':{kind:'plain'}, 'space:other':{kind:'plain'},
+    all:{kind:'image',path,opacity:0.05,fit:'cover'},
   });
   assert.equal(await cdp.evaluate(surface + '.dataset.instanceId'),instance);
   const other = join(run.runDir,'Other.png');
@@ -126,14 +130,13 @@ try {
   await cdp.evaluate(`api.setSettings({theme:${JSON.stringify(id)}})`);
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
   await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(accent));
-  const scoped = await cdp.evaluate("api.getState().settings.terminalBackgrounds");
-  const scope = await cdp.evaluate("'space:'+api.getActiveContext().spaceEntry.key");
-  const setScope = value => cdp.evaluate('api.setSettings({terminalBackgrounds:'+JSON.stringify(value)+'})');
-  await setScope({...scoped,[scope]:{...scoped.all,path:other}});
+  const saved = await cdp.evaluate("api.getState().settings.terminalBackgrounds.all");
+  const setImage = path => cdp.evaluate('api.setSettings({terminalBackgrounds:{all:'+JSON.stringify({...saved,path})+'}})');
+  await setImage(other);
   await cdp.waitFor("api.getState().theme.colorScheme==='light'");
-  await setScope({...scoped,[scope]:{...scoped.all,path:invalid}});
+  await setImage(invalid);
   await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(fallback));
-  await setScope(scoped);
+  await setImage(path);
   await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(accent));
   assert.equal(await cdp.evaluate(surface + '.dataset.instanceId'),instance);
   await host.close();

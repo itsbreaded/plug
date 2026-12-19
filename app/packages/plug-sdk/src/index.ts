@@ -166,7 +166,7 @@ export interface Settings {
   theme: string;
   appearanceOverrides?: string[];
   themeHue?: Record<string, number>;
-  terminalBackgrounds?: Record<string, TerminalBackground>;
+  terminalBackgrounds?: { all?: TerminalBackground };
   terminalFontSize: number;
   terminalFontFamily: string;
   sidebarWidth: number;

@@ -469,9 +469,7 @@ function TitleBar(): React.ReactElement {
 
 export function KernelRoot({ kernel }: { kernel: Kernel }): React.ReactElement {
   const state = useSyncExternalStore(kernel.subscribe, () => kernel.getState());
-  const { machine, spaceEntry } = kernel.getActiveContext();
-  const background = resolveBackground(state.previewBackgrounds ?? state.settings.terminalBackgrounds, machine, spaceEntry?.key)
-    ?? state.layoutBackground ?? state.theme.terminalBackground;
+  const background = resolveBackground(state);
   const image = useBackgroundImage(state.theme.paletteSource && background?.kind === 'image' ? background.path : '');
   useEffect(() => {
     kernel.setBackgroundPalette(image?.decoded && sampleArtwork(image.decoded));
