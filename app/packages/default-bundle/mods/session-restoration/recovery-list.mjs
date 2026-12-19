@@ -1,3 +1,5 @@
+import { forms } from './generated/bundled-ui.js';
+
 const states = {
   kept: { label: 'Enabled', color: 'var(--plug-done)' },
   shell: { label: 'Check pane', color: 'var(--plug-blocked)' },
@@ -9,6 +11,7 @@ const states = {
 
 export function RecoveryList({ ctx, panes, onCheck }) {
   const { html } = ctx;
+  const { Button } = forms(ctx.React);
   return html`<div>
     <p style=${{margin:'10px 0 4px'}}><strong>Enabled</strong> applies to the terminal. Without a registered conversation, the terminal reopens as a shell.</p>
     <details>
@@ -36,8 +39,8 @@ export function RecoveryList({ ctx, panes, onCheck }) {
                 ${pane.manualCommand && html`<code style=${{display:'block', userSelect:'all', marginTop:3}}>${pane.manualCommand}</code>`}
               </span>
               ${pane.status === 'shell' && onCheck
-                ? html`<button type="button" className="plug-btn" style=${{ color:state.color }}
-                    aria-label=${'Check pane ' + pane.address} onClick=${() => onCheck(pane)}>${state.label}</button>`
+                ? html`<${Button} style=${{ color:state.color }}
+                    aria-label=${'Check pane ' + pane.address} onClick=${() => onCheck(pane)}>${state.label}<//>`
                 : html`<span style=${{ display:'flex', alignItems:'center', gap:7 }}>
                 <span aria-hidden="true" style=${{ width:7, height:7, borderRadius:'50%', background:state.color }}></span>
                 ${state.label}

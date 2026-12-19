@@ -1,3 +1,4 @@
+import { formCss } from './generated/bundled-ui.js';
 import { HerdrKit } from './herdr-kit.mjs';
 import { RecoveryList } from './recovery-list.mjs';
 
@@ -249,12 +250,15 @@ export function checkPane(ctx, pane, dismiss) {
   ctx.api.focusPane(space.key, pane.tabId, pane.paneId);
 }
 
+const styles = '@scope ([data-recovery-panel]) {' + formCss + '}';
+
 function RecoveryPanel({ ctx, dismiss }) {
   const world = ctx.api.useWorld();
   const state = observations.get(ctx);
   const persisted = ctx.React.useSyncExternalStore(state.subscribe, state.persisted);
   const panes = recoveryStatus(world, undefined, state.history, disabledAgents(ctx));
-  return ctx.html`<div>
+  return ctx.html`<div data-recovery-panel="">
+    <style>${styles}</style>
     ${!persisted && ctx.html`<p role="status">Plug cannot save recovery hints. New hints are available only in this window until the plugin reloads. Core terminal recovery is unchanged.</p>`}
     ${panes.length ? ctx.html`<${RecoveryList} ctx=${ctx} panes=${panes} onCheck=${dismiss && (pane => checkPane(ctx, pane, dismiss))} />`
       : ctx.html`<p>${world.connected ? 'No panes to check.' : 'Could not connect to herdr-core.'}</p>`}
@@ -265,10 +269,13 @@ function RecoverySettings({ ctx }) {
   const settings = [...disabledAgents(ctx)].join(',');
   // Apply changes even when no new terminal snapshot arrives.
   ctx.React.useEffect(() => observations.get(ctx)?.refresh(), [ctx, settings]);
-  return ctx.html`<div className="plug-settings-pad plug-hint">
-    Turn off an agent to clear its recovery hints and let another plugin handle it.
-    This does not change automatic recovery by herdr-core.
-    ${navigator.platform.startsWith('Win') && ctx.html`<${HerdrKit} ctx=${ctx} />`}
+  return ctx.html`<div data-recovery-panel="">
+    <style>${styles}</style>
+    <div className="plug-settings-pad plug-hint">
+      Turn off an agent to clear its recovery hints and let another plugin handle it.
+      This does not change automatic recovery by herdr-core.
+      ${navigator.platform.startsWith('Win') && ctx.html`<${HerdrKit} ctx=${ctx} />`}
+    </div>
   </div>`;
 }
 

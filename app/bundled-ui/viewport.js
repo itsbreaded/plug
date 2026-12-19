@@ -22,6 +22,28 @@ export function target() {
   };
 }
 
+export function attach(...targets) {
+  return el => {
+    for (const state of targets) {
+      state.element = el;
+      if (!el) continue;
+      if (state.pendingFocus) {
+        state.pendingFocus = false;
+        el.focus();
+      }
+      if (state.pendingSelection) {
+        el.setSelectionRange(...state.pendingSelection);
+        state.pendingSelection = null;
+      }
+      if (state.pendingScroll) {
+        const args = state.pendingScroll;
+        state.pendingScroll = null;
+        state.scroll_to_item(...args);
+      }
+    }
+  };
+}
+
 export function viewport(React, { Group, Panel, Separator, useVirtualizer }, invoke) {
   const { createElement: h, cloneElement, useLayoutEffect, useRef } = React;
   function VirtualList({ ref, count, height, rowKey, build, onItemClick, style, ...props }) {

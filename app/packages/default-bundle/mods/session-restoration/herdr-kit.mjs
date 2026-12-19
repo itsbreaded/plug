@@ -1,3 +1,5 @@
+import { forms } from './generated/bundled-ui.js';
+
 // Delegate to the user's kit. It owns the hooks, shell loader and records.
 const supported = id => ['codex', 'claude', 'shell:ps5', 'shell:ps7'].includes(id) ||
   /^hermes:[a-z0-9_.-]+$/i.test(id);
@@ -59,6 +61,7 @@ export async function applyKit(ctx, kit, unit, action) {
 
 export function HerdrKit({ ctx }) {
   const { html, React } = ctx;
+  const { Button } = forms(ctx.React);
   const [kit, setKit] = React.useState(null);
   const [review, setReview] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
@@ -84,8 +87,8 @@ export function HerdrKit({ ctx }) {
     <p>Use a trusted MultiAgent Session Resume kit for Codex, Claude Code or Hermes on Windows. Pi and OMP already use native recovery. These settings affect Herdr and Plug.
       Turning off hints above does not uninstall shared hooks.</p>
     <div className="plug-form-row">
-      <button className="plug-btn small" disabled=${busy} onClick=${() => perform(null)}>${kit ? 'Refresh' : 'Check Herdr kit'}</button>
-      <button className="plug-btn small" disabled=${busy} onClick=${() => perform(null, true)}>Choose kit folder</button>
+      <${Button} variant="small" disabled=${busy} onClick=${() => perform(null)}>${kit ? 'Refresh' : 'Check Herdr kit'}<//>
+      <${Button} variant="small" disabled=${busy} onClick=${() => perform(null, true)}>Choose kit folder<//>
     </div>
     ${(busy || message) && html`<p role="status">${busy ? 'Checking shared installation...' : message}</p>`}
     ${kit && html`<div>
@@ -95,16 +98,16 @@ export function HerdrKit({ ctx }) {
       ${kit.units.map(unit => html`<div data-recovery-unit=${unit.id} key=${unit.id} style=${{marginTop:12}}>
         <div className="plug-form-row"><strong>${unit.label}</strong> ${unit.state}
           ${actions(unit, kit.runtime, enabledFor(ctx, unit.id)).map(action => html`
-            <button key=${action} className="plug-btn small" disabled=${busy}
-              onClick=${() => setReview({ unit, action })}>${action}</button>`)}
+            <${Button} key=${action} variant="small" disabled=${busy}
+              onClick=${() => setReview({ unit, action })}>${action}<//>`)}
         </div>
         <div>${unit.detail}</div>
         ${review?.unit === unit && html`<div>
           <p>${review.action} shared hooks in ${unit.target}.</p>
           ${review.action !== 'Remove' ? html`<p>The installer also writes ${kit.runtime.files.map(file => file.path).join(' and ')}.</p>`
             : html`<p>Other clients lose this hook too. Saved records and runtime files remain.</p>`}
-          <button className="plug-btn small" onClick=${() => perform(review)}>Confirm ${review.action.toLowerCase()}</button>
-          <button className="plug-btn small" onClick=${() => setReview(null)}>Cancel</button>
+          <${Button} variant="small" onClick=${() => perform(review)}>Confirm ${review.action.toLowerCase()}<//>
+          <${Button} variant="small" onClick=${() => setReview(null)}>Cancel<//>
         </div>`}
       </div>`)}
     </div>`}

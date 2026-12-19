@@ -271,6 +271,10 @@ try {
   await cdp.send('Input.insertText', { text: 'mast' });
   await wait(into + "?.querySelector('input')?.value === 'mast'");
   await wait(select('ref-refs/heads/master'));
+  await cdp.evaluate(into + ` .querySelector('input').dispatchEvent(
+    new KeyboardEvent('keydown', { key:'Escape', bubbles:true, isComposing:true }))`);
+  await sleep(100);
+  assert.ok(await cdp.evaluate('!!' + select('compare-ref-options')));
   await cdp.key('ArrowDown', 'ArrowDown', 40);
   await cdp.key('Enter', 'Enter', 13);
   await wait('!' + select('compare-ref-options'));

@@ -27,6 +27,7 @@ export function forms(React) {
 }
 
 export const formCss = `
+.plug-settings-pad { padding:13px; display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
 .plug-field { display:flex; flex-direction:column; gap:5px; }
 :is(.plug-input,.plug-select,.plug-btn) { box-sizing:border-box; min-width:0; margin:0; font-family:var(--plug-font-ui); line-height:16px; }
 .plug-settings-actions { display:flex; gap:8px; align-items:center; justify-content:flex-end; flex-wrap:wrap; }

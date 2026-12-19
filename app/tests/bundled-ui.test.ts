@@ -2,8 +2,8 @@ import { expect, it, vi } from 'vitest';
 import * as React from 'react';
 import { forms } from '../bundled-ui/forms.js';
 import { layers } from '../bundled-ui/layers.js';
-import { searchPicker, treeKey } from '../bundled-ui/navigation.js';
-import { target } from '../bundled-ui/viewport.js';
+import { pickerStyle, searchPicker, treeKey } from '../bundled-ui/navigation.js';
+import { attach, target } from '../bundled-ui/viewport.js';
 
 it('keeps inputs and native dialogs mounted when a consumer rerenders', () => {
   expect(forms(React).Field).toBe(forms(React).Field);
@@ -17,6 +17,11 @@ it('keeps inputs and native dialogs mounted when a consumer rerenders', () => {
   expect(event.preventDefault).not.toHaveBeenCalled();
   button.props.onKeyDown({ ...event, repeat: true });
   expect(event.preventDefault).toHaveBeenCalledOnce();
+});
+
+it('uses the theme surface when the caller has no custom popover color', () => {
+  const theme = { raised:'#abc', border:'#bbb', foreground:'#000' };
+  expect(pickerStyle(theme, { left:1, top:2, width:300 }).background).toBe(theme.raised);
 });
 
 it('keeps feature identities and pointer selection separate from the search label', () => {
@@ -61,10 +66,31 @@ it('navigates visible tree nodes and scrolls past noninteractive rows', () => {
   expect(scroll.pendingScroll).toEqual([2, 'nearest']);
 });
 
+it('delivers queued focus and scroll once, including after a viewport remount', () => {
+  const state = target();
+  const ref = attach(state);
+  const row = { scrollIntoView: vi.fn() };
+  const el = { focus: vi.fn(), children: [row] };
+  state.focus();
+  state.scroll_to_item(0, 'center');
+  ref(el);
+  expect(el.focus).toHaveBeenCalledOnce();
+  expect(row.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+  ref(null);
+  state.focus();
+  expect(el.focus).toHaveBeenCalledOnce();
+  ref(el);
+  expect(el.focus).toHaveBeenCalledTimes(2);
+  expect(row.scrollIntoView).toHaveBeenCalledOnce();
+});
+
 it('packages only local UI dependencies for each entry', async () => {
+  const recovery = await import('../packages/default-bundle/mods/session-restoration/generated/bundled-ui.js');
   const jira = await import('../packages/default-bundle/mods/jira/generated/bundled-ui.js');
   const layout = await import('../packages/default-bundle/layouts/default/generated/bundled-ui.js');
   const files = await import('../packages/default-bundle/mods/files-git/generated/bundled-ui.js');
+  expect(Object.keys(recovery).sort()).toEqual(['formCss', 'forms']);
+  expect(recovery.formCss).toBe(jira.formCss);
   expect(Object.keys(jira).sort()).toEqual(['formCss', 'forms']);
   expect(layout.searchPicker).toBeTypeOf('function');
   expect(files.searchPicker).toBeTypeOf('function');

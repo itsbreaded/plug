@@ -18,6 +18,7 @@ export const styles = `
   border:1px solid var(--plug-border); border-radius:9px; background:var(--plug-raised);
   color:var(--plug-foreground); box-shadow:0 8px 26px var(--plug-shadow); font-size:13px;
 }
+@scope ([data-files-git]) {
 .fg-settings :is(header, footer, .fg-row, .fg-actions, .fg-choice) { display:flex; align-items:center; gap:6px; }
 .fg-settings :is(header, .fg-row) { justify-content:space-between; }
 .fg-settings :is(header, footer, section) { padding:11px 14px; }
@@ -34,6 +35,7 @@ export const styles = `
 @container (max-width:320px) {
   .fg-settings .fg-row { flex-direction:column; align-items:stretch; }
   .fg-settings :is(select, .fg-choice) { width:100%; }
+}
 }
 @keyframes files-spin { to { transform: rotate(360deg); } }
 [data-files-git] [style*="--fg-hover-background"]:hover { background: var(--fg-hover-background) !important; }

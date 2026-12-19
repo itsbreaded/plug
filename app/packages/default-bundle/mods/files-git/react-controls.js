@@ -1,5 +1,5 @@
 import { sourceEditor } from './source-editor.js';
-import { forms, navigation, target, viewport } from './generated/bundled-ui.js';
+import { attach, forms, navigation, target, viewport } from './generated/bundled-ui.js';
 
 export function controls(ctx, cx, icon, libraries, getDocument) {
   const { React } = ctx;
@@ -19,28 +19,6 @@ export function controls(ctx, cx, icon, libraries, getDocument) {
   }
   cx.focus_next = () => cycle(1);
   cx.focus_prev = () => cycle(-1);
-
-  function attach(...targets) {
-    return el => {
-      for (const state of targets) {
-        state.element = el;
-        if (!el) continue;
-        if (state.pendingFocus) {
-          state.pendingFocus = false;
-          el.focus();
-        }
-        if (state.pendingSelection) {
-          el.setSelectionRange(...state.pendingSelection);
-          state.pendingSelection = null;
-        }
-        if (state.pendingScroll) {
-          const args = state.pendingScroll;
-          state.pendingScroll = null;
-          state.scroll_to_item(...args);
-        }
-      }
-    };
-  }
 
   function fieldState(options = {}) {
     const events = {};
@@ -101,6 +79,7 @@ export function controls(ctx, cx, icon, libraries, getDocument) {
 
   function bind(fn, button) {
     return e => {
+      if (e.key && e.nativeEvent?.isComposing) return;
       if (button && button !== ['left', 'middle', 'right'][e.button]) return;
       const box = e.currentTarget.getBoundingClientRect();
       const modifiers = { control: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, platform: e.metaKey };

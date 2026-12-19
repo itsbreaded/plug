@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { cpSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, renameSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 
@@ -21,10 +21,9 @@ if (kit) {
   run.env.HERMES_HOME = join(run.env.USERPROFILE, '.hermes');
 }
 const dir = join(run.appHome, 'mods', 'long-list');
-mkdirSync(dir, { recursive: true });
-copyFileSync(join(appDir, 'packages/default-bundle/mods/session-restoration/recovery-list.mjs'), join(dir, 'recovery-list.mjs'));
-copyFileSync(join(appDir, 'packages/default-bundle/mods/session-restoration/herdr-kit.mjs'), join(dir, 'herdr-kit.mjs'));
-copyFileSync(join(appDir, 'packages/default-bundle/mods/session-restoration/main.js'), join(dir, 'service.js'));
+const source = join(appDir, 'packages/default-bundle/mods/session-restoration');
+cpSync(source, dir, { recursive: true });
+renameSync(join(dir, 'main.js'), join(dir, 'service.js'));
 writeFileSync(join(dir, 'mod.json'), JSON.stringify({
   id: 'long-list', title: 'Session Restoration',
   description: 'Recovery list fixture.\n' + 'Long description with plenty of detail. '.repeat(40) + 'x'.repeat(300),

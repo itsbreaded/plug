@@ -33,7 +33,7 @@ export function pickerStyle(palette, { left, top, width, position = 'absolute' }
     maxHeight: typeof top === 'number' ? 'min(' + limit + 'px, calc(100% - ' + (top + 8) + 'px))' : limit,
     maxWidth: '100%', overflowY: 'auto', overscrollBehavior: 'contain',
     border: '1px solid ' + palette.border, borderRadius: 6, boxShadow: '0 4px 14px var(--plug-shadow)',
-    background: palette.popover, color: palette.foreground, fontSize: 12, fontWeight: 400, padding: 6, gap: 4,
+    background: palette.popover ?? palette.raised, color: palette.foreground, fontSize: 12, fontWeight: 400, padding: 6, gap: 4,
   };
 }
 

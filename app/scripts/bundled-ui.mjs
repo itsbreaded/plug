@@ -24,7 +24,7 @@ execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.inva
   '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Table'], { cwd: run.workDir, windowsHide: true });
 fs.mkdirSync(join(run.appHome, 'layouts'), { recursive:true });
 fs.writeFileSync(join(run.appHome, 'layouts/bare.js'), `
-  export const pluginSlots = ['settings.plugin', 'workspace.right'];
+  export const pluginSlots = ['settings.plugin', 'workspace.right', 'plugin.info'];
   export default function create(api) {
     return function Bare() {
       api.useKernelState();
@@ -33,7 +33,8 @@ fs.writeFileSync(join(run.appHome, 'layouts/bare.js'), `
         address:active.address, tabKey:active.tabEntry?.tabKey, paneId:active.pane?.id };
       const h = api.React.createElement;
       return h('main',{ id:'bare', style:{display:'flex',width:'100vw',height:'100vh'} },
-        h('div',{style:{width:'50%'}},api.renderPluginPanels('settings.plugin')),
+        h('div',{style:{width:'50%'}},api.renderPluginPanels('settings.plugin'),
+          api.renderPluginPanels('plugin.info', { dismiss: () => {} })),
         h('div',{style:{width:'50%'}},api.renderPluginPanels('workspace.right',placement)));
     };
   }
@@ -219,6 +220,13 @@ try {
   await ev("document.activeElement.blur()");
   assert.deepEqual(await ev("styleOf(q('[name=site]'))"),references.light);
   assert.deepEqual(await ev('styleOf(' + filter + ')'),references.light);
+  await wait("document.querySelectorAll('[data-recovery-panel]').length === 2");
+  assert.ok(await ev("[...document.querySelectorAll('[data-recovery-panel]')].every(p => p.querySelector('style')?.sheet.cssRules.length)"));
+  assert.equal(await ev("getComputedStyle(q('[data-recovery-panel] .plug-settings-pad')).padding"), '13px');
+  if (process.platform === 'win32') {
+    await ev("q('[data-recovery-kit]').open = true");
+    assert.equal(await ev("getComputedStyle(q('[data-recovery-kit] button')).padding"), '3px 8px');
+  }
   await capture(cdp,'bare',1280);
   await ev("window.jiraInput=q('#jira-prefix'); jiraInput.focus(); true");
   await cdp.send('Input.insertText',{text:'TEST'});

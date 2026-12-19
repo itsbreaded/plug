@@ -182,7 +182,6 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-settings-page .plug-hint, .plug-settings-page .plug-list-row-sub { font-size:11px; color:var(--plug-muted); line-height:1.5; }
 .plug-settings-page .plug-field { min-width:0; }
 :is(.plug-settings-page, .plug-appearance) .plug-form-grid { grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); }
-.plug-settings-pad { padding:13px; display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
 .plug-settings-value { color:var(--plug-muted); overflow-wrap:anywhere; min-width:0; text-align:right; }
 .plug-settings-code { font-family:var(--plug-font-mono); font-size:11px; user-select:text; overflow-wrap:anywhere; }
 .plug-settings-page summary { cursor:pointer; }
