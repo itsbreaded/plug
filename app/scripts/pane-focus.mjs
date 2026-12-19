@@ -44,12 +44,9 @@ try {
   await sleep(90);
   assert.equal(await ev('active()'), await ev('first'));
   assert.deepEqual(await ev('playing()'), []);
-  if (await ev("typeof k.activateNote==='function'")) {
-    await ev("k.activateNote({terminalAddress:second}); true");
-  } else {
-    console.log('Notification activation unavailable in this build, testing the address route');
-    await ev("api.focusTerminalAddress(second); true");
-  }
+  await ev("window.plug.sendPluginNote('fixture',{event:'done',title:'Focus second',terminalAddress:second})");
+  await wait("!!document.querySelector('.plug-toast-action')");
+  await ev("document.querySelector('.plug-toast-action').click()");
   await wait("active()===second && playing().includes('trace')");
   await ev("k.dispatchAction('app.settings')");
   await wait("!!choice()");
@@ -69,7 +66,7 @@ try {
 
   assert.equal(await ev('clickToggle().closest("label").textContent.trim()'), 'Hide direct pane clicks');
   assert.equal(await ev('clickToggle().checked'), false);
-  assert.deepEqual(await ev("[...document.querySelectorAll('.plug-appearance h3')].map(h=>h.textContent)"), ['Layout and theme','Pane focus','General']);
+  assert.deepEqual(await ev("[...document.querySelectorAll('.plug-appearance h3')].map(h=>h.textContent)"), ['Layout and theme','Terminal background','Terminal font','Pane focus','General']);
   const themeSelect = "document.querySelectorAll('.plug-appearance select')[1]";
   if (await ev("[..." + themeSelect + ".options].some(o=>o.value==='cyberpunk')")) {
     await ev(themeSelect + ".value='cyberpunk';" + themeSelect + ".dispatchEvent(new Event('change',{bubbles:true}))");

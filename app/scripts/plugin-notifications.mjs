@@ -51,6 +51,12 @@ try {
   assert.equal(await ev("active()!==first && !document.querySelector('.plug-toast-action')"), true);
   await ev(`review.send({ event:'done', title:'Review finished', body:'Ready', terminalAddress:first })`);
   await wait("buildNotes.some(n=>n.source==='plugin' && n.pluginId==='review' && n.event==='done' && n.title==='Review finished' && n.terminalAddress===first)");
+  assert.ok(await ev(`(() => {
+    const { world, toasts } = k.getState();
+    const row = world.terminals.find(t => t.address === first);
+    const note = toasts.find(t => t.title === 'Review finished');
+    return note.terminalCreatedMs === row.created_ms && note.terminalOrigin?.coreId === world.coreId;
+  })()`), 'Address-only plugin notifications must capture the original terminal');
   assert.equal(await ev('!!window.leaked'), false);
   assert.equal(await ev("review.send({event:'absent',title:'Invalid'}).then(()=>false,()=>true)"), true);
   await ev("document.querySelector('.plug-toast-action').click()");

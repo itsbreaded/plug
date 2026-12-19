@@ -35,6 +35,7 @@ import type {
 import type { ComponentType } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import type { AppUpdateStatus, HostOperation, PluginDiagnostic, SecretRequest, ViewSelection } from '../../../shared/bridge';
+import { notificationTarget } from '../../../shared/notification-target';
 import { PluginHistory } from './plugin-history';
 import { AutomationError } from '../../../shared/automation-error';
 import { checkAgent, record as isAutomationRecord, validate, type CopyRequest, type RendererCall, type Target, type Schema } from '../../../shared/automation';
@@ -494,6 +495,7 @@ export class Kernel {
       tone: input.tone || 'info',
       terminalAddress: input.terminalAddress,
       terminalCreatedMs: input.terminalCreatedMs,
+      terminalOrigin: input.terminalOrigin && { ...input.terminalOrigin },
     };
     const oldest = this.state.toasts[0];
     if (this.state.toasts.length >= 6 && oldest) this.dismissToast(oldest.id);
@@ -513,9 +515,8 @@ export class Kernel {
 
   activateNote(note: ToastMessage): void {
     if (note.terminalAddress) {
-      const target = terminalForAddress(this.state.world, note.terminalAddress);
-      const current = note.terminalCreatedMs == null || target?.created_ms === note.terminalCreatedMs;
-      const pane = current && findPaneByAddress(this.state.world, note.terminalAddress, this.getActiveContext());
+      const target = notificationTarget(this.state.world, note);
+      const pane = target && findPaneByAddress(this.state.world, note.terminalAddress, this.getActiveContext());
       if (pane) {
         this.patch({ overlay: null, notificationHelper: null, notificationFocus: this.state.notificationFocus + 1 });
         const key = tabKeyOf(pane.spaceKey, pane.tabId);
@@ -523,7 +524,7 @@ export class Kernel {
           this.updateView((view) => { view.zoomed[key] = null; return view; });
         }
         this.focusPane(pane.spaceKey, pane.tabId, pane.paneId, true);
-      } else if (current && target?.parent && target.state === 'live') {
+      } else if (target?.parent) {
         this.patch({ overlay: null, notificationHelper: target, notificationFocus: this.state.notificationFocus + 1 });
       }
     }

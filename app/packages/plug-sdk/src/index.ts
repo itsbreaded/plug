@@ -237,6 +237,7 @@ export interface BootstrapInfo {
 }
 
 export interface ToastMessage {
+  terminalOrigin?: { coreId: string; peerId: string | null };
   terminalCreatedMs?: number;
   id: string;
   title: string;
@@ -245,7 +246,7 @@ export interface ToastMessage {
   terminalAddress?: string;
 }
 
-export type PluginNotification = Omit<ToastMessage, 'id'> & { event: string };
+export type PluginNotification = Omit<ToastMessage, 'id' | 'terminalOrigin'> & { event: string };
 export type DeliveredNotification = ToastMessage & (
   | { source: 'terminal'; event: NotificationEvent }
   | { source: 'plugin'; pluginId: string; event: string }

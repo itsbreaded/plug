@@ -201,7 +201,11 @@ export default {
 
 Sending an undeclared event rejects. Plug shows a toast and, when unfocused on a
 supported system, a native notification with the selected sound. The optional
-`terminalAddress` makes clicks focus that terminal if still open. The visual `tone`
+`terminalAddress` makes clicks follow a live terminal across pane moves. Supply
+`terminalCreatedMs` from the original snapshot for delayed work. Otherwise Plug
+uses the terminal present at delivery. Plug records the core and peer IDs in
+`terminalOrigin` and checks them again before focusing. A disconnected machine,
+unavailable layout, closed terminal or reused address prevents focus. The visual `tone`
 is one of `info`, `success`, `warning` or `error`.
 
 Subscribers receive new deliveries from terminals (`done`, `blocked`, `error`, `exit`),

@@ -670,7 +670,10 @@ try {
   await ev("document.querySelector('.plug-tab.active').click()");
   await wait('!!document.querySelector(".plug-pane.active .plug-agent-status.idle")', 'reselect active Tab');
   assert.deepEqual(await indicators(), ['Idle', 'Done'], 'unseen sibling still contributes Done');
-  await ev(`k.focusTerminalAddress(${JSON.stringify(left)}); true`);
+  await ev(`window.plug.sendPluginNote('fixture',{event:'done',title:'Select remote sibling',terminalAddress:${JSON.stringify(left)}})`);
+  await wait("k.getState().toasts.some(t=>t.title==='Select remote sibling' && t.terminalOrigin?.peerId)", 'remote notification identity');
+  await ev("[...document.querySelectorAll('.plug-toast-action')].find(b=>b.innerText.includes('Select remote sibling')).click()");
+  await wait(`ctx().address===${JSON.stringify(left)}`, 'notification focuses the remote sibling');
   await wait('!!document.querySelector(".plug-tab.active .plug-agent-status.idle")', 'both completions acknowledged');
   assert.deepEqual(await indicators(), ['Idle', 'Idle']);
   assert.equal(await ev(`k.getState().world.terminals.filter(t=>${JSON.stringify([left,right])}.includes(t.address) && t.status?.state==='done').length`), 2);

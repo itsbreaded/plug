@@ -1,4 +1,5 @@
 import { unixCoreSocket } from './unix-core';
+import { bindNotification, notificationTarget } from '../shared/notification-target';
 import { notificationAudio, pluginNotificationKey } from '../shared/notification-sounds';
 import { terminalWebUrl } from '../shared/terminal-link';
 import fs from 'node:fs';
@@ -460,7 +461,8 @@ async function bootstrap(): Promise<void> {
   world.on('terminal-note', ({ category, ...note }: Omit<ToastMessage, 'id'> & { category: NotificationEvent }) => {
     deliverNote({ ...note, source: 'terminal', event: category, id: randomUUID() });
   });
-  function deliverNote(toast: Exclude<DeliveredNotification, { source: 'automation' }>) {
+  function deliverNote(input: Exclude<DeliveredNotification, { source: 'automation' }>) {
+    const toast = bindNotification(world.getSnapshot(), input);
     const category = toast.source === 'plugin' ? pluginNotificationKey(toast.pluginId, toast.event) : toast.event;
     send('plug:note', toast);
     try {
@@ -483,7 +485,8 @@ async function bootstrap(): Promise<void> {
         n.on('click', () => {
           forget();
           n.close();
-          if (mainWindow) {
+          if (toast.terminalAddress && !notificationTarget(world.getSnapshot(), toast)) return;
+          if (mainWindow && !mainWindow.isDestroyed()) {
             if (mainWindow.isMinimized()) mainWindow.restore();
             mainWindow.show();
             mainWindow.focus();
