@@ -109,6 +109,15 @@ Rows with `source: "screen"` and `fresh: false` are observations only. They cann
 
 ## Plugin panes
 
+Read `local.focusedSurface` in `plug session snapshot --json` or `focused.focusedSurface` in `plug context --json` to identify the active element in the main window. Check the adjacent `windowFocused` flag separately because an inactive window can retain an active element. The selected shared pane remains the target of `--focused` even when a plugin has keyboard focus.
+
+| Kind | Reported identity |
+| --- | --- |
+| `plugin` | Mounted panel's local pane ID, owner, contribution, placement and optional item ID |
+| `terminal` | Qualified terminal address and pane ID when supplied by the Layout |
+| `layout` | Layout ID for other controls |
+| Null surface | No element has focus inside the document |
+
 Use `plug plugin pane open --owner <plugin> --contribution <id> --json` to open a panel. Omit `--placement` for an overlay. The default Layout also supports these local placements.
 
 | Placement | Plugin slot | Result |

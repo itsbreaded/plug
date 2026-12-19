@@ -87,8 +87,8 @@
   },
   "session.snapshot": {
     "owner": "Broker and operating context",
-    "status": "Partial · local selection, active Tab arrangement, terminal bindings and shared structure verified",
-    "check": "Verify focused surface identity when a plugin owns keyboard input."
+    "status": "Verified local selection, active Tab arrangement, terminal bindings, shared structure and main-window focus",
+    "check": "Repeat terminal, overlay, tab, dock, zoom, blur and plugin retirement checks when focus handling changes."
   },
   "workspace.create": {
     "owner": "WorldService and shared document",

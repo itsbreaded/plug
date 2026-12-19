@@ -1987,6 +1987,28 @@ export class Kernel {
     this.patch({ overlay });
   }
 
+  // The selected shared pane can remain underneath a focused client-only panel.
+  // Report only public identities, never text, input values or DOM selectors.
+  private focusedSurface() {
+    const active = document.activeElement;
+    if (!active || active === document.body || active === document.documentElement) return null;
+    const overlay = this.getPluginOverlay();
+    if (overlay && this.pluginPaneId && active.closest('[data-plug-overlay-focus]')) {
+      return { kind: 'plugin', placement: 'overlay', paneId: this.pluginPaneId,
+        owner: overlay.pluginId, contribution: overlay.contributionId };
+    }
+    const current = (this.state.layout?.Component as LayoutAutomation | undefined)?.workspacePane?.current;
+    if (current?.element.isConnected && current.element.contains(active)) {
+      const { view, paneId, placement } = current;
+      return { kind: 'plugin', placement, paneId, owner: view.pluginId,
+        contribution: view.contributionId, itemId: view.itemId };
+    }
+    const terminal = active.closest('[data-plug-terminal-address]')?.getAttribute('data-plug-terminal-address');
+    if (terminal) return { kind: 'terminal', terminal,
+      paneId: active.closest('[data-plug-pane-id]')?.getAttribute('data-plug-pane-id') ?? null };
+    return { kind: 'layout', layout: this.state.layout?.id ?? null };
+  }
+
   private viewSelection(): ViewSelection {
     const { spaceEntry, tabEntry, pane, machine, address } = this.getActiveContext();
     return { epoch: this.selectionEpoch, machine, spaceId: spaceEntry?.space.id ?? null,
@@ -2029,7 +2051,7 @@ export class Kernel {
     if (signal.aborted) throw new AutomationError('cancelled', 'Renderer request was cancelled');
     if (!this.state.ready) throw new AutomationError('unavailable', 'Renderer is starting');
     if (method === 'selection') {
-      const selection = this.viewSelection();
+      const selection = { ...this.viewSelection(), focusedSurface: this.focusedSurface(), windowFocused: document.hasFocus() };
       if (!params.arrangement) return selection;
       const { tabEntry } = this.getActiveContext();
       const layout = this.state.layout?.Component as LayoutAutomation | undefined;
