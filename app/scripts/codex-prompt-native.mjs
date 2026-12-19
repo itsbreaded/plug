@@ -17,8 +17,12 @@ let server, origin, socketDirectory;
 const inherited = process.argv.includes('--inherited');
 assert.ok(!inherited || shared);
 const lifecycle = process.argv.includes('--lifecycle');
+const coreSend = process.argv.includes('--core-send');
+assert.ok(!coreSend || (!lifecycle && !process.argv.includes('--diagnostic')), 'Use --core-send with --shell, --template or --multiline');
 const shell = process.argv.includes('--shell');
-assert.ok(!shell || lifecycle, 'Use --shell with --lifecycle');
+const template = process.argv.includes('--template');
+assert.ok(!template || (coreSend && !shell), 'Use --template with --core-send and without --shell');
+assert.ok(!shell || lifecycle || coreSend, 'Use --shell with --lifecycle or --core-send');
 assert.ok(!lifecycle || !process.argv.includes('--multiline'));
 const titleProbe = process.argv.includes('--title-probe');
 const ends = titleProbe || process.argv.includes('--ends');
@@ -85,7 +89,7 @@ let version;
 let refusedByPolicy = false;
 try {
   const policy = promptPolicy('codex', 'win32');
-  if (multiline && !diagnostic) {
+  if (multiline && !diagnostic && !coreSend) {
     assert.throws(() => submissionSteps(policy, payload, true), /preservation is unverified/);
     refusedByPolicy = true;
     throw new Error('Native multiline acceptance is blocked by the shared policy');
@@ -117,7 +121,7 @@ supports_websockets = false
   version = spawnSync(exe, ['--version'], { env: harnessEnv, cwd: run.workDir, windowsHide: true, encoding: 'utf8', timeout: 5000 }).stdout.trim();
   core = await startIsolatedCore(run);
   const open = () => launchApp(run, { mode: 'codex-prompt',
-    packaged: lifecycle ? join(appDir, 'dist', 'Plug-win32-x64', 'Plug.exe') : undefined });
+    packaged: lifecycle || coreSend ? join(appDir, 'dist', 'Plug-win32-x64', 'Plug.exe') : undefined });
   host = await open();
   for (let i = 0; i < 50 && !fs.existsSync(join(run.appHome, 'automation-v1.json')); i++) await sleep(100);
   const verifyHook = (hooks || managed || shared) && await reviewFixture(run, host.cdp, invoke, exe, profile, { managed, turns, ends });
@@ -144,59 +148,91 @@ supports_websockets = false
     assert.ok(ready(), 'Private server did not start');
     transport = ['--remote', endpoint];
   }
-  const pane = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
-    cwd: run.workDir, argv: shell ? ['powershell.exe', '-NoLogo', '-NoProfile', '-NoExit'] : [exe, ...transport],
-    focus: true, env: {
-      CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only',
-      OPENAI_BASE_URL: `http://127.0.0.1:${model.address().port}/v1`,
-    },
-  }));
-  if (shell) {
-    await host.cdp.waitFor('window.__plug?.kernel?.getActiveAddress() === ' + JSON.stringify(pane.terminal),
-      { label: 'disposable PowerShell' });
-    invoke(['pane', 'wait-for-output', '--pane', pane.paneId, '--match', 'PS ']);
-    invoke(['pane', 'send-text', '--pane', pane.paneId, '--text', 'codex.cmd --no-daemon']);
-    invoke(['pane', 'send-keys', '--pane', pane.paneId, '--keys', 'enter']);
-  }
-  const record = `window.__plug.kernel.manager.records.get(${JSON.stringify(pane.terminal)})`;
-  await host.cdp.waitFor(`Boolean(${record}?.surface?.core && /fixture-model|›/.test(${record}.surface.getState().joinedText))`,
-    { timeoutMs: 20000, label: 'native Codex prompt' });
-  const state = until => {
-    const agent = invoke(['agent', 'wait', '--pane', pane.paneId, '--until', until, '--timeout-ms', '8000']);
-    assert.equal(agent.state, until);
-    assert.equal(agent.harness, 'codex');
-    assert.equal(agent.terminal, pane.terminal);
-    assert.equal(agent.source, 'osc7501');
-    assert.equal(agent.sessionId, null);
-    assert.equal(agent.fresh, true);
-    checks[until] = true;
-  };
-  if (lifecycle) {
-    // Startup paints the composer before core has the first OSC report.
-    await host.cdp.waitFor(`window.__plug.kernel.getState().world.terminals.some(t =>
-      t.address === ${JSON.stringify(pane.terminal)} && t.status?.app === 'codex')`, { label: 'initial OSC report' });
-    state('idle');
-  }
-  const modes = await host.cdp.evaluate(`({ bracketed: ${record}.surface.core.bracketedPaste(),
-    cursorApplication: ${record}.surface.core.cursorKeysApp(), kitty: ${record}.surface.core.kittyKeyboardFlags?.() ?? 0 })`);
-  assert.ok(modes.bracketed, 'Native multiline fixture needs bracketed paste');
-  assert.ok((modes.kitty & ~1) === 0, 'Native fixture expected legacy or disambiguation-only cursor encoding');
-  assert.equal(calls.length, 0);
-  const right = modes.cursorApplication ? '\x1bOC' : '\x1b[C';
-  const steps = (diagnostic ? diagnosticSubmissionSteps : submissionSteps)(policy, payload, modes.bracketed);
-  let burst = '';
-  for (const step of steps) {
-    if (step.type === 'paste') burst += step.bracketedPaste ? `\x1b[200~${step.text}\x1b[201~` : step.text;
-    else if (step.type === 'key' && burst && step.key === 'right') burst += right;
-    else if (step.type === 'pause') {
-      assert.ok(burst);
-      invoke(['pane', 'send-input', '--pane', pane.paneId, '--bytes', Buffer.from(burst).toString('base64')]);
-      burst = '';
-      await sleep(step.ms);
-    } else if (step.type === 'guard') {
-      assert.equal(calls.length, 0, 'Fixture submitted before the planned submit key');
-    } else if (step.type === 'key') invoke(['pane', 'send-keys', '--pane', pane.paneId, '--keys', step.key]);
-    else assert.fail(`Unexpected Codex fixture step: ${step.type}`);
+  let pane, record, state;
+  if (template) {
+    verifyNoDefaultEndpoint(run);
+    const templates = join(run.configDir, 'templates');
+    fs.mkdirSync(templates, { recursive: true });
+    // Keep this test independent of Windows environment refresh and the default Codex profile.
+    fs.writeFileSync(join(run.workDir, 'launch.cjs'), `
+      for (const key of Object.keys(process.env)) if (/^(CODEX|OPENAI)/i.test(key)) delete process.env[key];
+      process.env.CODEX_HOME = ${JSON.stringify(profile)};
+      process.env.PLUG_TEST_CODEX_TOKEN = 'fixture-only';
+      require('node:child_process').execFileSync(${JSON.stringify(exe)}, ['--no-daemon'], { stdio: 'inherit' });
+    `);
+    fs.writeFileSync(join(templates, 'fixture.md'), '---\ncommand: node launch.cjs\n---\n');
+    // Core resolves template commands through sh from the Windows registry PATH.
+    // Supply the shell only to this disposable terminal, without changing the machine.
+    const sh = process.env.PLUG_TEST_SH_DIR;
+    const env = sh ? { PATH: sh + ';' + process.env.PATH } : {};
+    pane = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
+      cwd: run.workDir, argv: ['fixture', payload], env, focus: true,
+    }));
+    checks.templateLaunched = Boolean(pane.terminal);
+  } else {
+    pane = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
+      cwd: run.workDir, argv: shell ? ['powershell.exe', '-NoLogo', '-NoProfile', '-NoExit'] : [exe, ...transport],
+      focus: true, env: {
+        CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only',
+        OPENAI_BASE_URL: `http://127.0.0.1:${model.address().port}/v1`,
+      },
+    }));
+    if (shell) {
+      await host.cdp.waitFor('window.__plug?.kernel?.getActiveAddress() === ' + JSON.stringify(pane.terminal),
+        { label: 'disposable PowerShell' });
+      invoke(['pane', 'wait-for-output', '--pane', pane.paneId, '--match', 'PS ']);
+      invoke(['pane', 'send-text', '--pane', pane.paneId, '--text', 'codex.cmd --no-daemon']);
+      invoke(['pane', 'send-keys', '--pane', pane.paneId, '--keys', 'enter']);
+    }
+    record = `window.__plug.kernel.manager.records.get(${JSON.stringify(pane.terminal)})`;
+    await host.cdp.waitFor(`Boolean(${record}?.surface?.core && /fixture-model|›/.test(${record}.surface.getState().joinedText))`,
+      { timeoutMs: 20000, label: 'native Codex prompt' });
+    state = until => {
+      const agent = invoke(['agent', 'wait', '--pane', pane.paneId, '--until', until, '--timeout-ms', '8000']);
+      assert.equal(agent.state, until);
+      assert.equal(agent.harness, 'codex');
+      assert.equal(agent.terminal, pane.terminal);
+      assert.equal(agent.source, 'osc7501');
+      assert.equal(agent.sessionId, null);
+      assert.equal(agent.fresh, true);
+      checks[until] = true;
+    };
+    if (lifecycle || coreSend) {
+      // Startup paints the composer before core has the first OSC report.
+      await host.cdp.waitFor(`window.__plug.kernel.getState().world.terminals.some(t =>
+        t.address === ${JSON.stringify(pane.terminal)} && t.status?.app === 'codex')`, { label: 'initial OSC report' });
+      state('idle');
+    }
+    const modes = await host.cdp.evaluate(`({ bracketed: ${record}.surface.core.bracketedPaste(),
+      cursorApplication: ${record}.surface.core.cursorKeysApp(), kitty: ${record}.surface.core.kittyKeyboardFlags?.() ?? 0 })`);
+    assert.ok(modes.bracketed, 'Native multiline fixture needs bracketed paste');
+    assert.ok((modes.kitty & ~1) === 0, 'Native fixture expected legacy or disambiguation-only cursor encoding');
+    assert.equal(calls.length, 0);
+    if (coreSend) {
+      // Exercise stock core on a dedicated, empty test composer. Never retry or add keys.
+      verifyNoDefaultEndpoint(run);
+      const reply = hcCommand(['send', '--json', '--if', 'idle', pane.terminal, payload], run.env);
+      assert.equal(reply.status, 0, reply.stderr || reply.stdout);
+      checks.coreSendAcknowledged = true;
+      checks.started = JSON.parse(reply.stdout).started;
+    } else {
+      const right = modes.cursorApplication ? '\x1bOC' : '\x1b[C';
+      const steps = (diagnostic ? diagnosticSubmissionSteps : submissionSteps)(policy, payload, modes.bracketed);
+      let burst = '';
+      for (const step of steps) {
+        if (step.type === 'paste') burst += step.bracketedPaste ? `\x1b[200~${step.text}\x1b[201~` : step.text;
+        else if (step.type === 'key' && burst && step.key === 'right') burst += right;
+        else if (step.type === 'pause') {
+          assert.ok(burst);
+          invoke(['pane', 'send-input', '--pane', pane.paneId, '--bytes', Buffer.from(burst).toString('base64')]);
+          burst = '';
+          await sleep(step.ms);
+        } else if (step.type === 'guard') {
+          assert.equal(calls.length, 0, 'Fixture submitted before the planned submit key');
+        } else if (step.type === 'key') invoke(['pane', 'send-keys', '--pane', pane.paneId, '--keys', step.key]);
+        else assert.fail(`Unexpected Codex fixture step: ${step.type}`);
+      }
+    }
   }
   const userInput = (call) => (call.input ?? [])
     .filter((entry) => entry.role === 'user').flatMap((entry) => typeof entry.content === 'string'
@@ -474,11 +510,13 @@ supports_websockets = false
   }
   model.closeAllConnections();
   await new Promise((resolve) => model.close(resolve));
-  const report = lifecycle ? (shell ? 'codex-lifecycle-shell' : 'codex-lifecycle')
+  const report = coreSend ? 'codex-core-send-' + (template ? 'template' : shell ? 'shell' : 'direct') + (multiline ? '-multiline' : '')
+    : lifecycle ? (shell ? 'codex-lifecycle-shell' : 'codex-lifecycle')
     : diagnostic ? 'codex-prompt-native-multiline-diagnostic' : multiline ? 'codex-prompt-native-multiline' : 'codex-prompt-native';
   const file = writeReport(report + (picker ? '-picker' : inherited ? '-shared-pane' : shared ? '-shared' : titleProbe ? '-title' : ends ? '-ends' : turns ? '-turns' : hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
-    runId: run.runId, checks, observed, intact, multiline, diagnostic,
-    acceptancePassed: Boolean((!picker || checks.pickerResumed) && (!shared || checks.sharedGuidanceSkipped) && (!managed || checks.managedRemoval) && (!hooks || checks.forkAndSwitch) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
+    runId: run.runId, checks, observed, intact, multiline, diagnostic, coreSend, shell, template,
+    coreSendPassed: coreSend && Boolean((template ? checks.templateLaunched : checks.coreSendAcknowledged) && observed && intact && matchingRequests === 1),
+    acceptancePassed: Boolean(!coreSend && (!picker || checks.pickerResumed) && (!shared || checks.sharedGuidanceSkipped) && (!managed || checks.managedRemoval) && (!hooks || checks.forkAndSwitch) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
     refusedByPolicy, version, coreId: core?.manifest.coreId, fixtureRequests: calls.length, matchingRequests,
   });
   console.log(JSON.stringify({ observed, intact, version, file, checks }));

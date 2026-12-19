@@ -210,6 +210,19 @@ The Plug baseline in `app/packages/default-bundle/layouts/default.js` renders st
 
 ### Upstream prompt delivery tracker
 
+2026-12-19 Windows, Codex CLI 0.179.0 with an isolated profile and local model fixture. Installed hc and the unmodified [8789776 source build](https://github.com/herdrdev/herdr-core/commit/87897769d249586853732804463d7932d8b5fcde) both report 0.1.23. The new Windows relay tracks mode 9001 and answers the Win32 input query. Only the source build delivered the exact prompt once in each case. Run suffixes below are single line then multiline.
+
+| Launch | Installed, zero model requests | Source build, one matching request |
+|---|---|---|
+| Direct | mxugu02s-gbdhk, mxugu02t-jkbn9 | mxugtoyz-ge2u0, mxugtoyz-tw9gr |
+| PowerShell | mxugu02k-77wji, mxugu027-eov9k | mxugtoz0-fl5j5, mxugtozw-3ji4o |
+| Template first message | mxugu034-9sdag, mxugu022-347i5 | mxugtozh-bd56t, mxugtozq-jw3ys |
+
+From app with a packaged build, select the test core on PATH, set PLUG_TEST_CODEX_EXE to the native executable and run `node scripts/codex-prompt-native.mjs --core-send` alone, with `--shell` or with `--template`. Repeat each with `--multiline`. Core runs templates via sh -c (api/run.rs). On this machine plain hc run failed before launch because core refreshes PATH from Windows. Set PLUG_TEST_SH_DIR to the Git bin directory for the disposable template terminal only. The fixture uses Plug space.create to supply that environment.
+
+Direct and shell tests send once via hc send --if idle to an empty composer. Installed core acknowledged all four with started=false. The new build reported started=true. Template tests check the actual first message independently. These diagnostics establish transport only. SendParams still lacks an expected conversation and draft reservation. Keep guarded automation unavailable under D-068 and retest the actual execution endpoint before removing existing behavior. Never select by version alone.
+
+
 | Upstream | Observation and Plug disposition |
 |---|---|
 | [Issue #8](https://github.com/herdrdev/herdr-core/issues/8) | Open Windows Codex report. The bundled Plug policy records Herdr's Right Arrow before the submit delay. Stock direct sends and notes remain outside that policy. |
