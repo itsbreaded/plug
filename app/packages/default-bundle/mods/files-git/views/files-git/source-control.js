@@ -68,8 +68,6 @@ export default function create(plugBindings) {
       this.listFocus = cx.focus_handle();
       this.listScroll = UI.target();
       this.picker = new ComparePicker(cx, (task) => this.compare(task));
-      this.base = this.picker.base;
-      this.target = this.picker.target;
       this.commitInput = UI.fieldState({ placeholder: 'Commit message' });
       this.commitInput.on('submit', (_event, task) => this.commit(task));
       this.fetching = false;
@@ -108,8 +106,8 @@ export default function create(plugBindings) {
           // a visible Source Control surface.
           if (visible) this.editor.open(context, null, cx);
         }
-        this.base.set_value(this.state.base);
-        this.target.set_value(this.state.target);
+        this.picker.setRef('base', this.state.base);
+        this.picker.setRef('target', this.state.target);
         if (this.state.mode === 'Compare' && visible) this.loadRefs(cx);
       }
       const state = this.state;
@@ -121,6 +119,7 @@ export default function create(plugBindings) {
       const snapshotChanged = previous !== context.snapshot;
       state.filesChanged ||= snapshotChanged || filesChanged;
       state.snapshot = context.snapshot;
+      this.picker.followHead(state.snapshot.branch);
       if (!this.restored) {
         this.restored = true;
         if (this.savedSelection?.mode) {
@@ -394,8 +393,12 @@ export default function create(plugBindings) {
       this.conflictConfirm = null;
       this.clearFile(cx);
       this.onMode?.(mode);
-      if (mode === 'Compare') this.loadRefs(cx);
-      else if (mode === 'History') this.loadHistory(cx);
+      if (mode === 'Compare') {
+        this.loadRefs(cx);
+        // HEAD may have moved while Working or History consumed the refresh.
+        const { base, target, comparison } = this.state;
+        if (base && target) this.runComparison(base, target, cx, !comparison, true);
+      } else if (mode === 'History') this.loadHistory(cx);
       cx.notify();
     }
 
@@ -1214,10 +1217,10 @@ export default function create(plugBindings) {
                             color: palette.dim,
                           },
                         }),
-                        cleanLabel(state.comparison.label),
+                        cleanLabel(state.comparison.summary),
                       ),
                       {},
-                      cleanLabel(state.comparison.label),
+                      cleanLabel(state.comparison.summary),
                     ),
                   )
                 : null,

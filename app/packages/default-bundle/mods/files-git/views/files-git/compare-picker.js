@@ -14,8 +14,8 @@ export default function create(plugBindings) {
   const HEAD_OPTION = { name: 'HEAD', value: 'HEAD' };
 
   class ComparePicker {
-    base = UI.fieldState({ placeholder: 'Base ref or Working Tree' });
-    target = UI.fieldState({ placeholder: 'Target ref or Working Tree' });
+    base = UI.fieldState({ placeholder: 'Choose destination branch' });
+    target = UI.fieldState({ placeholder: 'Choose source branch' });
     scroll = UI.target();
     endpoint = null;
     query = '';
@@ -28,6 +28,7 @@ export default function create(plugBindings) {
       for (const name of ['base', 'target']) {
         this[name].on('focus', (_event, task) => this.open(name, task));
         this[name].on('change', (_event, task) => {
+          this[name].gitRef = null;
           if (this.endpoint !== name) return;
           this.query = this[name].value().trim().toLowerCase();
           this.selected = -1;
@@ -35,6 +36,24 @@ export default function create(plugBindings) {
           task.notify();
         });
         this[name].on('submit', (_event, task) => this.submit(task));
+      }
+    }
+
+    // Keep the selected Git identity separate from the editable short name.
+    ref(name) {
+      return this[name].gitRef ?? this[name].value().trim();
+    }
+
+    setRef(name, ref) {
+      this[name].gitRef = ref;
+      this[name].set_value(ref === 'HEAD' ? this.branch || 'HEAD' : ref.replace(/^refs\/(heads|remotes|tags)\//, ''));
+    }
+
+    followHead(branch) {
+      if (branch === this.branch) return;
+      this.branch = branch;
+      for (const name of ['target', 'base']) {
+        if (this[name].gitRef === 'HEAD') this.setRef(name, 'HEAD');
       }
     }
 
@@ -54,17 +73,13 @@ export default function create(plugBindings) {
     }
 
     matches() {
-      return [
-        WORKING_OPTION,
-        ...[HEAD_OPTION, ...this.refs].filter((ref) => ref.name.toLowerCase().includes(this.query)),
-      ];
+      return [HEAD_OPTION, WORKING_OPTION, ...this.refs].filter(ref => ref.name.toLowerCase().includes(this.query));
     }
 
     choose(ref, cx) {
-      const input = this[this.endpoint];
-      if (!input) return;
+      if (!this.endpoint) return;
+      this.setRef(this.endpoint, ref.value);
       this.close();
-      input.set_value(ref.value);
       cx.notify();
     }
 
@@ -86,8 +101,8 @@ export default function create(plugBindings) {
     }
 
     render(palette, state) {
-      const base = this.base.value().trim(),
-        target = this.target.value().trim() || WORKING_TREE;
+      const base = this.ref('base'), target = this.ref('target');
+      const ready = base && target;
       const workingComparison = isWorkingTree(base) || isWorkingTree(target);
       const matches = this.endpoint ? this.matches() : [];
       return UI.h(
@@ -108,14 +123,18 @@ export default function create(plugBindings) {
           },
         },
         [
-          ['base', 'Base'],
-          ['target', 'Target'],
+          // Git diffs run from the base to the proposed tip. Pick the proposed branch first.
+          ['target', 'From'],
+          ['base', 'Into'],
         ].map(([name, label]) =>
           UI.h(
             'div',
             { style: { display: 'flex', gap: 4, alignItems: 'center' } },
             UI.h('div', { style: { width: 42, color: palette.dim } }, label),
             field(`compare-${name}`, this[name], palette),
+            this.ref(name) === 'HEAD' && state.snapshot?.branch &&
+              UI.h('span', { title: state.snapshot.branch, style: { maxWidth: '36%', color: palette.muted,
+                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, 'HEAD'),
             button(
               `compare-choose-${name}`,
               '⌄',
@@ -125,7 +144,7 @@ export default function create(plugBindings) {
                 this.open(name, cx);
               },
               false,
-              `Choose ${label.toLowerCase()}`,
+              name === 'target' ? 'Choose source branch' : 'Choose destination branch',
             ),
           ),
         ),
@@ -179,7 +198,7 @@ export default function create(plugBindings) {
               ),
             )
           : null,
-        !workingComparison
+        ready && !workingComparison
           ? UI.h(
               'div',
               { style: { display: 'flex', width: '100%', minWidth: 0, gap: 3, alignItems: 'center' } },
@@ -198,11 +217,10 @@ export default function create(plugBindings) {
         UI.h(
           'div',
           { style: { display: 'flex', width: '100%', minWidth: 0, gap: 3, alignItems: 'center' } },
-          button('compare-swap', 'Swap', palette, (_event, cx) => {
-            if (!base) return;
+          ready && button('compare-swap', 'Swap', palette, (_event, cx) => {
             this.close();
-            this.target.set_value(base);
-            this.base.set_value(target);
+            this.setRef('target', base);
+            this.setRef('base', target);
             this.compare(cx);
           }),
           button('compare-run', 'Compare', palette, (_event, cx) => this.compare(cx), true),

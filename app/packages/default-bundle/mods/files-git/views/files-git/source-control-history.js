@@ -104,7 +104,7 @@ const historyMethods = {
     const remotes = new Set();
     const upstream = String(this.context?.snapshot?.upstream ?? "").trim();
     const upstreamRemote = upstream.includes("/") ? upstream.split("/")[0] : null;
-    for (const value of [this.picker.base.value(), this.picker.target.value(), this.state.base, this.state.target, upstream]) {
+    for (const value of [this.picker.ref('base'), this.picker.ref('target'), this.state.base, this.state.target, upstream]) {
       const text = String(value ?? "").trim();
       if (!text || isWorkingTree(text)) continue;
       const full = /^refs\/remotes\/([^/]+)\//.exec(text);
@@ -135,7 +135,7 @@ const historyMethods = {
     this.problem = null;
     this.problemFile = null;
     if (this.isVisible()) cx.notify();
-    const base = this.picker.base.value().trim(), target = this.picker.target.value().trim() || WORKING_TREE;
+    const base = this.picker.ref('base'), target = this.picker.ref('target');
     cx.spawn(async task => {
       try {
         const known = await repo.remotes().catch(() => []);
@@ -161,13 +161,18 @@ const historyMethods = {
   },
 
   compare(cx) {
+    const missing = !this.picker.ref('target') ? 'target' : !this.picker.ref('base') ? 'base' : null;
+    if (missing) {
+      this.picker[missing].focus();
+      this.picker.open(missing, cx);
+      return;
+    }
     this.picker.close();
-    this.state.base = this.base.value().trim();
-    this.state.target = this.target.value().trim() || WORKING_TREE;
+    this.state.base = this.picker.ref('base');
+    this.state.target = this.picker.ref('target');
     this.state.comparison = null;
     this.state.comparisonError = null;
     this.state.comparisonResolved = null;
-    this.target.set_value(this.state.target);
     this.clearFile(cx);
     this.runComparison(this.state.base, this.state.target, cx, true);
   },
@@ -190,7 +195,9 @@ const historyMethods = {
         ]);
         if (!current()) return;
         const resolved = state.comparisonResolved;
-        const tipsChanged = !resolved || resolved.base !== baseOid || resolved.target !== targetOid;
+        // Switching between branches at the same commit still changes the HEAD label.
+        const branch = base === "HEAD" || target === "HEAD" ? snapshot.branch : null;
+        const tipsChanged = !resolved || resolved.base !== baseOid || resolved.target !== targetOid || resolved.branch !== branch;
         const working = !baseOid || !targetOid;
         if (!manual && !tipsChanged && (!working || !dirty) && !state.comparisonError) return;
         const comparison = await repo.compare(baseOid ?? WORKING_TREE, targetOid ?? WORKING_TREE, ancestor, snapshot);
@@ -201,17 +208,19 @@ const historyMethods = {
         }
         state.comparisonError = null;
         const previous = state.comparison;
-        const label = ref => isWorkingTree(ref) ? WORKING_TREE : ref.replace(/^refs\/(heads|remotes|tags)\//, "");
+        const label = ref => ref === "HEAD" && snapshot.branch ? snapshot.branch
+          : isWorkingTree(ref) ? WORKING_TREE : ref.replace(/^refs\/(heads|remotes|tags)\//, "");
         const from = ancestor && comparison.base && comparison.target ? `Common ancestor ${comparison.base.slice(0, 8)}` : label(base);
         comparison.label = `${from} → ${label(target)}`;
+        comparison.summary = working ? comparison.label : label(target) + " into " + label(base);
         const sameEndpoints = previous && previous.base === comparison.base && previous.target === comparison.target;
-        if (!sameEndpoints || previous.files.length !== comparison.files.length
+        if (!sameEndpoints || previous.summary !== comparison.summary || previous.files.length !== comparison.files.length
           || comparison.files.some((file, i) => !sameFileEntry(previous.files[i], file))) {
           state.comparison = comparison;
           if (sameEndpoints && this.diff.request?.comparison === previous) this.diff.request.comparison = comparison;
           changed = true;
         }
-        state.comparisonResolved = { base: baseOid, target: targetOid };
+        state.comparisonResolved = { base: baseOid, target: targetOid, branch };
         if (this.isVisible()) this.refreshSelection(task, working);
         else state.selectionDirty = true;
       } catch (error) {

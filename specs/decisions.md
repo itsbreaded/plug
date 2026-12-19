@@ -235,3 +235,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-229 | 2026-12-19 | Offer experimental recovery through the existing MultiAgent Session Resume kit for agents lacking verified native recovery. Exclude Pi and OMP. | Owner |
 | D-230 | 2026-12-19 | Name the Files & Git notes tab Markdown. | Owner |
 | D-231 | 2026-12-19 | Align branch and remote actions with the rest of Files & Git, using VS Code Source Control as inspiration for the compact picker. | Owner |
+| D-232 | 2026-12-19 | Files & Git Compare starts with the current branch, then the destination branch. Show the proposed pull request changes by default. | Owner |

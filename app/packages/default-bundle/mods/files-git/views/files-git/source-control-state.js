@@ -1,16 +1,13 @@
 export default function create(plugBindings) {
 const WORKING_GROUP_KEYS = plugBindings.changeTree.WORKING_GROUP_KEYS;
 
-const WORKING_TREE = plugBindings.git.WORKING_TREE;
-
-
 const WORKING_LABELS = { conflicts: "Merge Changes", staged: "Staged Changes", changes: "Changes",
   unpushed: "Committed (not pushed)" };
 const WORKING_GROUPS = WORKING_GROUP_KEYS.map(group => [group, WORKING_LABELS[group]]);
 const TREE_PREF = "files-git.source-tree";
 
 function newState() {
-  return { mode: "Working Tree", base: "HEAD", target: WORKING_TREE, ancestor: false, closed: new Set(),
+  return { mode: "Working Tree", base: "", target: "HEAD", ancestor: true, closed: new Set(),
     selection: null, comparison: null, comparisonResolved: null, comparisonError: null, listVisible: true,
     snapshot: null, filesChanged: false,
     history: { commits: [], files: null, commit: null, loading: false, loaded: false, error: null } };
