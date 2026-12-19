@@ -68,6 +68,7 @@ export const methods = {
   'pane.split': method('Split a Pane and launch a terminal', 'shared', 'pane', object({ ...selectors, ...launch, direction: oneOf('right', 'down'), ratio }, ['direction'])),
   'pane.close': method('Close a Pane and its terminal', 'shared', 'pane', object(selectors)),
   'pane.focus': method('Select a Pane', 'local', 'pane', object(selectors), 'renderer'),
+  'pane.process_info': method('Read core launch facts and the foreground leader when available', 'read', 'pane', object(selectors)),
   'pane.read': method('Read terminal output', 'read', 'pane', object({ ...selectors, source, lines })),
   'pane.send_keys': method('Deliver ordered terminal key names', 'input', 'pane', object({ ...selectors, keys: { type: 'array', items: str, minItems: 1, maxItems: 256 } }, ['keys'])),
   'pane.send_text': method('Type single-line literal text without control characters', 'input', 'pane', object({ ...selectors, text: literalTerminalText }, ['text'])),

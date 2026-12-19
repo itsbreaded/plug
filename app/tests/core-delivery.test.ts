@@ -11,6 +11,29 @@ function fixture() {
   return { client, write, reply };
 }
 
+it('keeps terminal launch facts separate from missing or replaced foreground processes', async () => {
+  const world = new WorldService({ pipePath: 'fixture', clipboardReader: async () =>
+    ({ hasText: false, text: '', hasImage: false, imagePng: null }) });
+  const root = { id: 'p', type: 'block', content: { terminal: 't1' } };
+  const target = { machine: null, spaceId: 's', tabId: 'tab', paneId: 'p', terminal: 't1' };
+  const current = { address: 't1', state: 'live', pid: 11, cwd: 'launch', argv: ['shell'], env: { secret: 'private' } };
+  const request = vi.fn(async (method: string) => {
+    if (method === 'doc.get') return { value: { spaces: [{ id: 's', tabs: [{ id: 'tab', root }] }] } };
+    if (method === 'terminal.get') return current;
+    throw Error(method);
+  });
+  Object.assign(world, { client: { isConnected: true, request } });
+  const read = () => world.automationTerminal(target, 'process', 0, new AbortController().signal, vi.fn());
+  const initial = await read();
+  expect(initial).toMatchObject({ pid: 11, foreground: null, cwd: 'launch' });
+  expect(initial).not.toHaveProperty('env');
+  const foreground = { pid: 12, cwd: 'other', name: 'editor', argv: ['editor', 'a b'] };
+  Object.assign(current, { foreground });
+  expect(await read()).toMatchObject({ pid: 11, cwd: 'launch', foreground });
+  current.state = 'finished';
+  await expect(read()).rejects.toMatchObject({ code: 'target_gone' });
+});
+
 describe('core prompt delivery', () => {
   it('waits through a draft past the ordinary RPC timeout without replaying', async () => {
     vi.useFakeTimers();

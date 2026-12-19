@@ -904,7 +904,7 @@ export class WorldService extends EventEmitter {
 
   async automationTerminal(
     target: import('../shared/automation').Target,
-    operation: 'read' | 'keys' | 'input' | 'run',
+    operation: 'process' | 'read' | 'keys' | 'input' | 'run',
     value: number | string | string[] | Buffer,
     signal: AbortSignal,
     started: () => void,
@@ -917,6 +917,24 @@ export class WorldService extends EventEmitter {
       throw new AutomationError('target_gone', 'Pane binding changed');
     }
     signal.throwIfAborted();
+    if (operation === 'process') {
+      const t = await client.request<RawTerminal>('terminal.get', { terminal });
+      signal.throwIfAborted();
+      if (client !== this.client || t?.address !== terminal || t.state !== 'live')
+        throw new AutomationError('target_gone', 'The terminal has exited or changed');
+      // A PID belongs to the target machine. Never look it up on the Plug host.
+      const leader = isRecord(t.foreground) ? t.foreground : null;
+      const argv = (args: unknown) => Array.isArray(args) && args.every(a => typeof a === 'string') ? args : null;
+      return {
+        source: 'core', machine, terminal, pid: typeof t.pid === 'number' ? t.pid : null,
+        cwd: typeof t.cwd === 'string' ? t.cwd : null, argv: argv(t.argv),
+        foreground: leader && typeof leader.pid === 'number' ? {
+          pid: leader.pid, name: typeof leader.name === 'string' ? leader.name : null,
+          cwd: typeof leader.cwd === 'string' ? leader.cwd : null, argv: argv(leader.argv),
+        } : null,
+        capabilities: { processGroupMembers: false, tty: false },
+      };
+    }
     if (operation === 'read') {
       const output = await client.request<{ text?: string; output?: string }>('terminal.read', { terminal, lines: value });
       const text = output.text ?? output.output ?? '';

@@ -137,6 +137,8 @@ try {
   assert.equal(offline.version, 1);
   assert.equal(Object.keys(offline.parity).length, 102);
   assert.equal(offline.parity['tab.move'].owner, 'tab.move');
+  assert.equal(offline.parity['pane.process_info'].owner, 'pane.process_info');
+  assert.equal(offline.parity['pane.input.set'].status, 'Pending');
   checks.offlineAndMissingInstance = true;
   core = await startIsolatedCore(run);
   const port = await freePort();
@@ -195,6 +197,12 @@ try {
     return result.text.includes(JSON.stringify(['a b', 'a"b', ''])) && result;
   }, 'exact argv from native console launcher');
   assert.equal(output.terminal, test.terminal);
+  const facts = call(['pane', 'process-info', '--pane', test.paneId]);
+  assert.equal(facts.terminal, test.terminal);
+  assert.equal(facts.machine, null);
+  assert.ok(facts.pid > 0);
+  assert.deepEqual(facts.argv.slice(-3), ['a b', 'a"b', '']);
+  assert.equal(facts.capabilities.processGroupMembers, false);
   assert.equal(call(['pane', 'list', '--tab', space.tabId]).length, 2);
   assert.equal(call(['pane', 'get', '--pane', test.paneId]).terminal, test.terminal);
   assert.equal(call(['pane', 'focus', '--pane', test.paneId]).focused, true);
@@ -507,6 +515,11 @@ try {
   assert.ok(remote.terminal.startsWith(machine + '/'));
   call(['pane', 'wait-for-output', '--machine', machine, '--pane', remote.paneId, '--match', 'REMOTE_READY:false']);
   await wait(() => call(['agent', 'list', '--machine', machine]).some((entry) => entry.paneId === remote.paneId), 'remote report');
+  const peerFacts = call(['pane', 'process-info', '--machine', machine, '--pane', remote.paneId]);
+  assert.equal(peerFacts.machine, machine);
+  assert.equal(peerFacts.terminal, remote.terminal);
+  assert.equal(peerFacts.argv.at(-1), remoteInput);
+  checks.localAndPeerProcessFacts = true;
   const refused = cli(['agent', 'prompt', '--machine', machine, '--pane', remote.paneId, '--session-id', 'verified-only', '--text', 'remote fixture']);
   assert.equal(refused.error.code, 'unavailable');
   assert.equal(refused.error.details.inputWritten, false);

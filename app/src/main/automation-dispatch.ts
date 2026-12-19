@@ -393,6 +393,8 @@ export class AutomationDispatcher {
     const target = scope ? await this.resolve(scope, commandTarget ?? params, context, method.endsWith('.close')) : undefined;
     context.signal.throwIfAborted();
     if (method === 'space.get' || method === 'tab.get' || method === 'pane.get' || method === 'pane.current') return target;
+    if (method === 'pane.process_info')
+      return this.world.automationTerminal(target!, 'process', 0, context.signal, context.started);
     if (method === 'pane.read') return this.read(target!, params, context);
     if (method === 'pane.wait_for_output') return this.waitOutput(target!, params, context);
     if (method === 'agent.send_keys') {

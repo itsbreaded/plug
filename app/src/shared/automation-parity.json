@@ -167,7 +167,7 @@
   "tab.move": {
     "owner": "tab.move",
     "status": "Implemented within a Space",
-    "check": "Move before and after, preserve pane bindings and reject missing peers. Verify in a second desktop client."
+    "check": "Move before and after, preserve pane bindings and reject missing peers. Verified in a second packaged client."
   },
   "tab.close": {
     "owner": "WorldService and shared document",
@@ -260,9 +260,9 @@
     "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
   },
   "pane.process_info": {
-    "owner": "Core terminal facts and surface capabilities",
-    "status": "Pending",
-    "check": "verify available facts, missing process details and editor support"
+    "owner": "pane.process_info",
+    "status": "Partial for core terminal and foreground leader facts",
+    "check": "Verify local and peer targeting. Complete process group membership and TTY are unavailable."
   },
   "layout.export": {
     "owner": "Local arrangement handlers",
