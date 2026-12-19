@@ -30,6 +30,16 @@ function git(ctx, repo, ...args) {
   return runGit(ctx, ctx.args.machine, repo, ...args);
 }
 
+function localFolders(world, coreId) {
+  const doc = world.docs.find(entry => entry.machine === null);
+  if (!world.connected || world.coreId !== coreId || !doc || doc.error) throw new WorktreeError('unavailable');
+  return new Set([
+    ...doc.spaces.map(space => space.folder),
+    ...world.terminals.filter(terminal => terminal.machine === null && terminal.state !== 'finished')
+      .flatMap(terminal => [terminal.cwd, terminal.raw?.foreground?.cwd]),
+  ].filter(folder => typeof folder === 'string' && folder));
+}
+
 async function list(ctx, repo) {
   const output = await git(ctx, repo, 'worktree', 'list', '--porcelain', '-z');
   const blocks = output.split('\0\0').filter(Boolean);
@@ -129,25 +139,26 @@ const provider = {
     'worktree.remove': command('Remove inactive worktree', ['repo', 'path'], ['repo', 'path'], ['git.write', 'files.remove'],
       async (ctx, { repo, path, machine: remote }) => {
         if (remote) throw new WorktreeError('unavailable');
+        const { coreId } = ctx.api.getState().world;
         const { worktree } = await resolveCheckout(ctx, repo, path);
         if (worktree.primary || worktree.locked) throw new WorktreeError('conflict');
         if ((await git(ctx, worktree.path, 'status', '--porcelain', '--untracked-files=all')).trim()) throw new WorktreeError('conflict');
-        const world = ctx.api.getState().world;
-        const machine = null;
-        const doc = world.docs.find((entry) => entry.machine === machine);
-        if (!world.connected || !doc || doc.error) throw new WorktreeError('unavailable');
-        const folders = [
-          ...doc.spaces.map((space) => space.folder),
-          ...world.terminals.filter((terminal) => terminal.machine === machine && terminal.state !== 'finished')
-            .flatMap((terminal) => [terminal.cwd, terminal.raw?.foreground?.cwd]),
-        ].filter((folder) => typeof folder === 'string' && folder);
-        let active;
-        try {
-          active = await hasActiveWorktreeFolder(worktree.path, folders, ctx.host.realpath);
-        } catch {
-          throw new WorktreeError('unavailable');
+        // Resolving junctions can take long enough for a pane to change directories.
+        // Recheck new paths once and refuse if the snapshot keeps changing.
+        let folders = localFolders(ctx.api.getState().world, coreId);
+        for (let pass = 0; ; pass++) {
+          let active;
+          try {
+            active = await hasActiveWorktreeFolder(worktree.path, [...folders], ctx.host.realpath);
+          } catch {
+            throw new WorktreeError('unavailable');
+          }
+          if (active) throw new WorktreeError('conflict');
+          const latest = localFolders(ctx.api.getState().world, coreId);
+          if ([...latest].every(folder => folders.has(folder))) break;
+          if (pass > 0) throw new WorktreeError('unavailable');
+          folders = latest;
         }
-        if (active) throw new WorktreeError('conflict');
         await git(ctx, repo, 'worktree', 'remove', '--', worktree.path);
         return { ...worktree, removed: true };
       }),
