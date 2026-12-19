@@ -87,10 +87,16 @@ const verifyEnv = { ...process.env };
 for (const key of Object.keys(verifyEnv)) {
   if (key.toUpperCase() === 'NODE_OPTIONS' || key.toUpperCase() === 'ELECTRON_RUN_AS_NODE') delete verifyEnv[key];
 }
-const verify = spawnSync(plugExe, ['--version'], { cwd: outDir, env: verifyEnv, encoding: 'utf8', timeout: 15000, windowsHide: true });
+// Packaged Electron can treat --version as an application argument and open
+// the user's profile. Probe the runtime without starting Plug or its core.
+const expected = JSON.parse(fs.readFileSync(path.join(electronDir, '..', 'package.json'), 'utf8')).version;
+const verify = spawnSync(plugExe, ['-p', 'process.versions.electron'], {
+  cwd: outDir, env: { ...verifyEnv, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', timeout: 15000, windowsHide: true,
+});
+if (verify.error) throw verify.error;
+if (verify.status !== 0 || verify.stdout.trim() !== expected)
+  throw Error(`Expected Electron ${expected}, received ${verify.stdout.trim()} (exit ${verify.status}): ${verify.stderr.slice(0, 200)}`);
 console.log(`Portable Plug built at ${plugExe}`);
 console.log(`  app payload: ${appRoot}`);
 console.log(`  launch: ${plugExe}`);
-if (verify.status !== 0) {
-  console.warn('Note: Electron --version probe exit:', verify.status, (verify.stderr || '').slice(0, 200));
-}
+console.log(`  Electron: ${expected}`);
