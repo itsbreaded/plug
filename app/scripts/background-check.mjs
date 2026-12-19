@@ -26,11 +26,6 @@ try {
     await cdp.evaluate(control+'.click()');
     await cdp.waitFor(control+'.checked');
   };
-  const save = async () => {
-    await cdp.waitFor("!document.querySelector('#plug-background-save').disabled");
-    await cdp.evaluate("document.querySelector('#plug-background-save').click()");
-    await cdp.waitFor("!document.querySelector('#plug-background-revert')");
-  };
   const capture = async name => {
     for (const width of [1280,650]) {
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:760,deviceScaleFactor:1,mobile:false});
@@ -45,16 +40,13 @@ try {
   await cdp.waitFor(layer + "?.style.opacity==='0.12'");
   await choose('plain');
   await cdp.waitFor('!'+layer);
-  await save();
   assert.equal(await cdp.evaluate('api.getState().settings.terminalBackgrounds.all.kind'),'plain');
   await choose('inherit');
   await cdp.waitFor(layer+"?.style.opacity==='0.12'");
-  await save();
   await cdp.evaluate('restore()');
   await cdp.waitFor('!'+layer);
   await choose('gradient');
   await cdp.waitFor(preview + "?.style.backgroundImage.includes('gradient')");
-  await save();
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('gradient')");
   assert.equal(await cdp.evaluate('getComputedStyle(' + surface + ').backgroundColor'), 'rgba(0, 0, 0, 0)');
   const file = join(run.screensDir, 'sample.png');
@@ -68,10 +60,9 @@ try {
   writeFileSync(invalid, 'invalid');
   await cdp.send('DOM.setFileInputFiles', {nodeId, files:[invalid]});
   await cdp.waitFor("!!document.querySelector('.plug-background-preview [role=alert]')");
-  assert(await cdp.evaluate("document.querySelector('#plug-background-save').disabled"));
+  assert(await cdp.evaluate("api.getState().settings.terminalBackgrounds.all.kind==='gradient'"));
   await cdp.send('DOM.setFileInputFiles', {nodeId, files:[file]});
   await cdp.waitFor(preview + "?.style.backgroundImage.includes('blob:')");
-  await save();
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
   await capture('image');
   for (const [fit, size] of [['contain', 'contain'], ['stretch', '100% 100%'], ['tile', 'auto']]) {
@@ -80,24 +71,31 @@ try {
       select.value = '${fit}';
       select.dispatchEvent(new Event('change', {bubbles:true}));
     })()`);
-    await cdp.waitFor(preview + ".style.backgroundSize === '" + size + "'");
+    await cdp.waitFor(layer + ".style.backgroundSize === '" + size + "'");
   }
   assert.equal(await cdp.evaluate(layer + '.style.opacity'),'0.05');
   await choose('plain');
   await choose('image');
   await cdp.waitFor(preview + "?.style.backgroundSize==='auto'");
-  await cdp.evaluate("document.querySelector('#plug-background-revert').click()");
-  await cdp.waitFor(layer + "?.style.backgroundSize==='cover'");
+  await cdp.waitFor(layer + "?.style.backgroundSize==='auto'");
+  assert.equal((await cdp.evaluate('api.bridge.getSettings()')).terminalBackgrounds.all.fit,'tile');
   assert.equal(await cdp.evaluate("document.querySelectorAll('#plug-background-kind input').length"),3);
   await choose('plain');
-  await save();
   await cdp.waitFor('!'+layer);
   assert.equal(await cdp.evaluate('api.getState().settings.terminalBackgrounds.all'),undefined);
   await choose('gradient');
-  await save();
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('gradient')");
   assert.equal(await cdp.evaluate(surface + '.dataset.instanceId'), instance);
-  await cdp.evaluate("window.__plug.kernel.getApi().openOverlay(null)");
+  await cdp.evaluate(`(() => {
+    const opacity = document.querySelector('.plug-settings-pad input[type=range]');
+    for (const value of [10, 25, 37]) {
+      opacity.value = value;
+      opacity.dispatchEvent(new Event('input', {bubbles:true}));
+    }
+  })()`);
+  await cdp.evaluate("api.openOverlay(null)");
+  await cdp.waitFor(layer + "?.style.opacity==='0.37'");
+  assert.equal((await cdp.evaluate('api.bridge.getSettings()')).terminalBackgrounds.all.opacity,0.37);
   await sleep(200);
   await cdp.screenshot(join(run.screensDir, 'gradient.png'));
   await cdp.evaluate("window.api=__plug.kernel.getApi();api.openOverlay('settings:appearance')");
@@ -136,8 +134,7 @@ try {
   await cdp.evaluate("restore()");
   await choose('gradient');
   assert.equal(await cdp.evaluate("document.querySelector('.plug-settings-pad input[type=color]').value"),'#ff3311');
-  await cdp.evaluate("document.querySelector('#plug-background-revert').click()");
-  await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(gradient));
+  await cdp.waitFor("api.getState().settings.terminalBackgrounds.all?.from==='#ff3311'");
   await choose('image');
   await cdp.waitFor("!!document.querySelector('#plug-background-file')");
   const image = new PNG({width:64,height:64});
@@ -148,10 +145,11 @@ try {
   const doc = await cdp.send('DOM.getDocument');
   const input = await cdp.send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:'#plug-background-file'});
   await cdp.send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[path]});
+  await cdp.waitFor("api.getState().settings.terminalBackgrounds.all?.path==="+JSON.stringify(path));
   await cdp.waitFor("api.getState().theme.accent!=="+JSON.stringify(gradient)+" && api.getState().theme.accent!=="+JSON.stringify(fallback));
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
   const accent = await cdp.evaluate('api.getState().theme.accent');
-  assert.equal(await cdp.evaluate('api.getState().settings.terminalBackgrounds.all.kind'),'gradient');
+  assert.equal(await cdp.evaluate('api.getState().settings.terminalBackgrounds.all.kind'),'image');
   assert.deepEqual(themes(),before);
   for(const width of [1280,650]){
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:760,deviceScaleFactor:1,mobile:false});
@@ -163,7 +161,6 @@ try {
     await sleep(200);
     await cdp.screenshot(join(run.screensDir,'follow'+width+'.png'));
   }
-  await save();
   await cdp.waitFor("api.getState().settings.terminalBackgrounds.all.kind==='image'");
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
   assert.deepEqual(await cdp.evaluate('api.getState().settings.terminalBackgrounds'), {
@@ -185,8 +182,8 @@ try {
   await cdp.send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[other]});
   await cdp.waitFor("api.getState().theme.colorScheme==='light'");
   await cdp.evaluate("api.openOverlay(null)");
-  await cdp.waitFor("!api.getState().previewBackgrounds");
-  await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(accent));
+  assert.equal((await cdp.evaluate('api.bridge.getSettings()')).terminalBackgrounds.all.path,other);
+  assert.equal(await cdp.evaluate('api.getState().theme.colorScheme'),'light');
   await sleep(200);
   await cdp.screenshot(join(run.screensDir,'applied.png'));
   const saved = await cdp.evaluate("api.getState().settings.terminalBackgrounds.all");

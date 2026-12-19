@@ -169,7 +169,9 @@ try {
     }
   }
   await ev("clickTab('Appearance')");
-  await wait("!!$('.plug-font-reset') && !$('.plug-font-reset').disabled");
+  await wait("$('.plug-font-trigger span')?.textContent.startsWith('Default')");
+  assert(await ev("!$('.plug-appearance #plug-save-font, .plug-font-reset, #plug-background-save, #plug-background-revert')"));
+  assert(await ev("['.plug-settings-head','.plug-settings-search'].every(s=>getComputedStyle($(s)).borderBottomWidth==='0px')"));
   const defaults = await ev("api.bridge.getSettings(true)");
   assert.match(await ev("$('.plug-font-trigger span').textContent"),/^Default/);
   await ev("$('.plug-font-trigger').scrollIntoView({block:'center'});$('.plug-font-trigger').click()");
@@ -212,24 +214,24 @@ try {
       && a.fontFamily===b.fontFamily && a.fontSize===b.fontSize;
   })()`;
   assert(await ev(matchingSamples));
-  assert.equal(await ev("api.getState().settings.terminalFontSize"),defaults.terminalFontSize);
+  await wait("api.getState().settings.terminalFontSize==="+(defaults.terminalFontSize+1));
   for (const width of [1280,680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
     await ev("$('.plug-background-preview').closest('section').scrollIntoView({block:'start'})");
     await sleep(150);
     await cdp.screenshot(join(run.screensDir,'font-background-'+width+'.png'));
   }
-  await ev("$('#plug-save-font').click()");
-  await wait("api.getState().settings.terminalFontSize==="+(defaults.terminalFontSize+1));
   assert((await ev("api.bridge.getSettings()")).terminalFontFamily.includes(choice));
   await ev("api.openOverlay(null)");
   await wait("!$('.plug-settings-tab')");
   await ev("api.openOverlay('settings:terminal')");
   await wait("$('.plug-font-trigger span')?.textContent==="+JSON.stringify(choice));
-  await ev("$('.plug-font-reset').click()");
+  await ev("$('.plug-font-trigger').click()");
+  await wait("$('#plug-font-list span')?.textContent.startsWith('Default')");
+  await ev("$('#plug-font-list [role=option]').click()");
   await wait("$('.plug-font-trigger span').textContent.startsWith('Default')");
   assert(await ev(matchingSamples));
-  await ev("$('#plug-save-font').click()");
+  await ev("$('.plug-font-size button').click()");
   await wait("api.getState().settings.terminalFontSize==="+defaults.terminalFontSize);
   assert.equal((await ev("api.bridge.getSettings()")).terminalFontFamily,defaults.terminalFontFamily);
   console.log('Font picker passed');

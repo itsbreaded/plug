@@ -208,3 +208,5 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-202 | 2026-12-18 | Preserve the display title of an [imported plugin](mods.md#editable-desktop-imports), including Files & Git. | Owner |
 | D-203 | 2026-12-18 | Offer [helper placement](subagents.md#helper-placement) from the default peek, including temporary viewing and sending a placed helper back to the background. | Owner |
 | D-204 | 2026-12-18 | Silence audio during [isolated app tests](architecture.md#enforcing-the-boundary), including Win98 startup. | Owner |
+| D-205 | 2026-12-19 | Apply [Appearance choices](experience.md#settings) on selection. Use labeled defaults instead of Save or Restore defaults buttons. Supersedes the manual save and revert behavior in D-201. | Owner |
+| D-206 | 2026-12-19 | Remove the horizontal dividers above and below [Settings search](experience.md#settings). | Owner |

@@ -332,11 +332,11 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-settings-tab:hover { color:var(--plug-foreground); background:var(--plug-hover); }
 .plug-settings-tab.active { color:var(--plug-foreground); background:var(--plug-selected); border-left-color:var(--plug-accent); }
 .plug-settings-main { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; }
-.plug-settings-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 18px; border-bottom:1px solid var(--plug-border); flex:0 0 auto; }
+.plug-settings-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 18px; flex:0 0 auto; }
 .plug-settings-head-title { font-size:13px; font-weight:600; color:var(--plug-foreground); }
 .plug-settings-esc { border:none; background:transparent; color:var(--plug-dim); font-size:10.5px; padding:2px 4px; cursor:pointer; border-radius:4px; }
 .plug-settings-esc:hover { color:var(--plug-muted); background:var(--plug-hover); }
-.plug-settings-search { display:flex; align-items:center; gap:8px; padding:10px 18px; border-bottom:1px solid var(--plug-border); flex:0 0 auto; color:var(--plug-dim); }
+.plug-settings-search { display:flex; align-items:center; gap:8px; padding:10px 18px; flex:0 0 auto; color:var(--plug-dim); }
 .plug-settings-search-mark { font-family:var(--plug-font-mono); font-size:13px; color:var(--plug-dim); }
 .plug-settings-search input { flex:1; min-width:0; border:none; outline:none; background:transparent; color:var(--plug-foreground); font-size:13px; padding:2px 0; }
 .plug-settings-search input::placeholder { color:var(--plug-dim); }
@@ -3087,17 +3087,36 @@ export default function createLayout(api) {
       plain: 'Plain', gradient: 'Gradient', image: 'Image',
     };
     const [draft, setDraft] = useState(saved);
-    const [saving, setSaving] = useState(false);
+    const pending = useRef(null);
     const [readyPath, setReadyPath] = useState('');
     const imageReady = React.useCallback(path => setReadyPath(path), []);
-    const changed = JSON.stringify(draft) !== JSON.stringify(saved);
-    const invalid = draft?.kind === 'image' && (!draft.path || draft.path !== readyPath);
-    const backgrounds = React.useMemo(() => draft ? { all: draft } : {}, [draft]);
+    const submitted = useRef(saved);
+    function flushBackground() {
+      if (!pending.current) return;
+      const { timer, value } = pending.current;
+      clearTimeout(timer);
+      pending.current = null;
+      api.setSettings({ terminalBackgrounds: value ? { all: value } : {} })
+        .catch(() => {
+          if (submitted.current !== value) return;
+          submitted.current = api.getState().settings.terminalBackgrounds?.all;
+          setDraft(submitted.current);
+        });
+    }
+    useEffect(() => flushBackground, []);
     useEffect(() => {
-      if (!changed || invalid) return;
-      api.previewTerminalBackgrounds(backgrounds);
-      return () => api.previewTerminalBackgrounds(undefined);
-    }, [changed, invalid, backgrounds]);
+      if (draft === submitted.current) return;
+      if (draft?.kind === 'image' && (!draft.path || draft.path !== readyPath)) return;
+      // Coalesce continuous color and opacity edits, including when Settings closes.
+      const previous = submitted.current;
+      const continuous = draft?.kind === 'gradient' && previous?.kind === 'gradient' ||
+        draft?.kind === 'image' && previous?.kind === 'image' && draft.path === previous.path && draft.fit === previous.fit;
+      submitted.current = draft;
+      clearTimeout(pending.current?.timer);
+      pending.current = { value: draft };
+      if (continuous) pending.current.timer = setTimeout(flushBackground, 150);
+      else flushBackground();
+    }, [draft, readyPath]);
     const kind = draft?.kind || (hasArtwork ? 'inherit' : 'plain');
     const update = patch => setDraft({ ...draft, ...patch });
     function changeKind(next) {
@@ -3110,16 +3129,6 @@ export default function createLayout(api) {
       if (next === 'image') return setDraft({ kind: next, path: '', fit: 'cover', opacity: 0.05 });
       if (next === 'gradient') return setDraft({ kind: next, from: '#7256db', to: '#157a88', opacity: 0.05 });
       setDraft({ kind: 'plain' });
-    }
-    async function save() {
-      setSaving(true);
-      try { await api.setSettings({ terminalBackgrounds: backgrounds }); }
-      catch { /* The settings API reports the error. Keep the draft for retry. */ }
-      finally { setSaving(false); }
-    }
-    function revert() {
-      drafts.current = {};
-      setDraft(saved);
     }
     const preview = draft || inherited;
     const hints = {
@@ -3179,11 +3188,6 @@ export default function createLayout(api) {
           ${preview && html`<${api.TerminalBackdrop} value=${preview} onImageReady=${imageReady} />`}
           <div style=${{position:'relative'}}><span style=${{color:'var(--plug-accent)'}}>~/project › </span>git status<br />On branch main</div>
         </div>
-        <div className="plug-settings-actions">
-          <span className="plug-hint" role="status">${invalid ? 'Choose a valid image to save.' : changed ? 'Previewing on all terminals.' : 'Applied to all terminals.'}</span>
-          ${changed && html`<button className="plug-btn" id="plug-background-revert" disabled=${saving} onClick=${revert}>Revert</button>`}
-          <button id="plug-background-save" className="plug-btn primary" disabled=${saving || invalid || !changed} onClick=${save}>Save background</button>
-        </div>
       </div>
     </section>`;
   }
@@ -3216,7 +3220,7 @@ export default function createLayout(api) {
     useEffect(() => {
       if (tab === 'appearance' && settingsOpen && !fontDefaults) api.bridge.getSettings(true).then(setFontDefaults);
     }, [tab, settingsOpen, fontDefaults]);
-    const [fontFamily, setFontFamily] = useState(settings.terminalFontFamily);
+    const fontFamily = settings.terminalFontFamily;
     const [fontSize, setFontSize] = useState(String(settings.terminalFontSize));
     const [diagnosticFilter, setDiagnosticFilter] = useState('');
     const [pluginDiagnostics, setPluginDiagnostics] = useState([]);
@@ -3229,7 +3233,6 @@ export default function createLayout(api) {
       setQuery('');
       setSettingsPluginId(null);
       setKeyFilter('');
-      setFontFamily(settings.terminalFontFamily);
       setFontSize(String(settings.terminalFontSize));
       if (pending.current) {
         visit(pending.current);
@@ -3360,10 +3363,13 @@ export default function createLayout(api) {
       }} />`;
     const searchResults = normalizedQuery ? rankedMatches(searchEntries, normalizedQuery) : [];
     const previewFont = { fontFamily: fontFamily.trim() || settings.terminalFontFamily, fontSize: fontSizePx(fontSize) };
-    const saveFonts = async () => {
-      await api.setSettings({ terminalFontFamily: previewFont.fontFamily, terminalFontSize: previewFont.fontSize });
-      api.notify({ title: 'Terminal typography saved', body: 'New panes use the updated font.', tone: 'success' });
-    };
+    function changeFontSize(value) {
+      setFontSize(value);
+      const size = Number(value);
+      if (Number.isInteger(size) && size >= 8 && size <= 32) {
+        void api.setSettings({ terminalFontSize: size });
+      }
+    }
     const renderPluginList = (items) => html`<div className="plug-appearance-group">
       ${items.length === 0 ? html`<div className="plug-hint">No plugins discovered.</div>` : items.map((meta) => {
         const disabled = api.isPluginDisabled(meta.id);
@@ -3518,16 +3524,16 @@ export default function createLayout(api) {
                 <h3>Terminal font</h3>
                 <div className="plug-appearance-group plug-settings-pad">
                   <div className="plug-font-controls">
-                    <${FontPicker} value=${fontFamily} defaults=${fontDefaults} onChange=${setFontFamily} />
+                    <${FontPicker} value=${fontFamily} defaults=${fontDefaults} onChange=${terminalFontFamily => api.setSettings({ terminalFontFamily })} />
                     <div className="plug-field">
-                      <label className="plug-label" htmlFor="plug-font-size">Size (px)</label>
+                      <label className="plug-label" htmlFor="plug-font-size">Size (px)${fontDefaults && ' (default ' + fontDefaults.terminalFontSize + ')'}</label>
                       <div className="plug-font-size">
                         <button className="plug-btn" aria-label="Decrease font size" disabled=${fontSizePx(fontSize)<=8}
-                          onClick=${()=>setFontSize(String(fontSizePx(fontSize)-1))}>−</button>
+                          onClick=${()=>changeFontSize(String(fontSizePx(fontSize)-1))}>−</button>
                         <input id="plug-font-size" className="plug-input" type="number" min="8" max="32" value=${fontSize}
-                          onInput=${e=>setFontSize(e.currentTarget.value)} onBlur=${()=>setFontSize(String(fontSizePx(fontSize)))} />
+                          onInput=${e=>changeFontSize(e.currentTarget.value)} onBlur=${()=>setFontSize(String(settings.terminalFontSize))} />
                         <button className="plug-btn" aria-label="Increase font size" disabled=${fontSizePx(fontSize)>=32}
-                          onClick=${()=>setFontSize(String(fontSizePx(fontSize)+1))}>+</button>
+                          onClick=${()=>changeFontSize(String(fontSizePx(fontSize)+1))}>+</button>
                       </div>
                     </div>
                   </div>
@@ -3535,12 +3541,6 @@ export default function createLayout(api) {
                     style=${previewFont}>
                     <span style=${{ color:'var(--plug-accent)' }}>~/project › </span>git status<br />
                     On branch main<br />Aa Bb Zz · 0O 1Il · {} [] () =>
-                  </div>
-                  <div className="plug-settings-actions">
-                    <span className="plug-hint">Saving updates open panes.</span>
-                    <button type="button" className="plug-btn plug-font-reset" disabled=${!fontDefaults}
-                      onClick=${()=>{ setFontFamily(fontDefaults.terminalFontFamily); setFontSize(String(fontDefaults.terminalFontSize)); }}>Restore defaults</button>
-                    <button type="button" className="plug-btn primary" id="plug-save-font" onClick=${() => void saveFonts()}>Save font</button>
                   </div>
                 </div>
               </section>
