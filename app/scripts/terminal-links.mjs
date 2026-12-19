@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -53,6 +53,19 @@ try {
     });
     require(${JSON.stringify(join(appDir, 'out/main/index.js'))});
   `);
+  const plugin = join(run.appHome, 'mods', 'fixture-links');
+  mkdirSync(plugin, { recursive: true });
+  writeFileSync(join(plugin, 'mod.json'), JSON.stringify({ id: 'fixture-links' }));
+  writeFileSync(join(plugin, 'main.js'), `export default {
+    linkHandlers: [{ id:'docs', pattern:/^https:[/][/]example[.]org[/]/, command:'follow' }],
+    commands: { follow: {
+      title:'Follow', automation:{description:'Fixture',target:'pane',effects:[],input:{type:'object'},output:{type:'null'}},
+      run({args,placement}) {
+        (window.linkClicks ??= []).push([args.url, placement.address, placement.machine]);
+        return null;
+      }
+    } }
+  }`);
   host = await launchApp(run, { entry });
   const ev = (expr) => host.cdp.evaluate(expr);
   const wait = (expr, label) =>
@@ -107,19 +120,35 @@ try {
   const regions = await ev(`(() => {
     const surface = active();
     const viewport = surface.readText(ctx().address, {area:'viewport'});
-    const at = (row, col) => k.manager.linkRegions(ctx().address, row, col);
+    const at = (row, col) => k.manager.viewportLink(ctx().address, row, col);
     return { stamp: viewport.contentRevision, cols: surface.core.getCols(),
       plain: at(0,9), label: at(1,2), file: at(2,2), wrapped: at(4,2) };
   })()`);
   assert.equal(regions.plain.contentRevision, regions.stamp);
   assert.deepEqual(regions.plain.regions, [{ row: 0, startCol: 5, endCol: 4 + plain.length }]);
   assert.deepEqual(regions.label.regions, []);
+  assert.equal(regions.label.url, label);
+  assert.equal(regions.plain.url, plain);
+  assert.equal(regions.file.url, null);
+  assert.equal(regions.wrapped.url, wrapped);
   assert.deepEqual(regions.file.regions, []);
   const expected = [];
   for (let i=0; i<wrapped.length; i+=regions.cols) {
     expected.push({ row: 3 + i/regions.cols, startCol: 0, endCol: Math.min(wrapped.length-i, regions.cols)-1 });
   }
   assert.deepEqual(regions.wrapped.regions, expected);
+  const activate = (row, col) => ev(`(() => {
+    const { machine, spaceEntry, tabEntry, pane, address } = ctx();
+    const target = {machine, spaceId:spaceEntry.space.id, tabId:tabEntry.tab.id, paneId:pane.id, terminal:address};
+    return k.automation({method:'pane.link.activate', target, params:{viewportRow:${row},col:${col}}}, new AbortController().signal);
+  })()`);
+  assert.deepEqual(await activate(0,9), { url: plain, handled: false });
+  assert.deepEqual(await activate(1,2), { url: label, handled: true });
+  assert.deepEqual(await activate(2,2), { url: null, handled: false });
+  assert.deepEqual(await activate(4,2), { url: wrapped, handled: true });
+  const { address, machine } = await ev('({address:ctx().address,machine:ctx().machine})');
+  const expectedCalls = [[label,address,machine], [wrapped,address,machine]];
+  assert.deepEqual(await ev('window.linkClicks'), expectedCalls);
   const click = async (row, modifiers=2, drag=false) => {
     const { x, y } = await ev(`(()=>{
       const s=active(), rect=s.element.querySelectorAll('.term-row')[${row}].getBoundingClientRect();
@@ -138,6 +167,7 @@ try {
   await sleep(200);
   assert.deepEqual(opened(),[plain,label,wrapped]);
   assert.deepEqual(await ev('inputs'),[]);
+  assert.deepEqual(await ev('window.linkClicks'), expectedCalls);
   await click(0,2,true);
   await click(2);
   await ev('inputs.length=0');

@@ -1258,10 +1258,10 @@ export class TerminalManager {
     return record.surface.readText(address, options);
   }
 
-  linkRegions(address: string, row: number, col: number) {
+  viewportLink(address: string, row: number, col: number) {
     const record = this.records.get(address);
-    if (!record?.initialized || !record.container?.isConnected || record.disposed) return null;
-    return record.surface.linkRegions(row, col);
+    if (!record?.initialized || !record.attached || !record.container?.isConnected || record.disposed) return null;
+    return record.surface.viewportLink(row, col);
   }
 
   scrollRows(address: string, rows: number): number | null {

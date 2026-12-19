@@ -458,6 +458,18 @@ For example, with esbuild available in the authoring project, run
 Copy `mod.json` and unbundled static assets into `dist/`, then install the contents as one mod
 folder. Change the starter's `greeting.js` to check live updates before adding a bundler.
 
+### Terminal link handlers
+
+To handle `pane.link.activate`, declare handlers on the plugin module. Give each handler a unique ID, a JavaScript regular expression without the global or sticky flag, and the name of an advertised pane command.
+
+```js
+linkHandlers: [
+  { id: 'docs', pattern: /^https:[/][/]docs[.]example[.]org[/]/, command: 'openDocs' }
+]
+```
+
+The command receives `{ url, handlerId }` in `ctx.args` and the originating pane in `ctx.placement`. The command's input schema must accept those fields. Plug tests enabled plugins in ID order and handlers in declaration order. Only the first available match runs. An error ends dispatch. Ctrl-click (Command-click on macOS) still opens the local browser directly.
+
 ### Diagnostics and reload
 
 If Chromium cannot fetch a plugin entry, Plug retries that URL once with a fresh query

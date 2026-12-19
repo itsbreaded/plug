@@ -355,9 +355,9 @@
     "check": "verify available facts, missing process details and editor support"
   },
   "pane.link.activate": {
-    "owner": "Terminal surface",
-    "status": "Pending",
-    "check": "observe viewport and selection without incidental focus or clipboard changes"
+    "owner": "pane.link.activate",
+    "status": "Verified via CLI and isolated renderer",
+    "check": "Verify plugin order, disable, placement, stale targets, OSC 8, wrapped links and local browser independence."
   },
   "pane.link.resolve": {
     "owner": "pane.link.resolve",

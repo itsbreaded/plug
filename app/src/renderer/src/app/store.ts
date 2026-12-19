@@ -261,6 +261,20 @@ function normalizePluginModule(raw: unknown): PluginModule {
     }
     module.commands = commands;
   }
+  if (record.linkHandlers !== undefined) {
+    if (!Array.isArray(record.linkHandlers)) throw new Error('Expected an array of link handlers');
+    const ids = new Set<string>();
+    module.linkHandlers = record.linkHandlers.map(handler => {
+      const { id, pattern, command } = handler ?? {};
+      if (typeof id !== 'string' || !id.trim() || ids.has(id)) throw new Error('Expected a unique link handler ID');
+      if (!(pattern instanceof RegExp) || pattern.global || pattern.sticky)
+        throw new Error('Link handler patterns must be non-stateful regular expressions');
+      if (typeof command !== 'string' || module.commands?.[command]?.automation?.target !== 'pane')
+        throw new Error('Link handler requires an advertised pane command');
+      ids.add(id);
+      return { id, pattern: new RegExp(pattern.source, pattern.flags), command };
+    });
+  }
   if (Array.isArray(record.palette)) {
     module.palette = record.palette
       .filter((p): p is Record<string, unknown> => !!p && typeof p === 'object')
@@ -2012,14 +2026,30 @@ export class Kernel {
       return { ...result, ...('rows' in result ? { text: result.rows.map((row) => row.text + (row.wrapsToNext ? '' : '\n')).join('') } : {}),
         source: 'visible', terminal: target.terminal };
     }
-    if (method === 'pane.link.resolve' && target.terminal) {
-      const result = this.manager.linkRegions(target.terminal, Number(params.viewportRow), Number(params.col));
+    if ((method === 'pane.link.resolve' || method === 'pane.link.activate') && target.terminal) {
+      const result = this.manager.viewportLink(target.terminal, Number(params.viewportRow), Number(params.col));
       if (!result) throw new AutomationError('stale_target', 'Terminal is no longer visible');
       if ((params.contentRevision !== undefined && params.contentRevision !== result.contentRevision) ||
           (params.offsetFromBottom !== undefined && params.offsetFromBottom !== result.offsetFromBottom)) {
         throw new AutomationError('stale_content', 'Terminal content or viewport changed');
       }
-      return result;
+      const { url, ...resolution } = result;
+      if (method === 'pane.link.resolve') return resolution;
+      if (url) {
+        // Activation is explicitly requested by automation. Physical clicks keep
+        // their local browser behavior, even when a plugin matches this URL.
+        for (const owner of [...this.plugins.keys()].sort()) {
+          const plugin = this.plugins.get(owner);
+          for (const handler of plugin?.module.linkHandlers ?? []) {
+            if (!this.availablePluginCommand(plugin, handler.command) || !handler.pattern.test(url)) continue;
+            await this.invokeAdvertisedCommand({
+              owner, command: handler.command, args: { url, handlerId: handler.id },
+            }, target, signal);
+            return { url, handled: true };
+          }
+        }
+      }
+      return { url, handled: false };
     }
     if (method === 'pane.scroll' && target.terminal) {
       const scrollTop = this.manager.scrollRows(target.terminal, Number(params.delta));

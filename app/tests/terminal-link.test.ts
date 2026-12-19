@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import { terminalWebUrl } from '../src/shared/terminal-link';
-import { terminalLinkAt, terminalLinkRegions } from '../src/renderer/terminal/terminal-link';
+import { terminalLinkAt, terminalViewportLink } from '../src/renderer/terminal/terminal-link';
+
+const terminalLinkRegions = (...args: Parameters<typeof terminalViewportLink>) => terminalViewportLink(...args).regions;
 
 function grid(text: string, linkUri?: string) {
   const getCell = (_row: number, col: number) => ({

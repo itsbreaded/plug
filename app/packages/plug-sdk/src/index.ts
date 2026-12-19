@@ -505,6 +505,8 @@ export interface PluginModule {
   title?: string;
   description?: string;
   commands?: Record<string, PluginCommand>;
+  /** Ordered pane.link.activate handlers. The advertised pane command receives {url, handlerId}. */
+  linkHandlers?: Array<{ id: string; pattern: RegExp; command: string }>;
   palette?: Array<{ title: string; command: string; args?: unknown; words?: string }>;
   panels?: Record<string, PluginPanel>;
   menus?: PluginMenuItem[];

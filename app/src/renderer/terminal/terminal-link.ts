@@ -17,10 +17,10 @@ type TokenCell = { row: number; col: number; width: number; length: number };
 
 // Clip to the current viewport. The match uses string offsets, while callers
 // highlight inclusive display columns (including the tail of a wide glyph).
-export function terminalLinkRegions(core: LinkGrid, top: number, rows: number, row: number, col: number) {
+export function terminalViewportLink(core: LinkGrid, top: number, rows: number, row: number, col: number) {
   const regions: LinkRegion[] = [];
-  if (row < 0 || row >= rows || col < 0 || col >= core.getCols()) return regions;
-  resolveLink(core, top + row, col, (cells, start, end) => {
+  if (row < 0 || row >= rows || col < 0 || col >= core.getCols()) return { regions, url: null };
+  const url = resolveLink(core, top + row, col, (cells, start, end) => {
     let offset = 0;
     for (const cell of cells) {
       const y = cell.row - top;
@@ -33,7 +33,7 @@ export function terminalLinkRegions(core: LinkGrid, top: number, rows: number, r
       else regions.push({ row: y, startCol: cell.col, endCol });
     }
   });
-  return regions;
+  return { regions, url };
 }
 
 // WTerm positions count from the oldest retained row. Ghostty addresses history in reverse.

@@ -33,6 +33,8 @@ const direction = oneOf('left', 'right', 'up', 'down');
 const ratio = { type: 'number', minimum: 0.1, maximum: 0.9 } as const;
 const source = oneOf('core', 'visible');
 const lines = integer(0, 10000);
+const linkCell = object({ ...selectors, viewportRow: integer(0, 65535), col: integer(0, 65535),
+  contentRevision: str, offsetFromBottom: integer(0, Number.MAX_SAFE_INTEGER) }, ['viewportRow', 'col']);
 const resultObject = { type: 'object' } as const;
 const resultList = { type: 'array', items: resultObject } as const;
 function method(description: string, effect: 'read' | 'shared' | 'local' | 'input', target: 'space' | 'tab' | 'pane' | null,
@@ -92,9 +94,8 @@ export const methods = {
     ...selectors, arrangement: { type: 'object' },
   }, ['arrangement']), 'renderer'),
   'layout.set_split_ratio': method('Set the first child share of a local binary split', 'local', 'tab', object({ ...selectors, containerId: str, ratio }, ['containerId', 'ratio']), 'renderer'),
-  'pane.link.resolve': method('Locate plain web link cells in a visible terminal', 'read', 'pane',
-    object({ ...selectors, viewportRow: integer(0, 65535), col: integer(0, 65535),
-      contentRevision: str, offsetFromBottom: integer(0, Number.MAX_SAFE_INTEGER) }, ['viewportRow', 'col']), 'renderer'),
+  'pane.link.resolve': method('Locate plain web link cells in a visible terminal', 'read', 'pane', linkCell, 'renderer'),
+  'pane.link.activate': method('Offer a visible web link to a plugin without opening a browser', 'local', 'pane', linkCell, 'renderer'),
   'pane.selection.read': method('Read terminal selection without copying', 'read', 'pane', object(selectors), 'renderer'),
   'pane.scroll': method('Scroll a visible terminal by signed rows', 'local', 'pane',
     object({ ...selectors, delta: integer(-10000, 10000) }, ['delta']), 'renderer'),

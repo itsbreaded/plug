@@ -141,6 +141,24 @@ try {
   assert.equal(offline.parity['pane.input.set'].status, 'Pending');
   checks.offlineAndMissingInstance = true;
   core = await startIsolatedCore(run);
+  for (const id of ['link-z', 'link-a']) {
+    const directory = join(run.appHome, 'mods', id);
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(join(directory, 'mod.json'), JSON.stringify({ id }));
+    fs.writeFileSync(join(directory, 'main.js'), `export default {
+      linkHandlers: [
+        { id:'exact', pattern:/^https:[/][/]ex[.]test[/]/, command:'follow' },
+        { id:'fallback', pattern:/https:/, command:'follow' }
+      ],
+      commands: { follow: {
+        title:'Follow', automation:{description:'Fixture handler',target:'pane',effects:[],input:{type:'object'},output:{type:'null'}},
+        run({args, placement}) {
+          (window.linkCalls ??= []).push({ owner:'${id}', ...args, pane:placement.paneId, address:placement.address });
+          return null;
+        }
+      } }
+    }`);
+  }
   const port = await freePort();
   app = spawn(join(dist, 'Plug.exe'), [
     `--app-home=${run.appHome}`, `--window-state=${join(run.runDir, 'window.json')}`, `--remote-debugging-port=${port}`,
@@ -236,6 +254,9 @@ try {
   assert.equal(call(['pane', 'current', '--focused']).paneId, test.paneId);
   assert.equal(call(['pane', 'zoom', '--pane', test.paneId, '--zoom']).zoom, true);
   await page.waitFor('document.querySelectorAll("[data-plug-pane-id]").length === 1', { label: 'zoom selects one rendered pane' });
+  const hiddenLink = cli(['pane', 'link', 'activate', '--pane', space.paneId, '--viewport-row', '0', '--col', '0']);
+  assert.equal(hiddenLink.status, 4);
+  assert.equal(hiddenLink.error.code, 'stale_target');
   assert.equal(call(['pane', 'zoom', '--pane', test.paneId, '--no-zoom']).zoom, false);
   await page.waitFor('document.querySelectorAll("[data-plug-pane-id]").length === 2', { label: 'unzoom restores both panes' });
   const { resolve, region, row } = await wait(() => {
@@ -264,6 +285,24 @@ try {
   assert.deepEqual(call(resolve).regions, region.regions);
   assert.ok(cli([...resolve.slice(0, -1), '-1']).error);
   assert.equal(call(['pane', 'current', '--focused']).paneId, test.paneId);
+  assert.ok(!Object.hasOwn(region, 'url'));
+  const activate = ['pane', 'link', 'activate', ...resolve.slice(3)];
+  const url = 'https://ex.test/x';
+  const linkCalls = () => page.evaluate('window.linkCalls ?? []');
+  assert.equal(cli([...activate, '--content-revision', 'expired']).error.code, 'stale_content');
+  assert.deepEqual(call([...activate.slice(0, -1), '65535']), { url: null, handled: false });
+  assert.deepEqual(await linkCalls(), []);
+  const expected = [];
+  for (const owner of ['link-a', 'link-z']) {
+    assert.deepEqual(call(activate), { url, handled: true });
+    expected.push({ owner, handlerId: 'exact', url, pane: test.paneId, address: test.terminal });
+    assert.deepEqual(await linkCalls(), expected);
+    call(['plugin', 'disable', '--owner', owner]);
+  }
+  assert.deepEqual(call(activate), { url, handled: false });
+  assert.deepEqual(await linkCalls(), expected);
+  assert.equal(call(['pane', 'current', '--focused']).paneId, test.paneId);
+  checks.linkActivation = true;
   checks.linkRegions = true;
   const shared = call(['session', 'snapshot']).docs;
   const changed = call(['pane', 'resize', '--tab', space.tabId, '--container-id', container.id, '--delta', '0.05']);

@@ -6,7 +6,7 @@ import { normalizeBytes, TerminalSurfaceError, validateSurface } from './contrac
 import type { StoredVirtualGraphics, StoredVirtualImage } from './graphics-cache';
 import { KittyVirtualTracker, type VirtualPlacement } from './kitty-virtual';
 import { PLACEHOLDER_DIACRITICS } from './placeholder-diacritics';
-import { terminalLinkAt, terminalLinkRegions } from './terminal-link';
+import { terminalLinkAt, terminalViewportLink } from './terminal-link';
 import { WheelSteps, wheelUnits } from './wheel';
 import { Win32Input } from './win32-input';
 
@@ -1979,10 +1979,10 @@ export class GhosttySurface {
     } };
   }
 
-  linkRegions(row: number, col: number) {
+  viewportLink(row: number, col: number) {
     const grid = this.visibleGrid();
     if (!grid || !this.core) return null;
-    return { ...grid.stamp, regions: terminalLinkRegions(this.core, grid.offset, grid.totalRows, row, col) };
+    return { ...grid.stamp, ...terminalViewportLink(this.core, grid.offset, grid.totalRows, row, col) };
   }
 
   hasSelection(): boolean {
