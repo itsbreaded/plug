@@ -486,6 +486,31 @@ try {
   assert.equal(call([...agentWait, '--until', 'done', '--until', 'working']).state, 'working');
   assert.equal(cli([...agentWait, '--timeout-ms', '500']).error.code, 'timeout');
   checks.agentWaitStateAndTimeout = true;
+  const view = ['agent', 'view'];
+  const clearView = (...args) => call([...view, 'clear', ...args]);
+  const working = [...view, 'set', '--source', 'qa', '--label', 'Working',
+    '--filter', JSON.stringify({ op: 'all', filters: [
+      { op: 'eq', field: 'status', value: 'working' }, { op: 'eq', field: 'pane_id', value: inputFixture.paneId },
+    ] }), '--sort', JSON.stringify([{ field: 'attention', order: 'desc' }])];
+  assert.equal(call(['api', 'schema', '--live']).methods['agent.view.set'].available, true);
+  assert.deepEqual(call(working), { active: true, source: 'qa', label: 'Working' });
+  await wait(() => page.evaluate(`document.querySelector('.plug-view-clear')?.textContent.trim() === 'Working'
+    && document.querySelectorAll('.plug-agent-section .plug-agent-row').length === 1`), 'filtered Agents panel');
+  for (const width of [1240, 730]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
+    await sleep(200);
+    await page.screenshot(join(appDir, 'results', `automation-agents-${width}.png`));
+  }
+  await page.send('Emulation.clearDeviceMetricsOverride');
+  assert.equal(cli([...view, 'set', '--source', 'broken', '--filter', '{"op":"any","filters":[]}']).error.code, 'invalid_agent_view');
+  assert.equal(clearView('--source', 'other').source, 'qa');
+  assert.equal(clearView('--source', 'qa').active, false);
+  call([...view, 'set', '--source', 'qa', '--filter', JSON.stringify({ op: 'eq', field: 'agent', value: 'no-such-harness' })]);
+  await wait(() => page.evaluate("document.querySelector('.plug-agents-empty')?.textContent === 'No matching agents.'"), 'empty agent view');
+  assert.ok(call(['agent', 'list']).some(row => row.paneId === inputFixture.paneId));
+  await page.evaluate("document.querySelector('.plug-view-clear').click()");
+  await wait(() => page.evaluate("!!document.querySelector('.plug-agent-sort') && !!document.querySelector('.plug-agent-row')"), 'restored Agents panel');
+  checks.agentView = true;
   assert.equal(call(['tab', 'close', '--tab', inputFixture.tabId]).cleanupFailures.length, 0);
   checks.terminalInputBytes = true;
   checks.reportedAgentSource = true;
@@ -695,7 +720,12 @@ try {
   const retired = JSON.parse((await delaying.lines.next()).value);
   assert.equal(retired.error.code, 'provider_retired');
   await wait(() => call(['command', 'invoke', '--owner', 'hello-fixture', '--command', 'hello']).value === 2, 'reloaded command');
+  const ownedView = ['agent', 'view', 'set', '--source', 'plugin:hello-fixture'];
+  assert.equal(call(ownedView).active, true);
   assert.equal(call(['plugin', 'disable', '--owner', 'hello-fixture']).enabled, false);
+  assert.equal(clearView('--source', 'unrelated').active, false);
+  assert.equal(cli(ownedView).error.code, 'plugin_disabled');
+  checks.retiredAgentView = true;
   assert.equal(cli(['command', 'invoke', '--owner', 'hello-fixture', '--command', 'hello']).status, 5);
   const owner = ['--owner', 'hello-fixture'];
   const plugin = () => call(['plugin', 'list']).find(item => item.id === 'hello-fixture');
@@ -799,6 +829,8 @@ try {
   await wait(() => cli(['command', 'list']).status === 0, 'recovery renderer');
   assert.deepEqual(call(['command', 'list']), []);
   assert.equal(cli(['agent', 'list']).status, 5);
+  assert.equal(call(['api', 'schema', '--live']).methods['agent.view.set'].available, false);
+  assert.equal(cli(working).error.code, 'unavailable');
   assert.equal(call(['space', 'close', '--space', plain.spaceId]).cleanupFailures.length, 0);
   assert.equal(cli(['plugin', 'link', '--path', external]).status, 5);
   assert.equal(cli(['plugin', 'unlink', '--owner', 'outside']).status, 5);

@@ -31,6 +31,8 @@ JSON output uses a `result` or structured `error` envelope. Exit codes are 0 for
 
 For an agent prompt, use `plug agent prompt --pane <id> --session-id <session> --text <text> --json` when live capabilities list guarded prompt delivery. Stock hc 0.1.23 reports this capability as unavailable because it cannot enforce both the draft and session guards for an ordered harness-specific submission.
 
+Use [agent views](#agent-views) to show a temporary subset of agent families in the sidebar.
+
 Use `plug agent wait --pane <id> --timeout-ms 30000` for the current agent to report idle, done or blocked. Repeat `--until` to choose states. This tracks the pane, terminal incarnation and harness. An in-process conversation switch with the same harness is indistinguishable without a durable session ID.
 
 Use `plug plugin link --path <absolute-directory> --disabled` to register a trusted development plugin in this profile. Use `plug plugin list --json` to check the ID, path and activation status, then `plug plugin enable --owner <id>`. Omit `--disabled` to follow the plugin default and saved preferences. Use `plug plugin unlink --owner <id>` to remove the registration and stop the plugin. Source files and preferences remain in place. See [external plugins](MODDING.md#external-plugins).
@@ -38,3 +40,19 @@ Use `plug plugin link --path <absolute-directory> --disabled` to register a trus
 Run `plug server reload-config` after editing `settings.json` or `keys.json`. Plug rereads both files and rescans the plugin, layout and theme catalog. Removed shortcut overrides revert to their defaults.
 
 Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. The [operation metadata](src/shared/automation-parity.json) records verified behavior and gaps.
+
+## Agent views
+
+In the default Layout, show agents in the current Space with the most urgent first. The view follows Space changes and keeps helpers under their parent.
+
+```sh
+plug agent view set --source review --label Review --filter '{"op":"eq","field":"workspace_id","value":{"context":"current_workspace_id"}}' --sort '[{"field":"attention","order":"desc"}]'
+plug agent view clear --source review
+```
+
+Use the panel's clear button or omit the source on clear to remove any view. A mismatched source leaves the view intact. A source of `plugin:<id>` requires an active plugin and expires with that activation. A Layout switch discards the view. Check `plug api schema --live` for Layout support. The underlying `agent list`, Space counts and shared terminal state stay unchanged.
+
+- Combine `all` or `any` with a nonempty `filters` array, or `not` with a single `filter`. Use `eq` with a `value`, `in` with 1?32 `values`, or `exists` with a field alone. Limits are 8 levels and 64 nodes.
+- Match `status` (working, blocked, done, idle or unknown), `agent`, `seen`, `state_change_seq`, or a string token field such as `{"token":"team"}` from status tokens. Plug maps seen to acknowledged idle state and uses the core status timestamp in milliseconds for sequence comparisons. Missing tokens and timestamps stay absent.
+- Match `workspace_id`, `tab_id` or `pane_id` on the active Machine. The first two also accept the matching context value `current_workspace_id` or `current_tab_id`.
+- Sort on up to eight fields with optional `order` of `asc` (default) or `desc`. Use the same fields except IDs, plus `attention`, `workspace_order`, `tab_order` and `pane_order`. Missing values sort last. An explicit sort replaces status and pin grouping until cleared.

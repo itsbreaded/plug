@@ -125,6 +125,12 @@ export const methods = {
   'server.reload_config': method('Reload settings, key bindings and the mod catalog', 'local', null, object(), 'renderer'),
   'popup.close': method('Close the active overlay', 'local', null, object(), 'renderer'),
   ...providerMethods,
+  'agent.view.set': method('Filter and sort the local Agents panel until cleared', 'local', null, object({
+    source: str, label: { anyOf: [str, { type: 'null' }] }, filter: { anyOf: [resultObject, { type: 'null' }] },
+    sort: { type: 'array', items: object({ field: { anyOf: [str, object({ token: str }, ['token'])] },
+      order: oneOf('asc', 'desc') }, ['field']), maxItems: 8 },
+  }, ['source']), 'renderer'),
+  'agent.view.clear': method('Clear the local Agents view if its source matches', 'local', null, object({ source: str }), 'renderer'),
   'agent.list': method('List live program-reported agents', 'read', null, object({ machine }), 'provider', resultList),
   'agent.wait': method('Wait for a reported agent state, defaulting to idle, done or blocked', 'read', 'pane',
     object({ ...selectors, until: { type: 'array', items: oneOf('working', 'idle', 'done', 'blocked'), maxItems: 4 } }), 'provider'),

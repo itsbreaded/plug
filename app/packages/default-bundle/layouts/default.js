@@ -507,6 +507,9 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-agent-pin:focus-visible { opacity:1; }
 .plug-agent-age:has(.plug-agent-pin:focus-visible) > span { visibility:hidden; }
 .plug-agent-primary { color:inherit; background:transparent; border:0; padding:0; font:inherit; text-align:left; cursor:pointer; }
+.plug-view-clear { display:flex; align-items:center; gap:4px; margin-left:auto; min-width:0; background:var(--plug-selected); color:var(--plug-foreground); border:0; border-radius:4px; padding:2px 5px; cursor:pointer; }
+.plug-view-clear span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.plug-view-clear svg { flex:none; }
 .plug-agent-sort { margin-left:auto; }
 .plug-agent-sort:focus-visible { outline:2px solid var(--plug-accent); outline-offset:1px; }
 .plug-agent-sort[aria-expanded="true"] { background:var(--plug-selected); color:var(--plug-foreground); }
@@ -599,6 +602,86 @@ function launchedHarness(argv) {
     }
   }
   return harnesses.get(command);
+}
+
+// Compile once per request. Reading the active Space and Tab stays dynamic.
+export function compileAgentView({ source, label, filter, sort = [] }) {
+  const require = (ok, message) => { if (!ok) throw new Error(message); };
+  source = source.trim();
+  require(/^[a-zA-Z0-9:._-]{1,120}$/.test(source), 'Invalid agent view source');
+  if (label != null) {
+    label = label.trim().replace(/\p{Cc}/gu, '');
+    require(label && [...label].length <= 32, 'Expected a label of 1 to 32 characters');
+  }
+  const fields = ['status', 'agent', 'seen', 'state_change_seq'];
+  const ids = ['workspace_id', 'tab_id', 'pane_id'];
+  const read = (field, sorting = false) => {
+    if (typeof field === 'string') {
+      const extra = sorting ? ['workspace_order', 'tab_order', 'pane_order', 'attention'] : ids;
+      require(fields.includes(field) || extra.includes(field), 'Invalid agent view field');
+      return row => row[field];
+    }
+    const token = field?.token;
+    require(typeof token === 'string' && /^[a-zA-Z0-9_-]{1,32}$/.test(token), 'Invalid token');
+    return row => {
+      const tokens = row.terminal.status?.tokens;
+      return tokens && Object.hasOwn(tokens, token) && typeof tokens[token] === 'string' ? tokens[token] : undefined;
+    };
+  };
+  let nodes = 0;
+  const compile = (node, depth) => {
+    require(depth <= 8 && ++nodes <= 64 && node, 'Invalid or excessive filter nesting');
+    if (node.op === 'all' || node.op === 'any') {
+      require(Array.isArray(node.filters) && node.filters.length, 'Expected nonempty filters');
+      const tests = node.filters.map(child => compile(child, depth + 1));
+      const match = node.op === 'all' ? 'every' : 'some';
+      return (row, active) => tests[match](test => test(row, active));
+    }
+    if (node.op === 'not') {
+      const test = compile(node.filter, depth + 1);
+      return (row, active) => !test(row, active);
+    }
+    const field = node.field;
+    const get = read(field);
+    if (node.op === 'exists') return row => get(row) != null;
+    const values = node.op === 'eq' ? [node.value] : node.op === 'in' ? node.values : null;
+    require(Array.isArray(values) && values.length && values.length <= 32, 'Expected eq or in with 1 to 32 values');
+    const tests = values.map(value => {
+      if (field === 'workspace_id' && value?.context === 'current_workspace_id')
+        return (row, active) => row.spaceKey === active.spaceEntry?.key;
+      if (field === 'tab_id' && value?.context === 'current_tab_id')
+        return (row, active) => row.tabKey === active.tabEntry?.tabKey;
+      require(field === 'seen' ? typeof value === 'boolean'
+        : field === 'state_change_seq' ? Number.isSafeInteger(value) && value >= 0
+        : field === 'status' ? ['working', 'done', 'idle', 'blocked', 'unknown'].includes(value)
+        : typeof value === 'string', 'Invalid agent view operand');
+      return (row, active) => (!ids.includes(field) || row.machine === active.machine) && get(row) === value;
+    });
+    return (row, active) => tests.some(test => test(row, active));
+  };
+  const matches = filter == null ? () => true : compile(filter, 1);
+  require(Array.isArray(sort) && sort.length <= 8, 'Expected at most 8 sort keys');
+  const keys = sort.map(({ field, order = 'asc' }) => {
+    require(order === 'asc' || order === 'desc', 'Invalid agent sort order');
+    return { get: read(field, true), direction: order === 'asc' ? 1 : -1 };
+  });
+  return {
+    source, label: label ?? null, sorted: keys.length > 0,
+    apply(rows, active) {
+      const selected = rows.filter(row => matches(row, active));
+      if (!keys.length) return selected;
+      return selected.sort((a, b) => {
+        for (const { get, direction } of keys) {
+          const x = get(a), y = get(b);
+          if (x === y) continue;
+          if (x == null) return 1;
+          if (y == null) return -1;
+          return direction * (x < y ? -1 : 1);
+        }
+        return 0;
+      });
+    },
+  };
 }
 
 // Core has already translated parent addresses into this client's namespace.
@@ -696,6 +779,7 @@ export default function createLayout(api) {
   const H = api.helpers;
 
   const ICONS = {
+    x: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M6 18L18 6"/></svg>`,
     file: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h6"/></svg>`,
     folder: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7Z"/><path d="M2 10h20"/></svg>`,
     monitor: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16v4"/></svg>`,
@@ -1606,14 +1690,27 @@ export default function createLayout(api) {
     </${DragContext.Provider}>`;
   }
 
+  let agentView = null;
+  const viewListeners = new Set();
+  const subscribeView = listener => {
+    viewListeners.add(listener);
+    return () => viewListeners.delete(listener);
+  };
+  const clearView = () => replaceView(null);
+  function replaceView(next, signal) {
+    agentView?.signal?.removeEventListener('abort', clearView);
+    agentView = next && { ...next, signal };
+    signal?.addEventListener('abort', clearView, { once: true });
+    for (const listener of viewListeners) listener();
+  }
   function collectAgentRows(world, seenDone) {
     const rows = [];
     const seen = new Set();
     const terminals = new Map(world.terminals.map(t => [t.address, t]));
-    for (const entry of H.listSpaces(world)) {
+    for (const [workspace_order, entry] of H.listSpaces(world).entries()) {
       const spaceName = spaceTitle(entry.space);
-      for (const tab of H.listTabs(entry)) {
-        for (const pane of H.listPanes(tab.tab.root)) {
+      for (const [tab_order, tab] of H.listTabs(entry).entries()) {
+        for (const [pane_order, pane] of H.listPanes(tab.tab.root).entries()) {
           const address = H.paneAddress(entry.machine, pane);
           if (!address || seen.has(address)) continue;
           seen.add(address);
@@ -1622,7 +1719,13 @@ export default function createLayout(api) {
           if (!program?.agent || terminal.state === 'finished') continue;
           const tone = terminalTone(terminal, seenDone);
           const state = tone === 'error' ? 'blocked' : tone;
+          const status = ['idle', 'working', 'blocked', 'error', 'done'].includes(terminal.status?.state) ? state : 'unknown';
           rows.push({
+            workspace_id: entry.space.id, tab_id: tab.tab.id, pane_id: pane.id,
+            workspace_order, tab_order, pane_order,
+            agent: terminal.status?.app?.replace?.(/^herdr:/, '') || program.icon,
+            status, seen: status === 'idle', state_change_seq: terminal.status_ms,
+            attention: { blocked: 4, done: 3, working: 2, idle: 1, unknown: 0 }[status],
             address,
             program,
             terminal,
@@ -1751,6 +1854,7 @@ export default function createLayout(api) {
     const showMenu = React.useContext(PluginMenu);
     const { seenDone } = React.useContext(AgentActivity);
     const spaces = H.listSpaces(world);
+    const view = React.useSyncExternalStore(subscribeView, () => agentView);
     const panelsRef = useRef(null);
     usePanelScroll(panelsRef, !collapsed && world.connected && world.docs.length > 0);
     const spaceDrag = useRef(null);
@@ -1868,7 +1972,8 @@ export default function createLayout(api) {
       </div>`;
     }
     const placedAgents = collectAgentRows(world, seenDone);
-    const agentRows = agentFamilies(world.terminals, placedAgents);
+    const families = agentFamilies(world.terminals, placedAgents);
+    const agentRows = view ? view.apply(families, active) : families;
     // Helpers change family urgency, never the number of placed agents.
     const countsBySpace = new Map();
     const workingBySpace = new Set();
@@ -1924,7 +2029,7 @@ export default function createLayout(api) {
       window.addEventListener('pointerup', up);
     };
     const unpinned = agentRows.filter((row) => !row.pinned);
-    const sections = [
+    const sections = view?.sorted ? [{ id: 'sorted', items: agentRows }] : [
       { id: 'pinned', label: 'Pinned', items: agentRows.filter((row) => row.pinned) },
       ...(grouping === 'space'
         ? spaces.map((entry) => ({
@@ -2064,16 +2169,18 @@ export default function createLayout(api) {
       <div className="plug-sidebar-panel agents">
         <div className="plug-panel-head">
           <span>Agents</span>
-          <${AgentSort} grouping=${grouping}
-            onChange=${setGrouping} />
+          ${view ? html`<button type="button" className="plug-view-clear" onClick=${clearView}
+            aria-label=${'Clear agent view: ' + (view.label || view.source)} title=${'Clear agent view: ' + (view.label || view.source)}>
+            <span>${view.label || view.source}</span><${Icon} name="x" size=${12} /></button>`
+            : html`<${AgentSort} grouping=${grouping} onChange=${setGrouping} />`}
           ${agentRows.length > 0 ? html`<span className="plug-panel-count">${agentRows.length}</span>` : null}
         </div>
         ${agentRows.length === 0
-          ? html`<div className="plug-agents-empty">No active agents.</div>`
+          ? html`<div className="plug-agents-empty">${view ? 'No matching agents.' : 'No active agents.'}</div>`
           : sections.filter((section) => section.items.length > 0).map((section) => {
-              const closed = !!collapsedSections[section.id];
+              const closed = !view?.sorted && !!collapsedSections[section.id];
               return html`<div key=${section.id} className="plug-agent-section">
-                <div
+                ${view?.sorted ? null : html`<div
                   className=${`plug-agent-section-head ${section.id}`}
                   aria-expanded=${!closed}
                   role="button"
@@ -2086,7 +2193,7 @@ export default function createLayout(api) {
                   ${closed && section.id !== 'blocked' && section.items.some(row => row.group === 'blocked')
                     && html`<${AgentStatus} tone="blocked" />`}
                   <span className="plug-agent-section-chevron"><${Icon} name=${closed ? 'chevron-right' : 'chevron-down'} size=${13} /></span>
-                </div>
+                </div>`}
                 ${closed ? null : section.items.map((row) => {
                   const key = JSON.stringify([world.coreId, row.address, row.terminal.created_ms]);
                   const forced = row.urgency === 'blocked';
@@ -3892,6 +3999,7 @@ export default function createLayout(api) {
   }
 
   function DefaultLayout() {
+    useEffect(() => () => agentView?.signal?.removeEventListener('abort', clearView), []);
     const world = api.useWorld();
     const settings = api.useSettings();
     const { paneFocusRequest, appUpdate } = api.useKernelState();
@@ -4297,6 +4405,11 @@ export default function createLayout(api) {
     </div></${PluginMenu.Provider}></${AgentActivity.Provider}></${HelperPlacement.Provider}>`;
   }
 
+  DefaultLayout.agentView = (method, params, signal) => {
+    if (method === 'agent.view.set') replaceView(compileAgentView(params), signal);
+    else if (params.source == null || compileAgentView(params).source === agentView?.source) clearView();
+    return { active: !!agentView, source: agentView?.source ?? null, label: agentView?.label ?? null };
+  };
   DefaultLayout.effectiveArrangement = applyLocalLayout;
   DefaultLayout.paneRects = (key) => {
     const workspace = [...document.querySelectorAll('[data-plug-tab-key]')].find((el) => el.dataset.plugTabKey === key);

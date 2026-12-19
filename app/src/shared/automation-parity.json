@@ -205,14 +205,14 @@
     "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
   },
   "agent.view.set": {
-    "owner": "Harness provider (D-065)",
-    "status": "Pending",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "owner": "Active Layout",
+    "status": "Implemented",
+    "check": "Filter reported families, reject invalid filters atomically and sort without changing the underlying list."
   },
   "agent.view.clear": {
-    "owner": "Harness provider (D-065)",
-    "status": "Pending",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "owner": "Active Layout",
+    "status": "Implemented",
+    "check": "Clear by source, panel button and provider retirement."
   },
   "agent.focus": {
     "owner": "Harness provider (D-065)",

@@ -1,6 +1,52 @@
 import { expect, it } from 'vitest';
 import * as H from '../src/renderer/src/app/world-utils';
-import { agentFamilies, helperDestination } from '../packages/default-bundle/layouts/default.js';
+import { agentFamilies, compileAgentView, helperDestination } from '../packages/default-bundle/layouts/default.js';
+
+it('scopes agent IDs to the active machine and recomputes context without replacing the view', () => {
+  const local = { machine: null, spaceKey: 's', tabKey: 's/t', pane_id: 'p', status: 'working' };
+  const peer = { ...local, machine: 'remote', spaceKey: 'remote/s', tabKey: 'remote/s/t' };
+  const view = compileAgentView({ source: ' qa ', label: 'Review\n', filter: { op: 'all', filters: [
+    { op: 'in', field: 'status', values: ['working', 'done'] },
+    { op: 'not', filter: { op: 'exists', field: 'state_change_seq' } },
+    { op: 'any', filters: [
+      { op: 'eq', field: 'workspace_id', value: { context: 'current_workspace_id' } },
+      { op: 'eq', field: 'tab_id', value: { context: 'current_tab_id' } },
+    ] },
+    { op: 'eq', field: 'pane_id', value: 'p' },
+  ] } });
+  expect(view).toMatchObject({ source: 'qa', label: 'Review' });
+  for (const row of [local, peer]) {
+    expect(view.apply([local, peer], { machine: row.machine, spaceEntry: { key: row.spaceKey } })).toEqual([row]);
+    expect(view.apply([local, peer], { machine: row.machine, tabEntry: { tabKey: row.tabKey } })).toEqual([row]);
+  }
+  expect(view.apply([local, peer], { machine: null, spaceEntry: { key: peer.spaceKey } })).toEqual([]);
+});
+
+it('sorts families stably, puts absent tokens last in either direction and leaves the source unchanged', () => {
+  const rows = ['a', undefined, 'b', 'a'].map((team, i) => ({
+    terminal: { status: { tokens: { team } } }, attention: i === 3 ? 2 : 1, i,
+  }));
+  for (const order of ['asc', 'desc']) {
+    const view = compileAgentView({ source: 'qa', sort: [{ field: { token: 'team' }, order }, { field: 'attention', order: 'desc' }] });
+    expect(view.apply(rows, {}).map((row: { i: number }) => row.i)).toEqual(order === 'asc' ? [3, 0, 2, 1] : [2, 3, 0, 1]);
+  }
+  expect(compileAgentView({ source: 'qa', sort: [{ field: 'attention' }] }).apply(rows, {})).toEqual([rows[0], rows[1], rows[2], rows[3]]);
+  expect(rows.map(row => row.i)).toEqual([0, 1, 2, 3]);
+});
+
+it('rejects oversized, untyped or malformed agent views even in short-circuited branches', () => {
+  const valid = { op: 'eq', field: 'seen', value: false };
+  const nested = Array.from({ length: 8 }).reduce<object>(filter => ({ op: 'not', filter }), valid);
+  for (const invalid of [
+    { label: ' '.repeat(4) }, { source: 'bad/source' }, { sort: [{ field: 'pane_id' }] },
+    { sort: Array(9).fill({ field: 'attention' }) }, { filter: nested },
+    { filter: { op: 'all', filters: Array(64).fill(valid) } },
+    { filter: { op: 'in', field: 'status', values: Array(33).fill('idle') } },
+    { filter: { op: 'any', filters: [valid, { ...valid, value: 'false' }] } },
+    { filter: { ...valid, field: 'workspace_id', value: { context: 'current_tab_id' } } },
+    { filter: { ...valid, field: { token: 'bad.key' }, value: 'abc' } },
+  ]) expect(() => compileAgentView({ source: 'qa', ...invalid })).toThrow();
+});
 
 const term = (address: string, parent?: string, state?: string) =>
   ({ address, parent, state: 'live', status: { state } });

@@ -139,7 +139,10 @@ export class AutomationDispatcher {
   }
 
   private async capabilities(context: Context) {
-    const commands = await this.renderer({ method: 'command.list', params: {} }, context.signal).catch(() => null);
+    const [commands, agentView] = await Promise.all([
+      this.renderer({ method: 'command.list', params: {} }, context.signal).catch(() => null),
+      this.renderer({ method: 'agent.view.available', params: {} }, context.signal).catch(() => false),
+    ]);
     const connected = this.world.getSnapshot().connected;
     const providers = new Set(Array.isArray(commands) ? commands.flatMap((item) => record(item) && typeof item.owner === 'string' ? [item.owner] : []) : []);
     return {
@@ -148,6 +151,7 @@ export class AutomationDispatcher {
       methods: Object.fromEntries(Object.entries(methods).map(([name, descriptor]) => {
         let reason: string | undefined;
         if (descriptor.owner !== 'kernel' && commands === null) reason = 'renderer_unavailable';
+        else if (name.startsWith('agent.view.')) reason = agentView === true ? undefined : 'layout_view_unavailable';
         else if ((name.startsWith('agent.') || name.startsWith('integration.')) && !providers.has('harness-support')) reason = 'harness_provider_unavailable';
         else if (name === 'agent.prompt') reason = 'guarded_prompt_transport_unavailable';
         else if (name === 'agent.send_keys') reason = 'guarded_agent_keys_transport_unavailable';

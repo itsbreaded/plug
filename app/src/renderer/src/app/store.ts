@@ -75,6 +75,7 @@ export interface LayoutState {
 }
 
 type LayoutAutomation = {
+  agentView?: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => unknown;
   effectiveArrangement?: (root: LayoutNode, tabKey: string, view: LocalView) => LayoutNode;
   paneRects?: (tabKey: string) => PaneRect[];
 };
@@ -1975,6 +1976,23 @@ export class Kernel {
         throw new AutomationError('unavailable', 'Layout does not expose the requested plugin overlay');
       }
       return { owner, contribution };
+    }
+    if (method === 'agent.view.available') return typeof (this.state.layout?.Component as LayoutAutomation)?.agentView === 'function';
+    if (method === 'agent.view.set' || method === 'agent.view.clear') {
+      const view = (this.state.layout?.Component as LayoutAutomation)?.agentView;
+      if (!view) throw new AutomationError('unavailable', 'This Layout does not provide agent views');
+      let lifetime: AbortSignal | undefined;
+      const source = typeof params.source === 'string' ? params.source.trim() : '';
+      if (method === 'agent.view.set' && source.startsWith('plugin:')) {
+        const id = source.slice(7);
+        if (!this.state.mods.plugins.some(plugin => plugin.id === id))
+          throw new AutomationError('plugin_not_found', 'Unknown agent view owner');
+        lifetime = this.plugins.get(id)?.ctx.signal;
+        if (!lifetime || lifetime.aborted || this.isPluginDisabled(id))
+          throw new AutomationError('plugin_disabled', 'Agent view owner is inactive');
+      }
+      try { return view(method, params, lifetime); }
+      catch (error) { throw new AutomationError('invalid_agent_view', error instanceof Error ? error.message : 'Invalid view'); }
     }
     if (method === 'ui.inspect') return { layout: this.state.layout?.id ?? null, theme: this.state.themeId, overlay: this.state.overlay };
     if (method === 'server.reload_config') {
