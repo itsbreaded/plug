@@ -67,11 +67,15 @@ export function previewLayout(ctx, name, result, save) {
             'style',
             null,
             `
-            [data-region="tabs"], [data-region="sidebar-top"] { -webkit-app-region:drag; }
-            [data-region="tabs"] { padding-right:176px !important; }
+            /* Electron includes padding in its native drag rectangle. Keep the whole box clear of the controls. */
+            [data-region="tabs"] { margin-right:176px; }
+            body:not(:has([data-preview-actions])) :is([data-region="tabs"], [data-region="sidebar-top"]) { -webkit-app-region:drag; }
             :is([data-region="tabs"],[data-region="sidebar-top"]) :is(button,input,[role="button"],[style*="cursor:"]) { -webkit-app-region:no-drag; }
-            [data-region="desktop"] ~ [data-region="main"] { padding-top:38px !important; -webkit-app-region:drag; }
-            [data-region="desktop"] ~ [data-region="main"] > * { -webkit-app-region:no-drag; }
+            [data-region="desktop"] ~ [data-region="main"] { padding-top:38px !important; }
+            [data-preview-drag] { display:none; }
+            body:has([data-region="desktop"] ~ [data-region="main"]):not(:has([data-preview-actions])) [data-preview-drag] {
+              display:block; position:fixed; right:176px; top:0; width:min(320px,50vw); height:38px; -webkit-app-region:drag;
+            }
             [data-layout-preview] { display:flex; -webkit-app-region:no-drag; }
             [data-preview-toggle] { color:var(--plug-accent); }
             [data-preview-toggle][aria-expanded=true] { background:var(--plug-hover); }
@@ -83,6 +87,7 @@ export function previewLayout(ctx, name, result, save) {
             [data-preview-actions] button:disabled { opacity:.6; cursor:default; }
           `,
           ),
+          h('div', { 'data-preview-drag': '', 'aria-hidden': true }),
           h(
             'button',
             {

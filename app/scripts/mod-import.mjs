@@ -142,7 +142,31 @@ try {
       });
     }
   }
+  // CDP dispatch bypasses Electron's native drag hit test. Check that geometry separately.
+  const checkControlRegions = async () => {
+    const result = await ev(`(()=>{
+      const buttons=[...document.querySelectorAll('.plug-titlebar-controls button')];
+      const drag=[...document.querySelectorAll('*')].filter(el=>
+        getComputedStyle(el).getPropertyValue('-webkit-app-region')==='drag' && el.getClientRects().length);
+      const overlaps=[];
+      for(const button of buttons){
+        const b=button.getBoundingClientRect();
+        if(!button.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)))
+          overlaps.push(button.title+' is covered');
+        for(const el of drag){
+          const r=el.getBoundingClientRect();
+          if(r.left<b.right && r.right>b.left && r.top<b.bottom && r.bottom>b.top)
+            overlaps.push((button.textContent||button.title)+' under '+(el.dataset.region||el.tagName));
+        }
+      }
+      return {count:buttons.length,overlaps,drag:drag.length,open:!!q('[data-preview-actions]')};
+    })()`);
+    assert.deepEqual(result.overlaps, []);
+    assert.equal(result.count, result.open ? 6 : 4);
+    assert.equal(result.drag > 0, !result.open, 'Window dragging is suspended only while the menu is open');
+  };
   const reveal = async () => {
+    await checkControlRegions();
     assert.ok(
       await ev(`(()=>{
       const toggle=q('.plug-titlebar-controls [data-preview-toggle]').getBoundingClientRect();
@@ -152,6 +176,7 @@ try {
     );
     await clickPreview('toggle');
     await wait("!!q('[data-exit-preview]')");
+    await checkControlRegions();
     await moveTo(50, 200);
     await sleep(450);
     assert.ok(await ev("!!q('[data-import-preview]')"));
