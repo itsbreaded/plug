@@ -172,6 +172,12 @@ try {
   await wait(find('p br'));
   assert.equal(await cdp.evaluate(explorerMode), 'Source');
   console.log('PASS: Markdown defaults to Preview on ticket return and preserves Explorer mode');
+  await click(select('obsidian-card'));
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    await wait("document.querySelector('[data-files-git] input[placeholder=\"Filter files\"]')");
+    await cdp.screenshot(join(run.screensDir, 'markdown-filter-' + width + '.png'));
+  }
 } catch (error) {
   console.error(await host?.cdp.evaluate(find('article') + '?.innerHTML.slice(-1200)'));
   console.error(await host?.cdp.evaluate('document.body.innerText.slice(-420)'));

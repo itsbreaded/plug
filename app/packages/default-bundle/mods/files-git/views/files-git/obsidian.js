@@ -228,7 +228,7 @@ export default function create(plugBindings) {
       this.editor = this.editors[0];
       this.listFocus = cx.focus_handle();
       this.scroll = UI.target();
-      this.query = UI.fieldState({ placeholder: 'Filter cards' });
+      this.query = UI.fieldState({ placeholder: 'Filter files' });
       this.query.on('change', (_event, task) => {
         this.filter = this.query.value();
         this.cursor = null;
