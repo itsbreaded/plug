@@ -8,7 +8,7 @@ import { discoveryFile, maxFrame, methods, protocol, record, validate, wireError
 import { AutomationError } from '../shared/automation-error';
 
 const flags: Record<string, string> = { space: 'spaceId', tab: 'tabId', pane: 'paneId', peer: 'targetId', member: 'spaceIds' };
-const booleanFlags = new Set(['focus', 'current', 'focused', 'zoom', 'present']);
+const booleanFlags = new Set(['focus', 'current', 'focused', 'zoom', 'present', 'disabled']);
 const numericFlags = new Set(['lines', 'ratio', 'delta', 'windowId', 'viewportRow', 'col', 'offsetFromBottom']);
 const camel = (name: string) => name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
 const usage = (message: string): never => { throw new AutomationError('invalid_params', message); };

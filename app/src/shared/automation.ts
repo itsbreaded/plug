@@ -103,6 +103,8 @@ export const methods = {
   'command.invoke': method('Invoke an advertised command by owner', 'local', null, object({ owner: str, command: str, args: {}, target: object(selectors) }, ['owner', 'command']), 'renderer', {}),
   'plugin.action.list': method('List advertised plugin actions', 'read', null, object({ owner: str }), 'renderer', resultList),
   'plugin.action.invoke': method('Invoke an advertised plugin action', 'local', null, object({ owner: str, command: str, args: {}, target: object(selectors) }, ['owner', 'command']), 'renderer', {}),
+  'plugin.link': method('Register an external user plugin directory', 'local', null, object({ path: str, disabled: bool }, ['path'])),
+  'plugin.unlink': method('Remove an external plugin registration, leaving source files intact', 'local', null, object({ owner: str }, ['owner'])),
   'plugin.list': method('List installed plugins', 'read', null, object(), 'renderer', resultList),
   'plugin.enable': method('Enable an installed plugin', 'local', null, object({ owner: str }, ['owner']), 'renderer'),
   'plugin.disable': method('Disable an installed plugin', 'local', null, object({ owner: str }, ['owner']), 'renderer'),

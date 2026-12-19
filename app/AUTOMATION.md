@@ -33,6 +33,8 @@ For an agent prompt, use `plug agent prompt --pane <id> --session-id <session> -
 
 Use `plug agent wait --pane <id> --timeout-ms 30000` for the current agent to report idle, done or blocked. Repeat `--until` to choose states. This tracks the pane, terminal incarnation and harness. An in-process conversation switch with the same harness is indistinguishable without a durable session ID.
 
+Use `plug plugin link --path <absolute-directory> --disabled` to register a trusted development plugin in this profile. Use `plug plugin list --json` to check the ID, path and activation status, then `plug plugin enable --owner <id>`. Omit `--disabled` to follow the plugin default and saved preferences. Use `plug plugin unlink --owner <id>` to remove the registration and stop the plugin. Source files and preferences remain in place. See [external plugins](MODDING.md#external-plugins).
+
 Run `plug server reload-config` after editing `settings.json` or `keys.json`. Plug rereads both files and rescans the plugin, layout and theme catalog. Removed shortcut overrides revert to their defaults.
 
 Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. The [operation metadata](src/shared/automation-parity.json) records verified behavior and gaps.

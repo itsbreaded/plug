@@ -354,6 +354,33 @@ try {
   await wait(() => call(['ui', 'inspect']).theme === currentTheme, 'restored theme');
   assert.equal(await pressShortcut(), true, 'Reload must retire removed bindings');
   checks.titleAndReload = true;
+  const external = join(run.workDir, 'external plugin');
+  fs.mkdirSync(external);
+  fs.writeFileSync(join(external, 'mod.json'), JSON.stringify({ id: 'outside', title: 'External plugin' }));
+  const entrySource = `import number from './number.js';
+    export default { activate() { window.externalRevision = number; return () => { window.retiredRevision = number; }; } }`;
+  fs.writeFileSync(join(external, 'main.js'), entrySource);
+  fs.writeFileSync(join(external, 'number.js'), 'export default 1');
+  const linkedPlugin = () => call(['plugin', 'list']).find(item => item.id === 'outside');
+  const registration = call(['plugin', 'link', '--path', external, '--disabled']);
+  assert.equal(registration.linked, true);
+  assert.equal(registration.id, 'outside');
+  await wait(() => linkedPlugin()?.linked, 'catalog registration');
+  assert.equal(linkedPlugin().enabled, false);
+  assert.equal(linkedPlugin().active, false);
+  assert.equal(cli(['plugin', 'link', '--path', external]).status, 5);
+  call(['plugin', 'enable', '--owner', 'outside']);
+  await page.waitFor('window.externalRevision === 1', { label: 'external plugin activation' });
+  fs.writeFileSync(join(external, 'number.js'), 'export default 2');
+  await page.waitFor('window.externalRevision === 2 && window.retiredRevision === 1', { label:'external nested edit' });
+  assert.equal(call(['plugin', 'unlink', '--owner', 'outside']).linked, false);
+  await page.waitFor('window.retiredRevision === 2', { label: 'external plugin retired' });
+  assert.equal(linkedPlugin(), undefined);
+  assert.equal(cli(['plugin', 'unlink', '--owner', 'outside']).status, 4);
+  assert.equal(cli(['plugin', 'unlink', '--owner', 'harness-support']).status, 4);
+  assert.equal(fs.readFileSync(join(external, 'main.js'), 'utf8'), entrySource);
+  assert.equal(fs.readFileSync(join(external, 'number.js'), 'utf8'), 'export default 2');
+  checks.reversiblePluginRegistration = true;
   const watcher = startCli(['events', 'subscribe', '--family', 'tab']);
   let tab;
   try {
@@ -773,6 +800,8 @@ try {
   assert.deepEqual(call(['command', 'list']), []);
   assert.equal(cli(['agent', 'list']).status, 5);
   assert.equal(call(['space', 'close', '--space', plain.spaceId]).cleanupFailures.length, 0);
+  assert.equal(cli(['plugin', 'link', '--path', external]).status, 5);
+  assert.equal(cli(['plugin', 'unlink', '--owner', 'outside']).status, 5);
   checks.zeroModStructuralOperations = true;
 } finally {
   page?.close();

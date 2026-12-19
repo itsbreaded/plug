@@ -455,9 +455,9 @@
     "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
   },
   "plugin.link": {
-    "owner": "Mod catalog and diagnostics",
-    "status": "Pending",
-    "check": "enable/disable and inspect fixtures; test reversible registration and source preservation"
+    "owner": "plugin.link",
+    "status": "Verified via CLI",
+    "check": "Link an external folder disabled, enable it, reload a nested edit and unregister without changing its files."
   },
   "plugin.list": {
     "owner": "Mod catalog and diagnostics",
@@ -465,9 +465,9 @@
     "check": "Observe inactive, active and error flags across enable and disable."
   },
   "plugin.unlink": {
-    "owner": "Mod catalog and diagnostics",
-    "status": "Pending",
-    "check": "enable/disable and inspect fixtures; test reversible registration and source preservation"
+    "owner": "plugin.unlink",
+    "status": "Verified via CLI",
+    "check": "Link an external folder disabled, enable it, reload a nested edit and unregister without changing its files."
   },
   "plugin.enable": {
     "owner": "Mod catalog and diagnostics",

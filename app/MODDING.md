@@ -458,6 +458,12 @@ For example, with esbuild available in the authoring project, run
 Copy `mod.json` and unbundled static assets into `dist/`, then install the contents as one mod
 folder. Change the starter's `greeting.js` to check live updates before adding a bundler.
 
+### External plugins
+
+The [CLI](AUTOMATION.md) can link a trusted, standalone plugin folder outside the Plug profile and bundled packages. It needs a valid `mod.json` and `main.js`. Give it a unique ID. Links use the regular user plugin loader and file watcher. Source changes take effect without copying files. Relative imports and assets must stay inside the folder.
+
+Each profile stores one registration per ID in `plugin-links`. An existing registration, duplicate ID or overlapping linked folder prevents linking. An explicit saved enable preference conflicts with a new `--disabled` registration. Disable before unlinking if you want to keep the plugin off. Unlink by the original ID even if the folder has moved. Safe mode skips external registrations.
+
 ### Terminal link handlers
 
 To handle `pane.link.activate`, declare handlers on the plugin module. Give each handler a unique ID, a JavaScript regular expression without the global or sticky flag, and the name of an advertised pane command.

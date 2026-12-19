@@ -1947,7 +1947,8 @@ export class Kernel {
     }
     if (method === 'plugin.list') return this.state.mods.plugins.map((mod) => ({
       id: mod.id, title: mod.title, version: mod.version, enabled: !this.isPluginDisabled(mod.id),
-      active: this.plugins.has(mod.id), hasError: !!this.state.pluginErrors?.[mod.id],
+      active: this.plugins.has(mod.id), hasError: !!mod.error || !!this.state.pluginErrors?.[mod.id],
+      ...(mod.linked ? { linked: true, path: mod.file } : {}),
     }));
     if (method === 'plugin.log.list') return this.state.logs.filter((entry) => entry.event === 'plugin-lifecycle' &&
       (params.owner === undefined || entry.id === params.owner)).slice(-Math.max(1, Number(params.lines ?? 50))).map((entry) => ({

@@ -21,6 +21,70 @@ afterEach(() => {
   for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true });
 });
 
+it('links editable user plugins, confines assets and unlinks only the registration', async () => {
+  const home = temporaryHome(), folder = temporaryHome(), outside = temporaryHome();
+  const manifest = path.join(folder, 'mod.json');
+  const source = path.join(folder, 'main.js');
+  fs.writeFileSync(manifest, JSON.stringify({ id: 'dev', title: 'Local development' }));
+  fs.writeFileSync(source, "import './nested.js'");
+  fs.writeFileSync(path.join(folder, 'nested.js'), 'export default 42');
+  fs.writeFileSync(path.join(outside, 'other.js'), 'unrelated');
+  fs.symlinkSync(outside, path.join(folder, 'escape'), 'junction');
+  const options = { userDir: home, bundledDir: home, skipBundled: true, onSnapshot() {}, log() {} };
+  let service = new ModsService(options);
+  try {
+    await service.start();
+    await expect(service.changeLink('link', 'relative')).rejects.toMatchObject({ code: 'invalid_params' });
+    await expect(service.changeLink('link', outside)).rejects.toMatchObject({ code: 'invalid_params' });
+    await expect(service.changeLink('link', folder, true, ['dev'])).rejects.toMatchObject({ code: 'conflict' });
+    const registration = await service.changeLink('link', folder, true);
+    expect(registration).toMatchObject({ id: 'dev', linked: true });
+    await expect(service.changeLink('link', folder)).rejects.toMatchObject({ code: 'conflict' });
+    expect(service.getSnapshot().plugins).toMatchObject([{ id: 'dev', source: 'user', title: 'Local development',
+      linked: true, enabledByDefault: false }]);
+    await service.stop();
+    service = new ModsService(options);
+    const snapshot = await service.start();
+    const url = snapshot.plugins[0]!.url;
+    expect(await (await fetch(url)).text()).toBe("import './nested.js'");
+    expect(await (await fetch(new URL('nested.js', url))).text()).toBe('export default 42');
+    expect((await fetch(new URL('escape/other.js', url))).status).toBe(403);
+    fs.writeFileSync(manifest, JSON.stringify({ id: 'replacement' }));
+    const edited = await service.rescan('manual');
+    expect(edited.plugins).toMatchObject([{ id: 'dev', error: expect.stringContaining('identity changed') }]);
+    expect((await fetch(url)).status).toBe(404);
+    await expect(service.changeLink('unlink', 'replacement')).rejects.toMatchObject({ code: 'target_gone' });
+    expect(await service.changeLink('unlink', 'dev')).toMatchObject({ linked: false });
+    expect(service.getSnapshot().plugins).toHaveLength(0);
+    expect(fs.readFileSync(manifest, 'utf8')).toBe(JSON.stringify({ id: 'replacement' }));
+    expect(fs.readFileSync(source, 'utf8')).toBe("import './nested.js'");
+  } finally { await service.stop(); }
+});
+
+it('refuses to unlink installed plugins or overwrite malformed registrations', async () => {
+  const home = temporaryHome(), folder = temporaryHome();
+  const installed = path.join(home, 'mods', 'installed');
+  for (const dir of [installed, folder]) {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'mod.json'), '{"id":"installed"}');
+    fs.writeFileSync(path.join(dir, 'main.js'), 'export default {}');
+  }
+  const service = new ModsService({ userDir: home, bundledDir: home, skipBundled: true, onSnapshot() {}, log() {} });
+  try {
+    await service.start();
+    await expect(service.changeLink('link', folder)).rejects.toMatchObject({ code: 'conflict' });
+    await expect(service.changeLink('unlink', 'installed')).rejects.toMatchObject({ code: 'target_gone' });
+    fs.mkdirSync(path.join(home, 'plugin-links'));
+    const file = path.join(home, 'plugin-links', pluginFileKey('other') + '.json');
+    fs.writeFileSync(file, 'keep this');
+    fs.writeFileSync(path.join(folder, 'mod.json'), '{"id":"other"}');
+    await expect(service.changeLink('link', folder)).rejects.toMatchObject({ code: 'conflict' });
+    await expect(service.changeLink('unlink', 'other')).rejects.toMatchObject({ code: 'target_gone' });
+    expect(fs.readFileSync(file, 'utf8')).toBe('keep this');
+    expect(fs.existsSync(path.join(installed, 'main.js'))).toBe(true);
+  } finally { await service.stop(); }
+});
+
 it('versions nested Layout imports and assets without replacing unrelated Layouts', async () => {
   const home = temporaryHome();
   const tree = path.join(home, 'layouts', 'desk', 'lib');

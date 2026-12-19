@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import type { ModMeta, ModSnapshot } from '@plug/sdk';
+import { PluginLinks, containsPath, pluginId, type PluginLink } from './plugin-links';
+import { AutomationError } from '../shared/automation-error';
+import { pluginFileKey } from './storage';
 import chokidar, { type FSWatcher } from 'chokidar';
 
 const MIME: Record<string, string> = {
@@ -152,6 +155,9 @@ export class ModsService {
   private revision = 0;
   private snapshot: ModSnapshot;
   private debounce: NodeJS.Timeout | null = null;
+  private readonly links: PluginLinks;
+  private readonly watchedLinks = new Set<string>();
+  private linkedRoots = new Map<string, string>();
   private readonly changedPackages = new Set<string>();
   private validPackages = new Map<string, ScannedPackage>();
   private scanTail: Promise<unknown> = Promise.resolve();
@@ -176,6 +182,7 @@ export class ModsService {
   }) {
     this.bundledDir = bundledDir;
     this.userDir = userDir;
+    this.links = new PluginLinks(userDir, bundledDir);
     this.skipBundled = skipBundled;
     this.skipAll = skipAll;
     this.onSnapshot = onSnapshot;
@@ -252,7 +259,7 @@ export class ModsService {
         }
         const source = rest.slice(0, slash);
         const rel = decodeURIComponent(rest.slice(slash + 1));
-        if (source !== 'bundled' && source !== 'user') {
+        if (source !== 'bundled' && source !== 'user' && source !== 'linked') {
           res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
           res.end('not found');
           return;
@@ -283,13 +290,19 @@ export class ModsService {
           res.writeHead(403).end();
           return;
         }
+        const linkedRoot = source === 'linked' && versioned && area === 'mods'
+          ? this.linkedRoots.get(parts[1]!) : undefined;
+        if (source === 'linked' && !linkedRoot) {
+          res.writeHead(404).end();
+          return;
+        }
         let resolved: string;
         let stat: fs.Stats;
         try {
-          const base = fs.realpathSync(root);
-          resolved = fs.realpathSync(path.join(base, ...parts));
-          const relative = path.relative(path.join(base, area, ...(versioned && area === 'mods' ? [parts[1]!] : [])), resolved);
-          if (path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)) {
+          const base = linkedRoot ?? fs.realpathSync(root);
+          resolved = fs.realpathSync(path.join(base, ...parts.slice(linkedRoot ? 2 : 0)));
+          const allowed = linkedRoot ?? path.join(base, area, ...(versioned && area === 'mods' ? [parts[1]!] : []));
+          if (!containsPath(allowed, resolved)) {
             res.writeHead(403).end();
             return;
           }
@@ -359,6 +372,9 @@ export class ModsService {
     });
     const schedule = (event: string, file: string) => {
       this.log('mods-change', { event, file });
+      for (const folder of this.watchedLinks) {
+        if (containsPath(folder, file)) this.changedPackages.add(folder);
+      }
       for (const root of roots) {
         const layoutsDir = path.join(root, 'layouts');
         const child = path.relative(layoutsDir, file).split(path.sep)[0];
@@ -387,17 +403,38 @@ export class ModsService {
     );
   }
 
-  rescan(reason: string, pluginId?: string): Promise<ModSnapshot> {
-    const next = this.scanTail.then(async () => {
-      const changedPackages = new Set(this.changedPackages);
-      this.changedPackages.clear();
-      this.missingAssets.clear();
-      this.snapshot = await this.scan(changedPackages, reason === 'manual' ? pluginId ?? true : false);
-      this.onSnapshot(this.snapshot, reason);
-      return this.snapshot;
-    });
+  private enqueue<T>(task: () => Promise<T>) {
+    const next = this.scanTail.then(task);
     this.scanTail = next.catch(() => {});
     return next;
+  }
+
+  changeLink(action: 'link' | 'unlink', value: string, disabled = false, enabled: string[] = []) {
+    return this.enqueue(async () => {
+      if (this.skipAll) throw new AutomationError('unavailable', 'Plugin registration is disabled in safe mode');
+      const record = action === 'link'
+        ? this.links.link(value, disabled, id => {
+            if (disabled && enabled.includes(id))
+              throw new AutomationError('conflict', 'A saved preference explicitly enables this plugin');
+            return this.snapshot.plugins.some(plugin => plugin.id === id);
+          })
+        : this.links.unlink(value);
+      await this.refresh(action);
+      return { id: record.id, path: record.folder, linked: action === 'link' };
+    });
+  }
+
+  rescan(reason: string, pluginId?: string): Promise<ModSnapshot> {
+    return this.enqueue(() => this.refresh(reason, pluginId));
+  }
+
+  private async refresh(reason: string, pluginId?: string) {
+    const changedPackages = new Set(this.changedPackages);
+    this.changedPackages.clear();
+    this.missingAssets.clear();
+    this.snapshot = await this.scan(changedPackages, reason === 'manual' ? pluginId ?? true : false);
+    this.onSnapshot(this.snapshot, reason);
+    return this.snapshot;
   }
 
   private async scan(changedPackages: Set<string>, reload: boolean | string): Promise<ModSnapshot> {
@@ -429,6 +466,19 @@ export class ModsService {
       plugins.set(meta.id, meta);
     };
 
+    const linkedRoots = new Map<string, string>();
+    const links = this.links.list(errors);
+    const folders = new Set(links.map(link => link.folder));
+    for (const folder of this.watchedLinks) {
+      if (folders.has(folder)) continue;
+      this.watcher?.unwatch(folder);
+      this.watchedLinks.delete(folder);
+    }
+    for (const folder of folders) {
+      if (this.watchedLinks.has(folder)) continue;
+      this.watcher?.add(folder);
+      this.watchedLinks.add(folder);
+    }
     const sources: Array<{ source: 'bundled' | 'user'; root: string }> = [];
     if (!this.skipBundled) sources.push({ source: 'bundled', root: this.bundledDir });
     sources.push({ source: 'user', root: this.userDir });
@@ -486,10 +536,17 @@ export class ModsService {
       }
 
       const modsDir = path.join(root, 'mods');
-      for (const dir of listDirs(modsDir)) {
-        const folder = path.join(modsDir, dir);
+      const packages: Array<{ folder: string; link?: PluginLink }> =
+        listDirs(modsDir).map(dir => ({ folder: path.join(modsDir, dir) }));
+      if (source === 'user') packages.push(...links.map(link => ({ folder: link.folder, link })));
+      for (const { folder, link } of packages) {
+        const dir = path.basename(folder);
+        if (link && plugins.has(link.id)) {
+          errors.push({ path: folder, message: 'Linked plugin ID already in use: ' + link.id });
+          continue;
+        }
         const manifestPath = path.join(folder, 'mod.json');
-        if (!fs.existsSync(manifestPath)) continue;
+        if (!link && !fs.existsSync(manifestPath)) continue;
         const parsed = readJson(manifestPath);
         const previous = this.validPackages.get(folder);
         const invalid = (message: string, detail = message) => {
@@ -497,6 +554,9 @@ export class ModsService {
           if (previous) {
             validPackages.set(folder, { ...previous, invalid: true });
             addPlugin({ ...previous.meta, error: detail });
+          } else if (link) {
+            addPlugin({ id: link.id, kind: 'plugin', name: dir, title: link.id, source, linked: true,
+              url: '', file: folder, error: detail });
           }
         };
         if (!parsed.ok) {
@@ -504,18 +564,16 @@ export class ModsService {
           continue;
         }
         const manifest = parsed.value;
-        if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
-          invalid('mod.json must be an object');
+        let id: string;
+        try {
+          id = pluginId(manifest, dir);
+          if (link && (link.id !== id || fs.realpathSync(folder) !== folder))
+            throw Error('Linked plugin identity changed. Unlink it before registering the new source.');
+        } catch (error) {
+          invalid(String(error));
           continue;
         }
-        let id = dir;
-        if (Object.hasOwn(manifest, 'id') && 'id' in manifest) {
-          if (typeof manifest.id !== 'string' || !manifest.id.trim()) {
-            invalid('mod.json id must be a nonblank string when present');
-            continue;
-          }
-          id = manifest.id.trim();
-        }
+        if (!manifest || typeof manifest !== 'object') continue;
         const title =
           'title' in manifest && typeof manifest.title === 'string' && manifest.title.trim()
             ? manifest.title.trim()
@@ -564,6 +622,8 @@ export class ModsService {
           }
         }
         const changed = !previous || previous.fingerprint !== fingerprint || force;
+        const route = link ? pluginFileKey(JSON.stringify([id, folder])) : encodeURIComponent(dir);
+        if (link) linkedRoots.set(route, folder);
         const meta: ModMeta = {
           id,
           kind: 'plugin',
@@ -571,10 +631,11 @@ export class ModsService {
           title,
           description,
           version,
-          enabledByDefault: !('enabledByDefault' in manifest && manifest.enabledByDefault === false),
+          ...(link ? { linked: true } : {}),
+          enabledByDefault: !link?.disabled && !('enabledByDefault' in manifest && manifest.enabledByDefault === false),
           source,
           url: changed
-            ? `${this.moduleBaseUrl}/${source}/~gen-${this.revision + 1}/mods/${encodeURIComponent(dir)}/main.js`
+            ? `${this.moduleBaseUrl}/${link ? 'linked' : source}/~gen-${this.revision + 1}/mods/${route}/main.js`
             : previous.meta.url,
           file: folder,
           error: missing ? 'missing main.js' : null,
@@ -587,6 +648,7 @@ export class ModsService {
 
     const sortMeta = (m: Map<string, ModMeta>) => [...m.values()].sort((a, b) => a.id.localeCompare(b.id));
     this.validPackages = validPackages;
+    this.linkedRoots = linkedRoots;
     errors.push(...this.legacyStorage([...validPackages.values()].map(({ meta }) => meta.id)));
     return {
       layouts: sortMeta(layouts),

@@ -97,6 +97,7 @@ export interface WorldSnapshot {
 }
 
 export interface ModMeta {
+  linked?: boolean;
   enabledByDefault?: boolean;
   id: string;
   kind: 'layout' | 'plugin' | 'theme';

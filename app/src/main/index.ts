@@ -343,6 +343,9 @@ async function bootstrap(): Promise<void> {
       catch { return null; }
     }
     if (method === 'doctor') return harnessStartup.status();
+    if (method === 'plugin.link')
+      return mods.changeLink('link', String(params.path), params.disabled === true, storage.getSettings().enabledPlugins);
+    if (method === 'plugin.unlink') return mods.changeLink('unlink', String(params.owner));
     if (method === 'mod.guide') return {
       layouts: path.join(appHome, 'layouts'), mods: path.join(appHome, 'mods'), themes: path.join(appHome, 'themes'),
       authoring: path.join(appRoot, 'MODDING.md'), templates: path.join(appRoot, 'packages', 'mod-template'),
