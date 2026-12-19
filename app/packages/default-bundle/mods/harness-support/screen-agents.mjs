@@ -1,0 +1,115 @@
+// Keep regex execution off the terminal renderer. A failed or slow rule set
+// must leave native program reporting operational.
+const registries = new WeakMap();
+async function createEngine(signal) {
+  const moduleUrl = new URL('./detection.mjs', import.meta.url);
+  const dataUrl = new URL('./detection.json', import.meta.url);
+  // Load generation-scoped assets from the plugin origin before starting a blob worker.
+  const [code, data] = await Promise.all([moduleUrl, dataUrl].map(async url => {
+    const response = await fetch(url, { cache: 'no-store', signal });
+    if (!response.ok) throw new Error('Manifest asset unavailable');
+    return response.text();
+  }));
+  signal.throwIfAborted();
+  const source = `${code}
+    const engine = compileManifests(${JSON.stringify(JSON.parse(data).agents)});
+    self.onmessage = ({data}) => postMessage({id:data.id, value:engine.detect(data.program, data.input)});
+    postMessage({id:0,value:engine.manifests});`;
+  const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+  let worker;
+  try { worker = new Worker(url, { type: 'module' }); }
+  finally { URL.revokeObjectURL(url); }
+  const pending = new Map();
+  let sequence = 0;
+  let closed = false;
+  function close() {
+    closed = true;
+    signal.removeEventListener('abort', close);
+    worker.terminate();
+    for (const finish of pending.values()) finish(null);
+    pending.clear();
+  }
+  signal.addEventListener('abort', close, { once: true });
+  worker.onerror = close;
+  worker.onmessage = ({ data }) => pending.get(data.id)?.(data.value);
+  function request(program, input) {
+    if (closed) return Promise.resolve(null);
+    return new Promise(resolve => {
+      const id = sequence++;
+      const timer = setTimeout(close, id ? 500 : 4000);
+      pending.set(id, value => {
+        clearTimeout(timer);
+        pending.delete(id);
+        resolve(value);
+      });
+      if (id) worker.postMessage({ id, program, input });
+    });
+  }
+  return { close, get closed() { return closed; }, detect: request, ready: request() };
+}
+
+export function activateDetection(ctx) {
+  const registry = { signal: ctx.signal };
+  registries.set(ctx.api, registry);
+  ctx.signal.addEventListener('abort', () => registries.delete(ctx.api), { once: true });
+}
+
+async function engineFor(ctx, reload = false) {
+  const registry = registries.get(ctx.api);
+  if (!registry || registry.signal.aborted) return;
+  if (registry.loading) return registry.loading;
+  if (!reload && registry.engine && !registry.engine.closed) return registry.engine;
+  // Replace only after compilation succeeds. Concurrent readers share the same load.
+  registry.loading = createEngine(registry.signal).then(async candidate => {
+    const manifests = await candidate.ready;
+    if (!manifests || registry.signal.aborted) return;
+    candidate.manifests = manifests;
+    candidate.names = new Set(manifests.flatMap(row => [row.agent, ...row.aliases]));
+    registry.engine?.close();
+    registry.engine = candidate;
+    return candidate;
+  }).catch(() => undefined).finally(() => { registry.loading = undefined; });
+  return registry.loading;
+}
+
+export function manifestCommand(reload) {
+  const title = reload ? 'Reload agent detection manifests' : 'Inspect agent detection manifests';
+  return {
+    title,
+    automation: { method: reload ? 'server.reload_agent_manifests' : 'server.agent_manifests',
+      target: null, description: title, effects: reload ? ['local'] : [],
+      input: { type: 'object', properties: {}, additionalProperties: false }, output: { type: 'object' } },
+    async run(ctx) {
+      const engine = await engineFor(ctx, reload);
+      return engine ? { manifests: engine.manifests } : { error: 'unavailable' };
+    },
+  };
+}
+
+export function executable(terminal) {
+  return terminal.argv?.[0]?.split(/[\\/]/).pop()?.toLowerCase().replace(/\.exe$/, '');
+}
+
+export async function screenAgents(ctx, candidates) {
+  if (!candidates.length) return [];
+  const engine = await engineFor(ctx).catch(() => null);
+  if (!engine) return [];
+  const rows = await Promise.all(candidates.map(async ({ target, terminal }) => {
+    const program = executable(terminal);
+    if (!engine.names.has(program) || !ctx.terminal) return;
+    const read = () => ctx.terminal.read(terminal.address, { area: 'screen', count: 100 });
+    const view = read();
+    if (view.status !== 'ready' || !view.rows.length) return;
+    const screen = view.rows.map(row => row.text).join('\n');
+    if (!screen.trim() && !terminal.title) return;
+    const match = await engine.detect(program, { screen, title: terminal.title });
+    if (!match || match.skipStateUpdate || ctx.signal.aborted) return;
+    const current = read();
+    if (current.status !== 'ready' || current.instanceId !== view.instanceId || current.buffer !== view.buffer ||
+        current.rows.map(row => row.text).join('\n') !== screen) return;
+    return { target, row: { ...target, ...match, source: 'screen', fresh: false, sessionId: null, name: null,
+      terminalCreatedMs: terminal.created_ms, pid: terminal.raw.pid,
+      promptAvailable: false, promptUnavailableReason: 'no_program_report' } };
+  }));
+  return rows.filter(Boolean);
+}

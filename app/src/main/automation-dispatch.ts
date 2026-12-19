@@ -457,12 +457,37 @@ export class AutomationDispatcher {
         } }, context.signal);
       }
       if (method.startsWith('agent.')) {
-        const guard = target && this.agentGuard(target, world);
+        const inspectScreen = target && (method === 'agent.get' || method === 'agent.explain') &&
+          !params.agent && !reportedIdentity(world, target);
+        const guard = target && !inspectScreen ? this.agentGuard(target, world) : undefined;
         const scoped = target ? { machine: target.machine } : Object.hasOwn(params, 'machine') ? { machine: params.machine } : {};
         const entries = await this.renderer({ method: 'command.invoke', params: {
           owner: 'harness-support', command: 'agent.list', args: scoped,
         } }, context.signal);
         if (method === 'agent.list') return entries;
+        if (inspectScreen && target) {
+          const now = this.world.getSnapshot();
+          const start = world.terminals.find(t => t.address === target.terminal);
+          const current = now.terminals.find(t => t.address === target.terminal);
+          const peerId = (snapshot: WorldSnapshot) => {
+            const peer = snapshot.machines.find(item => item.name === target.machine && item.connected)?.raw;
+            return record(peer) ? peer.id : undefined;
+          };
+          const placed = structure(now).panes.some(p => !p.stale && p.machine === target.machine &&
+            p.spaceId === target.spaceId && p.tabId === target.tabId && p.paneId === target.paneId &&
+            p.terminal === target.terminal);
+          const row = Array.isArray(entries) && entries.find(item => item.source === 'screen' &&
+            item.machine === target.machine && item.spaceId === target.spaceId && item.tabId === target.tabId &&
+            item.paneId === target.paneId && item.terminal === target.terminal);
+          if (!row || !placed || !start || start.status || start.state !== 'live' ||
+              !current || current.status || current.state !== 'live' || !now.connected ||
+              !world.coreId || now.coreId !== world.coreId || current.created_ms !== row.terminalCreatedMs ||
+              (target.machine !== null && (!peerId(world) || peerId(world) !== peerId(now))) ||
+              start.created_ms !== current.created_ms || !record(start.raw) || start.raw.pid !== row.pid ||
+              !record(current.raw) || current.raw.pid !== row.pid)
+            throw new AutomationError('unavailable', 'No current agent detection');
+          return row;
+        }
         if (!guard || !target) throw new AutomationError('target_gone', 'Agent target is unavailable');
         const state = guard.validateTarget(this.world.getSnapshot());
         const entry = guard.report(entries);

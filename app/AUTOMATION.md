@@ -56,7 +56,7 @@ Use `plug agent rename --pane <id> --name reviewer` to give a reporting process 
 
 Use `--agent reviewer` in place of a pane selector for `agent get`, `explain`, `read`, `wait`, `focus` and `rename`. Names survive plugin reload and remain reserved while a configured peer is offline. Plug drops them on observed report loss, process or harness replacement, or machine removal. The terminal PID may identify a parent shell. Names cannot establish conversation identity or authorize input or session restoration.
 
-Use `plug agent wait --pane <id> --timeout-ms 30000` for the current agent to report idle, done, blocked or error. Repeat `--until` to choose states. A reported `error` is a state in the result. An explicit `--until done` still waits for done. Wait for the first entry in `plug agent list` before calling `agent wait`. Agent reads, focus and waits check the machine, pane, terminal creation time, available process ID and harness. An in-process conversation switch with the same harness is indistinguishable without a durable session ID.
+Use `plug agent wait --pane <id> --timeout-ms 30000` for the current agent to report idle, done, blocked or error. Repeat `--until` to choose states. A reported `error` is a state in the result. An explicit `--until done` still waits for done. Wait for a fresh `osc7501` entry in `plug agent list` before calling `agent wait`. Agent reads, focus and waits check the machine, pane, terminal creation time, available process ID and harness. An in-process conversation switch with the same harness is indistinguishable without a durable session ID.
 
 Use `plug plugin link --path <absolute-directory> --disabled` to register a trusted development plugin in this profile. Use `plug plugin list --json` to check the ID, path and activation status, then `plug plugin enable --owner <id>`. Omit `--disabled` to follow the plugin default and saved preferences. Use `plug plugin unlink --owner <id>` to remove the registration and stop the plugin. Source files and preferences remain in place. See [external plugins](MODDING.md#external-plugins).
 
@@ -72,7 +72,15 @@ Use `plug command list --json` to discover owner-qualified commands and their in
 
 `resume: "preserve_existing_session"` describes how startup guidance treats a resume. It does not confirm recovery. On local Windows, `recoveryTest` records the harness and core versions tested and whether a conversation or only a shell returned. A null result means no published test for that target. No result guarantees that a particular session will resume.
 
-### Dismissing plugin notices
+### Screen detection
+
+Use `plug server agent-manifests --json` to inspect the active bundled rule versions and `plug server reload-agent-manifests` to recompile them. A failed reload keeps the previous working rules. This version reads the Harness Support plugin's bundled JSON conversion of Herdr's detection manifests. It has no remote updater or TOML override loader.
+
+Without a native report, `agent list`, `agent get` and `agent explain` can inspect a direct harness executable in a live pane with a loaded terminal surface. The provider checks up to 100 screen rows and the terminal title. It ignores scrollback, shell command text and session history. It returns the rule ID or fallback reason without the screen text. A known executable can be idle by default. Shell launches, wrappers and foreground process changes require independent detection.
+
+Rows with `source: "screen"` and `fresh: false` are observations only. They cannot authorize waits, input, agent aliases or recovery. Native reports take precedence.
+
+## Dismissing plugin notices
 
 A plugin that owns a notice can advertise a command with `automation.target` set to `null` and either of these `automation.method` values. Plug ships no default notice feed. Check the live schema for an enabled provider. Missing or competing providers return `unavailable`.
 

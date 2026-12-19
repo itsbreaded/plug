@@ -37,7 +37,7 @@ Create and split preserve focus by default. `pane.run` acknowledges delivery. Ob
 
 Use `plug pane process-info --pane <id> --json` to inspect the launcher and any reported foreground leader. PIDs belong to the target machine. A missing foreground report leaves the running program unknown. Arguments can include private values, so avoid sharing them in logs.
 
-Use `plug agent wait --pane <id> --until done --until blocked --until error --timeout-ms 20000 --json` after the first program report appears in `plug agent list`. Check the returned state before treating work as complete. The current state can satisfy the wait immediately. A state report alone cannot confirm that a particular request ran or identify a conversation.
+Use `plug agent wait --pane <id> --until done --until blocked --until error --timeout-ms 20000 --json` after `plug agent list` shows a fresh `osc7501` report. A `screen` result is a visual estimate. Use `plug agent explain --pane <id>` to see the matching rule. Never use that estimate as authority for input or recovery. Check the returned state before treating work as complete. The current state can satisfy the wait immediately. A state report alone cannot confirm that a particular request ran or identify a conversation.
 
 For another agent's prompt, prefer `plug agent prompt --pane <id> --session-id <session> --text <text> --json` when live capabilities show it is available. Get the session identity from `plug agent get`. If guarded delivery is unavailable, report the reason and preserve the recipient's draft. After an uncertain delivery, inspect the target before deciding what to do. A submitted prompt and an observed turn start are separate outcomes.
 

@@ -299,6 +299,40 @@ try {
   checks.capabilityGaps = gaps.size;
   assert.equal(call(['space', 'list']).length, 0);
   checks.framingAndRejection = true;
+  const manifests = call(['server', 'agent-manifests']).manifests;
+  assert.equal(manifests.length, 22);
+  assert.equal(manifests.reduce((n, entry) => n + entry.rules, 0), 144);
+  assert.deepEqual(call(['server', 'reload-agent-manifests']).manifests, manifests);
+  // Controlled direct executable and screen. Never write to a real Codex session.
+  const screenExe = join(run.workDir, 'codex.exe');
+  fs.copyFileSync(process.execPath, screenExe, fs.constants.COPYFILE_EXCL);
+  const screenPane = call(['space', 'create', '--cwd', run.workDir, '--focus', '--', screenExe, '-e',
+    `process.stdin.setRawMode(true);
+    process.stdin.on('data', d => {
+      if (d.toString() === 'b') console.log('press enter to confirm or esc to cancel');
+      if (d.toString() === 'r') process.stdout.write(String.fromCharCode(27)+']7501;state=idle:app=codex'+String.fromCharCode(7));
+    });
+    console.log('Working (12s)')`]);
+  const screenTarget = ['--pane', screenPane.paneId];
+  call(['pane', 'wait-for-output', ...screenTarget, '--match', 'Working (12s)']);
+  const screenEntry = () => call(['agent', 'list']).find(row => row.paneId === screenPane.paneId);
+  const inferred = await wait(screenEntry, 'direct Codex screen detection');
+  assert.equal(inferred.source, 'screen');
+  assert.equal(inferred.fresh, false);
+  assert.equal(inferred.sessionId, null);
+  assert.equal(inferred.state, 'working');
+  assert.equal(call(['agent', 'explain', ...screenTarget]).matchedRule, 'screen_working_fallback');
+  assert.equal(cli(['agent', 'rename', ...screenTarget, '--name', 'unsafe']).error.code, 'unavailable');
+  call(['pane', 'send-text', ...screenTarget, '--text', 'b']);
+  await wait(() => screenEntry()?.state === 'blocked', 'live blocker');
+  assert.equal(call(['agent', 'get', ...screenTarget]).matchedRule, 'live_strong_blocker');
+  call(['pane', 'send-text', ...screenTarget, '--text', 'r']);
+  await wait(() => screenEntry()?.source === 'osc7501', 'native report wins over blocker');
+  assert.equal(screenEntry().state, 'idle');
+  call(['space', 'close', '--space', screenPane.spaceId]);
+  assert.equal(screenEntry(), undefined);
+  checks.agentManifests = true;
+
   const unicode = join(run.workDir, 'space café');
   fs.mkdirSync(unicode);
   const space = call(['space', 'create', '--machine', 'local', '--cwd', unicode, '--name', 'Demo']);

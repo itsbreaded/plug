@@ -2,7 +2,9 @@ import { agentName, renameAgent, startNames } from './agent-names.mjs';
 import { Guidance, prepareGuidance } from './guidance.mjs';
 import { promptAdmission, promptPolicy } from './prompt.mjs';
 
-function reportedAgents(ctx, machine) {
+import { activateDetection, executable, manifestCommand, screenAgents } from './screen-agents.mjs';
+
+function reportedAgents(ctx, machine, candidates) {
   const world = ctx.api.getState().world;
   const results = [];
   const terminals = new Map(world.terminals.map((terminal) => [terminal.address, terminal]));
@@ -15,6 +17,12 @@ function reportedAgents(ctx, machine) {
     const address = parent.machine ? `${parent.machine}/${node.content.terminal}` : node.content.terminal;
     const terminal = terminals.get(address);
     const status = terminal?.status;
+    if (candidates && world.coreId && !parent.stale &&
+        (parent.machine === null || world.machines.some(m => m.name === parent.machine && m.connected && m.raw?.id)) &&
+        terminal?.state === 'live' && !status &&
+        Number.isSafeInteger(terminal.created_ms) && terminal.raw?.pid > 0 && executable(terminal)) {
+      candidates.push({ target: { ...parent, paneId: node.id, terminal: address }, terminal });
+    }
     if (!terminal || terminal.state === 'finished' || typeof status?.app !== 'string' || !status.app) return;
     results.push({ ...parent, paneId: node.id, terminal: address, harness: status.app,
       name: agentName(ctx, world, terminal), pid: terminal.raw?.pid ?? null,
@@ -35,6 +43,27 @@ function reportedAgents(ctx, machine) {
     }
   }
   return results;
+}
+
+function listAgents(ctx) {
+  const machine = ctx.args?.machine;
+  const before = ctx.api.getState().world;
+  const candidates = [];
+  const reports = reportedAgents(ctx, machine, candidates);
+  if (!candidates.length) return reports;
+  return screenAgents(ctx, candidates).then(detected => {
+    const after = ctx.api.getState().world;
+    if (before === after) return reports.concat(detected.map(item => item.row));
+    const current = [];
+    const live = reportedAgents(ctx, machine, current);
+    if (before.coreId !== after.coreId) return live;
+    // Polling can replace the snapshot during a worker round trip.
+    const key = (world, {target, terminal}) => JSON.stringify([target, terminal.created_ms, terminal.raw.pid,
+      executable(terminal), terminal.title, world.machines.find(m => m.name === target.machine)?.raw?.id]);
+    const keys = new Set(current.map(item => key(after, item)));
+    const valid = new Set(candidates.filter(item => keys.has(key(before, item))).map(item => item.target));
+    return live.concat(detected.filter(({target}) => valid.has(target)).map(item => item.row));
+  });
 }
 
 const harnesses = [
@@ -166,6 +195,7 @@ function StartupCoverageDialog({ ctx }) {
 
 export default {
   async activate(ctx) {
+    activateDetection(ctx);
     await prepareGuidance(ctx);
     return startNames(ctx);
   },
@@ -218,15 +248,17 @@ export default {
       },
       run(ctx) { return renameAgent(ctx, reportedAgents(ctx)); },
     },
+    'server.agent_manifests': manifestCommand(false),
+    'server.reload_agent_manifests': manifestCommand(true),
     'agent.list': {
-      title: 'List reported agents',
+      title: 'List reported and screen-detected agents',
       automation: {
-        description: 'List agent state reported through OSC 7501',
+        description: 'List OSC 7501 reports and read-only direct-launch screen detections',
         target: null, effects: [],
         input: { type: 'object', properties: { machine: { anyOf: [{ type: 'string' }, { type: 'null' }] } }, additionalProperties: false },
         output: { type: 'array', items: { type: 'object' } },
       },
-      run(ctx) { return reportedAgents(ctx, ctx.args?.machine); },
+      run: listAgents,
     },
     'integration.install': hookCommand('install', 'Add a local startup hook for Codex review'),
     'integration.uninstall': hookCommand('uninstall', 'Remove the unchanged Plug startup hook for Codex'),
