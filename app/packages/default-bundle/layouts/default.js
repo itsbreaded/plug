@@ -3930,6 +3930,8 @@ export default function createLayout(api) {
     const [pending, setPending] = useState(false);
     const [placementError, setPlacementError] = useState(null);
     const returnTo = useRef(new Map());
+    const peerIdentity = (snapshot, terminal) => terminal.machine
+      ? snapshot.machines.find(m => m.name === terminal.machine && m.connected)?.raw?.id : null;
     const openHelper = (target) => {
       setPlacementError(null);
       const snapshot = api.getState().world;
@@ -3939,19 +3941,21 @@ export default function createLayout(api) {
         setPeek(null);
         api.focusTerminalAddress(current.address);
       } else {
-        setPeek({ address: current.address, created: current.created_ms, core: snapshot.coreId });
+        const peerId = peerIdentity(snapshot, current);
+        if (current.machine && !peerId) return;
+        setPeek({ address: current.address, created: current.created_ms, core: snapshot.coreId, peerId });
       }
     };
     const candidate = peek && H.terminalForAddress(world, peek.address);
     const helper = candidate?.state === 'live' && candidate.created_ms === peek.created &&
-      world.connected && world.coreId === peek.core && !overlayName &&
+      world.connected && world.coreId === peek.core && peerIdentity(world, candidate) === peek.peerId && !overlayName &&
       !H.findPaneByAddress(world, peek.address) &&
       (!peek.inline || (peek.inline.tab === active.tabEntry?.tabKey && peek.inline.pane === active.pane?.id &&
         peek.inline.address === active.address && !selectedView)) ? candidate : null;
     const destination = helper && helperDestination(world, active, helper, H);
     const canShow = !!(active.address && active.pane && active.tabEntry && !selectedView && !overlayName);
     const canSplit = canShow && active.machine === helper?.machine;
-    const helperKey = t => JSON.stringify([world.coreId, t.address, t.created_ms]);
+    const helperKey = t => JSON.stringify([world.coreId, peerIdentity(world, t), t.address, t.created_ms]);
     const back = () => {
       setPeek(null);
       api.focusPane(active.spaceEntry.key, active.tabEntry.tab.id, active.pane.id);
@@ -3970,7 +3974,7 @@ export default function createLayout(api) {
       try {
         const result = await api.action(park ? 'terminal.park' : 'terminal.keep', {
           address: t.address, parent: t.parent, created_ms: t.created_ms, coreId: world.coreId,
-          machine: entry.machine, spaceId: entry.space.id, place,
+          machine: entry.machine, peerId: peerIdentity(world, t), spaceId: entry.space.id, place,
           tabId: tab?.tab.id, paneId: pane?.id, anchor: pane?.content.terminal,
         });
         if (!result.refreshed) throw Error('Placement saved. Waiting for the workspace to refresh.');

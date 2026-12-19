@@ -1488,6 +1488,8 @@ export class WorldService extends EventEmitter {
       const list = await client.request<RawListResult>('terminal.list', { all: false });
       const terminal = list.terminals.find(t => t.address === address);
       if (client !== this.client || !client.isConnected || args.coreId !== this.snapshot.coreId ||
+          (machine && (typeof args.peerId !== 'string' || !args.peerId ||
+            !list.machines?.some(m => m.name === machine && m.state === 'connected' && m.id === args.peerId))) ||
           !terminal?.parent || terminal.parent !== args.parent || terminal.state !== 'live' ||
           terminal.created_ms !== args.created_ms || typeof terminal.keep !== 'boolean')
         throw Error('The helper changed or disconnected. Reopen it and try again.');
@@ -1513,6 +1515,7 @@ export class WorldService extends EventEmitter {
           const saved = { 'herdr.space': labels['herdr.space'] || '', 'herdr.tab': labels['herdr.tab'] || '' };
           await client.request('terminal.label', { terminal: address, labels: { 'herdr.space': '', 'herdr.tab': '' } });
           cleared = saved;
+          await verify();
         }
         if (t.keep !== !park) {
           await client.request('terminal.keep', { terminal: address, keep: !park });

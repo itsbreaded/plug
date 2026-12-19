@@ -50,6 +50,22 @@ describe('placing a running helper', () => {
     expect(rpc.mock.calls.map(([method]) => method)).not.toContain('terminal.kill');
   });
 
+  it('rejects peer alias reuse before keeping or parking an otherwise identical helper', async () => {
+    const { service, rpc } = fixture();
+    const remote = { ...target, address: 'peer/t2', parent: 'peer/t1', machine: 'peer', peerId: 'original' };
+    rpc.mockImplementation(async method => {
+      if (method === 'doc.get') return { version: 1, value: { spaces: [space('s', [leaf('p', 't1')])] } };
+      if (method === 'terminal.list') return {
+        machines: [{ name: 'peer', id: 'replacement', state: 'connected' }],
+        terminals: [{ ...remote, state: 'live', keep: false, labels: {} }],
+      };
+      throw Error('Unexpected write ' + method);
+    });
+    for (const action of ['terminal.keep', 'terminal.park'] as const)
+      await expect(service.action(action, remote)).rejects.toThrow('changed or disconnected');
+    expect(rpc.mock.calls.every(([method]) => ['terminal.list', 'doc.get'].includes(method))).toBe(true);
+  });
+
   it('refuses stale helpers, wrong machines and duplicate placements before mutation', async () => {
     const { service, doc, rpc } = fixture();
     await expect(service.action('terminal.keep', { ...target, created_ms: 11 })).rejects.toThrow('changed');
