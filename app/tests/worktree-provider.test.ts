@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -123,9 +123,15 @@ it.runIf(process.platform === 'win32')('refuses local removal through either spe
     const { home, repo, run, git } = fixture;
     const checkout = join(home, 'checkout');
     const junction = join(home, 'alias');
+    // The active cwd needs to exist in the clean checkout itself. Git does
+    // not track an empty subdirectory created in the temporary worktree.
+    mkdirSync(join(repo, 'sub'));
+    writeFileSync(join(repo, 'sub', 'tracked.txt'), 'fixture\n');
+    git('add', '--', 'sub/tracked.txt');
+    fixture.commit('Track the nested working directory');
     git('worktree', 'add', '-b', 'topic', checkout);
-    mkdirSync(join(checkout, 'sub'));
     symlinkSync(checkout, junction, 'junction');
+    expect(await realpath(join(junction, 'sub'))).toBe(await realpath(join(checkout, 'sub')));
     const cases = [
       { spaces: [{ folder: junction }], terminals: [] },
       { spaces: [], terminals: [{ machine: null, state: 'live', cwd: join(junction, 'sub') }] },
