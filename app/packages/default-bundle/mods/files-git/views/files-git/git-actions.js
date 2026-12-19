@@ -83,6 +83,10 @@ async function removeIndex(repo, index) {
 
 // Revalidate the reviewed bytes immediately before sending the patch on stdin.
 async function applySelection(repo, group, file, expected, patch, current) {
+  if (file.untracked) {
+    const listed = await repo.read(['ls-files', '-z', '--others', '--exclude-standard', '--', file.path]);
+    if (listed !== file.path + '\0') throw Error('The new file changed or is now ignored. Refresh and try again.');
+  }
   const raw = await repo.patch(group, file, null, 1_000_000);
   if (!current()) return;
   if (raw !== expected) throw Error("The diff changed. Refresh and select lines again.");

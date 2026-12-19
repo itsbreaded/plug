@@ -47,10 +47,15 @@ function removalMode(result, file, group) {
     return /^deleted file mode (100644|100755)$/m.exec(result.raw)?.[1];
 }
 
+function creationMode(result, file, group) {
+  if (group === 'changes' && file.untracked && !result.raw?.includes('\uFFFD'))
+    return /^new file mode (100644|100755)$/m.exec(result.raw)?.[1];
+}
+
 export function canStageSelection(result, file, group) {
   return !!result.raw && (group === 'changes' || group === 'staged') &&
     (file.status === 'M' || (group === 'staged' && file.status === 'R') ||
-      !!removalMode(result, file, group));
+      !!removalMode(result, file, group) || !!creationMode(result, file, group));
 }
 
 // A selected replacement pairs its removed and added lines. An insertion or
@@ -61,7 +66,8 @@ export function selectedPatch(result, file, group, range, wholeHunk) {
   const path = file.path;
   const key = range.side === 'old' ? 'oldLine' : 'newLine';
   const mode = removalMode(result, file, group);
-  if (mode && !rows.some(row => row[key] != null))
+  const create = creationMode(result, file, group);
+  if ((mode || create) && !rows.some(row => row[key] != null))
     throw Error('Select lines on the side containing the file.');
   const touched = line => line >= range.first && line <= range.last;
   const runs = [];
@@ -115,6 +121,8 @@ export function selectedPatch(result, file, group, range, wholeHunk) {
   const next = output.join('');
   if (index === next) throw Error('Selection contains no change to the index.');
   const patch = structuredPatch('a/' + path, 'b/' + path, index, next, '', '', { context: 3 });
+  if (create)
+    return formatPatch({ ...patch, isGit: true, isCreate: true, newMode: create, oldFileName: '/dev/null' });
   if (mode && !next)
     return formatPatch({ ...patch, isGit: true, isDelete: true, oldMode: mode, newFileName: '/dev/null' });
   return formatPatch({ ...patch, isGit: true });

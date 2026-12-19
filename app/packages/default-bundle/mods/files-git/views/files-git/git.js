@@ -176,7 +176,15 @@ class GitRepository {
     return { base: workingBase ? null : revision, target: workingBase ? revision : null, files };
   }
 
-  patch(group, file, comparison, contextLines, options) {
+  async patch(group, file, comparison, contextLines, options) {
+    if (group === 'changes' && file.untracked && !comparison) {
+      // Git normalizes the worktree bytes using the same attributes as add.
+      // --no-index reports a difference with exit code 1.
+      const result = await this.result(['diff', ...DIFF, '--no-index', '--', '/dev/null', './' + file.path], options);
+      if (result.code !== 0 && (result.code !== 1 || !result.stdout))
+        throw Error(result.stderr.trim() || 'Cannot compare the new file.');
+      return result.stdout;
+    }
     const endpoints = group === "staged" ? ["--cached"]
       : comparison?.base === null ? ["-R", comparison.target] : comparison ? [comparison.base, ...(comparison.target ? [comparison.target] : [])] : [];
     return this.read(["diff", ...DIFF, "--no-indent-heuristic", `--unified=${contextLines}`, ...endpoints, "--", ...filePaths(file)], options);

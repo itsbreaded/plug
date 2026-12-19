@@ -196,6 +196,9 @@ const diffLoadMethods = {
           if (!await pathIsContained(path, context.root, context.on)) {
             throw new Error("Refusing to access a path outside the repository");
           }
+        }
+        if (file.untracked && (group !== 'changes' || comparison)) {
+          const path = joinPath(context.root, file.path);
           const text = await readTextFile(path, { on: context.on });
           if (text === null) throw new Error("The working file is unavailable");
           const revision = file.refExists ? await context.repo.blob(comparison.base ?? comparison.target, file.path) : "";

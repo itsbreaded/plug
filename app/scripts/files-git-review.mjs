@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import gitModule from '../packages/default-bundle/mods/files-git/views/files-git/git.js';
+import gitActions from '../packages/default-bundle/mods/files-git/views/files-git/git-actions.js';
 import { canStageSelection, fromGit, selectedPatch } from '../packages/default-bundle/mods/files-git/views/files-git/review-data.js';
 import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
 
@@ -103,6 +105,34 @@ assert.ok(git('ls-files', '-u').includes('conflict.txt'));
 write('change.txt', fixture('after1', 'after2'));
 write('scroll.js', long('true'));
 write('bytes.bin', Buffer.from([3, 0, 4]));
+const newPath = 'new file.txt';
+const newText = 'firstNew\r\nsecondNew\r\nthirdNew';
+write('.git/info/attributes', '"new file.txt" text eol=lf\n');
+write(newPath, newText);
+const bindings = gitModule({ textUtils: { utf8Length: Buffer.byteLength } });
+const { applySelection } = gitActions({ git: bindings, actions: {}, psQuote: {} });
+const repo = new bindings.GitRepository(async (cmd, args, opts) => {
+  const { status: code, stdout, stderr } = spawnSync(cmd, args, {
+    cwd: opts.cwd, windowsHide: true, encoding: 'utf8', input: opts.stdin,
+  });
+  return { code, stdout, stderr };
+}, run.workDir);
+const file = { path: newPath, status: 'U', untracked: true };
+const reviewed = await repo.patch('changes', file, null, 1_000_000);
+const selection = selectedPatch(fromGit(reviewed), file, 'changes', first, true);
+const stageNew = () => applySelection(repo, 'changes', file, reviewed, selection, () => true);
+write('.git/info/exclude', newPath + '\n');
+await assert.rejects(stageNew, /ignored/);
+write('.git/info/exclude', '');
+write(newPath, 'changed after review');
+await assert.rejects(stageNew, /diff changed/);
+assert.equal(git('ls-files', '--', newPath), '');
+write(newPath, newText);
+await stageNew();
+assert.equal(git('show', ':' + newPath), newText.replaceAll('\r\n', '\n'));
+git('restore', '--staged', '--', newPath);
+assert.equal(read(newPath), newText);
+console.log('PASS: untracked hunk, ignored file and stale content');
 fs.unlinkSync(join(run.workDir, 'deleted.js'));
 console.log(run.screensDir);
 let core, host;
@@ -135,6 +165,24 @@ try {
   await absent('diff-context', 'diff-full', 'diff-next', 'diff-previous', 'diff-text-smaller',
     'diff-text-larger', 'diff-note', 'git-diff-rows-mode', 'diff-stage-Lines');
   await click('source-list-back');
+  await click('source-changes-' + newPath);
+  const addedLines = select('git-diff-rows') + "?.shadowRoot?.querySelector('.modified .view-lines')";
+  await wait(select('git-diff-rows') + "?.shadowRoot?.textContent.includes('secondNew')");
+  await wait(select('diff-stage-Lines'));
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 850, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    await cdp.screenshot(join(run.screensDir, 'untracked-' + width + '.png'));
+  }
+  const addedLine = await cdp.evaluate(addedLines + ".querySelector('.view-line').getBoundingClientRect().toJSON()");
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await cdp.send('Input.dispatchMouseEvent', { type, x: addedLine.x + 18, y: addedLine.y + 8, button: 'left', clickCount: 1 });
+  await click('diff-stage-Lines');
+  await check(() => git('ls-files', '--', newPath).trim() === newPath, 'new file was not staged');
+  assert.equal(git('show', ':' + newPath), 'firstNew\n');
+  assert.equal(read(newPath), newText);
+  await click('source-list-back');
+  console.log('PASS: untracked selection respects Git attributes and preserves working bytes');
   await click('source-changes-deleted.js');
   await wait(select('git-diff-rows') + "?.shadowRoot?.textContent.includes('line1')");
   await absent('diff-context', 'diff-full', 'diff-next', 'diff-previous');
