@@ -223,6 +223,8 @@ D-223 opens branch search, creation from HEAD, local switching, remote tracking,
 
 The local herdr-session-resume-windows README describes global profile hooks, Codex --no-daemon for pane attribution and a countdown on shell launch. A saved SessionEnd record alone cannot distinguish intentional exit from loss under D-061. Do not install this automatically.
 
+**Proposed experiment (OQ-045).** Test opt-in Session Restoration hooks for Codex and Claude Code independently. The desktop configuration at a90e453 in `mods/multiagent-session-resume/kit/src/hook.ps1` records SessionStart IDs by terminal. Its companion `resume.ps1` launches the recorded ID. Before allowing unattended recovery, verify the active ID after switching chats, rule out an intentional exit and confirm core has not already resumed the session. Keep manual selection whenever attribution is uncertain. See the Codex switch results below.
+
 #### Restart results
 
 Packaged Pi and OMP runs mxu7pvqu-2f1vz and mxu7pvr0-8miu0 verified that process names retired even when each conversation resumed. The [isolated reporter suite](../app/scripts/session-recovery.mjs) verified original pane IDs, one resume, intentional exits, fallback shells and peer recovery. The [packaged native recovery test](research/windows-session-recovery.md#packaged-conversations) restored two conversations in the same folder for each of Pi and OMP, retaining their separate transcripts, IDs and original panes.
