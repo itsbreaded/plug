@@ -247,6 +247,8 @@ header with its own controls. Switching tools or closing the dock unmounts the p
 
 In `agent.activity`, call `placement.publishAgentActivity?.(rows)` with [AgentActivityObservation](packages/plug-sdk/src/index.ts) records. Call the returned cleanup before replacing the batch and on unmount. Stop sampling on abort. The default Layout matches each observation to a live core, peer, terminal, creation time and process. Set `foregroundPid` to the core-reported leader PID or `null` when absent to invalidate a hint when the foreground changes. The first matching observation supplies idle, working or blocked status until the terminal reports its own status. The Layout never writes these hints to the shared world or uses them for input or recovery.
 
+Run background checks in plugin activation so Layout changes cannot stop them or start duplicate timers. Harness Support shares the latest observations with each mounted panel and stops sampling on plugin retirement.
+
 A provider can call `ctx.notifications.observeActivity(row, attention)` on changed observations with an explicit foreground PID or null. Pass false on initial sampling, then true only for a visible blocker. Plug checks the live process identity and uses the existing blocked event for a background transition. A provider should keep ordinary custom events on `ctx.notifications.send`. Include `terminalCreatedMs` alongside `terminalAddress` to prevent a stale click from selecting an unrelated terminal.
 
 `ctx.views.slots()` lists what the active Layout advertises. Use a different slot or offer a

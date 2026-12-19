@@ -66,58 +66,75 @@ function listAgents(ctx) {
   });
 }
 
-function Activity({ ctx, publish }) {
-  ctx.React.useEffect(() => {
-    if (!publish) return;
-    let stopped = false;
-    let timer;
-    let withdraw;
-    let previous = '[]';
-    let observed = new Map();
-    async function scan() {
-      let rows = [];
-      const blockers = new Set();
-      try {
-        const agents = await listAgents(ctx);
-        const world = ctx.api.getState().world;
-        for (const agent of agents) {
-          if (agent.source === 'screen' && agent.visibleBlocker) blockers.add(agent.terminal);
-        }
-        rows = agents.filter(row => row.source === 'screen').map(row => ({
-          coreId: world.coreId, peerId: row.machine === null ? null :
-            world.machines.find(m => m.name === row.machine && m.connected)?.raw?.id,
-          address: row.terminal, createdMs: row.terminalCreatedMs, pid: row.pid, foregroundPid: row.foregroundPid,
-          harness: row.harness, state: row.state,
-        }));
-      } catch {
-        // Withdraw stale observations while a surface or the provider is unavailable.
+// Sampling belongs to the provider. Layouts can consume the latest batch
+// without adding a second poller or interrupting notifications on unmount.
+const feeds = new WeakMap();
+
+function startActivity(ctx) {
+  let stopped = false;
+  let timer;
+  let snapshot = [];
+  const listeners = new Set();
+  feeds.set(ctx, {
+    read: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  });
+  let previous = '[]';
+  let observed = new Map();
+  async function scan() {
+    let rows = [];
+    const blockers = new Set();
+    try {
+      const agents = await listAgents(ctx);
+      const world = ctx.api.getState().world;
+      for (const agent of agents) {
+        if (agent.source === 'screen' && agent.visibleBlocker) blockers.add(agent.terminal);
       }
-      if (stopped || ctx.signal.aborted) return;
-      const next = new Map();
-      for (const row of rows) {
-        const prior = observed.get(row.address);
-        const value = JSON.stringify(row);
-        next.set(row.address, value);
-        if (prior !== value) {
-          void ctx.notifications.observeActivity(row, !!prior && blockers.has(row.address)).catch(() => {});
-        }
-      }
-      observed = next;
-      const key = JSON.stringify(rows);
-      if (previous !== key) {
-        withdraw?.();
-        withdraw = rows.length ? publish(rows) : undefined;
-        previous = key;
-      }
-      timer = setTimeout(scan, 1000);
+      rows = agents.filter(row => row.source === 'screen').map(row => ({
+        coreId: world.coreId, peerId: row.machine === null ? null :
+          world.machines.find(m => m.name === row.machine && m.connected)?.raw?.id,
+        address: row.terminal, createdMs: row.terminalCreatedMs, pid: row.pid, foregroundPid: row.foregroundPid,
+        harness: row.harness, state: row.state,
+      }));
+    } catch {
+      // Withdraw stale observations while a surface or the provider is unavailable.
     }
-    void scan();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      withdraw?.();
-    };
-  }, [ctx, publish]);
+    if (stopped || ctx.signal.aborted) return;
+    const next = new Map();
+    for (const row of rows) {
+      const prior = observed.get(row.address);
+      const value = JSON.stringify(row);
+      next.set(row.address, value);
+      if (prior !== value) {
+        void ctx.notifications.observeActivity(row, !!prior && blockers.has(row.address)).catch(() => {});
+      }
+    }
+    observed = next;
+    const key = JSON.stringify(rows);
+    if (previous !== key) {
+      snapshot = rows;
+      previous = key;
+      for (const listener of listeners) listener();
+    }
+    timer = setTimeout(scan, 1000);
+  }
+  if (ctx.terminal && !ctx.signal.aborted) void scan();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    listeners.clear();
+    feeds.delete(ctx);
+  };
+}
+
+function Activity({ ctx, feed, publish }) {
+  const rows = ctx.React.useSyncExternalStore(feed.subscribe, feed.read);
+  ctx.React.useEffect(() => {
+    if (publish && rows.length) return publish(rows);
+  }, [publish, rows]);
   return null;
 }
 
@@ -252,12 +269,17 @@ export default {
   async activate(ctx) {
     activateDetection(ctx);
     await prepareGuidance(ctx);
-    return startNames(ctx);
+    const stopNames = await startNames(ctx);
+    const stopActivity = startActivity(ctx);
+    return () => {
+      stopActivity();
+      return stopNames?.();
+    };
   },
   panels: {
     activity: {
       slot: 'agent.activity',
-      render: (ctx, placement) => ctx.html`<${Activity} ctx=${ctx} publish=${placement.publishAgentActivity} />`,
+      render: (ctx, placement) => ctx.html`<${Activity} ctx=${ctx} feed=${feeds.get(ctx)} publish=${placement.publishAgentActivity} />`,
     },
     guidance: {
       slot: 'plugin.info', title: 'Startup guidance',

@@ -4,7 +4,7 @@ import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { appDir, hcCommand, verifyNoDefaultEndpoint, prepareRun, resolveOmpPath, sleep, startIsolatedCore, stopIsolatedCore, writeReport } from './lib-run.mjs';
+import { appDir, Cdp, freePort, hcCommand, verifyNoDefaultEndpoint, prepareRun, resolveOmpPath, sleep, startIsolatedCore, stopIsolatedCore, writeReport } from './lib-run.mjs';
 
 const recovery = process.argv[2] === '--recovery' ? process.argv[3] : null;
 assert.ok(recovery === null || recovery === 'pi' || recovery === 'omp', 'Use --recovery pi or --recovery omp');
@@ -83,6 +83,7 @@ async function captured(prompt) {
 
 let core;
 let app;
+let page;
 try {
   const version = spawnSync(recovery === 'pi' ? process.execPath : installed, recovery === 'pi'
     ? [join(process.env.APPDATA, 'npm/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js'), '--version']
@@ -138,6 +139,7 @@ try {
   if (recovery) await checkRecovery(recovery);
   else await checkStartup(existing, userHook);
 } finally {
+  page?.close();
   if (app && app.exitCode === null) { app.kill(); await sleep(100); }
   if (core) stopIsolatedCore(run);
   model.closeAllConnections();
@@ -148,12 +150,24 @@ try {
 }
 
 async function openPlug() {
-  app = spawn(join(junction, 'Plug.exe'), [`--app-home=${run.appHome}`, `--window-state=${join(run.runDir, 'window.json')}`],
+  const port = recovery && await freePort();
+  app = spawn(join(junction, 'Plug.exe'), [`--app-home=${run.appHome}`, `--window-state=${join(run.runDir, 'window.json')}`,
+    ...(port ? [`--remote-debugging-port=${port}`] : [])],
     { cwd: junction, env: { ...run.env, PLUG_BACKGROUND_TEST: '1' }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   app.stderr.pipe(fs.createWriteStream(join(run.runDir, 'discovery-electron.log')));
   app.stdout.resume();
   await wait(() => fs.existsSync(join(run.appHome, 'automation-v1.json')) && cli(['ping']).result?.connected, 'isolated app start');
   await wait(() => call(['doctor']).providers.includes('harness-support'), 'harness provider');
+  if (port) {
+    const endpoint = await wait(async () => {
+      try {
+        const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+        return targets.find(target => target.type === 'page')?.webSocketDebuggerUrl;
+      } catch { return null; }
+    }, 'isolated renderer');
+    page = new Cdp(endpoint);
+    await page.connect();
+  }
 }
 
 async function checkStartup(existing, userHook) {
@@ -268,7 +282,11 @@ async function checkRecovery(harness) {
     assert.equal(agent.promptAvailable, false);
     return agent;
   };
+  const focused = () => call(['pane', 'current', '--focused']).paneId;
+  const toast = `Array.from(document.querySelectorAll('.plug-toast-action')).filter(el =>
+    el.textContent.trim() === '${harness === 'pi' ? 'Pi' : 'OMP'} finished')`;
   const checkTurn = async (prompt, terminal, key, resumed) => {
+    const sibling = resumed && fixtures.find(item => item.terminal !== terminal);
     const messages = await captured(prompt);
     const release = releases.get(messages);
     assert.ok(release);
@@ -276,9 +294,21 @@ async function checkRecovery(harness) {
       const live = await reported(terminal, 'working');
       assert.equal(live.name, null);
       if (!resumed) assert.equal(call(['agent', 'rename', '--pane', live.paneId, '--name', key]).name, key);
+      if (sibling) {
+        call(['pane', 'focus', '--pane', sibling.paneId]);
+        await wait(() => focused() === sibling.paneId, 'focus sibling before completion');
+        assert.equal(await page.evaluate(toast + '.length'), 0);
+      }
     } finally { release(); }
     const done = await reported(terminal, 'done');
     assert.equal(done.name, resumed ? null : key);
+    if (sibling) {
+      await page.waitFor(toast + '.length === 1', { label: harness + ' completion toast' });
+      assert.equal(focused(), sibling.paneId, 'completion must not steal focus');
+      await page.evaluate(toast + '[0].click()');
+      await wait(() => focused() === done.paneId, 'notification focuses recovered conversation');
+      await page.waitFor(toast + '.length === 0', { label: 'notification dismissed' });
+    }
     return messages;
   };
   const sessions = join(agentDir, 'sessions');
@@ -328,6 +358,8 @@ async function checkRecovery(harness) {
   assert.notEqual(fixtures[0].saved.id, fixtures[1].saved.id);
   assert.equal(files().length, 2);
   checks.nativeStartupAndStatus = true;
+  page.close();
+  page = null;
   const exited = new Promise(resolve => app.once('exit', resolve));
   app.kill();
   await exited;
@@ -384,4 +416,5 @@ async function checkRecovery(harness) {
   assert.equal(files().length, 2);
   checks.exactConversationAndPlacement = true;
   checks.reportedTurnsAndAliasRetirement = true;
+  checks.recoveredNotificationFocus = true;
 }

@@ -13,6 +13,9 @@ import {
 const run = prepareRun({ prefix: 'plug-automation' });
 run.env.CODEX_HOME = join(run.runDir, 'codex');
 fs.mkdirSync(run.env.CODEX_HOME);
+fs.mkdirSync(join(run.appHome, 'layouts'), { recursive: true });
+fs.writeFileSync(join(run.appHome, 'layouts', 'no-activity.js'),
+  "export default api => () => api.React.createElement('main', { id: 'no-activity' }, 'Layout without agent panels')");
 const gitLocation = spawnSync('git', ['--exec-path'], { encoding: 'utf8', windowsHide: true }).stdout?.trim();
 const gitBin = gitLocation ? resolve(gitLocation, '..', '..', '..', 'bin') : null;
 if (gitBin && fs.existsSync(join(gitBin, 'sh.exe'))) {
@@ -339,12 +342,23 @@ try {
   await wait(() => call(['pane', 'current', '--focused']).paneId === background.paneId, 'switch away from agent');
   assert.equal(call(['agent', 'explain', ...screenTarget]).matchedRule, 'screen_working_fallback');
   assert.equal(cli(['agent', 'rename', ...screenTarget, '--name', 'unsafe']).error.code, 'unavailable');
+  const settingsFile = join(run.appHome, 'settings.json');
+  const selectLayout = layout => {
+    const settings = fs.existsSync(settingsFile) ? JSON.parse(fs.readFileSync(settingsFile, 'utf8')) : {};
+    fs.writeFileSync(settingsFile, JSON.stringify({ ...settings, layout }));
+    assert.equal(call(['server', 'reload-config']).reloaded, true);
+  };
+  selectLayout('no-activity');
+  await page.waitFor("!!document.querySelector('#no-activity') && !document.querySelector('.plug-agent-row')",
+    { label: 'no activity panel' });
+  await sleep(1200);
   call(['pane', 'send-text', ...screenTarget, '--text', 'b']);
   await wait(() => screenEntry()?.state === 'blocked', 'live blocker');
   assert.equal(call(['agent', 'get', ...screenTarget]).matchedRule, 'live_strong_blocker');
-  await screenMark('blocked', true);
   const attention = "Array.from(document.querySelectorAll('.plug-toast-action')).filter(el => el.textContent.includes('Codex needs attention'))";
-  await page.waitFor(attention + '.length === 1', { label: 'background screen blocker notification' });
+  await page.waitFor(attention + '.length === 1', { label: 'background blocker without a panel', timeoutMs: 5000 });
+  checks.layoutIndependentAttention = true;
+  selectLayout('default');
   await screenMark('blocked', true);
   for (const width of [1240, 730]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
@@ -605,7 +619,6 @@ try {
   }))`);
   assert.equal(await pressShortcut(), true);
   fs.writeFileSync(keysFile, JSON.stringify({ ...keys, global: { ...keys.global, 'ctrl-shift-y': 'app.palette' } }));
-  const settingsFile = join(run.appHome, 'settings.json');
   const original = fs.existsSync(settingsFile) ? fs.readFileSync(settingsFile, 'utf8') : null;
   const currentTheme = call(['ui', 'inspect']).theme;
   const alternateTheme = currentTheme === 'light' ? 'dark' : 'light';

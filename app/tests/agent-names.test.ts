@@ -33,6 +33,31 @@ function fixture() {
 }
 
 describe('reported agent aliases', () => {
+  it('stops background sampling even when alias storage is unreadable', async () => {
+    vi.useFakeTimers();
+    try {
+      const { world } = fixture();
+      const read = vi.fn(() => ({ world }));
+      const stop = await plugin.activate({
+        storage: { get: async () => { throw Error('unreadable'); } },
+        signal: new AbortController().signal, terminal: {},
+        api: { action: async () => ({}), getState: read },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(1);
+      read.mockClear();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(read).toHaveBeenCalled();
+      await stop();
+      expect(vi.getTimerCount()).toBe(0);
+      read.mockClear();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps aliases through reload, rejects conflicting assignments and permits explicit clearing', async () => {
     const f = fixture();
     const first = await f.activate();
