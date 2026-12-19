@@ -1,7 +1,7 @@
 import { parse, stringify } from 'smol-toml';
 import { expect, it } from 'vitest';
 import { compileManifests } from '../packages/harness-detection/detection.mjs';
-import { executable } from '../packages/default-bundle/mods/harness-support/screen-agents.mjs';
+import { executable, sampleScreen } from '../packages/default-bundle/mods/harness-support/screen-agents.mjs';
 import data from '../packages/default-bundle/mods/harness-support/detection.json';
 
 const engine = compileManifests(data.agents);
@@ -48,6 +48,9 @@ it('distinguishes package entry points from other scripts and option values', ()
   const base = 'C:\\Tools\\Cursor-Agent\\versions\\2.1';
   for (const [id, ...args] of [
     ['cursor', base + '\\node.exe', base + '\\index.js'],
+    ['claude', 'node', 'C:\\Tools\\node_modules\\@anthropic-ai\\claude-code\\cli.js'],
+    ['claude', 'node', '--', '/lib/node_modules/@anthropic-ai/claude-code/cli.js'],
+    ['codex', 'node', '/lib/node_modules/@openai/codex/bin/codex.js'],
     ['pi', 'node', '--import', 'hook.js', '/lib/node_modules/@earendil-works/pi-coding-agent/dist/cli.js'],
     ['pi', 'node', 'node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js'],
     ['kimi', 'bun', '--', 'node_modules/@moonshot-ai/kimi-code/dist/main.mjs'],
@@ -61,6 +64,9 @@ it('distinguishes package entry points from other scripts and option values', ()
     [base + '\\node.exe', 'C:\\other\\index.js'], ['node', '/tmp/versions/2.1/index.js'],
     ['node', '--require', 'node_modules/@earendil-works/pi-coding-agent/dist/cli.js', 'other.js'],
     ['node', 'notnode_modules/@qwen-code/qwen-code/dist/index.js'],
+    ['node', 'node_modules/@unrelated/claude-code/cli.js'],
+    ['node', 'node_modules/@anthropic-ai/claude-code/cli.js/cli.js'],
+    ['node', '-e', 'require("worker")', 'node_modules/@anthropic-ai/claude-code/cli.js'],
     ['node', 'node_modules/@moonshot-ai/kimi-code/dist/main.mjs/example.js'],
     ['muse-binary'], ['muse-bin-'], ['letta', '--backend=local', 'list'],
     ['bun', 'letta.js', '--prompt=hello'], ['letta-code', '--json'], ['letta', '-v'],
@@ -70,6 +76,59 @@ it('distinguishes package entry points from other scripts and option values', ()
   ]) expect(detect(...args)).toMatchObject({ harness: id, state: 'idle', matchedRule: null,
     fallbackReason: 'default_known_agent_idle_fallback' });
 });
+
+function animatedTurn() {
+  const terminal = { address: 'peer/t1', state: 'live', created_ms: 1, title: 'Working',
+    raw: { pid: 11, foreground: { pid: 12 } }, status: null as null | { app: string } };
+  const current = structuredClone(terminal);
+  const surface = { status: 'ready', instanceId: 3, buffer: 'normal', rows: [{ text: 'busy' }] };
+  const abort = new AbortController();
+  const ctx = { signal: abort.signal, api: { getState: () => ({ world: { terminals: [current] } }) },
+    terminal: { read: () => structuredClone(surface) } };
+  const samples: { title: string; screen: string }[] = [];
+  const run = (redraw: (attempt: number) => void) => sampleScreen(ctx, {
+    async detect(_program: string, input: typeof samples[number]) {
+      samples.push(input);
+      redraw(samples.length);
+      return { state: input.screen === 'busy' && input.title === 'Working' ? 'working' : 'idle' };
+    },
+  }, terminal, 'claude');
+  return { current, surface, abort, samples, run };
+}
+
+it.each(['title', 'screen'])('uses the updated %s when a frame changes during detection', async field => {
+  const f = animatedTurn();
+  const result = await f.run(() => {
+    if (field === 'title') f.current.title = 'Ready';
+    else f.surface.rows[0]!.text = 'ready';
+  });
+  expect(f.samples).toHaveLength(2);
+  expect(result).toEqual({ match: { state: 'idle' }, title: f.current.title });
+});
+
+it('bounds retries for a continuously changing frame', async () => {
+  const f = animatedTurn();
+  expect(await f.run(i => { f.current.title += i; })).toBeUndefined();
+  expect(f.samples).toHaveLength(2);
+});
+
+it.each(['abort', 'empty', 'buffer', 'surface', 'terminal', 'process', 'leader', 'report'])(
+  'drops a sample on %s change instead of following the replacement', async field => {
+    const f = animatedTurn();
+    expect(await f.run(() => {
+      f.current.title = 'New';
+      if (field === 'abort') f.abort.abort();
+      if (field === 'empty') f.surface.rows = [];
+      if (field === 'buffer') f.surface.buffer = 'alternate';
+      if (field === 'surface') f.surface.instanceId++;
+      if (field === 'terminal') f.current.created_ms++;
+      if (field === 'process') f.current.raw.pid++;
+      if (field === 'leader') f.current.raw.foreground.pid++;
+      if (field === 'report') f.current.status = { app: 'claude-code' };
+    })).toBeUndefined();
+    expect(f.samples).toHaveLength(1);
+  },
+);
 
 it('matches Rust Unicode classes, scoped flags, intersections and extended mode', () => {
   const rules = [

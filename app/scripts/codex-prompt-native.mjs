@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import { replyCodex } from './lib-model-response.mjs';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -51,21 +52,8 @@ const model = http.createServer((request, response) => {
   request.on('end', async () => {
     if (request.url !== '/v1/responses') { response.writeHead(404).end(); return; }
     calls.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-    const item = { id: 'msg_fixture', type: 'message', role: 'assistant', status: 'completed',
-      content: [{ type: 'output_text', text: 'Fixture received.', annotations: [] }] };
-    const envelope = { id: 'resp_fixture', object: 'response', created_at: 1,
-      model: 'fixture-model', output: [item], status: 'completed',
-      usage: { input_tokens: 100, output_tokens: 4, total_tokens: 104 } };
-    const events = [
-      { type: 'response.created', response: { ...envelope, status: 'in_progress', output: [] } },
-      { type: 'response.output_item.added', output_index: 0, item: { ...item, status: 'in_progress', content: [] } },
-      { type: 'response.output_text.delta', item_id: item.id, output_index: 0, content_index: 0, delta: 'Fixture received.' },
-      { type: 'response.output_item.done', output_index: 0, item },
-      { type: 'response.completed', response: envelope },
-    ];
     if (lifecycle) await release.promise;
-    response.writeHead(200, { 'content-type': 'text/event-stream' });
-    response.end(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''));
+    replyCodex(response);
   });
 });
 

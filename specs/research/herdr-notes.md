@@ -393,6 +393,12 @@ Herdr fc0f99a5 src/detect/mod.rs (lookup_agent, identify_agent_process_in_job, n
 
 Core 0a7e36a crates/herdr-core/src/foreground.rs reports one pid, name, argv and cwd. Windows reports the program selected by the platform. A generic leader can hide the interactive child. Match the reported entry point on the target machine, avoid resolving remote paths against local installations and keep screen estimates separate from native session identity. See [launcher checks](../../app/tests/harness-detection.test.ts).
 
+On 2026-12-19, `hc --help`, `hc schema`, `hc get --help` and `hc machine add --help` on 0.1.23 confirmed the single foreground record and machine session selection. The Status fields are app, state, kind, msg, progress and title. There is no member list or current conversation ID. In core 0a7e36a, `platform/windows_foreground.rs` chooses the newest direct child of a recognized shell and otherwise keeps the root program. `platform/unix.rs` reads the foreground process group leader.
+
+[Native tests](../../app/scripts/harness-status.mjs) put Codex 0.179.0 and Claude Code 2.1.353 behind a generic Node process with inherited terminal I/O. Windows reported node.exe and Ubuntu reported node. The assistants' own OSC 7501 reports still identified the right program, turn state and terminal. A child with no report and no identifiable entry point remains unknown through this API. An unrelated argument such as `codex` does not identify a running agent.
+
+The Windows npm package `@anthropic-ai/claude-code` 2.1.30 declares `cli.js` as its entry point. In a live Node 22.16.0 run it produced no native report. Its title and working indicator animated during matching. Plug can estimate activity from that exact entry point and a stable frame, with no authority to resume or send a guarded prompt.
+
 ## Desktop terminal visibility
 
 On 2026-12-19 Herdr TUI fc0f99a5 emits PaneExited in src/app/api.rs and removes the pane in src/app/actions.rs handle_pane_died. That code owns a separate workspace tree. The installed desktop's --skill describes the label contract. Windows runs plug-visibility-mxu3te4q-7zt7y and plug-visibility-mxu3uc6n-7hxfa used temporary HERDR_APP_HOME directories and isolated core sessions. Compared herdr-app ls, hc get, hc ls --all and the herdr-app shared document before and after termination.

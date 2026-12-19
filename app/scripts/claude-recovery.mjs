@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import { replyClaude } from './lib-model-response.mjs';
 import os from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -28,16 +29,7 @@ const server = http.createServer(async (req, res) => {
   const body = JSON.parse(data);
   if (req.url.startsWith('/v1/messages')) {
     messages.push([{ role: 'system', content: body.system }, ...body.messages]);
-    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const event = (type, fields) => res.write('event: ' + type + '\n' + 'data: ' + JSON.stringify({ type, ...fields }) + '\n\n');
-    event('message_start', { message: { id: 'msg_fixture', role: 'assistant', type: 'message', model: body.model,
-      content: [], usage: { input_tokens: 8, output_tokens: 0 } } });
-    event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
-    event('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'Fixture reply.' } });
-    event('content_block_stop', { index: 0 });
-    event('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 3 } });
-    event('message_stop', {});
-    return res.end();
+    return replyClaude(res, body.model);
   }
   res.writeHead(404).end();
 });

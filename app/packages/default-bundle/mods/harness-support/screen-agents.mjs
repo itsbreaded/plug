@@ -115,6 +115,7 @@ function basename(path) {
 // Some package managers launch a generic cli.js. Match the installed package
 // and exact entry path, never just a directory or an argument to another CLI.
 const packages = new Map([
+  ['@anthropic-ai/claude-code/cli.js', 'claude'],
   ['@earendil-works/pi-coding-agent/dist/cli.js', 'pi'],
   ['@earendil-works/pi-coding-agent/dist/bundle/cli.js', 'pi'],
   ['@oh-my-pi/pi-coding-agent/dist/cli.js', 'omp'],
@@ -206,24 +207,46 @@ export function executable(terminal) {
   return wrappedProgram(runtime, args);
 }
 
+// A spinner can change the title or a single cell while the worker runs.
+// Recheck once on that same surface. Never publish a result from an older
+// frame or follow a replacement process through the retry.
+export async function sampleScreen(ctx, engine, terminal, program) {
+  const read = () => ctx.terminal.read(terminal.address, { area: 'screen', count: 100 });
+  const text = view => view.rows.map(row => row.text).join('\n');
+  const first = read();
+  if (first.status !== 'ready' || !first.rows.length) return;
+  let screen = text(first);
+  let title = terminal.title;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (ctx.signal.aborted || (!screen.trim() && !title)) return;
+    const match = await engine.detect(program, { screen, title });
+    if (ctx.signal.aborted) return;
+    const latest = ctx.api.getState().world.terminals.find(t => t.address === terminal.address);
+    if (!latest || latest.status || latest.state !== 'live' || latest.created_ms !== terminal.created_ms ||
+        latest.raw?.pid !== terminal.raw.pid || latest.raw.foreground?.pid !== terminal.raw.foreground?.pid) return;
+    const current = read();
+    if (current.status !== 'ready' || !current.rows.length || current.instanceId !== first.instanceId || current.buffer !== first.buffer) return;
+    const next = text(current);
+    if (screen === next && title === latest.title) {
+      if (match && !match.skipStateUpdate) return { match, title };
+      return;
+    }
+    screen = next;
+    title = latest.title;
+  }
+}
+
 export async function screenAgents(ctx, candidates) {
-  if (!candidates.length) return [];
+  if (!candidates.length || !ctx.terminal) return [];
   const engine = await engineFor(ctx).catch(() => null);
   if (!engine) return [];
-  const rows = await Promise.all(candidates.map(async ({ target, terminal }) => {
+  const rows = await Promise.all(candidates.map(async candidate => {
+    const { target, terminal } = candidate;
     const program = executable(terminal);
-    if (!engine.names.has(program) || !ctx.terminal) return;
-    const read = () => ctx.terminal.read(terminal.address, { area: 'screen', count: 100 });
-    const view = read();
-    if (view.status !== 'ready' || !view.rows.length) return;
-    const screen = view.rows.map(row => row.text).join('\n');
-    if (!screen.trim() && !terminal.title) return;
-    const match = await engine.detect(program, { screen, title: terminal.title });
-    if (!match || match.skipStateUpdate || ctx.signal.aborted) return;
-    const current = read();
-    if (current.status !== 'ready' || current.instanceId !== view.instanceId || current.buffer !== view.buffer ||
-        current.rows.map(row => row.text).join('\n') !== screen) return;
-    return { target, row: { ...target, ...match, source: 'screen', fresh: false, sessionId: null, name: null,
+    if (!engine.names.has(program)) return;
+    const sample = await sampleScreen(ctx, engine, terminal, program);
+    if (!sample) return;
+    return { candidate, title: sample.title, row: { ...target, ...sample.match, source: 'screen', fresh: false, sessionId: null, name: null,
       terminalCreatedMs: terminal.created_ms, pid: terminal.raw.pid, foregroundPid: terminal.raw.foreground?.pid ?? null,
       promptAvailable: false, promptUnavailableReason: 'no_program_report' } };
   }));

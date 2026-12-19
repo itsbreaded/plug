@@ -61,11 +61,10 @@ function listAgents(ctx) {
     const live = reportedAgents(ctx, machine, current);
     if (before.coreId !== after.coreId) return live;
     // Polling can replace the snapshot during a worker round trip.
-    const key = ({target, terminal}) => JSON.stringify([target, terminal.created_ms, terminal.raw.pid,
-      terminal.raw.foreground?.pid, executable(terminal), terminal.title]);
-    const keys = new Set(current.map(key));
-    const valid = new Set(candidates.filter(item => keys.has(key(item))).map(item => item.target));
-    return live.concat(detected.filter(({target}) => valid.has(target)).map(item => item.row));
+    const key = ({ target, terminal }, title) => JSON.stringify([target, terminal.created_ms, terminal.raw.pid,
+      terminal.raw.foreground?.pid, executable(terminal), title]);
+    const keys = new Set(current.map(item => key(item, item.terminal.title)));
+    return live.concat(detected.filter(({ candidate, title }) => keys.has(key(candidate, title))).map(item => item.row));
   });
 }
 

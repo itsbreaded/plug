@@ -28,13 +28,17 @@ try {
   await ev(`window.k=__plug.kernel;window.q=s=>document.querySelector(s);
     window.command=(command,args={})=>k.invokeAdvertisedCommand({owner:'harness-support',command,args},
       undefined,new AbortController().signal); true`);
+  await wait("k.plugins.has('harness-support')");
   const harnesses = (await ev("command('integration.list',{machine:null})")).map(item => item.harness);
   assert.equal(new Set(harnesses).size, 25);
   const space = await ev("window.plug.action('space.new'," + JSON.stringify({
-    name:'Reports',folder:run.workDir,argv:[process.execPath,'-e',fixture],
+    name:'Reports',folder:run.workDir,argv:[process.execPath,'-e',fixture,'codex'],
   }) + ")");
   const address = space.terminal.address;
   await wait("document.body.innerText.includes('REPORT_READY')");
+  // A script argument mentioning an assistant is not an agent launch.
+  assert.equal(await ev("!!q('.plug-agent-section')"), false);
+  assert.deepEqual(await ev("command('agent.list')"), []);
   const other = await ev("window.plug.action('tab.new'," + JSON.stringify({
     spaceId:space.spaceId, folder:run.workDir,
   }) + ")");
@@ -51,8 +55,13 @@ try {
     assert.equal(agents[0].promptAvailable,false);
     assert.equal(agents[0].fresh,true);
   };
-  for (const [alias, target] of [['agy', 'antigravity-cli'], ['codex-cli', 'codex'], ['github-copilot', 'copilot']]) {
+  for (const [alias, target, icon = target] of [
+    ['agy', 'antigravity-cli', 'antigravity'], ['codex-cli', 'codex'], ['openai-codex', 'codex'],
+    ['github-copilot', 'copilot'], ['github-copilot-cli', 'copilot'], ['claude-code', 'claude'],
+    ['claude_code', 'claude'], ['muse_code', 'muse'], ['factory-droid', 'droid', 'agent'],
+  ]) {
     await report(alias, 'working');
+    await wait("q('.plug-agent-row [data-program-icon]')?.dataset.programIcon === '" + icon + "'");
     const rows = await ev("command('integration.list',{machine:null})");
     assert.deepEqual(rows.filter(row => row.liveReports).map(row => [row.harness, row.liveReports]), [[target, 1]]);
     console.log('Native alias and integration count passed', alias, target);

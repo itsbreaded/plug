@@ -53,6 +53,7 @@
     "test:portable": "node scripts/portable-check.mjs",
     "test:automation": "node scripts/automation-check.mjs",
     "test:harness-discovery": "node scripts/plug-skill.mjs && node scripts/harness-discovery-check.mjs",
+    "test:harness-status": "node scripts/harness-status.mjs",
     "test:prompt:native": "node scripts/codex-prompt-native.mjs",
     "dist": "npm run build && electron-builder --win nsis --x64 --publish never"
   },

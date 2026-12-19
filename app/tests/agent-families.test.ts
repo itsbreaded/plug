@@ -1,6 +1,19 @@
 import { expect, it } from 'vitest';
 import * as H from '../src/renderer/src/app/world-utils';
-import { agentFamilies, compileAgentView, helperDestination, observedActivity } from '../packages/default-bundle/layouts/default.js';
+import { agentFamilies, compileAgentView, helperDestination, launchedHarness, observedActivity } from '../packages/default-bundle/layouts/default.js';
+
+it('uses the launcher entry point for the initial agent icon', () => {
+  for (const args of [
+    ['C:\\bin\\codex.exe'], ['node', '/tools/codex.js'], ['bun', 'x', 'codex'],
+    ['npx', '-y', '@openai/codex'], ['pnpm', 'dlx', 'codex'], ['deno', 'run', 'codex.ts'],
+    ['powershell.exe', '-NoExit', '-Command', "& 'C:\\tools\\codex.cmd' --no-daemon"],
+  ]) expect(launchedHarness(args), args.join(' ')).toBe('codex');
+  for (const args of [
+    ['node', '-e', 'run()', 'codex'], ['node', '--require=/path/codex.js', 'index.js'],
+    ['python3', 'analyze.py', 'claude'], ['npx', 'another-tool', '--filter', 'codex'],
+    ['node', 'run', 'codex'], ['bash', '-c', 'codex'],
+  ]) expect(launchedHarness(args), args.join(' ')).toBeUndefined();
+});
 
 it('drops display hints on native reports, disconnection and identity changes', () => {
   const terminal = { address: 'host/t2', machine: 'host', created_ms: 42, raw: { pid: 18 }, state: 'live' };

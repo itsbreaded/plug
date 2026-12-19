@@ -546,9 +546,9 @@ for (const [icon, ...aliases] of [
   ['amp', 'amp-local'],
   ['antigravity', 'agy', 'antigravity-cli'],
   ['claude', 'claude-code', 'claude code'],
-  ['codex'],
+  ['codex', 'codex-cli', 'openai-codex'],
   ['command-code', 'commandcode', 'command code'],
-  ['copilot', 'github-copilot', 'ghcs'],
+  ['copilot', 'github-copilot', 'github-copilot-cli', 'ghcs'],
   ['cursor', 'agent', 'cursor-agent'],
   ['dsh-tui'],
   ['gemini', 'gemini-cli'],
@@ -570,25 +570,40 @@ for (const [icon, ...aliases] of [
 
 // These harnesses are recognized without a dedicated mark in herdr-app.
 for (const name of [
-  'cline', 'devin', 'devin-cli', 'devin cli', 'droid', 'kilo', 'kilo-code', 'kilo code',
+  'cline', 'devin', 'devin-cli', 'devin cli', 'droid', 'factory-droid', 'kilo', 'kilo-code', 'kilo code',
   'letta', 'letta-code', 'letta code', 'maki', 'qwen', 'qwen-code', 'qwen code',
 ]) harnesses.set(name, 'agent');
 
+// Native reports use the same spelling variants as integration counts and
+// notifications. Executable names still require an explicit launcher match.
+const reportKey = name => name.toLowerCase().replace(/[-_ ]/g, '');
+const reportIcons = new Map(Array.from(harnesses, ([name, icon]) => [reportKey(name), icon]));
+
 const shells = new Set(['bash', 'cmd', 'dash', 'fish', 'nu', 'powershell', 'pwsh', 'sh', 'zsh']);
-const interpreters = new Set(['bun', 'bunx', 'deno', 'node', 'npm', 'npx', 'pnpm', 'python', 'python3', 'uv', 'uvx', 'yarn']);
+const launchers = new Map([
+  ['node', []], ['python', []], ['python3', []], ['deno', ['run']],
+  ['bun', ['run', 'x']], ['bunx', []], ['uv', ['run']], ['uvx', []],
+  ['npm', ['exec', 'run']], ['npx', []], ['pnpm', ['exec', 'dlx', 'run']], ['yarn', ['dlx', 'run']],
+]);
 
 function basename(value) {
   return (value || '').trim().toLowerCase().split(/[\\/]/).pop().replace(/\.(?:exe|cmd|bat|ps1)$/, '');
 }
 
-function launchedHarness(argv) {
+export function launchedHarness(argv) {
   const command = basename(argv[0]);
-  if (interpreters.has(command)) {
-    for (const arg of argv.slice(1)) {
-      if (arg.startsWith('-')) continue;
-      const icon = harnesses.get(basename(arg).replace(/\.(?:[cm]?js|ts|py)$/, ''));
-      if (icon) return icon;
+  const verbs = launchers.get(command);
+  if (verbs) {
+    // This is only a launch icon. Leave ambiguous invocations to Harness
+    // Support and never treat a script's input as an agent executable.
+    let index = 1;
+    if (verbs.includes(argv[index])) index++;
+    if (command === 'npx' || command === 'npm') {
+      while (['-y', '--yes', '--no-install'].includes(argv[index])) index++;
     }
+    if (argv[index] === '--') index++;
+    else if (argv[index]?.startsWith('-')) return;
+    return harnesses.get(basename(argv[index]).replace(/\.(?:[cm]?js|ts|py)$/, ''));
   }
   if (shells.has(command)) {
     // herdr-app passes a quoted executable to PowerShell or positional arguments to a login shell.
@@ -781,7 +796,7 @@ function terminalProgram(terminal, observed) {
   const app = typeof status?.app === 'string' ? status.app.trim().toLowerCase() : '';
   const reported = Boolean(app || status?.state || status?.kind);
   const name = app.replace(/^herdr:/, '') || observed?.harness;
-  const harness = name ? harnesses.get(name) || 'agent' : launchedHarness(argv);
+  const harness = name ? reportIcons.get(reportKey(name)) || 'agent' : launchedHarness(argv);
   const icon = harness || (reported ? 'agent' : null)
     || (!argv.length || shells.has(basename(argv[0])) ? 'shell' : 'program');
   return { icon, tint: !colored.has(icon), agent: Boolean(harness || reported), reported };
