@@ -704,6 +704,9 @@ try {
     commands: { hello: {
     title:'Hello', automation:{description:'Fixture query',target:null,effects:[],input:{type:'null'},output:{type:'object'}},
     run(){return {value:${value}}}
+  }, faulty: {
+    title:'Faulty', automation:{description:'Invalid output',target:null,effects:[],input:{type:'string'},output:{type:'null'}},
+    run(ctx){return 'private-output-' + ctx.args}
   }, delay: {
     title:'Delay', automation:{description:'Retirement test',target:null,effects:[],input:{type:'null'},output:{type:'null'}},
     async run(ctx){await ctx.host.writeText(${JSON.stringify(join(run.workDir, 'mod-delay-started'))},'ready');await new Promise(r=>setTimeout(r,9000));return null}
@@ -714,11 +717,21 @@ try {
   assert.equal(cli(['api', 'call', 'command.invoke', '--stdin'], {
     input: JSON.stringify({ owner: 'hello-fixture', command: 'hello', args: 'bad' }),
   }).status, 2);
+  const history = () => call(['plugin', 'log', 'list', '--owner', 'hello-fixture']);
+  assert.equal(cli(['command', 'invoke', '--owner', 'hello-fixture', '--command', 'faulty', '--args', '"private-input"']).error.code, 'invalid_result');
+  assert.equal(history().find(entry => entry.command === 'faulty')?.outcome, 'error');
+  assert.doesNotMatch(JSON.stringify(history()), /private-input|private-output/);
   const delaying = startCli(['command', 'invoke', '--owner', 'hello-fixture', '--command', 'delay']);
   await wait(() => fs.existsSync(join(run.workDir, 'mod-delay-started')), 'plugin command running');
+  const running = history().find(entry => entry.command === 'delay');
+  assert.equal(running.outcome, 'running');
+  assert.ok(running.logId && !running.finishedAt);
   fs.writeFileSync(join(mod, 'main.js'), commandSource(2));
   const retired = JSON.parse((await delaying.lines.next()).value);
   assert.equal(retired.error.code, 'provider_retired');
+  const stopped = history().find(entry => entry.logId === running.logId);
+  assert.equal(stopped.outcome, 'retired');
+  assert.ok(stopped.finishedAt);
   await wait(() => call(['command', 'invoke', '--owner', 'hello-fixture', '--command', 'hello']).value === 2, 'reloaded command');
   const ownedView = ['agent', 'view', 'set', '--source', 'plugin:hello-fixture'];
   assert.equal(call(ownedView).active, true);
@@ -741,6 +754,10 @@ try {
   const recent = call(['plugin', 'log', 'list', ...owner, '--lines', '1']);
   assert.equal(recent.length, 1);
   assert.equal(recent[0].pluginId, 'hello-fixture');
+  assert.equal(recent[0].command, 'hello');
+  assert.equal(recent[0].outcome, 'completed');
+  assert.ok(recent[0].finishedAt);
+  checks.pluginCommandHistory = true;
   assert.equal(call(overlay('open')).contribution, 'detail');
   await page.waitFor("document.body.innerText.includes('Fixture overlay')", {label:'plugin overlay'});
   call(overlay('focus'));

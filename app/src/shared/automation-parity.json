@@ -491,8 +491,8 @@
   },
   "plugin.log.list": {
     "owner": "Mod catalog and diagnostics",
-    "status": "Partial · metadata only",
-    "check": "enable/disable and inspect fixtures; test reversible registration and source preservation"
+    "status": "Implemented",
+    "check": "Check in-flight, completed and retired commands by ID and owner without exposing arguments, messages or output."
   },
   "plugin.pane.open": {
     "owner": "Layout plugin slots",

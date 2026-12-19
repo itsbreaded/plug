@@ -108,7 +108,7 @@ export const methods = {
   'plugin.list': method('List installed plugins', 'read', null, object(), 'renderer', resultList),
   'plugin.enable': method('Enable an installed plugin', 'local', null, object({ owner: str }, ['owner']), 'renderer'),
   'plugin.disable': method('Disable an installed plugin', 'local', null, object({ owner: str }, ['owner']), 'renderer'),
-  'plugin.log.list': method('List bounded plugin diagnostic metadata', 'read', null, object({ owner: str, lines }), 'renderer', resultList),
+  'plugin.log.list': method('List recent plugin command outcomes and lifecycle events', 'read', null, object({ owner: str, lines }), 'renderer', resultList),
   'ui.inspect': method('Inspect the selected Layout, Theme and overlay', 'read', null, object(), 'renderer'),
   'ui.theme.set': method('Set a Theme by ID', 'local', null, object({ name: str }, ['name']), 'renderer'),
   'ui.layout.set': method('Set a Layout by ID', 'local', null, object({ name: str }, ['name']), 'renderer'),

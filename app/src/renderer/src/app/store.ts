@@ -35,6 +35,7 @@ import type {
 import type { ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import type { AppUpdateStatus, HostOperation, PluginDiagnostic, SecretRequest } from '../../../shared/bridge';
+import { PluginHistory } from './plugin-history';
 import { AutomationError } from '../../../shared/automation-error';
 import { record as isAutomationRecord, validate, type RendererCall, type Schema } from '../../../shared/automation';
 import { TerminalManager } from '../terminal/terminal-manager';
@@ -378,6 +379,7 @@ export class Kernel {
   private readonly loading = new Map<string, { url: string; controller: AbortController; completion?: Promise<void> }>();
   private readonly noteListeners = new Set<(note: DeliveredNotification) => void>();
   private readonly plugins = new Map<string, LoadedPlugin>();
+  private readonly pluginHistory = new PluginHistory();
   private readonly workingPlugins = new Map<string, Pick<LoadedPlugin, 'meta' | 'module'>>();
   private readonly pluginErrors = new Map<string, string>();
   private readonly failedPlugins = new Map<string, string>();
@@ -560,6 +562,7 @@ export class Kernel {
           void event;
         }),
         this.bridge.onLog((entry) => {
+          this.pluginHistory.lifecycle(entry);
           this.patch({ logs: [...this.state.logs.slice(-199), entry] });
         }),
       );
@@ -1701,6 +1704,7 @@ export class Kernel {
     const plugin = matches[0];
     const command = this.availablePluginCommand(plugin, commandId);
     if (!plugin || !command) return false;
+    const finish = this.pluginHistory.begin(plugin.id, commandId, plugin.ctx.signal);
     try {
       await command.run({
         ...(args && typeof args === 'object' ? (args as Record<string, unknown>) : {}),
@@ -1708,7 +1712,9 @@ export class Kernel {
         args,
         placement,
       });
+      finish('completed');
     } catch (e) {
+      finish('error');
       if (!plugin.ctx.signal.aborted) this.reportPluginError(plugin.id, messageOf(e), 'command');
     }
     return true;
@@ -1951,10 +1957,7 @@ export class Kernel {
       active: this.plugins.has(mod.id), hasError: !!mod.error || !!this.state.pluginErrors?.[mod.id],
       ...(mod.linked ? { linked: true, path: mod.file } : {}),
     }));
-    if (method === 'plugin.log.list') return this.state.logs.filter((entry) => entry.event === 'plugin-lifecycle' &&
-      (params.owner === undefined || entry.id === params.owner)).slice(-Math.max(1, Number(params.lines ?? 50))).map((entry) => ({
-        t: entry.t, pluginId: entry.id, stage: entry.stage, outcome: entry.outcome,
-      }));
+    if (method === 'plugin.log.list') return this.pluginHistory.list(params.owner, params.lines);
     if (method === 'plugin.enable' || method === 'plugin.disable') {
       const id = String(params.owner);
       if (!this.state.mods.plugins.some((item) => item.id === id)) throw new AutomationError('target_gone', 'Plugin is absent');
@@ -2164,6 +2167,7 @@ export class Kernel {
     const placement = target && key ? { machine: target.machine, spaceKey: key,
       tabKey: target.tabId ? tabKeyOf(key, target.tabId) : undefined,
       paneId: target.paneId, address: target.terminal ?? undefined } : undefined;
+    const finish = this.pluginHistory.begin(owner, id, plugin.ctx.signal);
     let cancel: () => void = () => {};
     try {
       const retired = new Promise<never>((_, reject) => {
@@ -2181,9 +2185,11 @@ export class Kernel {
         if (encoded === undefined) throw new Error('Not JSON');
         const value: unknown = JSON.parse(encoded);
         validate(advertisement.output as Schema, value, 'result');
+        finish('completed');
         return value;
       } catch { throw new AutomationError('invalid_result', 'Command result violates its advertised JSON contract'); }
     } catch (error) {
+      finish(signal.aborted ? 'cancelled' : 'error');
       if (error instanceof AutomationError) throw error;
       this.reportPluginError(owner, messageOf(error), 'command');
       throw new AutomationError('command_failed', 'Plugin command failed');

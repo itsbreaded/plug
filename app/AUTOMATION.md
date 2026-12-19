@@ -37,6 +37,8 @@ Use `plug agent wait --pane <id> --timeout-ms 30000` for the current agent to re
 
 Use `plug plugin link --path <absolute-directory> --disabled` to register a trusted development plugin in this profile. Use `plug plugin list --json` to check the ID, path and activation status, then `plug plugin enable --owner <id>`. Omit `--disabled` to follow the plugin default and saved preferences. Use `plug plugin unlink --owner <id>` to remove the registration and stop the plugin. Source files and preferences remain in place. See [external plugins](MODDING.md#external-plugins).
 
+Run `plug plugin log list --owner <id> --lines 20` to inspect recent commands and plugin lifecycle events. Omit the owner to include all plugins. The renderer keeps the last 200 entries in memory and returns the latest 50 by default in chronological order. A command keeps its log ID from start through completion, error, cancellation or plugin retirement. A retired command may still have external effects. Arguments, results and diagnostic messages are excluded.
+
 Run `plug server reload-config` after editing `settings.json` or `keys.json`. Plug rereads both files and rescans the plugin, layout and theme catalog. Removed shortcut overrides revert to their defaults.
 
 Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. The [operation metadata](src/shared/automation-parity.json) records verified behavior and gaps.
