@@ -68,6 +68,10 @@ export const methods = {
   'space.list': method('List Spaces in document order', 'read', 'space', object({ machine: selectors.machine }), 'kernel', resultList),
   'space.get': method('Read a Space', 'read', 'space', object(selectors)),
   'space.create': method('Create a Space with a new terminal', 'shared', null, object({ machine: selectors.machine, name: text, ...launch })),
+  'space.report_metadata': method('Patch temporary Space tokens in this Plug instance', 'local', 'space', object({
+    machine, spaceId: str, source: str, seq: integer(0, Number.MAX_SAFE_INTEGER), ttlMs: integer(1, 86400000),
+    tokens: { type: 'object', additionalProperties: { anyOf: [text, { type: 'null' }] } },
+  }, ['spaceId', 'source', 'tokens'])),
   'space.rename': method('Rename a Space', 'shared', 'space', object({ ...selectors, name: text }, ['name'])),
   'space.close': method('Close a Space and its terminals', 'shared', 'space', object(selectors)),
   'space.move': method('Move a Space within its machine', 'shared', 'space', object({ ...selectors, targetId: str, position: oneOf('before', 'after') }, ['targetId', 'position'])),

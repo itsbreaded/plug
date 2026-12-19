@@ -1,3 +1,4 @@
+import { SpaceMetadata } from './space-metadata';
 import { parity } from './automation-parity';
 import { openScrollback } from './scrollback-editor';
 import { closeTarget } from '../shared/close-target';
@@ -99,6 +100,8 @@ function publicTree(node: LayoutNode): unknown {
 }
 
 export class AutomationDispatcher {
+  private readonly metadata = new SpaceMetadata((target, tokens) =>
+    this.publish('space.metadata_updated', { ...target, tokens }));
   private sequence = 0;
   private readonly events = new EventEmitter();
   private previous: WorldSnapshot;
@@ -119,6 +122,7 @@ export class AutomationDispatcher {
   private onWorld(next: WorldSnapshot) {
     const previous = this.previous;
     this.previous = next;
+    this.metadata.reconcile(next);
     const previousRows = structure(previous, true);
     const currentRows = structure(next, true);
     for (const scope of ['spaces', 'tabs', 'panes'] as const) {
@@ -177,6 +181,7 @@ export class AutomationDispatcher {
     // the watermark after IPC would discard queued provider and view changes.
     const world = this.world.getSnapshot();
     const rows = structure(world);
+    rows.spaces = rows.spaces.map(space => this.metadata.decorate(space));
     const snapshot = {
       instance: this.instance(), seq: this.sequence, connected: world.connected,
       machines: machineRows(world),
@@ -224,7 +229,7 @@ export class AutomationDispatcher {
         else if (!connected && (descriptor.effect === 'shared' || descriptor.effect === 'input')) reason = 'core_disconnected';
         return [name, { ...descriptor, available: !reason, reason }];
       })),
-      events: ['session.snapshot', 'space.created', 'space.changed', 'space.closed', 'tab.created', 'tab.changed',
+      events: ['session.snapshot', 'space.created', 'space.changed', 'space.metadata_updated', 'space.closed', 'tab.created', 'tab.changed',
         'tab.closed', 'pane.created', 'pane.changed', 'pane.closed', 'terminal.state', 'agent.changed', 'machine.connectivity', 'view.changed', 'provider.changed'],
     };
   }
@@ -503,7 +508,7 @@ export class AutomationDispatcher {
       case 'session.snapshot': return this.snapshot(context);
       case 'events.wait': return this.awaitEvent(context, params, false);
       case 'events.subscribe': return this.awaitEvent(context, params, true);
-      case 'space.list': return structure(world).spaces.filter((row) => matches(row, params));
+      case 'space.list': return structure(world).spaces.filter((row) => matches(row, params)).map(row => this.metadata.decorate(row));
       case 'tab.list': return structure(world).tabs.filter((row) => matches(row, params));
       case 'pane.list': return structure(world).panes.filter((row) => matches(row, params));
     }
@@ -513,7 +518,12 @@ export class AutomationDispatcher {
     if (commandTarget && !scope) throw new AutomationError('invalid_params', 'Command target requires an explicit resource ID');
     const target = scope ? await this.resolve(scope, commandTarget ?? params, context, method.endsWith('.close')) : undefined;
     context.signal.throwIfAborted();
-    if (method === 'space.get' || method === 'tab.get' || method === 'pane.get' || method === 'pane.current') return target;
+    if (method === 'space.report_metadata') {
+      this.metadata.report(this.world.getSnapshot(), target!, params);
+      return { ok: true };
+    }
+    if (method === 'space.get') return this.metadata.decorate(target!);
+    if (method === 'tab.get' || method === 'pane.get' || method === 'pane.current') return target;
     if (method === 'pane.process_info')
       return this.world.automationTerminal(target!, 'process', 0, context.signal, context.started);
     if (method === 'pane.edit_scrollback') {

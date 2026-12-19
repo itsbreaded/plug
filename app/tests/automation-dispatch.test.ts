@@ -22,6 +22,74 @@ const fixture = () => {
   return { service, snapshot, dispatch, context, action, render, dispatcher };
 };
 
+describe('Space presentation metadata', () => {
+  const local = { machine: null, spaceId: 's' };
+  const remote = { ...local, machine: 'remote' };
+  const report = (tokens: Record<string, string | null>, seq?: number) => ({ ...local, source: 'ci', tokens, seq });
+
+  it('retains per-source ordering after expiry and cancels obsolete deadlines', async () => {
+    vi.useFakeTimers();
+    try {
+      const { dispatch, context, action } = fixture();
+      const update = (params: object) => dispatch('space.report_metadata', { ...params }, context);
+      await update({ ...report({ a: 'old', b: 'temp' }, 2), ttlMs: 20 });
+      await update({ ...report({ a: '  a\nb  ' }, 1), source: 'other' });
+      await vi.advanceTimersByTimeAsync(20);
+      await update(report({ b: 'late' }, 2));
+      expect(await dispatch('space.get', local, context)).toMatchObject({ tokens: { a: 'ab' } });
+      await update(report({ a: null }, 3));
+      await update(report({ b: 'late' }, 1));
+      expect(await dispatch('space.get', local, context)).not.toHaveProperty('tokens');
+      expect(action).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('isolates machines and retires entries on close, peer change and core replacement', async () => {
+    const { dispatch, context, service, snapshot } = fixture();
+    const refresh = () => service.emit('snapshot', structuredClone(snapshot));
+    const set = (target: typeof local | typeof remote) =>
+      dispatch('space.report_metadata', { ...report({ tag: 'one' }, 1), ...target }, context);
+    await set(local);
+    expect(await dispatch('space.get', remote, context)).not.toHaveProperty('tokens');
+    await set(remote);
+    snapshot.machines[0].raw = { id: 'replacement' };
+    refresh();
+    expect(await dispatch('space.get', remote, context)).not.toHaveProperty('tokens');
+    expect(await dispatch('space.get', local, context)).toHaveProperty('tokens.tag', 'one');
+    const space = snapshot.docs[0].spaces.pop()!;
+    refresh();
+    snapshot.docs[0].spaces.push(space);
+    refresh();
+    expect(await dispatch('space.get', local, context)).not.toHaveProperty('tokens');
+    await set(local);
+    snapshot.coreId = 'replacement';
+    refresh();
+    expect(await dispatch('space.get', local, context)).not.toHaveProperty('tokens');
+  });
+
+  it('bounds patches and sources atomically, including clearing and adding at capacity', async () => {
+    const { dispatch, context } = fixture();
+    const update = (params: object) => dispatch('space.report_metadata', { ...params }, context);
+    const batch = (start: number, count = 16) => Object.fromEntries(Array.from({ length: count }, (_, i) => ['k' + (i + start), 'v']));
+    for (const tokens of [{}, { 'bad key': 'v' }, batch(0, 17)]) {
+      await expect(update(report(tokens))).rejects.toMatchObject({ code: 'invalid_params' });
+    }
+    await update(report(batch(0), 0));
+    await update(report(batch(16), 1));
+    await expect(update(report({ extra: 'x' }, 2))).rejects.toMatchObject({ code: 'metadata_token_limit' });
+    const value = String.fromCodePoint(0x1f310);
+    await update(report({ k0: '', extra: value.repeat(81) }, 2));
+    expect(await dispatch('space.get', local, context)).toHaveProperty('tokens.extra', value.repeat(80));
+    for (let i = 1; i < 32; i++) await update({ ...report({ k1: 'a' }, 0), source: 's' + i });
+    await expect(update({ ...report({ k1: 'b' }, 0), source: 'overflow' }))
+      .rejects.toMatchObject({ code: 'metadata_sequence_source_limit' });
+    expect(await dispatch('space.get', local, context)).toHaveProperty('tokens.k1', 'a');
+  });
+});
+
 function outputFixture() {
   const f = fixture();
   f.snapshot.terminals = [null, 'remote'].map(machine => ({

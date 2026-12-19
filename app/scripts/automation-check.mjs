@@ -286,7 +286,7 @@ try {
       gaps.set(method, result.error);
     }
   }
-  assert.equal(cli(['space', 'report-metadata']).error.details.reason, 'shared_metadata_unavailable');
+  assert.equal(offline.methods['space.report_metadata'].effect, 'local');
   assert.equal(cli(['pane', 'report-metadata']).error.details.reason, 'shared_metadata_unavailable');
   assert.equal(cli(['pane', 'report-metadtaa']).status, 2);
   assert.deepEqual(call(['capabilities']).parity, offline.parity);
@@ -554,6 +554,34 @@ try {
   assert.equal(powershell.status, 0, powershell.stderr);
   assert.equal(powershell.stdout.trim(), space.spaceId);
   checks.powerShellRedirectedJson = true;
+  const metadata = ['space', 'report-metadata', '--space', space.spaceId, '--machine', 'local', '--source', 'ci'];
+  const readSpace = () => call(['space', 'get', '--space', space.spaceId]);
+  const originalSpace = readSpace();
+  const sharedBefore = call(['session', 'snapshot']).docs;
+  call([...metadata, '--token', 'branch=main', '--seq', '2']);
+  call([...metadata, '--token', 'branch=stale', '--seq', '1']);
+  assert.deepEqual(readSpace().tokens, { branch: 'main' });
+  const updates = startCli(['events', 'subscribe', '--family', 'space.metadata_updated', '--space', space.spaceId]);
+  const stopUpdates = setTimeout(() => updates.child.kill(), 10000);
+  try {
+    const initial = JSON.parse((await updates.lines.next()).value);
+    assert.deepEqual(initial.data.spaces.find(row => row.spaceId === space.spaceId).tokens, { branch: 'main' });
+    call([...metadata, '--token', 'build=green', '--seq', '3', '--ttl-ms', '200']);
+    const added = JSON.parse((await updates.lines.next()).value);
+    const expired = JSON.parse((await updates.lines.next()).value);
+    assert.equal(added.event, 'space.metadata_updated');
+    assert.ok(initial.seq < added.seq && added.seq < expired.seq);
+    assert.deepEqual(added.data.tokens, { branch: 'main', build: 'green' });
+    assert.deepEqual(expired.data.tokens, { branch: 'main' });
+  } finally {
+    clearTimeout(stopUpdates);
+    updates.child.kill();
+  }
+  assert.deepEqual(call(['space', 'list']).find(row => row.spaceId === space.spaceId).tokens, { branch: 'main' });
+  call([...metadata, '--clear-token', 'branch']);
+  assert.deepEqual(readSpace(), originalSpace);
+  assert.deepEqual(call(['session', 'snapshot']).docs, sharedBefore);
+  checks.spaceMetadata = true;
   assert.equal(call(['space', 'get', '--space', space.spaceId]).cwd, unicode);
   call(['space', 'rename', '--space', space.spaceId, '--name', 'Automation Demo']);
   assert.equal(call(['space', 'get', '--space', space.spaceId]).name, 'Automation Demo');

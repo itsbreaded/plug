@@ -126,13 +126,9 @@
     "check": "Verify caller order, preserved bindings, explicit machine, stale destinations and conflict retries."
   },
   "workspace.report_metadata": {
-    "owner": "Shared desktop document (D-064)",
-    "status": "Unavailable on desktop 0.1.21",
-    "check": "Verify token expiry, source ordering, shared visibility and unchanged terminal identity before enabling.",
-    "unavailable": {
-      "reason": "shared_metadata_unavailable",
-      "message": "The desktop Space document has no verified support for expiring metadata tokens."
-    }
+    "owner": "Plug instance Space metadata",
+    "status": "Local presentation only. Desktop 0.1.21 has no shared metadata API.",
+    "check": "Packaged CLI verified per-key expiry, source ordering, event delivery and unchanged shared state."
   },
   "workspace.close": {
     "owner": "WorldService and shared document",

@@ -10,7 +10,7 @@ import { AutomationError } from '../shared/automation-error';
 
 const flags: Record<string, string> = { space: 'spaceId', tab: 'tabId', pane: 'paneId', peer: 'targetId', member: 'spaceIds' };
 const booleanFlags = new Set(['focus', 'current', 'focused', 'zoom', 'present', 'disabled']);
-const numericFlags = new Set(['lines', 'ratio', 'delta', 'windowId', 'viewportRow', 'col', 'offsetFromBottom']);
+const numericFlags = new Set(['seq', 'ttlMs', 'lines', 'ratio', 'delta', 'windowId', 'viewportRow', 'col', 'offsetFromBottom']);
 const camel = (name: string) => name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
 const usage = (message: string): never => { throw new AutomationError('invalid_params', message); };
 const json = process.argv.slice(2).slice(0, process.argv.slice(2).includes('--') ? process.argv.slice(2).indexOf('--') : undefined).includes('--json');
@@ -98,6 +98,16 @@ async function main() {
     if (option === 'help') { help = true; continue; }
     if (option === 'skill') { skill = true; continue; }
     const key = flags[option] ?? camel(option.startsWith('no-') ? option.slice(3) : option);
+    if (key === 'token' || key === 'clearToken') {
+      const raw = next();
+      const split = raw.indexOf('=');
+      if (key === 'token' && split <= 0) return usage('Use --token NAME=VALUE');
+      const name = key === 'token' ? raw.slice(0, split) : raw;
+      const patch = (params.tokens ??= Object.create(null)) as Params;
+      if (Object.hasOwn(patch, name)) return usage('Duplicate metadata token');
+      patch[name] = key === 'token' ? raw.slice(split + 1) : null;
+      continue;
+    }
     if (key === 'env') {
       const pair = next();
       const split = pair.indexOf('=');

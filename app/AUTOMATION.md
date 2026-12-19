@@ -76,7 +76,23 @@ Run `plug plugin log list --owner <id> --lines 20` to inspect recent commands an
 
 Run `plug server reload-config` after editing `settings.json` or `keys.json`. Plug rereads both files and rescans the plugin, layout and theme catalog. Removed shortcut overrides revert to their defaults.
 
-Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. Inspect `plug api schema --json` for the [Herdr operation inventory](src/shared/automation-parity.json) under `parity`. An entry with `unavailable` describes a missing operation or an infrastructure exception. Calling it returns exit 5 with `error.details.operation` and `error.details.reason`. For example, `space report-metadata` reports `shared_metadata_unavailable` for Herdr's `workspace.report_metadata`. Unknown CLI operations return exit 2. Use `plug api schema --live --json` to check availability of callable methods in the running client.
+### Temporary Space metadata
+
+```powershell
+& $plug space report-metadata --space $id --source build --token status=passing --seq 42 --ttl-ms 60000
+& $plug space get --space $id --json
+& $plug space report-metadata --space $id --source build --clear-token status --seq 43
+```
+
+Clients connected to the same Plug instance see the current `tokens` in `space list`, `space get` and the `spaces` array of `session snapshot`. Subscribe to `space.metadata_updated` for replacements and expiry. Each event carries the machine, Space ID and complete token map. Treat an absent map as empty. The shared desktop document and terminal labels stay unchanged. The tokens disappear on Space closure or Plug restart.
+
+Use `--machine` for IDs that exist on several machines. Repeat `--token key=value` and `--clear-token key` to patch up to 16 keys at once, with 32 keys per Space. Keys accept up to 32 ASCII letters, digits, hyphens or underscores. Values lose control characters and surrounding whitespace and are limited to 80 Unicode characters. Empty values and JSON null clear a key. The optional lifetime of 1 to 86400000 milliseconds applies only to updated keys. Omitting it removes their previous deadlines.
+
+Each source name accepts up to 80 characters from the key alphabet plus dots and colons. Optional nonnegative sequence numbers up to 9007199254740991 must increase per source. Older and duplicate reports succeed without changing anything. Plug remembers up to 32 sequenced sources per Space, even after their tokens expire. Unsequenced writes leave those counters intact.
+
+### Command discovery
+
+Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. Inspect `plug api schema --json` for the [Herdr operation inventory](src/shared/automation-parity.json) under `parity`. An entry with `unavailable` describes a missing operation or an infrastructure exception. Calling it returns exit 5 with `error.details.operation` and `error.details.reason`. For example, `pane report-metadata` reports `shared_metadata_unavailable`. Unknown CLI operations return exit 2. Use `plug api schema --live --json` to check availability of callable methods in the running client.
 
 ## Harness coverage
 
