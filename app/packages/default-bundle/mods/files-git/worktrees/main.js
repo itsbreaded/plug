@@ -75,7 +75,8 @@ async function resolveCheckout(ctx, repo, target) {
 
 const provider = {
   activate: reports,
-  settings: [...reportSettings, { key: worktreesSetting, label: 'Worktrees', type: 'boolean', default: true }],
+  settings: [...reportSettings, { key: worktreesSetting, group: 'Git', label: 'Worktrees',
+    description: 'Create or open worktrees from the Space menu.', type: 'boolean', default: true }],
   provideMenu,
   panels: { checkout, ...reportPanels },
   commands: {

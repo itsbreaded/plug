@@ -39,7 +39,7 @@ export default function create(plugBindings) {
   const WORKING_GROUP_KEYS = plugBindings.changeTree.WORKING_GROUP_KEYS;
 
   const panelSettings = plugBindings.panelSettings.panelSettings;
-  const setPanelSetting = plugBindings.panelSettings.setPanelSetting;
+  const panelFields = plugBindings.panelSettings.panelFields;
   const setVaultFolder = plugBindings.panelSettings.setVaultFolder;
   const vaultFor = plugBindings.panelSettings.vaultFor;
 
@@ -73,6 +73,7 @@ export default function create(plugBindings) {
 
   class FilesGit {
     init(_props, cx) {
+      this.preferences = panelSettings();
       this.createdAt = Date.now();
       this.focusRequestAt = 0;
       this.panelState = new PanelState(checking() ? null : localStorage);
@@ -846,11 +847,10 @@ export default function create(plugBindings) {
         try {
           const folder = await pickFolder({ prompt: 'Choose the folder that holds the ticket cards' });
           if (this.view !== view || !folder) return;
-          if (!setVaultFolder(null, folder)) {
+          if (!await setVaultFolder(null, folder)) {
             notify({ title: 'Unsupported folder', body: String(folder), level: 'warning' });
             return;
           }
-          this.obsidian.vaultChanged(task);
           task.notify();
         } catch (error) {
           notify({ title: 'Could not choose the Markdown folder', body: String(error), level: 'error' });
@@ -982,32 +982,47 @@ export default function create(plugBindings) {
       cx.notify();
     }
 
+    settingsChanged(cx, markdownMode) {
+      if (['Source', 'Preview', 'Split'].includes(markdownMode)) {
+        for (const { editor } of this.views.values()) {
+          if (editor.mode === markdownMode) continue;
+          editor.closeFind(cx, false);
+          editor.mode = markdownMode;
+          if (editor.selected) editor.prepareWorkingMarkdown(editor.selected, cx, true);
+        }
+      }
+      const previous = this.preferences;
+      const next = this.preferences = panelSettings();
+      if (next.listLimit !== previous.listLimit) {
+        for (const view of this.views.values()) view.explorer.stale = true;
+        if (this.tab === 'Explorer') this.explorer.ensure(cx);
+      }
+      if (next.folderLimit !== previous.folderLimit) {
+        this.directoryCache.clear();
+        if (this.directoryTarget) this.loadDirectorySuggestions(cx);
+      }
+      const machine = this.workspace.current?.on ?? '';
+      if (next.vaults[machine] !== previous.vaults[machine]) this.obsidian.vaultChanged(cx);
+      cx.notify();
+    }
+
     renderSettings() {
       const s = panelSettings();
       const machine = this.workspace.current?.on ?? null;
       const vault = vaultFor(machine);
       const h = UI.h;
-      const change = (name, value) => UI.invoke((_, cx) => {
-        if (s[name] === value) return;
-        setPanelSetting(name, value);
-        if (name === 'listLimit') {
-          for (const view of this.views.values()) view.explorer.stale = true;
-          if (this.tab === 'Explorer') this.explorer.ensure(cx);
-        } else if (name === 'folderLimit') {
-          this.directoryCache.clear();
-          if (this.directoryTarget) this.loadDirectorySuggestions(cx);
-        }
-        cx.notify();
-      });
-      const field = (label, name, values, unit = '') => {
-        // Older profiles can contain valid values between the presets.
-        if (!values.includes(s[name])) values.push(s[name]);
-        return h('label', { className: 'fg-row' }, label,
+      const change = (name, value) => {
+        // Plug reports failed writes and leaves the previous value in place.
+        void plugBindings.ctx.setSetting(name, value).catch(() => {});
+      };
+      const field = ({ key, label, options }) => {
+        const value = String(s[key]);
+        return h('label', { key, className: 'fg-row' }, label,
           h('select', {
-            'data-files-id': 'setting-' + name, value: s[name], autoFocus: name === 'refreshSeconds',
-            onChange: e => change(name, Number(e.target.value)),
-          }, values.sort((a, b) => a - b).map(value =>
-            h('option', { key: value, value }, value.toLocaleString() + unit))));
+            'data-files-id': 'setting-' + key, value, autoFocus: key === 'refreshSeconds',
+            onChange: e => change(key, e.target.value),
+          }, !options.some(opt => opt.value === value) && h('option', { value }, value),
+          options.map(opt => h('option', { key: opt.value, value: opt.value }, opt.label))));
       };
       const action = (id, label, fn) => h('button', {
         type: 'button', 'data-files-id': id, onClick: UI.bind(fn),
@@ -1025,16 +1040,11 @@ export default function create(plugBindings) {
             h('div', { className: 'fg-actions' },
               action('setting-vault', vault ? 'Change\u2026' : 'Choose\u2026', (event, cx) => this.chooseVault(cx, event)),
               vault && action('setting-vault-clear', 'Clear', (_, cx) => {
-                setVaultFolder(machine, '');
-                this.obsidian.vaultChanged(cx);
-                cx.notify();
+                cx.spawn(() => setVaultFolder(machine, ''));
               }))),
           h('small', null, vault ? (machine ? machine + ' / ' : '') + vault : 'No folder selected for this machine')),
         h('section', null,
-          field('Refresh interval', 'refreshSeconds', [5, 8, 15, 30], ' s'),
-          field('File list limit', 'listLimit', [500, 2000, 5000]),
-          field('Folder list limit', 'folderLimit', [1000, 5000, 10000]),
-          field('Max file list width', 'fileListMax', [240, 320, 400, 480, 640], ' px'),
+          ...panelFields.filter(item => item.type === 'select').map(field),
           h('div', { className: 'fg-row' }, 'Default diff',
             h('div', { className: 'fg-choice', role: 'group', 'aria-label': 'Default diff' },
               [false, true].map(full => h('button', {

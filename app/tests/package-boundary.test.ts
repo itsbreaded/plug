@@ -38,7 +38,7 @@ function violations(file: string, code: string) {
     const dest = posix.normalize(posix.join(posix.dirname(file), spec.replaceAll('\\', '/')));
     // Only the offline CLI schema may reference the static provider registry.
     if (file === 'src/shared/automation.ts' && dest === bundle + 'provider-methods') return [];
-    if (file === bundle + 'provider-methods.ts' && dest === bundle + 'mods/git-worktrees/methods') return [];
+    if (file === bundle + 'provider-methods.ts' && dest === bundle + 'mods/files-git/worktrees/methods') return [];
     return base && dest.startsWith(base) ? [] : [spec];
   });
 }

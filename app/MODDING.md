@@ -155,7 +155,8 @@ An invalid ID keeps an already running plugin under its previous identity and ap
   Panels render inside an error boundary.
 - `menus`: `[{ target: 'pane' | 'tab', title, command, args? }]`. The default Layout opens these
   context menus from pane headers and tab chrome. Commands are resolved within the contributor.
-- `settings`: fields `{ key, label, type: string|number|boolean|select|textarea, default, options? }`.
+- `settings`: fields `{ key, label, type: string|number|boolean|select|textarea, default, options?, group?, description? }`.
+  The default Layout groups fields by group and shows the description below the label.
   Values are stored in `settings.json` under `pluginSettings[<id>]`; the default layout renders
   them on the plugin’s page in Settings → Plugins, opened by its gear. Use a panel in the
   `settings.plugin` slot for a custom editor that owns validation and persistence. It can use the same
@@ -333,7 +334,7 @@ when the plugin supplies its own dialog, focus target, dismissal and accessible 
 Mark one focusable destination with `data-plug-overlay-focus` inside `.plug-overlay`.
 The default Layout supplies this for framed dialogs. [Plugin pane focus](AUTOMATION.md#plugin-panes)
 preserves focus inside the overlay and returns unavailable if it cannot focus a target.
-The [worktree example](packages/default-bundle/mods/git-worktrees/menu.js) uses
+The [worktree example](packages/default-bundle/mods/files-git/worktrees/menu.js) uses
 ctx.api.userHome(), ctx.api.appHome(), selectSpace(key) and spaceNew({ machine, folder }).
 
 Use `ctx.api.locatePane(address)` to resolve a placed terminal. It returns null for an

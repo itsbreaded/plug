@@ -129,6 +129,9 @@ try {
   await search('pane-focus','Pane focus animation');
   await search('keybindings','Key Bindings');
   await search('zoom','Zoom');
+  await search('Group changes by folder', 'Group changes by folder');
+  await ev("$('.plug-settings-result').click()");
+  await wait("document.activeElement === $('[data-setting-key=sourceTree] input')");
   await search('startup guidance', undefined);
   await search('Extra fixture information', 'About Settings fixture');
   await ev("$('.plug-settings-result').click()");
@@ -241,7 +244,7 @@ try {
     await wait("!$('dialog.plug-plugin-info')");
   };
   assert.equal(await ev("[...document.querySelectorAll('.plug-plugin-row')].every(row => row.querySelector('.plug-plugin-info-button'))"), true);
-  assert.deepEqual(await ev("[...document.querySelectorAll('.plug-plugin-gear')].map(button => button.closest('[data-plugin-id]').dataset.pluginId).sort()"), ['git-worktrees', 'harness-support', 'session-restoration', 'settings-fixture']);
+  assert.deepEqual(await ev("[...document.querySelectorAll('.plug-plugin-gear')].map(button => button.closest('[data-plugin-id]').dataset.pluginId).sort()"), ['files-git', 'harness-support', 'session-restoration', 'settings-fixture']);
   await ev(`window.holdReload = true;
     window.pluginRow = $('[data-plugin-id=settings-fixture]');
     window.revisionText = pluginRow.innerText;
@@ -251,26 +254,32 @@ try {
   assert.equal(await ev("pluginRow.innerText === revisionText && document.activeElement === reloadButton"), true);
   await ev("window.holdReload = false; finishReload(); true");
   await wait("reloadButton.ariaBusy === 'false' && pluginRow.innerText !== revisionText");
-  await openInfo('git-worktrees');
+  await openInfo('files-git');
   await wait("$('dialog').textContent.includes('stashing changes')");
   await closeInfo();
-  await openGear('git-worktrees');
+  await openGear('files-git');
   await wait("$('.plug-settings-content').textContent.includes('Worktrees')");
-  await ev(`window.gitWorktreesToggle = () => [...document.querySelectorAll('.plug-settings-content label')]
-    .find(label => label.textContent.trim() === 'Worktrees').querySelector('input'); true`);
+  await ev(`window.gitWorktreesToggle = () => $('[data-setting-key="worktrees.enabled"] input'); true`);
+  assert.equal(await ev("!!$('[data-setting-key=refreshSeconds] select') && !!$('[data-setting-key=vaults]')"), true);
   assert.equal(await ev("gitWorktreesToggle().checked"), true);
   await ev("gitWorktreesToggle().click(); true");
-  await wait("!gitWorktreesToggle().checked && !api.getPluginCommands().some(command => command.pluginId === 'git-worktrees')");
-  assert.equal(await ev("k.plugins.has('git-worktrees') && !api.getPluginPalette().some(entry => entry.pluginId === 'git-worktrees')"), true);
-  assert.deepEqual(await ev("k.automation({ method: 'command.list', params: { owner: 'git-worktrees' } }, new AbortController().signal)"), []);
-  assert.equal(await ev(`api.invokePluginCommand('git-worktrees', 'worktree.list', { repo: 'unused' }, new AbortController().signal)
+  await wait("!gitWorktreesToggle().checked && !api.getPluginCommands().some(command => command.pluginId === 'files-git' && command.id.startsWith('worktree.'))");
+  assert.equal(await ev("k.plugins.has('files-git') && api.getPluginPalette().some(entry => entry.command === 'files-git.toggle') && !api.getPluginPalette().some(entry => entry.command.startsWith('worktree.'))"), true);
+  assert.deepEqual(await ev("k.automation({ method: 'command.list', params: { owner: 'files-git' } }, new AbortController().signal)"), []);
+  assert.equal(await ev(`api.invokePluginCommand('files-git', 'worktree.list', { repo: 'unused' }, new AbortController().signal)
     .then(() => 'unexpected', error => error.code)`), 'unavailable');
   for (const width of [1280, 680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(150);
+    assert.equal(await ev("$('.plug-settings-content').scrollWidth - $('.plug-settings-content').clientWidth"), 0);
     await cdp.screenshot(join(run.screensDir, 'git-settings-' + width + '.png'));
+    await ev("$('[data-setting-key=vaults]').scrollIntoView({block:'end'})");
+    await sleep(150);
+    await cdp.screenshot(join(run.screensDir, 'editor-settings-' + width + '.png'));
+    await ev("$('.plug-settings-content').scrollTop=0");
   }
   await ev("gitWorktreesToggle().click(); true");
-  await wait("gitWorktreesToggle().checked && api.getPluginCommands().some(command => command.pluginId === 'git-worktrees')");
+  await wait("gitWorktreesToggle().checked && api.getPluginCommands().some(command => command.pluginId === 'files-git' && command.id.startsWith('worktree.'))");
   await ev("api.openOverlay('settings:plugins'); true");
   await wait("!!$('[data-plugin-id=harness-support]')");
   await openInfo('harness-support');

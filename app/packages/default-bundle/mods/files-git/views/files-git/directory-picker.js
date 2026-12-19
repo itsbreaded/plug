@@ -502,13 +502,15 @@ export default function create(plugBindings) {
           cx.notify();
           return;
         }
-        if (!setVaultFolder(location.on ?? null, path)) {
-          this.directoryError = 'That folder cannot be used for Markdown cards.';
-          cx.notify();
-          return;
-        }
-        this.obsidian.vaultChanged(cx);
-        this.closeDirectory(cx);
+        cx.spawn(async task => {
+          const saved = await setVaultFolder(location.on ?? null, path);
+          if (this.directoryTarget !== location) return;
+          if (saved) this.closeDirectory(task);
+          else {
+            this.directoryError = 'That folder cannot be used for Markdown cards.';
+            task.notify();
+          }
+        });
         return;
       }
       if (this.directoryAddMode) {

@@ -182,17 +182,17 @@ try {
   assert.notEqual(await ev('k.getState().world.terminals.find(item=>item.address===ctx().address)?.cwd'), childFolder);
   await ev(`k.focusTerminalAddress(${JSON.stringify(previous)}); true`);
   const toggleGit = async (enabled) => {
-    await ev("k.getApi().toggleMod('plugin','git-worktrees')");
-    await wait("k.plugins.has('git-worktrees')===" + enabled, 'Git provider enabled=' + enabled);
+    await ev("k.getApi().toggleMod('plugin','files-git')");
+    await wait("k.plugins.has('files-git')===" + enabled, 'Git provider enabled=' + enabled);
   };
-  await wait("k.plugins.has('git-worktrees')", 'Git plugin loaded');
-  await ev("k.setPluginSetting('git-worktrees', 'worktrees.enabled', false)");
+  await wait("k.plugins.has('files-git')", 'Git plugin loaded');
+  await ev("k.setPluginSetting('files-git', 'worktrees.enabled', false)");
   await ev("openSpaceMenu('Agent'); true");
   await wait('!!findButton("Rename")', 'base actions with Worktrees disabled');
   assert.deepEqual(await ev("[...document.querySelectorAll('.plug-plugin-menu button')].map(b=>b.textContent.trim())"),
     ['Rename', 'Color', 'Close']);
-  assert.equal(await ev("k.plugins.has('git-worktrees')"), true);
-  await ev("k.setPluginSetting('git-worktrees', 'worktrees.enabled', true)");
+  assert.equal(await ev("k.plugins.has('files-git')"), true);
+  await ev("k.setPluginSetting('files-git', 'worktrees.enabled', true)");
   await toggleGit(false);
   await ev("openSpaceMenu('Agent'); true");
   await wait('!!findButton("Rename")', 'base actions without Git');
@@ -550,10 +550,10 @@ try {
     mkdirSync(join(root, 'sub'), { recursive: true });
     git('config', 'plug.worktreeRoot', root + rootSuffix);
     const args = { repo, branch: `windows-${suffix}` };
-    const preview = await ev(`k.getApi().invokePluginCommand('git-worktrees','worktree.prepare',
+    const preview = await ev(`k.getApi().invokePluginCommand('files-git','worktree.prepare',
       ${JSON.stringify(args)},new AbortController().signal)`);
     assert.equal(preview.path, join(root, 'repo', args.branch).replaceAll('\\', '/'));
-    const created = await ev(`k.getApi().invokePluginCommand('git-worktrees','worktree.create',
+    const created = await ev(`k.getApi().invokePluginCommand('files-git','worktree.create',
       ${JSON.stringify({ ...args, path: preview.path })},new AbortController().signal)`);
     assert.equal(created.branch, args.branch);
     assert.equal(created.verificationPending, undefined);
@@ -580,7 +580,7 @@ try {
   remoteGit('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '--quiet', '--allow-empty', '-m', 'remote fixture');
   remoteGit('config', 'plug.worktreeRoot', remoteRoot);
   await ev(`{
-    const host = k.plugins.get('git-worktrees').ctx.host;
+    const host = k.plugins.get('files-git').ctx.host;
     const run = host.run;
     host.run = (file, args, cwd) => {
       if (file === 'git') {

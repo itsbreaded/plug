@@ -8,7 +8,6 @@ import { appDir, Cdp, prepareRun, startIsolatedCore, stopIsolatedCore, launchApp
 const run = prepareRun({ prefix: 'plug-files-git' });
 run.env.PLUG_BACKGROUND_TEST = '1';
 const id = 'files-git';
-fs.writeFileSync(join(run.appHome, 'settings.json'), JSON.stringify({ enabledPlugins: [id] }));
 fs.mkdirSync(run.workDir, { recursive: true });
 const git = (...args) => execFileSync('git', args, { cwd: run.workDir, windowsHide: true, encoding: 'utf8' });
 git('init', '-q', '-b', 'work');
@@ -65,7 +64,7 @@ try {
   await wait(button);
   const plugins = `window.__plug.getState().mods.plugins.filter(p => p.id === '${id}')`;
   assert.deepEqual(await cdp.evaluate(plugins + '.map(p => [p.source, p.enabledByDefault])'),
-    [['bundled', false]]);
+    [['bundled', true]]);
   assert.equal(await cdp.evaluate(`document.querySelectorAll('[aria-label="Files & Git"]').length`), 1);
   console.log('Core and app startup (ms)', Date.now() - startup);
   await wait('window.__plug.kernel.getActiveContext().address');
@@ -123,6 +122,19 @@ try {
     if (!process.argv[2]) assert.ok(await cdp.evaluate(settings + ".textContent.includes('cards-long-')"));
     await cdp.screenshot(join(run.screensDir, 'settings-' + width + '.png'));
   }
+  const api = 'window.__plug.kernel.getApi()';
+  await cdp.evaluate(api + ".openOverlay('settings:plugins')");
+  const gear = "document.querySelector('[data-plugin-id=files-git] .plug-plugin-gear')";
+  await wait(gear);
+  await cdp.evaluate(gear + '.click()');
+  const nativeInterval = "document.querySelector('[data-setting-key=refreshSeconds] select')";
+  await wait(nativeInterval + "?.value === '15'");
+  if (!process.argv[2]) await wait("document.querySelector('[data-setting-key=vaults]')?.textContent.includes('cards-long-')");
+  await cdp.evaluate(`${nativeInterval}.value='30'; ${nativeInterval}.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await wait(api + ".getPluginSetting('files-git','refreshSeconds') === '30'");
+  await cdp.evaluate(api + '.openOverlay(null)');
+  await palette('Open Settings');
+  await wait(interval + "?.value === '30'");
   await cdp.evaluate(select('settings-close') + '.click()');
   await palette('Toggle Files & Git');
   await wait('!' + panel);
@@ -133,6 +145,7 @@ try {
   console.log('Source ready (ms)', Date.now() - started);
   await cdp.evaluate(select('source-tree-toggle') + '.click()');
   await wait(select('source-unpushed:folder:assets'));
+  await wait(api + ".getPluginSetting('files-git','sourceTree') === true");
   const measure = () => cdp.evaluate(`(() => {
     const list = ${tree}, rect = list.getBoundingClientRect();
     const rows = [...list.children].filter(el => el.hasAttribute('data-files-id'));
@@ -536,7 +549,7 @@ try {
   await host.cdp.evaluate(`(${select('workspace-settings')} ?? ${select('workspace-more')}).click()`);
   await host.cdp.waitFor(`!!(${settings} || ${select('more-settings')})`);
   await host.cdp.evaluate(select('more-settings') + '?.click()');
-  await host.cdp.waitFor(interval + "?.value === '15'");
+  await host.cdp.waitFor(interval + "?.value === '30'");
   if (!process.argv[2]) assert.ok(await host.cdp.evaluate(settings + ".textContent.includes('cards-long-')"));
   console.log('PASS: bundled activation and panel settings across restart');
 } catch (error) {

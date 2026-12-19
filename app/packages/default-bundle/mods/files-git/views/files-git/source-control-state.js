@@ -4,7 +4,6 @@ const WORKING_GROUP_KEYS = plugBindings.changeTree.WORKING_GROUP_KEYS;
 const WORKING_LABELS = { conflicts: "Merge Changes", staged: "Staged Changes", changes: "Changes",
   unpushed: "Committed (not pushed)" };
 const WORKING_GROUPS = WORKING_GROUP_KEYS.map(group => [group, WORKING_LABELS[group]]);
-const TREE_PREF = "files-git.source-tree";
 
 function newState() {
   return { mode: "Working Tree", base: "", target: "HEAD", ancestor: true, closed: new Set(),
@@ -18,5 +17,5 @@ function sameFileEntry(a, b) {
     && a.untracked === b.untracked && a.refExists === b.refExists && a.draftOnly === b.draftOnly;
 }
 
-return { WORKING_LABELS: WORKING_LABELS, WORKING_GROUPS: WORKING_GROUPS, TREE_PREF: TREE_PREF, newState: newState, sameFileEntry: sameFileEntry };
+return { WORKING_LABELS: WORKING_LABELS, WORKING_GROUPS: WORKING_GROUPS, newState: newState, sameFileEntry: sameFileEntry };
 }

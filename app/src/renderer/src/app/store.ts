@@ -346,6 +346,8 @@ function normalizePluginModule(raw: unknown): PluginModule {
         continue;
       }
       const clean: PluginSettingsField = { key: field.key, label: field.label, type, default: field.default };
+      if (typeof field.group === 'string') clean.group = field.group.trim();
+      if (typeof field.description === 'string') clean.description = field.description;
       if (Array.isArray(field.options)) {
         clean.options = field.options
           .filter((o): o is Record<string, unknown> => !!o && typeof o === 'object')

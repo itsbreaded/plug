@@ -1,3 +1,7 @@
+import { editorFields } from './views/files-git/text-size.js';
+import worktrees from './worktrees/main.js';
+import { migrateSettings, panelFields } from './views/files-git/panel-settings.js';
+import { markdownFolders } from './markdown-folders.js';
 import { disposeWorkers } from './workers.js';
 import { plugin } from './panel.js';
 
@@ -34,12 +38,33 @@ const filesGit = plugin('files-git', {
 
 export default {
   ...filesGit,
-  activate() {
+  commands: { ...filesGit.commands, ...worktrees.commands },
+  panels: { ...filesGit.panels, ...worktrees.panels, markdownFolders },
+  provideMenu: worktrees.provideMenu,
+  settings: [
+    ...worktrees.settings,
+    { key: 'sourceTree', group: 'Git', label: 'Group changes by folder', type: 'boolean', default: false,
+      description: 'Show a directory tree in Source Control instead of a flat list.' },
+    ...panelFields,
+    ...editorFields,
+  ],
+  async activate(ctx) {
     try {
       migratePreferences(localStorage);
     } catch (error) {
       console.warn('Files & Git could not copy saved preferences', error);
     }
-    return disposeWorkers;
+    await migrateSettings(ctx, worktrees.settings, suffix => {
+      try {
+        const key = 'shared:files-git.' + suffix;
+        return JSON.parse(localStorage.getItem('plug:files-git:' + key) ??
+          localStorage.getItem('plug:files-git/files-git:' + key) ?? 'null');
+      } catch { return null; }
+    });
+    const stopReports = worktrees.activate(ctx);
+    return () => {
+      stopReports();
+      disposeWorkers();
+    };
   },
 };

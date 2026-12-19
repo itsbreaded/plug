@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, it, vi } from 'vitest';
-import { provideMenu } from '../packages/default-bundle/mods/git-worktrees/menu.js';
+import { provideMenu } from '../packages/default-bundle/mods/files-git/worktrees/menu.js';
 
 it('keeps worktree dependencies out of the default Layout and runtime services', () => {
   const root = fileURLToPath(new URL('../', import.meta.url));

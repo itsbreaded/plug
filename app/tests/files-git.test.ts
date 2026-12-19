@@ -197,12 +197,13 @@ it('reads Git metadata while waiting for the index, then runs status once after 
   expect(calls).toEqual(['index', 'branch', 'status']);
 });
 
-it('exposes only native Files & Git workspace and preview commands', () => {
-  expect(Object.keys(filesGit.panels)).toEqual(['files-git']);
+it('keeps worktree commands out of the Files & Git palette', () => {
+  expect(filesGit.panels.markdownFolders.slot).toBe('settings.plugin');
   expect(filesGit.panels['files-git'].slot).toBe('workspace.right');
   const ids = ['toggle', 'focus', 'expand', 'detach', 'dock', 'settings', 'refresh', 'browser-preview', 'browser-close']
     .map(action => 'files-git.' + action);
-  expect(Object.keys(filesGit.commands)).toEqual(ids);
+  expect(Object.keys(filesGit.commands)).toEqual([...ids, 'worktree.prepare', 'worktree.list',
+    'worktree.resolve', 'worktree.create', 'worktree.open', 'worktree.remove']);
   expect(filesGit.palette.map(({ command }) => command)).toEqual(ids);
 });
 

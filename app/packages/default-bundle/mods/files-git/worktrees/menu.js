@@ -48,7 +48,7 @@ export const checkout = {
     const enabled = worktreesEnabled(ctx);
     if (enabled && target) return ctx.React.createElement(SpaceWorktree, { ctx, target });
     return ctx.html`<div className="plug-overlay center"><section className="plug-modal narrow" role="dialog">
-      <p>${enabled ? 'Choose a worktree action from a Space menu.' : 'Worktrees are disabled in Git settings.'}</p>
+      <p>${enabled ? 'Choose a worktree action from a Space menu.' : 'Worktrees are disabled in Files & Git settings.'}</p>
       <button className="plug-btn" data-plug-overlay-focus onClick=${ctx.views.closeOverlay}>Close</button>
     </section></div>`;
   },

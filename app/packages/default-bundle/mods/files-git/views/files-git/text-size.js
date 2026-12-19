@@ -1,27 +1,39 @@
 export default function create(plugBindings) {
-// Text sizes and the chosen Markdown view, kept in shared state so the file
-// editor and every diff copy agree. Code text keeps one size; a Markdown
-// preview keeps its own.
-const setShared = plugBindings.actions.setShared;
-const shared = plugBindings.actions.shared;
+  const { ctx } = plugBindings;
 
+  function editorView() {
+    return {
+      mode: ctx.getSetting('markdownMode'),
+      codeSize: ctx.getSetting('codeSize'),
+      previewSize: ctx.getSetting('previewSize'),
+    };
+  }
 
-const VIEW_KEY = "files-git.editorView";
+  function updateEditorView(key, value) {
+    // Settings writes surface failures through Plug's settings notification.
+    void ctx.setSetting(key, value).catch(() => {});
+  }
+
+  return { SIZE_MIN, SIZE_MAX, clampSize, editorView, updateEditorView };
+}
+
 const SIZE_MIN = 10, SIZE_MAX = 28;
 
-function clampSize(value, fallback) {
+export function clampSize(value, fallback) {
   const size = Number(value);
   return Number.isFinite(size) ? Math.min(SIZE_MAX, Math.max(SIZE_MIN, Math.round(size))) : fallback;
 }
 
-function editorView() {
-  const saved = shared(VIEW_KEY);
-  return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
-}
+const sizes = [
+  { value: 'terminal', label: 'Match terminal (default)' },
+  ...Array.from({ length: SIZE_MAX - SIZE_MIN + 1 }, (_, i) => ({
+    value: String(i + SIZE_MIN), label: (i + SIZE_MIN) + ' px',
+  })),
+];
 
-function updateEditorView(patch) {
-  setShared(VIEW_KEY, { ...editorView(), ...patch });
-}
-
-return { SIZE_MIN: SIZE_MIN, SIZE_MAX: SIZE_MAX, clampSize: clampSize, editorView: editorView, updateEditorView: updateEditorView };
-}
+export const editorFields = [
+  { key: 'codeSize', label: 'Editor and diff text size', group: 'Editor', type: 'select', default: 'terminal', options: sizes },
+  { key: 'previewSize', label: 'Markdown preview text size', group: 'Editor', type: 'select', default: 'terminal', options: sizes },
+  { key: 'markdownMode', label: 'Markdown in Explorer', group: 'Editor', type: 'select', default: 'Source',
+    options: ['Source', 'Preview', 'Split'].map(value => ({ value, label: value === 'Source' ? 'Source (default)' : value })) },
+];

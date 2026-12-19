@@ -33,9 +33,9 @@ try {
   await ev(`window.k=__plug.kernel; window.api=k.getApi(); window.q=s=>document.querySelector(s);
     window.repo=()=>q('[data-git-report=repository]')?.textContent;
     window.headers=()=>Array.from(document.querySelectorAll('.plug-pane-context'),el=>el.textContent);
-    window.toggle=(key,value)=>api.setPluginSetting('git-worktrees',key+'.enabled',value); true`);
-  await wait("k.plugins.has('git-worktrees')");
-  await ev(`const host=k.plugins.get('git-worktrees').ctx.host; const run=host.run;
+    window.toggle=(key,value)=>api.setPluginSetting('files-git',key+'.enabled',value); true`);
+  await wait("k.plugins.has('files-git')");
+  await ev(`const host=k.plugins.get('files-git').ctx.host; const run=host.run;
     window.reads=[]; host.run=(cmd,args,...rest)=>{reads.push(args); return run(cmd,args,...rest)}; true`);
   const argv = [process.execPath, '-e', 'process.stdin.resume()'];
   const launch = (method, args) => ev(`plug.action('${method}',${JSON.stringify({ argv, ...args })})`);
@@ -112,9 +112,9 @@ try {
   git(linked, 'switch', '--detach', '-q');
   const detached = git(linked, 'rev-parse', 'HEAD').slice(0, 8);
   await wait(`headers()[1].endsWith('${detached}')`);
-  await ev("api.toggleMod('plugin','git-worktrees')");
+  await ev("api.toggleMod('plugin','files-git')");
   await wait("!repo() && headers()[1]==='checkout'");
-  await ev("api.toggleMod('plugin','git-worktrees')");
+  await ev("api.toggleMod('plugin','files-git')");
   await wait(`headers()[1].endsWith('${detached}')`);
   const outside = await launch('tab.new', { spaceId, folder: run.workDir, argv: [process.execPath, '-e',
     "process.stdin.setRawMode(true);process.stdin.on('data',b=>{if(b.includes(120))process.chdir(process.argv[1])});console.log('ready')", src] });

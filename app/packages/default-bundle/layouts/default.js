@@ -3541,7 +3541,7 @@ export default function createLayout(api) {
         })),
       ...pluginSchemas.flatMap(schema => schema.fields.map(field => ({
         ...setting('plugins', field.label, mods.plugins.find(p => p.id === schema.pluginId)?.title || schema.pluginId,
-          schema.pluginId, '[data-setting-key="' + CSS.escape(field.key) + '"]'),
+          [schema.pluginId, field.group, field.description].join(' '), '[data-setting-key="' + CSS.escape(field.key) + '"]'),
         pluginId: schema.pluginId,
       }))),
       setting('plugins', 'Open user mods', 'Open the user plugins folder', 'folder plugins mods', '#plug-user-mods'),
@@ -3610,19 +3610,25 @@ export default function createLayout(api) {
     </div>`;
     const renderPluginField = (pluginId, field) => {
       const value = api.getPluginSetting(pluginId, field.key);
+      const caption = html`<span>${field.label}
+        ${field.description && html`<span className="plug-hint" style=${{display:'block'}}>${field.description}</span>`}
+      </span>`;
       if (field.type === 'boolean') {
-        return html`<label key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-form-row">
+        return html`<label key=${field.key} data-setting-key=${field.key} className="plug-appearance-row">
+          ${caption}
           <input type="checkbox" checked=${!!value} onChange=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.checked)} />
-          <span className="plug-label">${field.label}</span>
         </label>`;
       }
       if (field.type === 'select') {
-        return html`<div key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-field">
-          <label className="plug-label">${field.label}</label>
-          <select className="plug-select" value=${String(value ?? '')} onChange=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.value)}>
-            ${(field.options || []).map((opt) => html`<option key=${opt.value} value=${opt.value}>${opt.label}</option>`)}
+        const options = field.options ?? [];
+        return html`<label key=${field.key} data-setting-key=${field.key} className="plug-appearance-row">
+          ${caption}
+          <select className="plug-select" aria-label=${field.label} value=${String(value ?? '')}
+            onChange=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.value)}>
+            ${value != null && !options.some(opt => opt.value === String(value)) && html`<option value=${value}>${value}</option>`}
+            ${options.map(opt => html`<option key=${opt.value} value=${opt.value}>${opt.label}</option>`)}
           </select>
-        </div>`;
+        </label>`;
       }
       if (field.type === 'textarea') {
         return html`<div key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-field">
@@ -3792,12 +3798,16 @@ export default function createLayout(api) {
                     requestAnimationFrame(() => document.querySelector(`.plug-plugin-row[data-plugin-id="${CSS.escape(id)}"] .plug-plugin-gear`)?.focus());
                   }}>Back to plugins</button>
                 </h3>
-                ${pluginSchemas.filter(schema => schema.pluginId === settingsPluginId).map(schema => html`
-                  <div key=${schema.pluginId} className="plug-appearance-group plug-settings-pad">
-                    <div className="plug-form-grid">
-                      ${schema.fields.map(field => renderPluginField(schema.pluginId, field))}
-                    </div>
-                  </div>`)}
+                ${pluginSchemas.filter(schema => schema.pluginId === settingsPluginId).map(schema =>
+                  [...Map.groupBy(schema.fields, field => field.group || '')].map(([group, fields]) => html`
+                    <div key=${group} style=${{marginBottom:14}}>
+                      ${group && html`<h3>${group}</h3>`}
+                      <div className="plug-appearance-group">
+                        ${fields.map(field => field.type === 'boolean' || field.type === 'select'
+                          ? renderPluginField(schema.pluginId, field)
+                          : html`<div key=${field.key} className="plug-settings-pad">${renderPluginField(schema.pluginId, field)}</div>`)}
+                      </div>
+                    </div>`))}
                 ${pluginSettingsViews.filter(view => view.pluginId === settingsPluginId).map(view => html`
                   <div key=${view.contributionId} className="plug-appearance-group">
                     ${api.renderPluginPanels(pluginSettingsSlot, {}, view)}

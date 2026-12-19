@@ -33,6 +33,8 @@ try {
   const { cdp } = host;
   const ev = (code) => cdp.evaluate(code);
   const wait = (code) => cdp.waitFor(code, { label: code, timeoutMs: 8000 });
+  // Give the fixture the sidebar file button.
+  await ev("__plug.kernel.getApi().toggleMod('plugin','files-git')");
   await ev(`window.api=__plug.kernel.getApi();
     window.q=s=>document.querySelector(s);
     window.tools=()=>[...document.querySelectorAll('.plug-tools .plug-btn')];

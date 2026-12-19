@@ -152,6 +152,13 @@ export function viewPanel(id, start, host) {
     const child = usePanelWindow(ctx, host, target, view);
     ctx.api.useTheme();
     const world = ctx.api.useWorld();
+    const listLimit = ctx.getSetting('listLimit');
+    const folderLimit = ctx.getSetting('folderLimit');
+    const vaults = ctx.getSetting('vaults');
+    const markdownMode = ctx.getSetting('markdownMode');
+    R.useEffect(() => {
+      view?.settingsChanged(markdownMode);
+    }, [view, listLimit, folderLimit, vaults, markdownMode]);
     const replaced = view?.replaced(world) ?? false;
     const [generation, restart] = R.useReducer(n => n + 1, 0);
     R.useLayoutEffect(() => {

@@ -1,5 +1,5 @@
 // Compile only static contracts for offline discovery. Runtime bindings come from enabled plugins.
-import { worktreeMethods } from './mods/git-worktrees/methods';
+import { worktreeMethods } from './mods/files-git/worktrees/methods';
 
 const text = { type: 'string' as const, minLength: 1 };
 

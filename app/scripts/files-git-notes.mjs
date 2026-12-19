@@ -40,12 +40,13 @@ try {
   };
   const select = id => 'document.querySelector(\'[data-files-id="' + id + '"]\')';
   await cdp.evaluate("window.plug.action('space.new',{name:'TEST-123',folder:" + JSON.stringify(run.workDir) + "})");
-  await cdp.evaluate("localStorage.setItem('plug:files-git:shared:files-git.settings'," +
-    JSON.stringify(JSON.stringify({ vaults: { '': run.workDir } })) + ')');
+  await cdp.evaluate("window.__plug.kernel.setPluginSetting('files-git', 'vaults', " +
+    JSON.stringify({ '': run.workDir }) + ')');
   await click('document.querySelector(\'[aria-label="Files & Git"]\')');
   await click(select('workspace-explorer'));
   await click(select('explorer-Guide.md'));
-  await click(select('markdown-Preview'));
+  await wait(select('markdown-Preview'));
+  await cdp.evaluate("window.__plug.kernel.setPluginSetting('files-git', 'markdownMode', 'Preview')");
   await wait(find('.embed'));
   await wait(find('.diagram svg'));
   await wait(find('img') + '?.naturalWidth');
@@ -112,7 +113,7 @@ try {
   await click(select('markdown-Source'));
   const source = select('git-file-source') + "?.shadowRoot?.querySelector('.view-lines')";
   await wait(source);
-  const explorerMode = "JSON.parse(localStorage.getItem('plug:files-git:shared:files-git.editorView')).mode";
+  const explorerMode = "window.__plug.kernel.getPluginSetting('files-git', 'markdownMode')";
   assert.equal(await cdp.evaluate(explorerMode), 'Source');
   const space = 'window.__plug.kernel.getActiveContext().spaceEntry.key';
   const first = JSON.stringify(await cdp.evaluate(space));

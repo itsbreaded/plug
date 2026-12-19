@@ -158,13 +158,13 @@ export default function create(plugBindings) {
     }
 
     saveView() {
-      if (this.rememberMode) updateEditorView({ mode: this.mode });
+      if (this.rememberMode) updateEditorView('markdownMode', this.mode);
     }
 
     resizeText(preview, delta, cx) {
       const field = preview ? 'previewSize' : 'codeSize';
       const current = clampSize(editorView()[field], clampSize(settings().font_size, 14));
-      updateEditorView({ [field]: clampSize(current + delta, current) });
+      updateEditorView(field, String(clampSize(current + delta, current)));
       cx.notify();
     }
 

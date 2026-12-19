@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { branchInfo, createReports } from '../packages/default-bundle/mods/git-worktrees/reports.js';
+import { branchInfo, createReports } from '../packages/default-bundle/mods/files-git/worktrees/reports.js';
 
 afterEach(() => vi.useRealTimers());
 

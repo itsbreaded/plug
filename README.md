@@ -71,13 +71,15 @@ Plug uses a Ghostty-based terminal renderer with Kitty graphics support. Zoom a 
 
 Open **Settings → Plugins** to enable, reload or disable each plugin independently. Use the gear to change its settings or the information button to see what it does. Jira is off by default.
 
-![Plug plugin settings showing Git, agent detection, Jira and session restoration](docs/screenshots/plugins.png)
+![Plug plugin settings showing Files & Git, agent detection, Jira and session restoration](docs/screenshots/plugins.png)
 
-### Git
+### Files & Git
+
+Open **Files & Git** from the sidebar to browse and edit files, preview Markdown, or review and commit changes. Use the plugin gear in Settings to choose editor sizes, adjust the file list and control which Git details appear.
 
 See the repository beside the Space and the branch beside the pane’s directory. In the workspace above, `atlas ↑1` is one commit ahead and `relay ↓1` is one behind. Plug reads local tracking information without fetching. Right-click a Space to open or create a worktree for another branch.
 
-<img src="docs/screenshots/git.png" width="722" alt="Independent switches for repository counts, branch counts and worktrees">
+<img src="docs/screenshots/git.png" width="722" alt="Files and Git preferences for repository and branch details, worktrees and editing">
 
 ### Jira
 

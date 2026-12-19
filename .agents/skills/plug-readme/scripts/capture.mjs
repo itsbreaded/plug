@@ -149,7 +149,8 @@ try {
   await shot('recovery', '.plug-plugin-info');
   await ev("q('dialog.plug-plugin-info').close()");
   await wait("!q('dialog.plug-plugin-info')");
-  for (const [id, title, scene] of [['git-worktrees','Git','git'], ['jira','Jira','jira']]) {
+  for (const [id, title, scene] of [['files-git','Files & Git','git'], ['jira','Jira','jira']]) {
+    await resize(1290, scene === 'git' ? 1400 : 1080);
     await ev(`q('[data-plugin-id="${id}"] .plug-plugin-gear').click()`);
     const selector = `section[aria-label="${title} settings"]`;
     await wait(`!!q('${selector}')`);

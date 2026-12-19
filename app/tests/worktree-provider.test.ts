@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import provider from '../packages/default-bundle/mods/git-worktrees/main.js';
+import provider from '../packages/default-bundle/mods/files-git/worktrees/main.js';
 
 it('reports an acknowledged Git add with its destination after a failed verification', async () => {
   const run = vi.fn()

@@ -1,5 +1,0 @@
-{
-  "id": "git-worktrees",
-  "title": "Git",
-  "description": "Show the repository beside a Space and the branch beside each pane directory. Arrows show commits ahead of or behind the upstream using local tracking information. Plug does not fetch. Turn either display and Worktrees on or off independently.\nA worktree gives a branch its own folder. You can switch between tasks without stashing changes or disturbing the files in your current folder.\nWith Worktrees enabled, open the menu for a Space in a Git repository to choose an existing worktree or create one. Review the branch and destination before creating it."
-}

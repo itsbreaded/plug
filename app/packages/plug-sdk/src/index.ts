@@ -254,6 +254,8 @@ export type DeliveredNotification = ToastMessage & (
 );
 
 export interface PluginSettingsField {
+  group?: string;
+  description?: string;
   key: string;
   label: string;
   type: 'string' | 'number' | 'boolean' | 'select' | 'textarea';

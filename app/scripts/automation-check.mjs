@@ -593,7 +593,7 @@ try {
     fs.writeFileSync(join(run.workDir, marker), '');
     await wait(() => !shellAgent(), 'foreground returned to shell');
     await page.waitFor("!document.querySelector('.plug-agent-section')", { label: 'shell has no agent row' });
-    assert.equal(call(['pane', 'process-info', ...shellTarget]).foreground.pid, info.pid);
+    await wait(() => call(['pane', 'process-info', ...shellTarget]).foreground?.pid === info.pid, 'shell foreground report');
     assert.equal(cli(['agent', 'get', ...shellTarget]).error.code, 'unavailable');
     assert.match(call(['pane', 'read', ...shellTarget]).text, /press enter to confirm/);
   }
@@ -1523,11 +1523,11 @@ try {
   fs.writeFileSync(join(repo, 'test.txt'), 'fixture');
   git('-C', repo, 'add', 'test.txt');
   git('-C', repo, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Fixture');
-  assert.equal(call(['plugin', 'disable', '--owner', 'git-worktrees']).enabled, false);
+  assert.equal(call(['plugin', 'disable', '--owner', 'files-git']).enabled, false);
   const methodsWhileDisabled = call(['api', 'schema', '--live']).methods;
   for (const op of ['list', 'create', 'open', 'remove']) assert.equal(methodsWhileDisabled['worktree.' + op].available, false);
   assert.equal(cli(['worktree', 'list', '--repo', repo]).error.code, 'unavailable');
-  assert.equal(call(['plugin', 'enable', '--owner', 'git-worktrees']).enabled, true);
+  assert.equal(call(['plugin', 'enable', '--owner', 'files-git']).enabled, true);
   await wait(() => call(['api', 'schema', '--live']).methods['worktree.list'].available, 'Git provider re-enabled');
   assert.equal(call(['worktree', 'list', '--repo', repo]).length, 1);
   const wt = call(['worktree', 'create', '--repo', repo, '--path', path, '--branch', 'fixture-branch']);

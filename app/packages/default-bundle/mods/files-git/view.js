@@ -818,6 +818,9 @@ export async function mount(ctx, cx, root, placement, services) {
   preserveDrafts(view, follows ? root : JSON.stringify([root, tab, machine]), cx, world.peerId);
   return {
     replaced: world.replaced,
+    settingsChanged(markdownMode) {
+      if (!cx.stopped) cx.invoke(() => view.settingsChanged?.(cx, markdownMode));
+    },
     follow() {
       if (cx.stopped) return;
       if (follows) cx.invoke(() => view.workspace?.tick?.(cx));

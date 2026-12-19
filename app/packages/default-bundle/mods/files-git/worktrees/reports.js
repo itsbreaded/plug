@@ -3,8 +3,10 @@ import { runGit } from './git.js';
 import { worktreePathKey } from './paths.js';
 
 export const reportSettings = [
-  { key: 'repository.enabled', label: 'Repository and counts on Space rows', type: 'boolean', default: true },
-  { key: 'branch.enabled', label: 'Branch and counts in pane headers', type: 'boolean', default: true },
+  { key: 'repository.enabled', group: 'Git', label: 'Repository on Space rows',
+    description: 'Show the repository name and commits ahead or behind.', type: 'boolean', default: true },
+  { key: 'branch.enabled', group: 'Git', label: 'Branch in pane headers',
+    description: 'Show the branch and commit counts beside the directory.', type: 'boolean', default: true },
 ];
 
 const interval = 15_000;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasActiveWorktreeFolder, normalizeWorktreePath, worktreePathKey } from '../packages/default-bundle/mods/git-worktrees/paths.js';
+import { hasActiveWorktreeFolder, normalizeWorktreePath, worktreePathKey } from '../packages/default-bundle/mods/files-git/worktrees/paths.js';
 
 describe('worktree target paths', () => {
   it.each(['C:\\trees', 'C:\\trees\\', 'C:\\trees\\sub\\..'])('normalizes %s before joining', (root) => {

@@ -1,6 +1,5 @@
 {
   "id": "files-git",
   "title": "Files & Git",
-  "description": "Browse and edit files, review Git changes and open Markdown notes from the file button beside Search.",
-  "enabledByDefault": false
+  "description": "Browse files, edit Markdown and review Git changes. Show repository and branch details in Spaces and panes, and manage worktrees from the Space menu.\nA worktree gives a branch its own folder. You can switch between tasks without stashing changes or disturbing the files in your current folder."
 }

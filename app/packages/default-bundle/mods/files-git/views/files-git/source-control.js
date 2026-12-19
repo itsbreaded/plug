@@ -3,8 +3,7 @@ export default function create(plugBindings) {
 
   const ROW_HEIGHT = 24;
 
-  const setShared = plugBindings.actions.setShared;
-  const shared = plugBindings.actions.shared;
+  const { ctx } = plugBindings;
 
   const changeRows = plugBindings.changeTree.changeRows;
   const INDENT = plugBindings.changeTree.INDENT;
@@ -34,7 +33,6 @@ export default function create(plugBindings) {
 
   const newState = plugBindings.sourceControlState.newState;
   const sameFileEntry = plugBindings.sourceControlState.sameFileEntry;
-  const TREE_PREF = plugBindings.sourceControlState.TREE_PREF;
   const WORKING_GROUPS = plugBindings.sourceControlState.WORKING_GROUPS;
 
   const button = plugBindings.widgets.button;
@@ -402,7 +400,7 @@ export default function create(plugBindings) {
       cx.notify();
     }
 
-    rows(tree = shared(TREE_PREF) === true) {
+    rows(tree = ctx.getSetting('sourceTree') === true) {
       const rows = [],
         state = this.state;
       const limit = panelSettings().listLimit;
@@ -1063,7 +1061,7 @@ export default function create(plugBindings) {
           ),
         );
       }
-      const tree = shared(TREE_PREF) === true;
+      const tree = ctx.getSetting('sourceTree') === true;
       const rows = this.rows(tree);
       const modeButton = (mode, label = mode) => {
         const selected = state.mode === mode;
@@ -1157,7 +1155,7 @@ export default function create(plugBindings) {
             palette,
             (_e, cx) => {
               this.autoScroll.stop(cx);
-              setShared(TREE_PREF, !tree);
+              void ctx.setSetting('sourceTree', !tree).catch(() => {});
             },
             { selected: tree, hint: tree ? 'Directory tree' : 'Flat file list' },
           ),

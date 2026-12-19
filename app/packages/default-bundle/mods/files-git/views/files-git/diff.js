@@ -124,7 +124,7 @@ export default function create(plugBindings) {
     resizeText(delta, cx) {
       const field = this.markdownSide ? 'previewSize' : 'codeSize';
       const current = clampSize(editorView()[field], clampSize(settings().font_size, 14));
-      updateEditorView({ [field]: clampSize(current + delta, current) });
+      updateEditorView(field, String(clampSize(current + delta, current)));
       cx.notify();
     }
 
