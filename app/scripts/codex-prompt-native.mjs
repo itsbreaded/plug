@@ -20,7 +20,8 @@ const lifecycle = process.argv.includes('--lifecycle');
 const shell = process.argv.includes('--shell');
 assert.ok(!shell || lifecycle, 'Use --shell with --lifecycle');
 assert.ok(!lifecycle || !process.argv.includes('--multiline'));
-const ends = process.argv.includes('--ends');
+const titleProbe = process.argv.includes('--title-probe');
+const ends = titleProbe || process.argv.includes('--ends');
 const turns = ends || process.argv.includes('--turns');
 assert.ok(!turns || !process.argv.includes('--hooks'));
 const hooks = turns || process.argv.includes('--hooks');
@@ -98,6 +99,7 @@ ${hooks ? 'developer_instructions = "Preserve developer instructions."' : ''}
 check_for_update_on_startup = false
 approval_policy = "never"
 sandbox_mode = "read-only"
+${titleProbe ? 'tui.terminal_title = ["session-id"]' : ''}
 
 [projects.${JSON.stringify(run.workDir)}]
 trust_level = "trusted"
@@ -304,6 +306,7 @@ supports_websockets = false
       const readEvents = () => fs.readFileSync(join(profile, 'events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
       const local = event => event.terminal === resumed.terminal && event.pane === resumed.paneId;
       const ended = () => readEvents().filter(event => local(event) && event.source === 'SessionEnd');
+      const beforePrompt = [];
       const turn = async (command, prompt) => {
         await send(command);
         await sleep(1500);
@@ -312,6 +315,16 @@ supports_websockets = false
           const current = invoke(['agent', 'get', '--pane', resumed.paneId]);
           assert.equal(current.source, 'osc7501');
           assert.equal(current.sessionId, null);
+          // agent.get deliberately returns null for sessionId. Check the underlying
+          // core facts independently against the next prompt's known thread.
+          const facts = await host.cdp.evaluate(`(() => {
+            const t = window.__plug.kernel.getState().world.terminals.find(t =>
+              t.address === ${JSON.stringify(resumed.terminal)});
+            return { title: t.title, status: t.status };
+          })()`);
+          assert.equal(facts.status?.app, 'codex');
+          assert.ok(facts.title?.length, 'Expected a terminal title');
+          beforePrompt.push({ ...facts, lastPrompt: readEvents().filter(local).at(-1).session });
         }
         await send(prompt);
         const matches = () => calls.filter(call => userInput(call).includes(prompt));
@@ -358,6 +371,26 @@ supports_websockets = false
         // A missing hook must not pass the negative checks. Exit the same process
         // and require end events for the original, fork and fresh session.
         assert.equal(ended().length, 0);
+        assert.equal(beforePrompt.length, 3);
+        for (const [index, facts] of beforePrompt.entries()) {
+          const expected = changes[index + 1].session;
+          if (titleProbe) {
+            // Require a positive match so an ignored title setting cannot pass.
+            assert.ok(facts.title === expected.slice(0, 29) + '...', 'Recheck session-id truncation');
+          }
+          assert.equal(facts.lastPrompt, changes[index].session);
+          assert.notEqual(facts.lastPrompt, expected);
+          const compact = value => value.toLowerCase().replaceAll('-', '');
+          assert.ok(!compact(JSON.stringify(facts.status)).includes(compact(expected)), 'Recheck Codex native session reporting');
+          assert.ok(!compact(facts.title).includes(compact(expected)), 'Recheck Codex terminal title reporting');
+        }
+        checks.prePromptSwitches = beforePrompt.length;
+        checks.distinctSwitchTitles = new Set(beforePrompt.map(item => item.title)).size;
+        checks.prePromptIdentity = false;
+        if (titleProbe) {
+          assert.equal(checks.distinctSwitchTitles, 3);
+          checks.truncatedTitleIds = 3;
+        }
         const ids = [...new Set(changes.map(event => event.session))].sort();
         assert.equal(ids.length, 3);
         await send('/exit');
@@ -402,7 +435,7 @@ supports_websockets = false
   await new Promise((resolve) => model.close(resolve));
   const report = lifecycle ? (shell ? 'codex-lifecycle-shell' : 'codex-lifecycle')
     : diagnostic ? 'codex-prompt-native-multiline-diagnostic' : multiline ? 'codex-prompt-native-multiline' : 'codex-prompt-native';
-  const file = writeReport(report + (inherited ? '-shared-pane' : shared ? '-shared' : ends ? '-ends' : turns ? '-turns' : hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
+  const file = writeReport(report + (inherited ? '-shared-pane' : shared ? '-shared' : titleProbe ? '-title' : ends ? '-ends' : turns ? '-turns' : hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
     runId: run.runId, checks, observed, intact, multiline, diagnostic,
     acceptancePassed: Boolean((!shared || checks.sharedGuidanceSkipped) && (!managed || checks.managedRemoval) && (!hooks || checks.forkAndSwitch) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
     refusedByPolicy, version, coreId: core?.manifest.coreId, fixtureRequests: calls.length, matchingRequests,

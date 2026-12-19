@@ -41,6 +41,14 @@ After terminating the isolated Plug process and restarting its isolated core, on
 
 A restored Windows PowerShell can carry `-NoExit -Command` solely for core's directory tracker. The exact signature in herdr-core 0a7e36a crates/herdr-core/src/platform/windows_exec.rs (PROMPT_HOOK) is also recognized by windows_resume.rs. Ignore unrecognized command strings for picker advice, including any additional helper command. An old launcher name alone cannot distinguish an available shell from a shell running a foreground task. Foreground information is advisory and cannot authorize input. A future native Codex restart needs transcript continuity and duplicate checks before claiming conversation recovery.
 
+### Codex switch identity
+
+The bundled provider always returns a null session ID for OSC 7501. Inspecting that field alone cannot tell us what core observed. On Windows with Codex 0.179.0, repeat the lifecycle runs above with `--ends`. After each of /fork, /resume and /new the fixture samples the core status and title before sending the next prompt. It compares them to the ID then observed by UserPromptSubmit and checks the resulting conversation history. Both direct and PowerShell runs (mxue7mbx-jofml and mxue7mbx-vniyp) had three different target chats but only two distinct titles. The last prompt still pointed to the prior chat at every sample. Neither the title nor the status contained the full target ID with or without hyphens.
+
+Replace `--ends` with `--title-probe` to set [tui.terminal_title](https://developers.openai.com/codex/config-reference) to ["session-id"] in the disposable home. Direct mxue9qup-ql7ba and PowerShell mxue9qup-vx99l each showed three distinct values. All six were the expected first 29 characters plus three dots. A prefix match cannot establish exact identity, and sampling after a switch cannot establish atomic invalidation. Leave the user's title settings alone.
+
+Generated `codex app-server generate-ts --experimental --out <empty directory>` bindings for that version have no foreground switch event in v2/HookEventName.ts or ServerNotification.ts. ThreadStatus describes runtime activity. ThreadReadState tracks unread position. Neither identifies the chat selected by a particular terminal. Recheck both bindings on upgrade before adding another recovery observer.
+
 ## In-place hibernate and Wake constraints
 
 The local hc 0.1.23 schema exposes terminal input, keep, kill and new terminal creation. It exposes neither an atomic foreground-owner check plus process stop nor an exact-argv launch into a retained shell. The PowerShell fixture proves that a cooperating child can clear and return to its shell. It does not provide a way to ask an arbitrary agent to do so under an exclusive claim. That work needs a cooperating harness transport or a core primitive with terminal-incarnation and lease checks before the actions can be offered.
