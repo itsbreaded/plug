@@ -1633,7 +1633,7 @@ export default function create(plugBindings) {
                     UI.h(
                       'div',
                       { style: { flex: 'none', width: 14, height: 14 } },
-                      UI.icon('mods/files-git/settings.svg'),
+                      UI.icon('mods/workspace-chrome/settings.svg'),
                     ),
                     palette,
                     (event, task) => {

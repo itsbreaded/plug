@@ -84,6 +84,10 @@ try {
   console.log('PASS: visible-text search, theme switch, source/preview scroll position');
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await click(select('workspace-expand'));
+  const cogwheel = select('workspace-settings') + "?.querySelector('span[style*=mask]')";
+  await wait(cogwheel + "?.style.mask.includes('lucide-settings')");
+  await click(select('workspace-settings'));
+  await click(select('settings-close'));
   await click(select('markdown-Split'));
   await wait(select('git-file-source') + "?.shadowRoot?.querySelector('.view-lines')");
   await wait(find('.diagram svg'));
@@ -114,6 +118,10 @@ try {
     await wait(find('p br'));
     await cdp.screenshot(join(run.screensDir, 'obsidian-' + width + '.png'));
   }
+  await click(select('workspace-more'));
+  await click(select('more-settings'));
+  await click(select('settings-close'));
+  console.log('PASS: settings cogwheel and narrow More menu');
   await click(select('markdown-Source'));
   await wait(source);
   await click(select('markdown-Preview'));
