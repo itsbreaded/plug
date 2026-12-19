@@ -3937,17 +3937,21 @@ export default function createLayout(api) {
             <label className="plug-label">Folder</label>
             <div style=${{display:'flex', gap:6}}>
               <input className="plug-input" aria-label="Space folder" disabled=${busy || picking}
-                placeholder="Blank: focused terminal folder or home" value=${folder} onInput=${e => setFolder(e.currentTarget.value)} />
+                placeholder="Blank: focused terminal folder or home" value=${folder} onInput=${e => { setFolder(e.currentTarget.value); setError(''); }} />
               ${!machine && html`<button type="button" className="plug-btn" disabled=${busy || picking}
                 onClick=${async () => {
                   if (picker.current) return;
                   const controller = picker.current = new AbortController();
+                  setError('');
                   setPicking(true);
                   try {
                     const chosen = await api.pickDirectory('new-space', controller.signal);
-                    if (chosen) { setFolder(chosen); setError(''); }
+                    if (chosen) setFolder(chosen);
                   } catch (e) {
-                    if (!controller.signal.aborted) setError(String(e));
+                    if (!controller.signal.aborted) {
+                      console.warn('New space folder picker failed', e);
+                      setError('Could not open the folder picker. Try Browse again or enter a folder path.');
+                    }
                   } finally {
                     picker.current = null;
                     if (!controller.signal.aborted) setPicking(false);
@@ -3964,7 +3968,7 @@ export default function createLayout(api) {
               ${world.machines.filter((m) => m.connected).map((m) => html`<option key=${m.name} value=${m.name}>${m.name}</option>`)}
             </select>
           </div>
-          ${error ? html`<div className="plug-error-line">${error}</div>` : null}
+          ${error ? html`<div role="alert" className="plug-error-line">${error}</div>` : null}
         </div>
         <div className="plug-modal-foot">
           <button type="button" className="plug-btn" onClick=${onClose}>Cancel</button>

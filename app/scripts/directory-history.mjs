@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-directory-history' });
+run.env.PLUG_BACKGROUND_TEST = '1';
 const chosen = join(run.workDir, 'selected');
 mkdirSync(chosen);
 const entry = join(run.runDir, 'picker.cjs');
@@ -19,6 +20,7 @@ async function start(answers) {
       paths.push(options.defaultPath);
       require('node:fs').writeFileSync(${JSON.stringify(log)}, JSON.stringify(paths));
       const answer = answers.shift();
+      if (answer === 'failure') throw Error('Dialog service unavailable');
       if (answer && [1, 4].includes(paths.length)) {
         const token = ${JSON.stringify(release)} + paths.length;
         for (let i = 0; i < 300 && !require('node:fs').existsSync(token); i++)
@@ -33,6 +35,8 @@ async function start(answers) {
   await host.cdp.waitFor('!!window.__plug?.kernel && !!document.querySelector(".plug-shell")');
   await host.cdp.evaluate(`window.api=__plug.kernel.getApi(); api.openOverlay('space-folder'); true`);
   await host.cdp.waitFor(`!!document.querySelector('[aria-label="Space folder"]')`);
+  await ev(`window.folder=document.querySelector('[aria-label="Space folder"]');
+    window.browse=folder.parentElement.querySelector('button'); true`);
 }
 const ev = expression => host.cdp.evaluate(expression);
 const paths = () => JSON.parse(readFileSync(log, 'utf8'));
@@ -40,8 +44,7 @@ const pick = purpose => ev('api.pickDirectory(' + JSON.stringify(purpose) + ')')
 await startIsolatedCore(run);
 try {
   await start([chosen, run.workDir, null, run.workDir, null]);
-  await ev(`window.folder=document.querySelector('[aria-label="Space folder"]');
-    window.browse=folder.parentElement.querySelector('button'); browse.click()`);
+  await ev('browse.click()');
   await host.cdp.waitFor('browse.disabled');
   assert.ok(await ev(`folder.disabled && document.querySelector('[aria-label="Space machine"]').disabled &&
     folder.closest('.plug-modal').querySelector('.plug-modal-foot .primary').disabled`));
@@ -72,12 +75,32 @@ try {
   assert.deepEqual(paths(), [home, home, chosen, chosen, chosen]);
   await host.close();
   host = null;
-  await start([null, null, null]);
+  await start([null, null, 'failure', null, chosen, null]);
   assert.equal(await pick('new-space'), null);
   assert.equal(await pick('another-purpose'), null);
+  // A failed native dialog must leave the typed folder and history intact.
+  // Try again, cancel, then select a folder in the same form.
+  await ev(`folder.value=${JSON.stringify(run.workDir)};
+    folder.dispatchEvent(new Event('input', { bubbles:true })); browse.click()`);
+  const error = "folder.closest('.plug-modal').querySelector('.plug-error-line')";
+  await host.cdp.waitFor(error + ' && !browse.disabled && !folder.disabled');
+  assert.equal(await ev('folder.value'), run.workDir);
+  assert.equal(await ev(error + ".getAttribute('role')"), 'alert');
+  assert.match(await ev(error + '.textContent'), /^Could not open the folder picker\. Try Browse again/);
+  for (const width of [1280, 440]) {
+    await host.cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
+    await sleep(100);
+    assert(await ev("folder.closest('.plug-modal').scrollWidth <= innerWidth"));
+    await host.cdp.screenshot(join(run.screensDir, 'browse-retry-' + width + '.png'));
+  }
+  await ev('browse.click()');
+  await host.cdp.waitFor('!' + error + ' && !browse.disabled');
+  assert.equal(await ev('folder.value'), run.workDir);
+  await ev('browse.click()');
+  await host.cdp.waitFor('folder.value===' + JSON.stringify(chosen) + ' && !browse.disabled');
   rmdirSync(chosen);
   assert.equal(await pick('new-space'), null);
-  assert.deepEqual(paths(), [chosen, run.workDir, home]);
+  assert.deepEqual(paths(), [chosen, run.workDir, chosen, chosen, chosen, home]);
   console.log('Directory history passed', run.runDir);
 } finally {
   try { await host?.close(); } finally { stopIsolatedCore(run); }
