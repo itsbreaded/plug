@@ -252,6 +252,67 @@ export class AutomationDispatcher {
     });
   }
 
+  private async waitAgent(target: Resource, params: Params, context: Context, start: WorldSnapshot) {
+    const initial = start.terminals.find(t => t.address === target.terminal);
+    if (!start.coreId || !initial?.status?.app || initial.state !== 'live' || !Number.isSafeInteger(initial.created_ms))
+      throw new AutomationError('unavailable', 'Target has no live program report');
+    const { address, created_ms: created } = initial;
+    const harness = initial.status.app;
+    const coreId = start.coreId;
+    const peer = (world: WorldSnapshot) => {
+      const raw = world.machines.find(m => m.name === target.machine && m.connected)?.raw;
+      return record(raw) ? raw.id : undefined;
+    };
+    const peerId = peer(start);
+    const states = Array.isArray(params.until) && params.until.length ? params.until : ['idle', 'done', 'blocked'];
+    const validateTarget = (world: WorldSnapshot) => {
+      const t = world.terminals.find(item => item.address === address);
+      if (!world.connected || world.coreId !== coreId || (target.machine && (!peerId || peer(world) !== peerId)) ||
+          t?.state !== 'live' || t.created_ms !== created || t.status?.app !== harness ||
+          !structure(world).panes.some(p => !p.stale && p.machine === target.machine && p.spaceId === target.spaceId &&
+            p.tabId === target.tabId && p.paneId === target.paneId && p.terminal === target.terminal))
+        throw new AutomationError('target_gone', 'The original agent or its placement changed');
+      return t.status?.state;
+    };
+    const { signal } = context;
+    // Subscribe before reading the provider. Never overlap renderer requests or miss a change during a read.
+    let dirty = true;
+    let wake: (() => void) | undefined;
+    let failure: unknown;
+    const check = (world: WorldSnapshot) => {
+      try { validateTarget(world); } catch (error) { failure = error; }
+      dirty = true;
+      wake?.();
+    };
+    const cancel = () => wake?.();
+    this.world.on('snapshot', check);
+    signal.addEventListener('abort', cancel);
+    try {
+      for (;;) {
+        if (!dirty && !signal.aborted) await new Promise<void>(resolve => { wake = resolve; });
+        wake = undefined;
+        signal.throwIfAborted();
+        if (failure) throw failure;
+        dirty = false;
+        validateTarget(this.world.getSnapshot());
+        const entries = await this.renderer({ method: 'command.invoke', params: {
+          owner: 'harness-support', command: 'agent.list', args: { machine: target.machine },
+        } }, signal);
+        signal.throwIfAborted();
+        if (failure) throw failure;
+        const state = validateTarget(this.world.getSnapshot());
+        const entry = Array.isArray(entries) && entries.find(item => item.machine === target.machine &&
+          item.spaceId === target.spaceId && item.tabId === target.tabId && item.paneId === target.paneId &&
+          item.terminal === target.terminal && item.harness === harness);
+        if (!entry?.fresh) throw new AutomationError('unavailable', 'Agent report is no longer fresh');
+        if (entry.state === state && states.includes(state)) return entry;
+      }
+    } finally {
+      signal.removeEventListener('abort', cancel);
+      this.world.off('snapshot', check);
+    }
+  }
+
   private async read(target: Resource, params: Params, context: Context): Promise<Params> {
     if (params.source === 'visible') return await this.renderer({ method: 'pane.read', target, params }, context.signal) as Params;
     return await this.world.automationTerminal(target, 'read', Number(params.lines ?? 50), context.signal, context.started) as Params;
@@ -344,6 +405,7 @@ export class AutomationDispatcher {
       return this.renderer({ method, params, target }, context.signal);
     }
     if (descriptor.owner === 'provider') {
+      if (method === 'agent.wait') return this.waitAgent(target!, params, context, world);
       if (method === 'agent.prompt') {
         const result = await this.renderer({ method: 'command.invoke', target, params: {
           owner: 'harness-support', command: 'agent.prompt.capability',

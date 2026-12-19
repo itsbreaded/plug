@@ -96,3 +96,49 @@ describe('automation targeting', () => {
     },
   );
 });
+
+describe('agent.wait', () => {
+  function setup() {
+    const f = fixture();
+    const status = { app: 'fixture', state: 'working' };
+    f.snapshot.terminals.push({ id: 't1', address: 't1', machine: null, labels: {}, created_ms: 10, state: 'live', status });
+    const entry = () => [{ machine: null, spaceId: 's', tabId: 't', paneId: 'p', terminal: 't1',
+      fresh: true, state: status.state, harness: status.app }];
+    f.render.mockImplementation(async () => entry());
+    const controller = new AbortController();
+    const wait = () => f.dispatch('agent.wait', { machine: null, paneId: 'p' }, { ...f.context, signal: controller.signal });
+    const changed = () => f.service.emit('snapshot', f.snapshot);
+    return { ...f, status, entry, wait, changed, controller };
+  }
+
+  it('rechecks state changes during a provider read without stealing focus', async () => {
+    const f = setup();
+    const listeners = f.service.listenerCount('snapshot');
+    f.render.mockImplementationOnce(async () => {
+      const previous = f.entry();
+      f.status.state = 'done';
+      f.changed();
+      return previous;
+    });
+    await expect(f.wait()).resolves.toMatchObject({ state: 'done' });
+    expect(f.service.listenerCount('snapshot')).toBe(listeners);
+    expect(f.context.started).not.toHaveBeenCalled();
+  });
+
+  it.each(['birth', 'harness', 'connection', 'cancel'])('stops on %s and releases the subscription', async reason => {
+    const f = setup();
+    const listeners = f.service.listenerCount('snapshot');
+    const waiting = f.wait();
+    await vi.waitFor(() => expect(f.render).toHaveBeenCalled());
+    if (reason === 'cancel') f.controller.abort();
+    else {
+      if (reason === 'birth') f.snapshot.terminals[0].created_ms = 11;
+      if (reason === 'connection') f.snapshot.connected = false;
+      if (reason === 'harness') f.status.app = 'another';
+      f.status.state = 'done';
+      f.changed();
+    }
+    await expect(waiting).rejects.toMatchObject(reason === 'cancel' ? { name: 'AbortError' } : { code: 'target_gone' });
+    expect(f.service.listenerCount('snapshot')).toBe(listeners);
+  });
+});

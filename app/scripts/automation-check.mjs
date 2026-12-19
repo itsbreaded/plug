@@ -136,6 +136,7 @@ try {
   const offline = call(['api', 'schema'], { env: standaloneEnv });
   assert.equal(offline.version, 1);
   assert.equal(Object.keys(offline.parity).length, 102);
+  assert.equal(offline.parity['tab.move'].owner, 'tab.move');
   checks.offlineAndMissingInstance = true;
   core = await startIsolatedCore(run);
   const port = await freePort();
@@ -187,7 +188,7 @@ try {
   assert.equal(call(['tab', 'get', '--tab', space.tabId]).name, 'Automation Tab');
   assert.equal(call(['tab', 'focus', '--tab', space.tabId]).focused, true);
   const test = call(['pane', 'split', '--pane', space.paneId, '--direction', 'right', '--ratio', '0.65', '--',
-    process.execPath, '-e', 'console.log(JSON.stringify(process.argv.slice(1)));setTimeout(()=>{},20000)', 'a b', 'a"b', '']);
+    process.execPath, '-e', 'console.log(JSON.stringify(process.argv.slice(1)));process.stdin.resume()', 'a b', 'a"b', '']);
   assert.equal(test.focused, false);
   const output = await wait(() => {
     const result = call(['pane', 'read', '--pane', test.paneId, '--lines', '30']);
@@ -265,6 +266,21 @@ try {
     watcher.child.kill();
   }
   checks.eventsSnapshotAndCommittedChange = true;
+  const order = () => call(['tab', 'list', '--space', space.spaceId]).map(item => item.tabId);
+  const bindings = () => call(['pane', 'list', '--space', space.spaceId])
+    .map(p => [p.tabId, p.paneId, p.terminal]).sort();
+  const originalBindings = bindings();
+  const move = ['tab', 'move', '--tab', tab.tabId, '--position', 'before', '--peer'];
+  assert.equal(call([...move, space.tabId]).moved, true);
+  assert.deepEqual(order(), [tab.tabId, space.tabId]);
+  assert.deepEqual(bindings(), originalBindings);
+  assert.equal(call([...move, space.tabId]).moved, false);
+  assert.equal(cli([...move, 'absent']).error.code, 'target_gone');
+  assert.deepEqual(order(), [tab.tabId, space.tabId]);
+  assert.equal(call(['tab', 'move', '--tab', tab.tabId, '--position', 'after', '--peer', space.tabId]).moved, true);
+  assert.deepEqual(order(), [space.tabId, tab.tabId]);
+  assert.deepEqual(bindings(), originalBindings);
+  checks.sharedTabOrdering = true;
   const viaPane = call(['tab', 'create', '--space', space.spaceId, '--', process.execPath, '-e',
     'const child=require("node:child_process"); const reply=JSON.parse(child.execFileSync(process.argv[1],["pane","current","--current","--json"],{encoding:"utf8"}));console.log("CALLER:"+reply.result.paneId);setTimeout(()=>{},20000)', executable]);
   const matched = call(['pane', 'wait-for-output', '--pane', viaPane.paneId, '--match', `CALLER:${viaPane.paneId}`]);
@@ -290,6 +306,10 @@ try {
   assert.equal(agent.harness, 'fixture');
   assert.equal(agent.source, 'osc7501');
   assert.equal(agent.sessionId, null);
+  const agentWait = ['agent', 'wait', '--pane', inputFixture.paneId];
+  assert.equal(call([...agentWait, '--until', 'done', '--until', 'working']).state, 'working');
+  assert.equal(cli([...agentWait, '--timeout-ms', '500']).error.code, 'timeout');
+  checks.agentWaitStateAndTimeout = true;
   assert.equal(call(['tab', 'close', '--tab', inputFixture.tabId]).cleanupFailures.length, 0);
   checks.terminalInputBytes = true;
   checks.reportedAgentSource = true;

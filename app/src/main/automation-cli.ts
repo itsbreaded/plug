@@ -109,7 +109,10 @@ async function main() {
       (params.env as Params)[pair.slice(0, split)] = pair.slice(split + 1);
       continue;
     }
-    if (key === 'keys') { params.keys = [...(Array.isArray(params.keys) ? params.keys : []), next()]; continue; }
+    if (key === 'keys' || key === 'until') {
+      params[key] = [...(Array.isArray(params[key]) ? params[key] : []), next()];
+      continue;
+    }
     if (Object.hasOwn(params, key)) return usage(`Duplicate --${option}`);
     if (booleanFlags.has(key)) {
       const value = separator < 0 ? !option.startsWith('no-') : next();

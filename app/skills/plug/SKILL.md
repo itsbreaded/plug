@@ -37,6 +37,8 @@ Create and split preserve focus by default. `pane.run` acknowledges delivery. Ob
 
 For another agent's prompt, prefer `plug agent prompt --pane <id> --session-id <session> --text <text> --json` when live capabilities show it is available. Get the session identity from `plug agent get`. If guarded delivery is unavailable, report the reason and preserve the recipient's draft. After an uncertain delivery, inspect the target before deciding what to do. A submitted prompt and an observed turn start are separate outcomes.
 
+Reorder Tabs with `plug tab move --tab <source-id> --peer <target-id> --position before` or `after`. Both Tabs must belong to the same Space. Check `plug tab list --space <space-id>` afterward.
+
 Close removes shared structure and ends its terminal programs. Resolve the intended IDs before using it. On `outcome_unknown` or `partial_effect`, inspect current state and confirmed effects before issuing another mutation. A failed split may already have launched its program. Resnapshot after a broken event stream.
 
 Use `plug mod guide --json` for paths to the selected app home's `mods` directory, templates, and authoring guide. Derive a copy to customize a bundled Layout. Find advertised commands with `plug command list --json`. Invoke them with `plug command invoke --owner <plugin> --command <id> --args <json>`. Plugins may use Plug's optional `ctx.getSetting` and `ctx.setSetting` for preferences, `ctx.storage` for JSON and `ctx.secrets` for encrypted tokens and passwords. Keep secrets out of JSON and logs. Follow [the authoring guide](../../MODDING.md) for plugin format, lifecycle and recovery.

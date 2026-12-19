@@ -5,10 +5,10 @@ import { stageWindowsLaunchers } from './windows-launchers.mjs';
 
 const output = resolve('out/automation');
 mkdirSync(output, { recursive: true });
-const tracker = readFileSync(resolve('../specs/automation-parity.md'), 'utf8');
-const rows = [...tracker.matchAll(/^\| `([a-z_.]+)` \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/gm)];
-const parity = Object.fromEntries(rows.map(([, id, owner, status, check]) => [id, { owner, status, check }]));
-if (rows.length !== 102 || Object.keys(parity).length !== rows.length) throw new Error('Invalid Herdr parity tracker');
+const parity = JSON.parse(readFileSync(resolve('src/shared/automation-parity.json'), 'utf8'));
+if (Object.keys(parity).length !== 102 || Object.values(parity).some(row => !row.owner || !row.status || !row.check)) {
+  throw new Error('Invalid Herdr operation metadata');
+}
 writeFileSync(resolve(output, 'parity.json'), JSON.stringify(parity));
 
 if (process.platform === 'win32') {

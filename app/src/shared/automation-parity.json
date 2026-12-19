@@ -1,0 +1,512 @@
+{
+  "ping": {
+    "owner": "Broker and operating context",
+    "status": "Verified",
+    "check": "hello negotiation, schema and isolated health on the D-072 Windows transport; snapshot freshness and view"
+  },
+  "server.stop": {
+    "owner": "Herdr infrastructure",
+    "status": "Approved exception (D-064)",
+    "check": "verify no shared-core lifecycle or credential effects"
+  },
+  "server.live_handoff": {
+    "owner": "Herdr infrastructure",
+    "status": "Approved exception (D-064)",
+    "check": "verify no shared-core lifecycle or credential effects"
+  },
+  "server.reload_config": {
+    "owner": "Existing reload handlers",
+    "status": "Implemented · acceptance pending",
+    "check": "edit fixture settings and observe reload in the isolated app"
+  },
+  "server.ssh_agent.register": {
+    "owner": "Herdr infrastructure",
+    "status": "Approved exception (D-064)",
+    "check": "verify no shared-core lifecycle or credential effects"
+  },
+  "server.agent_manifests": {
+    "owner": "Harness provider (D-065)",
+    "status": "Pending",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "server.reload_agent_manifests": {
+    "owner": "Harness provider (D-065)",
+    "status": "Pending",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "notification.show": {
+    "owner": "Presentation providers",
+    "status": "Partial · in-app toast",
+    "check": "observe visible result and provider-unavailable paths"
+  },
+  "product_announcement.dismiss": {
+    "owner": "Presentation providers",
+    "status": "Pending",
+    "check": "observe visible result and provider-unavailable paths"
+  },
+  "release_notes.dismiss": {
+    "owner": "Presentation providers",
+    "status": "Pending",
+    "check": "observe visible result and provider-unavailable paths"
+  },
+  "command.invoke": {
+    "owner": "Mod command registry",
+    "status": "Verified qualified invocation, validation and retirement",
+    "check": "qualified resolution, schema validation and reload during invocation"
+  },
+  "client.window_title.set": {
+    "owner": "Presentation providers",
+    "status": "Implemented · acceptance pending",
+    "check": "observe visible result and provider-unavailable paths"
+  },
+  "client.window_title.clear": {
+    "owner": "Presentation providers",
+    "status": "Implemented · acceptance pending",
+    "check": "observe visible result and provider-unavailable paths"
+  },
+  "client_shell.surface.set": {
+    "owner": "Presentation providers",
+    "status": "Pending",
+    "check": "observe visible result and provider-unavailable paths"
+  },
+  "session.snapshot": {
+    "owner": "Broker and operating context",
+    "status": "Partial · local selection and shared structure verified",
+    "check": "hello negotiation, schema and isolated health; snapshot freshness and view"
+  },
+  "workspace.create": {
+    "owner": "WorldService and shared document",
+    "status": "Verified",
+    "check": "isolated CLI, desktop propagation, background focus, stale targets and conflicting edits. [Caller directory scope](../app/tests/automation-dispatch.test.ts)"
+  },
+  "workspace.list": {
+    "owner": "WorldService and shared document",
+    "status": "Verified",
+    "check": "isolated CLI, desktop propagation, background focus, stale targets and conflicting edits"
+  },
+  "workspace.get": {
+    "owner": "WorldService and shared document",
+    "status": "Verified via CLI",
+    "check": "isolated CLI, desktop propagation, background focus, stale targets and conflicting edits"
+  },
+  "workspace.focus": {
+    "owner": "Local focus handlers",
+    "status": "Verified via CLI",
+    "check": "verify selected IDs, viewport and independent desktop selection"
+  },
+  "workspace.rename": {
+    "owner": "WorldService and shared document",
+    "status": "Verified via CLI and overlapping poll test (F-05)",
+    "check": "isolated CLI, desktop propagation, background focus, stale targets and conflicting edits"
+  },
+  "workspace.move": {
+    "owner": "Existing `WorldService.actionSpaceMove` (D-060)",
+    "status": "CLI and overlapping poll passed (F-05), desktop round-trip pending",
+    "check": "observe single-Space CLI and desktop round-trip, including terminal bindings and uninterpreted fields"
+  },
+  "workspace.move_block": {
+    "owner": "Shared Space ordering (OQ-040)",
+    "status": "Pending",
+    "check": "verify block order, unaffected Spaces, machine scope and desktop round-trip independently"
+  },
+  "workspace.report_metadata": {
+    "owner": "Ordering, movement and metadata (OQ-040)",
+    "status": "Pending",
+    "check": "observe desktop round-trip and unchanged terminal identity or record capability gap"
+  },
+  "workspace.close": {
+    "owner": "WorldService and shared document",
+    "status": "Verified via retry tests and pruned CLI close (F-02)",
+    "check": "assert zero terminal kills after a move or change to descendant bindings during retry"
+  },
+  "worktree.list": {
+    "owner": "Git provider",
+    "status": "Local and packaged remote CLI verified",
+    "check": "disposable repository, explicit machine-scoped lookup and [Worktrees availability](mods.md#feature-settings-for-plugin-suites)"
+  },
+  "worktree.create": {
+    "owner": "Git provider",
+    "status": "Local and packaged remote CLI verified",
+    "check": "normalized destination, branch creation, post-add recovery and disconnected refusal"
+  },
+  "worktree.open": {
+    "owner": "Git provider and Space menu",
+    "status": "Remote Space menu and packaged remote CLI verified",
+    "check": "revalidate the selected checkout, reuse a matching Space from the menu and refuse stale or disconnected targets"
+  },
+  "worktree.remove": {
+    "owner": "Git provider",
+    "status": "Verified locally · remote removal disabled",
+    "check": "refuse dirty or active checkouts, including Windows junction aliases to the checkout and descendants"
+  },
+  "tab.create": {
+    "owner": "WorldService and shared document",
+    "status": "Verified",
+    "check": "isolated CLI, desktop propagation, background focus, stale targets and conflicting edits. [Caller directory scope](../app/tests/automation-dispatch.test.ts)"
+  },
+  "tab.list": {
+    "owner": "WorldService and shared document",
+    "status": "Verified",
+    "check": "isolated CLI, desktop propagation, background focus, stale targets and conflicting edits"
+  },
+  "tab.get": {
+    "owner": "WorldService and shared document",
+    "status": "Verified via CLI",
+    "check": "isolated CLI, desktop propagation, background focus, stale targets and conflicting edits"
+  },
+  "tab.focus": {
+    "owner": "Local focus handlers",
+    "status": "Verified via CLI",
+    "check": "verify selected IDs, viewport and independent desktop selection"
+  },
+  "tab.rename": {
+    "owner": "WorldService and shared document",
+    "status": "Verified via CLI, missing Tab and overlapping poll tests (F-04, F-05)",
+    "check": "isolated CLI, desktop propagation, background focus, stale targets and conflicting edits"
+  },
+  "tab.move": {
+    "owner": "tab.move",
+    "status": "Implemented within a Space",
+    "check": "Move before and after, preserve pane bindings and reject missing peers. Verify in a second desktop client."
+  },
+  "tab.close": {
+    "owner": "WorldService and shared document",
+    "status": "Verified via retry tests and pruned CLI close (F-02)",
+    "check": "assert zero terminal kills after a move or change to descendant bindings during retry"
+  },
+  "agent.list": {
+    "owner": "Harness provider (D-065)",
+    "status": "Partial · OSC 7501 report verified",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "agent.get": {
+    "owner": "Harness provider (D-065)",
+    "status": "Partial · observed OSC 7501 report only",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "agent.read": {
+    "owner": "Harness provider (D-065)",
+    "status": "Partial · OSC 7501 only",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "agent.explain": {
+    "owner": "Harness provider (D-065)",
+    "status": "Partial · OSC 7501 only",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "agent.send_keys": {
+    "owner": "Harness provider (D-065)",
+    "status": "Unavailable on stock core",
+    "check": "F-01 verifies zero writes with a same-address replacement and preserves explicit Pane keys"
+  },
+  "agent.rename": {
+    "owner": "Harness provider (D-065)",
+    "status": "Pending",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "agent.view.set": {
+    "owner": "Harness provider (D-065)",
+    "status": "Pending",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "agent.view.clear": {
+    "owner": "Harness provider (D-065)",
+    "status": "Pending",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "agent.focus": {
+    "owner": "Harness provider (D-065)",
+    "status": "Partial · OSC 7501 only",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "agent.start": {
+    "owner": "Harness provider (D-065)",
+    "status": "Pending",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "agent.prompt": {
+    "owner": "Harness provider (D-065)",
+    "status": "Unavailable on stock core (D-067)",
+    "check": "[Prompt evidence](research/plug-app-verification.md#harness-aware-prompt-delivery) verifies fixture bytes, refusal and native Codex submission limits"
+  },
+  "agent.wait": {
+    "owner": "agent.wait",
+    "status": "Partial for live program reports",
+    "check": "Immediate and changed states, cancellation, timeout and target replacement. Durable session identity unavailable."
+  },
+  "pane.split": {
+    "owner": "WorldService and shared document",
+    "status": "Verified · F-02 fault tests",
+    "check": "test background focus, no launch on stale lookup, and reported launch and cleanup when a binding changes after the program runs"
+  },
+  "pane.swap": {
+    "owner": "Local arrangement handlers",
+    "status": "Verified as local-only including mod API (cleanup F-03)",
+    "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
+  },
+  "pane.move": {
+    "owner": "Local arrangement handlers",
+    "status": "Verified for local same-Tab moves; cross-Tab gap",
+    "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
+  },
+  "pane.zoom": {
+    "owner": "Local arrangement handlers",
+    "status": "Verified via CLI",
+    "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
+  },
+  "pane.layout": {
+    "owner": "Local arrangement handlers",
+    "status": "Verified via CLI",
+    "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
+  },
+  "pane.process_info": {
+    "owner": "Core terminal facts and surface capabilities",
+    "status": "Pending",
+    "check": "verify available facts, missing process details and editor support"
+  },
+  "layout.export": {
+    "owner": "Local arrangement handlers",
+    "status": "Verified",
+    "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
+  },
+  "layout.apply": {
+    "owner": "Local arrangement handlers",
+    "status": "Verified",
+    "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
+  },
+  "layout.set_split_ratio": {
+    "owner": "Local arrangement handlers",
+    "status": "Verified",
+    "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
+  },
+  "pane.neighbor": {
+    "owner": "Local arrangement handlers",
+    "status": "Verified for mounted geometry",
+    "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
+  },
+  "pane.edges": {
+    "owner": "Local arrangement handlers",
+    "status": "Verified for mounted geometry",
+    "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
+  },
+  "pane.focus_direction": {
+    "owner": "Local arrangement handlers",
+    "status": "Verified for mounted geometry",
+    "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
+  },
+  "pane.resize": {
+    "owner": "Local arrangement handlers",
+    "status": "Verified as local-only",
+    "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
+  },
+  "pane.scroll": {
+    "owner": "Terminal surface",
+    "status": "Implemented · acceptance pending",
+    "check": "observe viewport and selection without incidental focus or clipboard changes"
+  },
+  "pane.clear": {
+    "owner": "Terminal surface",
+    "status": "Pending",
+    "check": "observe viewport and selection without incidental focus or clipboard changes"
+  },
+  "pane.edit_scrollback": {
+    "owner": "Terminal surface",
+    "status": "Pending",
+    "check": "observe viewport and selection without incidental focus or clipboard changes"
+  },
+  "pane.selection.read": {
+    "owner": "Terminal surface",
+    "status": "Implemented · acceptance pending",
+    "check": "observe viewport and selection without incidental focus or clipboard changes"
+  },
+  "pane.copy_motion": {
+    "owner": "Terminal surface",
+    "status": "Pending",
+    "check": "observe viewport and selection without incidental focus or clipboard changes"
+  },
+  "pane.copy_search": {
+    "owner": "Terminal surface",
+    "status": "Pending",
+    "check": "observe viewport and selection without incidental focus or clipboard changes"
+  },
+  "pane.list": {
+    "owner": "WorldService and shared document",
+    "status": "Verified via CLI",
+    "check": "isolated CLI, desktop propagation, background focus, stale targets and conflicting edits"
+  },
+  "pane.current": {
+    "owner": "WorldService and shared document",
+    "status": "Verified",
+    "check": "isolated CLI, desktop propagation, background focus, stale targets and conflicting edits"
+  },
+  "pane.get": {
+    "owner": "WorldService and shared document",
+    "status": "Verified via CLI",
+    "check": "isolated CLI, desktop propagation, background focus, stale targets and conflicting edits"
+  },
+  "pane.focus": {
+    "owner": "Local focus handlers",
+    "status": "Verified",
+    "check": "verify selected IDs, viewport and independent desktop selection"
+  },
+  "pane.input.set": {
+    "owner": "Core terminal facts and surface capabilities",
+    "status": "Pending",
+    "check": "verify available facts, missing process details and editor support"
+  },
+  "pane.link.activate": {
+    "owner": "Terminal surface",
+    "status": "Pending",
+    "check": "observe viewport and selection without incidental focus or clipboard changes"
+  },
+  "pane.link.resolve": {
+    "owner": "Terminal surface",
+    "status": "Pending",
+    "check": "observe viewport and selection without incidental focus or clipboard changes"
+  },
+  "pane.rename": {
+    "owner": "Ordering, movement and metadata (OQ-040)",
+    "status": "Pending",
+    "check": "observe desktop round-trip and unchanged terminal identity or record capability gap"
+  },
+  "pane.send_text": {
+    "owner": "Terminal I/O",
+    "status": "Verified for single-line literal text on a writable stream · unmounted gap",
+    "check": "F-02 verifies CR/LF refusal and explicit raw submission against a line-reading PTY"
+  },
+  "pane.send_keys": {
+    "owner": "Terminal I/O",
+    "status": "Verified",
+    "check": "capture exact bytes in an isolated PTY and distinguish visible text from core history"
+  },
+  "pane.send_input": {
+    "owner": "Terminal I/O",
+    "status": "Verified on writable stream · unmounted gap",
+    "check": "capture exact bytes in an isolated PTY and distinguish visible text from core history"
+  },
+  "pane.read": {
+    "owner": "Terminal I/O",
+    "status": "Verified for core and visible sources",
+    "check": "capture exact bytes in an isolated PTY and distinguish visible text from core history"
+  },
+  "pane.report_agent": {
+    "owner": "Harness provider (D-065)",
+    "status": "Pending",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "pane.report_agent_session": {
+    "owner": "Harness provider (D-065)",
+    "status": "Pending",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "pane.report_metadata": {
+    "owner": "Ordering, movement and metadata (OQ-040)",
+    "status": "Pending",
+    "check": "observe desktop round-trip and unchanged terminal identity or record capability gap"
+  },
+  "pane.clear_agent_authority": {
+    "owner": "Harness provider (D-065)",
+    "status": "Pending",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "pane.release_agent": {
+    "owner": "Harness provider (D-065)",
+    "status": "Pending",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "pane.close": {
+    "owner": "WorldService and shared document",
+    "status": "Verified · F-01 retry tests",
+    "check": "assert zero terminal kills when the original pane moves, disappears or is rebound during retry"
+  },
+  "popup.close": {
+    "owner": "Presentation providers",
+    "status": "Implemented · acceptance pending",
+    "check": "observe visible result and provider-unavailable paths"
+  },
+  "events.subscribe": {
+    "owner": "Event and wait broker",
+    "status": "Partial · structure and sequence verified",
+    "check": "test snapshot boundary, external edit, overflow, output registration race and cancellation"
+  },
+  "events.wait": {
+    "owner": "Event and wait broker",
+    "status": "Verified for initial-state presence; future matching and cancellation unit-tested",
+    "check": "test snapshot boundary, external edit, overflow, output registration race and cancellation"
+  },
+  "pane.wait_for_output": {
+    "owner": "Event and wait broker",
+    "status": "Partial · core wait verified",
+    "check": "test snapshot boundary, external edit, overflow, output registration race and cancellation"
+  },
+  "integration.list": {
+    "owner": "Harness provider (D-065)",
+    "status": "Partial · [five Windows startup integrations and manual fallback](research/plug-app-verification.md#startup-guidance)",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "integration.install": {
+    "owner": "Harness provider (D-065)",
+    "status": "Pending",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "integration.uninstall": {
+    "owner": "Harness provider (D-065)",
+    "status": "Pending",
+    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+  },
+  "plugin.link": {
+    "owner": "Mod catalog and diagnostics",
+    "status": "Pending",
+    "check": "enable/disable and inspect fixtures; test reversible registration and source preservation"
+  },
+  "plugin.list": {
+    "owner": "Mod catalog and diagnostics",
+    "status": "Implemented · acceptance pending",
+    "check": "enable/disable and inspect fixtures; test reversible registration and source preservation"
+  },
+  "plugin.unlink": {
+    "owner": "Mod catalog and diagnostics",
+    "status": "Pending",
+    "check": "enable/disable and inspect fixtures; test reversible registration and source preservation"
+  },
+  "plugin.enable": {
+    "owner": "Mod catalog and diagnostics",
+    "status": "Implemented · acceptance pending",
+    "check": "enable/disable and inspect fixtures; test reversible registration and source preservation"
+  },
+  "plugin.disable": {
+    "owner": "Mod catalog and diagnostics",
+    "status": "Verified",
+    "check": "enable/disable and inspect fixtures; test reversible registration and source preservation"
+  },
+  "plugin.action.list": {
+    "owner": "Mod command registry",
+    "status": "Implemented · equivalent command discovery verified",
+    "check": "qualified resolution, schema validation and reload during invocation"
+  },
+  "plugin.action.invoke": {
+    "owner": "Mod command registry",
+    "status": "Implemented · equivalent command invocation verified",
+    "check": "qualified resolution, schema validation and reload during invocation"
+  },
+  "plugin.log.list": {
+    "owner": "Mod catalog and diagnostics",
+    "status": "Partial · metadata only",
+    "check": "enable/disable and inspect fixtures; test reversible registration and source preservation"
+  },
+  "plugin.pane.open": {
+    "owner": "Layout plugin slots",
+    "status": "Partial · overlay equivalent",
+    "check": "verify open, focus, close and retirement with an isolated Layout"
+  },
+  "plugin.pane.focus": {
+    "owner": "Layout plugin slots",
+    "status": "Partial · overlay equivalent",
+    "check": "verify open, focus, close and retirement with an isolated Layout"
+  },
+  "plugin.pane.close": {
+    "owner": "Layout plugin slots",
+    "status": "Partial · overlay equivalent",
+    "check": "verify open, focus, close and retirement with an isolated Layout"
+  }
+}
