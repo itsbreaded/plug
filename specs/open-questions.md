@@ -1,6 +1,6 @@
 # Open questions
 
-Track undecided questions and preserve resolved questions as history. When an accepted decision answers an OQ, cite its `D-nnn` in [decisions.md](decisions.md) and mark the OQ **Resolved**; use **Resolved in part** only for the portion the decision settles. Implementation and verification are evidence, not decisions. Do not delete or renumber OQs.
+Track unresolved product choices and preserve resolved questions as history. Follow [When to involve the owner](../AGENTS.md#when-to-involve-the-owner) under D-216. Resolve legacy engineering questions through investigation and tests. Record the outcome and evidence in the owning area instead of sending an implementation questionnaire. When an accepted decision answers an OQ, cite its `D-nnn` in [decisions.md](decisions.md) and mark the OQ **Resolved**; use **Resolved in part** only for the portion the decision settles. Implementation and verification are evidence, not decisions. Do not delete or renumber OQs.
 
 A **Proposed default** is not authorization to implement it. Under resolved entries, proposals and original dependencies are historical.
 

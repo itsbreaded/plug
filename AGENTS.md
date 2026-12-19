@@ -14,6 +14,15 @@ Use the [single product spec](specs/README.md#delivery-register) throughout the 
 4. **Update once.** Revise the affected row in [the product spec](specs/README.md) with what passed, what failed, what remains and the next concrete check. Keep one home for each requirement. Never split off a feature spec, duplicate backlog or task diary. Link detailed evidence only when it adds reproducible information.
 5. **Report honestly.** Run `npm.cmd --prefix app run check:specs` and the product checks below. State the user outcome, scope tested, any missing behavior or unrun check and why. If blocked, name the dependency and next action. Do not claim completion from a green suite that missed the scenario, or silently defer a requested outcome.
 
+### When to involve the owner
+
+The owner sets product direction and feature behavior. Agents own engineering choices within that direction (D-216).
+
+- First check the conversation, accepted decisions, current code and relevant reference behavior. When asked to match Herdr, establish which client owns the behavior and verify it. Do not ask the owner to research it or confirm an established answer.
+- Choose implementation details yourself. This includes API wiring, dependency boundaries, code generation, test strategy and file organization. Use the simplest approach consistent with the product, test it and record material tradeoffs in the owning area. A historical open question alone does not require a user decision.
+- Ask when viable options would change what users can do, what happens to their data, compatibility promises or release scope and the existing direction does not settle the choice. Explain the visible difference and recommend a default. Ask only what blocks the next decision. Avoid questionnaires about internals.
+- If access or explicit approval is required, ask for that specific prerequisite and explain why. Continue independent work. Keep the existing rules for new languages, external actions and protected live environments.
+
 ## What we are building
 
 A Windows-first Electron client of **herdr-core**, targeting **herdr-app desktop** interoperability. Ghostty/libghostty, kitty images and cross-machine SSH; normal UI is runtime-loaded. The external harness edits mod files, and the app loads changes live. Consider cross-OS portability without imposing a non-Windows release gate.
@@ -23,7 +32,7 @@ The Electron implementation lives in `app/`. See the [product spec](specs/README
 ## Read order
 
 1. Read the [product contract and delivery register](specs/README.md), then any relevant evidence.
-2. Check [accepted decisions](specs/decisions.md) and [open questions](specs/open-questions.md). If the work depends on an open answer, stop and ask; do not assume it.
+2. Check [accepted decisions](specs/decisions.md) and [open questions](specs/open-questions.md). Apply [When to involve the owner](#when-to-involve-the-owner) before escalating any open item.
 3. For bundled UI, follow the [bundled UI style guide](specs/experience.md#bundled-ui-style-guide).
 4. Reuse the [verified reference notes](specs/research/herdr-notes.md) before re-researching a reference.
 
@@ -32,8 +41,8 @@ The Electron implementation lives in `app/`. See the [product spec](specs/README
 ### Specification first
 
 - Specs are the source of truth. A behavior change updates the relevant spec **in the same change** as the code.
-- Decisions made by the owner go into `specs/decisions.md` (`D-nnn`; immutable once accepted — supersede with a new entry, never rewrite history). Undecided questions stay in `specs/open-questions.md` (`OQ-nnn`) with a proposed default.
-- Never silently answer an OQ by implementing an assumption. If research can resolve it (source, docs, experiment), record evidence and bring a proposal to the owner.
+- Decisions made by the owner go into `specs/decisions.md` (`D-nnn`; immutable once accepted — supersede with a new entry, never rewrite history). Unresolved product choices stay in `specs/open-questions.md` (`OQ-nnn`) with a proposed default.
+- Resolve engineering questions from evidence and record the rationale. For a mixed question, separate the product choice from its implementation. Never treat a proposed product default as approval.
 - Distinguish facts from proposals. Specs mark accepted rules **Accepted** and recommendations **Proposed**.
 - One source of truth per rule: put it in one spec and link to it. Do not duplicate.
 - The owner's words in conversation are decisions, not suggestions. Capture them in decisions/specs; the owner should never have to repeat themselves.
@@ -81,5 +90,5 @@ Another agent may review the specs. Reviewers follow [specs/reviews/README.md](s
 - Verify each commit with `git show --stat` and recheck `git status --short`. Report commit IDs and any work of yours left uncommitted. If overlapping edits prevent safe isolation, commit the independent parts and identify the exact remaining overlap.
 - Do not commit local harness scratch (`.dsh-*`, `dsh-window.png` are ignored). Do not delete them either.
 - Extend the single product spec in place. Keep historical references stable.
-- Keep `specs/open-questions.md` and `specs/decisions.md` exhaustive for anything decided or raised in conversation.
+- Keep `specs/open-questions.md` and `specs/decisions.md` current for product decisions and genuinely unresolved choices.
 

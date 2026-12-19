@@ -43,7 +43,7 @@ Edit this document in place. Expand a row or add a section here for a new capabi
 
 ## Planning and governance
 
-- [Decisions](decisions.md) preserve owner choices. Append superseding decisions. [Open questions](open-questions.md) hold unresolved choices and their proposed defaults.
+- [Decisions](decisions.md) preserve owner choices. Append superseding decisions. [Open questions](open-questions.md) hold unresolved product choices and their proposed defaults. Follow [the escalation guide](../AGENTS.md#when-to-involve-the-owner) for engineering decisions.
 - [Dated reviews](reviews/README.md) and research hold reproducible evidence when needed. Record the disposition here. Existing detailed comparisons such as [automation parity](automation-parity.md) are historical evidence. The [Files & Git comparison](files-git.md) belongs to area 05.
 - [Archived delivery register](roadmap.md#delivery-register) preserves the pre-consolidation evidence links.
 
