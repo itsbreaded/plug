@@ -3,7 +3,12 @@ import { RecoveryList } from './recovery-list.mjs';
 // Only remember where an agent reported. These observations never authorize a
 // launch or identify a conversation. The latest core snapshot owns placement.
 const observations = new WeakMap();
-const pickerNames = new Map([
+const agents = new Map([
+  ['codex', 'Codex'], ['claude', 'Claude Code'], ['pi', 'Pi'],
+  ['omp', 'OMP'], ['mastracode', 'MastraCode'], ['other', 'Other agents'],
+]);
+const aliases = new Map([
+  ['pi', 'pi'], ['omp', 'omp'], ['ohmypi', 'omp'], ['mastracode', 'mastracode'],
   ['codex', 'codex'], ['codexcli', 'codex'], ['openaicodex', 'codex'],
   ['claude', 'claude'], ['claudecode', 'claude'],
 ]);
@@ -11,6 +16,14 @@ const pickers = new Map([
   ['codex', { name: 'Codex', command: 'codex --no-daemon resume' }],
   ['claude', { name: 'Claude Code', command: 'claude --resume' }],
 ]);
+function agentFor(app) {
+  return typeof app === 'string' ? aliases.get(app.trim().toLowerCase().replace(/^herdr:/, '').replace(/[-_ ]/g, '')) : undefined;
+}
+
+function disabledAgents(ctx) {
+  return new Set([...agents.keys()].filter(key => ctx.getSetting?.(key, true) === false));
+}
+
 const maxEntries = 512;
 
 function binding(world, terminal) {
@@ -21,13 +34,21 @@ function binding(world, terminal) {
   return JSON.stringify([world.coreId, peer, terminal.id, terminal.created_ms]);
 }
 
-export function observe(world, history) {
-  if (!world.connected || !world.coreId) return false;
+export function observe(world, history, disabled = new Set()) {
+  let changed = false;
+  if (disabled.size) {
+    for (const [key, entry] of history) {
+      if (disabled.has(entry.agent ?? 'other')) {
+        history.delete(key);
+        changed = true;
+      }
+    }
+  }
+  if (!world.connected || !world.coreId) return changed;
   // An incomplete machine snapshot is not proof that its terminals were closed.
   const complete = new Set(world.docs.filter(doc => !doc.error).map(doc => doc.machine));
   const current = new Set();
   const additions = [];
-  let changed = false;
   for (const terminal of world.terminals) {
     const key = binding(world, terminal);
     if (!key) {
@@ -46,11 +67,15 @@ export function observe(world, history) {
     if (terminal.state !== 'live' || keep !== true || !Number.isSafeInteger(pid) || pid <= 0) continue;
     // Match the native aliases used by startup coverage without requiring that plugin.
     const app = terminal.status?.app;
-    const picker = typeof app === 'string' ? pickerNames.get(app.trim().toLowerCase().replace(/^herdr:/, '').replace(/[-_ ]/g, '')) : undefined;
-    if (typeof app === 'string' && app.trim() && (previous?.pid !== pid || previous.picker !== picker)) {
-      if (previous === undefined) additions.push([key, { pid, picker }]);
+    const agent = agentFor(app);
+    if (typeof app === 'string' && app.trim() && disabled.has(agent ?? 'other')) {
+      if (history.delete(key)) changed = true;
+      continue;
+    }
+    if (typeof app === 'string' && app.trim() && (previous?.pid !== pid || previous.agent !== agent)) {
+      if (previous === undefined) additions.push([key, { pid, agent }]);
       else {
-        history.set(key, { pid, picker });
+        history.set(key, { pid, agent });
         changed = true;
       }
     } else if (previous?.pid === pid && !terminal.status) {
@@ -86,14 +111,14 @@ function readHistory(stored) {
     if (stored?.version !== 1 || !Array.isArray(stored.entries) || stored.entries.length > maxEntries) return;
     for (const row of stored.entries) {
       if (!Array.isArray(row) || typeof row[0] !== 'string' || !Number.isSafeInteger(row[1]) || row[1] <= 0 ||
-          !(row.length === 2 || (row.length === 3 && pickers.has(row[2])))) return;
+          !(row.length === 2 || (row.length === 3 && row[2] !== 'other' && agents.has(row[2])))) return;
       try {
         const key = JSON.parse(row[0]);
         if (!Array.isArray(key) || key.length !== 4 || history.has(row[0]) ||
             typeof key[0] !== 'string' || !key[0] || (key[1] !== null && typeof key[1] !== 'string') ||
             typeof key[2] !== 'string' || !key[2] || !Number.isSafeInteger(key[3])) return;
       } catch { return; }
-      history.set(row[0], { pid: row[1], picker: row[2] });
+      history.set(row[0], { pid: row[1], agent: row[2] });
     }
   }
   return history;
@@ -108,6 +133,7 @@ async function start(ctx) {
   const listeners = new Set();
   observations.set(ctx, {
     history,
+    refresh: () => update(ctx.api.getState().world),
     persisted: () => writable,
     subscribe(listener) {
       listeners.add(listener);
@@ -116,11 +142,11 @@ async function start(ctx) {
   });
   const pending = new Set();
   const update = world => {
-    if (ctx.signal.aborted || !observe(world, history) || !writable) return;
+    if (ctx.signal.aborted || !observe(world, history, disabledAgents(ctx)) || !writable) return;
     // Submit in observation order. The main process writes synchronously in IPC
     // order, but retirement blocks any new submissions before cleanup runs.
-    const save = ctx.storage.set({ version: 1, entries: [...history].map(([key, { pid, picker }]) =>
-      picker ? [key, pid, picker] : [key, pid]) }).catch(() => {
+    const save = ctx.storage.set({ version: 1, entries: [...history].map(([key, { pid, agent }]) =>
+      agent ? [key, pid, agent] : [key, pid]) }).catch(() => {
       // Keep observations in memory if this profile stops accepting writes.
       writable = false;
       for (const listener of listeners) listener();
@@ -138,11 +164,11 @@ function isShell(path) {
 
 // A shell launcher can be running another program. Even the shell itself
 // can be executing a script. Only give picker instructions at a known shell.
-function shellAfterAgent(world, terminal, history) {
+function shellAfterAgent(world, terminal, history, disabled) {
   if (!history || terminal.status || terminal.state !== 'live') return false;
   const previous = history.get(binding(world, terminal));
   const { pid, foreground } = terminal.raw;
-  if (!previous || !Number.isSafeInteger(pid) || pid <= 0 || previous.pid === pid || !isShell(terminal.argv?.[0])) return false;
+  if (!previous || disabled.has(previous.agent ?? 'other') || !Number.isSafeInteger(pid) || pid <= 0 || previous.pid === pid || !isShell(terminal.argv?.[0])) return false;
   if (!Number.isSafeInteger(foreground?.pid) || foreground.pid <= 0) return 'unconfirmed';
   if (foreground.pid !== pid || !isShell(foreground.name || foreground.argv?.[0])) return 'busy';
   if (!Array.isArray(foreground.argv) || !foreground.argv.length) return 'unconfirmed';
@@ -158,7 +184,7 @@ function shellAfterAgent(world, terminal, history) {
   return args.every(arg => /^-(?:nologo|noprofile|noexit|i|l|interactive|login|-login)$/i.test(arg)) ? 'ready' : 'unconfirmed';
 }
 
-export function recoveryStatus(world, machine, history) {
+export function recoveryStatus(world, machine, history, disabled = new Set()) {
   const documents = world.docs.filter(doc => machine === undefined || doc.machine === machine);
   const terminals = new Map(world.terminals.map(terminal => [terminal.address, terminal]));
   const panes = [];
@@ -179,16 +205,16 @@ export function recoveryStatus(world, machine, history) {
         : terminal.state === 'finished' ? 'finished'
           : terminal.raw?.keep === true ? 'kept'
             : terminal.raw?.keep === false ? 'not_kept' : 'unknown';
-      const shell = status === 'kept' && shellAfterAgent(world, terminal, history);
+      const shell = status === 'kept' && shellAfterAgent(world, terminal, history, disabled);
       const key = shell && shell !== 'busy' ? binding(world, terminal) : null;
-      const picker = shell === 'ready' && pickers.get(history.get(key)?.picker);
+      const picker = shell === 'ready' && pickers.get(history.get(key)?.agent);
       panes.push({
         manualCommand: picker?.command ?? null,
         binding: key, shellPid: key ? terminal.raw.pid : null,
         machine: doc.machine, connected, coreVersion, spaceId: space.id, tabId: tab.id, paneId: node.id,
         space: space.name || space.folder || 'Untitled Space',
         address, status: shell === 'busy' ? 'busy' : shell ? 'shell' : status,
-        harness: available && status !== 'finished' ? terminal?.status?.app || null : null,
+        harness: available && status !== 'finished' && !disabled.has(agentFor(terminal?.status?.app) ?? 'other') ? terminal?.status?.app || null : null,
         reason: shell === 'busy' ? 'Another process is in the foreground. Check it before resuming a conversation.'
           : shell === 'unconfirmed' ? 'A shell reopened. Check what is running before resuming a conversation.'
           : picker ? `A shell reopened. Run this in the pane to choose your ${picker.name} conversation.`
@@ -209,7 +235,7 @@ export function recoveryStatus(world, machine, history) {
 export function checkPane(ctx, pane, dismiss) {
   if (ctx.signal.aborted || !pane.binding) return;
   const world = ctx.api.getState().world;
-  const current = recoveryStatus(world, pane.machine, observations.get(ctx)?.history).find(row =>
+  const current = recoveryStatus(world, pane.machine, observations.get(ctx)?.history, disabledAgents(ctx)).find(row =>
     row.binding === pane.binding && row.shellPid === pane.shellPid && row.address === pane.address &&
     row.spaceId === pane.spaceId && row.tabId === pane.tabId && row.paneId === pane.paneId);
   if (!current) return;
@@ -224,7 +250,7 @@ function RecoveryPanel({ ctx, dismiss }) {
   const world = ctx.api.useWorld();
   const state = observations.get(ctx);
   const persisted = ctx.React.useSyncExternalStore(state.subscribe, state.persisted);
-  const panes = recoveryStatus(world, undefined, state.history);
+  const panes = recoveryStatus(world, undefined, state.history, disabledAgents(ctx));
   return ctx.html`<div>
     ${!persisted && ctx.html`<p role="status">Plug cannot save recovery hints. New hints are available only in this window until the plugin reloads. Core terminal recovery is unchanged.</p>`}
     ${panes.length ? ctx.html`<${RecoveryList} ctx=${ctx} panes=${panes} onCheck=${dismiss && (pane => checkPane(ctx, pane, dismiss))} />`
@@ -232,9 +258,25 @@ function RecoveryPanel({ ctx, dismiss }) {
   </div>`;
 }
 
+function RecoverySettings({ ctx }) {
+  const settings = ctx.api.useSettings();
+  // Apply changes even when no new terminal snapshot arrives.
+  ctx.React.useEffect(() => observations.get(ctx)?.refresh(), [ctx, settings]);
+  return ctx.html`<div className="plug-settings-pad plug-hint">
+    Turn off an agent to clear its recovery hints and let another plugin handle it.
+    This does not change automatic recovery by herdr-core.
+  </div>`;
+}
+
 export default {
   start,
+  settings: [...agents].map(([key, label]) => ({ key, label, type: 'boolean', default: true })),
   panels: {
+    guidance: {
+      slot: 'settings.plugin',
+      title: 'Recovery hints',
+      render: ctx => ctx.html`<${RecoverySettings} ctx=${ctx} />`,
+    },
     recovery: {
       slot: 'plugin.info',
       title: 'Terminal recovery',

@@ -121,6 +121,29 @@ try {
     assert.ok(await ev("$('dialog .plug-modal-body').scrollWidth <= $('dialog .plug-modal-body').clientWidth"));
     await cdp.screenshot(join(run.screensDir,'storage-'+width+'.png'));
   }
+  await ev("$('dialog .plug-modal-close').click()");
+  const gear = "$('[data-plugin-id=session-restoration] .plug-plugin-gear')";
+  const codex = "$('[data-setting-key=codex] input')";
+  for (const enabled of [false, true]) {
+    await cdp.waitFor('!!' + gear);
+    await ev(gear + '.click()');
+    await cdp.waitFor('!!' + codex);
+    assert.equal(await ev(codex + '.checked'), !enabled);
+    await ev(codex + '.click()');
+    await cdp.waitFor(codex + '.checked === ' + enabled);
+    assert.equal(await ev("$('[data-setting-key=claude] input').checked"), true);
+    if (!enabled) for (const [width,height] of [[1280,800],[440,540]]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+      await sleep(150);
+      await cdp.screenshot(join(run.screensDir,'settings-'+width+'.png'));
+    }
+    await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Back to plugins')).click()");
+    await cdp.waitFor('!!' + button);
+    await ev(button + '.click()');
+    await cdp.waitFor("$('dialog[open] li')?.textContent.includes('Enabled')");
+    assert.equal(await ev("$('dialog[open] li').textContent.includes('codex-cli')"), enabled);
+    await ev("$('dialog .plug-modal-close').click()");
+  }
   assert.equal(readFileSync(file, 'utf8'), '{invalid fixture');
 } finally {
   try { await host?.close(); } finally { stopIsolatedCore(run); }

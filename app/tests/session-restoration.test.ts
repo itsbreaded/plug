@@ -48,6 +48,53 @@ function fixture() {
   return { peer, terminal, world, history, update, row };
 }
 
+it.each([
+  ['codex', 'herdr:openai-codex'], ['claude', 'Claude Code'], ['pi', 'Pi'],
+  ['omp', 'oh-my-pi'], ['mastracode', 'MastraCode'], ['other', 'private-name'],
+])('allows independent recovery opt-out for %s', async (key, app) => {
+  const { world, terminal, history, update } = fixture();
+  expect(plugin.settings).toContainEqual(expect.objectContaining({ key, default: true }));
+  terminal.status = { app };
+  update();
+  const disabled = new Set([key]);
+  expect(recoveryStatus(world, 'peer', history, disabled)[0]).toMatchObject({ status: 'kept', harness: null });
+  const onWorld = vi.fn();
+  const set = vi.fn(async (_value: unknown) => {});
+  let enabled = true;
+  const ctx = { signal: new AbortController().signal,
+    getSetting: (name: string) => enabled || name !== key,
+    storage: { get: async () => undefined, set },
+    api: { bridge: { onWorld }, getState: () => ({ world }), listSpaces: vi.fn(() => []) } };
+  await plugin.start(ctx);
+  const saved = set.mock.calls[0][0];
+  terminal.status = null;
+  terminal.raw.pid++;
+  const snapshot = recoveryStatus(world, 'peer', history)[0];
+  expect(snapshot.binding).toBeTruthy();
+  enabled = false;
+  checkPane(ctx, snapshot, vi.fn());
+  expect(ctx.api.listSpaces).not.toHaveBeenCalled();
+  expect(recoveryStatus(world, 'peer', history, disabled)[0]).toMatchObject({ binding: null, manualCommand: null });
+  world.connected = false;
+  onWorld.mock.calls[0][0](world);
+  expect(set).toHaveBeenLastCalledWith({ version: 1, entries: [] });
+  set.mockClear();
+  await plugin.start({ ...ctx, storage: { get: async () => saved, set } });
+  expect(set).toHaveBeenCalledWith({ version: 1, entries: [] });
+  world.connected = true;
+  terminal.status = { app };
+  expect(observe(world, history, disabled)).toBe(true);
+  expect(history.size).toBe(0);
+  terminal.status = { app: key === 'claude' ? 'codex' : 'claude' };
+  expect(observe(world, history, disabled)).toBe(true);
+  expect(history.size).toBe(1);
+  terminal.status = { app };
+  observe(world, history, disabled);
+  expect(history.size).toBe(0);
+  update();
+  expect(history.size).toBe(1);
+});
+
 it('distinguishes a shell fallback from an intentional exit and clears on a fresh report', () => {
   const { terminal, peer, world, update, row, history } = fixture();
   expect(update()).toBe(true);
@@ -134,7 +181,7 @@ it.each([
     terminal.status = null;
     terminal.raw.foreground = { pid: terminal.raw.pid, name: 'pwsh', argv: ['pwsh'] };
     onWorld.mock.calls[0][0](world);
-    const history = new Map([['["local","first","t1",123]', { pid: 10, picker: 'codex' }]]);
+    const history = new Map([['["local","first","t1",123]', { pid: 10, agent: 'codex' }]]);
     checkPane(ctx, recoveryStatus(world, 'peer', history)[0], vi.fn());
     expect(focusPane).toHaveBeenCalledWith('key', 'tab', 'p');
     expect(storage.set).not.toHaveBeenCalled();
