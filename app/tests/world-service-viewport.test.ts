@@ -99,6 +99,34 @@ describe('ordered grid negotiation', () => {
     });
 });
 
+describe('foreground process updates', () => {
+  it.each(['t1', 'peer/t1'])('tracks %s before the next poll and across a pending refresh', async address => {
+    const { service, internals, client } = createService();
+    const machine = address === 't1' ? null : 'peer';
+    const leader = { pid: 42, name: 'codex', argv: ['codex'], cwd: '/project' };
+    const terminal = { address, machine, id: 't1', labels: {}, created_ms: 1, state: 'live', cwd: '/old' };
+    Object.assign(service.getSnapshot(), { connected: true, coreId: 'core', terminals: [terminal],
+      machines: [{ name: 'peer', connected: true, raw: { id: 'peer-id' } }] });
+    const doc = Promise.withResolvers<unknown>();
+    client.request.mockImplementation(async method => method === 'doc.get' ? doc.promise :
+      { machines: [{ name: 'peer', state: 'connected', id: 'peer-id' }], terminals: [terminal] });
+    const send = (data: unknown) => internals.onStatusData(1, Buffer.from(JSON.stringify({
+      method: 'event', params: { type: 'foreground', terminal: address, data },
+    }) + '\n'));
+    const polling = service.refresh();
+    send(leader);
+    const current = () => service.getSnapshot().terminals[0];
+    expect(current()).toMatchObject({ cwd: '/project', raw: { foreground: leader } });
+    send({ ...leader, pid: -1 });
+    expect(current()?.raw).toMatchObject({ foreground: leader });
+    send(null);
+    expect(current()).toMatchObject({ cwd: '/project', raw: { foreground: null } });
+    doc.resolve({ value: { spaces: [] } });
+    await polling;
+    expect(current()).toMatchObject({ cwd: '/project', raw: { foreground: null, last_cwd: '/project' } });
+  });
+});
+
 describe('core reconnection', () => {
   it('discards an already closed status subscription and its early reports', async () => {
     const { internals, client } = createService();

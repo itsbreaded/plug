@@ -52,6 +52,8 @@ export interface StreamMeta {
 }
 
 interface TerminalFacts {
+  foreground?: Record<string, unknown> | null;
+  lastCwd?: string;
   status?: Record<string, unknown>;
   turn?: number;
   title?: string;
@@ -483,10 +485,11 @@ export class WorldService extends EventEmitter {
     const acceptsStatus = !!update && (since ?? 0) >= (terminal.status_ms ?? 0);
     const turn = facts.turn === undefined ? terminal.turn : Math.max(terminal.turn ?? 0, facts.turn);
     const title = facts.title ?? terminal.title;
-    if (!acceptsStatus && turn === terminal.turn && title === terminal.title) return terminal;
+    if (!acceptsStatus && turn === terminal.turn && title === terminal.title && facts.foreground === undefined) return terminal;
     return {
       ...terminal,
       title,
+      ...(facts.lastCwd ? { cwd: facts.lastCwd } : {}),
       ...(acceptsStatus ? {
         status: isRecord(update.status) ? update.status as TerminalStatus : null,
         status_ms: since,
@@ -495,6 +498,8 @@ export class WorldService extends EventEmitter {
       raw: {
         ...raw,
         ...(acceptsStatus ? update : {}),
+        ...(facts.foreground !== undefined ? { foreground: facts.foreground } : {}),
+        ...(facts.lastCwd ? { last_cwd: facts.lastCwd } : {}),
         title,
         turn,
       },
@@ -513,10 +518,19 @@ export class WorldService extends EventEmitter {
         continue;
       }
       const event = message.params;
-      if (message.method !== 'event' || !isRecord(event) || typeof event.terminal !== 'string' ||
-          !isRecord(event.data)) continue;
+      if (message.method !== 'event' || !isRecord(event) || typeof event.terminal !== 'string') continue;
       let facts: TerminalFacts;
-      if (event.type === 'title' && typeof event.data.title === 'string') facts = { title: event.data.title };
+      if (event.type === 'foreground') {
+        const leader = event.data;
+        if (leader === null) facts = { foreground: null };
+        else if (isRecord(leader) && typeof leader.pid === 'number' && Number.isSafeInteger(leader.pid) && leader.pid > 0 &&
+            typeof leader.name === 'string' && typeof leader.cwd === 'string' &&
+            Array.isArray(leader.argv) && leader.argv.every(arg => typeof arg === 'string')) {
+          // Keep the last folder even when the process exits during the same poll.
+          facts = { foreground: leader, ...(leader.cwd ? { lastCwd: leader.cwd } : {}) };
+        } else continue;
+      } else if (!isRecord(event.data)) continue;
+      else if (event.type === 'title' && typeof event.data.title === 'string') facts = { title: event.data.title };
       else if (event.type === 'status') facts = { status: event.data };
       else if (event.type === 'turn' && typeof event.data.turn === 'number') facts = { turn: event.data.turn };
       else continue;
