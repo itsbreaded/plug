@@ -19,6 +19,15 @@ const filesGit = plugin('files-git', {
   'files-git-image': () => import('./views/files-git-image/index.mjs'),
   'files-git-notes': () => import('./views/files-git-notes/index.mjs'),
 }, 'files-git', [
+  ...Object.entries({
+    toggle: 'Toggle Files & Git',
+    focus: 'Focus Files & Git',
+    expand: 'Toggle Expanded View',
+    detach: 'Detach Window',
+    dock: 'Dock Window',
+    settings: 'Open Settings',
+    refresh: 'Refresh',
+  }).map(([action, title]) => ({ title: 'Files & Git: ' + title, command: 'files-git.' + action })),
   { title: 'Preview HTML in Files & Git', command: 'files-git.browser-preview', words: 'html browser preview pane' },
   { title: 'Close HTML preview', command: 'files-git.browser-close', words: 'html browser preview pane' },
 ]);

@@ -1,6 +1,6 @@
 // Chromium skips font faces declared inside an editor shadow root.
 let icons;
-export function editorStyles(css) {
+export function editorStyles(css, doc = document) {
   if (!icons && ![...document.fonts].some(font => font.family === 'codicon')) {
     const source = css.match(/@font-face\{font-family:codicon;[^}]*?src:(url\([^)]+\))/)?.[1];
     if (source) {
@@ -9,6 +9,7 @@ export function editorStyles(css) {
       icons.load().catch(error => console.warn('Files & Git icons unavailable', error));
     }
   }
+  if (icons && doc !== document) doc.fonts.add(icons);
   return css;
 }
 

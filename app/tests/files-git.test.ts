@@ -200,7 +200,10 @@ it('reads Git metadata while waiting for the index, then runs status once after 
 it('exposes only native Files & Git workspace and preview commands', () => {
   expect(Object.keys(filesGit.panels)).toEqual(['files-git']);
   expect(filesGit.panels['files-git'].slot).toBe('workspace.right');
-  expect(Object.keys(filesGit.commands)).toEqual(['files-git.browser-preview', 'files-git.browser-close']);
+  const ids = ['toggle', 'focus', 'expand', 'detach', 'dock', 'settings', 'refresh', 'browser-preview', 'browser-close']
+    .map(action => 'files-git.' + action);
+  expect(Object.keys(filesGit.commands)).toEqual(ids);
+  expect(filesGit.palette.map(({ command }) => command)).toEqual(ids);
 });
 
 it('copies prior Files & Git preferences once without replacing new choices or reviving removed values', () => {

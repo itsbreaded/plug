@@ -21,26 +21,30 @@ export function sourceEditor(React) {
       ref.current = {
         focus() { focus = true; element.focus(); },
         blur() { focus = false; element.blur(); },
+        ownerDocument: element.ownerDocument,
         contains: target => element.contains(target),
         setSelectionRange(start, end) { selection = [start, end]; },
       };
       import('./generated/engine.js').then(engine => {
         if (cancelled) return;
         const shadow = element.shadowRoot ?? element.attachShadow({ mode: 'open' });
-        const style = document.createElement('style');
-        style.textContent = editorStyles(engine.css);
-        const container = document.createElement('div');
+        const doc = element.ownerDocument;
+        engine.prepareWindow(doc.defaultView);
+        const style = doc.createElement('style');
+        style.textContent = editorStyles(engine.css, doc);
+        const container = doc.createElement('div');
         container.style.cssText = 'position:absolute;inset:0';
         shadow.replaceChildren(style, container);
         const editor = engine.mount(container, state, value =>
           latest.current.onChange({ target: { value } }));
         instance.current = editor;
+        editor.ownerDocument = doc;
         editor.contains = target => element.contains(target);
         if (state.element === ref.current) state.element = editor;
         ref.current = editor;
         update(editor, element);
         if (selection) editor.setSelectionRange(...selection);
-        if (focus && document.activeElement === element) editor.focus();
+        if (focus && doc.activeElement === element) editor.focus();
       }).catch(error => {
         if (cancelled) return;
         console.error('Files & Git editor unavailable', error);

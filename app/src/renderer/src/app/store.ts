@@ -1157,6 +1157,11 @@ export class Kernel {
           this.applyLayoutCss('');
           void this.reconcileTheme();
         },
+        openWorkspace: (contributionId, itemId) => {
+          signal.throwIfAborted();
+          if (this.plugins.get(pluginId)?.ctx.signal !== signal || this.state.layoutPreview) return false;
+          return this.openWorkspacePanel({ pluginId, contributionId, itemId }, 'right');
+        },
         openOverlay: (contributionId) => {
           signal.throwIfAborted();
           if (!this.state.layout?.pluginSlots?.includes('workspace.overlay') ||
@@ -1616,25 +1621,30 @@ export class Kernel {
     return out;
   }
 
+  private openWorkspacePanel(ref: PluginViewRef, placement: WorkspacePlacement): boolean {
+    const layout = this.state.layout;
+    const workspace = (layout?.Component as LayoutAutomation | undefined)?.workspacePane;
+    const slot = placement === 'tab' ? 'workspace.tab' : 'workspace.right';
+    const [panel] = this.getPluginPanels(slot, {}, ref);
+    if (!workspace || !layout?.pluginSlots?.includes(slot) || !panel || this.state.overlay) return false;
+    // Commands can address the new panel as soon as the Layout commits.
+    flushSync(() => workspace.open(panel.view, placement));
+    return true;
+  }
+
   private workspacePane(method: string, params: Record<string, unknown>) {
     const layout = this.state.layout;
     const component = layout?.Component as LayoutAutomation | undefined;
-    const workspace = component?.workspacePane;
     const opening = method === 'plugin.pane.open';
     const closing = method === 'plugin.pane.close';
     const matches = (view: PluginViewRef) => view.pluginId === params.owner &&
       view.contributionId === params.contribution && view.itemId === params.itemId;
     if (opening) {
-      const placement = params.placement as WorkspacePlacement;
-      const slot = placement === 'tab' ? 'workspace.tab' : 'workspace.right';
-      const [panel] = this.getPluginPanels(slot, {}, {
+      if (!this.openWorkspacePanel({
         pluginId: String(params.owner), contributionId: String(params.contribution), itemId: params.itemId as string | undefined,
-      });
-      if (!workspace || !layout?.pluginSlots?.includes(slot) || !panel || this.state.overlay) {
+      }, params.placement as WorkspacePlacement)) {
         throw new AutomationError('unavailable', 'Workspace panel is unavailable');
       }
-      // Read the mounted instance after the Layout commits, including its focus target.
-      flushSync(() => workspace.open(panel.view, placement));
     }
     const current = component?.workspacePane?.current;
     if (!current || !current.element.isConnected ||

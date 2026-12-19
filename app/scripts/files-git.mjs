@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { raceSave } from './files-git-save-race.mjs';
-import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
+import { appDir, Cdp, prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-files-git' });
 run.env.PLUG_BACKGROUND_TEST = '1';
@@ -41,7 +41,23 @@ let core, host;
 try {
   const startup = Date.now();
   core = await startIsolatedCore(run);
-  host = await launchApp(run, { packaged: process.argv[2] });
+  // Substitute only the OS modal. Exercise the picker IPC and persisted panel preferences.
+  const entry = join(run.runDir, 'files-picker.cjs');
+  const picked = join(run.workDir, 'cards-' + 'long-'.repeat(16));
+  const cancelled = join(run.runDir, 'picker-cancelled');
+  if (!process.argv[2]) {
+    fs.mkdirSync(picked);
+    fs.writeFileSync(entry, `
+      let first = true;
+      require('electron').dialog.showOpenDialog = async () => {
+        if (first) { first = false; return { canceled: false, filePaths: [${JSON.stringify(picked)}] }; }
+        require('node:fs').writeFileSync(${JSON.stringify(cancelled)}, 'cancel');
+        return { canceled: true, filePaths: [] };
+      };
+      require(${JSON.stringify(join(appDir, 'out/main/index.js'))});
+    `);
+  }
+  host = await launchApp(run, process.argv[2] ? { packaged: process.argv[2] } : { entry });
   const { cdp } = host;
   const wait = expression => cdp.waitFor('!!(' + expression + ')', { label: expression, timeoutMs: 8500 });
   await cdp.evaluate("window.plug.action('space.new',{name:'Files',folder:" + JSON.stringify(run.workDir) + "})");
@@ -53,9 +69,55 @@ try {
   assert.equal(await cdp.evaluate(`document.querySelectorAll('[aria-label="Files & Git"]').length`), 1);
   console.log('Core and app startup (ms)', Date.now() - startup);
   await wait('window.__plug.kernel.getActiveContext().address');
+  const select = id => `document.querySelector('[data-files-id="${id}"]')`;
+  const palette = async name => {
+    await cdp.evaluate("window.__plug.kernel.getApi().openOverlay('palette');true");
+    const item = `[...document.querySelectorAll('.plug-palette-item')].find(el => el.firstChild.textContent === ${JSON.stringify('Files & Git: ' + name)})`;
+    await wait(item);
+    await cdp.evaluate(item + '.click()');
+    await wait("!document.querySelector('.plug-palette-item')");
+  };
+  await cdp.evaluate(`{
+    const open = window.open.bind(window);
+    window.open = (...args) => window.filesChild = open(...args);
+  }`);
+  const external = expression => expression.replace('document.', 'window.filesChild?.document?.');
+  const panel = select('files-git');
+  await palette('Focus Files & Git');
+  await wait(panel + '?.contains(document.activeElement)');
+  await palette('Toggle Expanded View');
+  await wait("document.querySelector('.plug-dock.expanded')");
+  await palette('Toggle Expanded View');
+  await wait("!document.querySelector('.plug-dock.expanded')");
+  await palette('Toggle Files & Git');
+  await wait('!' + panel);
+  await palette('Open Settings');
+  const settings = select('panel-settings');
+  await wait(settings + '?.contains(document.activeElement)');
+  const interval = select('setting-refreshSeconds');
+  await cdp.evaluate(`${interval}.value = '15'; ${interval}.dispatchEvent(new Event('change', { bubbles: true }))`);
+  if (!process.argv[2]) {
+    const choose = select('setting-vault') + '.click()';
+    await cdp.evaluate(choose);
+    await wait(settings + ".textContent.includes('cards-long-')");
+    await cdp.evaluate(choose);
+    for (let i = 0; i < 50 && !fs.existsSync(cancelled); i++) await sleep(100);
+    assert.ok(fs.existsSync(cancelled));
+  }
+  for (const [width, theme] of [[1280, 'light'], [680, 'dark']]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
+    await cdp.evaluate(`window.__plug.setSettings({theme:"${theme}"})`);
+    await sleep(350);
+    assert.equal(await cdp.evaluate(interval + '.value'), '15');
+    assert.ok(await cdp.evaluate(settings + '.scrollWidth <= ' + settings + '.clientWidth'));
+    if (!process.argv[2]) assert.ok(await cdp.evaluate(settings + ".textContent.includes('cards-long-')"));
+    await cdp.screenshot(join(run.screensDir, 'settings-' + width + '.png'));
+  }
+  await cdp.evaluate(select('settings-close') + '.click()');
+  await palette('Toggle Files & Git');
+  await wait('!' + panel);
   const started = Date.now();
   await cdp.evaluate(button + '.click()');
-  const select = id => `document.querySelector('[data-files-id="${id}"]')`;
   const tree = select('source-tree');
   await wait(select('source-unpushed'));
   console.log('Source ready (ms)', Date.now() - started);
@@ -116,6 +178,24 @@ try {
   await cdp.evaluate("window.plug.sendInput(window.__plug.kernel.getActiveContext().address, [...new TextEncoder().encode('echo files-ready\\r')])");
   await wait(select('git-diff-rows') + "?.shadowRoot?.textContent.includes('icon')");
   console.log('Cold review (ms)', Date.now() - firstReview);
+  await palette('Detach Window');
+  const diff = select('git-diff-rows') + "?.shadowRoot?.textContent.includes('icon')";
+  await wait(external(diff));
+  await wait('!' + panel);
+  await palette('Focus Files & Git');
+  await wait(external(panel) + '?.contains(window.filesChild.document.activeElement)');
+  await cdp.evaluate(external(select('workspace-settings')) + '.click()');
+  await wait(external(settings));
+  const background = 'window.filesChild.getComputedStyle(' + external(settings) + ').backgroundColor';
+  const dark = await cdp.evaluate(background);
+  await cdp.evaluate("window.__plug.setSettings({theme:'light'})");
+  await wait(background + ' !== ' + JSON.stringify(dark));
+  await cdp.evaluate("window.__plug.setSettings({theme:'dark'})");
+  await wait(background + ' === ' + JSON.stringify(dark));
+  await cdp.evaluate(external(select('settings-close')) + '.click()');
+  await palette('Dock Window');
+  await wait(diff);
+  await wait('window.filesChild.closed');
   await wait("document.querySelector('.wterm')?.textContent.includes('files-ready')");
   await click('source-list-back');
   await click('mode-History');
@@ -199,6 +279,29 @@ try {
   await cdp.key('t', 'KeyT', 84);
   await wait(text + "?.includes('test')");
   console.log('Four typed keys (ms)', Date.now() - typing);
+  await palette('Refresh');
+  await click('workspace-detach');
+  await wait(external(source));
+  const pages = await (await fetch(`http://127.0.0.1:${host.cdpPort}/json/list`)).json();
+  const child = new Cdp(pages.find(page => page.type === 'page' && page.url === 'about:blank').webSocketDebuggerUrl);
+  await child.connect();
+  try {
+    await child.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await child.send('Emulation.setDeviceMetricsOverride', { width: 960, height: 760, deviceScaleFactor: 1, mobile: false });
+    await wait(external(text) + "?.includes('testconst')");
+    const box = await child.evaluate(target + '.getBoundingClientRect().toJSON()');
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await child.send('Input.dispatchMouseEvent', { type, x: box.x + 8, y: box.y + 8, button: 'left', clickCount: 1 });
+    await child.key('Home', 'Home', 36, { modifiers: 2, ctrlKey: true });
+    await child.key('x', 'KeyX', 88);
+    await wait(external(text) + "?.includes('xtestconst')");
+    await child.key('z', 'KeyZ', 90, { modifiers: 2, ctrlKey: true });
+    await wait('!' + external(text) + "?.includes('xtestconst')");
+  } finally { child.close(); }
+  await cdp.evaluate('window.filesChild.close()');
+  await wait(text + "?.includes('testconst')");
+  assert.equal(fs.readFileSync(file, 'utf8'), initial);
+  console.log('PASS: panel palette, detached diff and unsaved draft');
   const openFile = async name => {
     const back = `document.querySelector('[data-files-id="explorer-list-back"]')`;
     await wait(back);
@@ -369,7 +472,15 @@ try {
   await openFile('binary.txt');
   await wait("document.body.innerText.includes('Binary file')");
   const toggle = "window.__plug.kernel.getApi().toggleMod('plugin','files-git')";
+  await palette('Detach Window');
+  await wait(external(panel));
+  await cdp.evaluate(external(select('workspace-dock')) + '.click()');
+  await wait(panel);
+  await wait('window.filesChild.closed');
+  await palette('Detach Window');
+  await wait(external(panel));
   await cdp.evaluate(toggle);
+  await wait('window.filesChild.closed');
   await wait('!' + button);
   await wait("![...document.fonts].some(f=>f.family==='codicon')");
   await wait("!document.querySelector('[data-files-git]')");
@@ -396,8 +507,15 @@ try {
   assert.deepEqual(await host.cdp.evaluate(plugins + '.map(p => p.source)'), ['bundled']);
   await host.cdp.evaluate(`if (${button}.getAttribute('aria-pressed') !== 'true') ${button}.click()`);
   await host.cdp.waitFor(`!!${explorer}`);
-  console.log('PASS: bundled activation across restart');
+  await host.cdp.evaluate(`(${select('workspace-settings')} ?? ${select('workspace-more')}).click()`);
+  await host.cdp.waitFor(`!!(${settings} || ${select('more-settings')})`);
+  await host.cdp.evaluate(select('more-settings') + '?.click()');
+  await host.cdp.waitFor(interval + "?.value === '15'");
+  if (!process.argv[2]) assert.ok(await host.cdp.evaluate(settings + ".textContent.includes('cards-long-')"));
+  console.log('PASS: bundled activation and panel settings across restart');
 } catch (error) {
+  console.error(await host?.cdp.evaluate('document.activeElement.outerHTML.slice(0,150)'));
+  console.error(await host?.cdp.evaluate('!window.filesChild?.closed && window.filesChild?.document.body.innerText.slice(-400)'));
   console.error(await host?.cdp.evaluate(`document.querySelector('[data-files-id="git-file-source"]')?.shadowRoot?.querySelector('.view-lines')?.textContent`));
   console.error(await host?.cdp.evaluate('document.body.innerText.slice(-450)'));
   console.error(host?.getOutput().err.split('\n').filter(line => /Error|Uncaught|Warning|missing/i.test(line)).map(l=>l.slice(0,220)).slice(-16));

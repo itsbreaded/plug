@@ -542,7 +542,7 @@ export async function mount(ctx, cx, root, placement, services) {
     cleanup?.();
   };
   function focusDialog(el) {
-    if (el && !el.contains(document.activeElement)) el.focus();
+    if (el && !el.contains(el.ownerDocument.activeElement)) el.focus();
   }
   function openChild(mod, properties) {
     if (!/^[\w-]+$/.test(mod) || (placement.depth ?? 0) >= 6) throw Error('Invalid or recursive overlay');
@@ -582,7 +582,8 @@ export async function mount(ctx, cx, root, placement, services) {
   }
   const api = {
     checking: () => false,
-    window: () => guestWindow(),
+    window: () => guestWindow(placement.panelWindow?.child?.document),
+    panelWindow: () => placement.panelWindow,
     layout: () => placement.tree?.root ?? layout,
     spaces,
     panes,
@@ -787,7 +788,7 @@ export async function mount(ctx, cx, root, placement, services) {
     }
     return icons.get(path);
   }
-  const ui = controls(ctx, cx, icon, libraries(ctx));
+  const ui = controls(ctx, cx, icon, libraries(ctx), () => placement.panelWindow?.child?.document ?? document);
 
   const View = await create({
     imageUrl: path => cache.urls.get(cache.home + '/' + path) ?? placement.parentImages?.get(path),

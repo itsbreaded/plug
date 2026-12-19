@@ -9,7 +9,7 @@ function target() {
       if (this.element) this.element.focus();
       else this.pendingFocus = true;
     },
-    is_focused() { return !!this.element?.contains(document.activeElement); },
+    is_focused() { return !!this.element?.contains(this.element.ownerDocument.activeElement); },
     offset() { return { x: this.element?.scrollLeft || 0, y: this.element?.scrollTop || 0 }; },
     viewport_size() { return { width: this.element?.clientWidth || 0, height: this.element?.clientHeight || 0 }; },
     content_size() { return { width: this.element?.scrollWidth || 0, height: this.element?.scrollHeight || 0 }; },
@@ -24,16 +24,16 @@ function target() {
   };
 }
 
-export function controls(ctx, cx, icon, libraries) {
+export function controls(ctx, cx, icon, libraries, getDocument) {
   const { React } = ctx;
   const { createElement: h, cloneElement, useLayoutEffect, useRef } = React;
   const { Group, Panel, Separator, useMeasure, useVirtualizer } = libraries;
   cx.focus_handle = target;
   function cycle(delta) {
-    const active = document.activeElement;
+    const active = getDocument().activeElement;
     const panel = active?.closest('[data-files-git]');
     if (!panel) return;
-    const items = [...panel.querySelectorAll('input,textarea,button,[tabindex]')]
+    const items = [...panel.querySelectorAll('input,textarea,select,button,[tabindex]')]
       .filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length);
     items[(items.indexOf(active) + delta + items.length) % items.length]?.focus();
   }
@@ -152,8 +152,9 @@ export function controls(ctx, cx, icon, libraries) {
     return el => {
       if (!el) return;
       const listener = e => { if (!el.contains(e.target)) cx.invoke(fn, {}, e); };
-      document.addEventListener('mousedown', listener, true);
-      return () => document.removeEventListener('mousedown', listener, true);
+      const doc = el.ownerDocument;
+      doc.addEventListener('mousedown', listener, true);
+      return () => doc.removeEventListener('mousedown', listener, true);
     };
   }
 

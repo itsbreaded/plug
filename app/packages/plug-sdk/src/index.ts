@@ -368,6 +368,8 @@ export interface PluginContext {
       create: (api: LayoutPluginApi, close: () => void) => import('react').ComponentType,
       theme?: ThemeTokens,
     ): void;
+    /** Reveal this plugin's right panel in the active Layout. */
+    openWorkspace(contributionId: string, itemId?: string): boolean;
     openOverlay(contributionId: string): boolean;
     closeOverlay(): void;
   };
@@ -447,6 +449,8 @@ export interface PluginPlacement {
   dismiss?(): void;
   itemId?: string;
   dock?: {
+    /** Retain the mounted panel outside the dock until it returns. */
+    setDetached?(focus: (() => void) | null, restore?: boolean): void;
     expanded: boolean;
     expand(value: boolean): void;
     close(): void;

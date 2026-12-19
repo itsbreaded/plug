@@ -2491,7 +2491,7 @@ export default function createLayout(api) {
     </div>`;
   }
 
-  function RightDock({ view, active, expanded, expand, close, narrow, panelRef }) {
+  function RightDock({ view, active, expanded, expand, close, narrow, panelRef, detached, setDetached }) {
     const [width, saveWidth] = useSavedState('plug.workspace.dockWidth', 520);
     const [preview, setPreview] = useState(null);
     const clamp = (value, parent) => Math.max(320, Math.min(value, parent.clientWidth - 260));
@@ -2508,7 +2508,7 @@ export default function createLayout(api) {
       <button className="plug-btn small" aria-label="Close tool" title="Close tool" onClick=${close}>×</button>
     </div>`;
     return html`<aside className=${'plug-dock' + (expanded ? ' expanded' : '')} aria-label=${view.title}
-      style=${{ width: (preview ?? width) + 'px' }}>
+      style=${{ width: (preview ?? width) + 'px', display: detached ? 'none' : undefined }}>
       <div className="plug-dock-grip" role="separator" aria-orientation="vertical" aria-label="Resize tool" tabIndex="0"
         onPointerDown=${e => { if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove=${move} onPointerUp=${() => { if (preview != null) saveWidth(preview); setPreview(null); }}
@@ -2521,7 +2521,7 @@ export default function createLayout(api) {
         }} />
       ${!view.unframed && header(null)}
       <div className="plug-dock-body" ref=${panelRef} tabIndex="-1">${api.renderPluginPanels('workspace.right',
-        { ...activePlacement(active), dock: { expanded, expand, close, header } }, view)}</div>
+        { ...activePlacement(active), dock: { expanded, expand, close, header, setDetached } }, view)}</div>
     </aside>`;
   }
 
@@ -4262,6 +4262,12 @@ export default function createLayout(api) {
       observer.observe(workRow.current);
       return () => observer.disconnect();
     }, []);
+    // A detached tool keeps its React identity while the dock hosts another tool.
+    const [floating, setFloating] = useState([]);
+    const detached = floating.filter(entry => tools.some(view => sameView(view, entry.view)));
+    useEffect(() => {
+      if (detached.length !== floating.length) setFloating(detached);
+    }, [detached.length, floating.length]);
     const dock = dockRef && tools.find(view => sameView(view, dockRef));
     const closeDock = () => { setDock(null); expand(false); };
     useEffect(() => { if (dockRef && !dock) closeDock(); }, [dockRef, !!dock]);
@@ -4273,6 +4279,8 @@ export default function createLayout(api) {
       [panel?.pluginId, panel?.contributionId, panel?.itemId, !!dock, selectedPlugin && activeTabKey]);
     const closeTool = () => { setSelectedView(null); closeDock(); };
     const showTool = (view, placement) => {
+      const external = detached.find(entry => sameView(entry.view, view));
+      if (external) return external.focus();
       if (placement === 'tab') {
         closeDock();
         if (!sameView(view, selectedPlugin)) setSelectedView({ view, tabKey: activeTabKey });
@@ -4281,6 +4289,14 @@ export default function createLayout(api) {
         setDock(view);
         expand(placement === 'zoomed');
       }
+    };
+    const setDetached = (view, focus, restore = true) => {
+      setFloating(entries => {
+        const rest = entries.filter(entry => !sameView(view, entry.view));
+        return focus ? [...rest, { view, focus }] : rest;
+      });
+      if (focus) closeDock();
+      else if (restore) { setSelectedView(null); setDock(view); expand(false); }
     };
     const openTool = view => {
       if (sameView(view, panel)) closeTool();
@@ -4521,7 +4537,11 @@ export default function createLayout(api) {
             ${api.renderPluginPanels('workspace.tab', activePlacement(active), selectedPlugin)}
           </div>` : null}
           </div>
-          ${dock && html`<${RightDock} panelRef=${panelRef} view=${dock} narrow=${narrow} active=${active} expanded=${expanded} expand=${expand} close=${closeDock} />`}
+          ${[...detached.map(entry => entry.view), ...(dock ? [dock] : [])].map(view => html`
+            <${RightDock} key=${JSON.stringify([view.pluginId, view.contributionId, view.itemId])}
+              panelRef=${view === dock ? panelRef : null} view=${view} narrow=${narrow} active=${active}
+              detached=${view !== dock} setDetached=${(focus, restore) => setDetached(view, focus, restore)}
+              expanded=${view === dock && expanded} expand=${expand} close=${closeDock} />`)}
           </div>
           ${bottom.length ? html`<details className="plug-plugin-bottom" open><summary>Plugin panels</summary>
             <div className="plug-plugin-bottom-content">${bottom}</div>

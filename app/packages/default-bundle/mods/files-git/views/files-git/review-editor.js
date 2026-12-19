@@ -22,9 +22,11 @@ export function createReviewEditor(React) {
       import('../../generated/engine.js').then(engine => {
         if (cancelled) return;
         const root = element.shadowRoot ?? element.attachShadow({ mode: 'open' });
-        const style = document.createElement('style');
-        style.textContent = editorStyles(engine.css);
-        const container = document.createElement('div');
+        const doc = element.ownerDocument;
+        engine.prepareWindow(doc.defaultView);
+        const style = doc.createElement('style');
+        style.textContent = editorStyles(engine.css, doc);
+        const container = doc.createElement('div');
         container.style.cssText = 'position:absolute;inset:0';
         root.replaceChildren(style, container);
         cleanups.push(() => root.replaceChildren());

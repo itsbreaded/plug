@@ -167,6 +167,9 @@ export default function create(plugBindings) {
           for (;;) {
             const command = await nextCommand();
             if (command === 'focus' && !findLayoutNode(layout(), PANEL)?.hidden) this.focusPanel();
+            if (command === 'expand') this.toggleExpanded(task);
+            if (command === 'refresh') this.requestRefresh(task);
+            if (command === 'settings') this.showSettings(null, task);
             if (command === 'collapse') {
               if (findLayoutNode(layout(), 'main')?.hidden) this.setExpanded(false, task);
               else if (!findLayoutNode(layout(), PANEL)?.hidden) run('layout.hide', { id: PANEL });
@@ -510,6 +513,7 @@ export default function create(plugBindings) {
     }
 
     requestRefresh(cx) {
+      if (this.tab === 'Obsidian') return this.obsidian.reload(cx);
       if (this.tab === 'Source Control') this.view.retryDiff = true;
       this.workspace.refreshFiles();
       this.workspace.tick(cx, true);
@@ -880,7 +884,7 @@ export default function create(plugBindings) {
             'more-cards-refresh',
             'Reload cards',
             palette,
-            run((task) => this.obsidian.reload(task)),
+            run((task) => this.requestRefresh(task)),
           ),
         );
       } else {
@@ -936,8 +940,7 @@ export default function create(plugBindings) {
       rows.push(
         button('more-settings', 'Panel settings', palette, (event, task) => {
           this.popup = null;
-          this.togglePopup('settings', event, task, (cx) => cx.notify());
-          task.notify();
+          this.showSettings(event, task);
         }),
       );
       return UI.h(
@@ -969,144 +972,78 @@ export default function create(plugBindings) {
       );
     }
 
-    renderSettings(palette, placement) {
+    showSettings(event, cx) {
+      if (event) this.togglePopup('settings', event, cx, task => task.notify());
+      else {
+        this.closePopup(cx);
+        this.popup = { kind: 'settings', close: task => task.notify() };
+      }
+      this.listFocusPending = false;
+      cx.notify();
+    }
+
+    renderSettings() {
       const s = panelSettings();
-      const machineName = this.workspace.current?.on ?? null;
-      const vault = vaultFor(machineName);
-      const pick = (name, value, current, label) =>
-        button(
-          `setting-${name}-${String(value)}`,
-          label,
-          palette,
-          (_e, cx) => {
-            if (current === value) return;
-            setPanelSetting(name, value);
-            if (name === 'listLimit') {
-              for (const view of this.views.values()) view.explorer.stale = true;
-              if (this.tab === 'Explorer') this.explorer.ensure(cx);
-            } else if (name === 'folderLimit') {
-              this.directoryCache.clear();
-              if (this.directoryTarget) this.loadDirectorySuggestions(cx);
-            }
-          },
-          current === value,
-        );
-      const row = (label, options) =>
-        UI.h(
-          'div',
-          { style: { display: 'flex', gap: 4, alignItems: 'center' } },
-          UI.h('div', { style: { width: 72, flex: 'none', fontSize: 11, color: palette.muted } }, label),
-          options,
-        );
-      return UI.h(
-        'div',
-        {
-          'data-files-id': 'panel-settings',
-          onMouseDown: UI.bind((event, cx) => {
-            this.trackPress(event);
-            cx.stop_propagation();
-          }, 'left'),
-          onWheel: UI.bind((_e, cx) => cx.stop_propagation()),
-          style: {
-            display: 'flex',
-            flexDirection: 'column',
-            position: 'absolute',
-            left: placement.left,
-            top: placement.top,
-            width: placement.width,
-            border: '1px solid',
-            borderColor: palette.accent,
-            borderRadius: 6,
-            background: palette.popover,
-            padding: 8,
-            gap: 6,
-          },
-        },
-        UI.h('div', { style: { fontSize: 10.5, color: palette.dim } }, 'Panel settings'),
-        row('Cards folder', [
-          button(
-            'setting-vault',
-            vault ? 'Change…' : 'Choose…',
-            palette,
-            (event, cx) => this.chooseVault(cx, event),
-            false,
-            'Choose the Markdown cards folder',
-          ),
-          ...(vault
-            ? [
-                button(
-                  'setting-vault-clear',
-                  'Clear',
-                  palette,
-                  (_e, cx) => {
-                    setVaultFolder(machineName, '');
-                    this.obsidian.vaultChanged(cx);
-                    cx.notify();
-                  },
-                  false,
-                  'Forget the Markdown cards folder for this machine',
-                ),
-              ]
-            : []),
-        ]),
-        UI.h(
-          'div',
-          {
-            title: vault
-              ? `${vault}${machineName ? ` on ${machineName}` : ''}`
-              : 'No Markdown cards folder for this machine',
-            style: {
-              fontSize: 10.5,
-              color: palette.dim,
-              whiteSpace: 'nowrap',
-              textOverflow: 'ellipsis',
-              overflow: 'hidden',
-            },
-          },
-          vault
-            ? `${machineName ? `${machineName} · ` : ''}${vault}`
-            : 'No Markdown cards folder for this machine',
-        ),
-        row(
-          'Refresh',
-          [5, 8, 15, 30].map((v) => pick('refreshSeconds', v, s.refreshSeconds, `${v}s`)),
-        ),
-        row(
-          'List limit',
-          [500, 2000, 5000].map((v) => pick('listLimit', v, s.listLimit, String(v))),
-        ),
-        row(
-          'Folder limit',
-          [1000, 5000, 10000].map((v) => pick('folderLimit', v, s.folderLimit, String(v))),
-        ),
-        row(
-          'List max',
-          [240, 320, 400, 480, 640].map((v) => pick('fileListMax', v, s.fileListMax, `${v}px`)),
-        ),
-        row(
-          'Default diff',
-          [false, true].map((v) => pick('defaultFull', v, s.defaultFull, v ? 'Full file' : 'Hunks')),
-        ),
-        UI.h(
-          'div',
-          { style: { display: 'flex', gap: 6, alignItems: 'center' } },
-          this.tab !== 'Obsidian'
-            ? button(
-                'settings-repositories',
-                'Directories…',
-                palette,
-                (event, cx) => this.openRepositories(event, cx, true),
-                false,
-                "Switch or manage this space's directories",
-              )
-            : null,
-          UI.h(
-            'div',
-            { style: { flex: '1 1 0%', fontSize: 10.5, color: palette.dim } },
-            'Directories apply to this space.',
-          ),
-          button('settings-close', 'Close', palette, (_e, cx) => this.closePopup(cx)),
-        ),
+      const machine = this.workspace.current?.on ?? null;
+      const vault = vaultFor(machine);
+      const h = UI.h;
+      const change = (name, value) => UI.invoke((_, cx) => {
+        if (s[name] === value) return;
+        setPanelSetting(name, value);
+        if (name === 'listLimit') {
+          for (const view of this.views.values()) view.explorer.stale = true;
+          if (this.tab === 'Explorer') this.explorer.ensure(cx);
+        } else if (name === 'folderLimit') {
+          this.directoryCache.clear();
+          if (this.directoryTarget) this.loadDirectorySuggestions(cx);
+        }
+        cx.notify();
+      });
+      const field = (label, name, values, unit = '') => {
+        // Older profiles can contain valid values between the presets.
+        if (!values.includes(s[name])) values.push(s[name]);
+        return h('label', { className: 'fg-row' }, label,
+          h('select', {
+            'data-files-id': 'setting-' + name, value: s[name], autoFocus: name === 'refreshSeconds',
+            onChange: e => change(name, Number(e.target.value)),
+          }, values.sort((a, b) => a - b).map(value =>
+            h('option', { key: value, value }, value.toLocaleString() + unit))));
+      };
+      const action = (id, label, fn) => h('button', {
+        type: 'button', 'data-files-id': id, onClick: UI.bind(fn),
+      }, label);
+      return h('div', {
+        className: 'fg-settings', role: 'dialog', 'aria-label': 'Files & Git settings',
+        'data-files-id': 'panel-settings',
+        onMouseDown: e => e.stopPropagation(),
+        onWheel: e => e.stopPropagation(),
+      },
+        h('header', null, h('strong', null, 'Files & Git settings'),
+          action('settings-close', 'Close', (_, cx) => { this.closePopup(cx); this.focusPanel(); })),
+        h('section', null,
+          h('div', { className: 'fg-row' }, 'Markdown cards folder',
+            h('div', { className: 'fg-actions' },
+              action('setting-vault', vault ? 'Change\u2026' : 'Choose\u2026', (event, cx) => this.chooseVault(cx, event)),
+              vault && action('setting-vault-clear', 'Clear', (_, cx) => {
+                setVaultFolder(machine, '');
+                this.obsidian.vaultChanged(cx);
+                cx.notify();
+              }))),
+          h('small', null, vault ? (machine ? machine + ' / ' : '') + vault : 'No folder selected for this machine')),
+        h('section', null,
+          field('Refresh interval', 'refreshSeconds', [5, 8, 15, 30], ' s'),
+          field('File list limit', 'listLimit', [500, 2000, 5000]),
+          field('Folder list limit', 'folderLimit', [1000, 5000, 10000]),
+          field('Max file list width', 'fileListMax', [240, 320, 400, 480, 640], ' px'),
+          h('div', { className: 'fg-row' }, 'Default diff',
+            h('div', { className: 'fg-choice', role: 'group', 'aria-label': 'Default diff' },
+              [false, true].map(full => h('button', {
+                key: String(full), type: 'button', 'aria-pressed': full === s.defaultFull,
+                'data-files-id': 'setting-defaultFull-' + full, onClick: () => change('defaultFull', full),
+              }, full ? 'Full file' : 'Hunks'))))),
+        this.tab !== 'Obsidian' && h('footer', null,
+          action('settings-repositories', 'Directories\u2026', (event, cx) => this.openRepositories(event, cx, true)),
+          h('small', null, 'Applies to this Space')),
       );
     }
 
@@ -1136,6 +1073,7 @@ export default function create(plugBindings) {
             this.listFocusPending = false;
         });
       }
+      const panelWindow = plugBindings.actions.panelWindow();
       const palette = theme(),
         context = this.workspace.current || this.explorer.context;
       const repoStrip = this.renderRepoStrip(palette);
@@ -1593,7 +1531,7 @@ export default function create(plugBindings) {
                       UI.icon('mods/files-git/refresh.svg'),
                     ),
                     palette,
-                    (_e, task) => this.obsidian.reload(task),
+                    (_e, task) => this.requestRefresh(task),
                     { hint: 'Reload cards' },
                   )
                 : null,
@@ -1646,10 +1584,7 @@ export default function create(plugBindings) {
                       UI.icon('mods/workspace-chrome/settings.svg'),
                     ),
                     palette,
-                    (event, task) => {
-                      this.togglePopup('settings', event, task, (closeTask) => closeTask.notify());
-                      task.notify();
-                    },
+                    (event, task) => this.showSettings(event, task),
                     { selected: this.popup?.kind === 'settings', hint: 'Panel settings' },
                   )
                 : null,
@@ -1665,7 +1600,15 @@ export default function create(plugBindings) {
                     { selected: this.popup?.kind === 'more', hint: 'More panel actions' },
                   )
                 : null,
-              iconButton(
+              panelWindow?.detachable && iconButton(
+                panelWindow.child ? 'workspace-dock' : 'workspace-detach',
+                UI.h('svg', { width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8 },
+                  UI.h('path', { d: panelWindow.child ? 'M3 4h18v16H3zM14 4v16M5 12h6m-3-3 3 3-3 3' : 'M10 5H4v15h15v-6M13 3h8v8M21 3 10 14' })),
+                palette,
+                () => panelWindow.command(panelWindow.child ? 'dock' : 'detach'),
+                { hint: panelWindow.child ? 'Dock Window' : 'Detach Window' },
+              ),
+              !panelWindow?.child && iconButton(
                 'workspace-expand',
                 UI.h(
                   'div',
@@ -1676,7 +1619,7 @@ export default function create(plugBindings) {
                 (_e, task) => this.toggleExpanded(task),
                 { selected: expanded, hint: expanded ? 'Dock · Esc' : 'Expand' },
               ),
-              iconButton(
+              !panelWindow?.child && iconButton(
                 'workspace-close',
                 UI.h(
                   'div',
@@ -1745,7 +1688,7 @@ export default function create(plugBindings) {
                 this.popupPlacement('directory'),
               )
             : null,
-          this.popup?.kind === 'settings' ? this.renderSettings(palette, this.popupPlacement('settings')) : null,
+          this.popup?.kind === 'settings' ? this.renderSettings() : null,
           this.popup?.kind === 'branches' ? this.popup.menu.render(palette, this.popupPlacement('branches')) : null,
           this.popup?.kind === 'more' ? this.renderMore(palette, this.popupPlacement('more')) : null,
         ),

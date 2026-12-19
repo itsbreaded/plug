@@ -1,3 +1,4 @@
+import { ensureCodeWindow } from 'monaco-editor/base/browser/window.js';
 import { editor, languages, Range } from 'monaco-editor/editor/editor.api.js';
 import 'monaco-editor/editor/contrib/bracketMatching/browser/bracketMatching.js';
 import 'monaco-editor/editor/contrib/clipboard/browser/clipboard.js';
@@ -36,6 +37,13 @@ import 'monaco-editor/editor/browser/widget/diffEditor/diffEditor.contribution.j
 import 'monaco-editor/editor/contrib/hover/browser/hoverContribution.js';
 import 'monaco-editor/editor/contrib/gotoError/browser/gotoError.js';
 export { editor, languages, Range, applyTheme };
+
+// Monaco keys its animation queues by window ID. A closed popup can leave
+// a frame pending, so each new host must have a distinct identity.
+let windowId = 1;
+export function prepareWindow(host) {
+  if (host !== window && typeof host.vscodeWindowId !== 'number') ensureCodeWindow(host, ++windowId);
+}
 
 let palette;
 function applyTheme(background, foreground) {
