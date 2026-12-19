@@ -51,7 +51,7 @@ export default function create(plugBindings) {
     constructor(cx, editor, autoScroll, openFile, refresh, isCurrent, isVisible, onSelect, onMode) {
       this.editor = editor;
       this.autoScroll = autoScroll;
-      this.diff = new DiffView(autoScroll, cx.focus_handle(), isVisible);
+      this.diff = new DiffView(autoScroll, editor.returnFocus, isVisible);
       this.diff.onPartial = (range, hunk, task) => this.partialStage(range, hunk, task);
       this.diff.onNote = (note) => this.addNote(note);
       this.diff.onResolveConflict = (block, side, task) => this.askConflict(block, side, task);

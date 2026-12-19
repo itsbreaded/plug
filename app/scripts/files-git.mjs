@@ -475,6 +475,10 @@ try {
   await cdp.send('Emulation.clearDeviceMetricsOverride');
   await cdp.key('Escape', 'Escape', 27);
   await wait(editor + ".activeElement !== " + findInput);
+  await cdp.key('f', 'KeyF', 70, { modifiers: 2, ctrlKey: true });
+  await wait(editor + ".activeElement === " + findInput);
+  await cdp.key('Escape', 'Escape', 27);
+  await wait(editor + ".activeElement !== " + findInput);
   await click('file-find-open');
   await wait(editor + ".activeElement === " + findInput);
   console.log('PASS: bundled Monaco open, edit, undo, redo, save and Find');

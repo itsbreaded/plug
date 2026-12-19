@@ -191,6 +191,11 @@ try {
   await wait(bar + ".textContent.includes('1 / 3')");
   await cdp.key('Escape', 'Escape', 27);
   await wait('!' + bar);
+  await cdp.key('f', 'KeyF', 70, { modifiers: 2, ctrlKey: true });
+  await wait(bar + ' && document.activeElement === ' + bar + '.querySelector("input")');
+  assert.equal(await cdp.evaluate("document.activeElement.value"), 'New');
+  await cdp.key('Escape', 'Escape', 27);
+  await wait('!' + bar);
   await click('diff-stage-Lines');
   await check(() => git('ls-files', '--', newPath).trim() === newPath, 'new file was not staged');
   assert.equal(git('show', ':' + newPath), 'firstNew\n');

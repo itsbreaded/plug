@@ -65,14 +65,14 @@ export default function create(plugBindings) {
     markdownScroll = UI.target();
     imageViewports = [new ImageViewport(), new ImageViewport()];
 
-    constructor(autoScroll, focus, isVisible = () => true) {
+    constructor(autoScroll, restore, isVisible = () => true) {
       this.full = panelSettings().defaultFull;
       this.autoScroll = autoScroll;
       this.isVisible = isVisible;
       this.find = new FindBar('diff-find', {
         content: () => this.findContent(),
         reveal: (match, cx) => this.revealFind(match, cx),
-        restore: () => focus.focus(),
+        restore,
         placeholder: 'Find in diff or preview',
       });
       this.noteInput = UI.fieldState({ placeholder: 'Note on the selected lines' });
