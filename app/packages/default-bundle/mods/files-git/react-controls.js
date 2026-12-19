@@ -109,7 +109,10 @@ export function controls(ctx, cx, icon, libraries) {
         cx.invoke(state.events.change, {}, e);
         cx.notify();
       },
-      onKeyDown(e) { if (e.key === 'Enter') cx.invoke(state.events.submit, {}, e); },
+      onKeyDown(e) {
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing)
+          cx.invoke(state.events.submit, { shift: e.shiftKey }, e);
+      },
       onFocus: e => cx.invoke(state.events.focus, {}, e),
       onBlur: e => cx.invoke(state.events.blur, {}, e),
     });

@@ -237,3 +237,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-231 | 2026-12-19 | Align branch and remote actions with the rest of Files & Git, using VS Code Source Control as inspiration for the compact picker. | Owner |
 | D-232 | 2026-12-19 | Files & Git Compare starts with the current branch, then the destination branch. Show the proposed pull request changes by default. | Owner |
 | D-233 | 2026-12-19 | Retire Plug Startup Instructions and automatic guidance including the Codex startup hook. Supersede automatic discovery in D-066 and the UI in D-124 and D-129. Provide `plug --skill` on demand and make the CLI available during development. Keep detection, reporting and session recovery independent. | Owner |
+| D-234 | 2026-12-19 | Align Ctrl+F across Files & Git, keep the query focused during typing and use Monaco Find where it fits. See [area 05](README.md#05-mods-and-plugin-delivery). | Owner |

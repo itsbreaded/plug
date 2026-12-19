@@ -177,6 +177,20 @@ try {
   const addedLine = await cdp.evaluate(addedLines + ".querySelector('.view-line').getBoundingClientRect().toJSON()");
   for (const type of ['mousePressed', 'mouseReleased'])
     await cdp.send('Input.dispatchMouseEvent', { type, x: addedLine.x + 18, y: addedLine.y + 8, button: 'left', clickCount: 1 });
+  await cdp.key('f', 'KeyF', 70, { modifiers: 2, ctrlKey: true });
+  const bar = select('diff-find-bar');
+  await wait(bar);
+  for (const text of 'New') {
+    await cdp.send('Input.insertText', { text });
+    assert.ok(await cdp.evaluate('document.activeElement === ' + bar + '.querySelector("input")'));
+  }
+  await wait(bar + ".textContent.includes('1 / 3')");
+  await cdp.key('Enter', 'Enter', 13, { modifiers: 8, shiftKey: true });
+  await wait(bar + ".textContent.includes('3 / 3')");
+  await cdp.key('Enter', 'Enter', 13);
+  await wait(bar + ".textContent.includes('1 / 3')");
+  await cdp.key('Escape', 'Escape', 27);
+  await wait('!' + bar);
   await click('diff-stage-Lines');
   await check(() => git('ls-files', '--', newPath).trim() === newPath, 'new file was not staged');
   assert.equal(git('show', ':' + newPath), 'firstNew\n');

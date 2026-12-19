@@ -76,6 +76,16 @@ try {
   await wait(table + "?.textContent.includes('quoted, value')");
   assert.ok(await ev(table + ".querySelectorAll('[data-row]').length < 80"));
   await capture('table');
+  await click(id('file-find-open'));
+  const find = id('file-find-bar');
+  await wait(find);
+  for (const text of 'Row-1199') await cdp.send('Input.insertText', { text });
+  await wait(find + ".textContent.includes('1 / 1')");
+  assert.ok(await ev('document.activeElement === ' + find + '.querySelector("input")'));
+  await wait(table + ".querySelector('[data-row=\"1201\"]')?.textContent.includes('Row-1199')");
+  await click(id('file-find-close'));
+  await ev(table + '.scrollTop = 0');
+  await wait(table + ".querySelector('[data-row]')?.textContent.includes('Zeta')");
   await ev(table + '.scrollTop = 999999');
   await wait(table + ".querySelector('[data-row=\"1201\"]')?.textContent.includes('Row-1199')");
   await ev(table + '.scrollTop = 0');

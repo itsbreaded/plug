@@ -28,31 +28,6 @@ export default function create(plugBindings) {
   const message = plugBindings.widgets.message;
   const tip = plugBindings.widgets.tip;
 
-  // The native editor consumes Ctrl+F key-down as a cursor movement, so the
-  // panel's handler never sees it. Its key-up still reaches this wrapper, which
-  // is where Find opens for a source surface.
-  function editorSurface(state, size, find) {
-    return UI.h(
-      'div',
-      {
-        'data-files-id': 'git-file-source-wrap',
-        onKeyUp: UI.bind((event, cx) => {
-          if (event.key !== 'f' || event.modifiers.shift || event.modifiers.alt) return;
-          if (!event.modifiers.control && !event.modifiers.platform) return;
-          find(cx);
-          cx.stop_propagation();
-        }),
-        style: { flex: '1 1 0%', minHeight: 0, minWidth: 0 },
-      },
-      UI.h(UI.Field, {
-        state: state,
-        editor: true,
-        'data-files-id': 'git-file-source',
-        style: { width: '100%', height: '100%', fontSize: size },
-      }),
-    );
-  }
-
   class FileEditor {
     selected = null;
     mode = 'Source';
@@ -87,6 +62,13 @@ export default function create(plugBindings) {
     }
 
     openFind(cx) {
+      const surface = this.selected?.editor?.element;
+      if (this.findMode() === 'Source' && surface?.openFind && !this.find.visible) {
+        // A queued focus request from opening the file must not steal Find.
+        if (this.selected.focusWhenReady?.view === this) this.selected.focusWhenReady = null;
+        surface.openFind();
+        return true;
+      }
       return this.find.open(cx);
     }
 
@@ -119,7 +101,8 @@ export default function create(plugBindings) {
         const scope = this.markdownFindScope(text, this.workingMarkdown(document, text));
         return { token: scope, entries: () => scope.getModel().entries };
       }
-      return { token: text, entries: () => [{ id: 0, text, model: document.editor.sourceModel }] };
+      // Textarea selection offsets use LF even when the disk text has mixed endings.
+      return { token: text, entries: () => [{ id: 0, text: text.replace(/\r\n?/g, '\n') }] };
     }
 
     revealFind({ id, start, end }) {
@@ -483,7 +466,12 @@ export default function create(plugBindings) {
       const source =
         table || mode === 'Preview'
           ? null
-          : editorSurface(document.editor, codeSize, (task) => this.openFind(task));
+          : UI.h(UI.Field, {
+              state: document.editor,
+              editor: true,
+              'data-files-id': 'git-file-source',
+              style: { flex: '1 1 0%', minHeight: 0, fontSize: codeSize },
+            });
       const text = previewShown ? document.editor.value() : null;
       const prepared = document.markdown && previewShown ? this.workingMarkdown(document, text) : null;
       const findModel =

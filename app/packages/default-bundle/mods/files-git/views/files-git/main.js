@@ -737,9 +737,6 @@ export default function create(plugBindings) {
       return null;
     }
 
-    // `keys.json` binds Ctrl+F under `mod:files-git` because the native
-    // code editor consumes it before the panel's key handler; a focused terminal
-    // still owns it through the `terminal` section.
     openFind(cx) {
       if (this.popup || this.directoryTarget || findLayoutNode(layout(), PANEL)?.hidden) return false;
       if (!this.findTarget()?.openFind(cx)) return false;
@@ -751,18 +748,19 @@ export default function create(plugBindings) {
       return !!this.findTarget()?.closeFind(cx);
     }
 
-    key(event, cx) {
+    findKey(event, cx) {
       if (
         event.key === 'f' &&
         (event.modifiers.control || event.modifiers.platform) &&
         !event.modifiers.shift &&
         !event.modifiers.alt &&
-        !this.popup &&
-        !this.directoryTarget
+        this.openFind(cx)
       ) {
-        if (this.openFind(cx)) cx.stop_propagation();
-        return;
+        cx.stop_propagation();
       }
+    }
+
+    key(event, cx) {
       if (
         event.key === 'p' &&
         (event.modifiers.control || event.modifiers.platform) &&
@@ -1291,14 +1289,9 @@ export default function create(plugBindings) {
               UI.bind((event, cx) => this.popupPress(event, cx), 'left'),
               UI.bind((event, cx) => this.repoMenuPress(event, cx), 'right'),
             ),
+            // Capture before Monaco handles the chord so a diff searches both sides.
+            onKeyDownCapture: UI.bind((event, cx) => this.findKey(event, cx)),
             onKeyDown: UI.bind((event, cx) => this.key(event, cx)),
-            onKeyUp: UI.bind((event, cx) => {
-              // Native source editors consume Ctrl+F key-down as a cursor move; the
-              // key-up is the first place this panel sees the chord.
-              if (event.key !== 'f' || event.modifiers.shift || event.modifiers.alt) return;
-              if (!event.modifiers.control && !event.modifiers.platform) return;
-              if (this.openFind(cx)) cx.stop_propagation();
-            }),
             ref: UI.attach(this.handle),
             style: {
               display: 'flex',

@@ -67,8 +67,11 @@ try {
   console.log('PASS: rich Markdown, sanitization, wiki links, images, nested notes and fallbacks');
   await click(select('file-find-open'));
   await wait(select('file-find-bar') + '?.querySelector("input")');
-  await cdp.evaluate(select('file-find-bar') + '.querySelector("input").focus()');
-  await cdp.send('Input.insertText', { text: 'Embedded text' });
+  const input = select('file-find-bar') + '.querySelector("input")';
+  for (const text of 'Embedded text') {
+    await cdp.send('Input.insertText', { text });
+    assert.ok(await cdp.evaluate('document.activeElement === ' + input));
+  }
   await wait(find('mark[data-match]') + "?.textContent === 'Embedded text'");
   await click(select('file-find-close'));
   await cdp.evaluate('window.__plug.setSettings({ theme: "light" })');
@@ -88,10 +91,20 @@ try {
   await wait(cogwheel + "?.style.mask.includes('lucide-settings')");
   await click(select('workspace-settings'));
   await click(select('settings-close'));
+  const shortcut = async () => {
+    await cdp.evaluate(select('files-git') + '.focus()');
+    await cdp.key('f', 'KeyF', 70, { modifiers: 2, ctrlKey: true });
+  };
   await click(select('markdown-Split'));
   await wait(select('git-file-source') + "?.shadowRoot?.querySelector('.view-lines')");
   await wait(find('.diagram svg'));
   await cdp.screenshot(join(run.screensDir, 'split.png'));
+  await shortcut();
+  const shadow = select('git-file-source') + '.shadowRoot';
+  await wait(shadow + ".activeElement?.matches('.find-widget textarea')");
+  for (const text of 'Example') await cdp.send('Input.insertText', { text });
+  await wait(shadow + ".activeElement?.value === 'Example'");
+  await cdp.key('Escape', 'Escape', 27);
   await click(select('markdown-Preview'));
   await click(select('workspace-expand'));
   console.log('PASS: simultaneous source and Markdown panes');
@@ -121,6 +134,13 @@ try {
     await wait(find('p br'));
     await cdp.screenshot(join(run.screensDir, 'markdown-cards-' + width + '.png'));
   }
+  await shortcut();
+  await wait(select('file-find-bar'));
+  for (const text of 'ticket') await cdp.send('Input.insertText', { text });
+  await wait(find('mark[data-match]') + "?.textContent === 'ticket'");
+  assert.ok(await cdp.evaluate('document.activeElement === ' + input));
+  await cdp.key('Escape', 'Escape', 27);
+  await wait('!' + select('file-find-bar'));
   await click(select('workspace-more'));
   await click(select('more-settings'));
   await click(select('settings-close'));

@@ -1,4 +1,4 @@
-import { editor, languages, Range, KeyMod, KeyCode } from 'monaco-editor/editor/editor.api.js';
+import { editor, languages, Range } from 'monaco-editor/editor/editor.api.js';
 import 'monaco-editor/editor/contrib/bracketMatching/browser/bracketMatching.js';
 import 'monaco-editor/editor/contrib/clipboard/browser/clipboard.js';
 import 'monaco-editor/editor/contrib/comment/browser/comment.js';
@@ -7,6 +7,7 @@ import 'monaco-editor/editor/contrib/comment/browser/comment.js';
 import 'monaco-editor/editor/contrib/codelens/browser/codeLensCache.js';
 import 'monaco-editor/editor/common/services/treeViewsDndService.js';
 import 'monaco-editor/editor/contrib/documentSymbols/browser/outlineModel.js';
+import 'monaco-editor/editor/contrib/find/browser/findController.js';
 import 'monaco-editor/editor/contrib/folding/browser/folding.js';
 import 'monaco-editor/editor/contrib/linesOperations/browser/linesOperations.js';
 import 'monaco-editor/editor/contrib/multicursor/browser/multicursor.js';
@@ -80,11 +81,8 @@ export function mount(container, state, changed) {
     syncedText = model.getValue();
     if (syncedText !== state.text) changed(syncedText);
   });
-  // The panel opens its existing Find bar on key-up.
-  const find = view.addAction({
-    id: 'files-git.find', label: 'Find', keybindings: [KeyMod.CtrlCmd | KeyCode.KeyF], run() {},
-  });
   return {
+    openFind: () => view.getAction('actions.find').run(),
     focus: () => view.focus(),
     blur: () => container.getRootNode().activeElement?.blur(),
     get selectionStart() { return model.getOffsetAt(view.getSelection().getStartPosition()); },
@@ -104,7 +102,6 @@ export function mount(container, state, changed) {
     },
     dispose() {
       state.sourceView = view.saveViewState();
-      find.dispose();
       view.dispose();
       if (readonly) {
         model.dispose();

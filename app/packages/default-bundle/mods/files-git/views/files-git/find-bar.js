@@ -118,51 +118,40 @@ export default function create(plugBindings) {
         : count
           ? `${this.index + 1} / ${count}${this.limited ? '+' : ''}`
           : 'No matches';
-      return UI.decorate(
-        UI.when(
-          UI.h(
-            'div',
-            {
-              'data-files-id': `${this.id}-bar`,
-              style: {
-                display: 'flex',
-                paddingInline: 7,
-                paddingBlock: 4,
-                gap: 4,
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                flex: 'none',
-                borderBottom: '1px solid',
-                borderColor: palette.border,
-                background: palette.raised,
-              },
-            },
-            UI.decorate(field(`${this.id}-input`, this.input, palette), { style: { minWidth: 100 } }),
-            !!status
-              ? UI.h(
-                  'div',
-                  { style: { paddingInline: 4, flex: 'none', fontSize: 11, color: palette.muted } },
-                  status,
-                )
-              : null,
-          ),
-          count > 0,
-          (row) =>
-            UI.decorate(
-              row,
-              {},
-              button(
-                `${this.id}-prev`,
-                '↑',
-                palette,
-                (_e, cx) => this.move(-1, cx),
-                false,
-                'Previous match (Shift+Enter)',
-              ),
-              button(`${this.id}-next`, '↓', palette, (_e, cx) => this.move(1, cx), false, 'Next match (Enter)'),
-            ),
+      return UI.h(
+        'div',
+        {
+          'data-files-id': `${this.id}-bar`,
+          style: {
+            display: 'flex',
+            paddingInline: 7,
+            paddingBlock: 4,
+            gap: 4,
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            flex: 'none',
+            borderBottom: '1px solid',
+            borderColor: palette.border,
+            background: palette.raised,
+          },
+        },
+        UI.decorate(field(`${this.id}-input`, this.input, palette), { style: { minWidth: 100 } }),
+        !!status
+          ? UI.h(
+              'div',
+              { style: { paddingInline: 4, flex: 'none', fontSize: 11, color: palette.muted } },
+              status,
+            )
+          : null,
+        count > 0 && button(
+          `${this.id}-prev`,
+          '↑',
+          palette,
+          (_e, cx) => this.move(-1, cx),
+          false,
+          'Previous match (Shift+Enter)',
         ),
-        {},
+        count > 0 && button(`${this.id}-next`, '↓', palette, (_e, cx) => this.move(1, cx), false, 'Next match (Enter)'),
         button(`${this.id}-close`, 'Esc', palette, (_e, cx) => this.close(cx), false, 'Close find (Escape)'),
       );
     }

@@ -220,8 +220,25 @@ try {
   for (let i = 0; i < 60 && fs.readFileSync(file, 'utf8') === initial; i++) await sleep(100);
   assert.equal(fs.readFileSync(file, 'utf8'), initial.replace('const', 'testconst'));
   await cdp.key('f', 'KeyF', 70, { modifiers: 2, ctrlKey: true });
-  await wait(`document.querySelector('[data-files-id="file-find-bar"] input')`);
-  console.log('PASS:', 'bundled Monaco', 'open, edit, undo, redo, save and Find');
+  const findInput = editor + "?.querySelector('.find-widget textarea')";
+  await wait(findInput + " && " + editor + ".activeElement === " + findInput);
+  for (const text of 'const') {
+    await cdp.send('Input.insertText', { text });
+    assert.ok(await cdp.evaluate(editor + ".activeElement === " + findInput));
+  }
+  await wait(findInput + "?.value === 'const'");
+  await wait(editor + "?.querySelector('.currentFindMatch')");
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
+    await sleep(350);
+    await cdp.screenshot(join(run.screensDir, 'find-' + width + '.png'));
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await cdp.key('Escape', 'Escape', 27);
+  await wait(editor + ".activeElement !== " + findInput);
+  await click('file-find-open');
+  await wait(editor + ".activeElement === " + findInput);
+  console.log('PASS: bundled Monaco open, edit, undo, redo, save and Find');
   const heap = async () => {
     await cdp.send('HeapProfiler.collectGarbage');
     return Math.round((await cdp.send('Runtime.getHeapUsage')).usedSize / 1048576);
@@ -237,7 +254,7 @@ try {
   console.log('Mean warm switch (ms)', (Date.now() - warm) / 8, 'renderer heap MiB', before, await heap());
   await focusEditor();
   await cdp.key('f', 'KeyF', 70, { modifiers: 2, ctrlKey: true });
-  await wait(select('file-find-bar'));
+  await wait(findInput + ' && ' + editor + '.activeElement === ' + findInput);
   // Exercise a retained model independently of Monaco's own background reads.
   const probe = await cdp.evaluate(`(async () => {
     const url = performance.getEntriesByType('resource').find(e => e.name.includes('/engine.js')).name;
@@ -247,10 +264,9 @@ try {
     const surface = engine.mount(node, state, text => { state.text = text; });
     const model = state.sourceModel;
     const view = engine.editor.getEditors().find(v => v.getModel() === model);
-    const find = () => !!view.getAction('files-git.find');
     const update = () => surface.update(14, '#0b0f14', '#dadfe5');
     update();
-    const registered = find();
+    const registered = !!view.getAction('actions.find');
     const get = model.getValue.bind(model);
     let reads = 0;
     model.getValue = (...args) => { reads++; return get(...args); };
@@ -261,13 +277,24 @@ try {
     const restored = get();
     surface.dispose();
     model.dispose();
-    return { reads, restored, registered, removed: !find() };
+    return { reads, restored, registered, removed: !engine.editor.getEditors().includes(view) };
   })()`);
   assert.deepEqual(probe, { reads: 0, restored: 'restored draft', registered: true, removed: true });
   console.log('PASS: Find disposal and large-buffer synchronization');
   await openFile('mixed.js');
   await wait(source + "?.tagName === 'TEXTAREA' && " + source + '?.readOnly');
   assert.equal(fs.readFileSync(join(run.workDir, 'mixed.js'), 'utf8'), 'one\r\ntwo\n');
+  await click('file-find-open');
+  const fallback = select('file-find-bar');
+  await wait(fallback);
+  for (const text of 'two') await cdp.send('Input.insertText', { text });
+  await wait(fallback + ".textContent.includes('1 / 1')");
+  assert.equal(await cdp.evaluate(source + '.selectionStart'), 4);
+  await cdp.send('Input.insertText', { text: 'x' });
+  await wait(fallback + ".textContent.includes('No matches')");
+  assert.ok(await cdp.evaluate('document.activeElement === ' + fallback + '.querySelector("input")'));
+  await cdp.key('Escape', 'Escape', 27);
+  await wait('!' + fallback);
   await openFile('page.html');
   await wait(text + "?.includes('preview')");
   await cdp.evaluate(`document.querySelector('[data-files-id="file-html-pane"]').click()`);
