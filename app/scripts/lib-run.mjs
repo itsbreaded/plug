@@ -109,7 +109,10 @@ export function prepareRun(options = {}) {
   for (const d of ['app-home', 'home', 'config', 'state', 'data', 'runtime', 'cache', 'localappdata', 'work', 'screens', 'omp-agent']) {
     fs.mkdirSync(join(runDir, d), { recursive: true });
   }
-  if (process.platform !== 'win32') fs.chmodSync(join(runDir, 'runtime'), 0o700);
+  // The Windows shell resolves Desktop even when a native picker starts
+  // elsewhere. A missing Desktop raises a modal before the picker opens.
+  if (process.platform === 'win32') fs.mkdirSync(join(runDir, 'home', 'Desktop'));
+  else fs.chmodSync(join(runDir, 'runtime'), 0o700);
   run.env = makeIsolatedEnv(run);
   run.stateDir = join(run.env.XDG_STATE_HOME, 'herdr-core', run.env.HC_SESSION);
   run.configDir = join(run.env.XDG_CONFIG_HOME, 'herdr-core');
