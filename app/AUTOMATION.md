@@ -48,6 +48,8 @@ Use `plug pane link activate` with the same flags to offer the URL to a [plugin 
 
 JSON output uses a `result` or structured `error` envelope. Exit codes are 0 for success, 2 for bad arguments, 3 for endpoint or protocol failure, 4 for target failure, 5 for conflict or unavailable capability, 6 for timeout or cancellation, and 1 for other failures, including uncertain or partial effects. Inspect a fresh snapshot after uncertain mutations or an interrupted subscription. `pane.run` reports delivery to the terminal. Observe the output or program status for the process outcome.
 
+By default, `plug pane wait-for-output` matches a literal string in recent core output. Add `--source visible` to match the current viewport. A wait ends with `target_gone` if the pane closes or its terminal changes. A lost connection returns retryable `unavailable`. After reconnecting, check the pane and start a new wait.
+
 Use `plug events subscribe --family tab --tab <id> --json` to watch a Tab across clients. The first frame contains a full `session.snapshot`. Apply subsequent matching events in sequence order. The shared structure and sequence are captured before querying the renderer, so local selection can already reflect a queued view change. Gaps between filtered sequence numbers are normal.
 
 The snapshot's `local.root` uses the same effective pane tree as `layout export` for the selected Tab. It is null when the Layout cannot supply an arrangement. A `view.changed` event includes the selection at the time Plug saved the view, including machine, Space, Tab, pane, terminal and zoom. Use `--family view --pane <id>` to watch a specific selection. A save may also reflect resizing or other local changes.

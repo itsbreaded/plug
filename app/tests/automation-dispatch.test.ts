@@ -22,11 +22,51 @@ const fixture = () => {
   return { service, snapshot, dispatch, context, action, render, dispatcher };
 };
 
+function outputFixture() {
+  const f = fixture();
+  f.snapshot.terminals = [null, 'remote'].map(machine => ({
+    address: machine ? 'remote/t1' : 't1', id: 't1', machine, labels: {}, state: 'live', created_ms: 10,
+  }));
+  f.snapshot.machines[0].raw = { id: 'peer' };
+  return f;
+}
+
 describe('automation event streams', () => {
+  it.each(['disconnect', 'offline peer', 'closed', 'rebound', 'new terminal', 'new peer', 'new core'])(
+    'rejects stale viewport output on %s during a read', async change => {
+      const { render, dispatch, context, snapshot } = outputFixture();
+      render.mockImplementationOnce(async () => {
+        switch (change) {
+          case 'disconnect': snapshot.connected = false; break;
+          case 'offline peer': snapshot.machines[0].connected = false; break;
+          case 'closed': snapshot.terminals[1].state = 'finished'; break;
+          case 'rebound': snapshot.docs[1].spaces[0].tabs = []; break;
+          case 'new terminal': snapshot.terminals[1].created_ms = 20; break;
+          case 'new peer': snapshot.machines[0].raw = { id: 'replacement' }; break;
+          case 'new core': snapshot.coreId = 'replacement'; break;
+        }
+        return { source: 'visible', text: 'ready' };
+      });
+      const result = dispatch('pane.wait_for_output', { machine: 'remote', paneId: 'p', source: 'visible', match: 'ready' }, context);
+      const disconnected = change === 'disconnect' || change === 'offline peer';
+      await expect(result).rejects.toMatchObject({ code: disconnected ? 'unavailable' : 'target_gone', retryable: disconnected });
+      expect(render).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(['not_found', 'finished', 'unavailable'])('handles %s before the world refresh', async kind => {
+    const { service, dispatch, context } = outputFixture();
+    vi.spyOn(service, 'automationTerminal').mockRejectedValue({ rpc: { data: { kind } } });
+    const result = dispatch('pane.wait_for_output', { machine: 'remote', paneId: 'p', match: 'ready' }, context);
+    await expect(result).rejects.toMatchObject({
+      code: kind === 'unavailable' ? 'unavailable' : 'target_gone', retryable: kind === 'unavailable',
+    });
+  });
+
   it('rechecks a burst during the initial read without waiting for polling', async () => {
     vi.useFakeTimers();
     try {
-      const { dispatch, context, service } = fixture();
+      const { dispatch, context, service } = outputFixture();
       const read = vi.spyOn(service, 'automationTerminal').mockImplementationOnce(async () => {
         service.emit('stream-data', { address: 'remote/t1' });
         service.emit('stream-data', { address: 'remote/t1' });
@@ -48,7 +88,7 @@ describe('automation event streams', () => {
   it('drops pending output checks when cancelled during a read', async () => {
     vi.useFakeTimers();
     try {
-      const { dispatch, context, service } = fixture();
+      const { dispatch, context, service } = outputFixture();
       const controller = new AbortController();
       const read = vi.spyOn(service, 'automationTerminal').mockImplementation(async () => {
         service.emit('stream-data', { address: 't1' });

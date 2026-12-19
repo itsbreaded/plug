@@ -484,8 +484,8 @@
   },
   "pane.wait_for_output": {
     "owner": "Event and wait broker",
-    "status": "Partial · core wait verified",
-    "check": "Initial read race and cancellation covered. Check visible output and distinguish closed from disconnected targets."
+    "status": "Verified core and visible waits",
+    "check": "Packaged core and viewport matches and pane closure. Unit coverage for cancellation, registration race, replacement and disconnection."
   },
   "integration.list": {
     "owner": "Harness provider (D-065)",

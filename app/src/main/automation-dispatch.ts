@@ -6,7 +6,7 @@ import type { LayoutNode, WorldSnapshot } from '@plug/sdk';
 import { checkAgent, agentIdentity, type AgentIdentity, literalTerminalText, methods, providerMethods, protocol, record, validate, type Caller, type Method, type Params, type RendererCall, type Target } from '../shared/automation';
 import { AutomationError } from '../shared/automation-error';
 import type { AutomationDispatch } from './automation-server';
-import { listPanes, qualifyAddress } from './doc-tree';
+import { findPaneInDoc, listPanes, qualifyAddress } from './doc-tree';
 import type { WorldService } from './world-service';
 
 type Resource = Target & { index?: number; root?: unknown; name?: string; cwd?: string; stale: boolean };
@@ -76,6 +76,20 @@ function terminalRows(world: WorldSnapshot, panes: Resource[]) {
 function matches(row: Target, params: Params): boolean {
   return ['machine', 'spaceId', 'tabId', 'paneId'].every((key) => !Object.hasOwn(params, key) ||
     row[key as keyof Target] === params[key]);
+}
+
+// A visible surface can outlive its pane or connection while a renderer read is in flight.
+function outputIdentity(world: WorldSnapshot, target: Target) {
+  const { machine, spaceId, tabId, paneId, terminal } = target;
+  const peer = machine === null ? undefined : world.machines.find(m => m.name === machine);
+  const doc = world.docs.find(d => d.machine === machine);
+  if (!world.connected || (machine !== null && !peer?.connected) || doc?.error)
+    throw new AutomationError('unavailable', 'Output source is disconnected or stale', undefined, true);
+  const binding = doc && findPaneInDoc(doc, spaceId, tabId!, paneId!)?.pane.content.terminal;
+  const row = world.terminals.find(t => t.address === terminal && t.machine === machine);
+  if (!binding || qualifyAddress(machine, binding) !== terminal || !row || row.state === 'finished')
+    throw new AutomationError('target_gone', 'Pane binding changed or terminal exited');
+  return { core: world.coreId, peer: record(peer?.raw) ? peer.raw.id : undefined, created: row.created_ms };
 }
 
 function publicTree(node: LayoutNode): unknown {
@@ -401,6 +415,7 @@ export class AutomationDispatcher {
   }
 
   private waitOutput(target: Resource, params: Params, context: Context) {
+    const original = outputIdentity(this.world.getSnapshot(), target);
     return new Promise((resolve, reject) => {
       let running = false;
       let done = false;
@@ -412,12 +427,26 @@ export class AutomationDispatcher {
         context.signal.removeEventListener('abort', cancel);
       };
       const cancel = () => { cleanup(); reject(new AutomationError('cancelled', 'Output wait cancelled')); };
+      const current = () => {
+        if (done) return false;
+        try {
+          const now = outputIdentity(this.world.getSnapshot(), target);
+          if (now.core !== original.core || now.peer !== original.peer || now.created !== original.created)
+            throw new AutomationError('target_gone', 'Output source was replaced');
+          return true;
+        } catch (error) {
+          cleanup();
+          reject(error);
+          return false;
+        }
+      };
       const check = (address: string | null = null) => {
-        if (done) return;
-        if (address && address !== target.terminal) return;
+        if (done || (address && address !== target.terminal)) return;
+        if (!address && !current()) return;
         if (running) { again = true; return; }
         running = true;
         void this.read(target, params, context).then((result) => {
+          if (!current()) return;
           if (typeof result.text === 'string') {
             const offset = result.text.indexOf(String(params.match));
             if (offset >= 0) {
@@ -425,7 +454,17 @@ export class AutomationDispatcher {
               resolve({ terminal: target.terminal, source: result.source, excerpt: result.text.slice(Math.max(0, offset - 120), offset + String(params.match).length + 120) });
             }
           }
-        }, (error) => { cleanup(); reject(error); }).finally(() => {
+        }, (error) => {
+          if (!current()) return;
+          cleanup();
+          // Core can report the loss before the next world snapshot.
+          const kind = record(error) && record(error.rpc) && record(error.rpc.data) && error.rpc.data.kind;
+          if (kind === 'not_found' || kind === 'finished')
+            reject(new AutomationError('target_gone', 'Output terminal closed'));
+          else if (kind === 'unavailable')
+            reject(new AutomationError('unavailable', 'Output source is unavailable', undefined, true));
+          else reject(error);
+        }).finally(() => {
           running = false;
           if (again && !done && !context.signal.aborted) { again = false; check(); }
         });

@@ -426,6 +426,10 @@ try {
   assert.equal(call(['pane', 'current', '--focused']).paneId, background.paneId);
   assert.equal(call(['agent', 'focus', ...screenTarget]).focused, true);
   await wait(() => call(['pane', 'current', '--focused']).paneId === screenPane.paneId, 'focus detected agent');
+  const visibleMatch = call(['pane', 'wait-for-output', ...screenTarget, '--source', 'visible', '--match', 'Working (12s)']);
+  assert.equal(visibleMatch.source, 'visible');
+  assert.ok(visibleMatch.excerpt.includes('Working (12s)'));
+  checks.visibleOutputWait = true;
   assert.match(call(['agent', 'read', ...screenTarget, '--source', 'visible']).text, /Working \(12s\)/);
   call(['pane', 'focus', '--pane', background.paneId]);
   await wait(() => call(['pane', 'current', '--focused']).paneId === background.paneId, 'return to background');
@@ -875,7 +879,12 @@ try {
   const matched = call(['pane', 'wait-for-output', '--pane', viaPane.paneId, '--match', `CALLER:${viaPane.paneId}`]);
   assert.ok(matched.excerpt.includes(viaPane.paneId));
   assert.equal(call(['pane', 'current', '--focused']).paneId, test.paneId);
+  const closingWait = startCli(['pane', 'wait-for-output', '--pane', viaPane.paneId, '--match', 'never-printed', '--timeout-ms', '5000']);
+  await sleep(350);
   assert.equal(call(['tab', 'close', '--tab', viaPane.tabId]).cleanupFailures.length, 0);
+  const closed = JSON.parse((await closingWait.lines.next()).value);
+  assert.equal(closed.error.code, 'target_gone', JSON.stringify(closed));
+  checks.closedOutputWait = true;
   checks.inheritedCallerAndOutputWait = true;
   const inputFixture = call(['tab', 'create', '--space', space.spaceId, '--focus', '--', process.execPath, '-e',
     'process.stdout.write(String.fromCharCode(27)+"]7501;state=working:app=fixture"+String.fromCharCode(7));process.stdin.setRawMode(true);process.stdin.on("data",d=>{console.log("BYTE:"+d.toString("hex"));if(d.toString()==="fail")process.stdout.write(String.fromCharCode(27)+"]7501;state=error:app=fixture"+String.fromCharCode(7))});console.log("RAW_READY");setTimeout(()=>{},20000)']);
