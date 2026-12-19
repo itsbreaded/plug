@@ -234,6 +234,7 @@ turns off and retire the whole suite on unload. See [Jira](packages/default-bund
 | `settings.plugin` | Editable plugin preferences |
 | `plugin.info` | Additional information below the plugin description |
 | `terminal.decoration` | Pointer-transparent layer next to each terminal; placement carries the address and pane ID |
+| `agent.activity` | One display-only provider per contribution. Render a component that publishes observations in an effect and returns no UI. |
 
 Set `searchIcon: "file"` on a `workspace.right` panel to request a file button beside Settings. The default Layout moves the first matching tool there and keeps other tools in the toolbar.
 
@@ -243,6 +244,8 @@ During render, `placement.itemId` identifies the selected entry. Omit `items` fo
 The default Layout supplies `placement.dock` with `expanded`, `expand(boolean)` and `close()`.
 An unframed panel can call `placement.dock.header(extraControls)` to include the standard
 header with its own controls. Switching tools or closing the dock unmounts the panel.
+
+In `agent.activity`, call `placement.publishAgentActivity?.(rows)` with [AgentActivityObservation](packages/plug-sdk/src/index.ts) records. Call the returned cleanup before replacing the batch and on unmount. Stop sampling on abort. The default Layout matches each observation to a live core, peer, terminal, creation time and process. The first matching observation supplies idle, working or blocked status until the terminal reports its own status. The Layout never writes these hints to the shared world or uses them for input or recovery.
 
 `ctx.views.slots()` lists what the active Layout advertises. Use a different slot or offer a
 command when a Layout lacks a region. The Layout owns tab selection, region sizing, docking

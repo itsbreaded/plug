@@ -78,7 +78,7 @@ Use `plug server agent-manifests --json` to inspect the active bundled rule vers
 
 Without a native report, `agent list`, `agent get` and `agent explain` can inspect a direct harness executable in a live pane with a loaded terminal surface. The provider checks up to 100 screen rows and the terminal title. It ignores scrollback, shell command text and session history. It returns the rule ID or fallback reason without the screen text. A known executable can be idle by default. Shell launches, wrappers and foreground process changes require independent detection.
 
-Rows with `source: "screen"` and `fresh: false` are observations only. They cannot authorize waits, input, agent aliases or recovery. Native reports take precedence.
+Rows with `source: "screen"` and `fresh: false` are observations only. They cannot authorize waits, input, agent aliases or recovery. Native reports take precedence. The default Layout shows these estimates in Agents and pane and tab indicators. Hover the agent row to identify an estimate. Disabling Harness Support withdraws the estimates and leaves native reporting intact.
 
 ## Dismissing plugin notices
 

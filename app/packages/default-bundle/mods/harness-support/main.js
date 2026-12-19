@@ -66,6 +66,46 @@ function listAgents(ctx) {
   });
 }
 
+function Activity({ ctx, publish }) {
+  ctx.React.useEffect(() => {
+    if (!publish) return;
+    let stopped = false;
+    let timer;
+    let withdraw;
+    let previous = '[]';
+    async function scan() {
+      let rows = [];
+      try {
+        const agents = await listAgents(ctx);
+        const world = ctx.api.getState().world;
+        rows = agents.filter(row => row.source === 'screen').map(row => ({
+          coreId: world.coreId, peerId: row.machine === null ? null :
+            world.machines.find(m => m.name === row.machine && m.connected)?.raw?.id,
+          address: row.terminal, createdMs: row.terminalCreatedMs, pid: row.pid,
+          harness: row.harness, state: row.state,
+        }));
+      } catch {
+        // Withdraw stale observations while a surface or the provider is unavailable.
+      }
+      if (stopped || ctx.signal.aborted) return;
+      const key = JSON.stringify(rows);
+      if (previous !== key) {
+        withdraw?.();
+        withdraw = rows.length ? publish(rows) : undefined;
+        previous = key;
+      }
+      timer = setTimeout(scan, 1000);
+    }
+    void scan();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      withdraw?.();
+    };
+  }, [ctx, publish]);
+  return null;
+}
+
 const harnesses = [
   'claude', 'codex', 'copilot', 'cursor', 'opencode', 'pi', 'omp', 'droid', 'devin', 'kimi',
   'kilo', 'hermes', 'qodercli', 'qwen', 'letta', 'mastracode', 'grok', 'antigravity-cli', 'amp',
@@ -200,6 +240,10 @@ export default {
     return startNames(ctx);
   },
   panels: {
+    activity: {
+      slot: 'agent.activity',
+      render: (ctx, placement) => ctx.html`<${Activity} ctx=${ctx} publish=${placement.publishAgentActivity} />`,
+    },
     guidance: {
       slot: 'plugin.info', title: 'Startup guidance',
       render: ctx => ctx.html`<${Guidance} ctx=${ctx} coverage=${startupCoverage} />`,

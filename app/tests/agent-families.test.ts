@@ -1,6 +1,24 @@
 import { expect, it } from 'vitest';
 import * as H from '../src/renderer/src/app/world-utils';
-import { agentFamilies, compileAgentView, helperDestination } from '../packages/default-bundle/layouts/default.js';
+import { agentFamilies, compileAgentView, helperDestination, observedActivity } from '../packages/default-bundle/layouts/default.js';
+
+it('drops display hints on native reports, disconnection and identity changes', () => {
+  const terminal = { address: 'host/t2', machine: 'host', created_ms: 42, raw: { pid: 18 }, state: 'live' };
+  const world = { connected: true, coreId: 'local', machines: [{ name: 'host', connected: true, raw: { id: 'peer' } }],
+    terminals: [terminal], docs: [{ machine: 'host' }] };
+  const hint = { address: terminal.address, coreId: 'local', peerId: 'peer', pid: 18, createdMs: 42,
+    harness: 'codex', state: 'working' };
+  expect(observedActivity(world, [[hint], [{ ...hint, state: 'idle' }]]).get(terminal.address)).toEqual(hint);
+  expect(observedActivity(world, []).size).toBe(0);
+  for (const patch of [{ pid: 19 }, { createdMs: 43 }, { peerId: 'replacement' }, { coreId: 'new' }, { state: 'done' }]) {
+    expect(observedActivity(world, [[{ ...hint, ...patch }]]).size).toBe(0);
+  }
+  for (const patch of [{ connected: false }, { machines: [] }, { docs: [{ machine: 'host', error: 'offline' }] },
+    { terminals: [{ ...terminal, status: { state: 'idle' } }] }, { terminals: [{ ...terminal, state: 'finished' }] }]) {
+    expect(observedActivity({ ...world, ...patch }, [[hint]]).size).toBe(0);
+  }
+  expect(terminal).not.toHaveProperty('status');
+});
 
 it('scopes agent IDs to the active machine and recomputes context without replacing the view', () => {
   const local = { machine: null, spaceKey: 's', tabKey: 's/t', pane_id: 'p', status: 'working' };

@@ -2,7 +2,7 @@ export const title = 'Default';
 export const description = 'Baseline Plug shell: Spaces sidebar, tabs, split panes, palette, settings, machines and recovery-friendly terminal panes.';
 export const pluginSlots = [
   'pane.header', 'space.inline', 'sidebar.extra', 'status.right', 'workspace.bottom', 'workspace.tab', 'workspace.right',
-  'workspace.overlay', 'settings.plugin', 'plugin.info', 'terminal.decoration', 'menu.pane', 'menu.tab', 'menu.space',
+  'workspace.overlay', 'settings.plugin', 'plugin.info', 'terminal.decoration', 'agent.activity', 'menu.pane', 'menu.tab', 'menu.space',
 ];
 
 export const css = `
@@ -750,13 +750,35 @@ function helperLabel(t) {
   return t.name || t.template || t.status?.app || basename(t.argv?.[0]) || t.address;
 }
 
-function terminalProgram(terminal) {
+// Resolve display hints against the live terminal incarnation on every world change.
+// Native status wins immediately, including while a screen read is still pending.
+export function observedActivity(world, batches) {
+  const result = new Map();
+  if (!world.connected || !world.coreId || !batches.length) return result;
+  const terminals = new Map(world.terminals.map(t => [t.address, t]));
+  for (const rows of batches) for (const row of rows) {
+    const t = terminals.get(row.address);
+    if (!t || t.state !== 'live' || t.status || row.coreId !== world.coreId ||
+        row.createdMs !== t.created_ms || !Number.isSafeInteger(row.createdMs) ||
+        row.pid !== t.raw?.pid || !(row.pid > 0) || typeof row.harness !== 'string' || !row.harness ||
+        !['idle', 'working', 'blocked'].includes(row.state)) continue;
+    if (t.machine === null && row.peerId !== null) continue;
+    if (t.machine !== null && (!row.peerId || !world.machines.some(m =>
+        m.connected && m.name === t.machine && m.raw?.id === row.peerId))) continue;
+    if (world.docs.some(d => d.machine === t.machine && d.error)) continue;
+    if (!result.has(t.address)) result.set(t.address, row);
+  }
+  return result;
+}
+
+function terminalProgram(terminal, observed) {
   if (!terminal) return null;
   const { status } = terminal;
   const argv = Array.isArray(terminal.argv) ? terminal.argv : [];
   const app = typeof status?.app === 'string' ? status.app.trim().toLowerCase() : '';
   const reported = Boolean(app || status?.state || status?.kind);
-  const harness = app ? harnesses.get(app.replace(/^herdr:/, '')) || 'agent' : launchedHarness(argv);
+  const name = app.replace(/^herdr:/, '') || observed?.harness;
+  const harness = name ? harnesses.get(name) || 'agent' : launchedHarness(argv);
   const icon = harness || (reported ? 'agent' : null)
     || (!argv.length || shells.has(basename(argv[0])) ? 'shell' : 'program');
   return { icon, tint: !colored.has(icon), agent: Boolean(harness || reported), reported };
@@ -899,7 +921,10 @@ export default function createLayout(api) {
   function completionStamp(terminal) {
     return terminal.status_ms ?? terminal.turn ?? 0;
   }
-  function terminalTone(terminal, seenDone) {
+  function terminalTone(terminal, activity) {
+    const { seenDone, observations } = activity;
+    const observed = observations.get(terminal?.address);
+    if (observed) return observed.state;
     const tone = H.statusTone(terminal?.status);
     return tone === 'done' && seenDone[terminal.address] === completionStamp(terminal) ? 'idle' : tone;
   }
@@ -969,7 +994,7 @@ export default function createLayout(api) {
   }
 
 
-  function aggregateTone(world, machine, panes, seenDone) {
+  function aggregateTone(world, machine, panes, activity) {
     let best = 'idle';
     const rank = { idle: 0, done: 1, working: 2, blocked: 3, error: 4 };
     for (const pane of panes) {
@@ -977,7 +1002,7 @@ export default function createLayout(api) {
       if (!address) continue;
       const terminal = H.terminalForAddress(world, address);
       if (!terminal || terminal.state === 'finished') continue;
-      const tone = terminalTone(terminal, seenDone);
+      const tone = terminalTone(terminal, activity);
       if (rank[tone] > rank[best]) best = tone;
     }
     return best;
@@ -1332,7 +1357,8 @@ export default function createLayout(api) {
     const terminal = H.terminalForAddress(world, address);
     const isActive = activePaneId === node.id && tabEntry.tabKey === api.getActiveContext().tabEntry?.tabKey;
     const showMenu = React.useContext(PluginMenu);
-    const { seenDone, markAgentSeen } = React.useContext(AgentActivity);
+    const activity = React.useContext(AgentActivity);
+    const { markAgentSeen } = activity;
     const placement = {
       placementId: JSON.stringify([tabEntry.tabKey, node.id]), machine, spaceKey: spaceEntry.key,
       tabKey: tabEntry.tabKey, paneId: node.id, address: address ?? undefined, active: isActive,
@@ -1340,11 +1366,11 @@ export default function createLayout(api) {
     const decorations = address ? api.renderPluginPanels('terminal.decoration', placement) : [];
     const title = node.title || paneTitle(terminal, address, node.id);
     const cwd = terminal?.cwd || spaceEntry.space.folder || '';
-    const program = terminalProgram(terminal);
+    const program = terminalProgram(terminal, activity.observations.get(address));
     const tooltip = program?.agent && terminal
       ? terminalTooltip({ address, spaceName: spaceTitle(spaceEntry.space), machine, cwd, ...agentLabels(terminal, address, node.title) })
       : terminalTooltip({ address, cwd });
-    const tone = terminal?.state === 'finished' ? 'done' : terminalTone(terminal, seenDone);
+    const tone = terminal?.state === 'finished' ? 'done' : terminalTone(terminal, activity);
     const focus = () => api.focusPane(spaceEntry.key, tabEntry.tab.id, node.id, 'pointer');
     const activate = () => api.activatePane(spaceEntry.key, tabEntry.tab.id, node.id);
     const paneRef = React.useRef(null);
@@ -1733,7 +1759,7 @@ export default function createLayout(api) {
     signal?.addEventListener('abort', clearView, { once: true });
     for (const listener of viewListeners) listener();
   }
-  function collectAgentRows(world, seenDone) {
+  function collectAgentRows(world, activity) {
     const rows = [];
     const seen = new Set();
     const terminals = new Map(world.terminals.map(t => [t.address, t]));
@@ -1745,15 +1771,17 @@ export default function createLayout(api) {
           if (!address || seen.has(address)) continue;
           seen.add(address);
           const terminal = terminals.get(address);
-          const program = terminalProgram(terminal);
+          const program = terminalProgram(terminal, activity.observations.get(address));
           if (!program?.agent || terminal.state === 'finished') continue;
-          const tone = terminalTone(terminal, seenDone);
+          const tone = terminalTone(terminal, activity);
           const state = tone === 'error' ? 'blocked' : tone;
-          const status = ['idle', 'working', 'blocked', 'error', 'done'].includes(terminal.status?.state) ? state : 'unknown';
+          const observed = activity.observations.get(address);
+          const status = observed || ['idle', 'working', 'blocked', 'error', 'done'].includes(terminal.status?.state) ? state : 'unknown';
           rows.push({
             workspace_id: entry.space.id, tab_id: tab.tab.id, pane_id: pane.id,
             workspace_order, tab_order, pane_order,
-            agent: terminal.status?.app?.replace?.(/^herdr:/, '') || program.icon,
+            agent: terminal.status?.app?.replace?.(/^herdr:/, '') || observed?.harness || program.icon,
+            observed: Boolean(observed),
             status, seen: status === 'idle', state_change_seq: terminal.status_ms,
             attention: { blocked: 4, done: 3, working: 2, idle: 1, unknown: 0 }[status],
             address,
@@ -1883,7 +1911,7 @@ export default function createLayout(api) {
   function Sidebar({ searchButton, collapsed, active, appUpdate, onNewSpace, onRenameSpace, openHelper, shownHelper }) {
     const world = api.useWorld();
     const showMenu = React.useContext(PluginMenu);
-    const { seenDone } = React.useContext(AgentActivity);
+    const activity = React.useContext(AgentActivity);
     const spaces = H.listSpaces(world);
     const view = React.useSyncExternalStore(subscribeView, () => agentView);
     const panelsRef = useRef(null);
@@ -2002,7 +2030,7 @@ export default function createLayout(api) {
         </div>
       </div>`;
     }
-    const placedAgents = collectAgentRows(world, seenDone);
+    const placedAgents = collectAgentRows(world, activity);
     const families = agentFamilies(world.terminals, placedAgents);
     const agentRows = view ? view.apply(families, active) : families;
     // Helpers change family urgency, never the number of placed agents.
@@ -2242,7 +2270,7 @@ export default function createLayout(api) {
                   return html`<div key=${key} className="plug-agent-family">
                     <div
                       className=${`plug-agent-row ${!shownHelper && active.address === row.address ? 'active' : ''}`}
-                      title=${terminalTooltip(row)}
+                      title=${row.observed ? terminalTooltip(row) + '\nStatus estimated from the terminal screen' : terminalTooltip(row)}
                       onClick=${() => api.focusTerminalAddress(row.address)}
                     >
                       ${row.helpers.length && !forced
@@ -2496,7 +2524,7 @@ export default function createLayout(api) {
 
   function TabBar({ active, onRenameTab, selectedPlugin, revealTab }) {
     const world = api.useWorld();
-    const { seenDone } = React.useContext(AgentActivity);
+    const activity = React.useContext(AgentActivity);
     const { spaceEntry, tabEntry } = active;
     const tabs = spaceEntry ? H.listTabs(spaceEntry) : [];
     const tabListRef = useRef(null);
@@ -2522,9 +2550,12 @@ export default function createLayout(api) {
       ${tabs.map((tab, idx) => {
         const isActive = !selectedPlugin && tab.tab.id === tabEntry?.tab.id;
         const panes = H.listPanes(tab.tab.root);
-        const tone = aggregateTone(world, spaceEntry.machine, panes, seenDone);
+        const tone = aggregateTone(world, spaceEntry.machine, panes, activity);
         const programs = panes
-          .map((pane) => terminalProgram(H.terminalForAddress(world, H.paneAddress(spaceEntry.machine, pane))))
+          .map((pane) => {
+            const address = H.paneAddress(spaceEntry.machine, pane);
+            return terminalProgram(H.terminalForAddress(world, address), activity.observations.get(address));
+          })
           .filter(Boolean);
         const program = programs.find((item) => item.reported) || programs.find((item) => item.agent) || programs[0];
         const contextMenu = (event) => showMenu?.(event, 'tab', {
@@ -4056,7 +4087,14 @@ export default function createLayout(api) {
       const stamp = completionStamp(terminal);
       setSeenDone(current => current[address] === stamp ? current : { ...current, [address]: stamp });
     }, []);
-    const activity = useMemo(() => ({ seenDone, markAgentSeen }), [seenDone, markAgentSeen]);
+    const [batches, setBatches] = useState([]);
+    const publishAgentActivity = React.useCallback(rows => {
+      const batch = rows.map(row => ({ ...row }));
+      setBatches(previous => [...previous, batch]);
+      return () => setBatches(previous => previous.filter(item => item !== batch));
+    }, []);
+    const observations = useMemo(() => observedActivity(world, batches), [world, batches]);
+    const activity = useMemo(() => ({ seenDone, markAgentSeen, observations }), [seenDone, markAgentSeen, observations]);
     const previousRequest = useRef(paneFocusRequest);
     const shell = useRef(null);
     React.useLayoutEffect(() => {
@@ -4369,6 +4407,7 @@ export default function createLayout(api) {
         event.preventDefault();
         event.stopPropagation();
       }}>
+      ${api.renderPluginPanels('agent.activity', { publishAgentActivity })}
       <aside className=${`plug-sidebar${collapsed ? ' collapsed' : ''}${dragWidth !== null ? ' resizing' : ''}`}
         style=${{ width: `${width}px` }}>
         <${Sidebar}

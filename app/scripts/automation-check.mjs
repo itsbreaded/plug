@@ -299,6 +299,14 @@ try {
   checks.capabilityGaps = gaps.size;
   assert.equal(call(['space', 'list']).length, 0);
   checks.framingAndRejection = true;
+  const pageUrl = await wait(async () => {
+    try {
+      const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      return targets.find((target) => target.type === 'page')?.webSocketDebuggerUrl;
+    } catch { return null; }
+  }, 'isolated renderer debugger');
+  page = new Cdp(pageUrl);
+  await page.connect();
   const manifests = call(['server', 'agent-manifests']).manifests;
   assert.equal(manifests.length, 22);
   assert.equal(manifests.reduce((n, entry) => n + entry.rules, 0), 144);
@@ -314,6 +322,11 @@ try {
     });
     console.log('Working (12s)')`]);
   const screenTarget = ['--pane', screenPane.paneId];
+  const screenMark = (state, estimated) => page.waitFor(`(() => {
+    const rows = document.querySelectorAll('.plug-agent-family > .plug-agent-row');
+    return rows.length === 1 && !!rows[0].querySelector('.plug-agent-mark.${state}')
+      && rows[0].title.includes('estimated from the terminal screen') === ${estimated};
+  })()`, { label: state + ' agent, estimated=' + estimated });
   call(['pane', 'wait-for-output', ...screenTarget, '--match', 'Working (12s)']);
   const screenEntry = () => call(['agent', 'list']).find(row => row.paneId === screenPane.paneId);
   const inferred = await wait(screenEntry, 'direct Codex screen detection');
@@ -321,16 +334,42 @@ try {
   assert.equal(inferred.fresh, false);
   assert.equal(inferred.sessionId, null);
   assert.equal(inferred.state, 'working');
+  await screenMark('working', true);
+  const background = call(['space', 'create', '--cwd', run.workDir, '--focus']);
+  await wait(() => call(['pane', 'current', '--focused']).paneId === background.paneId, 'switch away from agent');
   assert.equal(call(['agent', 'explain', ...screenTarget]).matchedRule, 'screen_working_fallback');
   assert.equal(cli(['agent', 'rename', ...screenTarget, '--name', 'unsafe']).error.code, 'unavailable');
   call(['pane', 'send-text', ...screenTarget, '--text', 'b']);
   await wait(() => screenEntry()?.state === 'blocked', 'live blocker');
   assert.equal(call(['agent', 'get', ...screenTarget]).matchedRule, 'live_strong_blocker');
+  await screenMark('blocked', true);
+  call(['space', 'focus', '--space', screenPane.spaceId]);
+  await screenMark('blocked', true);
+  for (const width of [1240, 730]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
+    await sleep(200);
+    await screenMark('blocked', true);
+    await page.screenshot(join(appDir, 'results', 'automation-estimate-' + width + '.png'));
+  }
+  await page.send('Emulation.clearDeviceMetricsOverride');
+  call(['plugin', 'disable', '--owner', 'harness-support']);
+  // The Idle section starts folded. Expand it to inspect the fallback row.
+  const idleHead = "document.querySelector('.plug-agent-section-head.idle')";
+  await page.waitFor('!!' + idleHead, { label: 'inactive provider clears estimate' });
+  await page.evaluate(idleHead + '.click()');
+  await screenMark('idle', false);
+  call(['plugin', 'enable', '--owner', 'harness-support']);
+  await screenMark('blocked', true);
   call(['pane', 'send-text', ...screenTarget, '--text', 'r']);
   await wait(() => screenEntry()?.source === 'osc7501', 'native report wins over blocker');
   assert.equal(screenEntry().state, 'idle');
+  await screenMark('idle', false);
+  await page.evaluate(idleHead + '.click()');
+  call(['space', 'close', '--space', background.spaceId]);
   call(['space', 'close', '--space', screenPane.spaceId]);
   assert.equal(screenEntry(), undefined);
+  await page.waitFor("!document.querySelector('.plug-agent-section')", { label: 'closed screen agent removed' });
+  checks.screenAgentActivity = true;
   checks.agentManifests = true;
 
   const unicode = join(run.workDir, 'space café');
@@ -381,14 +420,6 @@ try {
   assert.equal(call(['api', 'call', 'layout.apply', '--stdin'], {
     input: JSON.stringify({ tabId: space.tabId, arrangement: geometry }),
   }).applied, true);
-  const pageUrl = await wait(async () => {
-    try {
-      const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-      return targets.find((target) => target.type === 'page')?.webSocketDebuggerUrl;
-    } catch { return null; }
-  }, 'isolated renderer debugger');
-  page = new Cdp(pageUrl);
-  await page.connect();
   await page.waitFor('document.querySelectorAll("[data-plug-pane-id]").length === 2', { label: 'two rendered panes' });
   assert.equal(call(['pane', 'neighbor', '--pane', space.paneId, '--direction', 'right']).neighborId, test.paneId);
   assert.equal(call(['pane', 'edges', '--pane', test.paneId]).edges.left, space.paneId);

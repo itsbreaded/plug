@@ -73,7 +73,7 @@ it('retains the public default Layout slots across upgrades', async () => {
   expect(pluginSlots).toEqual(expect.arrayContaining([
     'pane.header', 'space.inline', 'sidebar.extra', 'status.right', 'workspace.bottom',
     'workspace.tab', 'workspace.right', 'workspace.overlay', 'settings.plugin', 'plugin.info',
-    'terminal.decoration', 'menu.pane', 'menu.tab', 'menu.space',
+    'terminal.decoration', 'agent.activity', 'menu.pane', 'menu.tab', 'menu.space',
   ]));
   expect(new Set(pluginSlots).size).toBe(pluginSlots.length);
 });

@@ -411,7 +411,19 @@ export interface PluginCommand {
   run(ctx: PluginContext & { args?: unknown; placement?: PluginPlacement }): unknown | Promise<unknown>;
 }
 
+export interface AgentActivityObservation {
+  coreId: string;
+  peerId: string | null;
+  address: string;
+  createdMs: number;
+  pid: number;
+  harness: string;
+  state: 'idle' | 'working' | 'blocked';
+}
+
 export interface PluginPlacement {
+  /** agent.activity slot. Withdraw the display-only observations on change or unmount. */
+  publishAgentActivity?(rows: AgentActivityObservation[]): () => void;
   /** Leave the hosting surface after an explicit navigation request. */
   dismiss?(): void;
   itemId?: string;
