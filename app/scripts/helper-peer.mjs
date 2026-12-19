@@ -7,7 +7,8 @@ const peer = prepareRun({ prefix: 'plug-child-peer' });
 const fixture = String.raw`process.stdin.setRawMode(true);
 process.stdout.write('\x1b]7501;state=working:app=codex\x07fixture-ready');
 process.stdin.resume()`;
-let host, remote;
+const replacement = prepareRun({ prefix: 'plug-replaced' });
+let host, remote, replacementCore;
 const hc = (...args) => {
   const r = hcCommand(args, peer.env);
   assert.equal(r.status, 0, r.stderr);
@@ -61,10 +62,34 @@ try {
   assert.deepEqual(result.killed,[address]);
   await wait(`!q('[data-helper="${address}"]')`);
   assert.equal(hc('get',parent.slice(5)).state,'live');
-  console.log('Peer helper reconnect passed',run.runDir);
+
+  // Reuse both the alias and terminal addresses on a different real core.
+  // Match the new birth time too, so only the old peer identity can reject it.
+  replacementCore = await startIsolatedCore(replacement);
+  assert.notEqual(replacementCore.manifest.coreId, remote.manifest.coreId);
+  const removed = hcCommand(['machine', 'rm', 'peer'], run.env);
+  assert.equal(removed.status, 0, removed.stderr);
+  await wait('!machine()');
+  connectSessionPeer(run, replacement);
+  await wait(`machine()?.connected && machine().raw.id==='${replacementCore.manifest.coreId}'`);
+  const next = await ev("window.plug.action('space.new'," + JSON.stringify({
+    machine: 'peer', name: 'Replacement', folder: replacement.workDir, argv: [process.execPath, '-e', fixture],
+  }) + ")");
+  assert.equal(next.terminal.address, parent);
+  const child = hcCommand(['run', '--bg', '--no-notify', '--name', 'replacement', '--parent', parent.slice(5),
+    '--cwd', replacement.workDir, '--', process.execPath, '-e', fixture], replacement.env);
+  assert.equal(child.status, 0, child.stderr);
+  assert.equal(JSON.parse(child.stdout).address, id);
+  await open();
+  await assert.rejects(ev(`window.plug.action('terminal.kill',{...target,
+    created_ms:world().terminals.find(t=>t.address===target.address).created_ms})`), /Refresh the terminal selection/);
+  assert.equal(JSON.parse(hcCommand(['get', id], replacement.env).stdout).state, 'live');
+  assert.equal(hc('get', parent.slice(5)).state, 'live');
+  console.log('Peer helper reconnect and replacement passed', run.runDir);
 } finally {
   try { await host?.close(); } finally {
     stopIsolatedCore(run);
     if (remote) stopIsolatedCore(peer);
+    if (replacementCore) stopIsolatedCore(replacement);
   }
 }
