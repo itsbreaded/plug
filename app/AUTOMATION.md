@@ -130,6 +130,8 @@ Use `plug command list --json` to discover owner-qualified commands and their in
 
 `plug integration list` reports each supported harness on the selected machine. `liveReports` counts live terminals reporting that program and is null when disconnected. Counts include known aliases, so an `agy` report contributes to `antigravity-cli`. Agent commands still use the original reported identity. A zero count says nothing about installation. `versionSource: "tested_launcher"` identifies the tested startup version. Plug does not run programs to inventory installed versions.
 
+On packaged Windows builds, Gemini stays on manual guidance. The reason `startup_hook_can_send_without_input` refers to a Gemini CLI 0.74.1 probe. A SessionStart hook alone triggered a model request when stdin was empty. Plug installs no Gemini hook. Ask Gemini to run `plug --skill` in a local terminal.
+
 `resume: "preserve_existing_session"` describes how startup guidance treats a resume. It does not confirm recovery. On local Windows, `recoveryTest` records the harness and core versions tested and whether a conversation or only a shell returned. A null result means no published test for that target. No result guarantees that a particular session will resume. When a kept terminal returns to an idle shell, Session Restoration can show `codex --no-daemon resume` or `claude --resume` based on its last native report. Use Check pane and select the intended conversation yourself.
 
 ### Screen detection

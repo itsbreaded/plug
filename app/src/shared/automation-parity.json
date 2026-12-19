@@ -481,7 +481,7 @@
   },
   "integration.list": {
     "owner": "Harness provider (D-065)",
-    "status": "Partial · [six Windows launchers, optional reviewed Codex guidance and manual fallback](research/plug-app-verification.md#startup-guidance)",
+    "status": "Partial · [seven Windows launchers, optional reviewed Codex guidance and manual fallback](research/plug-app-verification.md#startup-guidance)",
     "check": "Native aliases checked separately from launcher versions and Windows recovery results. Still verify stable session identity, replaced sessions and isolated hooks."
   },
   "integration.install": {

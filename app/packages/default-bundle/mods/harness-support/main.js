@@ -173,7 +173,10 @@ export function startupCoverage(machine, startup, world) {
   }
   return harnesses.map((harness) => {
     const automatic = machine === null ? startup?.automatic?.find((item) => item.harness === harness) : null;
-    const test = machine === null && startup?.platform === 'win32' ? windowsRecovery[harness] : null;
+    const localWindows = machine === null && startup?.platform === 'win32';
+    const test = localWindows ? windowsRecovery[harness] : null;
+    const geminiRisk = localWindows && harness === 'gemini' && startup.cliPackaged &&
+      startup.reason !== 'harness_provider_disabled';
     return {
       machine, harness, version: automatic?.verifiedVersion ?? null,
       versionSource: automatic ? 'tested_launcher' : null,
@@ -189,6 +192,7 @@ export function startupCoverage(machine, startup, world) {
       resume: automatic ? 'preserve_existing_session' : 'unverified',
       recoveryHook: 'unmanaged',
       reason: machine !== null ? 'remote_boundary' : automatic ? null
+        : geminiRisk ? 'startup_hook_can_send_without_input'
         : harness === 'codex' && startup?.cliPackaged ? 'startup_hook_requires_trust' : startup?.reason ?? 'native_context_unverified',
       fallback: machine === null ? 'Ask the agent to run plug --skill in a local Plug terminal' : 'Use the local Plug CLI with --machine',
     };

@@ -187,6 +187,9 @@ try {
   assert.deepEqual(coverage.filter(row => row.startup === 'direct_and_shell').map(row => row.harness).sort(),
     ['claude', 'copilot', 'kilo', 'omp', 'opencode', 'pi', 'qwen']);
   assert.equal(coverage.find(row => row.harness === 'codex').reason, 'startup_hook_requires_trust');
+  const gemini = coverage.find(row => row.harness === 'gemini');
+  assert.equal(gemini.startup, 'manual');
+  assert.equal(gemini.reason, 'startup_hook_can_send_without_input');
   await cdp.evaluate(area + ".querySelector('summary').click()");
   assert.ok((await cdp.evaluate(area + '.innerText')).includes(introduction));
   for (const width of [1280, 680]) {
