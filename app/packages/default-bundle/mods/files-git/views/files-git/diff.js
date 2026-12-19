@@ -1,3 +1,4 @@
+import { canStageSelection } from './review-data.js';
 import { createReviewEditor } from './review-editor.js';
 export default function create(plugBindings) {
   const UI = plugBindings.ui;
@@ -350,11 +351,7 @@ export default function create(plugBindings) {
       const codeSize = clampSize(editorView().codeSize, font.font_size || 14);
       const markdownSize = clampSize(editorView().previewSize, font.font_size || 14);
       const staged = request.group === 'staged';
-      const partial =
-        comparing &&
-        result?.raw &&
-        (file.status === 'M' || (staged && file.status === 'R')) &&
-        (staged || request.group === 'changes');
+      const partial = comparing && canStageSelection(result, file, request.group);
       const blocks = this.conflictBlocks ?? [];
       const index = Math.min(this.block ?? 0, blocks.length - 1);
       const bar =

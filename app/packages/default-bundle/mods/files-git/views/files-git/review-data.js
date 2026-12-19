@@ -38,6 +38,21 @@ export function fromText(before, after) {
   return { ...unpack(patch.hunks), before, after };
 }
 
+// These operations start with a regular file in the index and end with no
+// entry when every line is removed. Keep symlinks and gitlinks whole.
+function removalMode(result, file, group) {
+  if (group === 'staged' && file.status === 'A')
+    return /^new file mode (100644|100755)$/m.exec(result.raw)?.[1];
+  if (group === 'changes' && file.status === 'D')
+    return /^deleted file mode (100644|100755)$/m.exec(result.raw)?.[1];
+}
+
+export function canStageSelection(result, file, group) {
+  return !!result.raw && (group === 'changes' || group === 'staged') &&
+    (file.status === 'M' || (group === 'staged' && file.status === 'R') ||
+      !!removalMode(result, file, group));
+}
+
 // A selected replacement pairs its removed and added lines. An insertion or
 // removal can also be selected independently in the pane that contains it.
 export function selectedPatch(result, file, group, range, wholeHunk) {
@@ -45,6 +60,9 @@ export function selectedPatch(result, file, group, range, wholeHunk) {
   const reverse = group === 'staged';
   const path = file.path;
   const key = range.side === 'old' ? 'oldLine' : 'newLine';
+  const mode = removalMode(result, file, group);
+  if (mode && !rows.some(row => row[key] != null))
+    throw Error('Select lines on the side containing the file.');
   const touched = line => line >= range.first && line <= range.last;
   const runs = [];
   for (let i = 0; i < rows.length;) {
@@ -97,5 +115,7 @@ export function selectedPatch(result, file, group, range, wholeHunk) {
   const next = output.join('');
   if (index === next) throw Error('Selection contains no change to the index.');
   const patch = structuredPatch('a/' + path, 'b/' + path, index, next, '', '', { context: 3 });
+  if (mode && !next)
+    return formatPatch({ ...patch, isGit: true, isDelete: true, oldMode: mode, newFileName: '/dev/null' });
   return formatPatch({ ...patch, isGit: true });
 }

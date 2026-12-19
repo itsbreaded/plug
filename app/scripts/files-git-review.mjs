@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { fromGit, selectedPatch } from '../packages/default-bundle/mods/files-git/views/files-git/review-data.js';
+import { canStageSelection, fromGit, selectedPatch } from '../packages/default-bundle/mods/files-git/views/files-git/review-data.js';
 import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-review' });
@@ -31,10 +31,12 @@ git('add', '.');
 git('commit', '-qm', 'Base');
 // Compare Git's actual index with the selected content in both directions.
 // Also exercise a staged rename with an unstaged worktree edit.
-const apply = (path, group, range, hunk = false) => {
+const apply = (path, group, range, hunk = false, status = 'M') => {
   const raw = git('diff', '--no-color', '-U1000000', ...(group === 'staged' ? ['--cached'] : []));
   const result = fromGit(raw);
-  const patch = selectedPatch(result, { path }, group, range, hunk);
+  const file = { path, status };
+  assert.ok(canStageSelection(result, file, group));
+  const patch = selectedPatch(result, file, group, range, hunk);
   execFileSync('git', ['apply', '--cached', '--whitespace=nowarn', '-'], {
     cwd: run.workDir, windowsHide: true, input: patch,
   });
@@ -57,6 +59,25 @@ assert.equal(git('show', ':change.txt'), inserted);
 apply('change.txt', 'staged', first);
 assert.equal(git('show', ':change.txt'), initial);
 write('change.txt', initial);
+const added = 'new script.sh';
+write(added, 'first\r\nsecond');
+git('add', '--chmod=+x', added);
+write(added, 'later draft');
+assert.throws(() => apply(added, 'staged', { ...first, side: 'old' }, false, 'A'), /side containing/);
+apply(added, 'staged', first, false, 'A');
+assert.equal(git('show', ':' + added), 'second');
+assert.match(git('ls-files', '-s', added), /^100755/);
+apply(added, 'staged', first, true, 'A');
+assert.equal(git('ls-files', added), '');
+assert.equal(read(added), 'later draft');
+fs.unlinkSync(join(run.workDir, added));
+fs.unlinkSync(join(run.workDir, 'change.txt'));
+const old = { ...first, side: 'old' };
+apply('change.txt', 'changes', old, false, 'D');
+assert.equal(git('show', ':change.txt'), initial.slice(initial.indexOf('\n') + 1));
+apply('change.txt', 'changes', old, true, 'D');
+assert.equal(git('ls-files', 'change.txt'), '');
+git('restore', '--source=HEAD', '--staged', '--worktree', '--', 'change.txt');
 const renamed = 'renamed file.txt';
 git('mv', 'change.txt', renamed);
 write(renamed, fixture('renamed1', 'renamed2'));
@@ -116,7 +137,8 @@ try {
   await click('source-list-back');
   await click('source-changes-deleted.js');
   await wait(select('git-diff-rows') + "?.shadowRoot?.textContent.includes('line1')");
-  await absent('diff-context', 'diff-full', 'diff-next', 'diff-previous', 'diff-stage-Lines');
+  await absent('diff-context', 'diff-full', 'diff-next', 'diff-previous');
+  await wait(select('diff-stage-Lines'));
   await wait(select('git-diff-rows-mode'));
   assert.ok(await cdp.evaluate(select('git-diff-rows-mode') + '.parentElement === ' + select('diff-note') + '.parentElement'));
   for (const width of [1280, 680]) {
@@ -136,7 +158,16 @@ try {
   await click('notes-cancel');
   await click('notes-clear');
   await wait("!document.body.innerText.includes('Keep this helper')");
-  console.log('PASS: binary and deleted file toolbars, old-side note, review dialog and clear');
+  const original = select('git-diff-rows') + "?.shadowRoot?.querySelector('.original .view-lines')";
+  const removed = await cdp.evaluate(original + '.getBoundingClientRect().toJSON()');
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await cdp.send('Input.dispatchMouseEvent', { type, x: removed.x + 18, y: removed.y + 8, button: 'left', clickCount: 1 });
+  await click('diff-stage-Lines');
+  const deleted = long('gone');
+  await check(() => git('show', ':deleted.js') === deleted.slice(deleted.indexOf('\n') + 1),
+    'expected only the first deleted line to be staged');
+  assert.ok(!fs.existsSync(join(run.workDir, 'deleted.js')));
+  console.log('PASS: binary and deleted file toolbars, old-side note, review dialog, clear and selected deletion');
   await click('source-list-back');
   await click('mode-History');
   await click('source-commit-' + git('rev-parse', 'HEAD').trim());
@@ -221,7 +252,13 @@ try {
   assert.equal(git('show', ':change.txt'), fixture('after1', 'before2'));
   await click('source-discard-request');
   await click('source-discard-confirm');
-  await check(() => read('change.txt') === fixture('after1', 'before2'), 'discard did not preserve the staged hunk');
+  await check(() => {
+    try { return read('change.txt') === fixture('after1', 'before2'); }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      return false;
+    }
+  }, 'discard did not preserve the staged hunk');
   assert.equal(git('show', ':change.txt'), fixture('after1', 'before2'));
   console.log('PASS: cancel during verification, reject newer worktree edits and preserve staged content');
   await wait('!' + select('source-list-back'));
