@@ -340,7 +340,7 @@ export default function create(plugBindings) {
                   palette,
                   (_e, task) => this.pinTyped(task),
                   false,
-                  'Use this folder for Obsidian cards',
+                  'Use this folder for Markdown cards',
                 )
               : this.directoryAddMode
                 ? button(
@@ -503,7 +503,7 @@ export default function create(plugBindings) {
           return;
         }
         if (!setVaultFolder(location.on ?? null, path)) {
-          this.directoryError = 'That folder cannot be used for Obsidian cards.';
+          this.directoryError = 'That folder cannot be used for Markdown cards.';
           cx.notify();
           return;
         }

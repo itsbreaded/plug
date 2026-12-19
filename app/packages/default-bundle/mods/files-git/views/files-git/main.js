@@ -851,7 +851,7 @@ export default function create(plugBindings) {
           this.obsidian.vaultChanged(task);
           task.notify();
         } catch (error) {
-          notify({ title: 'Could not choose the Obsidian folder', body: String(error), level: 'error' });
+          notify({ title: 'Could not choose the Markdown folder', body: String(error), level: 'error' });
         }
       });
     }
@@ -871,7 +871,7 @@ export default function create(plugBindings) {
       const rows = [];
       if (this.tab === 'Obsidian') {
         rows.push(
-          button('more-vault', 'Choose Obsidian folder…', palette, (event, task) => {
+          button('more-vault', 'Choose Markdown folder…', palette, (event, task) => {
             this.popup = null;
             this.chooseVault(task, event);
             task.notify();
@@ -1032,7 +1032,7 @@ export default function create(plugBindings) {
             palette,
             (event, cx) => this.chooseVault(cx, event),
             false,
-            'Choose the Obsidian cards folder',
+            'Choose the Markdown cards folder',
           ),
           ...(vault
             ? [
@@ -1046,7 +1046,7 @@ export default function create(plugBindings) {
                     cx.notify();
                   },
                   false,
-                  'Forget the Obsidian cards folder for this machine',
+                  'Forget the Markdown cards folder for this machine',
                 ),
               ]
             : []),
@@ -1056,7 +1056,7 @@ export default function create(plugBindings) {
           {
             title: vault
               ? `${vault}${machineName ? ` on ${machineName}` : ''}`
-              : 'No Obsidian cards folder for this machine',
+              : 'No Markdown cards folder for this machine',
             style: {
               fontSize: 10.5,
               color: palette.dim,
@@ -1067,7 +1067,7 @@ export default function create(plugBindings) {
           },
           vault
             ? `${machineName ? `${machineName} · ` : ''}${vault}`
-            : 'No Obsidian cards folder for this machine',
+            : 'No Markdown cards folder for this machine',
         ),
         row(
           'Refresh',
@@ -1181,14 +1181,14 @@ export default function create(plugBindings) {
       // threshold they are icon-only mode buttons with tooltips.
       const narrow = this.narrowHeader === true;
       const vault = vaultFor(context.on ?? null);
-      const tabButton = (name, icon, mode) => {
+      const tabButton = (name, icon, mode, label = name) => {
         const selected = this.tab === name;
         const element = UI.decorate(
           UI.when(
             UI.h('div', {
               'data-files-id': `workspace-${mode}`,
-              title: name,
-              'aria-label': name,
+              title: label,
+              'aria-label': label,
               style: {
                 flex: 'none',
                 width: 26,
@@ -1214,7 +1214,7 @@ export default function create(plugBindings) {
             UI.icon(icon),
           ),
         );
-        return activate(element, name, (_e, cx) => this.selectTab(name, cx));
+        return activate(element, label, (_e, cx) => this.selectTab(name, cx));
       };
       const branchChip =
         branch &&
@@ -1339,7 +1339,7 @@ export default function create(plugBindings) {
               },
               tabButton('Explorer', 'mods/workspace-chrome/files.svg', 'explorer'),
               tabButton('Source Control', 'mods/workspace-chrome/git-compare.svg', 'source-control'),
-              tabButton('Obsidian', 'mods/files-git/obsidian.svg', 'obsidian'),
+              tabButton('Obsidian', 'mods/files-git/obsidian.svg', 'obsidian', 'Markdown'),
               UI.h('div', {
                 style: { width: 1, height: 18, flex: 'none', background: palette.border, marginInline: 2 },
               }),
@@ -1559,7 +1559,7 @@ export default function create(plugBindings) {
                     palette,
                     (event, task) => this.chooseVault(task, event),
                     {
-                      hint: `Obsidian cards folder on ${context.on ?? 'this computer'}: ${vault || 'not chosen'}`,
+                      hint: `Markdown cards folder on ${context.on ?? 'this computer'}: ${vault || 'not chosen'}`,
                     },
                   )
                 : null,

@@ -1,6 +1,6 @@
 {
   "id": "files-git",
   "title": "Files & Git",
-  "description": "Browse and edit files, review Git changes and open Obsidian notes from the file button beside Search.",
+  "description": "Browse and edit files, review Git changes and open Markdown notes from the file button beside Search.",
   "enabledByDefault": false
 }

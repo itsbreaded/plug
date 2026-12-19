@@ -95,7 +95,7 @@ try {
   await click(select('markdown-Preview'));
   await click(select('workspace-expand'));
   console.log('PASS: simultaneous source and Markdown panes');
-  // An explicit Source preference in Explorer must not affect new Obsidian cards.
+  // An explicit Source preference in Explorer must not affect new Markdown cards.
   await click(select('markdown-Source'));
   const source = select('git-file-source') + "?.shadowRoot?.querySelector('.view-lines')";
   await wait(source);
@@ -103,7 +103,10 @@ try {
   assert.equal(await cdp.evaluate(explorerMode), 'Source');
   const space = 'window.__plug.kernel.getActiveContext().spaceEntry.key';
   const first = JSON.stringify(await cdp.evaluate(space));
-  await click(select('workspace-obsidian'));
+  const markdownTab = select('workspace-obsidian');
+  assert.equal(await cdp.evaluate(markdownTab + '.title'), 'Markdown');
+  assert.equal(await cdp.evaluate(markdownTab + ".getAttribute('aria-label')"), 'Markdown');
+  await click(markdownTab);
   const other = join(run.workDir, 'other');
   fs.mkdirSync(other);
   await cdp.evaluate("window.__plug.kernel.getApi().spaceNew({name:'TEST-456',folder:" + JSON.stringify(other) + "})");
@@ -116,7 +119,7 @@ try {
   for (const width of [1280, 680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
     await wait(find('p br'));
-    await cdp.screenshot(join(run.screensDir, 'obsidian-' + width + '.png'));
+    await cdp.screenshot(join(run.screensDir, 'markdown-cards-' + width + '.png'));
   }
   await click(select('workspace-more'));
   await click(select('more-settings'));
@@ -127,7 +130,7 @@ try {
   await click(select('markdown-Preview'));
   await wait(find('p br'));
   assert.equal(await cdp.evaluate(explorerMode), 'Source');
-  console.log('PASS: Obsidian defaults to Preview on ticket return and preserves Explorer mode');
+  console.log('PASS: Markdown defaults to Preview on ticket return and preserves Explorer mode');
 } catch (error) {
   console.error(await host?.cdp.evaluate(find('article') + '?.innerHTML.slice(-1200)'));
   console.error(await host?.cdp.evaluate('document.body.innerText.slice(-420)'));

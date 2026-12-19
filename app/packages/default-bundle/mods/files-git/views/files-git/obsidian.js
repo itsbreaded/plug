@@ -1,7 +1,7 @@
 export default function create(plugBindings) {
   const UI = plugBindings.ui;
   const { localStorage } = plugBindings;
-  // The Obsidian tab: ticket cards from a vault folder, next to the code.
+  // The Markdown tab: ticket cards from a vault folder, next to the code.
   // The card for the active space's ticket opens by itself; a card picked by
   // hand stays until the ticket changes, and Back returns to the diff.
 
@@ -945,7 +945,7 @@ export default function create(plugBindings) {
               {
                 'data-files-id': 'obsidian-list',
                 tabIndex: 0,
-                'aria-label': 'Obsidian cards',
+                'aria-label': 'Markdown cards',
                 onKeyDown: UI.bind((event, task) => this.key(event, task)),
                 ref: UI.attach(this.listFocus),
                 style: { width: '100%', height: '100%', minHeight: 0 },
@@ -997,7 +997,7 @@ export default function create(plugBindings) {
             UI.h(
               'div',
               { style: { fontSize: 11.5, color: palette.dim } },
-              `For example G:/My Drive/Obsidian/ObsidianMain/Kanban/Cards. Markdown files named after their ticket (DZ-4382.md) open for the space on ${this.machine || 'this computer'}.`,
+              `For example Documents/Projects/Cards. Markdown files named after their ticket (DZ-4382.md) open for the space on ${this.machine || 'this computer'}.`,
             ),
             button('obsidian-choose-empty', 'Choose folder…', palette, (event, task) =>
               this.onChooseVault(task, event),
