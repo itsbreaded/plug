@@ -74,7 +74,20 @@ Use `plug command list --json` to discover owner-qualified commands and their in
 
 ### Screen detection
 
-Use `plug server agent-manifests --json` to inspect the active bundled rule versions and `plug server reload-agent-manifests` to recompile them. A failed reload keeps the previous working rules. This version reads the Harness Support plugin's bundled JSON conversion of Herdr's detection manifests. It has no remote updater or TOML override loader.
+Use `plug server agent-manifests --json` to inspect the active bundled rule versions and `plug server reload-agent-manifests` to recompile them. A failed reload keeps the previous working rules. The Harness Support plugin ships with Herdr detection rules. To replace one agent's rules, create `agent-detection/<agent>.toml` under the current Plug app home. Use the canonical ID from the manifest listing, for example `agent-detection/codex.toml`. Reload after editing or deleting the file.
+
+```toml
+id = "codex"
+version = "1.0"
+
+[[rules]]
+id = "waiting_for_review"
+state = "blocked"
+region = "bottom_lines(6)"
+contains = ["Waiting for review"]
+```
+
+An override replaces the entire rule list. Executable names and aliases stay bound to the bundled agent. The listing shows `sourceKind: "override"` when active. Invalid files fall back individually to bundled rules with a warning. Plug supports the bundled regex subset and applies Herdr's rule and matcher limits. Remote manifest downloads remain unavailable.
 
 Without a native report, `agent list`, `agent get` and `agent explain` can inspect a live pane with a loaded terminal surface. Plug uses the foreground leader reported by the target core. Without that report it checks the original launch arguments. The provider checks up to 100 screen rows and the terminal title. It ignores scrollback, shell command text and session history. It returns the rule ID or fallback reason without the screen text. A known executable can be idle by default. Supported entry points include direct executables, Node, Bun and Python scripts, simple shell scripts, PowerShell files and Windows command shims such as `codex.cmd`. Plug skips inline evaluation and persistent command strings. `foregroundPid` tracks the observed process separately from the terminal PID. A foreground leader can be a wrapper. Nested job members remain unverified.
 

@@ -1,20 +1,33 @@
 // Keep regex execution off the terminal renderer. A failed or slow rule set
 // must leave native program reporting operational.
 const registries = new WeakMap();
-async function createEngine(signal) {
+async function createEngine({ signal, home, host }) {
   const moduleUrl = new URL('./detection.mjs', import.meta.url);
   const dataUrl = new URL('./detection.json', import.meta.url);
   // Load generation-scoped assets from the plugin origin before starting a blob worker.
-  const [code, data] = await Promise.all([moduleUrl, dataUrl].map(async url => {
+  const asset = async url => {
     const response = await fetch(url, { cache: 'no-store', signal });
     if (!response.ok) throw new Error('Manifest asset unavailable');
     return response.text();
+  };
+  const [code, data] = await Promise.all([moduleUrl, dataUrl].map(asset));
+  const { agents } = JSON.parse(data);
+  const overrides = new Map();
+  if (home) await Promise.all(agents.map(async ({ id }) => {
+    if (!/^[a-z0-9-]+$/.test(id)) throw Error('Invalid bundled agent ID');
+    try {
+      const text = await host.readTextIfExists(home + '/agent-detection/' + id + '.toml');
+      if (text !== null) overrides.set(id, text);
+    } catch { overrides.set(id, null); }
   }));
+  const parser = overrides.size ? await asset(new URL('./generated/toml.js', import.meta.url)) : '';
   signal.throwIfAborted();
-  const source = `${code}
-    const engine = compileManifests(${JSON.stringify(JSON.parse(data).agents)});
-    self.onmessage = ({data}) => postMessage({id:data.id, value:engine.detect(data.program, data.input)});
-    postMessage({id:0,value:engine.manifests});`;
+  const source = `${parser}\n${code}
+    self.onmessage = ({data}) => {
+      const engine = compileManifests(data.agents, data.overrides, typeof toml === 'undefined' ? undefined : toml.parse);
+      self.onmessage = ({data}) => postMessage({id:data.id, value:engine.detect(data.program, data.input)});
+      postMessage({id:0,value:engine.manifests});
+    };`;
   const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
   let worker;
   try { worker = new Worker(url, { type: 'module' }); }
@@ -45,11 +58,12 @@ async function createEngine(signal) {
       if (id) worker.postMessage({ id, program, input });
     });
   }
+  worker.postMessage({ agents, overrides });
   return { close, get closed() { return closed; }, detect: request, ready: request() };
 }
 
 export function activateDetection(ctx) {
-  const registry = { signal: ctx.signal };
+  const registry = { signal: ctx.signal, home: ctx.api.appHome(), host: ctx.host };
   registries.set(ctx.api, registry);
   ctx.signal.addEventListener('abort', () => registries.delete(ctx.api), { once: true });
 }
@@ -60,7 +74,7 @@ async function engineFor(ctx, reload = false) {
   if (registry.loading) return registry.loading;
   if (!reload && registry.engine && !registry.engine.closed) return registry.engine;
   // Replace only after compilation succeeds. Concurrent readers share the same load.
-  registry.loading = createEngine(registry.signal).then(async candidate => {
+  registry.loading = createEngine(registry).then(async candidate => {
     const manifests = await candidate.ready;
     if (!manifests || registry.signal.aborted) return;
     candidate.manifests = manifests;

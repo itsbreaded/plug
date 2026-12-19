@@ -7,3 +7,6 @@ dist/
 
 # Locally bundled Monaco editor and notices
 /packages/default-bundle/mods/files-git/generated/
+
+# Bundled TOML parser and notice
+/packages/default-bundle/mods/harness-support/generated/

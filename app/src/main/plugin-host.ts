@@ -182,9 +182,14 @@ export async function invokeHost(
     case 'realpath':
       if (typeof op.path !== 'string' || !isAbsolute(op.path)) throw new TypeError('Expected an absolute path');
       return realpath(op.path);
+    case 'readTextIfExists':
     case 'readText': {
       if (typeof op.path !== 'string') throw new TypeError('Expected a file path');
-      const file = await open(op.path, 'r');
+      const file = await open(op.path, 'r').catch(error => {
+        if (op.kind === 'readTextIfExists' && error.code === 'ENOENT') return null;
+        throw error;
+      });
+      if (!file) return null;
       try {
         if (!(await file.stat()).isFile()) throw new Error('Expected a regular file');
         return await textFrom(file.createReadStream({ signal, autoClose: false }));

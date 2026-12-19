@@ -38,13 +38,13 @@
   },
   "server.agent_manifests": {
     "owner": "server.agent_manifests",
-    "status": "Bundled rules for direct launches and reported foreground leaders. Remote updates and TOML overrides pending.",
-    "check": "List active versions, reload rules and verify screen detection with native report precedence."
+    "status": "Bundled rules and per-profile TOML overrides. Remote updates pending.",
+    "check": "List active versions, apply an override, reject a malformed rule, remove the override and verify native precedence."
   },
   "server.reload_agent_manifests": {
     "owner": "server.reload_agent_manifests",
-    "status": "Bundled rules for direct launches and reported foreground leaders. Remote updates and TOML overrides pending.",
-    "check": "List active versions, reload rules and verify screen detection with native report precedence."
+    "status": "Bundled rules and per-profile TOML overrides. Remote updates pending.",
+    "check": "List active versions, apply an override, reject a malformed rule, remove the override and verify native precedence."
   },
   "notification.show": {
     "owner": "Presentation providers",

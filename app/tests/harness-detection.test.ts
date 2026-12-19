@@ -1,3 +1,4 @@
+import { parse, stringify } from 'smol-toml';
 import { expect, it } from 'vitest';
 import { compileManifests } from '../packages/default-bundle/mods/harness-support/detection.mjs';
 import { executable } from '../packages/default-bundle/mods/harness-support/screen-agents.mjs';
@@ -57,4 +58,41 @@ it('matches nested rules, line patterns and Rust Unicode escapes', () => {
   expect(engine.detect('codex', { screen: 'Folder access\nTrust this folder?\nCodex can read, edit, and run files here\nTrust and continue' }))
     .toMatchObject({ matchedRule: 'trust_directory' });
   expect(() => compileManifests([{ id: 'bad', rules: [{ region: 'unrecognized' }] }])).toThrow();
+});
+
+it('accepts the bundled Herdr inventory as local TOML and preserves executable identity', () => {
+  const overrides = new Map(data.agents.map(agent => [agent.id, stringify(agent)]));
+  const local = compileManifests(data.agents, overrides, parse);
+  expect(local.manifests).toEqual(engine.manifests.map(row => ({ ...row, source: 'override', sourceKind: 'override' })));
+  expect(local.detect('codex', { screen: 'Working (4s)' })).toEqual(engine.detect('codex', { screen: 'Working (4s)' }));
+});
+
+const rule = 'id="codex"\n[[rules]]\nid="mine"\nstate="blocked"\ncontains=["check"]\n';
+it.each([
+  'invalid TOML', rule.replace('codex', 'other'), rule + 'regex=["("]', rule + 'unexpected=true',
+  rule + 'region="top_non_empty_lines(0)"', rule + 'skip_state_update=true',
+  rule.replace('blocked', 'invented'), rule.replace('check', 'a'.repeat(513)),
+  'min_engine_version=4\n' + rule, rule + 'any=[{}]', rule + 'priority="high"',
+  rule + 'regex=[' + Array(33).fill('"x"').join(',') + ']',
+])('falls back independently on malformed, incompatible or excessive rules %#', invalid => {
+  const files = new Map([['codex', invalid], ['pi', rule.replace('codex', 'pi')]]);
+  const local = compileManifests(data.agents, files, parse);
+  expect(local.manifests.find(row => row.agent === 'codex')).toMatchObject({
+    sourceKind: 'bundled', warning: expect.stringContaining('codex'),
+  });
+  expect(local.detect('codex', { screen: 'Working (4s)' })).toEqual(engine.detect('codex', { screen: 'Working (4s)' }));
+  expect(local.detect('herdr:pi', { screen: 'Check' })).toMatchObject({ matchedRule: 'mine', state: 'blocked' });
+});
+
+it.each([
+  ['current_prompt_block_marker', '\u2022 check\nnext\n\u203a prompt'],
+  ['after_current_prompt_block_marker', '\u2022 item\ncheck\n\u203a prompt'],
+  ['above_prompt_box', 'check\n\u2500\u2500\u2500\nprompt\n\u2500\u2500\u2500'],
+  ['bottom_lines(1)', 'first\ncheck'],
+])('applies %s only to the selected region', (region, screen) => {
+  const files = new Map([['codex', rule + 'region="' + region + '"']]);
+  const local = compileManifests(data.agents, files, parse);
+  expect(local.detect('codex', { screen })).toMatchObject({ matchedRule: 'mine' });
+  expect(local.detect('codex', { screen: 'check\n\u2022 other\n\u203a prompt\n\u2500\u2500\u2500\nbox\n\u2500\u2500\u2500' })
+    .matchedRule).toBe(region === 'above_prompt_box' ? 'mine' : null);
 });

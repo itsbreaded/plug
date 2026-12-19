@@ -263,6 +263,7 @@ export interface PluginHost {
   openExternal(url: string): Promise<void>;
   realpath(path: string): Promise<string>;
   readText(path: string): Promise<string>;
+  readTextIfExists(path: string): Promise<string | null>;
   writeText(path: string, text: string): Promise<void>;
   request(
     options: PluginHttpRequest,
@@ -371,6 +372,8 @@ export interface PluginContext {
     toggleZoom(spaceKey: string, tabId: string, paneId: string): void;
     TerminalPreview: import('react').ComponentType<{ address: string }>;
     userHome(): string | undefined;
+    /** Active profile root, including isolated runs and custom app homes. */
+    appHome(): string | undefined;
     listSpaces(): Array<{ key: string; machine: MachineRef; space: SpaceDoc; terminals: TerminalInfo[] }>;
     selectSpace(key: string): void;
     spaceNew(opts: { folder: string; machine: MachineRef }): Promise<unknown>;

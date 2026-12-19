@@ -17,7 +17,7 @@ function fixture() {
     let observe: (next: typeof world) => void;
     const ctx = {
       storage, signal: new AbortController().signal,
-      api: { action: async () => ({}), getState: () => ({ world }),
+      api: { appHome: () => undefined, action: async () => ({}), getState: () => ({ world }),
         bridge: { onWorld(fn: typeof observe) { observe = fn; } } },
     };
     const stop = await plugin.activate(ctx);
@@ -41,7 +41,7 @@ describe('reported agent aliases', () => {
       const stop = await plugin.activate({
         storage: { get: async () => { throw Error('unreadable'); } },
         signal: new AbortController().signal, terminal: {},
-        api: { action: async () => ({}), getState: read },
+        api: { appHome: () => undefined, action: async () => ({}), getState: read },
       });
       await vi.advanceTimersByTimeAsync(0);
       expect(vi.getTimerCount()).toBe(1);

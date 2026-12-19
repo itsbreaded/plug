@@ -70,7 +70,7 @@ export type HostOperation =
   | { kind: 'pickDirectory'; pluginId: string; purpose: string }
   | { kind: 'openExternal'; url: string }
   | { kind: 'realpath'; path: string }
-  | { kind: 'readText'; path: string }
+  | { kind: 'readText' | 'readTextIfExists'; path: string }
   | { kind: 'writeText'; path: string; text: string }
   | { kind: 'request'; options: PluginHttpRequest }
   | { kind: 'run'; file: string; args: string[]; cwd?: string; timeoutMs?: number };

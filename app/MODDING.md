@@ -317,7 +317,7 @@ use their own lifetime. Recheck the Space before acting.
 Use ctx.views.openOverlay(id) for a workspace.overlay panel. Set unframed to true
 when the plugin supplies its own dialog, focus target, dismissal and accessible label.
 The [worktree example](packages/default-bundle/mods/git-worktrees/menu.js) uses
-ctx.api.userHome(), selectSpace(key) and spaceNew({ machine, folder }).
+ctx.api.userHome(), ctx.api.appHome(), selectSpace(key) and spaceNew({ machine, folder }).
 
 Use `ctx.api.locatePane(address)` to resolve a placed terminal. It returns null for an
 unplaced terminal. Pass the returned Space key, Tab ID and Pane ID to
@@ -375,6 +375,8 @@ export default {
 ```
 
 - `await ctx.host.pickDirectory('project-folder')` opens a native folder picker and returns the local path or `null` on cancellation. Use a stable purpose string per control so each remembers its own folder across sessions. Omitting it uses the plugin's default history.
+- `ctx.api.appHome()` returns the active Plug profile directory when available. Use it for profile-specific files.
+- `await ctx.host.readTextIfExists(path)` returns UTF-8 text or `null` for a missing file. Other read errors reject the call.
 - `ctx.host.readText(path)` and `writeText(path, text)` use UTF-8 on the Plug host. Use absolute
   paths. Writes create or replace file contents. A remote Space does not change the host.
 - `await ctx.host.request({url, headers: {Authorization: 'Bearer ' + token}})` returns

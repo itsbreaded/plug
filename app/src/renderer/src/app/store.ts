@@ -980,6 +980,7 @@ export class Kernel {
           return clone({ world, settings, view, theme });
         },
         userHome: () => { signal.throwIfAborted(); return api.info()?.userHome; },
+        appHome: () => { signal.throwIfAborted(); return api.info()?.appHome; },
         selectSpace: (key) => { signal.throwIfAborted(); api.selectSpace(key); },
         spaceNew: (opts) => { signal.throwIfAborted(); return api.spaceNew(opts); },
         invokeCommand: (id, args, request) => {
@@ -1065,6 +1066,7 @@ export class Kernel {
         openExternal: (url) => call({ kind: 'openExternal', url }),
         realpath: (path) => call({ kind: 'realpath', path }),
         readText: (path) => call({ kind: 'readText', path }),
+        readTextIfExists: (path) => call({ kind: 'readTextIfExists', path }),
         writeText: (path, text) => call({ kind: 'writeText', path, text }),
         request: (options) => {
           for (const [name, value] of Object.entries(options.headers ?? {})) {

@@ -7,6 +7,19 @@ import { invokeHost } from '../src/main/plugin-host';
 
 vi.mock('electron', () => ({ dialog: { showOpenDialog: vi.fn() } }));
 
+test('optional text reads distinguish absent files from empty and invalid sources', async ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'plug-read-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, 'override.toml');
+  const { signal } = new AbortController();
+  const read = () => invokeHost({ kind: 'readTextIfExists', path }, signal);
+  await expect(read()).resolves.toBeNull();
+  await expect(invokeHost({ kind: 'readText', path }, signal)).rejects.toMatchObject({ code: 'ENOENT' });
+  await expect(invokeHost({ kind: 'readTextIfExists', path: root }, signal)).rejects.toThrow();
+  await invokeHost({ kind: 'writeText', path, text: '' }, signal);
+  await expect(read()).resolves.toBe('');
+});
+
 test('the directory picker is window-owned and ignores results after unload', async () => {
   const { dialog } = await import('electron');
   const show = vi.mocked(dialog.showOpenDialog);
