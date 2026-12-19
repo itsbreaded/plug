@@ -34,7 +34,7 @@ assert.ok(!managed || !hooks);
 assert.ok(!shared || (lifecycle && !shell && !hooks && !managed), 'Use --shared with --lifecycle alone');
 assert.ok(!(hooks || managed) || lifecycle);
 const picker = process.argv.includes('--picker');
-assert.ok(!picker || (lifecycle && !hooks && !managed && !shared));
+assert.ok(!picker || (lifecycle && !hooks && !shared));
 const checks = {};
 // Windows recovery state must be inside the current account's profile.
 const run = prepareRun({ prefix: 'plug-codex-prompt',
@@ -101,7 +101,7 @@ try {
   await new Promise((resolve) => model.listen(0, '127.0.0.1', resolve));
   fs.writeFileSync(join(profile, 'config.toml'), `model = "fixture-model"
 model_provider = "fixture"
-${hooks ? 'developer_instructions = "Preserve developer instructions."' : ''}
+${hooks || managed ? 'developer_instructions = "Preserve developer instructions."' : ''}
 check_for_update_on_startup = false
 approval_policy = "never"
 sandbox_mode = "read-only"
@@ -285,7 +285,10 @@ supports_websockets = false
     await focus(pane.terminal);
     if (managed) {
       for (const request of calls.filter(call => userInput(call).some(isPrompt) || userInput(call).includes(secondPrompt))) {
-        assert.equal(JSON.stringify(request).split(introduction).length - 1, 1);
+        const body = JSON.stringify(request);
+        assert.ok(body.includes('Preserve fixture instructions.'));
+        assert.ok(body.includes('Preserve developer instructions.'));
+        assert.equal(body.split(introduction).length - 1, 1);
       }
       checks.managedGuidance = true;
     }
@@ -347,6 +350,13 @@ supports_websockets = false
       assert.ok(!userInput(requests[0]).includes(secondPrompt));
       assert.equal(codexCoverage().liveReports, 1);
       assert.equal(invoke(['pane', 'list']).length, 2);
+      if (managed) {
+        const body = JSON.stringify(requests[0]);
+        assert.ok(body.includes('Preserve fixture instructions.'));
+        assert.ok(body.includes('Preserve developer instructions.'));
+        assert.equal(body.split(introduction).length - 1, 1, 'Resume should retain the original introduction once');
+        checks.managedResume = true;
+      }
       checks.pickerResumed = true;
     }
     if (managed) {
@@ -513,7 +523,7 @@ supports_websockets = false
   const report = coreSend ? 'codex-core-send-' + (template ? 'template' : shell ? 'shell' : 'direct') + (multiline ? '-multiline' : '')
     : lifecycle ? (shell ? 'codex-lifecycle-shell' : 'codex-lifecycle')
     : diagnostic ? 'codex-prompt-native-multiline-diagnostic' : multiline ? 'codex-prompt-native-multiline' : 'codex-prompt-native';
-  const file = writeReport(report + (picker ? '-picker' : inherited ? '-shared-pane' : shared ? '-shared' : titleProbe ? '-title' : ends ? '-ends' : turns ? '-turns' : hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
+  const file = writeReport(report + (picker && managed ? '-managed-picker' : picker ? '-picker' : inherited ? '-shared-pane' : shared ? '-shared' : titleProbe ? '-title' : ends ? '-ends' : turns ? '-turns' : hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
     runId: run.runId, checks, observed, intact, multiline, diagnostic, coreSend, shell, template,
     coreSendPassed: coreSend && Boolean((template ? checks.templateLaunched : checks.coreSendAcknowledged) && observed && intact && matchingRequests === 1),
     acceptancePassed: Boolean(!coreSend && (!picker || checks.pickerResumed) && (!shared || checks.sharedGuidanceSkipped) && (!managed || checks.managedRemoval) && (!hooks || checks.forkAndSwitch) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
