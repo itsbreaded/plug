@@ -316,6 +316,9 @@ use their own lifetime. Recheck the Space before acting.
 
 Use ctx.views.openOverlay(id) for a workspace.overlay panel. Set unframed to true
 when the plugin supplies its own dialog, focus target, dismissal and accessible label.
+Mark one focusable destination with `data-plug-overlay-focus` inside `.plug-overlay`.
+The default Layout supplies this for framed dialogs. [Plugin pane focus](AUTOMATION.md#plugin-overlays)
+preserves focus inside the overlay and returns unavailable if it cannot focus a target.
 The [worktree example](packages/default-bundle/mods/git-worktrees/menu.js) uses
 ctx.api.userHome(), ctx.api.appHome(), selectSpace(key) and spaceNew({ machine, folder }).
 

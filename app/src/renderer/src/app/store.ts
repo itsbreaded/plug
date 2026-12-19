@@ -461,7 +461,12 @@ export class Kernel {
     }
   }
 
+  private pluginPaneId: string | null = null;
+
   private patch(partial: Partial<KernelState>): void {
+    if (partial.overlay !== undefined && partial.overlay !== this.state.overlay) {
+      this.pluginPaneId = partial.overlay?.startsWith('plugin:') ? 'overlay-' + crypto.randomUUID() : null;
+    }
     this.state = { ...this.state, ...partial };
     this.emit();
   }
@@ -1552,6 +1557,17 @@ export class Kernel {
     return out;
   }
 
+  focusPluginOverlay(): boolean {
+    if (!this.getPluginOverlay()) return false;
+    const target = document.querySelector('[data-plug-overlay-focus]');
+    if (!(target instanceof HTMLElement)) return false;
+    const region = target.closest('.plug-overlay') ?? target;
+    if (region.contains(document.activeElement)) return true;
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+    return region.contains(document.activeElement);
+  }
+
   getPluginOverlay(): PluginViewRef | null {
     if (!this.state.overlay?.startsWith('plugin:')) return null;
     try {
@@ -1975,21 +1991,26 @@ export class Kernel {
       if (this.isPluginDisabled(id) === (method === 'plugin.enable')) await this.toggleMod('plugin', id);
       return { owner: id, enabled: !this.isPluginDisabled(id) };
     }
+    if (method === 'plugin.pane.available') return !!this.state.layout?.pluginSlots?.includes('workspace.overlay');
     if (method.startsWith('plugin.pane.')) {
-      const owner = String(params.owner);
-      const contribution = String(params.contribution);
-      const plugin = this.plugins.get(owner);
-      if (!plugin || plugin.ctx.signal.aborted) throw new AutomationError('unavailable', 'Plugin is unavailable');
-      if (method === 'plugin.pane.close') {
-        const overlay = this.getPluginOverlay();
-        if (overlay?.pluginId !== owner || overlay.contributionId !== contribution) {
-          throw new AutomationError('target_gone', 'Plugin overlay is not open');
+      if (method === 'plugin.pane.open') {
+        const plugin = this.plugins.get(String(params.owner));
+        if (!plugin || plugin.ctx.signal.aborted || !plugin.ctx.views.openOverlay(String(params.contribution))) {
+          throw new AutomationError('unavailable', 'Plugin overlay is unavailable');
         }
-        plugin.ctx.views.closeOverlay();
-      } else if (!plugin.ctx.views.openOverlay(contribution)) {
-        throw new AutomationError('unavailable', 'Layout does not expose the requested plugin overlay');
       }
-      return { owner, contribution };
+      const view = this.getPluginOverlay();
+      const paneId = this.pluginPaneId;
+      if (!view || !paneId || (params.paneId !== undefined ? params.paneId !== paneId :
+          params.owner !== view.pluginId || params.contribution !== view.contributionId)) {
+        throw new AutomationError('target_gone', 'Plugin overlay is not open');
+      }
+      if (method === 'plugin.pane.focus') {
+        if (!this.focusPluginOverlay()) throw new AutomationError('unavailable', 'Plugin overlay has no focus target');
+        if (paneId !== this.pluginPaneId) throw new AutomationError('target_gone', 'Plugin overlay changed');
+      }
+      if (method === 'plugin.pane.close') this.setOverlay(null);
+      return { owner: view.pluginId, contribution: view.contributionId, paneId };
     }
     if (method === 'pane.input.available') return typeof (this.state.layout?.Component as LayoutAutomation)?.paneInput === 'function';
     if (method === 'agent.view.available') return typeof (this.state.layout?.Component as LayoutAutomation)?.agentView === 'function';

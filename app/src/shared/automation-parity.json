@@ -544,17 +544,17 @@
   },
   "plugin.pane.open": {
     "owner": "Layout plugin slots",
-    "status": "Partial · overlay equivalent",
-    "check": "verify open, focus, close and retirement with an isolated Layout"
+    "status": "Partial · overlay placement only",
+    "check": "Check instance IDs, focus restoration, stale close rejection, retirement and unavailable Layout slots."
   },
   "plugin.pane.focus": {
     "owner": "Layout plugin slots",
-    "status": "Partial · overlay equivalent",
-    "check": "verify open, focus, close and retirement with an isolated Layout"
+    "status": "Partial · overlay placement only",
+    "check": "Check instance IDs, focus restoration, stale close rejection, retirement and unavailable Layout slots."
   },
   "plugin.pane.close": {
     "owner": "Layout plugin slots",
-    "status": "Partial · overlay equivalent",
-    "check": "verify open, focus, close and retirement with an isolated Layout"
+    "status": "Partial · overlay placement only",
+    "check": "Check instance IDs, focus restoration, stale close rejection, retirement and unavailable Layout slots."
   }
 }
