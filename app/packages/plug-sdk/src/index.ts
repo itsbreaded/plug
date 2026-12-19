@@ -174,7 +174,29 @@ export interface ThemeTokens {
 export type NotificationKey = NotificationEvent | `plugin:${string}:${string}`;
 export type NotificationEvent = 'done' | 'blocked' | 'error' | 'exit';
 
+export interface NotificationPreferences {
+  enabled: boolean;
+  inApp: boolean;
+  desktop: boolean;
+  suppressFullscreen: boolean;
+  respectDnd: boolean;
+  private: boolean;
+  position: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  display: string;
+  duration: number;
+  limit: number;
+  animation: 'slide' | 'fade' | 'none';
+  size: 'compact' | 'standard' | 'large';
+  pauseHover: boolean;
+  focused: boolean;
+  group: boolean;
+  sticky: boolean;
+  dismissFocus: boolean;
+  events: Partial<Record<NotificationKey, { inApp?: boolean; desktop?: boolean }>>;
+}
+
 export interface Settings {
+  notifications: NotificationPreferences;
   layout: string;
   theme: string;
   appearanceOverrides?: string[];

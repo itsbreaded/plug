@@ -164,7 +164,7 @@ export const methods = {
   'notification.show': method('Show an in-app alert, optionally requesting a background notification sound', 'local', null,
     object({ title: str, body: text, position: oneOf('top-left', 'top-right', 'bottom-left', 'bottom-right'),
       sound: oneOf('none', 'done', 'request') }, ['title']), 'renderer',
-    object({ shown: bool, reason: oneOf('shown', 'busy', 'rate_limited') }, ['shown', 'reason'])),
+    object({ shown: bool, reason: oneOf('shown', 'busy', 'rate_limited', 'disabled') }, ['shown', 'reason'])),
   'server.reload_config': method('Reload settings, key bindings and the mod catalog', 'local', null, object(), 'renderer'),
   'popup.close': method('Close the active overlay', 'local', null, object(), 'renderer'),
   ...providerMethods,

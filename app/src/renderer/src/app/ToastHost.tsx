@@ -16,12 +16,12 @@ const toastIcons = {
 function sizePopup(child: Window) {
   if (child.closed) return;
   const stack = child.document.body.firstElementChild;
-  if (stack) void window.plug.sizeNoteWindow(stack.getBoundingClientRect().height);
+  if (stack) void window.plug.sizeNoteWindow(stack.getBoundingClientRect().height, !!stack.querySelector('[data-preview]'));
 }
 
 export function ToastHost(): React.ReactElement | null {
   const kernel = useKernel();
-  const { toasts, theme } = useSyncExternalStore(kernel.subscribe, () => kernel.getState());
+  const { toasts, theme, settings } = useSyncExternalStore(kernel.subscribe, () => kernel.getState());
   const [popup, setPopup] = useState<Window | null>(null);
   const background = toasts.some(t => t.desktop);
   useLayoutEffect(() => {
@@ -51,7 +51,7 @@ export function ToastHost(): React.ReactElement | null {
     applyWindowTheme(popup.document, theme);
     // The opener may be minimized, so do not wait for its next animation frame.
     sizePopup(popup);
-  }, [popup, theme, toasts, background]);
+  }, [popup, theme, toasts, background, settings.notifications]);
 
   if (!toasts.length) return null;
   const target = background && popup && !popup.closed ? popup.document.body : null;
@@ -63,6 +63,9 @@ export function ToastHost(): React.ReactElement | null {
 
 function ToastStack({ toasts, desktop = false }: { toasts: UiToast[]; desktop?: boolean }) {
   const kernel = useKernel();
+  const prefs = kernel.getState().settings.notifications;
+  const visible = toasts.slice(-prefs.limit);
+
   if (!toasts.length) return null;
   async function activate(toast: UiToast) {
     if (desktop && !await window.plug.activateDesktopNote(toast)) {
@@ -72,17 +75,23 @@ function ToastStack({ toasts, desktop = false }: { toasts: UiToast[]; desktop?: 
     kernel.activateNote(toast);
   }
   return (
-    <div className={desktop ? 'plug-toasts desktop' : 'plug-toasts'} aria-live="polite">
-      {toasts.map((toast) => {
+    <div className={desktop ? 'plug-toasts desktop' : 'plug-toasts'} aria-live="polite"
+      data-size={prefs.size} data-animation={prefs.animation} data-position={visible[0]?.position || prefs.position}>
+      {visible.map((toast) => {
         const actionable = desktop || Boolean(toast.terminalAddress);
         const tone = toast.tone || 'info';
+        const hidden = (toast.delivered || toast.preview) && prefs.private;
         const content = <>
-          <strong>{toast.title}</strong>
-          {toast.body ? <span>{toast.body}</span> : null}
+          <strong>{hidden ? 'Plug notification' : toast.title}
+            {toast.count && <small className="plug-toast-count">×{toast.count}</small>}
+          </strong>
+          {!hidden && toast.body ? <span>{toast.body}</span> : null}
         </>;
         return (
           <div key={toast.id} data-terminal-event={toast.terminalEvent}
-            data-position={desktop ? undefined : toast.position} className={`plug-toast ${tone}`}
+            data-preview={toast.preview || undefined}
+            onMouseEnter={() => prefs.pauseHover && kernel.pauseToast(toast.id, true)}
+            onMouseLeave={() => kernel.pauseToast(toast.id, false)} className={`plug-toast ${tone}`}
             onClick={actionable ? () => void activate(toast) : undefined}>
             <svg className="plug-toast-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

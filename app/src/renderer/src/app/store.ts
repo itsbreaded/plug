@@ -1,5 +1,5 @@
-import { pluginNotificationKey } from '../../../shared/notification-sounds';
-import { notificationTone } from '../../../shared/notification-sounds';
+import { allowsNotification, notificationDefaults } from '../../../shared/notification-preferences';
+import { notificationTone, pluginNotificationKey } from '../../../shared/notification-sounds';
 import { playTone } from './notification-audio';
 import { closeTarget } from '../../../shared/close-target';
 import { reconcilePaneSlots } from './pane-slots';
@@ -18,6 +18,7 @@ import type {
   LayoutPluginApi,
   DeliveredNotification,
   NotificationEvent,
+  NotificationKey,
   PluginModule,
   ResolvedMenuAction,
   PluginPanel,
@@ -92,6 +93,10 @@ type LayoutAutomation = {
 
 export interface UiToast extends ToastMessage {
   desktop?: boolean;
+  preview?: boolean;
+  delivered?: boolean;
+  category?: NotificationKey;
+  count?: number;
   terminalEvent?: NotificationEvent;
   id: string;
   position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
@@ -164,6 +169,7 @@ const DEFAULT_SETTINGS: Settings = {
   sidebarWidth: 264,
   sidebarCollapsed: false,
   sounds: { enabled: true },
+  notifications: notificationDefaults,
   disabledMods: [],
 };
 
@@ -419,7 +425,7 @@ export class Kernel {
   private worldUnsubs: Array<() => void> = [];
   private booted = false;
   private lastAutomationToast = -Infinity;
-  private readonly toastTimers = new Map<string, number>();
+  private readonly toastTimers = new Map<string, { timer?: number; started: number; remaining: number }>();
 
   constructor(bridge: typeof window.plug = window.plug) {
     this.bridge = bridge;
@@ -496,31 +502,69 @@ export class Kernel {
   addToast(input: Omit<UiToast, 'id'> & { id?: string }): string {
     const id = input.id || `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     if (this.state.toasts.some((t) => t.id === id)) return id;
-    const toast: UiToast = {
-      id,
-      title: input.title,
-      body: input.body,
-      position: input.position,
-      tone: input.tone || 'info',
-      terminalEvent: input.terminalEvent,
-      terminalAddress: input.terminalAddress,
-      terminalCreatedMs: input.terminalCreatedMs,
-      terminalOrigin: input.terminalOrigin && { ...input.terminalOrigin },
-    };
-    const oldest = this.state.toasts[0];
-    if (this.state.toasts.length >= 6 && oldest) this.dismissToast(oldest.id);
-    const timer = window.setTimeout(() => this.dismissToast(id), 7000);
-    this.toastTimers.set(id, timer);
+    const prefs = this.state.settings.notifications;
+    const toast: UiToast = { ...input, id, tone: input.tone || 'info' };
+    const duplicate = this.state.toasts.find(t => toast.preview ? t.preview :
+      prefs.group && toast.delivered && t.delivered && t.category === toast.category &&
+      t.desktop === toast.desktop && t.title === toast.title && t.body === toast.body && t.tone === toast.tone &&
+      t.terminalAddress === toast.terminalAddress && t.terminalCreatedMs === toast.terminalCreatedMs &&
+      t.terminalOrigin?.coreId === toast.terminalOrigin?.coreId && t.terminalOrigin?.peerId === toast.terminalOrigin?.peerId);
+    if (duplicate) {
+      if (!toast.preview) toast.count = (duplicate.count ?? 1) + 1;
+      this.dismissToast(duplicate.id);
+    }
+    const stack = this.state.toasts.filter(t => !!t.desktop === !!toast.desktop);
+    if (stack.length >= prefs.limit) {
+      // A displaced persistent alert returns when room becomes available.
+      const oldest = stack.find(t => this.toastTimers.has(t.id));
+      if (oldest) this.dismissToast(oldest.id);
+    }
+    if (!prefs.sticky || toast.category !== 'blocked') {
+      this.toastTimers.set(id, { started: 0, remaining: prefs.duration * 1000 });
+      this.pauseToast(id, false);
+    }
     this.patch({ toasts: [...this.state.toasts, toast] });
     return id;
   }
 
+  pauseToast(id: string, paused: boolean): void {
+    const clock = this.toastTimers.get(id);
+    if (!clock) return;
+    if (paused && clock.timer !== undefined) {
+      window.clearTimeout(clock.timer);
+      clock.remaining -= performance.now() - clock.started;
+      clock.timer = undefined;
+    } else if (!paused && clock.timer === undefined) {
+      clock.started = performance.now();
+      clock.timer = window.setTimeout(() => this.dismissToast(id), clock.remaining);
+    }
+  }
+
   dismissToast(id: string): void {
-    const timer = this.toastTimers.get(id);
-    if (timer !== undefined) window.clearTimeout(timer);
+    window.clearTimeout(this.toastTimers.get(id)?.timer);
     this.toastTimers.delete(id);
     if (!this.state.toasts.some((t) => t.id === id)) return;
     this.patch({ toasts: this.state.toasts.filter((t) => t.id !== id) });
+  }
+
+  private dismissFocused(address: string | null) {
+    if (!address || !this.state.settings.notifications.dismissFocus) return;
+    for (const toast of this.state.toasts) {
+      if (toast.delivered && toast.terminalAddress === address && notificationTarget(this.state.world, toast))
+        this.dismissToast(toast.id);
+    }
+  }
+
+  private returnNotifications() {
+    const prefs = this.state.settings.notifications;
+    this.dismissFocused(this.getActiveAddress());
+    for (const t of this.state.toasts) {
+      if (!t.desktop || t.preview) continue;
+      if (!allowsNotification(prefs, 'inApp', t.category)) this.dismissToast(t.id);
+      else this.pauseToast(t.id, false);
+    }
+    if (this.state.toasts.some(t => t.desktop && !t.preview))
+      this.patch({ toasts: this.state.toasts.map(t => t.desktop && !t.preview ? { ...t, desktop: false } : t) });
   }
 
   activateNote(note: ToastMessage): void {
@@ -581,15 +625,18 @@ export class Kernel {
           const tone = notificationTone(name);
           if (tone) void playTone(tone).catch(error => console.warn('Notification audio failed', error));
         }),
-        this.bridge.onNote((note) => {
-          this.addToast(note.source === 'terminal' ? { ...note, terminalEvent: note.event } : note);
+        this.bridge.onNote(({ note, desktop, viewing }) => {
+          const prefs = this.state.settings.notifications;
+          const category = note.source === 'plugin' ? pluginNotificationKey(note.pluginId, note.event) : note.event;
+          const focused = note.terminalAddress && note.terminalAddress === this.getActiveAddress();
+          if (category !== 'show' && (desktop || (viewing && (!focused || prefs.focused) &&
+              allowsNotification(prefs, 'inApp', category)))) {
+            this.addToast({ ...note, delivered: true, category, desktop,
+              terminalEvent: note.source === 'terminal' ? note.event : undefined });
+          }
           for (const listener of this.noteListeners) listener(note);
         }),
-        this.bridge.onDesktopNote((id) => {
-          if (this.state.toasts.length) this.patch({
-            toasts: this.state.toasts.map(t => id === null || t.id === id ? { ...t, desktop: id !== null } : t),
-          });
-        }),
+        this.bridge.onNotificationFocus(() => this.returnNotifications()),
         this.bridge.onStreamClosed((event) => {
           // manager already listens directly; nothing else required here.
           void event;
@@ -641,7 +688,7 @@ export class Kernel {
     this.workingPlugins.clear();
     for (const unsub of this.worldUnsubs) unsub();
     this.worldUnsubs = [];
-    for (const timer of this.toastTimers.values()) window.clearTimeout(timer);
+    for (const clock of this.toastTimers.values()) window.clearTimeout(clock.timer);
     this.toastTimers.clear();
     if (this.viewPersistTimer !== null) this.scheduleViewPersist();
     this.manager.dispose();
@@ -763,6 +810,7 @@ export class Kernel {
     }
     for (const listeners of this.titleListeners.values()) listeners.forEach(listener => listener());
     const nextAddress = this.getActiveAddress();
+    if (previousAddress !== nextAddress && document.hasFocus()) this.dismissFocused(nextAddress);
     if (previousAddress && previousAddress !== nextAddress) {
       this.manager.clearSelection(previousAddress);
     }
@@ -1185,7 +1233,7 @@ export class Kernel {
           signal.throwIfAborted();
           const active = this.getActiveContext();
           const pane = findPaneByAddress(this.state.world, row.address, active);
-          if (pane) await this.bridge.observeActivity(row, attention && pane.tabKey !== active.tabEntry?.tabKey);
+          if (pane) await this.bridge.observeActivity(row, attention);
         },
         send: async note => {
           signal.throwIfAborted();
@@ -1902,6 +1950,15 @@ export class Kernel {
       const previous = this.state.settings;
       this.applySettingsWrite(await this.bridge.setSettings(patch));
       const next = this.state.settings;
+      if ('notifications' in patch) {
+        for (const toast of this.state.toasts) {
+          if (toast.delivered && !allowsNotification(next.notifications, toast.desktop ? 'desktop' : 'inApp', toast.category))
+            this.dismissToast(toast.id);
+          else if (previous.notifications.sticky && !next.notifications.sticky && toast.category === 'blocked')
+            this.dismissToast(toast.id);
+          else if (!next.notifications.pauseHover) this.pauseToast(toast.id, false);
+        }
+      }
       if ('zoom' in patch) this.applyZoom(next.zoom);
       if ('disabledMods' in patch || 'enabledPlugins' in patch) {
         const enabled = this.state.mods.plugins.filter(({ id }) =>
@@ -2088,6 +2145,8 @@ export class Kernel {
       JSON.stringify(previousView.focused) !== JSON.stringify(next.focused)) this.selectionEpoch++;
     this.state = { ...this.state, view: next, paneFocusRequest: source && source !== 'resize' ? { source } : this.state.paneFocusRequest };
     const nextAddress = this.getActiveAddress();
+    if ((previousAddress !== nextAddress || source === 'navigation' || source === 'pointer' || source === 'cancel') &&
+        document.hasFocus()) this.dismissFocused(nextAddress);
     if (previousAddress && previousAddress !== nextAddress) {
       this.manager.clearSelection(previousAddress);
     }
@@ -2102,10 +2161,15 @@ export class Kernel {
       if (this.state.toasts.length || document.querySelector('dialog:modal')) return { shown: false, reason: 'busy' };
       const now = performance.now();
       if (now - this.lastAutomationToast < 1000) return { shown: false, reason: 'rate_limited' };
+      const category = params.category === 'done' || params.category === 'blocked' ? params.category : undefined;
+      const delivery = params.delivery as { desktop: boolean; viewing: boolean } | undefined;
+      const desktop = !!delivery?.desktop;
+      if (!desktop && (delivery?.viewing === false || !allowsNotification(this.state.settings.notifications, 'inApp', category)))
+        return { shown: false, reason: 'disabled' };
       this.lastAutomationToast = now;
       const note: DeliveredNotification = { source: 'automation', event: 'show', id: String(params.id),
         title: String(params.title), body: String(params.body) };
-      this.addToast({ ...note, position: params.position as UiToast['position'] });
+      this.addToast({ ...note, delivered: true, desktop, category, position: params.position as UiToast['position'] });
       for (const listener of this.noteListeners) listener(note);
       return { shown: true, reason: 'shown' };
     }

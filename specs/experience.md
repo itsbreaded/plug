@@ -169,9 +169,18 @@ The current `keys.json` merges user `global` and `terminal` overrides with bundl
 
 - **D-107.** Show just the harness type and event in both notification surfaces, for example “Codex finished” or “Claude Code needs attention”. Omit nicknames, terminal IDs and free-form titles. Use Agent for an unidentified reporter and Terminal for an unidentified exit. Preserve the address for activation and the Pane and Agent hover tooltips.
 
-- **Accepted (D-246).** Show the same themed card in Plug while focused and in a non-activating stack at the lower right of Plug?s display while unfocused or minimized. Use the display work area so the taskbar stays clear. Terminal and plugin events use this route, as do [automation alerts with sound requested](../app/AUTOMATION.md#showing-a-notification). Do not post OS notifications or write to Windows Notification Center.
+- **Accepted (D-246).** Show the same themed card in Plug while focused and in a non-activating stack while unfocused or minimized. Use [notification preferences](#notification-preferences) to choose its location. Use the display work area so the taskbar stays clear. Terminal and plugin events use this route, as do [automation alerts with sound requested](../app/AUTOMATION.md#showing-a-notification). Do not post OS notifications or write to Windows Notification Center.
 - **Activation (D-075).** Clicking a desktop card restores Plug. For a terminal target, check the original machine and terminal before raising the window, then select its current Space, Tab and Pane. A stale target or the dismiss button clears the card without changing focus. Returning to Plug moves remaining cards back inside with the same expiry. Open cards follow live theme changes.
 - **Open (OQ-021, OQ-022).** In-app history, per-client seen state and tray behavior.
+
+### Notification preferences
+
+**Accepted (D-250).** Settings → Notifications saves changes immediately. Keep these groups compact, searchable, keyboard accessible and usable at narrow widths. Disabled routes retain their choices. Preferences govern delivered events, separate from local command feedback, recovery errors and plugin subscriptions.
+
+- **General.** Notifications, in-app alerts, desktop alerts, suppression during another app’s fullscreen session and respect for Windows Do Not Disturb start on. Hiding details starts off. When enabled, replace notification titles and bodies with a generic message without losing activation. Suppress sound along with a blocked desktop alert.
+- **Appearance and placement.** Use a visual four-corner selector, initially lower right. Offer Plug’s display (default), primary, pointer and each connected display. Fall back to Plug’s display when disconnected. Start with a seven-second timeout, four visible cards, slide and fade, standard size and pause on hover. Honor reduced motion. Send a temporary test card to the chosen desktop location even while Settings has focus. Use sample content and the selected appearance.
+- **Events and sounds.** Independent in-app and desktop switches default on for completed, attention, error, exit and each plugin event. Keep the master sound switch, choices and previews below. Show the event name once with its controls. Reflow without horizontal scrolling.
+- **Behavior.** Collapse by default. Start with focused-pane notifications off, grouping identical repeats on, persistent attention alerts off and dismissal on focusing the source pane on. A minimized or unfocused window does not count as reading the selected pane. Group only the same event, content and terminal identity. Retain persistent attention until dismissal or source focus, subject to the selected focus rule. Returning to Plug respects the in-app route.
 
 ### Notification sounds
 

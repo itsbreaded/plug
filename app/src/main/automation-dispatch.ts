@@ -671,12 +671,11 @@ export class AutomationDispatcher {
       const title = notificationText(String(params.title), 80);
       if (!title) throw new AutomationError('invalid_params', 'Notification title is empty');
       const note = { id: randomUUID(), title, body: notificationText(String(params.body ?? ''), 240),
-        position: params.position ?? 'bottom-right' };
+        position: params.position ?? 'bottom-right',
+        ...(params.sound === 'done' || params.sound === 'request' ? { category: params.sound === 'done' ? 'done' : 'blocked' } : {}) };
       context.started();
       const result = await this.renderer({ method, params: note }, context.signal);
-      if (record(result) && result.shown === true && (params.sound === 'done' || params.sound === 'request')) {
-        this.host(method, { ...note, category: params.sound === 'done' ? 'done' : 'blocked' });
-      }
+      if (record(result) && result.shown === true && note.category) this.host(method, note);
       return result;
     }
     if (method === 'pane.edit_scrollback') {

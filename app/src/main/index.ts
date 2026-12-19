@@ -1,3 +1,5 @@
+import { desktopSuppressed } from './notification-state';
+import { allowsNotification, popupBounds } from '../shared/notification-preferences';
 import { unixCoreSocket } from './unix-core';
 import { bindNotification, notificationTarget } from '../shared/notification-target';
 import { notificationAudio, pluginNotificationKey } from '../shared/notification-sounds';
@@ -366,6 +368,8 @@ async function bootstrap(): Promise<void> {
     const timeout = setTimeout(cancel, 5000);
     signal.addEventListener('abort', cancel, { once: true });
     renderRequests.set(id, finish);
+    if (call.method === 'notification.show' && call.params.category)
+      call.params.delivery = deliveryState(call.params.category === 'done' ? 'done' : 'blocked');
     web.send('plug:automation:request', { id, call });
   });
   const dispatcher = new AutomationDispatcher(world, invokeRenderer, () => automation.instance, (method, params) => {
@@ -381,7 +385,9 @@ async function bootstrap(): Promise<void> {
     if (method === 'window.list') return [...ownedWindows.values()].map((window) => ({ id: window.id, title: window.getTitle() }));
     if (method === 'notification.show') {
       // The renderer has already admitted the toast and notified subscribers.
-      return deliverDesktop(String(params.id), params.category === 'done' ? 'done' : 'blocked');
+      if (record(params.delivery) && params.delivery.desktop && !viewing())
+        playNotification(params.category === 'done' ? 'done' : 'blocked');
+      return;
     }
     if (method.startsWith('client.window_title.')) {
       if (!mainWindow || mainWindow.isDestroyed()) throw new AutomationError('unavailable', 'Main window is unavailable');
@@ -496,12 +502,17 @@ async function bootstrap(): Promise<void> {
   function deliverNote(input: Exclude<DeliveredNotification, { source: 'automation' }>) {
     const toast = bindNotification(world.getSnapshot(), input);
     const category = toast.source === 'plugin' ? pluginNotificationKey(toast.pluginId, toast.event) : toast.event;
-    send('plug:note', toast);
-    deliverDesktop(toast.id, category);
+    const delivery = deliveryState(category);
+    send('plug:note', { note: toast, ...delivery });
+    if (delivery.desktop) playNotification(category);
   }
-  function deliverDesktop(id: string, category: NotificationKey) {
-    if (backgroundTest || viewing()) return;
-    send('plug:desktop-note', id);
+  function deliveryState(category: NotificationKey) {
+    const foreground = backgroundTest || !!viewing();
+    const prefs = storage.getSettings().notifications;
+    return { viewing: foreground, desktop: !foreground && allowsNotification(prefs, 'desktop', category)
+      && !desktopSuppressed(prefs) };
+  }
+  function playNotification(category: NotificationKey) {
     const { tone, silent } = notificationAudio(storage.getSettings().sounds, category);
     if (tone) send('plug:notification-sound', tone);
     if (!silent) shell.beep();
@@ -631,7 +642,7 @@ async function bootstrap(): Promise<void> {
     mainWindow.on('focus', () => {
       if (!viewing()) return;
       popup?.hide();
-      send('plug:desktop-note', null);
+      send('plug:notification-focus', null);
     });
     mainWindow.webContents.on('render-process-gone', closePopup);
     mainWindow.once('closed', closePopup);
@@ -787,12 +798,17 @@ async function bootstrap(): Promise<void> {
         terminalAddress: note.terminalAddress, terminalCreatedMs: note.terminalCreatedMs, tone: note.tone,
       });
     });
-    ipcMain.handle('plug:note-size', (event, height: number) => {
-      if (event.sender !== mainWindow?.webContents || !popup || viewing() || !Number.isFinite(height)) return;
-      const area = screen.getDisplayMatching(mainWindow.getNormalBounds()).workArea;
-      const w = Math.min(380, area.width - 28);
-      const h = Math.max(1, Math.min(Math.ceil(height), area.height - 28));
-      popup.setBounds({ x: area.x + area.width - w - 14, y: area.y + area.height - h - 14, width: w, height: h });
+    ipcMain.handle('plug:notification-displays', () => screen.getAllDisplays().map((d, i) => ({
+      id: String(d.id), label: (d.label || 'Display ' + (i + 1)) + ' · ' + d.size.width + ' × ' + d.size.height,
+    })));
+    ipcMain.handle('plug:note-size', (event, height: number, preview: boolean) => {
+      if (event.sender !== mainWindow?.webContents || !popup || (viewing() && !preview) || !Number.isFinite(height)) return;
+      const prefs = storage.getSettings().notifications;
+      const display = prefs.display === 'primary' ? screen.getPrimaryDisplay()
+        : prefs.display === 'cursor' ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+        : screen.getAllDisplays().find(d => String(d.id) === prefs.display)
+          ?? screen.getDisplayMatching(mainWindow.getNormalBounds());
+      popup.setBounds(popupBounds(display.workArea, height, prefs));
       if (!popup.isVisible()) popup.showInactive();
     });
     ipcMain.handle('plug:note-activate', (event, note: ToastMessage) => {

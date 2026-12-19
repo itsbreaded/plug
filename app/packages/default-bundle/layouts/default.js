@@ -1,3 +1,4 @@
+import { notificationCss, notificationPage, notificationSearch } from './default/notifications.js';
 import { forms, formCss, layers, layerCss, menuKey, searchPicker } from './default/generated/bundled-ui.js';
 
 export const title = 'Default';
@@ -10,6 +11,7 @@ export const pluginSlots = [
 export const css = `
 ${formCss}
 ${layerCss}
+${notificationCss}
 .plug-shell { display:flex; flex:1; min-height:0; min-width:0; background:var(--plug-background); color:var(--plug-foreground); }
 .plug-sidebar { position:relative; display:flex; flex-direction:column; flex:0 0 auto; min-height:0; background:var(--plug-chrome); }
 .plug-sidebar { transition:width 180ms ease-out; }
@@ -1229,24 +1231,7 @@ export default function createLayout(api) {
     ['exit', 'Terminal exited', 'process stopped closed'],
   ];
 
-  function NotificationTone({ event, label }) {
-    const selected = api.notificationSound(event);
-    const id = 'plug-sound-' + event;
-    const preview = () => api.previewNotificationSound(selected).catch(error =>
-      api.notify({ title: 'Cannot preview sound', body: error.message, tone: 'error' }));
-    return html`<div className="plug-appearance-row">
-      <label htmlFor=${id}>${label}</label>
-      <div className="plug-focus-choice">
-        <${Select} id=${id} value=${selected}
-          onChange=${e => void api.setSettings({ sounds: { events: { [event]: e.currentTarget.value } } })}>
-          ${api.notificationSounds.map(name => html`<option key=${name} value=${name}>${name}</option>`)}
-        <//>
-        <button type="button" className="plug-btn" aria-label=${"Preview " + label} disabled=${selected === "Silent"}
-          title="Preview sound"
-          onClick=${preview}>Preview</button>
-      </div>
-    </div>`;
-  }
+  const Notifications = notificationPage(api, { Button, Select, SettingsRow });
 
   function AppearancePicker({ label, items, selected, folder, onChange }) {
     const title = 'Open ' + label.toLowerCase() + 's folder';
@@ -3427,6 +3412,8 @@ export default function createLayout(api) {
         if (content) content.scrollTop = 0;
         return;
       }
+      const details = target.closest('details');
+      if (details) details.open = true;
       const control = target.matches('[data-setting-key]') ? target.querySelector('input,select,textarea') : target;
       const focus = control && !control.disabled ? control : target;
       if (focus.tabIndex < 0) focus.tabIndex = -1;
@@ -3487,8 +3474,9 @@ export default function createLayout(api) {
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations', '#plug-focus-choice'),
       setting('appearance', 'Hide direct pane clicks', 'Control focus animation on pointer clicks', 'mouse', '#plug-focus-clicks'),
       setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance', '#plug-userLayouts'),
+      ...notificationSearch(setting),
       setting('notifications', 'Notification sounds', 'Turn notification sounds on or off', 'audio alerts mute', '#plug-notification-sounds'),
-      ...notificationEvents.map(([event, label, keywords]) => setting('notifications', label, 'Choose and preview a sound',
+      ...notificationEvents.map(([event, label, keywords]) => setting('notifications', label, 'Choose in-app and desktop alerts and preview sound',
         [keywords, 'sound tone preview', ...api.notificationSounds].join(' '), '#plug-sound-' + CSS.escape(event))),
       setting('appearance', 'Zoom', 'Change interface zoom', 'scale interface size appearance', '.plug-appearance-zoom'),
       setting('appearance', 'Terminal background', 'Set one background for all terminals', 'default plain wallpaper image gradient opacity tile fit', '#plug-background-kind input:checked'),
@@ -3741,26 +3729,7 @@ export default function createLayout(api) {
               </section>
             </div>` : null}
 
-            ${!normalizedQuery && tab === 'notifications' ? html`<div className="plug-settings-page">
-              <section>
-                <h3>Notifications</h3>
-                <div className="plug-appearance-group">
-                  <label className="plug-appearance-row">
-                    <span>Notification sounds
-                      <span className="plug-hint" style=${{ display:'block' }}>Play sounds when Plug is in the background.</span>
-                    </span>
-                    <input type="checkbox" id="plug-notification-sounds" checked=${!!settings.sounds?.enabled}
-                      onChange=${e => void api.setSettings({ sounds: { enabled: e.currentTarget.checked } })} />
-                  </label>
-                </div>
-              </section>
-              <section>
-                <h3>Event sounds</h3>
-                <div className="plug-appearance-group">
-                  ${notificationEvents.map(([event, label]) => html`<${NotificationTone} key=${event} event=${event} label=${label} />`)}
-                </div>
-              </section>
-            </div>` : null}
+            ${!normalizedQuery && tab === 'notifications' ? html`<${Notifications} settings=${settings} events=${notificationEvents} />` : null}
 
             ${!normalizedQuery && tab === 'plugins' ? html`<div className="plug-settings-page">
               ${settingsPluginId ? html`<section aria-label=${selectedPlugin ? `${selectedPlugin.title} settings` : 'Plugin settings'}>

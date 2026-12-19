@@ -169,11 +169,12 @@ export interface PlugBridge {
   onAppUpdate(callback: (status: AppUpdateStatus) => void): () => void;
   observeActivity(row: AgentActivityObservation, attention: boolean): Promise<void>;
   sendPluginNote(pluginId: string, note: PluginNotification): Promise<void>;
-  onNote(callback: (note: DeliveredNotification) => void): () => void;
-  onDesktopNote(callback: (id: string | null) => void): () => void;
+  notificationDisplays(): Promise<{ id: string; label: string }[]>;
+  onNote(callback: (delivery: { note: DeliveredNotification; desktop: boolean; viewing: boolean }) => void): () => void;
+  onNotificationFocus(callback: () => void): () => void;
   previewSystemSound(): Promise<void>;
   onNotificationSound(callback: (tone: string) => void): () => void;
-  sizeNoteWindow(height: number): Promise<void>;
+  sizeNoteWindow(height: number, preview: boolean): Promise<void>;
   activateDesktopNote(note: ToastMessage): Promise<boolean>;
   onLog(callback: (entry: Record<string, unknown>) => void): () => void;
 }

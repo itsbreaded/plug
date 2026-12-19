@@ -105,6 +105,8 @@ export interface LayoutApi extends LayoutPluginApi {
   TerminalPane: React.ComponentType<TerminalPaneProps>;
   bridge: typeof window.plug;
   // Reactive hooks
+  notificationDisplays(): Promise<{ id: string; label: string }[]>;
+  testNotification(): void;
   notificationSounds: string[];
   notificationSound(event: NotificationKey): string;
   previewNotificationSound(name: string): Promise<void>;
@@ -221,6 +223,11 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     h: React.createElement,
     TerminalPane,
     TerminalBackdrop,
+    notificationDisplays: () => kernel.bridge.notificationDisplays(),
+    testNotification: () => {
+      kernel.addToast({ title: 'Test notification', body: 'Your desktop notifications will appear here.',
+        tone: 'success', desktop: true, preview: true });
+    },
     notificationSounds,
     notificationSound: event => notificationChoice(kernel.getState().settings.sounds, event),
     previewNotificationSound(name) {

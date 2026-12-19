@@ -115,6 +115,8 @@ Keep `layouts/desk.js` as the entry and put its helpers and assets in `layouts/d
 
 For a custom Settings page, read `api.notificationSound(event)` for `done`, `blocked`, `error` or `exit`, list `api.notificationSounds`, preview a choice with `api.previewNotificationSound(name)` and persist it with `api.setSettings({ sounds: { events: { [event]: name } } })`. System plays the system beep without posting a notification.
 
+Use `api.notificationDisplays()` to list connected displays and `api.testNotification()` for a sample desktop card. Read `settings.notifications` for delivery preferences. A partial write such as `api.setSettings({ notifications: { events: { done: { desktop: false } } } })` preserves the in-app switch and other events. Plugin event keys come from `api.getPluginNotifications()`. Display preferences do not filter the plugin subscription stream.
+
 ## Plugin mods
 
 In the default Layout, the first line of `description` is the summary in the Plugins list. Use additional paragraphs for details, separated by `\n` in JSON. The info icon opens the full text even while the plugin is disabled. An enabled plugin can add a `plugin.info` panel for read-only details such as live status. For explicit navigation to an existing pane, recheck the target, then call the optional `placement.dismiss()` to leave Settings before focusing it. Keep the information usable in Layouts that omit this callback. Reserve `settings` fields and the `settings.plugin` panel for editable controls. The settings header offers the same information popup.

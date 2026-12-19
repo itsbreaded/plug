@@ -1,3 +1,4 @@
+import { notificationDefaults, notificationPreferences } from '../shared/notification-preferences';
 import { readBackgrounds } from '../shared/terminal-background';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -13,6 +14,7 @@ const DEFAULT_SETTINGS: Settings = {
   sidebarWidth: 264,
   sidebarCollapsed: false,
   sounds: { enabled: true },
+  notifications: notificationDefaults,
   disabledMods: [],
 };
 
@@ -225,6 +227,8 @@ export class AppStorage {
           merged.terminalBackgrounds = readBackgrounds(value);
         } else if (key === 'themeHue') {
           merged.themeHue = { ...merged.themeHue, ...readThemeHue(value) };
+        } else if (key === 'notifications') {
+          merged.notifications = notificationPreferences(merged.notifications, value);
         } else if (key === 'sounds' && isPlainObject(value)) {
           merged.sounds = { ...merged.sounds, ...value } as Settings['sounds'];
         } else if (key === 'disabledMods' && Array.isArray(value)) {
@@ -254,6 +258,8 @@ export class AppStorage {
         next.terminalBackgrounds = readBackgrounds(value);
       } else if (key === 'themeHue') {
         next.themeHue = { ...current.themeHue, ...readThemeHue(value) };
+      } else if (key === 'notifications') {
+        next.notifications = notificationPreferences(current.notifications, value);
       } else if (key === 'sounds' && isPlainObject(value)) {
         next.sounds = { ...current.sounds, ...value } as Settings['sounds'];
         if (isPlainObject(value.events)) {
