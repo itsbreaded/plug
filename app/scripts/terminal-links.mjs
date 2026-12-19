@@ -5,8 +5,14 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { appDir, sleep, launchApp, prepareRun, startIsolatedCore, testSshTarget, stopIsolatedCore } from './lib-run.mjs';
 
+import { connectSessionPeer } from './session-test-peer.mjs';
+
 const run = prepareRun({ prefix: 'plug-links' });
 const remote = process.argv.includes('--remote');
+const peer = process.argv.includes('--peer') ? prepareRun({ prefix: 'plug-link-peer' }) : null;
+assert.ok(!remote || !peer, 'Choose --peer or --remote');
+const connected = "k.getState().world.machines.some(m=>m.name==='peer' && m.connected)";
+let link, peerCore;
 const SSH_TARGET = remote ? testSshTarget() : null;
 const session = 'plug-links-' + randomUUID().slice(0, 12);
 const ssh = (command) =>
@@ -22,6 +28,11 @@ let host,
   started = false;
 try {
   core = await startIsolatedCore(run);
+  if (peer) {
+    peerCore = await startIsolatedCore(peer);
+    assert.notEqual(peerCore.manifest.coreId, core.manifest.coreId);
+    link = connectSessionPeer(run, peer);
+  }
   // Substitute only the OS handoff, in this disposable Electron process.
   const entry = join(run.runDir, 'capture.cjs');
   const wire = join(run.runDir, 'fixture.bin');
@@ -41,7 +52,7 @@ try {
   host = await launchApp(run, { entry });
   const ev = (expr) => host.cdp.evaluate(expr);
   const wait = (expr, label) =>
-    host.cdp.waitFor(expr, { label, timeoutMs: remote ? 30000 : 10000, intervalMs: 25 });
+    host.cdp.waitFor(expr, { label, timeoutMs: remote || peer ? 30000 : 10000, intervalMs: 25 });
   const initialize = async () => {
     await wait('!!window.__plug?.kernel && !!document.querySelector(".plug-shell")', 'shell');
     await ev('window.plugTest.setWindowSize(1200,760)');
@@ -50,6 +61,7 @@ try {
       true`);
   };
   await initialize();
+  if (peer) await wait(connected, 'peer connected');
   if (remote) {
     const status = JSON.parse(ssh(`${hc} server status --json`));
     assert.equal(status.live, 0);
@@ -78,12 +90,13 @@ try {
         'See (${plain}).\r\n\x1b]8;;${label}\x07Docs\x1b]8;;\x07\r\nfile:///tmp/test\r\n${wrapped}');
     });
   `;
-  const options = { name: 'Links', folder: remote ? '/tmp' : run.workDir,
-    machine: remote ? 'test-remote' : undefined, argv: [remote ? '/usr/bin/node' : 'node', '-e', fixture] };
+  const options = { name: 'Links', folder: remote ? '/tmp' : peer?.workDir ?? run.workDir,
+    machine: remote ? 'test-remote' : peer ? 'peer' : undefined, argv: [remote ? '/usr/bin/node' : 'node', '-e', fixture] };
   await ev(`window.plug.action('space.new',${JSON.stringify(options)})`);
   await wait("ctx()?.address && active()?.element.textContent.includes('ready')", 'ready');
   await ev('window.plug.sendInput(ctx().address,[112])');
   await wait("ctx()?.address && active()?.element.textContent.includes('file:///tmp/test')", 'fixture');
+  if (peer) assert.ok(await ev("ctx().address.startsWith('peer/')"));
   if (remote) assert.ok(await ev("ctx().address.startsWith('test-remote/')"));
   await sleep(350);
   await ev("window.inputs=[]; active().onHumanInput(bytes=>inputs.push(String.fromCharCode(...bytes))); true");
@@ -117,10 +130,17 @@ try {
   // alone cannot tell us whether the destination was supplied by core.
   assert.ok(readFileSync(wire).includes(label), 'live OSC 8 destination');
   const missing = [];
-  for (const phase of ['reattach', 'restart']) {
+  const phases = ['reattach', 'restart'];
+  if (peer) phases.push('reconnect');
+  for (const phase of phases) {
     const offset = readFileSync(wire).length;
     if (phase === 'reattach') {
       assert.equal(await ev('k.manager.freshReattach(ctx().address)'), true);
+    } else if (phase === 'reconnect') {
+      link.disconnect();
+      await wait('!(' + connected + ')', 'peer disconnected');
+      link.reconnect();
+      await wait(connected, 'peer reconnected');
     } else {
       await host.close();
       host = await launchApp(run, { entry });
@@ -150,7 +170,7 @@ try {
     if (process.argv.includes('--require-replay')) assert.fail(gap);
     console.warn(gap);
   }
-  console.log('Terminal link dispatch passed', remote ? 'SSH' : 'local');
+  console.log('Terminal link dispatch passed', remote ? 'SSH' : peer ? 'peer' : 'local');
 } finally {
   try {
     await host?.close();
@@ -158,6 +178,7 @@ try {
     try {
       if (core) stopIsolatedCore(run);
     } finally {
+      if (peerCore) stopIsolatedCore(peer);
       if (started) {
         assert.ok(JSON.parse(ssh(`${hc} server stop`)).stopped);
         assert.equal(ssh(`grep -F '${socket}' /proc/net/unix || true`), '');
