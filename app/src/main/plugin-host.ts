@@ -145,6 +145,21 @@ async function textFrom(chunks: AsyncIterable<Uint8Array>) {
   return Buffer.concat(data).toString('utf8');
 }
 
+// A disconnected network drive can leave stat pending long after the user
+// requested Browse. Fall back for this invocation without forgetting the path.
+async function pickerStart(last?: string) {
+  if (!last || !isAbsolute(last)) return homedir();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      stat(last).then(info => info.isDirectory() ? last : homedir(), () => homedir()),
+      new Promise<string>(resolve => { timer = setTimeout(() => resolve(homedir()), 1500); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function invokeHost(
   op: HostOperation, signal: AbortSignal, owner?: Electron.BrowserWindow, storage?: AppStorage,
 ) {
@@ -153,13 +168,12 @@ export async function invokeHost(
     case 'pickDirectory': {
       const { dialog } = await import('electron');
       const key = JSON.stringify([op.pluginId, op.purpose]);
-      const last = storage?.pickerDirectory(key);
-      const available = last && isAbsolute(last) && await stat(last).then(s => s.isDirectory(), () => false);
+      const defaultPath = await pickerStart(storage?.pickerDirectory(key));
       signal.throwIfAborted();
       if (!owner || owner.isDestroyed()) throw Error('The Plug window is unavailable');
       const result = await dialog.showOpenDialog(owner, {
         properties: ['openDirectory'],
-        defaultPath: available ? last : homedir(),
+        defaultPath,
       });
       signal.throwIfAborted();
       const selected = result.canceled ? null : result.filePaths[0] ?? null;

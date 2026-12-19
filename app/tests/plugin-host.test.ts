@@ -1,10 +1,12 @@
 import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AppStorage } from '../src/main/storage';
 import { expect, test, vi } from 'vitest';
 import { invokeHost } from '../src/main/plugin-host';
 
+vi.mock('node:fs/promises', { spy: true });
 vi.mock('electron', () => ({ dialog: { showOpenDialog: vi.fn() } }));
 
 test('optional text reads distinguish absent files from empty and invalid sources', async ({ onTestFinished }) => {
@@ -60,6 +62,23 @@ test('directory history survives restart per plugin and control, skipping missin
   rmSync(first, { recursive: true });
   await pick('a', 'mods', homedir());
   await pick('a', 'import', appHome);
+});
+
+test('a stalled directory check falls back once and leaves the remembered folder intact', async ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'plug-offline-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const storage = new AppStorage({ appHome: root, bundledDir: root });
+  storage.rememberDirectory(JSON.stringify(['demo', 'folder']), root);
+  const show = vi.mocked((await import('electron')).dialog.showOpenDialog);
+  show.mockResolvedValue({ canceled: true, filePaths: [] });
+  const owner = { isDestroyed: () => false } as Electron.BrowserWindow;
+  const pick = () => invokeHost({ kind: 'pickDirectory', pluginId: 'demo', purpose: 'folder' },
+    new AbortController().signal, owner, storage);
+  vi.mocked(stat).mockImplementationOnce(() => new Promise<never>(() => {}));
+  await pick();
+  expect(show).toHaveBeenLastCalledWith(owner, { properties: ['openDirectory'], defaultPath: homedir() });
+  await pick();
+  expect(show).toHaveBeenLastCalledWith(owner, { properties: ['openDirectory'], defaultPath: root });
 });
 
 test('host keeps process arguments literal and returns nonzero exit codes', async () => {

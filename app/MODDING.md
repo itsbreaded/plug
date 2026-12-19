@@ -383,7 +383,7 @@ export default {
 };
 ```
 
-- `await ctx.host.pickDirectory('project-folder')` opens a native folder picker and returns the local path or `null` on cancellation. Use a stable purpose string per control so each remembers its own folder across sessions. Omitting it uses the plugin's default history.
+- `await ctx.host.pickDirectory('project-folder')` opens a native folder picker and returns the local path or `null` on cancellation. Use a stable purpose string per control so each remembers its own folder across sessions. Omitting it uses the plugin's default history. If the previous folder is missing or its availability check exceeds 1.5 seconds, the dialog starts at home. Only confirming another selection replaces the remembered path.
 - `ctx.api.appHome()` returns the active Plug profile directory when available. Use it for profile-specific files.
 - `ctx.api.isIsolated()` returns true in isolated profiles. Skip background network checks there.
 - `await ctx.host.readTextIfExists(path)` returns UTF-8 text or `null` for a missing file. Other read errors reject the call.
@@ -583,7 +583,7 @@ can still hang the shared renderer.
 
 ### Local folder selection
 
-Layouts can call `api.pickDirectory(purpose)` for a local folder. Use a stable purpose per control so the dialog remembers the last confirmed folder independently. Cancellation returns `null`. Remote paths belong to the selected machine.
+Layouts can call `api.pickDirectory(purpose, signal?)` for a local folder. Abort the signal on dismissal to discard a pending result. The native dialog can remain open until the user closes it. Use a stable purpose per control so the dialog remembers the last confirmed folder independently. Cancellation returns `null`. Remote paths belong to the selected machine.
 
 ### Explicit terminal termination
 

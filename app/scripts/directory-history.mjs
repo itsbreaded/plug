@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { appDir, launchApp, prepareRun, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
+import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-directory-history' });
 const chosen = join(run.workDir, 'selected');
 mkdirSync(chosen);
 const entry = join(run.runDir, 'picker.cjs');
 const log = join(run.runDir, 'dialogs.json');
+const release = join(run.runDir, 'release-dialog-');
 let host;
 async function start(answers) {
   // Exercise the real renderer, IPC and profile. Replace only the OS modal.
@@ -18,6 +19,12 @@ async function start(answers) {
       paths.push(options.defaultPath);
       require('node:fs').writeFileSync(${JSON.stringify(log)}, JSON.stringify(paths));
       const answer = answers.shift();
+      if (answer && [1, 4].includes(paths.length)) {
+        const token = ${JSON.stringify(release)} + paths.length;
+        for (let i = 0; i < 300 && !require('node:fs').existsSync(token); i++)
+          await new Promise(resolve => setTimeout(resolve, 30));
+        require('node:fs').writeFileSync(token + '.returned', 'ok');
+      }
       return { canceled: !answer, filePaths: answer ? [answer] : [] };
     };
     require(${JSON.stringify(join(appDir, 'out/main/index.js'))});
@@ -32,14 +39,37 @@ const paths = () => JSON.parse(readFileSync(log, 'utf8'));
 const pick = purpose => ev('api.pickDirectory(' + JSON.stringify(purpose) + ')');
 await startIsolatedCore(run);
 try {
-  await start([chosen, run.workDir, null]);
+  await start([chosen, run.workDir, null, run.workDir, null]);
   await ev(`window.folder=document.querySelector('[aria-label="Space folder"]');
-    [...folder.parentElement.querySelectorAll('button')].find(b=>b.textContent==='Browse').click()`);
+    window.browse=folder.parentElement.querySelector('button'); browse.click()`);
+  await host.cdp.waitFor('browse.disabled');
+  assert.ok(await ev(`folder.disabled && document.querySelector('[aria-label="Space machine"]').disabled &&
+    folder.closest('.plug-modal').querySelector('.plug-modal-foot .primary').disabled`));
+  await ev('browse.click()');
+  for (const width of [1280, 440]) {
+    await host.cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
+    await sleep(100);
+    await host.cdp.screenshot(join(run.screensDir, 'browse-' + width + '.png'));
+  }
+  writeFileSync(release + '1', 'go');
   await host.cdp.waitFor('folder.value===' + JSON.stringify(chosen));
+  await host.cdp.waitFor('!browse.disabled && !folder.disabled');
   assert.equal(await pick('another-purpose'), run.workDir);
   assert.equal(await pick('new-space'), null);
   const home = paths()[0];
   assert.deepEqual(paths(), [home, home, chosen]);
+  // A dialog already open when its layout goes away can still return a path.
+  await ev('browse.click()');
+  for (let i = 0; i < 100 && paths().length < 4; i++) await sleep(25);
+  assert.equal(paths().length, 4);
+  await ev("folder.closest('.plug-modal').querySelector('.plug-modal-close').click()");
+  await host.cdp.waitFor('!folder.isConnected');
+  await ev("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+  writeFileSync(release + '4', 'go');
+  for (let i = 0; i < 100 && !existsSync(release + '4.returned'); i++) await sleep(25);
+  assert.ok(existsSync(release + '4.returned'));
+  assert.equal(await pick('new-space'), null);
+  assert.deepEqual(paths(), [home, home, chosen, chosen, chosen]);
   await host.close();
   host = null;
   await start([null, null, null]);

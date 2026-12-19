@@ -3879,6 +3879,9 @@ export default function createLayout(api) {
     const peer = world.machines.find(m => m.name === machine && m.connected);
     const scope = JSON.stringify([world.coreId, machine, peer?.raw?.id]);
     const folder = folders[scope] ?? '';
+    const picker = useRef(null);
+    const [picking, setPicking] = useState(false);
+    useEffect(() => () => picker.current?.abort(), []);
     const setFolder = value => setFolders(previous => ({ ...previous, [scope]: value }));
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -3888,6 +3891,7 @@ export default function createLayout(api) {
       return () => window.removeEventListener('keydown', onKey);
     }, [onClose]);
     const submit = async () => {
+      if (picker.current) return;
       if (machine && !peer) return setError('Choose a connected machine.');
       setBusy(true);
       setError('');
@@ -3914,21 +3918,29 @@ export default function createLayout(api) {
           <div className="plug-field">
             <label className="plug-label">Folder</label>
             <div style=${{display:'flex', gap:6}}>
-              <input className="plug-input" aria-label="Space folder" disabled=${busy}
+              <input className="plug-input" aria-label="Space folder" disabled=${busy || picking}
                 placeholder="Blank: focused terminal folder or home" value=${folder} onInput=${e => setFolder(e.currentTarget.value)} />
-              ${!machine && html`<button type="button" className="plug-btn" disabled=${busy}
+              ${!machine && html`<button type="button" className="plug-btn" disabled=${busy || picking}
                 onClick=${async () => {
+                  if (picker.current) return;
+                  const controller = picker.current = new AbortController();
+                  setPicking(true);
                   try {
-                    const chosen = await api.pickDirectory('new-space');
+                    const chosen = await api.pickDirectory('new-space', controller.signal);
                     if (chosen) { setFolder(chosen); setError(''); }
-                  } catch (e) { setError(String(e)); }
+                  } catch (e) {
+                    if (!controller.signal.aborted) setError(String(e));
+                  } finally {
+                    picker.current = null;
+                    if (!controller.signal.aborted) setPicking(false);
+                  }
                 }}>Browse</button>`}
             </div>
             <span className="plug-hint">${machine ? 'Enter a path on ' + machine + '.' : 'Choose a folder on this computer.'}</span>
           </div>
           <div className="plug-field">
             <label className="plug-label">Machine</label>
-            <select className="plug-select" aria-label="Space machine" disabled=${busy} value=${machine} onChange=${e => { setMachine(e.currentTarget.value); setError(''); }}>
+            <select className="plug-select" aria-label="Space machine" disabled=${busy || picking} value=${machine} onChange=${e => { setMachine(e.currentTarget.value); setError(''); }}>
               ${machine && !peer && html`<option disabled value=${machine}>${machine} (offline)</option>`}
               <option value="">This machine (local core)</option>
               ${world.machines.filter((m) => m.connected).map((m) => html`<option key=${m.name} value=${m.name}>${m.name}</option>`)}
@@ -3938,7 +3950,7 @@ export default function createLayout(api) {
         </div>
         <div className="plug-modal-foot">
           <button type="button" className="plug-btn" onClick=${onClose}>Cancel</button>
-          <button type="button" className="plug-btn primary" disabled=${busy} onClick=${() => void submit()}>${busy ? 'Creating…' : 'Create space'}</button>
+          <button type="button" className="plug-btn primary" disabled=${busy || picking} onClick=${() => void submit()}>${busy ? 'Creating…' : 'Create space'}</button>
         </div>
       </div>
     </div>`;
