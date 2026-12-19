@@ -17,6 +17,7 @@ import type {
   PluginMenuItem,
   LayoutPluginApi,
   DeliveredNotification,
+  NotificationEvent,
   PluginModule,
   ResolvedMenuAction,
   PluginPanel,
@@ -91,6 +92,7 @@ type LayoutAutomation = {
 
 export interface UiToast extends ToastMessage {
   desktop?: boolean;
+  terminalEvent?: NotificationEvent;
   id: string;
   position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 }
@@ -500,6 +502,7 @@ export class Kernel {
       body: input.body,
       position: input.position,
       tone: input.tone || 'info',
+      terminalEvent: input.terminalEvent,
       terminalAddress: input.terminalAddress,
       terminalCreatedMs: input.terminalCreatedMs,
       terminalOrigin: input.terminalOrigin && { ...input.terminalOrigin },
@@ -579,7 +582,7 @@ export class Kernel {
           if (tone) void playTone(tone).catch(error => console.warn('Notification audio failed', error));
         }),
         this.bridge.onNote((note) => {
-          this.addToast(note);
+          this.addToast(note.source === 'terminal' ? { ...note, terminalEvent: note.event } : note);
           for (const listener of this.noteListeners) listener(note);
         }),
         this.bridge.onDesktopNote((id) => {

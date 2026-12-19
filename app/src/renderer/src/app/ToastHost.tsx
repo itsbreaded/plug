@@ -81,7 +81,8 @@ function ToastStack({ toasts, desktop = false }: { toasts: UiToast[]; desktop?: 
           {toast.body ? <span>{toast.body}</span> : null}
         </>;
         return (
-          <div key={toast.id} data-position={desktop ? undefined : toast.position} className={`plug-toast ${tone}`}
+          <div key={toast.id} data-terminal-event={toast.terminalEvent}
+            data-position={desktop ? undefined : toast.position} className={`plug-toast ${tone}`}
             onClick={actionable ? () => void activate(toast) : undefined}>
             <svg className="plug-toast-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

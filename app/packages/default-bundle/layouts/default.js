@@ -457,6 +457,8 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-space-count { flex:none; font-size:10px; font-weight:500; line-height:16px; color:var(--plug-muted); }
 .plug-agent-section-head { display:flex; align-items:center; gap:6px; height:26px; padding:0 6px; margin-top:2px; border-radius:6px; cursor:pointer; font-size:11.5px; color:var(--plug-dim); user-select:none; }
 .plug-agent-section-head:hover { background:var(--plug-hover); }
+.plug-agent-section-head:focus-visible, .plug-agent-row:focus-visible,
+.plug-agent-row button:focus-visible { outline:1px solid var(--plug-accent); outline-offset:1px; }
 .plug-agent-section-head.blocked { color:var(--plug-blocked); }
 .plug-agent-section-head.done { color:var(--plug-done); }
 .plug-agent-section-head.working { color:var(--plug-working); }
@@ -520,11 +522,11 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-agent-sort-menu > button { justify-content:flex-start; text-align:left; }
 .plug-agent-sort-menu > [aria-checked="true"] { background:var(--plug-selected); color:var(--plug-foreground); }
 .plug-agent-mark { flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:14px; gap:4px; }
-.plug-agent-mark.blocked { padding:1px 4px; border-radius:4px; background:color-mix(in srgb, var(--plug-blocked) 16%, transparent); color:var(--plug-blocked); font-size:9px; font-weight:600; white-space:nowrap; }
+.plug-agent-mark:is(.blocked,.error) { padding:1px 4px; border-radius:4px; background:color-mix(in srgb, currentColor 16%, transparent); font-size:9px; font-weight:600; white-space:nowrap; }
 .plug-agent-status { width:14px; height:14px; display:inline-grid; place-items:center; flex:none; color:var(--plug-dim); }
 .plug-agent-status.done { color:var(--plug-done); }
-.plug-agent-status.blocked { color:var(--plug-blocked); }
-.plug-agent-status.error { color:var(--plug-danger); }
+.plug-agent-mark.blocked, .plug-agent-status.blocked { color:var(--plug-blocked); }
+.plug-agent-mark.error, .plug-agent-status.error { color:var(--plug-danger); }
 .plug-agent-status .plug-status-circle { width:7px; height:7px; border-radius:50%; background:currentColor; }
 .plug-agent-status .plug-status-alert { font-weight:700; font-size:11px; line-height:1; }
 .plug-agents-empty { color:var(--plug-dim); font-size:11px; padding:4px 7px; }
@@ -1807,7 +1809,7 @@ export default function createLayout(api) {
             address,
             program,
             terminal,
-            state,
+            state, tone,
             activity: terminal.status_ms ?? terminal.created_ms ?? 0,
             pinned: Boolean(terminal.labels?.['herdr.pinned']),
             paneName: pane.title,
@@ -1916,7 +1918,8 @@ export default function createLayout(api) {
   function HelperRow({ helper, selected, open }) {
     const { terminal, state, guides, last } = helper;
     const label = helperLabel(terminal);
-    const title = [label, terminal.address, terminal.machine || 'Local', state].filter(Boolean).join(' / ');
+    const tone = terminal.status?.state === 'error' ? 'error' : state;
+    const title = [label, terminal.address, terminal.machine || 'Local', tone].filter(Boolean).join(' / ');
     return html`<button type="button" data-helper=${terminal.address}
       className=${'plug-agent-row plug-helper' + (selected ? ' active' : '')}
       aria-label=${title} title=${title} onClick=${() => open(terminal)}>
@@ -1924,7 +1927,7 @@ export default function createLayout(api) {
       <span className=${'plug-helper-guide elbow' + (last ? '' : ' line')} />
       <${ProgramIcon} program=${terminalProgram(terminal)} size=${14} />
       <span className="plug-helper-label">${label}</span>
-      ${state && html`<${AgentStatus} tone=${state} />`}
+      ${tone && html`<${AgentStatus} tone=${tone} />`}
     </button>`;
   }
 
@@ -2321,9 +2324,9 @@ export default function createLayout(api) {
                         <${Icon} name=${folded ? 'chevron-right' : 'chevron-down'} size=${11} />
                         ${folded ? row.helpers.length : null}
                       </button>`}
-                      <span className=${`plug-agent-mark ${row.state}`}>
-                        <${AgentStatus} tone=${row.state} stateLabel=${row.terminal.presentation?.stateLabels?.[row.status]} />
-                        ${row.state === 'blocked' ? html`<span aria-hidden="true">Needs you</span>` : null}
+                      <span className=${`plug-agent-mark ${row.tone}`}>
+                        <${AgentStatus} tone=${row.tone} stateLabel=${row.terminal.presentation?.stateLabels?.[row.status]} />
+                        ${row.state === 'blocked' ? html`<span aria-hidden="true">${row.tone === 'error' ? 'Error' : 'Needs you'}</span>` : null}
                       </span>
                     </div>
                     ${!folded && row.helpers.map(helper => html`<${HelperRow} key=${helper.terminal.address}

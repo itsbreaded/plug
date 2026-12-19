@@ -885,7 +885,7 @@ export class WorldService extends EventEmitter {
           }),
           category: statusState,
           title: `${program ?? 'Agent'} ${event}`,
-          tone: statusState === 'blocked' || statusState === 'error' ? 'warning' : 'success',
+          tone: statusState === 'error' ? 'error' : statusState === 'blocked' ? 'warning' : 'success',
         });
       } else if (t.state === 'finished') {
         this.emit('terminal-note', {
