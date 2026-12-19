@@ -23,6 +23,13 @@ if ($LASTEXITCODE) { throw $job.error.message }
     ConvertTo-Json -Compress | & $plug api call pane.read --stdin --json
 ```
 
+### Retained text queries
+
+Use `plug pane copy-search` and `plug pane copy-motion` to calculate ranges and cursor positions without moving the viewport, changing selection or writing to the clipboard. Pass `--pane <id>` and a JSON `--cursor` such as `{"row":0,"col":0}`. Rows start at the oldest retained row. Columns are zero-based display cells. To locate a visible row, add its index to `historyRows - offsetFromBottom + start` from a visible read.
+
+- Search requires `--content-revision` from the visible read, `--direction forward` or `backward`, and a literal `--query` of at most 4096 UTF-8 bytes. Uppercase makes the search case-sensitive. Matches can cross confirmed soft wraps. The response includes the exact `total`, up to 1024 inclusive ranges, and zero-based `current` within that window and `currentGlobal` across all matches. Both indices are null without a match. Supply the selected range as JSON with `--previous` to continue past it. Both directions wrap around.
+- Motion accepts an optional revision and requires `--motion`. Use `first_non_blank`, `line_end`, `previous_paragraph`, `next_paragraph`, `previous_word_start`, `next_word_start` or `next_word_end`. Substitute `big_word` for `word` to treat punctuation as part of the word. A stale revision requires a fresh read.
+
 Run `plug pane edit-scrollback --pane <id>` to edit a local text copy of the focused pane's retained output. This includes offscreen rows in the current buffer and joins soft wraps. It never writes edits back to the terminal. Even for SSH panes the copy stays on the client. Plug starts `VISUAL`, then falls back to `EDITOR` if unset. Use a command that waits for the file to close, such as `code --wait`. Arguments are passed directly without shell expansion. Windows defaults to Notepad and macOS to `open -W -t`. Other systems require a configured graphical editor. Plug removes the temporary file when the editor process exits. A crash or forced shutdown can leave a copy in the local temporary directory.
 
 Use `plug pane read --pane <id> --source visible --json` to get a viewport snapshot. Run `plug pane link resolve --pane <id> --viewport-row <row> --col <column> --content-revision <contentRevision> --offset-from-bottom <offsetFromBottom> --json` to locate a plain web URL without opening it. Rows and columns count display cells from zero. Add the snapshot's `start` to the index in `rows`. Regions include both endpoints and clip to the visible rows. OSC 8 labels have no plain-text regions. If the viewport or revision changed, read again before retrying. An unmounted pane returns `stale_target`.

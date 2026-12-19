@@ -34,6 +34,15 @@ const direction = oneOf('left', 'right', 'up', 'down');
 const ratio = { type: 'number', minimum: 0.1, maximum: 0.9 } as const;
 const source = oneOf('core', 'visible');
 const lines = integer(0, 10000);
+const copyPoint = object({ row: integer(0, 0xffffffff), col: integer(0, 65535) }, ['row', 'col']);
+const copyMotions = ['line_end', 'first_non_blank', 'next_word_start', 'previous_word_start', 'next_word_end',
+  'next_big_word_start', 'previous_big_word_start', 'next_big_word_end', 'previous_paragraph', 'next_paragraph'] as const;
+export type CopyPoint = { row: number; col: number };
+export type CopyRange = { start: CopyPoint; end: CopyPoint };
+export type CopyRequest = { cursor: CopyPoint; contentRevision?: string } & (
+  { motion: typeof copyMotions[number] } |
+  { query: string; direction: 'forward' | 'backward'; previous?: CopyRange; contentRevision: string }
+);
 const linkCell = object({ ...selectors, viewportRow: integer(0, 65535), col: integer(0, 65535),
   contentRevision: str, offsetFromBottom: integer(0, Number.MAX_SAFE_INTEGER) }, ['viewportRow', 'col']);
 const resultObject = { type: 'object' } as const;
@@ -97,6 +106,12 @@ export const methods = {
   'layout.set_split_ratio': method('Set the first child share of a local binary split', 'local', 'tab', object({ ...selectors, containerId: str, ratio }, ['containerId', 'ratio']), 'renderer'),
   'pane.link.resolve': method('Locate plain web link cells in a visible terminal', 'read', 'pane', linkCell, 'renderer'),
   'pane.link.activate': method('Offer a visible web link to a plugin without opening a browser', 'local', 'pane', linkCell, 'renderer'),
+  'pane.copy_motion': method('Resolve a copy cursor motion in retained terminal rows', 'read', 'pane',
+    object({ ...selectors, cursor: copyPoint, motion: oneOf(...copyMotions), contentRevision: str }, ['cursor', 'motion']), 'renderer'),
+  'pane.copy_search': method('Find literal text in retained terminal rows', 'read', 'pane',
+    object({ ...selectors, cursor: copyPoint, query: text, direction: oneOf('forward', 'backward'), contentRevision: str,
+      previous: object({ start: copyPoint, end: copyPoint }, ['start', 'end']) },
+    ['cursor', 'query', 'direction', 'contentRevision']), 'renderer'),
   'pane.edit_scrollback': method('Open focused terminal history in the local editor', 'local', 'pane', object(selectors)),
   'pane.selection.read': method('Read terminal selection without copying', 'read', 'pane', object(selectors), 'renderer'),
   'pane.scroll': method('Scroll a visible terminal by signed rows', 'local', 'pane',

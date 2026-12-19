@@ -120,7 +120,7 @@ async function main() {
       params[key] = value === true || value === 'true';
     } else {
       const value = next();
-      if (['args', 'target', 'arrangement', 'patch', 'filter', 'sort'].includes(key)) {
+      if (['args', 'target', 'arrangement', 'patch', 'filter', 'sort', 'cursor', 'previous'].includes(key)) {
         try { params[key] = JSON.parse(value); }
         catch { return usage(`Expected JSON for --${option}`); }
       } else params[key] = numericFlags.has(key) ? Number(value) : key === 'machine' && value === 'local' ? null : value;

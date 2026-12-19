@@ -320,14 +320,14 @@
     "check": "Read the same active selection twice on local and peer surfaces without changing focus or writing to the fixture clipboard."
   },
   "pane.copy_motion": {
-    "owner": "Terminal surface",
-    "status": "Pending",
-    "check": "observe viewport and selection without incidental focus or clipboard changes"
+    "owner": "pane.copy_motion",
+    "status": "Verified via CLI and isolated renderer",
+    "check": "Word, big-word, line and paragraph targets across retained rows. Reject stale revisions and preserve viewport, selection, focus and clipboard."
   },
   "pane.copy_search": {
-    "owner": "Terminal surface",
-    "status": "Pending",
-    "check": "observe viewport and selection without incidental focus or clipboard changes"
+    "owner": "pane.copy_search",
+    "status": "Verified via CLI and isolated renderer",
+    "check": "Literal smart-case matches, exact totals and bounded windows across retained rows. Reject stale revisions and preserve viewport, selection, focus and clipboard."
   },
   "pane.list": {
     "owner": "WorldService and shared document",

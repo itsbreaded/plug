@@ -290,6 +290,23 @@ try {
   assert.equal(stale.error.code, 'stale_content');
   const scrolled = call(['pane', 'read', '--pane', test.paneId, '--source', 'visible']);
   assert.ok(scrolled.offsetFromBottom > region.offsetFromBottom);
+  const cursor = { row: 0, col: 0 };
+  const search = ['pane', 'copy-search', '--pane', test.paneId, '--query', 'wrapped:' + 'x'.repeat(350),
+    '--cursor', JSON.stringify(cursor), '--direction', 'forward'];
+  const revision = ['--content-revision', scrolled.contentRevision];
+  const found = call([...search, ...revision]);
+  assert.equal(found.total, 1);
+  const hit = found.matches[found.current];
+  assert.ok(hit.end.row > hit.start.row && hit.start.row >= 309);
+  assert.equal(call([...search, ...revision, '--previous', JSON.stringify(hit)]).currentGlobal, 0);
+  const motion = ['pane', 'copy-motion', '--pane', test.paneId, '--motion', 'next_word_start',
+    '--cursor', JSON.stringify(hit.start)];
+  assert.deepEqual(call([...motion, ...revision]).cursor, { row: hit.start.row, col: 7 });
+  for (const args of [search, motion]) {
+    assert.equal(cli([...args, '--content-revision', 'stale']).error.code, 'stale_content');
+  }
+  assert.equal(cli(search).error.code, 'invalid_params');
+  checks.copyQueries = true;
   const edit = ['pane', 'edit-scrollback', '--pane'];
   assert.equal(cli([...edit, space.paneId]).error.code, 'stale_target');
   assert.equal(fs.existsSync(capture), false);

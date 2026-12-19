@@ -184,6 +184,14 @@ try {
     if (!await k.manager.selectAll(address)) throw Error('selection failed');
     const read = () => k.automation({method:'pane.selection.read', params:{}, target}, new AbortController().signal);
     const selection = await read();
+    const query = (method, params) => k.automation({method, params, target}, new AbortController().signal);
+    const {contentRevision} = await query('pane.read', {});
+    const result = await query('pane.copy_search', {cursor:{row:0,col:0}, direction:'backward',
+      query:'Docs', contentRevision});
+    if (result.total !== 1) throw Error('missing retained label');
+    const {start, end} = result.matches[result.current];
+    const move = await query('pane.copy_motion', {cursor:start, contentRevision, motion:'next_word_end'});
+    if (move.cursor.row !== end.row || move.cursor.col !== end.col) throw Error('word end mismatch');
     const after = await window.plugTest.readClipboard();
     const same = (await read()).text === selection.text;
     k.manager.clearSelection(address);

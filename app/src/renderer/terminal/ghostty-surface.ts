@@ -1,3 +1,5 @@
+import type { CopyRequest } from '../../shared/automation';
+import { cellText, copyQuery, retainedGrid, type TextCore } from './retained-text';
 import type { TerminalReadOptions, TerminalText } from '@plug/sdk';
 import type { CellData, TerminalCore } from '@wterm/core';
 import { WTerm } from '@wterm/dom';
@@ -49,8 +51,7 @@ function isKittyPlaceholder(cell: CellData): boolean {
 }
 
 export function readTerminalRows(
-  core: Pick<TerminalCore, 'getRows' | 'getCols' | 'getCell' | 'getScrollbackCount' |
-    'getScrollbackLineLen' | 'getScrollbackCell' | 'getRowMetadata' | 'getScrollbackRowMetadata'>,
+  core: TextCore,
   historyRows: number,
   offset: number,
   totalRows: number,
@@ -61,25 +62,18 @@ export function readTerminalRows(
   const limit = Math.min(count, 256);
   const first = Math.min(totalRows, start ?? Math.max(0, totalRows - limit));
   const end = Math.min(totalRows, first + limit);
-  const cols = core.getCols();
-  const historyOffset = (row: number) => historyRows - row - 1;
-  const metadata = (row: number) => row < historyRows
-    ? core.getScrollbackLineLen!(historyOffset(row)) <= cols
-      ? core.getScrollbackRowMetadata?.(historyOffset(row)) : undefined
-    : core.getRowMetadata?.(row - historyRows);
+  const grid = retainedGrid(core, historyRows);
   const rows: Array<{ text: string; wrapsToNext: boolean }> = [];
   let characters = 0;
   for (let index = first; index < end; index++) {
     const row = index + offset;
-    const historical = row < historyRows;
-    const lineLength = historical ? core.getScrollbackLineLen!(historyOffset(row)) : cols;
-    const wrapsToNext = row + 1 < historyRows + core.getRows() &&
-      !!metadata(row)?.wrapsToNext && !!metadata(row + 1)?.continuesPrevious;
+    const lineLength = grid.width(row);
+    const wrapsToNext = grid.wraps(row);
     let text = '';
     for (let col = 0; col < lineLength; col++) {
-      const cell = historical ? core.getScrollbackCell!(historyOffset(row), col) : core.getCell(row - historyRows, col);
+      const cell = grid.cell(row, col);
       if (cell?.width === 0 || cell?.spacerHead) continue;
-      text += !cell || isKittyPlaceholder(cell) ? ' ' : (cell.chars ?? String.fromCodePoint(cell.char || 32));
+      text += cellText(cell);
       if (characters + text.length > 256 * 1024) return { start: first, rows, truncated: true };
     }
     if (!wrapsToNext) text = text.replace(/ +$/, '');
@@ -1977,6 +1971,12 @@ export class GhosttySurface {
       contentRevision: this.instanceId + '-' + this.contentVersion,
       offsetFromBottom: history - offset,
     } };
+  }
+
+  copyRequest(request: CopyRequest) {
+    if (!this.core || this.disposed) return null;
+    const history = this.core.usingAltScreen() ? 0 : this.core.getScrollbackCount();
+    return copyQuery(retainedGrid(this.core, history), request, this.instanceId + '-' + this.contentVersion);
   }
 
   viewportLink(row: number, col: number) {

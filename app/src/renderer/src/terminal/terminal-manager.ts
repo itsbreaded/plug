@@ -1,3 +1,4 @@
+import type { CopyRequest } from '../../../shared/automation';
 import type { TerminalReadOptions, TerminalSelection, TerminalText, WorldSnapshot } from '@plug/sdk';
 import type { StreamAttachResult } from '@shared/bridge';
 import {
@@ -1272,6 +1273,12 @@ export class TerminalManager {
     if (!record || record.disposed) return { status: 'unavailable', address, reason: 'missing' };
     if (!record.initialized) return { status: 'unavailable', address, reason: 'initializing' };
     return record.surface.readText(address, options);
+  }
+
+  copyRequest(address: string, request: CopyRequest) {
+    const record = this.records.get(address);
+    if (!record?.initialized || !record.attached || record.awaitingFirstPaint || record.disposed) return null;
+    return record.surface.copyRequest(request);
   }
 
   viewportLink(address: string, row: number, col: number) {

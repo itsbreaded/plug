@@ -37,7 +37,7 @@ import { createPortal } from 'react-dom';
 import type { AppUpdateStatus, HostOperation, PluginDiagnostic, SecretRequest } from '../../../shared/bridge';
 import { PluginHistory } from './plugin-history';
 import { AutomationError } from '../../../shared/automation-error';
-import { checkAgent, record as isAutomationRecord, validate, type RendererCall, type Schema } from '../../../shared/automation';
+import { checkAgent, record as isAutomationRecord, validate, type CopyRequest, type RendererCall, type Schema } from '../../../shared/automation';
 import { TerminalManager } from '../terminal/terminal-manager';
 import type { LayoutApi, LayoutAppearance } from './api';
 import { directions, neighbor, parseArrangement, type Direction, type PaneRect } from './automation-layout';
@@ -2040,6 +2040,11 @@ export class Kernel {
       else if (method === 'tab.focus' && tab) this.selectTab(key, tab.id);
       else if (pane && tab) this.focusPane(key, tab.id, pane.id);
       return { ...target, focused: true };
+    }
+    if ((method === 'pane.copy_motion' || method === 'pane.copy_search') && target.terminal) {
+      const result = this.manager.copyRequest(target.terminal, params as CopyRequest);
+      if (!result) throw new AutomationError('unavailable', 'Terminal history is unavailable');
+      return { paneId: target.paneId, ...result };
     }
     if (method === 'pane.edit_scrollback' && target.terminal) {
       const active = this.getActiveContext();
