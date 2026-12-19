@@ -611,7 +611,7 @@ describe('agent.wait', () => {
     const status = { app: 'fixture', state: 'working' };
     f.snapshot.terminals.push({ id: 't1', address: 't1', machine: null, labels: {}, created_ms: 10, state: 'live', status });
     const entry = () => [{ machine: null, spaceId: 's', tabId: 't', paneId: 'p', terminal: 't1',
-      terminalCreatedMs: 10, fresh: true, state: status.state, harness: status.app }];
+      coreId: 'core', peerId: null, source: 'osc7501', terminalCreatedMs: 10, fresh: true, state: status.state, harness: status.app }];
     f.render.mockImplementation(async () => entry());
     const controller = new AbortController();
     const wait = () => f.dispatch('agent.wait', { machine: null, paneId: 'p' }, { ...f.context, signal: controller.signal });
@@ -659,6 +659,43 @@ describe('agent.wait', () => {
       .rejects.toMatchObject({ code: 'target_gone' });
     expect(f.context.started).not.toHaveBeenCalled();
     expect(f.render).toHaveBeenCalledTimes(2);
+  });
+
+  it('marks a report from an earlier core stale in agent.list', async () => {
+    const f = setup();
+    f.render.mockResolvedValueOnce([{ ...f.entry()[0], coreId: 'old' }]);
+    await expect(f.dispatch('agent.list', {}, f.context)).resolves.toMatchObject([{ fresh: false }]);
+  });
+
+  it.each(['turn', 'reportedAt'])('wait skips an old idle report after %s changes', async field => {
+    const f = setup();
+    f.status.state = 'idle';
+    const current = { ...f.entry()[0], turn: 2, reportedAt: 55 };
+    f.render.mockImplementationOnce(async () => {
+      Object.assign(f.snapshot.terminals[0]!, { turn: 2, status_ms: 55 });
+      f.changed();
+      return [{ ...current, [field]: 1 }];
+    }).mockResolvedValueOnce([current]);
+    await expect(f.wait()).resolves.toEqual(current);
+    expect(f.render).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects a delayed native report from a previous core during wait', async () => {
+    const f = setup();
+    f.status.state = 'idle';
+    f.render.mockResolvedValueOnce([{ ...f.entry()[0], coreId: 'old' }]);
+    await expect(f.wait()).rejects.toMatchObject({ code: 'target_gone' });
+  });
+
+  it('rejects a delayed native report from the previous SSH peer before focus', async () => {
+    const f = setup();
+    f.status.app = 'codex';
+    f.snapshot.machines[0]!.raw = { id: 'new' };
+    Object.assign(f.snapshot.terminals[0]!, { machine: 'remote', address: 'remote/t1' });
+    f.render.mockResolvedValueOnce([{ ...f.entry()[0], machine: 'remote', terminal: 'remote/t1', peerId: 'old' }]);
+    await expect(f.dispatch('agent.focus', { machine: 'remote', paneId: 'p' }, f.context))
+      .rejects.toMatchObject({ code: 'target_gone' });
+    expect(f.context.started).not.toHaveBeenCalled();
   });
 
   it('rejects an old renderer report for a reused terminal address', async () => {

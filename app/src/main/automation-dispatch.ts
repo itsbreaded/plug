@@ -17,6 +17,17 @@ type Change = { event: string; seq: number; data: Params };
 type Renderer = (call: RendererCall, signal: AbortSignal) => Promise<unknown>;
 type Context = Parameters<AutomationDispatch>[2];
 
+function nativeOrigin(entry: Params, identity: AgentIdentity) {
+  return entry.source === 'osc7501' && entry.coreId === identity.coreId && entry.peerId === (identity.peerId ?? null) &&
+    entry.terminalCreatedMs === identity.terminalCreatedMs && (entry.pid ?? undefined) === identity.pid &&
+    entry.harness === identity.harness;
+}
+
+function currentReport(entry: Params, terminal: WorldSnapshot['terminals'][number]) {
+  return entry.state === (terminal.status?.state ?? null) && (entry.turn ?? null) === (terminal.turn ?? null) &&
+    (entry.reportedAt ?? null) === (terminal.status_ms ?? null);
+}
+
 function providerBinding(commands: unknown, method: string) {
   if (!Array.isArray(commands)) return;
   const matches = commands.filter((item) => record(item) && item.method === method &&
@@ -479,7 +490,7 @@ export class AutomationDispatcher {
       if (!structure(world).panes.some(p => !p.stale && p.machine === target.machine && p.spaceId === target.spaceId &&
             p.tabId === target.tabId && p.paneId === target.paneId && p.terminal === target.terminal))
         throw new AutomationError('target_gone', 'The original agent or its placement changed');
-      return world.terminals.find(item => item.address === target.terminal)?.status?.state;
+      return world.terminals.find(item => item.address === target.terminal)!;
     };
     const report = (entries: unknown) => {
       const entry = Array.isArray(entries) && entries.find(item => item.machine === target.machine &&
@@ -494,7 +505,7 @@ export class AutomationDispatcher {
         return entry;
       }
       if (!entry?.fresh) throw new AutomationError('unavailable', 'Agent report is no longer fresh');
-      if (entry.terminalCreatedMs !== identity.terminalCreatedMs || (entry.pid ?? undefined) !== identity.pid || entry.harness !== identity.harness)
+      if (!nativeOrigin(entry, identity))
         throw new AutomationError('target_gone', 'Agent report belongs to another terminal or harness');
       return entry;
     };
@@ -530,11 +541,11 @@ export class AutomationDispatcher {
         } }, signal);
         signal.throwIfAborted();
         if (failure) throw failure;
-        const state = validateTarget(this.world.getSnapshot());
+        const terminal = validateTarget(this.world.getSnapshot());
         const entry = report(entries);
         if (params.agent !== undefined && entry.name !== params.agent)
           throw new AutomationError('target_gone', 'Agent name changed');
-        if (entry.state === state && states.includes(state)) return entry;
+        if (currentReport(entry, terminal) && states.includes(entry.state)) return entry;
       }
     } finally {
       signal.removeEventListener('abort', cancel);
@@ -709,13 +720,26 @@ export class AutomationDispatcher {
         const entries = await this.renderer({ method: 'command.invoke', params: {
           owner: 'harness-support', command: 'agent.list', args: scoped,
         } }, context.signal);
-        if (method === 'agent.list') return entries;
+        if (method === 'agent.list') {
+          if (!Array.isArray(entries)) throw new AutomationError('invalid_result', 'Missing agent list');
+          const latest = this.world.getSnapshot();
+          const panes = structure(latest).panes;
+          return entries.map(entry => {
+            if (!entry.fresh) return entry;
+            const pane = panes.find(p => !p.stale && p.machine === entry.machine && p.spaceId === entry.spaceId &&
+              p.tabId === entry.tabId && p.paneId === entry.paneId && p.terminal === entry.terminal);
+            const identity = pane && agentIdentity(latest, pane);
+            const terminal = latest.terminals.find(t => t.address === entry.terminal);
+            return identity && terminal && nativeOrigin(entry, identity) && currentReport(entry, terminal)
+              ? entry : { ...entry, fresh: false };
+          });
+        }
         if (!guard || !target) throw new AutomationError('target_gone', 'Agent target is unavailable');
-        const state = guard.validateTarget(this.world.getSnapshot());
+        const terminal = guard.validateTarget(this.world.getSnapshot());
         const entry = guard.report(entries);
         if (params.agent !== undefined && entry.name !== params.agent)
           throw new AutomationError('target_gone', 'Agent name changed');
-        if (guard.identity.foregroundPid === undefined && entry.state !== state) throw new AutomationError('unavailable', 'Agent state changed during the request');
+        if (guard.identity.foregroundPid === undefined && !currentReport(entry, terminal)) throw new AutomationError('unavailable', 'Agent state changed during the request');
         if (method === 'agent.get' || method === 'agent.explain') return entry;
         if (method === 'agent.rename') {
           context.signal.throwIfAborted();

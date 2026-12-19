@@ -26,11 +26,14 @@ function reportedAgents(ctx, machine, candidates) {
     }
     if (!terminal || terminal.state === 'finished' || typeof status?.app !== 'string' || !status.app) return;
     results.push({ ...parent, paneId: node.id, terminal: address, harness: status.app,
+      coreId: world.coreId ?? null, peerId: peerId ?? null,
       name: agentName(ctx, world, terminal), pid: terminal.raw?.pid ?? null,
       state: status.state ?? null, kind: status.kind ?? null, source: 'osc7501',
       terminalCreatedMs: terminal.created_ms ?? null, turn: terminal.turn ?? null,
       reportedAt: terminal.status_ms ?? null, sessionId: null,
-      fresh: world.connected && !parent.stale && terminal.state === 'live' && Number.isSafeInteger(terminal.created_ms),
+      fresh: world.connected && !!world.coreId && !parent.stale && terminal.machine === parent.machine &&
+        (parent.machine === null || (typeof peerId === 'string' && !!peerId)) &&
+        terminal.state === 'live' && Number.isSafeInteger(terminal.created_ms),
       submit: typeof terminal.raw?.submit === 'string' ? terminal.raw.submit : null,
       pasteGapMs: Number.isSafeInteger(terminal.raw?.paste_gap_ms) ? terminal.raw.paste_gap_ms : null,
       promptAvailable: false, promptUnavailableReason: 'guarded_prompt_transport_unavailable' });

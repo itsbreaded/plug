@@ -1033,6 +1033,8 @@ try {
   const agent = await wait(() => call(['agent', 'list']).find((entry) => entry.paneId === inputFixture.paneId), 'OSC report');
   assert.equal(agent.harness, 'fixture');
   assert.equal(agent.source, 'osc7501');
+  assert.equal(agent.coreId, core.manifest.coreId);
+  assert.equal(agent.peerId, null);
   assert.equal(agent.sessionId, null);
   const agentWait = ['agent', 'wait', '--pane', inputFixture.paneId];
   const renameAgent = ['agent', 'rename', '--pane', inputFixture.paneId, '--name'];
@@ -1305,6 +1307,8 @@ try {
   checks.localAndPeerProcessFacts = true;
   const remoteAgent = call(['agent', 'get', '--machine', machine, '--pane', remote.paneId]);
   assert.equal(remoteAgent.state, 'idle');
+  assert.equal(remoteAgent.coreId, core.manifest.coreId);
+  assert.equal(remoteAgent.peerId, remoteCore.manifest.coreId);
   assert.equal(remoteAgent.terminal, remote.terminal);
   assert.ok(Number.isSafeInteger(remoteAgent.terminalCreatedMs));
   const refused = cli(['agent', 'prompt', '--machine', machine, '--pane', remote.paneId, '--session-id', 'verified-only', '--text', 'remote fixture']);
