@@ -230,7 +230,7 @@ try {
   const ownerUrl = await evaluate(`${ownership}.url`);
   for (const id of [123, null, false, [], {}, '', '  ']) {
     await edit(() => write('ownership-folder', 'mod.json', JSON.stringify({ id })),
-      `${ownership}?.error?.includes('id must be a nonblank string')`);
+      `${ownership}?.error?.includes('Expected a nonblank plugin ID')`);
     assert.equal(await evaluate(`${ownership}.id`), 'audit/owner');
     assert.equal(await evaluate(`${ownership}.url`), ownerUrl);
     assert.equal(await evaluate('window.ownedPlugin.signal.aborted'), false);
