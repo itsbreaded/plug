@@ -1,3 +1,4 @@
+import { terminalPeerId } from '../shared/terminal-identity';
 import type { StreamGrid } from '../shared/bridge';
 import { EventEmitter } from 'node:events';
 import { StringDecoder } from 'node:string_decoder';
@@ -735,11 +736,13 @@ export class WorldService extends EventEmitter {
       const prior = new Map(this.snapshot.terminals.map(t => [t.address, t]));
       for (const terminal of terminals) {
         const old = prior.get(terminal.address);
+        prior.delete(terminal.address);
         if (!old || (old.created_ms === terminal.created_ms &&
-            this.terminalPeer(old) === this.terminalPeer(terminal, machines))) continue;
+            terminalPeerId(this.snapshot.machines, old.machine) === terminalPeerId(machines, terminal.machine))) continue;
         this.factsDuringRefresh.delete(terminal.address);
         this.replacedDuringRefresh.add(terminal.address);
       }
+      for (const address of prior.keys()) this.replacedDuringRefresh.add(address);
     }
     const liveAddresses = new Set(terminals.filter(t => t.state !== 'finished').map((terminal) => terminal.address));
     const now = Date.now();
@@ -792,21 +795,21 @@ export class WorldService extends EventEmitter {
       updatedAt: Date.now(),
       error: null,
     };
+    for (const address of this.replacedDuringRefresh) {
+      if (this.streams.has(address) || this.attachInFlight.has(address)) {
+        this.attachInFlight.delete(address);
+        this.closeStreamForAddress(address, 'terminal-closed');
+      }
+    }
     this.snapshot = newSnapshot;
     this.trackActivity(currentTerminals);
     this.hasSnapshot = true;
     this.emitSnapshot();
   }
 
-  private terminalPeer(t: TerminalInfo, machines = this.snapshot.machines): string | null {
-    if (t.machine === null) return null;
-    const raw = machines.find(m => m.name === t.machine && m.connected)?.raw;
-    return isRecord(raw) && typeof raw.id === 'string' ? raw.id : null;
-  }
-
   private processIdentity(t: TerminalInfo) {
     const raw = isRecord(t.raw) ? t.raw : {};
-    const peerId = this.terminalPeer(t);
+    const peerId = terminalPeerId(this.snapshot.machines, t.machine);
     const foreground = isRecord(raw.foreground) ? raw.foreground.pid : null;
     return { peerId, pid: raw.pid, foreground: foreground ?? null };
   }
@@ -843,7 +846,7 @@ export class WorldService extends EventEmitter {
       const sig = `${t.state || ''}:${statusState}:${t.reason || ''}`;
       const previous = this.lastActivity.get(t.address);
       // Some updates omit the app, and core may clear status at exit.
-      const peerId = this.terminalPeer(t);
+      const peerId = terminalPeerId(this.snapshot.machines, t.machine);
       const sameTerminal = previous && previous.created === t.created_ms && previous.peerId === peerId;
       const program = notificationProgram(t, this.programNames)
         ?? (sameTerminal && !t.status?.app && (statusState || t.state === 'finished') ? previous.program : undefined);

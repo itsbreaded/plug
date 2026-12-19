@@ -1,3 +1,4 @@
+import { terminalPeerId } from '../../../shared/terminal-identity';
 import type { CopyRequest } from '../../../shared/automation';
 import type { TerminalReadOptions, TerminalSelection, TerminalText, WorldSnapshot } from '@plug/sdk';
 import type { StreamAttachResult, StreamGrid } from '@shared/bridge';
@@ -69,6 +70,7 @@ interface PendingChunk {
 
 interface SurfaceRecord {
   address: string;
+  identity?: string;
   surface: GhosttySurface;
   initialized: boolean;
   attached: boolean;
@@ -146,7 +148,7 @@ export class TerminalManager {
   private readonly writeClipboard: (text: string) => Promise<boolean>;
   private readonly liveAddresses = new Set<string>();
   private readonly allAddresses = new Set<string>();
-  private readonly terminalCreatedAt = new Map<string, number | undefined>();
+  private readonly terminalIdentities = new Map<string, string>();
   private readonly listeners = new Set<() => void>();
   private readonly pendingReplacement = new Map<
     string,
@@ -278,21 +280,34 @@ export class TerminalManager {
     this.connected = snapshot.connected;
     this.liveAddresses.clear();
     this.allAddresses.clear();
-    this.terminalCreatedAt.clear();
+    if (snapshot.connected) this.terminalIdentities.clear();
     for (const terminal of snapshot.terminals) {
       this.allAddresses.add(terminal.address);
-      this.terminalCreatedAt.set(terminal.address, terminal.created_ms);
+      if (snapshot.connected && snapshot.coreId) {
+        const peer = terminalPeerId(snapshot.machines, terminal.machine);
+        this.terminalIdentities.set(terminal.address, JSON.stringify([
+          snapshot.coreId, peer, terminal.address, terminal.created_ms,
+        ]));
+      }
       if (terminal.state !== 'finished') this.liveAddresses.add(terminal.address);
     }
     for (const [address, record] of [...this.records]) {
-      if (!this.allAddresses.has(address) && record.initialized) {
-        // Terminal vanished from herdr-core (closed elsewhere); release the emulator.
+      const identity = this.terminalIdentities.get(address);
+      const replaced = identity && record.identity && identity !== record.identity;
+      if (replaced || (!this.allAddresses.has(address) && record.initialized)) {
+        const { container, onError } = record;
+        this.globalPending.delete(address);
+        this.pendingReplacement.delete(address);
         if (this.focusOwner === address) this.focusOwner = null;
         record.graphicsCleared = true;
         this.disposeRecord(record, false);
-        void deleteTerminalGraphics(address).catch(() => {});
+        if (record.identity) void deleteTerminalGraphics(record.identity).catch(() => {});
+        if (replaced && container?.isConnected && this.liveAddresses.has(address)) {
+          this.mount(address, container, onError ? { onError } : {});
+        }
         continue;
       }
+      record.identity ??= identity;
       if (
         record.initialized &&
         !record.attached &&
@@ -333,6 +348,7 @@ export class TerminalManager {
       const pendingRestore = replacement?.fromBottom || null;
       const created: SurfaceRecord = {
         address,
+        identity: this.terminalIdentities.get(address),
         surface,
         initialized: false,
         attached: false,
@@ -723,11 +739,8 @@ export class TerminalManager {
       const roughRows = Math.max(5, Math.min(120, Math.floor((rect.height || 520) / 17)));
       await surface.init({ cols: roughCols, rows: roughRows });
       if (record.disposed) return;
-      if (!record.graphicsRestored) {
-        const stored = await loadTerminalGraphics(
-          record.address,
-          this.terminalCreatedAt.get(record.address),
-        ).catch(() => null);
+      if (!record.graphicsRestored && record.identity) {
+        const stored = await loadTerminalGraphics(record.identity).catch(() => null);
         if (record.disposed) return;
         if (stored) {
           await surface.restorePersistedGraphics(stored).catch(() => {});
@@ -1477,11 +1490,8 @@ export class TerminalManager {
     if (record.graphicsCleared) return;
     try {
       const graphics = await record.surface.capturePersistedGraphics();
-      if (record.graphicsCleared) return;
-      await saveTerminalGraphics(record.address, {
-        ...graphics,
-        createdMs: this.terminalCreatedAt.get(record.address),
-      });
+      if (record.graphicsCleared || !record.identity) return;
+      await saveTerminalGraphics(record.identity, graphics);
     } catch {}
   }
 

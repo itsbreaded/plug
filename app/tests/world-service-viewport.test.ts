@@ -140,6 +140,42 @@ describe('core reconnection', () => {
 });
 
 describe('remote attach preservation', () => {
+  it.each(['active', 'pending', 'missing'])('retires the %s viewer when a peer alias changes or disappears', async phase => {
+    const { service, client } = createService();
+    const address = 'm/t1';
+    const opts = { cols: 80, rows: 24, history: 0 };
+    const first = Promise.withResolvers<unknown>();
+    const terminal = { address, machine: 'm', id: 't1', labels: {}, state: 'live', created_ms: 1 };
+    Object.assign(service.getSnapshot(), { connected: true, coreId: 'core', terminals: [terminal],
+      machines: [{ name: 'm', connected: true, raw: { id: 'old' } }] });
+    let missing = phase === 'missing';
+    let calls = 0;
+    client.request.mockImplementation(async method => {
+      if (method === 'terminal.list' && missing) return { machines: [], terminals: [] };
+      if (method === 'terminal.attach') return ++calls === 1 ? first.promise : { channel: 32 };
+      if (method === 'terminal.list') return { machines: [{ name: 'm', id: 'new', state: 'connected' }], terminals: [terminal] };
+      if (method === 'doc.get') return { value: { spaces: [] } };
+      throw Error(method);
+    });
+    const old = service.attachTerminal(address, opts);
+    if (phase !== 'pending') {
+      first.resolve({ channel: 31 });
+      await old;
+    }
+    await service.refresh();
+    if (missing) {
+      missing = false;
+      await service.refresh();
+    }
+    const next = service.attachTerminal(address, opts);
+    first.resolve({ channel: 31 });
+    if (phase === 'pending') await expect(old).rejects.toThrow('detached');
+    expect((await next).channel).toBe(32);
+    expect(client.closeStream.mock.calls).toEqual([[31]]);
+    await service.refresh();
+    expect((await service.attachTerminal(address, opts)).alreadyAttached).toBe(true);
+    expect(calls).toBe(2);
+  });
   it('rejects a close in the attach reply batch without losing a concurrent paint', async () => {
     const { service, internals, client } = createService();
     const paint: string[] = [];

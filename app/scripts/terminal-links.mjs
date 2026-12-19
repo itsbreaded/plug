@@ -293,6 +293,29 @@ try {
   await sleep(150);
   assert.deepEqual(opened().slice(previousOpens), [plain], 'press must not cross streams');
   console.log('Verified link gating during stream replacement');
+  // Hold the same host element across an address being reused. Neither the
+  // visible grid nor a hidden surface can migrate to its new occupant.
+  const replaced = await ev(`(() => {
+    const address = ctx().address;
+    const manager = k.manager;
+    const original = manager.records.get(address);
+    const world = structuredClone(k.getState().world);
+    const terminal = world.terminals.find(t => t.address === address);
+    const host = original.container;
+    if (terminal.machine) world.machines.find(m => m.name === terminal.machine).raw.id += '-replacement';
+    else terminal.created_ms += 1;
+    manager.updateWorld(world);
+    const next = manager.records.get(address);
+    const visible = original.disposed && next !== original && next?.container === host &&
+      next.identity && next.identity !== original.identity &&
+      !manager.viewportLink(address, 0, 9);
+    manager.unmount(address, host);
+    world.coreId += '-replacement';
+    manager.updateWorld(world);
+    return { visible, hidden: next?.disposed && !manager.records.has(address) };
+  })()`);
+  assert.deepEqual(replaced, { visible: true, hidden: true });
+  console.log('Verified surface retirement on terminal and core replacement');
   if (missing.length) {
     const gap = 'Missing from core replay: ' + missing.join(', ');
     if (process.argv.includes('--require-replay')) assert.fail(gap);

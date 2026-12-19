@@ -1,3 +1,4 @@
+import { terminalPeerId } from './terminal-identity';
 import type { ToastMessage, WorldSnapshot } from '@plug/sdk';
 
 // A terminal can move between panes. Its address can also be reused on a
@@ -8,12 +9,8 @@ function destination(world: WorldSnapshot, note: ToastMessage) {
   if (!terminal || terminal.state !== 'live' || !Number.isSafeInteger(terminal.created_ms) ||
       (note.terminalCreatedMs !== undefined && note.terminalCreatedMs !== terminal.created_ms)) return;
   const machine = terminal.machine;
-  let peerId: string | null = null;
-  if (machine !== null) {
-    const peer = world.machines.find(m => m.name === machine && m.connected)?.raw;
-    if (!peer || typeof peer !== 'object' || !('id' in peer) || typeof peer.id !== 'string' || !peer.id) return;
-    peerId = peer.id;
-  }
+  const peerId = terminalPeerId(world.machines, machine);
+  if (machine !== null && !peerId) return;
   return { terminal, coreId: world.coreId, peerId };
 }
 

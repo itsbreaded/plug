@@ -15,7 +15,6 @@ export interface StoredVirtualGraphics {
 
 interface StoredTerminalRecord {
   address: string;
-  createdMs?: number;
   updatedAt: number;
   placements: VirtualPlacement[];
 }
@@ -25,6 +24,8 @@ interface StoredImageRecord extends StoredVirtualImage {
   address: string;
 }
 
+// The address key includes core, peer, terminal address and creation time.
+// Legacy bare addresses age out through the same bounded record limit.
 const DB_NAME = 'plug-terminal-graphics';
 const DB_VERSION = 1;
 const RECORDS = 'records';
@@ -77,7 +78,6 @@ function imageKey(address: string, imageId: number, version: number): string {
 
 export async function loadTerminalGraphics(
   address: string,
-  createdMs?: number,
 ): Promise<StoredVirtualGraphics | null> {
   const db = await database();
   const transaction = db.transaction([RECORDS, IMAGES], 'readonly');
@@ -87,7 +87,7 @@ export async function loadTerminalGraphics(
       StoredImageRecord[]
     >,
   ]);
-  if (!record || record.createdMs !== createdMs) return null;
+  if (!record) return null;
   return {
     images: images.map(({ imageId, version, width, height, blob }) => ({
       imageId,
@@ -102,7 +102,7 @@ export async function loadTerminalGraphics(
 
 export async function saveTerminalGraphics(
   address: string,
-  snapshot: StoredVirtualGraphics & { createdMs?: number },
+  snapshot: StoredVirtualGraphics,
 ): Promise<void> {
   const db = await database();
   const existing = db.transaction(IMAGES, 'readonly');
@@ -123,7 +123,6 @@ export async function saveTerminalGraphics(
   }
   records.put({
     address,
-    createdMs: snapshot.createdMs,
     updatedAt: Date.now(),
     placements: snapshot.placements,
   } satisfies StoredTerminalRecord);
