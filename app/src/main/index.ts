@@ -494,12 +494,23 @@ async function bootstrap(): Promise<void> {
         const forget = () => {
           if (nativeNotes.get(toast.id) === n) nativeNotes.delete(toast.id);
         };
-        n.on('close', forget);
+        n.on('close', event => {
+          // A Windows banner can time out or be swiped into Notification
+          // Center. Its later click still needs the same Electron object.
+          if (event?.reason === 'timedOut' || event?.reason === 'userCanceled') return;
+          forget();
+        });
         n.on('failed', forget);
-        n.on('click', () => {
+        n.once('click', () => {
+          if (nativeNotes.get(toast.id) !== n) return;
           forget();
           n.close();
-          if (toast.terminalAddress && !notificationTarget(world.getSnapshot(), toast)) return;
+          if (toast.terminalAddress && !notificationTarget(world.getSnapshot(), toast)) {
+            // Clear the in-app copy without asking a possibly older renderer
+            // snapshot to resolve the terminal or raising the window.
+            send('plug:note-focus', { id: toast.id, title: toast.title } satisfies ToastMessage);
+            return;
+          }
           if (mainWindow && !mainWindow.isDestroyed()) {
             if (mainWindow.isMinimized()) mainWindow.restore();
             mainWindow.show();
@@ -507,7 +518,18 @@ async function bootstrap(): Promise<void> {
             send('plug:note-focus', toast);
           }
         });
-        n.show();
+        try {
+          n.show();
+        } catch (error) {
+          forget();
+          throw error;
+        }
+        // Windows retains the most recent 20 notifications per application.
+        // It sends no second close event when history entries disappear.
+        if (process.platform === 'win32' && nativeNotes.size > 20) {
+          const oldest = nativeNotes.keys().next().value;
+          if (oldest !== undefined) nativeNotes.delete(oldest);
+        }
       }
     } catch (e) {
       logs('notify', 'failed', { error: e instanceof Error ? e.message : String(e) });
