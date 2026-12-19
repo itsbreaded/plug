@@ -435,6 +435,7 @@ export interface PluginPlacement {
 export interface PluginPanel {
   /** Pure, synchronous list of independently addressable workspace.right tools. */
   items?(ctx: PluginContext): Array<{ id: string; title: string; detail?: string }>;
+  searchIcon?: string;
   unframed?: boolean;
   slot?: string;
   title?: string;
@@ -475,7 +476,7 @@ export interface LayoutPluginApi {
   isPluginDisabled(id: string): boolean;
   loadPluginMenu(target: string, placement: PluginPlacement, signal: AbortSignal,
     append: (items: ResolvedMenuAction[]) => void): void;
-  getPluginViews(slot: string): Array<PluginViewRef & { title: string; detail?: string; unframed?: boolean }>;
+  getPluginViews(slot: string): Array<PluginViewRef & { title: string; detail?: string; searchIcon?: string; unframed?: boolean }>;
   getPluginOverlay(): PluginViewRef | null;
   getPluginMenu(target: string, placement: PluginPlacement): Array<{ key: string; title: string; run(): Promise<void> }>;
   renderPluginPanels(slot: string, placement?: PluginPlacement, view?: PluginViewRef): import('react').ReactNode[];

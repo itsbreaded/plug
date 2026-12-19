@@ -57,6 +57,8 @@ Give Git separate Space and pane settings, on by default and independent of Work
 
 ## Workspace tools
 
+**Accepted (D-209).** The first right dock tool requesting a supported `searchIcon` appears beside Settings in Search and on the collapsed rail. Keep other launchers in the toolbar. Files & Git requests `file`.
+
 **Accepted (D-174).** Reserve the left tab strip for terminal Tabs. Place Plugin buttons on the right before window controls. Give tabs and tools independent overflow controls. The active Tab and new-tab action stay reachable when plugins compete for space.
 
 **Implemented.** Scroll the tab strip with the wheel or use **All tabs**. Tools that do not fit move to **More tools**. Both lists support arrow keys and Escape. [Hosted views](../app/MODDING.md#hosted-views) can open full-workspace views or a single right dock. Resize the dock with its divider or left/right keys. Share the pane splitter’s one-pixel line and theme colors (`resize` and `resizeHover`). The 8 px drag target stays transparent during hover, drag and keyboard focus. Remember width locally. Expand covers the workspace and Dock restores the split. Below 640 px of workspace width the panel covers the workspace automatically. Keep the terminal mounted. Use the tool button again or close the panel to return. Unframed tools supply their own controls.

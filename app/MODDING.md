@@ -233,6 +233,8 @@ turns off and retire the whole suite on unload. See [Jira](packages/default-bund
 | `plugin.info` | Additional information below the plugin description |
 | `terminal.decoration` | Pointer-transparent layer next to each terminal; placement carries the address and pane ID |
 
+Set `searchIcon: "file"` on a `workspace.right` panel to request a file button beside Settings. The default Layout moves the first matching tool there and keeps other tools in the toolbar.
+
 A `workspace.right` panel can supply a pure synchronous `items(ctx)` function returning
 `{id, title, detail?}` entries for separate buttons. Use stable IDs unique within the panel.
 During render, `placement.itemId` identifies the selected entry. Omit `items` for a single tool.

@@ -212,3 +212,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-206 | 2026-12-19 | Remove the horizontal dividers above and below [Settings search](experience.md#settings). | Owner |
 | D-207 | 2026-12-19 | Finish [Files & Git ticket loads](mods.md#experimental-mod-compatibility) after leaving a Space, including the document and embedded images. | Owner |
 | D-208 | 2026-12-19 | Retire the [failed desktop importer and loader experiment](mods.md#experimental-mod-compatibility), including its preview UI and package-specific overrides. Replace that workflow with the [external migration skill](mods.md#editable-desktop-imports) in the repo and installed app. Supersedes earlier requirements for a bundled compatibility plugin. | Owner |
+| D-209 | 2026-12-19 | Place the existing Files & Git launcher beside Settings in [Search](experience.md#workspace-tools) with a file icon. | Owner |

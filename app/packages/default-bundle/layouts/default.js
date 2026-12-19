@@ -76,7 +76,7 @@ export const css = `
 .plug-tools .plug-overflow .plug-btn { display:grid; min-width:170px; }
 .plug-tools > .plug-btn { width:108px; }
 .plug-tools .plug-btn span, .plug-dock-bar strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.plug-tools [aria-pressed=true], .plug-overflow [aria-pressed=true] { background:var(--plug-selected); color:var(--plug-foreground); }
+.plug-sidebar .plug-icon-btn[aria-pressed=true], .plug-tools [aria-pressed=true], .plug-overflow [aria-pressed=true] { background:var(--plug-selected); color:var(--plug-foreground); }
 .plug-overflow { max-height:70vh; max-width:min(380px,90vw); overflow:auto; -webkit-app-region:no-drag; }
 .plug-overflow > button { overflow-wrap:anywhere; }
 .plug-work-row { position:relative; flex:1; min-height:0; display:flex; container:work / inline-size; }
@@ -696,6 +696,7 @@ export default function createLayout(api) {
   const H = api.helpers;
 
   const ICONS = {
+    file: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h6"/></svg>`,
     folder: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7Z"/><path d="M2 10h20"/></svg>`,
     monitor: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16v4"/></svg>`,
     server: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/></svg>`,
@@ -1745,7 +1746,7 @@ export default function createLayout(api) {
     </button>`;
   }
 
-  function Sidebar({ collapsed, active, appUpdate, onNewSpace, onRenameSpace, openHelper, shownHelper }) {
+  function Sidebar({ searchButton, collapsed, active, appUpdate, onNewSpace, onRenameSpace, openHelper, shownHelper }) {
     const world = api.useWorld();
     const showMenu = React.useContext(PluginMenu);
     const { seenDone } = React.useContext(AgentActivity);
@@ -1861,6 +1862,7 @@ export default function createLayout(api) {
         <div className="plug-rail">
           <button type="button" className="plug-icon-btn" title=${shortcutHint('Search or run', 'app.palette')} onClick=${() => api.openOverlay('palette')}><${Icon} name="search" size=${15} /></button>
           <${UpdateButton} status=${appUpdate} />
+          ${searchButton}
           <button type="button" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
         </div>
       </div>`;
@@ -1961,6 +1963,7 @@ export default function createLayout(api) {
             <span>Search</span>
           </button>
           <${UpdateButton} status=${appUpdate} />
+          ${searchButton}
           <button type="button" className="plug-icon-btn" title=${shortcutHint('Settings', 'app.settings')} onClick=${() => api.openOverlay('settings')}><${Icon} name="settings" size=${15} /></button>
         </div>
       </div>
@@ -4008,6 +4011,17 @@ export default function createLayout(api) {
     useEffect(() => { if (dockRef && !dock) closeDock(); }, [dockRef, !!dock]);
     const selectedPlugin = selectedView?.tabKey === activeTabKey
       ? pluginTabs.find((view) => sameView(view, selectedView?.view)) : undefined;
+    const openTool = view => {
+      setSelectedView(null);
+      if (tools.includes(view)) {
+        if (sameView(view, dock)) closeDock();
+        else { setDock(view); expand(false); }
+      } else {
+        closeDock();
+        if (!sameView(view, selectedPlugin)) setSelectedView({view, tabKey:activeTabKey});
+      }
+    };
+    const searchTool = tools.find(view => view.searchIcon === 'file');
     const overlay = api.getPluginOverlay();
     const overlayViews = overlay ? api.renderPluginPanels('workspace.overlay', activePlacement(active), overlay) : [];
     const overlayView = overlay && api.getPluginViews('workspace.overlay').find((view) => sameView(view, overlay));
@@ -4160,6 +4174,9 @@ export default function createLayout(api) {
       <aside className=${`plug-sidebar${collapsed ? ' collapsed' : ''}${dragWidth !== null ? ' resizing' : ''}`}
         style=${{ width: `${width}px` }}>
         <${Sidebar}
+          searchButton=${searchTool && html`<button type="button" className="plug-icon-btn"
+            title=${searchTool.title} aria-label=${searchTool.title} aria-pressed=${sameView(searchTool, dock)}
+            onClick=${() => openTool(searchTool)}><${Icon} name=${searchTool.searchIcon} size=${15} /></button>`}
           openHelper=${openHelper} shownHelper=${helper?.address}
           appUpdate=${appUpdate}
           collapsed=${dragWidth === null ? collapsed : dragWidth < collapseAt}
@@ -4177,17 +4194,8 @@ export default function createLayout(api) {
             selectedPlugin=${selectedPlugin}
             revealTab=${() => { setSelectedView(null); if (expanded || narrow) closeDock(); }} />
           <div className="plug-topbar-drag" aria-hidden="true" />
-          <${WorkspaceTools} views=${[...tools, ...pluginTabs]} selected=${dock || selectedPlugin}
-            open=${view => {
-              setSelectedView(null);
-              if (tools.includes(view)) {
-                if (sameView(view, dock)) closeDock();
-                else { setDock(view); expand(false); }
-              } else {
-                closeDock();
-                if (!sameView(view, selectedPlugin)) setSelectedView({view, tabKey:activeTabKey});
-              }
-            }} />
+          <${WorkspaceTools} views=${[...tools.filter(view => view !== searchTool), ...pluginTabs]} selected=${dock || selectedPlugin}
+            open=${openTool} />
           <div className="plug-status-right">${api.renderPluginPanels('status.right')}</div>
         </div>
         <div className="plug-work-body">

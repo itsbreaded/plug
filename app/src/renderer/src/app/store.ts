@@ -279,6 +279,7 @@ function normalizePluginModule(raw: unknown): PluginModule {
       panels[id] = {
         slot: typeof panel.slot === 'string' ? panel.slot : id,
         title: typeof panel.title === 'string' ? panel.title : undefined,
+        searchIcon: typeof panel.searchIcon === 'string' ? panel.searchIcon : undefined,
         unframed: panel.unframed === true,
         items: typeof panel.items === 'function' ? panel.items as PluginPanel['items'] : undefined,
         render: panel.render as PluginPanel['render'],
@@ -1470,7 +1471,7 @@ export class Kernel {
   }
 
   getPluginPanels(slot: string, placement: PluginPlacement = {}, ref?: PluginViewRef) {
-    const out: Array<PluginViewRef & { title: string; detail?: string; unframed?: boolean; url: string; render(): unknown }> = [];
+    const out: Array<PluginViewRef & { title: string; detail?: string; searchIcon?: string; unframed?: boolean; url: string; render(): unknown }> = [];
     for (const plugin of this.plugins.values()) {
       if (plugin.ctx.signal.aborted || (ref && ref.pluginId !== plugin.id)) continue;
       for (const [id, panel] of Object.entries(plugin.module.panels ?? {})) {
@@ -1484,6 +1485,7 @@ export class Kernel {
             itemId: item?.id,
             detail: typeof item?.detail === 'string' ? item.detail : undefined,
             title: item?.title ?? title,
+            searchIcon: panel.searchIcon,
             unframed: panel.unframed,
             url: plugin.url,
             render: () => plugin.ctx.signal.aborted ? null : panel.render(plugin.ctx, { ...placement, itemId: item?.id }),

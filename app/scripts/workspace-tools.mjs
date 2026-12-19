@@ -11,6 +11,12 @@ mkdirSync(folder, { recursive: true });
 writeFileSync(join(folder, 'mod.json'), JSON.stringify({ id: 'tools', title: 'Tools' }));
 writeFileSync(join(folder, 'main.js'), `export default {
   panels: {
+    files: {
+      slot: 'workspace.right',
+      searchIcon: 'file',
+      title: 'Files',
+      render: () => 'File browser',
+    },
     tools: {
       slot: 'workspace.right',
       unframed: true,
@@ -39,6 +45,18 @@ try {
       deviceScaleFactor: 1,
       mobile: false,
     });
+    await sleep(300);
+    await ev("window.files=()=>q('.plug-sidebar button[aria-label=Files]')");
+    assert.ok(await ev("files().closest('.plug-search-bar') && files().nextElementSibling.title.startsWith('Settings')"));
+    await ev("files().click()");
+    await wait("files().ariaPressed==='true' && document.body.innerText.includes('File browser')");
+    await cdp.screenshot(join(run.screensDir, 'search' + width + '.png'));
+    await ev("api.setSettings({sidebarCollapsed:true})");
+    await wait("!!q('.plug-rail button[aria-label=Files]')");
+    await ev("files().click()");
+    await wait("files().ariaPressed==='false' && !q('.plug-dock-body')");
+    await ev("api.setSettings({sidebarCollapsed:false})");
+    await wait("!!q('.plug-search-bar button[aria-label=Files]')");
     await sleep(300);
     assert.ok(await ev("q('.plug-topbar').scrollWidth<=q('.plug-topbar').clientWidth+1"));
     await ev("q('.plug-tools .plug-tab-add').click()");
