@@ -1,3 +1,4 @@
+import type { StreamGrid } from '../shared/bridge';
 import { EventEmitter } from 'node:events';
 import { StringDecoder } from 'node:string_decoder';
 import { notificationProgram } from './terminal-notes';
@@ -41,6 +42,7 @@ export interface StreamMeta {
   channel: number;
   automaticInput: boolean;
   resizeNotifications: boolean;
+  sizeControl: boolean;
   preservedSize: boolean;
   cols: number;
   rows: number;
@@ -105,6 +107,7 @@ interface RawAttachResult {
   channel: number;
   automatic_input?: boolean;
   resize_notifications?: boolean;
+  size_control?: boolean;
   terminal?: RawTerminal;
 }
 
@@ -113,7 +116,11 @@ interface RawDocResult {
   version: number;
 }
 
+type StreamFrame = Buffer | StreamGrid;
+const frameBytes = (frame: StreamFrame) => Buffer.isBuffer(frame) ? frame.length : 5;
+
 interface StreamRecord {
+  sizeControl: boolean;
   address: string;
   channel: number;
   automaticInput: boolean;
@@ -249,7 +256,8 @@ export class WorldService extends EventEmitter {
   private readonly detachEpochs = new Map<string, number>();
   private readonly newRemoteTerminals = new Set<string>();
   private readonly newRemoteTerminalSeen = new Map<string, number>();
-  private readonly unclaimed = new Map<number, Buffer[]>();
+  private supportsSizeControl = false;
+  private readonly unclaimed = new Map<number, StreamFrame[]>();
   private unclaimedBytes = 0;
   // A single socket read can resolve the RPC and deliver DATA and CLOSE
   // before the awaiting caller gets to register its channel.
@@ -400,6 +408,7 @@ export class WorldService extends EventEmitter {
   }
 
   private onConnected(hello: CoreHello): void {
+    this.supportsSizeControl = Array.isArray(hello.features) && hello.features.includes('size_control');
     const coreId = typeof hello.core?.id === 'string' ? hello.core.id : null;
     const coreVersion = typeof hello.version === 'string' ? hello.version : null;
     // A successful hello does not validate the previous terminal list. Only
@@ -429,18 +438,17 @@ export class WorldService extends EventEmitter {
       const address = this.channelToAddress.get(channel);
       if (address) this.emit('stream-resize', { address, ...size });
     });
-    client.on('size-control', (channel: number, info: { cols: number; rows: number; leads: boolean }) => {
-      const address = this.channelToAddress.get(channel);
-      if (address) this.emit('size-control', { address, ...info });
+    client.on('size-control', (channel: number, grid: StreamGrid) => {
+      if (client === this.client && grid.cols && grid.rows) this.onStreamData(channel, grid);
     });
     client.on('transport-error', (err: Error) => this.log('transport-error', { error: errorMessage(err) }));
     client.on('close', (info: { reason?: string }) => this.onDisconnected(client, info?.reason || 'closed'));
   }
 
-  private takeUnclaimed(channel: number): Buffer[] {
+  private takeUnclaimed(channel: number): StreamFrame[] {
     const chunks = this.unclaimed.get(channel) ?? [];
     this.unclaimed.delete(channel);
-    for (const chunk of chunks) this.unclaimedBytes -= chunk.length;
+    for (const chunk of chunks) this.unclaimedBytes -= frameBytes(chunk);
     return chunks;
   }
 
@@ -1960,6 +1968,7 @@ export class WorldService extends EventEmitter {
         channel: existing.channel,
         automaticInput: existing.automaticInput,
         resizeNotifications: false,
+        sizeControl: existing.sizeControl,
         preservedSize: existing.preservedSize,
         cols: existing.cols,
         rows: existing.rows,
@@ -2029,6 +2038,7 @@ export class WorldService extends EventEmitter {
         history: Number.isFinite(history) ? history : 1000,
         observe: false,
         resize_notifications: false,
+        ...(this.supportsSizeControl && { size_control: true }),
         resumed: false,
       });
     } finally {
@@ -2057,6 +2067,7 @@ export class WorldService extends EventEmitter {
       address,
       channel,
       automaticInput: response.automatic_input !== false,
+      sizeControl: this.supportsSizeControl && response.size_control === true,
       cols: response.terminal?.cols ?? attachCols,
       rows: response.terminal?.rows ?? attachRows,
       pendingBytes: 0,
@@ -2086,6 +2097,7 @@ export class WorldService extends EventEmitter {
       channel,
       automaticInput: record.automaticInput,
       resizeNotifications: response.resize_notifications === true,
+      sizeControl: record.sizeControl,
       preservedSize: record.preservedSize,
       cols: record.cols,
       rows: record.rows,
@@ -2110,10 +2122,10 @@ export class WorldService extends EventEmitter {
     this.closeStreamForAddress(address, 'detached');
   }
 
-  private onStreamData(channel: number, payload: Buffer): void {
-    const buf = Buffer.isBuffer(payload) ? payload : Buffer.from(payload);
+  // DATA and SIZE_CONTROL can arrive in the same read as the attach reply.
+  private onStreamData(channel: number, buf: StreamFrame): void {
     if (channel === this.statusChannel) {
-      this.onStatusData(channel, buf);
+      if (Buffer.isBuffer(buf)) this.onStatusData(channel, buf);
       return;
     }
     const address = this.channelToAddress.get(channel);
@@ -2121,16 +2133,23 @@ export class WorldService extends EventEmitter {
       if (!this.openingChannels.size) return;
       const list = this.unclaimed.get(channel) || [];
       list.push(buf);
-      this.unclaimedBytes += buf.length;
+      this.unclaimedBytes += frameBytes(buf);
       this.unclaimed.set(channel, list);
       while (this.unclaimedBytes > 32 * 1024 * 1024 && list.length) {
         const dropped = list.shift();
-        if (dropped) this.unclaimedBytes -= dropped.length;
+        if (dropped) this.unclaimedBytes -= frameBytes(dropped);
       }
       return;
     }
     const stream = this.streams.get(address);
     if (!stream) return;
+    if (!Buffer.isBuffer(buf)) {
+      if (!stream.sizeControl) return;
+      stream.cols = buf.cols;
+      stream.rows = buf.rows;
+      this.emit('size-control', { address, channel, grid: buf });
+      return;
+    }
     stream.pendingBytes += buf.length;
     stream.maxPendingBytes = Math.max(stream.maxPendingBytes, stream.pendingBytes);
     if (stream.traceUntil > Date.now()) {
@@ -2172,6 +2191,12 @@ export class WorldService extends EventEmitter {
     if (!stream) throw new Error(`terminal is not attached: ${address}`);
     const client = this.client;
     if (!client?.isConnected) throw new Error('core not connected');
+    // Mode 2048 reports are generated by the negotiated core. Keep other
+    // automatic replies, including adjacent responses in the same write.
+    if (stream.sizeControl && bytes.includes(0x1b)) {
+      bytes = Buffer.from(Buffer.from(bytes).toString('latin1').replace(/\x1b\[48;\d+;\d+;\d+;\d+t/g, ''), 'latin1');
+      if (!bytes.length) return;
+    }
     if (stream.automaticInput) client.sendAutomatic(stream.channel, Buffer.from(bytes));
     else client.sendData(stream.channel, Buffer.from(bytes));
   }
@@ -2184,6 +2209,11 @@ export class WorldService extends EventEmitter {
     const c = Math.trunc(cols);
     const r = Math.trunc(rows);
     if (!Number.isInteger(c) || c < 1 || c > 0xffff || !Number.isInteger(r) || r < 1 || r > 0xffff) return;
+    if (stream.sizeControl) {
+      // A preference must not take control from another client.
+      client.facts(stream.channel, { size: { cols: c, rows: r } });
+      return;
+    }
     if (stream.cols === c && stream.rows === r) return;
     stream.cols = c;
     stream.rows = r;

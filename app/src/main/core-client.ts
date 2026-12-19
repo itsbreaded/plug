@@ -252,7 +252,7 @@ export class CoreClient extends EventEmitter {
         this.emit('size-control', channel, {
           cols: payload.readUInt16LE(0),
           rows: payload.readUInt16LE(2),
-          leads: payload[4] === 1,
+          leads: (payload.readUInt8(4) & 1) !== 0,
         });
       }
     }

@@ -442,6 +442,7 @@ async function bootstrap(): Promise<void> {
       data: new Uint8Array(event.data),
     });
   });
+  world.on('size-control', event => send('plug:stream-data', { ...event, data: new Uint8Array() }));
   world.on('stream-closed', (event: { address: string; channel?: number; reason: unknown }) => {
     send('plug:stream-closed', event);
   });

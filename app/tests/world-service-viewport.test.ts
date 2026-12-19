@@ -39,9 +39,9 @@ interface ServiceInternals {
   on(event: string, listener: (event: Record<string, unknown>) => void): void;
   runTerminal(args: Record<string, unknown>): Promise<{ address: string }>;
   killTerminalQuiet(address: string): Promise<void>;
-  onConnected(hello: { core: { id: string }; version: string }): void;
+  onConnected(hello: { core: { id: string }; version: string; features?: string[] }): void;
   onStatusData(channel: number, payload: Buffer): void;
-  onStreamData(channel: number, payload: Buffer): void;
+  onStreamData(channel: number, payload: Buffer | { cols: number; rows: number; leads: boolean }): void;
   onStreamClose(channel: number, reason: unknown): void;
 }
 
@@ -60,6 +60,44 @@ function createService() {
   internals.client = client;
   return { service, internals, client };
 }
+
+describe('ordered grid negotiation', () => {
+  it.each([[true, true], [true, false], [false, true], [false, false]])(
+    'requires both hello (%s) and attach (%s), including frames before the response', async (hello, attach) => {
+      const { service, client, internals } = createService();
+      internals.onConnected({ core: { id: 'core' }, version: '0.1.23', features: hello ? ['size_control'] : [] });
+      const facts = vi.fn(), resize = vi.fn(), sendAutomatic = vi.fn();
+      Object.assign(client, { facts, resize, sendAutomatic });
+      const events: unknown[] = [];
+      service.on('stream-data', event => events.push(event.data.toString()));
+      service.on('size-control', event => events.push(event.grid.cols));
+      client.request.mockImplementation(async () => ({
+        channel: 33, automatic_input: true, size_control: attach, terminal: { cols: 80, rows: 24 },
+      }));
+      const pending = service.attachTerminal('t1', { cols: 80, rows: 24 });
+      internals.onStreamData(33, { cols: 80, rows: 24, leads: true });
+      internals.onStreamData(33, Buffer.from('abc'));
+      internals.onStreamData(33, { cols: 96, rows: 30, leads: false });
+      internals.onStreamData(33, Buffer.from('def'));
+      const negotiated = hello && attach;
+      expect((await pending).sizeControl).toBe(negotiated);
+      expect(client.request.mock.calls[0]?.[1]?.size_control).toBe(hello || undefined);
+      expect(events).toEqual(negotiated ? [80, 'abc', 96, 'def'] : ['abc', 'def']);
+      expect(internals.unclaimedBytes).toBe(0);
+      expect(internals.streams.get('t1')?.pendingBytes).toBe(6);
+      const current = await service.attachTerminal('t1', { cols: 80, rows: 24 });
+      expect(current).toMatchObject({ sizeControl: negotiated, cols: negotiated ? 96 : 80 });
+      service.resizeStream('t1', 120, 36);
+      expect(facts.mock.calls).toEqual(negotiated ? [[33, { size: { cols: 120, rows: 36 } }]] : []);
+      expect(resize.mock.calls).toEqual(negotiated ? [] : [[33, 120, 36]]);
+      const geometry = '\x1b[48;30;96;480;768t';
+      const cursor = '\x1b[1;2R';
+      service.sendReply('t1', Buffer.from(geometry));
+      service.sendReply('t1', Buffer.from(cursor + geometry));
+      expect(sendAutomatic.mock.calls.map(([, data]) => data.toString()))
+        .toEqual(negotiated ? [cursor] : [geometry, cursor + geometry]);
+    });
+});
 
 describe('core reconnection', () => {
   it('discards an already closed status subscription and its early reports', async () => {

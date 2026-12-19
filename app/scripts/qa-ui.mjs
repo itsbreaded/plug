@@ -1844,7 +1844,12 @@ async function checkAnchorRobustness(cdp) {
   try {
     await send(address, '1');
     await waitText(address, 'REP_DONE');
-    await scrollFraction(address, 0.45);
+    // The parser can finish before WTerm has committed its scrollback height.
+    await cdp.waitFor(`(() => {
+      const w = document.querySelector(${JSON.stringify(`${wrapSel(address)} .wterm`)});
+      return w?.textContent.includes('REP_DONE') && w.scrollHeight > 2 * w.clientHeight;
+    })()`, { label: 'repeated rows rendered before scrolling' });
+    if (!await scrollFraction(address, 0.45)) throw Error('Repeated row viewport disappeared');
     await sleep(160);
     const before = await snapshot(address);
     const rowsBefore = await rawRows(address);

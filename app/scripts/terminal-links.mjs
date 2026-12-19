@@ -8,6 +8,10 @@ import { appDir, sleep, launchApp, prepareRun, startIsolatedCore, testSshTarget,
 import { connectSessionPeer } from './session-test-peer.mjs';
 
 const run = prepareRun({ prefix: 'plug-links' });
+// Reattach at the same dimensions. A different test can leave a narrower
+// shared window state, which clips alternate-screen rows before first paint.
+const windowState = join(run.runDir, 'window.json');
+writeFileSync(windowState, JSON.stringify({ x: 100, y: 100, width: 1200, height: 760, maximized: false }));
 const remote = process.argv.includes('--remote');
 const peer = process.argv.includes('--peer') ? prepareRun({ prefix: 'plug-link-peer' }) : null;
 assert.ok(!remote || !peer, 'Choose --peer or --remote');
@@ -66,7 +70,7 @@ try {
       }
     } }
   }`);
-  host = await launchApp(run, { entry });
+  host = await launchApp(run, { entry, windowState });
   const ev = (expr) => host.cdp.evaluate(expr);
   const wait = (expr, label) =>
     host.cdp.waitFor(expr, { label, timeoutMs: remote || peer ? 30000 : 10000, intervalMs: 25 });
@@ -216,7 +220,7 @@ try {
       await wait(connected, 'peer reconnected');
     } else {
       await host.close();
-      host = await launchApp(run, { entry });
+      host = await launchApp(run, { entry, windowState });
       await initialize();
     }
     await wait("ctx()?.address && active()?.element.textContent.includes('file:///tmp/test')", phase);
@@ -224,6 +228,8 @@ try {
     assert.ok(frame.includes('Docs'), phase + ' replayed label');
     const hasTarget = frame.includes(label);
     const hasWrap = frame.includes(wrapped);
+    const negotiated = await ev('k.manager.records.get(ctx().address).streamMeta?.sizeControl');
+    if (negotiated) assert.ok(hasWrap, phase + ' negotiated replay must retain soft wraps');
     if (!hasWrap) assert.ok(frame.toString().replaceAll('\r\n', '').includes(wrapped),
       phase + ' URL text survived across a hard break');
     const before = opened().length;

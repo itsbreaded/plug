@@ -27,6 +27,7 @@ export interface StreamAttachResult {
   channel: number;
   automaticInput: boolean;
   resizeNotifications: boolean;
+  sizeControl?: boolean;
   preservedSize: boolean;
   cols: number;
   rows: number;
@@ -34,7 +35,14 @@ export interface StreamAttachResult {
   alreadyAttached: boolean;
 }
 
+export interface StreamGrid {
+  cols: number;
+  rows: number;
+  leads: boolean;
+}
+
 export interface StreamDataEvent {
+  grid?: StreamGrid;
   address: string;
   channel: number;
   data: Uint8Array;

@@ -1,6 +1,6 @@
 import type { CopyRequest } from '../../../shared/automation';
 import type { TerminalReadOptions, TerminalSelection, TerminalText, WorldSnapshot } from '@plug/sdk';
-import type { StreamAttachResult } from '@shared/bridge';
+import type { StreamAttachResult, StreamGrid } from '@shared/bridge';
 import {
   GhosttySurface,
   type RetainedVirtualGraphics,
@@ -62,6 +62,7 @@ interface SelectionGesture {
 }
 
 interface PendingChunk {
+  grid?: StreamGrid;
   channel: number;
   data: Uint8Array;
 }
@@ -73,6 +74,7 @@ interface SurfaceRecord {
   attached: boolean;
   attachInFlight: boolean;
   streamMeta: StreamAttachResult | null;
+  leadsGrid?: boolean;
   pending: PendingChunk[];
   writeQueue: Promise<void>;
   container: HTMLElement | null;
@@ -182,7 +184,7 @@ export class TerminalManager {
     window.addEventListener('mouseup', this.onChildRelease, true);
     window.addEventListener('blur', this.onWindowBlur);
     window.plug.onStreamData((event) => {
-      this.handleData(event.address, event.channel, asUint8Array(event.data));
+      this.handleData(event.address, event.channel, asUint8Array(event.data), event.grid);
     });
     window.plug.onStreamClosed((event) => {
       this.handleStreamClosed(event.address, event.channel, event.reason);
@@ -497,7 +499,7 @@ export class TerminalManager {
     record.cleanup.push(() => surface.element.removeEventListener('scroll', onViewportScroll, true));
     record.cleanup.push(
       surface.onResize((cols, rows) => {
-        if (!record.attached || record.disposed) return;
+        if (!record.attached || record.disposed || record.streamMeta?.sizeControl) return;
         if (cols === record.lastSentCols && rows === record.lastSentRows) return;
         record.lastSentCols = cols;
         record.lastSentRows = rows;
@@ -827,10 +829,39 @@ export class TerminalManager {
       record.surface.element.classList.remove('plug-preserved-grid');
       // Even with the same grid, a settled fit can restore a viewport the browser
       // clamped while the host geometry was in flux.
-      record.surface.resize(cols, rows);
+      if (record.streamMeta?.sizeControl) {
+        if (cols !== record.lastSentCols || rows !== record.lastSentRows) {
+          record.lastSentCols = cols;
+          record.lastSentRows = rows;
+          void window.plug.resizeStream(record.address, cols, rows).catch(() => {});
+        }
+        // Keep rendering the actual grid until its ordered notice arrives.
+        if (rows === current.rows) {
+          this.syncGridHeight(record, rows);
+          record.surface.resize(current.cols, current.rows);
+        }
+      } else {
+        record.surface.resize(cols, rows);
+      }
     }
     record.fittedMountGeneration = record.mountGeneration;
     this.scheduleScrollRestore(record);
+  }
+
+  // Keep scrollTop and the rendered rows on the same geometry while the
+  // preferred size travels to core. Only the host tracks the pending height.
+  private syncGridHeight(record: SurfaceRecord, rows: number): void {
+    const element = record.surface.element;
+    if (!record.leadsGrid || !record.container) {
+      element.style.removeProperty('height');
+      return;
+    }
+    const style = getComputedStyle(element);
+    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    const cell = record.surface.getCellSize()[1];
+    const host = record.container.clientHeight;
+    const height = Math.floor((host - padding) / cell) === rows ? host : Math.ceil(rows * cell + padding);
+    element.style.setProperty('height', height + 'px', 'important');
   }
 
   private measureFit(record: SurfaceRecord): GridSize | null {
@@ -845,7 +876,7 @@ export class TerminalManager {
     const width = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     // Compare the preserved grid with the normal pane fit. Its own horizontal
     // scrollbar disappears on release and must not itself trigger a release.
-    const normalHeight = el.classList.contains('plug-preserved-grid')
+    const normalHeight = record.streamMeta?.sizeControl && record.leadsGrid ? container.clientHeight : el.classList.contains('plug-preserved-grid')
       ? el.offsetHeight - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth)
       : el.clientHeight;
     const height = normalHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
@@ -994,6 +1025,10 @@ export class TerminalManager {
       }
       record.awaitingFirstPaint = shouldAwaitFirstPaint(meta.alreadyAttached, record.receivedPaint);
       record.streamMeta = meta;
+      if (!meta.sizeControl && record.leadsGrid) {
+        record.leadsGrid = false;
+        this.syncGridHeight(record, meta.rows);
+      }
       record.attached = true;
       record.retries = 0;
       if (record.error) this.setError(record, null);
@@ -1005,7 +1040,7 @@ export class TerminalManager {
         record.surface.element.classList.toggle('plug-preserved-grid', preservedGrid.preserved);
       }
       if (
-        meta.cols &&
+        !meta.sizeControl && meta.cols &&
         meta.rows &&
         (meta.cols !== record.surface.cols || meta.rows !== record.surface.rows)
       ) {
@@ -1047,21 +1082,21 @@ export class TerminalManager {
     }, 700);
   }
 
-  private handleData(address: string, channel: number, data: Uint8Array): void {
-    if (!data.length) return;
+  private handleData(address: string, channel: number, data: Uint8Array, grid?: StreamGrid): void {
+    if (!data.length && !grid) return;
     const record = this.records.get(address);
     if (!record) {
       const list = this.globalPending.get(address) ?? [];
-      list.push({ channel, data });
+      list.push({ channel, data, grid });
       this.globalPending.set(address, list);
       return;
     }
     if (!record.attached || !record.initialized) {
-      record.pending.push({ channel, data });
+      record.pending.push({ channel, data, grid });
       return;
     }
     if (record.streamMeta?.channel !== channel) return;
-    this.queueWrite(record, data, true);
+    this.queueWrite(record, data, true, grid);
   }
 
   private flushPending(record: SurfaceRecord): void {
@@ -1071,7 +1106,7 @@ export class TerminalManager {
     const channel = record.streamMeta?.channel;
     if (channel === undefined) return;
     for (const chunk of chunks) {
-      if (chunk.channel === channel) this.queueWrite(record, chunk.data);
+      if (chunk.channel === channel) this.queueWrite(record, chunk.data, false, chunk.grid);
     }
   }
 
@@ -1126,7 +1161,7 @@ export class TerminalManager {
     requestAnimationFrame(sample);
   }
 
-  private queueWrite(record: SurfaceRecord, data: Uint8Array, live = false): void {
+  private queueWrite(record: SurfaceRecord, data: Uint8Array, live = false, grid?: StreamGrid): void {
     const stream = record.streamMeta;
     if (!stream) return;
     const mount = record.mountGeneration;
@@ -1149,6 +1184,15 @@ export class TerminalManager {
     record.writeQueue = record.writeQueue
       .then(async () => {
         if (record.disposed || record.streamMeta !== stream) return;
+        if (grid) {
+          if (stream.sizeControl) {
+            record.leadsGrid = grid.leads;
+            this.syncGridHeight(record, grid.rows);
+            record.surface.resize(grid.cols, grid.rows);
+            this.scheduleScrollRestore(record);
+          }
+          return;
+        }
         const firstPaint = record.awaitingFirstPaint;
         if (firstPaint && record.initialLive) {
           record.surface.armColdFirstPaint();
