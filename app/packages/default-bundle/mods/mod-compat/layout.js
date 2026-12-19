@@ -446,7 +446,7 @@ export function layout(api, id, initial, theme, terminal = {}, preview) {
         },
       },
       preview
-        ? h(preview.Controls, { button })
+        ? h(preview.Controls)
         : h(
             'div',
             {

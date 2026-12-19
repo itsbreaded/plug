@@ -70,6 +70,8 @@ The installed Files & Git package checked on 2026-12-18 differs from a90e453 in 
 
 ### Editable import exercise
 
+D-192 supersedes the hover handle below. In isolated run plug-import-mxtpw68x-1px3n, [the import exercise](../../app/scripts/mod-import.mjs) verified a preview button matching the size and position immediately left of Minimize in Multiagent Jira, Main, Terminals and Win98. The menu stayed open after pointer departure. Renderer clicks exercised Exit on all four layouts and Import on Multiagent Jira. Screenshots cover 1280 and 680 px. Mod Compatibility uses a React portal into Plug’s window controls and unmounts it on preview exit.
+
 D-191 pointer follow-up. The earlier exercise clicked through JavaScript. In isolated run `plug-import-mxtp2inw-euv0l`, overshooting the popup by four pixels for 60 ms removed Exit before the pointer returned. Run `plug-import-mxtp34ue-xs89w` tested a 350 ms dismissal delay, re-entry, a 450 ms pause on the target and CDP mouse press and release on Exit and Import. Clicking the handle also held it open through pointer departure. The preview disables window dragging under the open popup. CDP tests renderer input only.
 
 D-191 supersedes the D-189 placement below. In isolated run `plug-import-mxtid6hi-bqlel`, [the import exercise](../../app/scripts/mod-import.mjs) opened the top-center handle by hover, click and focus. Pointer departure, outside press and Escape dismissed it. Multiagent Jira kept the search row and the handle worked with the sidebar folded. Screenshots show collapsed and open states at 1280 and 680 px. Terminals and Win98 also opened the same controls and exited.

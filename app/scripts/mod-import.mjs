@@ -120,32 +120,40 @@ try {
   }
   const moveTo = (x, y) => cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   async function clickPreview(action) {
-    const target = "q('[data-" + action + "-preview]')";
-    const { x, y, bottom } = await ev(`(()=>{
+    const target = "q('[data-" + (action === 'toggle' ? 'preview-toggle' : action + '-preview') + "]')";
+    const { x, y } = await ev(`(()=>{
       const r=${target}.getBoundingClientRect();
-      return {x:r.left+r.width/2,y:r.top+r.height/2,bottom:q('[data-layout-preview]').getBoundingClientRect().bottom};
+      return {x:r.left+r.width/2,y:r.top+r.height/2};
     })()`);
-    // A fast diagonal move can briefly overshoot the flyout.
-    await moveTo(x, bottom + 4);
-    await sleep(60);
     await moveTo(x, y);
-    await sleep(450);
+    await sleep(80);
     assert.ok(
       await ev(`${target}?.contains(document.elementFromPoint(${x},${y}))`),
       action + ' must stay clickable',
     );
     for (const type of ['mousePressed', 'mouseReleased']) {
       await cdp.send('Input.dispatchMouseEvent', {
-        type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1,
+        type,
+        x,
+        y,
+        button: 'left',
+        buttons: type === 'mousePressed' ? 1 : 0,
+        clickCount: 1,
       });
     }
   }
   const reveal = async () => {
-    const x = await ev('innerWidth/2');
-    await moveTo(x, 2);
+    assert.ok(
+      await ev(`(()=>{
+      const toggle=q('.plug-titlebar-controls [data-preview-toggle]').getBoundingClientRect();
+      const min=q('.plug-titlebar-controls [aria-label=Minimize]').getBoundingClientRect();
+      return toggle.right===min.left && toggle.top===min.top && toggle.width===min.width && toggle.height===min.height;
+    })()`),
+    );
+    await clickPreview('toggle');
     await wait("!!q('[data-exit-preview]')");
-    await moveTo(x, 20);
-    await sleep(160);
+    await moveTo(50, 200);
+    await sleep(450);
     assert.ok(await ev("!!q('[data-import-preview]')"));
   };
   for (const mode of ['disable', 'exit', 'import']) {
@@ -159,31 +167,22 @@ try {
       "!!q('[data-layout-preview]') && !!q('[data-gpui=panel-multiagent-git]') && !!q('[data-plug-pane-id]')",
     );
     await wait("api.getState().theme.accent==='#22d3ee'");
-    await wait("!!q('[data-preview-handle]') && !!q('[data-gpui=sheet-search]')");
+    await wait("!!q('[data-preview-toggle]') && !!q('[data-gpui=sheet-search]')");
     assert.equal(await ev("q('[data-region=sidebar-top]').getBoundingClientRect().top"), 0);
     if (mode === 'exit') {
       await ev("q('[data-gpui=sheet-sidebar-toggle]').click()");
       await wait("q('[data-region=sidebar]').offsetWidth<160");
       await reveal();
-      await moveTo(50, 200);
+      await clickPreview('toggle');
       await wait("!q('[data-preview-actions]')");
       await ev("q('[data-gpui=sheet-sidebar-toggle]').click()");
       await wait("q('[data-region=sidebar]').offsetWidth>=160");
       await reveal();
       await ev("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
       await wait("!q('[data-preview-actions]')");
-      await ev("q('[data-preview-handle]').click()");
-      await wait("!!q('[data-preview-actions]')");
-      await moveTo(50, 200);
-      await sleep(450);
-      assert.ok(await ev("!!q('[data-preview-actions]')"));
-      await ev("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));document.activeElement.blur()");
-      await wait("!q('[data-preview-actions]')");
-      await ev("q('[data-preview-handle]').focus()");
-      await wait("!!q('[data-exit-preview]')");
-      await ev(
-        "q('[data-exit-preview]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))",
-      );
+      assert.ok(await ev("document.activeElement===q('[data-preview-toggle]')"));
+      await reveal();
+      await ev("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");
       await wait("!q('[data-preview-actions]')");
       await ev("q('[data-gpui=sheet-search]').click()");
       await wait("!!q('[role=combobox]')");
@@ -229,18 +228,18 @@ try {
         await cdp.screenshot(join(run.screensDir, 'preview' + width + '.png'));
         await reveal();
         await cdp.screenshot(join(run.screensDir, 'preview-open' + width + '.png'));
-        await moveTo(50, 200);
+        await clickPreview('toggle');
         await wait("!q('[data-preview-actions]')");
       }
     }
-    await reveal();
+    if (mode !== 'import') await reveal();
     await clickPreview('exit');
     await wait("!!q('.plug-shell')&&!q('[data-layout-preview]')");
     await wait('api.getState().themeId===' + JSON.stringify(before.theme));
     await settings();
   }
   // Layouts without a search row still need a visible way out.
-  for (const name of ['terminals', 'win98']) {
+  for (const name of ['terminals', 'win98', 'main']) {
     await ev(
       `window.sel=q('[data-herdr-item]');sel.value='layout/${name}';sel.dispatchEvent(new Event('change',{bubbles:true}))`,
     );
@@ -254,7 +253,6 @@ try {
       assert.ok(await ev("q('[data-plug-pane-id]').getBoundingClientRect().top>=38"));
     }
     await cdp.screenshot(join(run.screensDir, name + '-controls.png'));
-    await reveal();
     await clickPreview('exit');
     await wait("!!q('.plug-shell')&&!q('[data-layout-preview]')");
     await settings();
