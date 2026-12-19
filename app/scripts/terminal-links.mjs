@@ -33,10 +33,14 @@ try {
     assert.notEqual(peerCore.manifest.coreId, core.manifest.coreId);
     link = connectSessionPeer(run, peer);
   }
-  // Substitute only the OS handoff, in this disposable Electron process.
+  // Keep browser and clipboard handoffs inside the disposable Electron process.
   const entry = join(run.runDir, 'capture.cjs');
   const wire = join(run.runDir, 'fixture.bin');
   writeFileSync(entry, `
+    const { clipboard } = require('electron');
+    let writes = 0;
+    clipboard.readText = () => 'fixture-' + writes;
+    for (const method of ['write', 'writeText', 'clear']) clipboard[method] = () => { writes++; };
     require('electron').shell.openExternal = async url => console.log('OPENED', url);
     require('electron').app.on('web-contents-created', (_, contents) => {
       const send = contents.send.bind(contents);
@@ -100,6 +104,22 @@ try {
   if (remote) assert.ok(await ev("ctx().address.startsWith('test-remote/')"));
   await sleep(350);
   await ev("window.inputs=[]; active().onHumanInput(bytes=>inputs.push(String.fromCharCode(...bytes))); true");
+  const regions = await ev(`(() => {
+    const surface = active();
+    const viewport = surface.readText(ctx().address, {area:'viewport'});
+    const at = (row, col) => k.manager.linkRegions(ctx().address, row, col);
+    return { stamp: viewport.contentRevision, cols: surface.core.getCols(),
+      plain: at(0,9), label: at(1,2), file: at(2,2), wrapped: at(4,2) };
+  })()`);
+  assert.equal(regions.plain.contentRevision, regions.stamp);
+  assert.deepEqual(regions.plain.regions, [{ row: 0, startCol: 5, endCol: 4 + plain.length }]);
+  assert.deepEqual(regions.label.regions, []);
+  assert.deepEqual(regions.file.regions, []);
+  const expected = [];
+  for (let i=0; i<wrapped.length; i+=regions.cols) {
+    expected.push({ row: 3 + i/regions.cols, startCol: 0, endCol: Math.min(wrapped.length-i, regions.cols)-1 });
+  }
+  assert.deepEqual(regions.wrapped.regions, expected);
   const click = async (row, modifiers=2, drag=false) => {
     const { x, y } = await ev(`(()=>{
       const s=active(), rect=s.element.querySelectorAll('.term-row')[${row}].getBoundingClientRect();
@@ -126,6 +146,21 @@ try {
   assert.equal(await ev('inputs.length'),2);
   assert.equal(await ev("window.plug.openTerminalLink('file:///tmp/test')"),false);
   assert.deepEqual(opened(),[plain,label,wrapped]);
+  const selected = await ev(`(async () => {
+    const {machine, spaceEntry, tabEntry, pane, address} = ctx();
+    const target = {machine, spaceId:spaceEntry.space.id, tabId:tabEntry.tab.id, paneId:pane.id, terminal:address};
+    const before = await window.plugTest.readClipboard();
+    const focused = document.activeElement;
+    if (!await k.manager.selectAll(address)) throw Error('selection failed');
+    const read = () => k.automation({method:'pane.selection.read', params:{}, target}, new AbortController().signal);
+    const selection = await read();
+    const after = await window.plugTest.readClipboard();
+    const same = (await read()).text === selection.text;
+    k.manager.clearSelection(address);
+    return {same, available:selection.available, includes:selection.text.includes('Docs'),
+      focus:focused === document.activeElement, clipboard:before.text === after.text};
+  })()`);
+  assert.deepEqual(selected, {same:true, available:true, includes:true, focus:true, clipboard:true});
   // Capture the actual stream before the renderer parses it. A visible label
   // alone cannot tell us whether the destination was supplied by core.
   assert.ok(readFileSync(wire).includes(label), 'live OSC 8 destination');

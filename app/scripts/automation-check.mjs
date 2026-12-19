@@ -190,7 +190,7 @@ try {
   assert.equal(call(['tab', 'get', '--tab', space.tabId]).name, 'Automation Tab');
   assert.equal(call(['tab', 'focus', '--tab', space.tabId]).focused, true);
   const test = call(['pane', 'split', '--pane', space.paneId, '--direction', 'right', '--ratio', '0.65', '--',
-    process.execPath, '-e', 'console.log(JSON.stringify(process.argv.slice(1)));process.stdin.resume()', 'a b', 'a"b', '']);
+    process.execPath, '-e', 'for(let i=0;i<110;i++) console.log(i);console.log(JSON.stringify(process.argv.slice(1)));console.log("https://ex.test/x");process.stdin.resume()', 'a b', 'a"b', '']);
   assert.equal(test.focused, false);
   const output = await wait(() => {
     const result = call(['pane', 'read', '--pane', test.paneId, '--lines', '30']);
@@ -238,7 +238,33 @@ try {
   await page.waitFor('document.querySelectorAll("[data-plug-pane-id]").length === 1', { label: 'zoom selects one rendered pane' });
   assert.equal(call(['pane', 'zoom', '--pane', test.paneId, '--no-zoom']).zoom, false);
   await page.waitFor('document.querySelectorAll("[data-plug-pane-id]").length === 2', { label: 'unzoom restores both panes' });
-  assert.equal(call(['pane', 'read', '--pane', test.paneId, '--source', 'visible']).source, 'visible');
+  const { resolve, region, row } = await wait(() => {
+    const viewport = call(['pane', 'read', '--pane', test.paneId, '--source', 'visible']);
+    assert.equal(viewport.source, 'visible');
+    const index = viewport.rows.findIndex(row => row.text.includes('https://ex.test/x'));
+    if (index < 0) return false;
+    const row = viewport.start + index;
+    const resolve = ['pane', 'link', 'resolve', '--pane', test.paneId, '--viewport-row', String(row), '--col', '4'];
+    const reply = cli([...resolve, '--content-revision', viewport.contentRevision,
+      '--offset-from-bottom', String(viewport.offsetFromBottom)]);
+    if (reply.error?.code === 'stale_content') return false; // Unzoom can still be resizing the grid.
+    assert.equal(reply.status, 0, JSON.stringify(reply));
+    return { resolve, region: reply.result, row };
+  }, 'stable visible link after unzoom');
+  assert.deepEqual(region.regions, [{ row, startCol: 0, endCol: 16 }]);
+  assert.equal(cli([...resolve, '--content-revision', 'stale']).error.code, 'stale_content');
+  const scroll = delta => call(['pane', 'scroll', '--pane', test.paneId, '--delta', String(delta)]);
+  const back = scroll(-8);
+  const stale = cli([...resolve, '--offset-from-bottom', String(region.offsetFromBottom)]);
+  assert.equal(stale.status, 5);
+  assert.equal(stale.error.code, 'stale_content');
+  const scrolled = call(['pane', 'read', '--pane', test.paneId, '--source', 'visible']);
+  assert.ok(scrolled.offsetFromBottom > region.offsetFromBottom);
+  assert.ok(scroll(8).scrollTop > back.scrollTop);
+  assert.deepEqual(call(resolve).regions, region.regions);
+  assert.ok(cli([...resolve.slice(0, -1), '-1']).error);
+  assert.equal(call(['pane', 'current', '--focused']).paneId, test.paneId);
+  checks.linkRegions = true;
   const shared = call(['session', 'snapshot']).docs;
   const changed = call(['pane', 'resize', '--tab', space.tabId, '--container-id', container.id, '--delta', '0.05']);
   assert.ok(Math.abs(changed.ratio - 0.70) < 0.001);

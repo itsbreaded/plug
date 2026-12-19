@@ -326,6 +326,9 @@ export type TerminalText = TerminalReadUnavailable | {
   start: number;
   totalRows: number;
   historyRows: number;
+  /** Opaque guards for link resolution, available on viewport reads. */
+  contentRevision?: string;
+  offsetFromBottom?: number;
   truncated: boolean;
   rows: Array<{ text: string; wrapsToNext: boolean }>;
 };

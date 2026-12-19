@@ -1258,6 +1258,12 @@ export class TerminalManager {
     return record.surface.readText(address, options);
   }
 
+  linkRegions(address: string, row: number, col: number) {
+    const record = this.records.get(address);
+    if (!record?.initialized || !record.container?.isConnected || record.disposed) return null;
+    return record.surface.linkRegions(row, col);
+  }
+
   scrollRows(address: string, rows: number): number | null {
     const record = this.records.get(address);
     if (!record?.initialized || !record.container?.isConnected || record.disposed) return null;

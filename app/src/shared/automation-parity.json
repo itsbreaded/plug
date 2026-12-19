@@ -300,9 +300,9 @@
     "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
   },
   "pane.scroll": {
-    "owner": "Terminal surface",
-    "status": "Implemented · acceptance pending",
-    "check": "observe viewport and selection without incidental focus or clipboard changes"
+    "owner": "pane.scroll",
+    "status": "Verified",
+    "check": "Scroll into retained history and back, compare the visible read and reject a link request with a stale offset."
   },
   "pane.clear": {
     "owner": "Terminal surface",
@@ -315,9 +315,9 @@
     "check": "observe viewport and selection without incidental focus or clipboard changes"
   },
   "pane.selection.read": {
-    "owner": "Terminal surface",
-    "status": "Implemented · acceptance pending",
-    "check": "observe viewport and selection without incidental focus or clipboard changes"
+    "owner": "pane.selection.read",
+    "status": "Verified",
+    "check": "Read the same active selection twice on local and peer surfaces without changing focus or writing to the fixture clipboard."
   },
   "pane.copy_motion": {
     "owner": "Terminal surface",
@@ -360,9 +360,9 @@
     "check": "observe viewport and selection without incidental focus or clipboard changes"
   },
   "pane.link.resolve": {
-    "owner": "Terminal surface",
-    "status": "Pending",
-    "check": "observe viewport and selection without incidental focus or clipboard changes"
+    "owner": "pane.link.resolve",
+    "status": "Verified",
+    "check": "Resolve plain URLs across soft wraps, clip to viewport and reject changed content or scroll offset. OSC 8 labels produce no plain-text regions."
   },
   "pane.rename": {
     "owner": "Ordering, movement and metadata (OQ-040)",

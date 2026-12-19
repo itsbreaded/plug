@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { terminalWebUrl } from '../src/shared/terminal-link';
-import { terminalLinkAt } from '../src/renderer/terminal/terminal-link';
+import { terminalLinkAt, terminalLinkRegions } from '../src/renderer/terminal/terminal-link';
 
 function grid(text: string, linkUri?: string) {
   const getCell = (_row: number, col: number) => ({
@@ -59,6 +59,32 @@ test('join soft wraps across history and viewport in both directions', () => {
     getRowMetadata: () => ({ wrapsToNext: false, continuesPrevious: true }),
   };
   for (const row of [0, 1]) expect(terminalLinkAt(core, row, 3)).toBe('https://ex.test/path');
+  expect(terminalLinkRegions(core, 0, 2, 1, 3)).toEqual([
+    { row: 0, startCol: 0, endCol: 10 }, { row: 1, startCol: 0, endCol: 8 },
+  ]);
+  expect(terminalLinkRegions(core, 1, 1, 0, 3)).toEqual([{ row: 0, startCol: 0, endCol: 8 }]);
+  expect(terminalLinkRegions(core, 0, 1, 0, 5)).toEqual([{ row: 0, startCol: 0, endCol: 10 }]);
   core.getRowMetadata = () => ({ wrapsToNext: false, continuesPrevious: false });
   expect(terminalLinkAt(core, 1, 3)).toBeNull();
+});
+
+test('link highlighting excludes punctuation, OSC labels and out-of-grid cells', () => {
+  const core = grid('See (https://ex.test/abc).');
+  expect(terminalLinkRegions(core, 0, 1, 0, 6)).toEqual([{ row: 0, startCol: 5, endCol: 23 }]);
+  for (const col of [-1, 4, 24, 26]) expect(terminalLinkRegions(core, 0, 1, 0, col)).toEqual([]);
+  expect(terminalLinkRegions(core, 0, 1, 1, 6)).toEqual([]);
+  expect(terminalLinkRegions(grid('Docs', 'https://ex.test/'), 0, 1, 0, 0)).toEqual([]);
+});
+
+test('link bounds count both display cells of a wide character', () => {
+  const base = grid('https://ex.test/XX.');
+  const core = { ...base, getCell(row: number, col: number) {
+    const cell = base.getCell(row, col);
+    if (col === 16) return { ...cell, char: 0x754c, width: 2 };
+    if (col === 17) return { ...cell, char: 0, width: 0 };
+    return cell;
+  } };
+  for (const col of [0, 16, 17]) {
+    expect(terminalLinkRegions(core, 0, 1, 0, col)).toEqual([{ row: 0, startCol: 0, endCol: 17 }]);
+  }
 });

@@ -6,7 +6,7 @@ import { normalizeBytes, TerminalSurfaceError, validateSurface } from './contrac
 import type { StoredVirtualGraphics, StoredVirtualImage } from './graphics-cache';
 import { KittyVirtualTracker, type VirtualPlacement } from './kitty-virtual';
 import { PLACEHOLDER_DIACRITICS } from './placeholder-diacritics';
-import { terminalLinkAt } from './terminal-link';
+import { terminalLinkAt, terminalLinkRegions } from './terminal-link';
 import { WheelSteps, wheelUnits } from './wheel';
 import { Win32Input } from './win32-input';
 
@@ -321,6 +321,7 @@ export class GhosttySurface {
   readonly name = 'ghostty';
   readonly version = '@wterm/dom 0.6.1 + @wterm/ghostty 0.6.1 (libghostty-vt WASM)';
   readonly instanceId: string;
+  private contentVersion = 0;
   readonly element: HTMLDivElement;
   fontFamily: string;
   fontSize: number;
@@ -1412,6 +1413,7 @@ export class GhosttySurface {
     // WTerm drains OSC effects synchronously inside write. Never retain a payload for diagnostics.
     this.clipboardSink = clipboardSink;
     try {
+      this.contentVersion++;
       this.wt!.write(data);
     } finally {
       this.clipboardSink = undefined;
@@ -1643,6 +1645,7 @@ export class GhosttySurface {
       const fromBottom = cold ? null : this.readingFromBottom;
       if (fromBottom === null) this.clearResizeAnchor();
       else this.resizeRestore ??= { fromBottom };
+      this.contentVersion++;
       this.wt.resize(cols, rows);
       // Carry the follow intent into the render; WTerm's resize reads stale geometry.
       internal._pinnedToBottom = fromBottom === null;
@@ -1948,19 +1951,38 @@ export class GhosttySurface {
     const historyRows = buffer === 'alternate' ? 0 : core.getScrollbackCount();
     let offset = area === 'retained' ? 0 : historyRows;
     let totalRows = area === 'retained' ? historyRows + core.getRows() : core.getRows();
+    const viewport = area === 'viewport' ? this.visibleGrid() : null;
     if (area === 'viewport') {
-      const { element, _rowHeight: height } = internalWTerm(this.wt);
-      if (!element.isConnected || !height || !element.clientHeight)
-        return { status: 'unavailable', address, reason: 'unmounted' };
-      const padding = parseFloat(getComputedStyle(element).paddingTop) || 0;
-      const top = Math.max(0, element.scrollTop - padding);
-      offset = Math.min(historyRows, Math.floor(top / height));
-      totalRows = Math.min(historyRows + core.getRows() - offset, Math.ceil((top % height + element.clientHeight) / height));
+      if (!viewport) return { status: 'unavailable', address, reason: 'unmounted' };
+      offset = viewport.offset;
+      totalRows = viewport.totalRows;
     }
     return {
       status: 'ready', address, instanceId: this.instanceId, buffer, area, totalRows, historyRows,
+      ...viewport?.stamp,
       ...readTerminalRows(core, historyRows, offset, totalRows, options),
     };
+  }
+
+  private visibleGrid() {
+    if (!this.wt || !this.core || this.disposed) return null;
+    const { element, _rowHeight: height } = internalWTerm(this.wt);
+    if (!element.isConnected || !height || !element.clientHeight || !element.clientWidth) return null;
+    const history = this.core.usingAltScreen() ? 0 : this.core.getScrollbackCount();
+    const padding = parseFloat(getComputedStyle(element).paddingTop) || 0;
+    const top = Math.max(0, element.scrollTop - padding);
+    const offset = Math.min(history, Math.floor(top / height));
+    const totalRows = Math.min(history + this.core.getRows() - offset, Math.ceil((top % height + element.clientHeight) / height));
+    return { offset, totalRows, stamp: {
+      contentRevision: this.instanceId + '-' + this.contentVersion,
+      offsetFromBottom: history - offset,
+    } };
+  }
+
+  linkRegions(row: number, col: number) {
+    const grid = this.visibleGrid();
+    if (!grid || !this.core) return null;
+    return { ...grid.stamp, regions: terminalLinkRegions(this.core, grid.offset, grid.totalRows, row, col) };
   }
 
   hasSelection(): boolean {

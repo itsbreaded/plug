@@ -23,6 +23,8 @@ if ($LASTEXITCODE) { throw $job.error.message }
     ConvertTo-Json -Compress | & $plug api call pane.read --stdin --json
 ```
 
+Use `plug pane read --pane <id> --source visible --json` to get a viewport snapshot. Run `plug pane link resolve --pane <id> --viewport-row <row> --col <column> --content-revision <contentRevision> --offset-from-bottom <offsetFromBottom> --json` to locate a plain web URL without opening it. Rows and columns count display cells from zero. Add the snapshot's `start` to the index in `rows`. Regions include both endpoints and clip to the visible rows. OSC 8 labels have no plain-text regions. If the viewport or revision changed, read again before retrying. An unmounted pane returns `stale_target`.
+
 JSON output uses a `result` or structured `error` envelope. Exit codes are 0 for success, 2 for bad arguments, 3 for endpoint or protocol failure, 4 for target failure, 5 for conflict or unavailable capability, 6 for timeout or cancellation, and 1 for other failures, including uncertain or partial effects. Inspect a fresh snapshot after uncertain mutations or an interrupted subscription. `pane.run` reports delivery to the terminal. Observe the output or program status for the process outcome.
 
 For an agent prompt, use `plug agent prompt --pane <id> --session-id <session> --text <text> --json` when live capabilities list guarded prompt delivery. Stock hc 0.1.23 reports this capability as unavailable because it cannot enforce both the draft and session guards for an ordered harness-specific submission.

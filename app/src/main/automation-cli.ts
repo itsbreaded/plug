@@ -9,7 +9,7 @@ import { AutomationError } from '../shared/automation-error';
 
 const flags: Record<string, string> = { space: 'spaceId', tab: 'tabId', pane: 'paneId', peer: 'targetId', member: 'spaceIds' };
 const booleanFlags = new Set(['focus', 'current', 'focused', 'zoom', 'present']);
-const numericFlags = new Set(['lines', 'ratio', 'delta', 'windowId']);
+const numericFlags = new Set(['lines', 'ratio', 'delta', 'windowId', 'viewportRow', 'col', 'offsetFromBottom']);
 const camel = (name: string) => name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
 const usage = (message: string): never => { throw new AutomationError('invalid_params', message); };
 const json = process.argv.slice(2).slice(0, process.argv.slice(2).includes('--') ? process.argv.slice(2).indexOf('--') : undefined).includes('--json');
@@ -26,8 +26,8 @@ function print(reply: Reply) {
 function exitCode(code: string): number {
   if (['invalid_params'].includes(code)) return 2;
   if (['instance_unavailable', 'protocol_mismatch'].includes(code)) return 3;
-  if (['target_gone', 'ambiguous_target'].includes(code)) return 4;
-  if (['conflict', 'unavailable'].includes(code)) return 5;
+  if (['target_gone', 'ambiguous_target', 'stale_target'].includes(code)) return 4;
+  if (['conflict', 'unavailable', 'stale_content'].includes(code)) return 5;
   if (['timeout', 'cancelled'].includes(code)) return 6;
   return 1;
 }

@@ -2001,6 +2001,15 @@ export class Kernel {
       return { ...result, ...('rows' in result ? { text: result.rows.map((row) => row.text + (row.wrapsToNext ? '' : '\n')).join('') } : {}),
         source: 'visible', terminal: target.terminal };
     }
+    if (method === 'pane.link.resolve' && target.terminal) {
+      const result = this.manager.linkRegions(target.terminal, Number(params.viewportRow), Number(params.col));
+      if (!result) throw new AutomationError('stale_target', 'Terminal is no longer visible');
+      if ((params.contentRevision !== undefined && params.contentRevision !== result.contentRevision) ||
+          (params.offsetFromBottom !== undefined && params.offsetFromBottom !== result.offsetFromBottom)) {
+        throw new AutomationError('stale_content', 'Terminal content or viewport changed');
+      }
+      return result;
+    }
     if (method === 'pane.scroll' && target.terminal) {
       const scrollTop = this.manager.scrollRows(target.terminal, Number(params.delta));
       if (scrollTop === null) throw new AutomationError('unavailable', 'Terminal surface is not mounted');
