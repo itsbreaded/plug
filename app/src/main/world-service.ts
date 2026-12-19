@@ -1109,6 +1109,8 @@ export class WorldService extends EventEmitter {
         return this.actionTabMove(args);
       case 'tab.rename':
         return this.actionTabRename(args);
+      case 'pane.rename':
+        return this.actionPaneRename(args);
       case 'pane.split':
         return this.actionPaneSplit(args);
       case 'pane.close':
@@ -1599,6 +1601,27 @@ export class WorldService extends EventEmitter {
       return { changed: true, value: { ...raw, spaces }, result: true };
     });
     return { ok: true, moved, refreshed: moved ? await this.refreshAfterMutation() : false };
+  }
+
+  private async actionPaneRename(args: Record<string, unknown>) {
+    const machine = argOptionalString(args, 'machine');
+    const spaceId = argString(args, 'spaceId');
+    const tabId = argString(args, 'tabId');
+    const paneId = argString(args, 'paneId');
+    if (typeof args.name !== 'string') throw new AutomationError('invalid_params', 'Pane name is required');
+    const name = args.name.trim();
+    await this.withDoc(machine, doc => {
+      const pane = findPaneInDoc(doc, spaceId, tabId, paneId)?.pane;
+      const terminal = pane?.content.terminal ? qualifyAddress(machine, pane.content.terminal) : null;
+      if (!pane || terminal !== args.terminal) {
+        throw new AutomationError('target_gone', 'Rename target binding changed');
+      }
+      const changed = pane.title !== (name || undefined);
+      if (name) pane.title = name;
+      else delete pane.title;
+      return { changed, value: doc, result: undefined };
+    }, args.automationSignal instanceof AbortSignal ? args.automationSignal : undefined);
+    return { ok: true, name, refreshed: await this.refreshAfterMutation() };
   }
 
   private async actionTabRename(args: Record<string, unknown>): Promise<unknown> {

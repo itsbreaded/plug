@@ -266,6 +266,19 @@ try {
   assert.equal(hiddenLink.error.code, 'stale_target');
   assert.equal(call(['pane', 'zoom', '--pane', test.paneId, '--no-zoom']).zoom, false);
   await page.waitFor('document.querySelectorAll("[data-plug-pane-id]").length === 2', { label: 'unzoom restores both panes' });
+  // A local arrangement was applied above. Shared names must still track the live block.
+  const rename = ['pane', 'rename', '--pane', space.paneId, '--name'];
+  const paneTitle = `document.querySelector('[data-plug-pane-id="${space.paneId}"] .plug-pane-title')?.textContent`;
+  assert.equal(call([...rename, '  Build output  ']).name, 'Build output');
+  await page.waitFor(paneTitle + ' === "Build output"', { label: 'renamed pane in local layout' });
+  const named = call(['pane', 'get', '--pane', space.paneId]);
+  assert.equal(named.name, 'Build output');
+  assert.equal(named.terminal, space.terminal);
+  assert.equal(call(['pane', 'current', '--focused']).paneId, test.paneId);
+  assert.equal(call([...rename, '']).name, '');
+  await page.waitFor(paneTitle + ' !== "Build output"', { label: 'live pane title restored' });
+  assert.ok(!Object.hasOwn(call(['pane', 'get', '--pane', space.paneId]), 'name'));
+  checks.sharedPaneRename = true;
   // Send the wrapped line after attach. Legacy core replay turns soft wraps into CRLF.
   call(['pane', 'send-input', '--pane', test.paneId, '--bytes', 'dw==']);
   const { resolve, region, row } = await wait(() => {

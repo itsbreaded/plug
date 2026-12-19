@@ -365,9 +365,9 @@
     "check": "Resolve plain URLs across soft wraps, clip to viewport and reject changed content or scroll offset. OSC 8 labels produce no plain-text regions."
   },
   "pane.rename": {
-    "owner": "Ordering, movement and metadata (OQ-040)",
-    "status": "Pending",
-    "check": "observe desktop round-trip and unchanged terminal identity or record capability gap"
+    "owner": "pane.rename",
+    "status": "Verified via CLI and isolated desktop",
+    "check": "Set and clear shared block.title across desktop and Plug, preserving terminal identity, focus and local geometry."
   },
   "pane.send_text": {
     "owner": "Terminal I/O",

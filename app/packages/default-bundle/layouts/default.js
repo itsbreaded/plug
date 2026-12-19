@@ -989,7 +989,7 @@ export default function createLayout(api) {
 
   function AgentText({ row }) {
     const title = api.useTerminalTitle?.(row.address) ?? row.terminal.title;
-    const { label, detail } = agentLabels({ ...row.terminal, title }, row.address);
+    const { label, detail } = agentLabels({ ...row.terminal, title }, row.address, row.paneName);
     return html`<${React.Fragment}>
       <span className="plug-agent-title">${label}</span>
       <span className="plug-agent-subtitle">
@@ -1130,7 +1130,15 @@ export default function createLayout(api) {
   function applyLocalLayout(root, tabKeyValue, view) {
     const override = view?.layoutOverrides?.[tabKeyValue];
     const signature = JSON.stringify(H.listPanes(root).map((pane) => [pane.id, pane.content.terminal]).sort());
-    let out = override?.signature === signature ? override.root : root;
+    let out = root;
+    if (override?.signature === signature) {
+      // Local arrangements own geometry. Keep shared pane metadata live.
+      const panes = new Map(H.listPanes(root).map(pane => [pane.id, pane]));
+      const refresh = node => node.type === 'block'
+        ? { ...panes.get(node.id), size: node.size }
+        : { ...node, children: node.children.map(refresh) };
+      out = refresh(override.root);
+    }
     const rawOps = view && view.layoutOps && typeof view.layoutOps === 'object' && !Array.isArray(view.layoutOps)
       ? view.layoutOps
       : null;
@@ -1290,9 +1298,9 @@ export default function createLayout(api) {
     </section>`;
   }
 
-  function agentLabels(terminal, address) {
+  function agentLabels(terminal, address, paneName) {
     const status = terminal.status || {};
-    const label = status.label || status.title || status.msg || terminal.title || terminal.name || terminal.id;
+    const label = paneName || status.label || status.title || status.msg || terminal.title || terminal.name || terminal.id;
     const detail = status.detail || status.msg || terminal.name || terminal.title || terminal.id;
     return {
       label: String(label || address),
@@ -1320,11 +1328,11 @@ export default function createLayout(api) {
       tabKey: tabEntry.tabKey, paneId: node.id, address: address ?? undefined, active: isActive,
     };
     const decorations = address ? api.renderPluginPanels('terminal.decoration', placement) : [];
-    const title = paneTitle(terminal, address, node.id);
+    const title = node.title || paneTitle(terminal, address, node.id);
     const cwd = terminal?.cwd || spaceEntry.space.folder || '';
     const program = terminalProgram(terminal);
     const tooltip = program?.agent && terminal
-      ? terminalTooltip({ address, spaceName: spaceTitle(spaceEntry.space), machine, cwd, ...agentLabels(terminal, address) })
+      ? terminalTooltip({ address, spaceName: spaceTitle(spaceEntry.space), machine, cwd, ...agentLabels(terminal, address, node.title) })
       : terminalTooltip({ address, cwd });
     const tone = terminal?.state === 'finished' ? 'done' : terminalTone(terminal, seenDone);
     const focus = () => api.focusPane(spaceEntry.key, tabEntry.tab.id, node.id, 'pointer');
@@ -1531,7 +1539,7 @@ export default function createLayout(api) {
         onContextMenu=${(event) => showMenu?.(event, 'pane', placement)}
       >
         <${ProgramIcon} program=${program} />
-        <span className="plug-pane-title">${terminal ? html`<${LivePaneTitle} terminal=${terminal} />` : title}</span>
+        <span className="plug-pane-title">${terminal && !node.title ? html`<${LivePaneTitle} terminal=${terminal} />` : title}</span>
         <span className="plug-pane-context">
           <span className="plug-pane-cwd">${H.shortPath(cwd)}</span>
           ${address && world.connected && terminal && terminal.state !== 'finished'
@@ -1732,7 +1740,8 @@ export default function createLayout(api) {
             state,
             activity: terminal.status_ms ?? terminal.created_ms ?? 0,
             pinned: Boolean(terminal.labels?.['herdr.pinned']),
-            ...agentLabels(terminal, address),
+            paneName: pane.title,
+            ...agentLabels(terminal, address, pane.title),
             spaceKey: entry.key,
             spaceName,
             cwd: terminal.cwd || entry.space.folder,
@@ -2569,12 +2578,12 @@ export default function createLayout(api) {
         for (const pane of H.listPanes(tab.root)) {
           const address = H.paneAddress(entry.machine, pane);
           const terminal = terminals.get(address);
-          const title = paneTitle(terminal, address, pane.id);
+          const title = pane.title || paneTitle(terminal, address, pane.id);
           const label = terminal && agentLabels(terminal, address).label;
           const words = [terminal?.name, terminal?.cwd, label, address, pane.id].join(' ');
           add('Pane', title, [machine, space, name, address || pane.id], words,
             () => api.focusPane(entry.key, tab.id, pane.id),
-            { key: JSON.stringify(['pane', entry.key, tab.id, pane.id]), terminal });
+            { key: JSON.stringify(['pane', entry.key, tab.id, pane.id]), terminal: pane.title ? null : terminal });
         }
       }
     }
@@ -3892,6 +3901,8 @@ export default function createLayout(api) {
       try {
         if (target.kind === 'space') {
           await api.renameSpace(target.machine, target.id, value.trim());
+        } else if (target.kind === 'pane') {
+          await api.action('pane.rename', { ...target.binding, name: value.trim() });
         } else {
           await api.renameTab(target.machine, target.spaceId, target.id, value.trim());
         }
@@ -4206,14 +4217,25 @@ export default function createLayout(api) {
         { key: 'close', title: 'Close', run: onTab('Could not close tab', () => api.tabClose(spaceKey, tabId)) },
       ];
     };
+    const paneMenuItems = () => {
+      const { spaceKey, tabKey, paneId, address } = menu.placement;
+      const entry = currentSpace(spaceKey);
+      const tab = entry && H.listTabs(entry).find(candidate => candidate.tabKey === tabKey)?.tab;
+      const pane = tab && H.listPanes(tab.root).find(candidate => candidate.id === paneId);
+      if (!pane || !address || H.paneAddress(entry.machine, pane) !== address) return [];
+      const binding = { machine: entry.machine, spaceId: entry.space.id, tabId: tab.id, paneId, terminal: address };
+      return [{ key: 'rename', title: 'Rename', run: () =>
+        setRenameTarget({ kind: 'pane', binding, name: pane.title || '' }) }];
+    };
     const builtIn = menu?.target === 'space' ? spaceMenuItems() : menu?.target === 'tab' ? tabMenuItems() : [];
     const menuItems = menu && (menu.target === 'pane' || builtIn.length) ? [
       ...builtIn,
       ...api.getPluginMenu(menu.target, pluginPlacement),
+      ...(menu.target === 'pane' ? paneMenuItems() : []),
       ...(contributions?.menu === menu && contributions.revision === pluginRevision ? contributions.items : []),
     ] : [];
     const showMenu = (event, target, placement) => {
-      if (target === 'pane' && !api.getPluginMenu(target, placement).length) return;
+      if (target === 'pane' && !placement.address && !api.getPluginMenu(target, placement).length) return;
       event.preventDefault();
       event.stopPropagation();
       const rect = event.currentTarget.getBoundingClientRect();

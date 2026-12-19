@@ -1,6 +1,7 @@
 // Shared-app-name parity against an isolated herdr-app desktop instance connected to
 // the same isolated herdr-core endpoint. Never touches the owner's default core or home.
 import fs from 'node:fs';
+import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -112,7 +113,7 @@ export async function runParity() {
 
     // Launch isolated herdr-app desktop instance bound to the isolated core env + home.
     const logStream = fs.createWriteStream(herdrLog);
-    herdr = spawn(herdrExe, [], { env: herdrEnv, cwd: run.runDir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: false });
+    herdr = spawn(herdrExe, [], { env: herdrEnv, cwd: run.runDir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     herdr.stdout.on('data', (d) => logStream.write(d));
     herdr.stderr.on('data', (d) => logStream.write(d));
     await sleep(2500);
@@ -142,6 +143,56 @@ export async function runParity() {
     report.checks.herdrAppShowsPlugTerminal =
       !!plugParityInHerdr && plugParityInHerdr.tabs.some((t) => t.terminals.some((x) => x.terminal === 't1'));
 
+    // Verify the random binding before driving the disposable desktop window.
+    const binding = plugParityInHerdr?.tabs.find(t => t.id === plugSpace.tabId)?.terminals
+      .find(p => p.pane === plugSpace.paneId && p.terminal === plugSpace.terminal.address);
+    assert.ok(binding, 'desktop must see our isolated Pane');
+    const paneTitle = "document.querySelector('.plug-pane-title')?.textContent";
+    const active = 'window.__plug.kernel.getActiveContext().pane';
+    const desktopRename = name => {
+      const result = herdrCli(['do', 'pane.rename', JSON.stringify({ pane: binding.pane, name })]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(JSON.parse(result.stdout).ok, true, result.stdout);
+    };
+    desktopRename('Desktop name');
+    await cdp.waitFor(paneTitle + " === 'Desktop name'", { label: 'desktop rename in Plug' });
+    const before = await cdp.evaluate('window.__plug.terminalStates().surfaces.t1.instanceId');
+    assert.ok(before);
+    for (const width of [1280, 940]) {
+      await cdp.evaluate(`window.plugTest.setWindowSize(${width},720)`);
+      await cdp.waitFor(`Math.abs(window.innerWidth - ${width}) <= 1`);
+      await cdp.evaluate(`document.querySelector('.plug-pane-header').dispatchEvent(
+        new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:380,clientY:88}))`);
+      await cdp.waitFor("!!document.querySelector('[data-menu-key=rename]')");
+      await cdp.screenshot(join(run.screensDir, 'rename-' + width + '.png'));
+      await cdp.evaluate("document.querySelector('[data-menu-key=rename]').click()");
+      await cdp.waitFor("!!document.querySelector('.plug-modal .plug-input')");
+      const name = 'Plug name ' + width;
+      const prior = await cdp.evaluate(`(() => {
+        const input = document.querySelector('.plug-modal .plug-input');
+        const previous = input.value;
+        input.value = ${JSON.stringify(name)};
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+        return previous;
+      })()`);
+      assert.equal(prior, width === 1280 ? 'Desktop name' : 'Plug name 1280');
+      await cdp.evaluate("document.querySelector('.plug-modal-foot .primary').click()");
+      await cdp.waitFor(paneTitle + ' === ' + JSON.stringify(name), { label: 'Plug rename' });
+      assert.equal(await cdp.evaluate(active + '.title'), name);
+    }
+    // Desktop ls returns the program name in 0.1.21. Verify that desktop
+    // can clear the title written by Plug using the exact same binding.
+    // Desktop polls shared documents. Let its view catch up before the
+    // next mutation, otherwise it may attempt to clear an older version.
+    await sleep(2000);
+    report.steps.beforeClear = herdrLs().spaces.find(s => s.id === plugSpace.spaceId)?.tabs[0].terminals[0];
+    desktopRename('');
+    await cdp.waitFor(`!${active}.title && !${paneTitle}.startsWith('Plug name')`, { label: 'desktop name clear' });
+    assert.equal(await cdp.evaluate(active + '.content.terminal'), binding.terminal);
+    assert.equal(await cdp.evaluate('window.__plug.terminalStates().surfaces.t1.instanceId'), before);
+    await cdp.evaluate('window.plugTest.setWindowSize(1280,720)');
+    report.checks.sharedPaneTitle = true;
+
     const shot1 = herdrCli(['shot', join(run.runDir, 'parity-herdr-plugspace.png')]);
     report.steps.herdrShot = { status: shot1.status, file: join(run.runDir, 'parity-herdr-plugspace.png'), exists: fs.existsSync(join(run.runDir, 'parity-herdr-plugspace.png')) };
     fs.copyFileSync(join(run.runDir, 'parity-herdr-plugspace.png'), join('results', 'parity-herdr-plugspace.png'));
@@ -163,6 +214,15 @@ export async function runParity() {
     report.checks.plugShowsHerdrTerminal =
       worldAfterHerdr.docs.some((d) => d.spaces.some((s) => s.name === 'HerdrParity')) && !!herdrCreatedAddress;
 
+    // Measure before Plug focuses the new terminal and saves its own view.
+    // herdr-app actions must not modify Plug's local app home files.
+    const plugFilesAfterHerdrCreate = hashTree(run.appHome);
+    const plugLocalChangedByHerdr = diffTrees(plugFilesBeforeHerdrCreate, plugFilesAfterHerdrCreate);
+    report.steps.plugLocalFilesChangedByHerdr = plugLocalChangedByHerdr;
+    // Plug only writes via IPC on its own actions; ignore electron cache/data files and allow view/ no change here.
+    const relevantPlugChanges = plugLocalChangedByHerdr.filter((f) => !f.startsWith('electron') && !f.startsWith('data'));
+    report.checks.neitherAppTouchesOtherLocalFiles = relevantPlugChanges.length === 0 && hashFile(join(herdrHome, 'settings.json')) === herdrHomeSettingsBefore;
+
     // Focus the herdr-created terminal in Plug and verify it attaches/initializes.
     if (herdrCreatedAddress) {
       await cdp.evaluate(`window.__plug.focusTerminalAddress(${JSON.stringify(herdrCreatedAddress)})`);
@@ -172,14 +232,6 @@ export async function runParity() {
     }
     await cdp.screenshot(join(run.runDir, 'parity-plug-herdrspace.png'));
     fs.copyFileSync(join(run.runDir, 'parity-plug-herdrspace.png'), join('results', 'parity-plug-herdrspace.png'));
-
-    // herdr-app actions must not modify Plug's local app home files.
-    const plugFilesAfterHerdrCreate = hashTree(run.appHome);
-    const plugLocalChangedByHerdr = diffTrees(plugFilesBeforeHerdrCreate, plugFilesAfterHerdrCreate);
-    report.steps.plugLocalFilesChangedByHerdr = plugLocalChangedByHerdr;
-    // Plug only writes via IPC on its own actions; ignore electron cache/data files and allow view/ no change here.
-    const relevantPlugChanges = plugLocalChangedByHerdr.filter((f) => !f.startsWith('electron') && !f.startsWith('data'));
-    report.checks.neitherAppTouchesOtherLocalFiles = relevantPlugChanges.length === 0 && hashFile(join(herdrHome, 'settings.json')) === herdrHomeSettingsBefore;
 
     // Plug local move: split then local pane swap, splitter weight and zoom; shared doc + herdr-app view must not mirror.
     await cdp.evaluate(`window.__plug.kernel.focusPane(...(() => { const a = window.__plug.kernel.getActiveContext(); return [a.spaceEntry.key, a.tabEntry.tab.id, a.pane.id]; })())`).catch(() => {});
@@ -268,7 +320,7 @@ export async function runParity() {
     }
   }
   report.runDir = run.runDir;
-  report.pass = Object.keys(report.checks).length >= 6 && Object.values(report.checks).every(Boolean);
+  report.pass = !report.error && Object.keys(report.checks).length >= 6 && Object.values(report.checks).every(Boolean);
   const file = writeReport('parity.json', report);
   report.reportFile = file;
   return report;

@@ -3,6 +3,8 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 export type MachineRef = string | null;
 
 export interface PaneBlock {
+  /** Shared name set by pane.rename, independent of the running program title. */
+  title?: string;
   id: string;
   type: 'block';
   content: { terminal?: string; mod?: string; props?: Record<string, unknown> };

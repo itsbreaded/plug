@@ -364,7 +364,20 @@ describe('structural automation and UI action retries', () => {
     expect(raw).toEqual({ spaces: [a,added,c,d,b], extension: 'new' });
   });
 
-  it.each(['space.rename','tab.rename','space.move'])('reads back %s after an overlapping poll', async method => {
+  it('refuses a pane rename if a conflict changed the terminal binding', async () => {
+    let terminal = 't1';
+    const { service, rpc } = setup(method => {
+      if (method === 'doc.get') return { value: { spaces: [space('s', [leaf('p', terminal)])] } };
+      if (method === 'doc.set') { terminal = 't2'; throw conflict(); }
+      throw Error(method);
+    });
+    await expect(service.action('pane.rename', {
+      spaceId: 's', tabId: 's-tab', paneId: 'p', terminal: 't1', name: 'review',
+    })).rejects.toMatchObject({ code: 'target_gone' });
+    expect(rpc.mock.calls.filter(([m]) => m === 'doc.set')).toHaveLength(1);
+  });
+
+  it.each(['space.rename','tab.rename','pane.rename','space.move'])('reads back %s after an overlapping poll', async method => {
     for (const fail of [false, true]) {
       let raw = { spaces: [space('s',[leaf('p','t1')]), space('b',[leaf('q','t2')])] };
       const held = Promise.withResolvers<unknown>();
@@ -379,7 +392,7 @@ describe('structural automation and UI action retries', () => {
       const old = structuredClone(raw);
       const poll = service.refresh().catch(() => {});
       await started.promise;
-      const change = service.action(method, { spaceId:'s', tabId:'s-tab', name:'new', targetId:'b', position:'after' });
+      const change = service.action(method, { spaceId:'s', tabId:'s-tab', paneId:'p', terminal:'t1', name:'new', targetId:'b', position:'after' });
       await committed.promise;
       if (fail) held.reject(Error('stale read'));
       else held.resolve({value:old});
@@ -388,6 +401,12 @@ describe('structural automation and UI action retries', () => {
       expect(rpc.mock.calls.filter(([m]) => m === 'doc.set')).toHaveLength(1);
       expect(rpc.mock.calls.filter(([m]) => m === 'doc.get')).toHaveLength(3);
       const current = service.getSnapshot().docs[0]!.spaces[0]!;
+      if (method === 'pane.rename') {
+        const named = { ...leaf('p','t1'), title: 'new' };
+        expect(raw.spaces[0]!.tabs[0]!.root.children).toEqual([named]);
+        expect(current.tabs[0]?.root).toMatchObject(named);
+        continue;
+      }
       expect(method === 'space.move' ? current.id : method === 'tab.rename' ? current.tabs[0]?.name : current.name)
         .toBe(method === 'space.move' ? 'b' : 'new');
     }

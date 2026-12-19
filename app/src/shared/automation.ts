@@ -97,6 +97,7 @@ export const methods = {
     ...selectors, containerId: str, delta: { type: 'number', minimum: -1, maximum: 1 },
   }, ['containerId', 'delta']), 'renderer'),
   'pane.zoom': method('Set Pane zoom', 'local', 'pane', object({ ...selectors, zoom: bool }, ['zoom']), 'renderer'),
+  'pane.rename': method('Set a shared Pane name or clear it with an empty name', 'shared', 'pane', object({ ...selectors, name: text }, ['name'])),
   'pane.swap': method('Swap two Panes in the local Tab arrangement', 'local', 'pane', object({ ...selectors, targetId: str }, ['targetId']), 'renderer'),
   'pane.move': method('Move a Pane within the local Tab arrangement', 'local', 'pane', object({ ...selectors, targetId: str, direction }, ['targetId', 'direction']), 'renderer'),
   'layout.export': method('Export a local Tab arrangement', 'read', 'tab', object(selectors), 'renderer'),

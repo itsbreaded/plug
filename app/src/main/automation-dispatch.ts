@@ -34,7 +34,7 @@ function structure(world: WorldSnapshot): Structure {
         const entry = { ...parent, tabId: tab.id };
         rows.tabs.push({ ...entry, name: tab.name });
         for (const pane of listPanes(tab.root)) {
-          rows.panes.push({ ...entry, paneId: pane.id,
+          rows.panes.push({ ...entry, paneId: pane.id, name: pane.title,
             terminal: pane.content.terminal ? qualifyAddress(doc.machine, pane.content.terminal) : null });
         }
       }
@@ -50,7 +50,7 @@ function matches(row: Target, params: Params): boolean {
 
 function publicTree(node: LayoutNode): unknown {
   return node.type === 'block'
-    ? { id: node.id, type: node.type, terminal: node.content.terminal, size: node.size?.weight }
+    ? { id: node.id, type: node.type, name: node.title, terminal: node.content.terminal, size: node.size?.weight }
     : { id: node.id, type: node.type, size: node.size?.weight, children: node.children.map(publicTree) };
 }
 
