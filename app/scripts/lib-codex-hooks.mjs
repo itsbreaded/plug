@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { appDir, verifyNoDefaultEndpoint } from './lib-run.mjs';
 import { introduction } from '../packages/default-bundle/mods/harness-support/introduction.mjs';
 
-// Confine the review flow to one generated hook in a new throwaway profile.
+// Confine the review flow to generated hooks in a new throwaway profile.
 // The wrapper observes fixture IDs for assertions. The shipped hook never stores them.
-export async function reviewFixture(run, cdp, invoke, exe, profile, { managed, turns }) {
+export async function reviewFixture(run, cdp, invoke, exe, profile, { managed, turns, ends }) {
   verifyNoDefaultEndpoint(run);
   assert.equal(profile, join(run.runDir, 'codex-profile'));
   assert.equal(run.env.CODEX_HOME, profile);
@@ -20,7 +20,8 @@ const input = JSON.parse(fs.readFileSync(0, 'utf8'));
 const output = require('node:child_process').execFileSync(process.execPath, [${JSON.stringify(hook)}],
   { input: JSON.stringify(input), windowsHide: true });
 fs.appendFileSync(__dirname + '/events.jsonl', JSON.stringify({
-  source: input.source ?? input.hook_event_name, session: input.session_id, cwd: input.cwd, supplied: output.length > 0,
+  source: input.hook_event_name === 'SessionEnd' ? 'SessionEnd' : input.source ?? input.hook_event_name,
+  reason: input.reason, session: input.session_id, cwd: input.cwd, supplied: output.length > 0,
   terminal: process.env.HC_TERMINAL_ID, pane: process.env.PLUG_PANE_ID, tty: !!process.stdout.isTTY
 }) + '\\n');
 process.stdout.write(output);`;
@@ -29,7 +30,7 @@ process.stdout.write(output);`;
     (managed ? ' --plug-managed-startup-v1' : '');
   const commands = [{ type: 'command', command }];
   let config = JSON.stringify({ hooks: turns
-    ? { UserPromptSubmit: [{ hooks: commands }] }
+    ? { UserPromptSubmit: [{ hooks: commands }], ...(ends && { SessionEnd: [{ hooks: commands }] }) }
     : { SessionStart: [{ matcher: 'startup|resume|fork', hooks: commands }] } });
   const file = join(profile, 'hooks.json');
   const instructions = join(profile, 'AGENTS.md');
@@ -77,20 +78,25 @@ process.stdout.write(output);`;
   const key = k => invoke(['pane', 'send-keys', '--pane', pane.paneId, '--keys', k]);
   const screen = `window.__plug.kernel.manager.records.get(${JSON.stringify(pane.terminal)})?.surface?.getState().joinedText`;
   const wait = pattern => cdp.waitFor(`${pattern}.test(${screen})`, { label: 'isolated hook review ' + pattern });
-  await wait(/1 hook is new or changed/);
+  await wait(ends ? /2 hooks are new or changed/ : /1 hook is new or changed/);
   key('enter');
   await wait(turns ? /UserPromptSubmit\s+1\s+0\s+1/ : /SessionStart\s+1\s+0\s+1/);
-  key('enter');
-  await wait(/t trust .*esc back/);
-  const details = (await cdp.evaluate(screen)).replace(/\s/g, '');
-  assert.ok(details.includes(command.replace(/\s/g, '')), details.slice(-530));
-  assert.ok(details.includes(run.runId + '\\codex-profile\\hooks.json'));
-  if (!managed) assert.equal(fs.readFileSync(script, 'utf8'), code);
-  assert.equal(fs.readFileSync(file, 'utf8'), config);
-  invoke(['pane', 'send-text', '--pane', pane.paneId, '--text', 't']);
-  await wait(/Trust\s+Trusted/);
-  key('escape');
-  await wait(/enter review|esc close|fixture-model/);
+  const review = ends ? ['SessionEnd', 'UserPromptSubmit'] : [turns ? 'UserPromptSubmit' : 'SessionStart'];
+  for (const [index, event] of review.entries()) {
+    if (index) key('down');
+    if (ends) await wait(new RegExp('\\u203a\\s+' + event + '\\s+1\\s+0\\s+1'));
+    key('enter');
+    await wait(/t trust .*esc back/);
+    const details = (await cdp.evaluate(screen)).replace(/\s/g, '');
+    assert.ok(details.includes(command.replace(/\s/g, '')), details.slice(-530));
+    assert.ok(details.includes(run.runId + '\\codex-profile\\hooks.json'));
+    if (!managed) assert.equal(fs.readFileSync(script, 'utf8'), code);
+    assert.equal(fs.readFileSync(file, 'utf8'), config);
+    invoke(['pane', 'send-text', '--pane', pane.paneId, '--text', 't']);
+    await wait(/Trust\s+Trusted/);
+    key('escape');
+    await wait(/enter review|esc close|fixture-model/);
+  }
   key('escape');
   await wait(/fixture-model/);
   invoke(['space', 'close', '--space', pane.spaceId]);
@@ -112,7 +118,7 @@ process.stdout.write(output);`;
     assert.equal(fs.readFileSync(file, 'utf8'), config);
     assert.equal(fs.readFileSync(instructions, 'utf8'), 'Preserve fixture instructions.');
     const events = fs.readFileSync(join(profile, 'events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
-    const matching = events.filter(event => event.terminal === target.terminal);
+    const matching = events.filter(event => event.terminal === target.terminal && event.source !== 'SessionEnd');
     assert.equal(matching.length, 1);
     const [event] = matching;
     assert.equal(event.pane, target.paneId);

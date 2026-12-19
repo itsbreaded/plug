@@ -113,6 +113,8 @@ For manual setup only, append this entry to the `hooks.SessionStart` array in `h
 
 Review this specific command in Codex with `/hooks`, then start a fresh session. To remove it, delete only that entry. Update the path and review the change if Plug moves. The script checks the calling pane and enabled provider with the adjacent Plug CLI. It adds the short introduction once at startup. It does not store session IDs, register recovery, or send terminal input. Use `plug --skill` when guidance is unavailable.
 
+For recovery, select the intended conversation in Codex. A terminal can host several loaded conversations. In isolated Codex 0.179.0 runs, returning to a loaded conversation skipped SessionStart. UserPromptSubmit identified it only on the next prompt. SessionEnd reported all three loaded conversations together on exit. Hook order cannot identify which conversation to reopen.
+
 ## Agent views
 
 In the default Layout, show agents in the current Space with the most urgent first. The view follows Space changes and keeps helpers under their parent.

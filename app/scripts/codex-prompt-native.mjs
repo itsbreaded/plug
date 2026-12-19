@@ -16,7 +16,8 @@ const lifecycle = process.argv.includes('--lifecycle');
 const shell = process.argv.includes('--shell');
 assert.ok(!shell || lifecycle, 'Use --shell with --lifecycle');
 assert.ok(!lifecycle || !process.argv.includes('--multiline'));
-const turns = process.argv.includes('--turns');
+const ends = process.argv.includes('--ends');
+const turns = ends || process.argv.includes('--turns');
 assert.ok(!turns || !process.argv.includes('--hooks'));
 const hooks = turns || process.argv.includes('--hooks');
 const managed = process.argv.includes('--managed');
@@ -110,7 +111,7 @@ supports_websockets = false
     packaged: lifecycle ? join(appDir, 'dist', 'Plug-win32-x64', 'Plug.exe') : undefined });
   host = await open();
   for (let i = 0; i < 50 && !fs.existsSync(join(run.appHome, 'automation-v1.json')); i++) await sleep(100);
-  const verifyHook = (hooks || managed) && await reviewFixture(run, host.cdp, invoke, exe, profile, { managed, turns });
+  const verifyHook = (hooks || managed) && await reviewFixture(run, host.cdp, invoke, exe, profile, { managed, turns, ends });
   const pane = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
     cwd: run.workDir, argv: shell ? ['powershell.exe', '-NoLogo', '-NoProfile', '-NoExit'] : [exe, '--no-daemon'],
     focus: true, env: {
@@ -233,9 +234,13 @@ supports_websockets = false
     }
     if (hooks) {
       const resumeById = async (session, prompt) => {
+        const argv = shell ? ['powershell.exe', '-NoLogo', '-NoProfile', '-Command',
+          'codex.cmd --no-daemon resume $env:PLUG_TEST_SESSION $env:PLUG_TEST_FOLLOWUP']
+          : [exe, '--no-daemon', 'resume', session, prompt];
         const resumed = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
-          cwd: run.workDir, argv: [exe, '--no-daemon', 'resume', session, prompt], focus: true,
-          env: { CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only' },
+          cwd: run.workDir, argv, focus: true,
+          env: { CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only',
+            ...(shell && { PLUG_TEST_SESSION: session, PLUG_TEST_FOLLOWUP: prompt }) },
         }));
         await host.cdp.waitFor(`window.__plug.kernel.getState().world.terminals.some(t =>
           t.address === ${JSON.stringify(resumed.terminal)} && t.status?.state === 'done')`,
@@ -254,9 +259,18 @@ supports_websockets = false
         await sleep(250);
         invoke(['pane', 'send-keys', '--pane', resumed.paneId, '--keys', 'enter']);
       };
+      const readEvents = () => fs.readFileSync(join(profile, 'events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+      const local = event => event.terminal === resumed.terminal && event.pane === resumed.paneId;
+      const ended = () => readEvents().filter(event => local(event) && event.source === 'SessionEnd');
       const turn = async (command, prompt) => {
         await send(command);
         await sleep(1500);
+        if (ends) {
+          assert.equal(ended().length, 0, command + ' unexpectedly closed a loaded session');
+          const current = invoke(['agent', 'get', '--pane', resumed.paneId]);
+          assert.equal(current.source, 'osc7501');
+          assert.equal(current.sessionId, null);
+        }
         await send(prompt);
         const matches = () => calls.filter(call => userInput(call).includes(prompt));
         for (const end = Date.now() + 12000; !matches().length && Date.now() < end;) await sleep(100);
@@ -277,8 +291,8 @@ supports_websockets = false
       assert.deepEqual(back.slice(-3), [payload, followup, 'Back to the first fixture.']);
       assert.ok(!back.includes(forkPrompt));
       assert.ok(![payload, followup, forkPrompt, 'Back to the first fixture.'].some(text => fresh.includes(text)));
-      const events = fs.readFileSync(join(profile, 'events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
-      const changes = events.filter(event => event.terminal === resumed.terminal && event.pane === resumed.paneId);
+      const events = readEvents();
+      const changes = events.filter(event => local(event) && event.source !== 'SessionEnd');
       if (turns) {
         assert.equal(changes.length, 4);
         for (const event of changes) {
@@ -298,7 +312,24 @@ supports_websockets = false
       assert.equal(changes[0].session, original);
       for (const event of changes) assert.match(event.session, /^[a-f0-9-]{36}$/);
       assert.equal(new Set(events.map(event => event.session)).size, 4);
-      invoke(['space', 'close', '--space', resumed.spaceId]);
+      if (ends) {
+        // A missing hook must not pass the negative checks. Exit the same process
+        // and require end events for the original, fork and fresh session.
+        assert.equal(ended().length, 0);
+        const ids = [...new Set(changes.map(event => event.session))].sort();
+        assert.equal(ids.length, 3);
+        await send('/exit');
+        await host.cdp.waitFor(`!window.__plug.kernel.getState().world.terminals.some(t =>
+          t.address === ${JSON.stringify(resumed.terminal)} && t.state === 'live')`,
+          { label: 'Codex exited after closing loaded sessions', timeoutMs: 20000 });
+        const closed = ended();
+        assert.deepEqual(closed.map(event => event.session).sort(), ids);
+        assert.ok(closed.every(event => event.reason === 'other' && !event.supplied));
+        checks.sessionEndBeforeNextPrompt = false;
+        checks.loadedSessionsEndedOnExit = closed.length;
+      } else {
+        invoke(['space', 'close', '--space', resumed.spaceId]);
+      }
       const repeat = 'Reopen just the fork.';
       const reopened = await resumeById(changes[1].session, repeat);
       assert.deepEqual(reopened.history.slice(-4), [payload, followup, forkPrompt, repeat]);
@@ -321,7 +352,7 @@ supports_websockets = false
   await new Promise((resolve) => model.close(resolve));
   const report = lifecycle ? (shell ? 'codex-lifecycle-shell' : 'codex-lifecycle')
     : diagnostic ? 'codex-prompt-native-multiline-diagnostic' : multiline ? 'codex-prompt-native-multiline' : 'codex-prompt-native';
-  const file = writeReport(report + (turns ? '-turns' : hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
+  const file = writeReport(report + (ends ? '-ends' : turns ? '-turns' : hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
     runId: run.runId, checks, observed, intact, multiline, diagnostic,
     acceptancePassed: Boolean((!managed || checks.managedRemoval) && (!hooks || checks.forkAndSwitch) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
     refusedByPolicy, version, coreId: core?.manifest.coreId, fixtureRequests: calls.length, matchingRequests,
