@@ -6,6 +6,34 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 
 ---
 
+## Next release scope
+
+These choices concern the next release. Until the owner changes the scope, the accepted decisions remain in effect. See the [delivery register](README.md#delivery-register) for implementation evidence.
+
+### OQ-044 — Assistant coverage
+
+**Status:** Open. D-010 and D-065 require full coverage. D-224 prioritizes Codex.
+
+**Question:** Which assistants must pass end-to-end checks before the next release?
+
+**Proposed default:** Require Codex checks, preserve existing support for other assistants and expand verification as needed. Alternatives include requiring Claude Code alongside Codex or retaining full Herdr coverage.
+
+### OQ-045 — Conversation recovery
+
+**Status:** Open. D-061 and D-096 govern recovery.
+
+**Question:** Can the next release use manual Codex chat selection after a restart, or must it restore the exact chat automatically? Must Hibernate and Wake ship with it?
+
+**Proposed default:** Keep the verified manual picker for this release. Retain automatic conversation recovery and Hibernate/Wake as planned work. Never guess which chat to reopen.
+
+### OQ-046 — Agent automation
+
+**Status:** Open. D-064, D-067 and D-068 govern exceptions and delivery.
+
+**Question:** Should missing automation operations block the release, especially starting an agent in an existing shell and delivering a prompt to a specific conversation?
+
+**Proposed default:** Release the verified operations with explicit capability failures for missing paths. Preserve existing drafts and refuse uncertain targets. Alternatives include requiring safe start and prompt delivery first or keeping full parity as a gate.
+
 ## herdr-core and sharing
 
 ### OQ-043 — Explicit helper tree termination
