@@ -168,18 +168,21 @@ function listen(path, descriptor) {
         return;
       }
     }
-    const bytes = queue[0];
-    if (bytes) {
+    const frame = queue[0];
+    if (frame) {
+      const { bytes } = frame;
       // Bound each nonblocking write to fit the pipe quota even for a full protocol frame.
       if (!WriteFile(handle, bytes, Math.min(bytes.length, buffer.length), count, null)) {
         close(id, connection);
         return;
       }
       connection.buffered -= count[0];
-      if (count[0] === bytes.length) queue.shift();
-      else queue[0] = bytes.subarray(count[0]);
+      if (count[0] === bytes.length) {
+        queue.shift();
+        if (frame.ack) output(`drain ${id}`);
+      } else frame.bytes = bytes.subarray(count[0]);
     }
-    if (connection.closing && queue.length === 0) close(id, connection);
+    if (connection.closing && (!queue.length || Date.now() >= connection.closing)) close(id, connection);
   }
 
   function poll() {
@@ -195,14 +198,15 @@ function listen(path, descriptor) {
 
   input.on('line', (line) => {
     const separator = line.indexOf(' ');
-    const id = line.slice(0, separator);
+    const ack = line.startsWith('+');
+    const id = line.slice(ack ? 1 : 0, separator);
     const connection = connections.get(id);
     if (!connection || connection.closing) return;
     const bytes = Buffer.from(line.slice(separator + 1), 'base64');
-    if (bytes.length === 0) connection.closing = true;
+    if (bytes.length === 0) connection.closing = Date.now() + 5000;
     else if (connection.buffered + bytes.length > maxBuffered || connection.queue.length >= 16) close(id, connection);
     else {
-      connection.queue.push(bytes);
+      connection.queue.push({ bytes, ack });
       connection.buffered += bytes.length;
     }
   });

@@ -474,8 +474,8 @@
   },
   "events.subscribe": {
     "owner": "Event and wait broker",
-    "status": "Partial · shared structure, reorder, sequence and snapshot queue verified",
-    "check": "Verify sustained slow subscribers on both transports, focus changes and agent updates."
+    "status": "Partial · shared structure, reorder and sequence verified. Slow readers tested on Windows and Linux",
+    "check": "Verify focus changes and agent updates."
   },
   "events.wait": {
     "owner": "Event and wait broker",

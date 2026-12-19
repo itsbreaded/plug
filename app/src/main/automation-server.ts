@@ -78,6 +78,7 @@ export class AutomationServer {
       this.helper = child;
       child.stderr.on('data', (data: Buffer) => console.error(`Automation pipe: ${data.toString().trim()}`));
       const peers = new Map<string, Peer>();
+      const drains = new Map<string, () => void>();
       child.once('error', reject);
       child.once('exit', () => {
         this.stop();
@@ -88,12 +89,17 @@ export class AutomationServer {
         const [a, b] = line.split(' ', 2);
         if (!a || !b) return;
         if (a === 'open') {
-          const send = (bytes: Buffer) => {
-            if (!child.stdin.writable || child.stdin.writableLength + bytes.length > maxFrame * 4) return false;
-            child.stdin.write(`${b} ${bytes.toString('base64')}\n`);
+          const send = (bytes: Buffer, drained?: () => void) => {
+            if (!child.stdin.writable || (bytes.length && child.stdin.writableLength + Math.ceil(bytes.length / 3) * 4 > maxFrame * 4)) return false;
+            if (drained) drains.set(b, drained);
+            child.stdin.write(`${drained ? '+' : ''}${b} ${bytes.toString('base64')}\n`);
             return true;
           };
-          peers.set(b, this.peer(send, () => { send(Buffer.alloc(0)); peers.delete(b); }));
+          peers.set(b, this.peer(send, () => { drains.delete(b); send(Buffer.alloc(0)); peers.delete(b); }));
+        } else if (a === 'drain') {
+          const drained = drains.get(b);
+          drains.delete(b);
+          drained?.();
         } else if (a === 'close') {
           peers.get(b)?.close();
           peers.delete(b);
@@ -108,11 +114,14 @@ export class AutomationServer {
   private listenUnix(endpoint: string): Promise<void> {
     return new Promise((resolve, reject) => {
       const listener = net.createServer((socket) => {
-        const peer = this.peer((bytes) => {
+        const peer = this.peer((bytes, drained) => {
           if (socket.destroyed || socket.writableLength + bytes.length > maxFrame) return false;
-          socket.write(bytes);
+          socket.write(bytes, error => { if (!error) drained?.(); });
           return true;
-        }, () => socket.end());
+        }, () => {
+          socket.end();
+          socket.setTimeout(5000, () => socket.destroy());
+        });
         socket.on('data', peer.data);
         socket.on('close', peer.close);
         socket.on('error', peer.close);
@@ -126,27 +135,68 @@ export class AutomationServer {
     });
   }
 
-  private peer(send: (bytes: Buffer) => boolean, end: () => void): Peer {
+  private peer(send: (bytes: Buffer, drained?: () => void) => boolean, end: () => void): Peer {
     let buffer: Buffer | null = null;
     let size = 0;
     let pending: AbortController | null = null;
     let caller: Caller | null = null;
     let closed = false;
+    let ending = false;
+    let deadline: NodeJS.Timeout | undefined;
     const idle = setTimeout(() => close(), 30000);
     const close = () => {
       if (closed) return;
       closed = true;
+      clearTimeout(deadline);
       clearTimeout(idle);
       pending?.abort();
       this.peers.delete(peer);
       end();
     };
+    // Include the in-flight batch in each subscriber's budget until the OS
+    // accepts the bytes. Writing to the shared helper's stdin isn't delivery.
+    const queue: Buffer[] = [];
+    let buffered = 0;
+    let sending = 0;
+    const flush = () => {
+      if (closed || sending || !queue.length) return;
+      sending = queue.length;
+      const bytes = sending === 1 ? queue[0]! : Buffer.concat(queue, buffered);
+      queue.length = 0;
+      if (!send(bytes, () => {
+        buffered -= bytes.length;
+        sending = 0;
+        if (ending && !queue.length) close();
+        else flush();
+      })) close();
+    };
     const write = (reply: Reply) => {
-      if (closed) return;
+      if (closed || ending) return;
       const bytes = Buffer.from(JSON.stringify(reply) + '\n');
+      if (reply.event) {
+        if (sending + queue.length >= 256 || buffered + bytes.length > maxFrame) {
+          ending = true;
+          pending?.abort();
+          // Finish the current write before reporting loss so the final line
+          // cannot be spliced into an incomplete JSON frame.
+          for (const frame of queue) buffered -= frame.length;
+          queue.length = 0;
+          const reason = bytes.length > maxFrame ? 'Event exceeds frame limit' : 'Subscriber fell behind. Take a fresh snapshot.';
+          const error = wireError(new AutomationError('events_lost', reason, undefined, bytes.length <= maxFrame));
+          const final = Buffer.from(JSON.stringify({ v: protocol, id: reply.id, error }) + '\n');
+          queue.push(final);
+          buffered += final.length;
+          deadline = setTimeout(close, 5000);
+        } else {
+          queue.push(bytes);
+          buffered += bytes.length;
+        }
+        flush();
+        return;
+      }
       if (bytes.length > maxFrame) {
         send(Buffer.from(JSON.stringify({ v: protocol, id: reply.id, error: wireError(new AutomationError(
-          reply.event ? 'events_lost' : 'response_too_large', 'Response exceeds frame limit',
+          'response_too_large', 'Response exceeds frame limit',
         )) }) + '\n'));
         close();
       } else if (!send(bytes)) close();
@@ -212,7 +262,7 @@ export class AutomationServer {
       close,
       data: (bytes) => {
         let at = 0;
-        while (!closed && at < bytes.length) {
+        while (!closed && !ending && at < bytes.length) {
           const lf = bytes.indexOf(10, at);
           const next = lf < 0 ? bytes.length : lf;
           const part = bytes.subarray(at, next);

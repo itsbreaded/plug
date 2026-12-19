@@ -18,10 +18,11 @@ let sent = false;
 let sentEffect = false;
 
 function print(reply: Reply) {
-  if (json || reply.event) console.log(JSON.stringify(reply));
+  if (json || reply.event) return process.stdout.write(JSON.stringify(reply) + '\n');
   else if (reply.error) console.error(`${reply.error.code}: ${reply.error.message}`);
   else if (record(reply.result) && typeof reply.result.text === 'string') process.stdout.write(reply.result.text);
   else console.log(JSON.stringify(reply.result, null, 2));
+  return true;
 }
 
 function exitCode(code: string): number {
@@ -175,11 +176,13 @@ async function main() {
     const socket = net.createConnection(target.endpoint);
     const reader = createInterface({ input: socket });
     let complete = false;
+    const resume = () => { if (!complete) reader.resume(); };
     let timer: NodeJS.Timeout | undefined;
     const finish = (error?: unknown) => {
       if (complete) return;
       complete = true;
       clearTimeout(timer);
+      process.stdout.off('drain', resume);
       reader.close();
       socket.destroy();
       const fallback = !sent && error instanceof AutomationError && error.code === 'instance_unavailable' ? offline() : undefined;
@@ -215,7 +218,11 @@ async function main() {
       if (method === 'doctor' && record(reply.result)) {
         reply.result = { ...reply.result, cli: 'reachable', launchContext: process.env.PLUG === '1' && caller.paneId ? 'plug_terminal' : 'external' };
       }
-      print(reply);
+      // Pause input when a piped CLI consumer stalls.
+      if (!print(reply) && reply.event && !socket.isPaused()) {
+        reader.pause();
+        process.stdout.once('drain', resume);
+      }
       if (reply.error) process.exitCode = exitCode(reply.error.code);
       if (!reply.event) finish();
     });
