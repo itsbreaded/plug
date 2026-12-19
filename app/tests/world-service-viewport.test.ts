@@ -36,6 +36,8 @@ interface ServiceInternals {
   on(event: string, listener: (event: Record<string, unknown>) => void): void;
   runTerminal(args: Record<string, unknown>): Promise<{ address: string }>;
   killTerminalQuiet(address: string): Promise<void>;
+  onConnected(hello: { core: { id: string }; version: string }): void;
+  onStatusData(channel: number, payload: Buffer): void;
   onStreamData(channel: number, payload: Buffer): void;
   onStreamClose(channel: number, reason: unknown): void;
 }
@@ -55,6 +57,33 @@ function createService() {
   internals.client = client;
   return { service, internals, client };
 }
+
+describe('core reconnection', () => {
+  it.each(['existing', 'replacement'])('waits for fresh placement before publishing a connected %s core', async id => {
+    const { service, client, internals } = createService();
+    const stale = { address: 't1', id: 't1', machine: null, labels: {}, state: 'live', created_ms: 1,
+      status: { app: 'old', state: 'working' } };
+    Object.assign(service.getSnapshot(), { coreId: 'existing', terminals: [stale] });
+    const seen: string[] = [];
+    service.on('snapshot', world => {
+      if (world.connected) seen.push(world.terminals[0]?.status?.app);
+    });
+    const doc = Promise.withResolvers<unknown>();
+    client.request.mockImplementation(async method => method === 'doc.get' ? doc.promise :
+      { machines: [], terminals: [{ ...stale, created_ms: 2, status: null }] });
+    internals.onConnected({ core: { id }, version: 'fixture' });
+    const polling = service.refresh();
+    internals.onStatusData(1, Buffer.from(JSON.stringify({ method: 'event', params: {
+      type: 'status', terminal: 't1', data: { status: { app: 'fresh', state: 'working' }, status_ms: 20 },
+    } }) + '\n'));
+    expect(service.getSnapshot().connected).toBe(false);
+    expect(seen).toEqual([]);
+    doc.resolve({ value: { spaces: [] } });
+    await polling;
+    expect(seen).toEqual(['fresh']);
+    expect(service.getSnapshot().terminals[0]?.created_ms).toBe(2);
+  });
+});
 
 describe('remote attach preservation', () => {
   it('deduplicates concurrent attaches and preserves a remote grid', async () => {

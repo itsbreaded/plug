@@ -397,9 +397,17 @@ export class WorldService extends EventEmitter {
   private onConnected(hello: CoreHello): void {
     const coreId = typeof hello.core?.id === 'string' ? hello.core.id : null;
     const coreVersion = typeof hello.version === 'string' ? hello.version : null;
+    // A successful hello does not validate the previous terminal list. Only
+    // publish a connected snapshot after the new client has read placement.
+    const replaced = coreId !== this.snapshot.coreId;
+    if (replaced) {
+      this.hasSnapshot = false;
+      this.lastActivity.clear();
+    }
     this.snapshot = {
       ...this.snapshot,
-      connected: true,
+      ...(replaced ? { machines: [], terminals: [], docs: [] } : {}),
+      connected: false,
       coreId,
       coreVersion,
       error: null,
@@ -407,7 +415,6 @@ export class WorldService extends EventEmitter {
     };
     this.log('connected', { coreId, coreVersion });
     this.emit('connection', { connected: true, coreId, coreVersion });
-    this.emitSnapshot();
   }
 
   private bindClient(client: CoreClient): void {
@@ -494,6 +501,7 @@ export class WorldService extends EventEmitter {
       if (this.refreshPromise) {
         this.factsDuringRefresh.set(event.terminal, { ...this.factsDuringRefresh.get(event.terminal), ...facts });
       }
+      if (!this.snapshot.connected) continue;
       const terminal = this.snapshot.terminals.find(t => t.address === event.terminal);
       if (!terminal) continue;
       const next = this.mergeTerminalFacts(terminal, facts);
@@ -643,6 +651,7 @@ export class WorldService extends EventEmitter {
     if (!client?.isConnected) return;
     this.factsDuringRefresh.clear();
     const list = await client.request<RawListResult>('terminal.list', { all: false });
+    if (this.client !== client) return;
     const rawMachines = Array.isArray(list.machines) ? list.machines : [];
     const machines: MachineInfo[] = rawMachines.map((m) => ({
       name: String(m.name),
