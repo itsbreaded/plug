@@ -16,15 +16,19 @@ function reportedAgents(world, machine) {
     if (!terminal || terminal.state === 'finished' || typeof status?.app !== 'string' || !status.app) return;
     results.push({ ...parent, paneId: node.id, terminal: address, harness: status.app,
       state: status.state ?? null, kind: status.kind ?? null, source: 'osc7501',
-      reportedAt: terminal.status_ms ?? null, sessionId: null, fresh: world.connected && !parent.stale,
+      terminalCreatedMs: terminal.created_ms ?? null, turn: terminal.turn ?? null,
+      reportedAt: terminal.status_ms ?? null, sessionId: null,
+      fresh: world.connected && !parent.stale && terminal.state === 'live' && Number.isSafeInteger(terminal.created_ms),
       submit: typeof terminal.raw?.submit === 'string' ? terminal.raw.submit : null,
       pasteGapMs: Number.isSafeInteger(terminal.raw?.paste_gap_ms) ? terminal.raw.paste_gap_ms : null,
       promptAvailable: false, promptUnavailableReason: 'guarded_prompt_transport_unavailable' });
   };
   for (const doc of world.docs) {
     if (machine !== undefined && doc.machine !== machine) continue;
+    const stale = !world.connected || !!doc.error || (doc.machine !== null &&
+      !world.machines.some(entry => entry.name === doc.machine && entry.connected));
     for (const space of doc.spaces) for (const tab of space.tabs) {
-      visit(tab.root, { machine: doc.machine, spaceId: space.id, tabId: tab.id, stale: !!doc.error });
+      visit(tab.root, { machine: doc.machine, spaceId: space.id, tabId: tab.id, stale });
     }
   }
   return results;

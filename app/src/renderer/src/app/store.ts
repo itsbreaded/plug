@@ -37,7 +37,7 @@ import { createPortal } from 'react-dom';
 import type { AppUpdateStatus, HostOperation, PluginDiagnostic, SecretRequest } from '../../../shared/bridge';
 import { PluginHistory } from './plugin-history';
 import { AutomationError } from '../../../shared/automation-error';
-import { record as isAutomationRecord, validate, type RendererCall, type Schema } from '../../../shared/automation';
+import { checkAgent, record as isAutomationRecord, validate, type RendererCall, type Schema } from '../../../shared/automation';
 import { TerminalManager } from '../terminal/terminal-manager';
 import type { LayoutApi, LayoutAppearance } from './api';
 import { directions, neighbor, parseArrangement, type Direction, type PaneRect } from './automation-layout';
@@ -1934,7 +1934,7 @@ export class Kernel {
     this.scheduleViewPersist(source === 'resize');
   }
 
-  private async automation({ method, target, params }: RendererCall, signal: AbortSignal): Promise<unknown> {
+  private async automation({ method, target, params, agent }: RendererCall, signal: AbortSignal): Promise<unknown> {
     if (signal.aborted) throw new AutomationError('cancelled', 'Renderer request was cancelled');
     if (!this.state.ready) throw new AutomationError('unavailable', 'Renderer is starting');
     if (method === 'selection') {
@@ -2033,6 +2033,7 @@ export class Kernel {
       (target.paneId && (!pane || paneAddress(target.machine, pane) !== target.terminal))) {
       throw new AutomationError('target_gone', 'Target no longer matches the renderer');
     }
+    if (agent) checkAgent(this.state.world, target, agent);
     if (method.endsWith('.focus')) {
       if (params.epoch !== undefined && params.epoch !== this.selectionEpoch) return { focused: false, reason: 'selection_changed' };
       if (method === 'space.focus') this.selectSpace(key);

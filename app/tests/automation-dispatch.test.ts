@@ -2,7 +2,7 @@ import type { WorldSnapshot } from '@plug/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { AutomationDispatcher } from '../src/main/automation-dispatch';
 import { WorldService } from '../src/main/world-service';
-import { methods, validate } from '../src/shared/automation';
+import { checkAgent, methods, reportedIdentity, validate } from '../src/shared/automation';
 
 const fixture = () => {
   const service = new WorldService({ pipePath: 'fixture', clipboardReader: async () => ({ hasText: false, text: '', hasImage: false, imagePng: null }) });
@@ -103,13 +103,65 @@ describe('agent.wait', () => {
     const status = { app: 'fixture', state: 'working' };
     f.snapshot.terminals.push({ id: 't1', address: 't1', machine: null, labels: {}, created_ms: 10, state: 'live', status });
     const entry = () => [{ machine: null, spaceId: 's', tabId: 't', paneId: 'p', terminal: 't1',
-      fresh: true, state: status.state, harness: status.app }];
+      terminalCreatedMs: 10, fresh: true, state: status.state, harness: status.app }];
     f.render.mockImplementation(async () => entry());
     const controller = new AbortController();
     const wait = () => f.dispatch('agent.wait', { machine: null, paneId: 'p' }, { ...f.context, signal: controller.signal });
     const changed = () => f.service.emit('snapshot', f.snapshot);
     return { ...f, status, entry, wait, changed, controller };
   }
+
+  it('returns a native error immediately and accepts an explicit error filter', async () => {
+    const f = setup();
+    f.status.state = 'error';
+    validate(methods['agent.wait'].params, { paneId: 'p', until: ['error'] });
+    await expect(f.wait()).resolves.toMatchObject({ state: 'error' });
+  });
+
+  it.each(['agent.get', 'agent.focus', 'agent.explain', 'agent.read'] as const)(
+    'rejects a same-address replacement during %s without acting on it', async method => {
+      const f = setup();
+      f.render.mockImplementationOnce(async () => {
+        f.snapshot.terminals[0].created_ms = 11;
+        return f.entry();
+      });
+      await expect(f.dispatch(method, { machine: null, paneId: 'p' }, f.context))
+        .rejects.toMatchObject({ code: 'target_gone' });
+      expect(f.context.started).not.toHaveBeenCalled();
+      expect(f.render).toHaveBeenCalledTimes(1);
+    });
+
+  it('rejects an old renderer report for a reused terminal address', async () => {
+    const f = setup();
+    f.status.state = 'idle';
+    f.render.mockResolvedValueOnce([{ ...f.entry()[0], terminalCreatedMs: 9 }]);
+    await expect(f.wait()).rejects.toMatchObject({ code: 'target_gone' });
+  });
+
+  it('rejects a peer replacement between resolving the agent and focusing the pane', () => {
+    const f = setup();
+    const target = { machine: 'remote', terminal: 'remote/t1', spaceId: 's', tabId: 't', paneId: 'p' };
+    f.snapshot.terminals.push({ ...f.snapshot.terminals[0], address: 'remote/t1', machine: 'remote' });
+    f.snapshot.machines[0].raw = { id: 'original' };
+    const expected = reportedIdentity(f.snapshot, target)!;
+    expect(expected.peerId).toBe('original');
+    checkAgent(f.snapshot, target, expected);
+    f.snapshot.machines[0].raw = { id: 'replacement' };
+    expect(() => checkAgent(f.snapshot, target, expected)).toThrow('Agent or terminal changed');
+  });
+
+  it('discards a read if the agent changed while the output was in flight', async () => {
+    const f = setup();
+    f.render.mockResolvedValueOnce(f.entry()).mockImplementationOnce(async () => {
+      f.status.app = 'replacement';
+      return { text: 'unrelated output' };
+    });
+    await expect(f.dispatch('agent.read', { machine: null, paneId: 'p', source: 'visible' }, f.context))
+      .rejects.toMatchObject({ code: 'target_gone' });
+    expect(f.render).toHaveBeenLastCalledWith(expect.objectContaining({
+      method: 'pane.read', agent: { coreId: 'core', terminalCreatedMs: 10, harness: 'fixture', peerId: undefined },
+    }), f.context.signal);
+  });
 
   it('rechecks state changes during a provider read without stealing focus', async () => {
     const f = setup();

@@ -232,7 +232,7 @@
   "agent.wait": {
     "owner": "agent.wait",
     "status": "Partial for live program reports",
-    "check": "Immediate and changed states, cancellation, timeout and target replacement. Durable session identity unavailable."
+    "check": "Immediate and changed states including native error, cancellation, timeout and target replacement. Durable session identity unavailable."
   },
   "pane.split": {
     "owner": "WorldService and shared document",

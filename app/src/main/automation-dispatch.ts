@@ -1,7 +1,7 @@
 import { closeTarget } from '../shared/close-target';
 import { EventEmitter } from 'node:events';
 import type { LayoutNode, WorldSnapshot } from '@plug/sdk';
-import { literalTerminalText, methods, providerMethods, protocol, record, validate, type Caller, type Method, type Params, type RendererCall, type Target } from '../shared/automation';
+import { checkAgent, reportedIdentity, type AgentIdentity, literalTerminalText, methods, providerMethods, protocol, record, validate, type Caller, type Method, type Params, type RendererCall, type Target } from '../shared/automation';
 import { AutomationError } from '../shared/automation-error';
 import type { AutomationDispatch } from './automation-server';
 import { listPanes, qualifyAddress } from './doc-tree';
@@ -256,28 +256,31 @@ export class AutomationDispatcher {
     });
   }
 
-  private async waitAgent(target: Resource, params: Params, context: Context, start: WorldSnapshot) {
-    const initial = start.terminals.find(t => t.address === target.terminal);
-    if (!start.coreId || !initial?.status?.app || initial.state !== 'live' || !Number.isSafeInteger(initial.created_ms))
-      throw new AutomationError('unavailable', 'Target has no live program report');
-    const { address, created_ms: created } = initial;
-    const harness = initial.status.app;
-    const coreId = start.coreId;
-    const peer = (world: WorldSnapshot) => {
-      const raw = world.machines.find(m => m.name === target.machine && m.connected)?.raw;
-      return record(raw) ? raw.id : undefined;
-    };
-    const peerId = peer(start);
-    const states = Array.isArray(params.until) && params.until.length ? params.until : ['idle', 'done', 'blocked'];
+  private agentGuard(target: Resource, start: WorldSnapshot) {
+    const identity = reportedIdentity(start, target);
+    if (!identity) throw new AutomationError('unavailable', 'Target has no live program report');
     const validateTarget = (world: WorldSnapshot) => {
-      const t = world.terminals.find(item => item.address === address);
-      if (!world.connected || world.coreId !== coreId || (target.machine && (!peerId || peer(world) !== peerId)) ||
-          t?.state !== 'live' || t.created_ms !== created || t.status?.app !== harness ||
-          !structure(world).panes.some(p => !p.stale && p.machine === target.machine && p.spaceId === target.spaceId &&
+      checkAgent(world, target, identity);
+      if (!structure(world).panes.some(p => !p.stale && p.machine === target.machine && p.spaceId === target.spaceId &&
             p.tabId === target.tabId && p.paneId === target.paneId && p.terminal === target.terminal))
         throw new AutomationError('target_gone', 'The original agent or its placement changed');
-      return t.status?.state;
+      return world.terminals.find(item => item.address === target.terminal)?.status?.state;
     };
+    const report = (entries: unknown) => {
+      const entry = Array.isArray(entries) && entries.find(item => item.machine === target.machine &&
+        item.spaceId === target.spaceId && item.tabId === target.tabId && item.paneId === target.paneId &&
+        item.terminal === target.terminal);
+      if (!entry?.fresh) throw new AutomationError('unavailable', 'Agent report is no longer fresh');
+      if (entry.terminalCreatedMs !== identity.terminalCreatedMs || entry.harness !== identity.harness)
+        throw new AutomationError('target_gone', 'Agent report belongs to another terminal or harness');
+      return entry;
+    };
+    return { validateTarget, report, identity };
+  }
+
+  private async waitAgent(target: Resource, params: Params, context: Context, start: WorldSnapshot) {
+    const { validateTarget, report } = this.agentGuard(target, start);
+    const states = Array.isArray(params.until) && params.until.length ? params.until : ['idle', 'done', 'blocked', 'error'];
     const { signal } = context;
     // Subscribe before reading the provider. Never overlap renderer requests or miss a change during a read.
     let dirty = true;
@@ -305,10 +308,7 @@ export class AutomationDispatcher {
         signal.throwIfAborted();
         if (failure) throw failure;
         const state = validateTarget(this.world.getSnapshot());
-        const entry = Array.isArray(entries) && entries.find(item => item.machine === target.machine &&
-          item.spaceId === target.spaceId && item.tabId === target.tabId && item.paneId === target.paneId &&
-          item.terminal === target.terminal && item.harness === harness);
-        if (!entry?.fresh) throw new AutomationError('unavailable', 'Agent report is no longer fresh');
+        const entry = report(entries);
         if (entry.state === state && states.includes(state)) return entry;
       }
     } finally {
@@ -317,8 +317,8 @@ export class AutomationDispatcher {
     }
   }
 
-  private async read(target: Resource, params: Params, context: Context): Promise<Params> {
-    if (params.source === 'visible') return await this.renderer({ method: 'pane.read', target, params }, context.signal) as Params;
+  private async read(target: Resource, params: Params, context: Context, agent?: AgentIdentity): Promise<Params> {
+    if (params.source === 'visible') return await this.renderer({ method: 'pane.read', target, params, agent }, context.signal) as Params;
     return await this.world.automationTerminal(target, 'read', Number(params.lines ?? 50), context.signal, context.started) as Params;
   }
 
@@ -429,17 +429,24 @@ export class AutomationDispatcher {
         } }, context.signal);
       }
       if (method.startsWith('agent.')) {
+        const guard = target && this.agentGuard(target, world);
         const scoped = target ? { machine: target.machine } : Object.hasOwn(params, 'machine') ? { machine: params.machine } : {};
         const entries = await this.renderer({ method: 'command.invoke', params: {
           owner: 'harness-support', command: 'agent.list', args: scoped,
         } }, context.signal);
         if (method === 'agent.list') return entries;
-        const entry = Array.isArray(entries) && entries.find((item) => item.paneId === target?.paneId && item.terminal === target?.terminal);
-        if (!entry?.fresh) throw new AutomationError('unavailable', 'Target has no fresh program report');
+        if (!guard || !target) throw new AutomationError('target_gone', 'Agent target is unavailable');
+        const state = guard.validateTarget(this.world.getSnapshot());
+        const entry = guard.report(entries);
+        if (entry.state !== state) throw new AutomationError('unavailable', 'Agent state changed during the request');
         if (method === 'agent.get' || method === 'agent.explain') return entry;
-        if (method === 'agent.read') return this.read(target!, params, context);
+        if (method === 'agent.read') {
+          const output = await this.read(target, params, context, guard.identity);
+          guard.validateTarget(this.world.getSnapshot());
+          return output;
+        }
         context.started();
-        return this.renderer({ method: 'pane.focus', params: {}, target }, context.signal);
+        return this.renderer({ method: 'pane.focus', params: {}, target, agent: guard.identity }, context.signal);
       }
       const commands = await this.renderer({ method: 'command.list', params: {} }, context.signal);
       const provider = providerBinding(commands, method);

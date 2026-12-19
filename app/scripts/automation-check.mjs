@@ -465,7 +465,7 @@ try {
   assert.equal(call(['tab', 'close', '--tab', viaPane.tabId]).cleanupFailures.length, 0);
   checks.inheritedCallerAndOutputWait = true;
   const inputFixture = call(['tab', 'create', '--space', space.spaceId, '--focus', '--', process.execPath, '-e',
-    'process.stdout.write(String.fromCharCode(27)+"]7501;state=working:app=fixture"+String.fromCharCode(7));process.stdin.setRawMode(true);process.stdin.on("data",d=>console.log("BYTE:"+d.toString("hex")));console.log("RAW_READY");setTimeout(()=>{},20000)']);
+    'process.stdout.write(String.fromCharCode(27)+"]7501;state=working:app=fixture"+String.fromCharCode(7));process.stdin.setRawMode(true);process.stdin.on("data",d=>{console.log("BYTE:"+d.toString("hex"));if(d.toString()==="fail")process.stdout.write(String.fromCharCode(27)+"]7501;state=error:app=fixture"+String.fromCharCode(7))});console.log("RAW_READY");setTimeout(()=>{},20000)']);
   call(['pane', 'wait-for-output', '--pane', inputFixture.paneId, '--match', 'RAW_READY']);
   await wait(() => {
     const reply = cli(['pane', 'send-text', '--pane', inputFixture.paneId, '--text', 'literal']);
@@ -511,6 +511,14 @@ try {
   await page.evaluate("document.querySelector('.plug-view-clear').click()");
   await wait(() => page.evaluate("!!document.querySelector('.plug-agent-sort') && !!document.querySelector('.plug-agent-row')"), 'restored Agents panel');
   checks.agentView = true;
+  assert.ok(Number.isSafeInteger(agent.terminalCreatedMs));
+  assert.equal(call(['agent', 'focus', '--pane', inputFixture.paneId]).focused, true);
+  assert.match(call(['agent', 'read', '--pane', inputFixture.paneId, '--source', 'visible']).text, /RAW_READY/);
+  call(['pane', 'send-text', '--pane', inputFixture.paneId, '--text', 'fail']);
+  assert.equal(call([...agentWait, '--timeout-ms', '5000']).state, 'error');
+  assert.equal(call([...agentWait, '--until', 'error']).state, 'error');
+  assert.equal(cli([...agentWait, '--until', 'done', '--timeout-ms', '500']).error.code, 'timeout');
+  checks.agentErrorState = true;
   assert.equal(call(['tab', 'close', '--tab', inputFixture.tabId]).cleanupFailures.length, 0);
   checks.terminalInputBytes = true;
   checks.reportedAgentSource = true;
@@ -689,6 +697,10 @@ try {
   assert.equal(peerFacts.terminal, remote.terminal);
   assert.equal(peerFacts.argv.at(-1), remoteInput);
   checks.localAndPeerProcessFacts = true;
+  const remoteAgent = call(['agent', 'get', '--machine', machine, '--pane', remote.paneId]);
+  assert.equal(remoteAgent.state, 'idle');
+  assert.equal(remoteAgent.terminal, remote.terminal);
+  assert.ok(Number.isSafeInteger(remoteAgent.terminalCreatedMs));
   const refused = cli(['agent', 'prompt', '--machine', machine, '--pane', remote.paneId, '--session-id', 'verified-only', '--text', 'remote fixture']);
   assert.equal(refused.error.code, 'unavailable');
   assert.equal(refused.error.details.inputWritten, false);

@@ -1,3 +1,4 @@
+import type { WorldSnapshot } from '@plug/sdk';
 import { providerMethods } from '../../packages/default-bundle/provider-methods';
 export { providerMethods };
 import { AutomationError } from './automation-error';
@@ -132,8 +133,8 @@ export const methods = {
   }, ['source']), 'renderer'),
   'agent.view.clear': method('Clear the local Agents view if its source matches', 'local', null, object({ source: str }), 'renderer'),
   'agent.list': method('List live program-reported agents', 'read', null, object({ machine }), 'provider', resultList),
-  'agent.wait': method('Wait for a reported agent state, defaulting to idle, done or blocked', 'read', 'pane',
-    object({ ...selectors, until: { type: 'array', items: oneOf('working', 'idle', 'done', 'blocked'), maxItems: 4 } }), 'provider'),
+  'agent.wait': method('Wait for a reported agent state, defaulting to idle, done, blocked or error', 'read', 'pane',
+    object({ ...selectors, until: { type: 'array', items: oneOf('working', 'idle', 'done', 'blocked', 'error'), maxItems: 5 } }), 'provider'),
   'agent.get': method('Read a program-reported agent', 'read', 'pane', object(selectors), 'provider'),
   'agent.explain': method('Explain the source of an agent report', 'read', 'pane', object(selectors), 'provider'),
   'agent.focus': method('Focus the Pane of a reported agent', 'local', 'pane', object(selectors), 'provider'),
@@ -163,7 +164,25 @@ export type Method = keyof typeof methods;
 export type Params = Record<string, unknown>;
 export type Caller = { paneId?: string; terminal?: string };
 export type Target = { machine: string | null; spaceId: string; tabId?: string; paneId?: string; terminal?: string | null };
-export type RendererCall = { method: string; params: Params; target?: Target };
+export type AgentIdentity = { coreId: string; peerId?: string; terminalCreatedMs: number; harness: string };
+export type RendererCall = { method: string; params: Params; target?: Target; agent?: AgentIdentity };
+
+export function reportedIdentity(world: WorldSnapshot, target: Target): AgentIdentity | undefined {
+  const t = world.terminals.find(item => item.address === target.terminal);
+  if (!world.connected || !world.coreId || t?.state !== 'live' || typeof t.status?.app !== 'string' || !t.status.app ||
+      typeof t.created_ms !== 'number' || !Number.isSafeInteger(t.created_ms)) return;
+  const peer = target.machine && world.machines.find(m => m.name === target.machine && m.connected)?.raw;
+  const peerId = record(peer) && typeof peer.id === 'string' ? peer.id : undefined;
+  if (target.machine && !peerId) return;
+  return { coreId: world.coreId, peerId, terminalCreatedMs: t.created_ms, harness: t.status.app };
+}
+
+export function checkAgent(world: WorldSnapshot, target: Target, expected: AgentIdentity) {
+  const now = reportedIdentity(world, target);
+  if (!now || now.coreId !== expected.coreId || now.peerId !== expected.peerId ||
+      now.terminalCreatedMs !== expected.terminalCreatedMs || now.harness !== expected.harness)
+    throw new AutomationError('target_gone', 'Agent or terminal changed');
+}
 export type Reply = { v: number; id: string; result?: unknown; error?: { code: string; message: string; retryable: boolean; details?: Params }; event?: string; seq?: number; data?: unknown };
 
 export function record(value: unknown): value is Params {
