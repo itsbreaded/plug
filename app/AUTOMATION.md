@@ -134,7 +134,7 @@ On packaged Windows builds, Gemini stays on manual guidance. The reason `startup
 
 On Windows, `startup_hook_context_ignored` means MastraCode 0.52.3 ran the hook but left its guidance out of the model request. Ask the agent to run `plug --skill`. After `/new`, the first prompt can still report the previous thread ID. Use `/resume` inside MastraCode to pick the conversation yourself.
 
-`resume: "preserve_existing_session"` describes how startup guidance treats a resume. It does not confirm recovery. On local Windows, `recoveryTest` records the harness and core versions tested and whether a conversation or only a shell returned. A null result means no published test for that target. No result guarantees that a particular session will resume. When a kept terminal returns to an idle shell, Session Restoration can show `codex --no-daemon resume` or `claude --resume` based on its last native report. Use Check pane and select the intended conversation yourself.
+`resume: "preserve_existing_session"` describes how startup guidance treats a resume. It does not confirm recovery. On local Windows, `recoveryTest` records the harness and core versions tested and whether a conversation or only a shell returned. The nested `recoveryTest.versions` array covers only releases tested across a core restart. MastraCode 0.52.3 resumed by explicit thread ID but reopened only a shell after restart. A null result means no published test for that target. No result guarantees that a particular session will resume. When a kept terminal returns to an idle shell, Session Restoration can show `codex --no-daemon resume` or `claude --resume` based on its last native report. Use Check pane and select the intended conversation yourself.
 
 ### Screen detection
 

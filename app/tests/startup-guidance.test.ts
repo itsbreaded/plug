@@ -59,16 +59,16 @@ describe('Plug Startup Instructions startup guidance', () => {
       rows(machine).find((entry: { harness: string }) => entry.harness === name);
     expect(row(null, 'gemini')).toMatchObject({ startup: 'manual', version: null, optionalStartup: null,
       reason: 'startup_hook_can_send_without_input' });
-    expect(row(null, 'mastracode')).toMatchObject({ startup: 'manual', version: null, recoveryTest: null,
-      reason: 'startup_hook_context_ignored' });
-    expect(row('peer', 'mastracode').reason).toBe('remote_boundary');
+    expect(row(null, 'mastracode')).toMatchObject({ startup: 'manual', version: null,
+      recoveryTest: { versions: ['0.52.3'], outcome: 'shell_only' }, reason: 'startup_hook_context_ignored' });
+    expect(row('peer', 'mastracode')).toMatchObject({ reason: 'remote_boundary', recoveryTest: null });
     expect(row('peer', 'gemini').reason).toBe('remote_boundary');
     expect(row('peer', 'codex').optionalStartup).toBeNull();
     expect(row(null, 'codex')).toMatchObject({ optionalStartup: { requiresReview: true },
       startup: 'manual', liveReports: 1, version: null,
       recoveryTest: { outcome: 'shell_only' } });
     expect(row(null, 'claude')).toMatchObject({ liveReports: 1,
-      recoveryTest: { version: '2.1.352', outcome: 'shell_only' } });
+      recoveryTest: { version: '2.1.353', versions: ['2.1.353', '2.1.352'], outcome: 'shell_only' } });
     expect(row('peer', 'claude').recoveryTest).toBeNull();
     expect(row(null, 'pi')).toMatchObject({ liveReports: 0, version: 'fixture', versions: ['fixture'], versionSource: 'tested_launcher',
       recoveryTest: { outcome: 'conversation' } });

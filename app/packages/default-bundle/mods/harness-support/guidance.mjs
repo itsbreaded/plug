@@ -1,6 +1,6 @@
 import { introduction } from './introduction.mjs';
 
-const names = { kilo: 'Kilo Code', qwen: 'Qwen Code', claude: 'Claude Code', codex: 'Codex', pi: 'Pi', omp: 'OMP', copilot: 'GitHub Copilot CLI', opencode: 'OpenCode', cursor: 'Cursor Agent', 'antigravity-cli': 'Antigravity CLI', gemini: 'Gemini CLI', kiro: 'Kiro CLI' };
+const names = { mastracode: 'MastraCode', kilo: 'Kilo Code', qwen: 'Qwen Code', claude: 'Claude Code', codex: 'Codex', pi: 'Pi', omp: 'OMP', copilot: 'GitHub Copilot CLI', opencode: 'OpenCode', cursor: 'Cursor Agent', 'antigravity-cli': 'Antigravity CLI', gemini: 'Gemini CLI', kiro: 'Kiro CLI' };
 const paths = {
   kilo: 'kilo.exe or kilo from npm',
   pi: 'pi from npm',
@@ -62,7 +62,7 @@ export function Guidance({ ctx, coverage, setup: Setup }) {
     </div>
     ${verified.length ? html`<div><strong>Recovery tested on Windows</strong>
       <div className="plug-hint">Results with herdr-core ${verified[0].recoveryTest.coreVersion}. Live reports cannot confirm whether a conversation will reopen.</div>
-      ${verified.map(row => html`<div key=${row.harness}><b>${label(row)} ${row.recoveryTest.version}</b>
+      ${verified.map(row => html`<div key=${row.harness}><b>${label(row)} ${row.recoveryTest.versions.join(', ')}</b>
         ${row.recoveryTest.outcome === 'conversation' ? ' restored the conversation.' : ' reopened the shell only.'}</div>`)}
     </div>` : null}
     <div className="plug-hint">For remote panes, run Plug commands locally and select the remote machine.</div>

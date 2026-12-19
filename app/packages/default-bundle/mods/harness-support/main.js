@@ -159,7 +159,8 @@ const windowsRecovery = {
   pi: { version: '1.10.0', outcome: 'conversation' },
   omp: { version: '19.7.0', outcome: 'conversation' },
   codex: { version: '0.179.0', outcome: 'shell_only' },
-  claude: { version: '2.1.352', outcome: 'shell_only' },
+  claude: { version: '2.1.353', versions: ['2.1.353', '2.1.352'], outcome: 'shell_only' },
+  mastracode: { version: '0.52.3', outcome: 'shell_only' },
 };
 
 export function startupCoverage(machine, startup, world) {
@@ -186,7 +187,7 @@ export function startupCoverage(machine, startup, world) {
             launch: 'codex --no-daemon' }
         : null,
       liveReports: connected ? counts.get(harness) ?? 0 : null,
-      recoveryTest: test ? { ...test, coreVersion: '0.1.23', platform: 'win32' } : null,
+      recoveryTest: test ? { ...test, versions: test.versions ?? [test.version], coreVersion: '0.1.23', platform: 'win32' } : null,
       nativeMechanism: automatic?.nativeMechanism ?? null,
       startup: automatic ? 'direct_and_shell' : 'manual',
       resume: automatic ? 'preserve_existing_session' : 'unverified',

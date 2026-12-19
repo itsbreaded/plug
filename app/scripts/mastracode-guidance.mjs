@@ -100,11 +100,15 @@ try {
   const row = coverage.find(item => item.harness === 'mastracode');
   assert.equal(row.startup, 'manual');
   assert.equal(row.reason, 'startup_hook_context_ignored');
+  assert.deepEqual(row.recoveryTest, { version: '0.52.3', versions: ['0.52.3'], platform: 'win32',
+    coreVersion: core.manifest.coreVersion, outcome: 'shell_only' });
+  let placement;
   const launch = async args => {
     const command = [process.execPath, '--require', './isolate.cjs', join(modules, 'mastracode', 'dist', 'cli.js'), ...args];
     const argv = process.argv.includes('--shell') ? ['powershell.exe', '-NoProfile', '-Command',
       '& ' + command.map(arg => "'" + arg.replaceAll("'", "''") + "'").join(' ')] : command;
     const pane = await cdp.evaluate("window.plug.action('space.new'," + JSON.stringify({ name: 'Mastra', folder: cwd, argv }) + ")");
+    placement = { spaceId: pane.spaceId, tabId: pane.tabId, paneId: pane.paneId };
     return pane.terminal.address;
   };
   let address = await launch(['--new']);
@@ -140,9 +144,15 @@ try {
   hc('keys', address, 'down', 'enter');
   await wait('return to first', () => changes().at(-1) === one && screen().includes('fixture-one'));
   assert.deepEqual(changes(), [one, two, one]);
+  const live = () => {
+    const list = JSON.parse(hc('ls', '--json'));
+    return (Array.isArray(list) ? list : list.terminals).map(t => t.address);
+  };
+  assert.ok(live().includes(address));
   hc('send', address, '/exit');
-  await wait('exit', () => reports().some(row => row.hook_event_name === 'SessionEnd'));
-  assert.equal(reports().find(row => row.hook_event_name === 'SessionEnd').session_id, one);
+  // MastraCode starts SessionEnd without awaiting its child. Check that the
+  // actual terminal ended independently of whether the hook ran in time.
+  await wait('exit', () => !live().includes(address));
   const count = reports().length;
   address = await launch(['resume', two]);
   await wait('explicit resume', () => reports().length > count && screen().includes('fixture-two'));
@@ -150,6 +160,60 @@ try {
   assert.ok(screen().includes('Loopback response.'));
   assert.ok(reports().slice(count).some(row => row.hook_event_name === 'SessionStart' && row.session_id === two));
   console.log('Verified MastraCode hook context, delayed thread changes, return and explicit resume.');
+
+  // Keep the explicitly resumed thread active during the core restart.
+  const ends = reports().filter(row => row.hook_event_name === 'SessionEnd');
+  if (ends.length) assert.deepEqual(ends.map(row => row.session_id), [one]);
+  console.log('Confirmed terminal exit. SessionEnd reports:', ends.length);
+  const before = JSON.parse(hc('get', address));
+  assert.equal(before.keep, true);
+  assert.equal(before.cwd, cwd);
+  assert.equal(before.state, 'live');
+  const original = core.manifest.coreId;
+  const starts = reports().filter(r => r.hook_event_name === 'SessionStart').length;
+  await host.close();
+  host = null;
+  assert.equal(JSON.parse(hc('server', 'status')).core.id, original);
+  stopIsolatedCore(run);
+  core = null;
+  core = await startIsolatedCore(run);
+  assert.equal(core.manifest.coreId, original);
+  host = await launchApp(run, { windowState: join(run.runDir, 'window.json') });
+  await host.cdp.waitFor(`(() => {
+    const pane = ${JSON.stringify(placement)};
+    const root = window.__plug?.getState().world.docs.find(doc => doc.machine === null)?.spaces
+      .find(space => space.id === pane.spaceId)?.tabs.find(tab => tab.id === pane.tabId)?.root;
+    return root?.type === 'block' && root.id === pane.paneId &&
+      root.content.terminal === ${JSON.stringify(address)};
+  })()`, { label: 'original MastraCode pane after restart' });
+  await wait('shell leader', () => {
+    const t = JSON.parse(hc('get', address));
+    return t.pid && t.foreground?.pid === t.pid;
+  });
+  const after = JSON.parse(hc('get', address));
+  assert.deepEqual(live(), [address], 'no duplicate launch or revival of exited conversation');
+  assert.notEqual(after.pid, before.pid);
+  assert.equal(after.created_ms, before.created_ms);
+  assert.equal(after.cwd, cwd);
+  assert.match(after.foreground.name, /^(pwsh|powershell)\.exe$/i);
+  assert.equal(after.status?.app, undefined);
+  assert.equal(reports().filter(r => r.hook_event_name === 'SessionStart').length, starts);
+  console.log('Verified shell fallback in the original pane and folder.');
+  const ui = host.cdp;
+  await ui.evaluate("window.__plug.kernel.getApi().openOverlay('settings:plugins'); true");
+  const info = "document.querySelector('[data-plugin-id=harness-support] .plug-plugin-info-button')";
+  await ui.waitFor('!!' + info);
+  await ui.evaluate(info + '.click()');
+  const dialog = "document.querySelector('dialog.plug-plugin-info[open]')";
+  await ui.waitFor(dialog + "?.innerText.includes('MastraCode 0.52.3 reopened the shell only.')");
+  for (const width of [1280, 440]) {
+    await ui.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
+    await ui.evaluate(dialog + ".querySelector('.plug-modal-body').scrollTop = 10000");
+    await sleep(150);
+    assert.ok(await ui.evaluate(dialog + ".querySelector('.plug-modal-body').scrollWidth <= " +
+      dialog + ".querySelector('.plug-modal-body').clientWidth"));
+    await ui.screenshot(join(run.screensDir, 'recovery-' + width + '.png'));
+  }
 } finally {
   try { await host?.close(); } finally { if (core) stopIsolatedCore(run); model.close(); }
 }
