@@ -14,6 +14,19 @@ export function previewLayout(ctx, name, result, save) {
       function Controls({ button }) {
         const [open, setOpen] = R.useState(false);
         const handle = R.useRef(null);
+        const hideTimer = R.useRef(null);
+        function reveal() {
+          clearTimeout(hideTimer.current);
+          setOpen(true);
+        }
+        function leave(event) {
+          if (event.pointerType !== 'mouse') return;
+          const tray = event.currentTarget;
+          clearTimeout(hideTimer.current);
+          hideTimer.current = setTimeout(() => {
+            if (!tray.matches(':hover, :focus-within')) setOpen(false);
+          }, 350);
+        }
         R.useEffect(() => {
           if (!open) return;
           const tray = handle.current.parentElement;
@@ -28,6 +41,7 @@ export function previewLayout(ctx, name, result, save) {
           document.addEventListener('pointerdown', dismiss, true);
           document.addEventListener('keydown', dismiss, true);
           return () => {
+            clearTimeout(hideTimer.current);
             document.removeEventListener('pointerdown', dismiss, true);
             document.removeEventListener('keydown', dismiss, true);
           };
@@ -64,6 +78,8 @@ export function previewLayout(ctx, name, result, save) {
             :is([data-region="tabs"],[data-region="sidebar-top"]) :is(button,input,[role="button"],[style*="cursor:"]) { -webkit-app-region:no-drag; }
             [data-region="desktop"] ~ [data-region="main"] { padding-top:38px !important; -webkit-app-region:drag; }
             [data-region="desktop"] ~ [data-region="main"] > * { -webkit-app-region:no-drag; }
+            /* Electron can intercept mouse events over a draggable title region underneath the flyout. */
+            body:has([data-preview-actions]) :is([data-region="tabs"],[data-region="sidebar-top"],[data-region="desktop"] ~ [data-region="main"]) { -webkit-app-region:no-drag; }
             [data-layout-preview] { position:fixed; top:0; left:50%; transform:translateX(-50%); z-index:90; -webkit-app-region:no-drag; }
             [data-preview-handle] { display:block; position:relative; width:100px; height:10px; margin:auto; border:0; padding:0; background:transparent; cursor:pointer; }
             [data-preview-handle]::after { content:''; position:absolute; inset:0 6px auto; height:3px; background:var(--plug-accent); border-radius:0 0 4px 4px; }
@@ -83,14 +99,12 @@ export function previewLayout(ctx, name, result, save) {
               'data-layout-preview': name,
               role: 'group',
               'aria-label': 'Preview · ' + name,
-              onPointerEnter: () => setOpen(true),
-              onPointerLeave: (e) => {
-                if (e.pointerType === 'mouse' && !e.currentTarget.contains(document.activeElement))
-                  setOpen(false);
-              },
-              onFocus: () => setOpen(true),
+              onPointerEnter: reveal,
+              onPointerLeave: leave,
+              onFocus: reveal,
               onBlur: (e) => {
-                if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+                if (!e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(':hover'))
+                  setOpen(false);
               },
             },
             h('button', {
@@ -98,8 +112,10 @@ export function previewLayout(ctx, name, result, save) {
               'data-preview-handle': '',
               'aria-label': 'Layout preview actions · ' + name,
               'aria-expanded': open,
-              onMouseDown: (e) => e.preventDefault(),
-              onClick: () => setOpen(true),
+              onClick: () => {
+                handle.current.focus();
+                reveal();
+              },
             }),
             open &&
               h(

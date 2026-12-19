@@ -70,6 +70,8 @@ The installed Files & Git package checked on 2026-12-18 differs from a90e453 in 
 
 ### Editable import exercise
 
+D-191 pointer follow-up. The earlier exercise clicked through JavaScript. In isolated run `plug-import-mxtp2inw-euv0l`, overshooting the popup by four pixels for 60 ms removed Exit before the pointer returned. Run `plug-import-mxtp34ue-xs89w` tested a 350 ms dismissal delay, re-entry, a 450 ms pause on the target and CDP mouse press and release on Exit and Import. Clicking the handle also held it open through pointer departure. The preview disables window dragging under the open popup. CDP tests renderer input only.
+
 D-191 supersedes the D-189 placement below. In isolated run `plug-import-mxtid6hi-bqlel`, [the import exercise](../../app/scripts/mod-import.mjs) opened the top-center handle by hover, click and focus. Pointer departure, outside press and Escape dismissed it. Multiagent Jira kept the search row and the handle worked with the sidebar folded. Screenshots show collapsed and open states at 1280 and 680 px. Terminals and Win98 also opened the same controls and exited.
 
 D-189. In isolated run `plug-import-mxthy6qa-euw8l`, Multiagent Jira began at the top edge. The search palette opened and the preview icons moved on sidebar fold and return. Exit and Import worked. Screenshots at 1280 and 680 px show the search row and window buttons. The recovery fixture intentionally leaves an error toast. Terminals and Win98 passed hit testing and exit without a search row. Win98 reserves room above desktop shortcuts and the terminal caption. Other layouts without recognized regions use a floating group that may overlap custom content.

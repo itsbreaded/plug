@@ -119,6 +119,27 @@ try {
     await wait(dock + '===' + (compact - 16));
   }
   const moveTo = (x, y) => cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  async function clickPreview(action) {
+    const target = "q('[data-" + action + "-preview]')";
+    const { x, y, bottom } = await ev(`(()=>{
+      const r=${target}.getBoundingClientRect();
+      return {x:r.left+r.width/2,y:r.top+r.height/2,bottom:q('[data-layout-preview]').getBoundingClientRect().bottom};
+    })()`);
+    // A fast diagonal move can briefly overshoot the flyout.
+    await moveTo(x, bottom + 4);
+    await sleep(60);
+    await moveTo(x, y);
+    await sleep(450);
+    assert.ok(
+      await ev(`${target}?.contains(document.elementFromPoint(${x},${y}))`),
+      action + ' must stay clickable',
+    );
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await cdp.send('Input.dispatchMouseEvent', {
+        type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1,
+      });
+    }
+  }
   const reveal = async () => {
     const x = await ev('innerWidth/2');
     await moveTo(x, 2);
@@ -153,7 +174,10 @@ try {
       await wait("!q('[data-preview-actions]')");
       await ev("q('[data-preview-handle]').click()");
       await wait("!!q('[data-preview-actions]')");
-      await ev("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");
+      await moveTo(50, 200);
+      await sleep(450);
+      assert.ok(await ev("!!q('[data-preview-actions]')"));
+      await ev("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));document.activeElement.blur()");
       await wait("!q('[data-preview-actions]')");
       await ev("q('[data-preview-handle]').focus()");
       await wait("!!q('[data-exit-preview]')");
@@ -191,7 +215,7 @@ try {
     }
     if (mode === 'import') {
       await reveal();
-      await ev("q('[data-import-preview]').click()");
+      await clickPreview('import');
       await wait("q('[data-import-preview]')?.innerText==='Imported'");
     } else {
       for (const width of [1280, 680]) {
@@ -210,7 +234,7 @@ try {
       }
     }
     await reveal();
-    await ev("q('[data-exit-preview]').click()");
+    await clickPreview('exit');
     await wait("!!q('.plug-shell')&&!q('[data-layout-preview]')");
     await wait('api.getState().themeId===' + JSON.stringify(before.theme));
     await settings();
@@ -231,7 +255,7 @@ try {
     }
     await cdp.screenshot(join(run.screensDir, name + '-controls.png'));
     await reveal();
-    await ev("q('[data-exit-preview]').click()");
+    await clickPreview('exit');
     await wait("!!q('.plug-shell')&&!q('[data-layout-preview]')");
     await settings();
   }
