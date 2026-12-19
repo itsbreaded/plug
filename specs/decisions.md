@@ -243,3 +243,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-237 | 2026-12-19 | [Detached plugin title bars](README.md#input-and-panel-contracts) inherit the active Plug theme and match the main window. Apply this in the shared window host. | Owner |
 | D-238 | 2026-12-19 | Merge Git into [Files & Git](README.md#files--git-panel-commands-and-settings) and enable the entire plugin by default. Register its preferences in Plug Settings. Supersedes the separate plugin and opt-in defaults in D-138 and D-212. | Owner |
 | D-239 | 2026-12-19 | Keep the [Files & Git session](README.md#files--git-panel-commands-and-settings) cached across hide and reopen. Disabling or reloading the plugin releases the session. | Owner |
+| D-240 | 2026-12-19 | Standardize [detached plugin windows](README.md#input-and-panel-contracts) across plugins, including Files & Git. Match the main window's themed scrollbar appearance and behavior. | Owner |

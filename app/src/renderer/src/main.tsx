@@ -5,28 +5,6 @@ import { createLayoutApi } from './app/api';
 import { KernelRoot } from './app/Kernel';
 import { Kernel } from './app/store';
 
-// Modern overlay scrollbars: the thumb is painted only while the pointer is over the scroll area
-// (:hover in CSS) or briefly after a scroll event adds .plug-scrolling.
-const scrollTimers = new WeakMap<Element, number>();
-window.addEventListener(
-  'scroll',
-  (event) => {
-    const target = event.target;
-    const element = target instanceof Element ? target : document.documentElement;
-    element.classList.add('plug-scrolling');
-    const previous = scrollTimers.get(element);
-    if (previous !== undefined) window.clearTimeout(previous);
-    scrollTimers.set(
-      element,
-      window.setTimeout(() => {
-        element.classList.remove('plug-scrolling');
-        scrollTimers.delete(element);
-      }, 800),
-    );
-  },
-  true,
-);
-
 const container = document.getElementById('root');
 if (!container) throw new Error('missing #root container');
 

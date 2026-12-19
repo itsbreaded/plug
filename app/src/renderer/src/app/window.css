@@ -1,0 +1,58 @@
+body {
+  background: var(--plug-background, #0b0f14);
+  color: var(--plug-foreground, #e6edf3);
+  font-family: var(--plug-font-ui);
+  font-size: 13px;
+}
+
+input, textarea, select, button {
+  accent-color: var(--plug-accent);
+}
+
+select option, select optgroup {
+  background: var(--plug-raised);
+  color: var(--plug-foreground);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* One themed overlay scrollbar treatment for every scrollable child surface. */
+*::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+  background: transparent;
+}
+
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+  min-height: 32px;
+  transition: background-color 0.16s ease;
+}
+
+*:hover::-webkit-scrollbar-thumb,
+*.plug-scrolling::-webkit-scrollbar-thumb {
+  background-color: var(--plug-scrollbar);
+}
+
+*::-webkit-scrollbar-thumb:hover,
+*::-webkit-scrollbar-thumb:active {
+  background-color: var(--plug-scrollbar-hover);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}

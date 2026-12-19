@@ -52,6 +52,8 @@ try {
         'status.right': {
           render(ctx) {
             const [draft, setDraft] = ctx.React.useState('Plan');
+            const panel = ctx.useDetachedWindow({ title: 'Panel', onNativeClose: () => window.nativeCloses++ });
+            window.panel = panel;
             const [popup, setPopup] = ctx.React.useState(null);
             const open = () => {
               const win = ctx.openWindow({ title: 'Review' });
@@ -104,6 +106,27 @@ try {
   assert.ok(await cdp.evaluate("!window.popup.require && !window.popup.plug"));
   await cdp.evaluate("window.popup.document.querySelector('button').click()");
   await wait("window.popup.document.body.innerText === 'Reviewed'");
+  // A basic plugin gets the same document defaults and scroll feedback without loading Layout CSS.
+  await cdp.evaluate(`{
+    const scroller = popup.document.createElement('div');
+    scroller.id = 'window-scroll';
+    scroller.style.cssText = 'height:60px; overflow:auto';
+    scroller.innerHTML = '<div style="height:600px"><input type="checkbox"></div>';
+    popup.document.body.append(scroller);
+    scroller.scrollTop = 100;
+  }`);
+  const scroller = "popup.document.getElementById('window-scroll')";
+  assert.equal(await cdp.evaluate("popup.getComputedStyle(" + scroller + ", '::-webkit-scrollbar').width"), '11px');
+  await wait(scroller + ".classList.contains('plug-scrolling')");
+  assert.ok(await cdp.evaluate(`(() => {
+    const button = popup.getComputedStyle(popup.document.querySelector('button'));
+    const input = popup.getComputedStyle(popup.document.querySelector('input'));
+    return button.fontFamily === getComputedStyle(document.body).fontFamily &&
+      button.boxSizing === 'border-box' && input.accentColor !== 'auto' &&
+      popup.getComputedStyle(popup.document.documentElement).colorScheme === getComputedStyle(document.documentElement).colorScheme;
+  })()`));
+  await wait('!' + scroller + ".classList.contains('plug-scrolling')");
+  await cdp.evaluate(scroller + '.remove()');
   const chrome = 'window.popup.document.body.shadowRoot';
   const caption = chrome + "?.querySelector('.plug-window-caption')";
   await wait(caption + "?.textContent === 'Review'");
@@ -126,6 +149,16 @@ try {
   await cdp.evaluate(controls + '[2].click()');
   await wait("document.querySelector('#review')?.innerText === 'Reviewed'");
   assert.equal(await cdp.evaluate(`(async () => (await plug.windowToggleMaximize(${JSON.stringify(frame)})).ok)()`), false);
+  await cdp.evaluate("window.nativeCloses = 0; window.firstPanel = panel.open(); true");
+  await wait("panel.child === firstPanel");
+  assert.ok(await cdp.evaluate("panel.open() === firstPanel"));
+  await cdp.evaluate('panel.close()');
+  await wait("firstPanel.closed && !panel.child");
+  assert.equal(await cdp.evaluate('nativeCloses'), 0);
+  await cdp.evaluate("window.nextPanel = panel.open(); true");
+  await wait("panel.child === nextPanel && nextPanel !== firstPanel");
+  await cdp.evaluate("nextPanel.close()");
+  await wait("nativeCloses === 1 && !panel.child");
   // Block only the initial entry URL. Chromium caches the failed import by URL.
   const attempts = [];
   const intercept = event => {

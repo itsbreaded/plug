@@ -44,9 +44,8 @@ import type { LayoutApi, LayoutAppearance } from './api';
 import { directions, neighbor, parseArrangement, type Direction, type PaneRect } from './automation-layout';
 import { PluginLifetime, waitForPluginRetirement } from './plugin-lifetime';
 import { openPluginProcess } from './plugin-process';
-import { applyTheme, FALLBACK_THEME, shiftThemeHue, themeCssVariables, validateTheme } from './theme';
-import { mountWindowChrome } from './TitleBar';
-import { installTooltips } from './tooltip';
+import { applyTheme, FALLBACK_THEME, shiftThemeHue, validateTheme } from './theme';
+import { pluginWindows } from './plugin-windows';
 import {
   type ActiveContext,
   type SpaceEntry,
@@ -1076,38 +1075,7 @@ export class Kernel {
       React: api.React,
       html: api.html,
       createPortal,
-      openWindow: ({ title = pluginId, width = 800, height = 600 } = {}) => {
-        signal.throwIfAborted();
-        const frame = 'plug-panel-' + crypto.randomUUID();
-        const child = window.open(
-          'about:blank',
-          frame,
-          `popup,width=${Math.round(width)},height=${Math.round(height)}`,
-        );
-        if (!child) throw new Error('Could not open plugin window');
-        child.document.title = title;
-        const disposeTooltips = installTooltips(child);
-        let windowTheme: ThemeTokens | undefined;
-        const syncWindowTheme = () => {
-          if (windowTheme === this.state.theme) return;
-          windowTheme = this.state.theme;
-          for (const [key, value] of Object.entries(themeCssVariables(windowTheme))) {
-            child.document.documentElement.style.setProperty(key, value);
-          }
-        };
-        syncWindowTheme();
-        const disposeChrome = mountWindowChrome(child, frame);
-        const unsubscribe = this.subscribe(syncWindowTheme);
-        const close = () => child.close();
-        signal.addEventListener('abort', close, { once: true });
-        child.addEventListener('pagehide', () => {
-          signal.removeEventListener('abort', close);
-          unsubscribe();
-          disposeChrome();
-          disposeTooltips();
-        }, { once: true });
-        return child;
-      },
+      ...pluginWindows(pluginId, signal, () => this.state.theme, this.subscribe),
       host: {
         pickDirectory: (purpose = 'default') => call({ kind: 'pickDirectory', pluginId, purpose }),
         openExternal: (url) => call({ kind: 'openExternal', url }),

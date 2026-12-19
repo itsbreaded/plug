@@ -249,9 +249,9 @@ To support [plugin pane automation](AUTOMATION.md#plugin-panes), a Layout can ex
 
 Set `searchIcon: "file"` on a `workspace.right` panel to request a file button beside Settings. The default Layout moves the first matching tool there and keeps other tools in the toolbar.
 
-Windows from `ctx.openWindow()` inherit Plug's live theme and title bar. Render into `child.document.body` as usual. Use the available body height for full-height panels and set `child.document.title` to update the caption.
+Use the [detached view helpers](#detached-views) for native windows with Plug's live theme and title bar. Render into `child.document.body` as usual. Use the available body height for full-height panels and set `child.document.title` to update the caption.
 
-A plugin command can call `ctx.views.openWorkspace(contributionId, itemId?)` to reveal its own right panel. It returns false if the Layout cannot open it. The default Layout provides `placement.dock.setDetached`. Pass a focus callback to retain the mounted panel while its UI renders in a child window. Pass null to dock again, or null and false when disposing the detached view. The plugin owns the child window and its close behavior.
+A plugin command can call `ctx.views.openWorkspace(contributionId, itemId?)` to reveal its own right panel. It returns false if the Layout cannot open it. The default Layout provides `placement.dock.setDetached`. Pass a focus callback to retain the mounted panel while its UI renders in a child window. Pass null to dock again, or null and false when disposing the detached view. The plugin decides when to restore the dock.
 
 A `workspace.right` panel can supply a pure synchronous `items(ctx)` function returning
 `{id, title, detail?}` entries for separate buttons. Use stable IDs unique within the panel.
@@ -525,9 +525,9 @@ Missing assets identify the requested package file when the module loader can at
 
 ### Detached views
 
-A plugin chooses its own window controls, content and state. The following panel moves its editor
-into a native window and returns it on close. Keeping the draft in the parent preserves edits.
-The child has its own document and styles. Use `ctx.api.useTheme()` for theme-aware content.
+Use `ctx.useDetachedWindow({ title, width, height, onNativeClose })` in a React panel. It owns one window per hook. Calling `open()` again focuses the existing window. The hook clears `child` on close and closes the window on unmount. Use `onNativeClose` to restore a dock when the user closes the window. Calling `close()` yourself skips that callback.
+
+Keep state in the mounted panel and move the content through a portal.
 
 ```js
 export default {
@@ -535,16 +535,11 @@ export default {
     'sidebar.extra': {
       render(ctx) {
         const { React, html } = ctx;
-        const [win, setWin] = React.useState(null);
         const [draft, setDraft] = React.useState('');
-        React.useEffect(() => () => win?.close(), [win]);
-        const open = () => {
-          const child = ctx.openWindow({ title: 'Review', width: 700, height: 500 });
-          child.addEventListener('pagehide', () => setWin(null), { once: true });
-          setWin(child);
-        };
+        const { child, open, close } = ctx.useDetachedWindow({ title: 'Review', width: 700, height: 500 });
         const editor = html`<textarea value=${draft} onChange=${e => setDraft(e.target.value)} />`;
-        return win ? ctx.createPortal(editor, win.document.body)
+        return child
+          ? ctx.createPortal(html`<div><button onClick=${close}>Dock</button>${editor}</div>`, child.document.body)
           : html`<div><button onClick=${open}>Pop out</button>${editor}</div>`;
       },
     },
@@ -552,10 +547,10 @@ export default {
 };
 ```
 
-Windows close when their plugin instance unloads. To restore a window after reload, save its
-state and reopen it during activation. A service can also use the child document directly.
+For services or multiple independent windows use `ctx.openWindow({ title, width, height })`. Each call returns a new Window. All windows close when the owning plugin unloads.
 
-The default bundle intentionally ships no plugin; browser/plugin examples live in `packages/mod-template/`.
+Both APIs supply the same title bar, tooltips, theme variables, native color scheme, scrollbars, typography and form defaults. Layout styles stay in the main document. Include plugin styles with your content. For a shadow root, create any constructed stylesheet with its own `ownerDocument.defaultView.CSSStyleSheet`. Chromium forbids sharing one across documents.
+
 To add a bundled plugin without touching the kernel, copy the template into
 `app/packages/default-bundle/mods/<id>/`, restart packaging/build or let the watcher pick it up in a
 running app; it appears in Settings → Plugins and can be disabled like any user plugin.

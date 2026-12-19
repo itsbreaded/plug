@@ -54,9 +54,6 @@
   margin: 0;
   padding-top: var(--plug-titlebar-height, 38px) !important;
   height: 100vh;
-  font: 13px var(--plug-font-ui);
-  color: var(--plug-foreground);
-  background: var(--plug-background);
 }
 
 :host .plug-titlebar {

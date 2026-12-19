@@ -221,10 +221,14 @@ export function themeCssVariables(theme: ThemeTokens): Record<string, string> {
   return vars;
 }
 
-export function applyTheme(theme: ThemeTokens): void {
-  const root = document.documentElement;
+export function applyWindowTheme(doc: Document, theme: ThemeTokens): void {
+  const root = doc.documentElement;
   for (const [key, value] of Object.entries(themeCssVariables(theme))) root.style.setProperty(key, value);
   root.style.colorScheme = theme.colorScheme ?? 'normal';
+}
+
+export function applyTheme(theme: ThemeTokens): void {
+  applyWindowTheme(document, theme);
   document.body.style.background = theme.background;
   document.body.style.color = theme.foreground;
 }

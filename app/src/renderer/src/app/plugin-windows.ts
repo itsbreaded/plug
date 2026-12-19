@@ -1,0 +1,84 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { PluginContext, ThemeTokens } from '@plug/sdk';
+import { applyWindowTheme } from './theme';
+import { mountWindowChrome } from './TitleBar';
+import { installWindowInteractions } from './window-interactions';
+import windowCss from './window.css?inline';
+
+export function pluginWindows(
+  pluginId: string,
+  signal: AbortSignal,
+  theme: () => ThemeTokens,
+  subscribe: (sync: () => void) => () => void,
+): Pick<PluginContext, 'openWindow' | 'useDetachedWindow'> {
+  const openWindow: PluginContext['openWindow'] = ({ title = pluginId, width = 800, height = 600 } = {}) => {
+    signal.throwIfAborted();
+    const frame = 'plug-panel-' + crypto.randomUUID();
+    const child = window.open('about:blank', frame, 'popup,width=' + Math.round(width) + ',height=' + Math.round(height));
+    if (!child) throw new Error('Could not open plugin window');
+    const doc = child.document;
+    doc.title = title;
+    const style = doc.createElement('style');
+    style.textContent = windowCss;
+    doc.head.append(style);
+    let current: ThemeTokens | undefined;
+    function syncTheme() {
+      const next = theme();
+      if (current === next) return;
+      current = next;
+      applyWindowTheme(doc, next);
+    }
+    syncTheme();
+    const disposeInteractions = installWindowInteractions(child);
+    const disposeChrome = mountWindowChrome(child, frame);
+    const unsubscribe = subscribe(syncTheme);
+    const close = () => child.close();
+    signal.addEventListener('abort', close, { once: true });
+    child.addEventListener('pagehide', () => {
+      signal.removeEventListener('abort', close);
+      unsubscribe();
+      disposeChrome();
+      disposeInteractions();
+    }, { once: true });
+    return child;
+  };
+
+  return {
+    openWindow,
+    useDetachedWindow({ onNativeClose, ...options } = {}) {
+      const [child, setChild] = useState<Window | null>(null);
+      const current = useRef<Window | null>(null);
+      const notify = useRef(onNativeClose);
+      useLayoutEffect(() => { notify.current = onNativeClose; });
+      function release() {
+        const popup = current.current;
+        current.current = null;
+        popup?.close();
+      }
+      useLayoutEffect(() => release, []);
+      return {
+        child,
+        open() {
+          if (current.current && !current.current.closed) {
+            current.current.focus();
+            return current.current;
+          }
+          const popup = openWindow(options);
+          current.current = popup;
+          popup.addEventListener('pagehide', () => {
+            if (current.current !== popup || signal.aborted) return;
+            current.current = null;
+            setChild(null);
+            notify.current?.();
+          }, { once: true });
+          setChild(popup);
+          return popup;
+        },
+        close() {
+          release();
+          setChild(null);
+        },
+      };
+    },
+  };
+}

@@ -186,6 +186,41 @@ try {
   assert.equal(bottom.top + bottom.height, bottom.total);
   assert.equal(bottom.gap, 8); // Intentional bottom padding.
   await cdp.evaluate(tree + '.scrollTop = 0');
+  await palette('Detach Window');
+  await wait(external(tree));
+  const treeWindow = await connectDetached();
+  try {
+    const list = external(tree);
+    const thumb = "filesChild.getComputedStyle(" + list + ", '::-webkit-scrollbar-thumb')";
+    const scrollbar = "filesChild.getComputedStyle(" + list + ", '::-webkit-scrollbar')";
+    const scheme = "getComputedStyle(document.documentElement).colorScheme";
+    const childScheme = "filesChild.getComputedStyle(filesChild.document.documentElement).colorScheme";
+    for (const [width, theme, offset] of [[1280, 'light', 2400], [680, 'dark', 4800]]) {
+      await treeWindow.send('Emulation.setDeviceMetricsOverride', { width, height: 760, deviceScaleFactor: 1, mobile: false });
+      await cdp.evaluate("window.__plug.setSettings({theme:" + JSON.stringify(theme) + "})");
+      await wait(scheme + ' === ' + JSON.stringify(theme) + ' && ' + childScheme + ' === ' + scheme);
+      await wait(list + '.scrollHeight > ' + offset + ' + ' + list + '.clientHeight && ' + list + '.childElementCount > 20');
+      await treeWindow.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+      await cdp.evaluate('(' + list + ').scrollTop = ' + offset);
+      await wait(list + ".classList.contains('plug-scrolling')");
+      assert.equal(await cdp.evaluate(scrollbar + '.width'), '11px');
+      const color = await cdp.evaluate(`(() => {
+        const probe = document.createElement('div');
+        probe.style.backgroundColor = 'var(--plug-scrollbar)';
+        document.body.append(probe);
+        const value = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return value;
+      })()`);
+      await wait(thumb + '.backgroundColor === ' + JSON.stringify(color));
+      await treeWindow.screenshot(join(run.screensDir, 'detached-scroll-' + width + '.png'));
+      await wait('!' + list + ".classList.contains('plug-scrolling')");
+    }
+  } finally { treeWindow.close(); }
+  await palette('Dock Window');
+  await wait(tree);
+  await wait('window.filesChild.closed');
+  console.log('PASS: detached Source Control scrollbars follow the main theme at full and narrow widths');
   const click = async id => {
     await wait(select(id));
     await cdp.evaluate(select(id) + '.click()');

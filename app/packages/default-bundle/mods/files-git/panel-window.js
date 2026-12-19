@@ -1,17 +1,13 @@
 // The session and its models stay in Panel. Only the rendered controls move.
 export function usePanelWindow(ctx, host, target, view, hidden) {
-  const { useLayoutEffect, useRef, useState } = ctx.React;
-  const [child, setChild] = useState(null);
-  const current = useRef(null);
+  const { useLayoutEffect, useRef } = ctx.React;
+  const { child, open, close } = ctx.useDetachedWindow({
+    title: 'Files & Git', width: 960, height: 760,
+    onNativeClose: () => target.dock.current?.setDetached(null, true),
+  });
   const pending = useRef([]);
-
   useLayoutEffect(() => () => {
-    const popup = current.current;
-    current.current = null;
-    if (popup) {
-      target.dock.current?.setDetached?.(null, false);
-      popup.close();
-    }
+    if (target.panelWindow?.child) target.dock.current?.setDetached?.(null, false);
   }, []);
 
   useLayoutEffect(() => {
@@ -21,35 +17,26 @@ export function usePanelWindow(ctx, host, target, view, hidden) {
       else if (target.spaceKey) pending.current.push(action);
     }
     function focus() {
-      current.current?.focus();
+      child?.focus();
       send('focus');
     }
     function attach(restore = true) {
-      const popup = current.current;
-      if (!popup) return;
-      current.current = null;
       dock.setDetached(null, restore);
-      setChild(null);
-      if (!popup.closed) popup.close();
+      close();
     }
     function detach() {
-      if (current.current) return focus();
+      if (child) return focus();
       if (!dock?.setDetached) throw Error('This layout cannot detach panels');
-      const popup = ctx.openWindow({ title: 'Files & Git', width: 960, height: 760 });
+      const popup = open();
       popup.document.body.style.overflow = 'hidden';
       popup.document.body.style.userSelect = 'none';
-      current.current = popup;
-      popup.addEventListener('pagehide', () => {
-        if (current.current === popup && !ctx.signal.aborted) host.current?.('dock');
-      }, { once: true });
       dock.setDetached(() => host.current?.('focus'));
-      setChild(popup);
     }
     function command(action) {
       if (action === 'detach') return detach();
-      if (action === 'dock') return current.current ? attach() : focus();
+      if (action === 'dock') return child ? attach() : focus();
       if (action === 'toggle') {
-        if (current.current) return attach(false);
+        if (child) return attach(false);
         return dock?.close();
       }
       if (action === 'focus') return focus();

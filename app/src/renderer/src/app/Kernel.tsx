@@ -9,7 +9,7 @@ import { resolveBackground, useBackgroundImage } from './TerminalBackdrop';
 import { sampleArtwork, sampleGradient } from './imagePalette';
 import { themeCssVariables } from './theme';
 import { TitleBar } from './TitleBar';
-import { installTooltips } from './tooltip';
+import { installWindowInteractions } from './window-interactions';
 import { listPanes, listSpaces, listTabs, paneAddress, statusTone } from './world-utils';
 
 interface ErrorBoundaryProps {
@@ -395,7 +395,7 @@ export function KernelRoot({ kernel }: { kernel: Kernel }): React.ReactElement {
   }, [kernel, image, from, to]);
   const rootThemeStyle = useMemo(() => themeCssVariables(state.theme), [state.theme]);
   useGlobalKeys(kernel);
-  useEffect(() => installTooltips(window), []);
+  useEffect(() => installWindowInteractions(window), []);
   useEffect(() => {
     if (!state.overlay) return;
     const active = document.activeElement;

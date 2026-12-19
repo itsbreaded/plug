@@ -355,6 +355,12 @@ export interface PluginTerminalReader {
   read(address: string, options?: TerminalReadOptions): TerminalText;
 }
 
+export interface PluginWindowOptions {
+  title?: string;
+  width?: number;
+  height?: number;
+}
+
 export interface PluginContext {
   pluginId: string;
   signal: AbortSignal;
@@ -375,7 +381,14 @@ export interface PluginContext {
     openOverlay(contributionId: string): boolean;
     closeOverlay(): void;
   };
-  openWindow(options?: { title?: string; width?: number; height?: number }): Window;
+  /** Create an independent themed window, closed when the plugin unloads. */
+  openWindow(options?: PluginWindowOptions): Window;
+  /** React hook for a single detachable panel. Repeated opens focus its existing window. */
+  useDetachedWindow(options?: PluginWindowOptions & { onNativeClose?(): void }): {
+    child: Window | null;
+    open(): Window;
+    close(): void;
+  };
   createPortal: typeof import('react-dom').createPortal;
   React: typeof import('react');
   html(strings: TemplateStringsArray, ...values: unknown[]): import('react').ReactElement;
