@@ -273,6 +273,16 @@ try {
   await wait("gitWorktreesToggle().checked && api.getPluginCommands().some(command => command.pluginId === 'git-worktrees')");
   await ev("api.openOverlay('settings:plugins'); true");
   await wait("!!$('[data-plugin-id=harness-support]')");
+  await openInfo('harness-support');
+  const detectionInfo = await ev("$('dialog').innerText");
+  assert.match(detectionInfo, /terminal title and visible text/);
+  assert.match(detectionInfo, /herdr\.dev at startup and every 30 minutes/);
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await ev("$('dialog').scrollWidth - $('dialog').clientWidth"), 0);
+    await cdp.screenshot(join(run.screensDir, 'detection-info-' + width + '.png'));
+  }
+  await closeInfo();
   await openGear('harness-support');
   await ev(`window.updateToggle = () => [...document.querySelectorAll('.plug-settings-content label')]
     .find(label => label.textContent.includes('herdr.dev'))?.querySelector('input'); true`);

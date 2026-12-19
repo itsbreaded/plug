@@ -1,5 +1,5 @@
 {
   "id": "harness-support",
   "title": "Agent Detection",
-  "description": "Identify coding agents and show their activity in Plug. Manage detection updates and agent names."
+  "description": "Show when coding agents are working, idle or waiting for input. If an agent doesn’t report its status, Plug estimates it from the terminal title and visible text.\nPlug looks for progress spinners, permission prompts and similar clues. This happens locally. It never sends terminal content to herdr.dev.\nWith updates enabled, Plug checks herdr.dev at startup and every 30 minutes for updated detection rules. These help Plug recognize changes to agent interfaces. Turning updates off keeps the bundled rules and any rules already downloaded."
 }
