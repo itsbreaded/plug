@@ -40,6 +40,7 @@ function desktop(log, command) {
       notes.set(note.title, new WeakRef(note));
       record('banner', note.title, note.silent);
       if (note.title === 'Unavailable') throw Error('Dispatch failed');
+      if (note.title !== 'Failed' && note.title !== 'Delayed') note.emit('show');
     };
     note.close = () => {
       record('closed', note.title);
@@ -67,7 +68,7 @@ function desktop(log, command) {
     collect();
     const note = notes.get(title)?.deref();
     if (note && action !== 'probe') {
-      if (action === 'click' || action === 'failed') note.emit(action, {});
+      if (action === 'click' || action === 'failed' || action === 'show') note.emit(action, {});
       else note.emit('close', { reason: action });
     }
     record('result', id, !!note);
@@ -150,13 +151,21 @@ try {
   assert.equal(await dispatch('Dismissed', 'probe'), false);
   assert(events().some(([kind, name]) => kind === 'closed' && name === 'Dismissed'));
   console.log('PASS stale target, failure and explicit in-app activation');
-  for (let i = 0; i <= 20; i++) await send('Batch' + i);
+  for (let i = 0; i < 20; i++) await send('Batch' + i);
+  await send('Failed');
+  await dispatch('Failed', 'failed');
+  assert(await dispatch('Batch0', 'probe'), 'An undelivered alert evicted a visible notification');
+  await send('Delayed');
+  await send('Batch20');
   assert.equal(await dispatch('Batch0', 'probe'), false);
   assert.equal(await dispatch('Batch1', 'probe'), true);
+  assert(await dispatch('Delayed', 'show'));
+  assert.equal(await dispatch('Batch1', 'probe'), false);
+  assert.equal(await dispatch('Batch2', 'probe'), true);
   assert.equal(await dispatch('Batch20', 'click'), true);
   assert.equal(count('focus'), 2);
   assert.equal(count('restore'), 1);
-  console.log('PASS bounded history');
+  console.log('PASS bounded history, delayed and failed delivery at capacity');
 } finally {
   try { await host?.close(); } finally { stopIsolatedCore(run); }
 }

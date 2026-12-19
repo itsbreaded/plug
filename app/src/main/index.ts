@@ -477,6 +477,13 @@ async function bootstrap(): Promise<void> {
   });
   world.on('stream-resize', (event: unknown) => send('plug:stream-resize', event));
   const nativeNotes = new Map<string, Notification>();
+  const windowsHistory = new Set<string>();
+  function takeNativeNote(id: string) {
+    const note = nativeNotes.get(id);
+    nativeNotes.delete(id);
+    windowsHistory.delete(id);
+    return note;
+  }
   world.on('terminal-note', ({ category, ...note }: Omit<ToastMessage, 'id'> & { category: NotificationEvent }) => {
     deliverNote({ ...note, source: 'terminal', event: category, id: randomUUID() });
   });
@@ -499,11 +506,23 @@ async function bootstrap(): Promise<void> {
           body: toast.body || '',
           silent,
         });
-        nativeNotes.get(toast.id)?.close();
+        takeNativeNote(toast.id)?.close();
         nativeNotes.set(toast.id, n);
         const forget = () => {
-          if (nativeNotes.get(toast.id) === n) nativeNotes.delete(toast.id);
+          if (nativeNotes.get(toast.id) === n) takeNativeNote(toast.id);
         };
+        if (process.platform === 'win32') {
+          // Windows retains 20 displayed notifications per app. Delivery is
+          // asynchronous, so a pending or failed alert must not evict one.
+          n.once('show', () => {
+            if (nativeNotes.get(toast.id) !== n) return;
+            windowsHistory.add(toast.id);
+            if (windowsHistory.size > 20) {
+              const oldest = windowsHistory.values().next().value;
+              if (oldest !== undefined) takeNativeNote(oldest);
+            }
+          });
+        }
         n.on('close', event => {
           // A Windows banner can time out or be swiped into Notification
           // Center. Its later click still needs the same Electron object.
@@ -533,12 +552,6 @@ async function bootstrap(): Promise<void> {
         } catch (error) {
           forget();
           throw error;
-        }
-        // Windows retains the most recent 20 notifications per application.
-        // It sends no second close event when history entries disappear.
-        if (process.platform === 'win32' && nativeNotes.size > 20) {
-          const oldest = nativeNotes.keys().next().value;
-          if (oldest !== undefined) nativeNotes.delete(oldest);
         }
       }
     } catch (e) {
@@ -798,9 +811,7 @@ async function bootstrap(): Promise<void> {
       });
     });
     ipcMain.handle('plug:note-dismiss', (_event, id: string) => {
-      const notification = nativeNotes.get(id);
-      nativeNotes.delete(id);
-      notification?.close();
+      takeNativeNote(id)?.close();
     });
     ipcMain.handle('plug:window:minimize', () => {
       mainWindow?.minimize();
