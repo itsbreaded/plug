@@ -1,3 +1,4 @@
+import { branchMenu } from './branches.js';
 export default function create(plugBindings) {
   const UI = plugBindings.ui;
   const { localStorage } = plugBindings;
@@ -1217,9 +1218,11 @@ export default function create(plugBindings) {
       };
       const branchChip =
         branch &&
-        UI.h(
+        activate(UI.h(
           'div',
           {
+            'data-files-id': 'branch-toggle',
+            'aria-expanded': this.popup?.kind === 'branches',
             title: snapshot?.upstream ? `${branch} · ${cleanLabel(snapshot.upstream)}` : branch,
             style: {
               display: 'flex',
@@ -1228,6 +1231,8 @@ export default function create(plugBindings) {
               paddingInline: 6,
               gap: 4,
               alignItems: 'center',
+              cursor: 'pointer',
+              '--fg-hover-background': palette.hover,
               borderRadius: 5,
               background: palette.raised,
               fontSize: 11,
@@ -1242,7 +1247,7 @@ export default function create(plugBindings) {
             'div',
             {
               style: {
-                maxWidth: 140,
+                maxWidth: narrow ? 60 : 140,
                 whiteSpace: 'nowrap',
                 textOverflow: 'ellipsis',
                 overflow: 'hidden',
@@ -1258,7 +1263,12 @@ export default function create(plugBindings) {
                 style: { width: 6, height: 6, flex: 'none', borderRadius: 999, background: palette.ansi3 },
               })
             : null,
-        );
+          UI.h('div', { style: { width: 10, height: 10 } }, UI.icon('mods/workspace-chrome/chevron-down.svg')),
+        ), 'Branches and remotes', (event, task) => {
+          if (this.togglePopup('branches', event, task, cx => cx.notify())) {
+            this.popup.menu = branchMenu(plugBindings, this, task);
+          }
+        });
       return UI.h(
         UI.Measured,
         {
@@ -1532,7 +1542,7 @@ export default function create(plugBindings) {
                     'Follow',
                   )
                 : null,
-              this.tab !== 'Obsidian' && !narrow && !!branch ? branchChip : null,
+              this.tab !== 'Obsidian' && !!branch ? branchChip : null,
               this.tab !== 'Obsidian' && !narrow
                 ? UI.h('div', {
                     style: { width: 1, height: 16, flex: 'none', background: palette.border, marginInline: 2 },
@@ -1742,6 +1752,7 @@ export default function create(plugBindings) {
               )
             : null,
           this.popup?.kind === 'settings' ? this.renderSettings(palette, this.popupPlacement('settings')) : null,
+          this.popup?.kind === 'branches' ? this.popup.menu.render(palette, this.popupPlacement('branches')) : null,
           this.popup?.kind === 'more' ? this.renderMore(palette, this.popupPlacement('more')) : null,
         ),
       );

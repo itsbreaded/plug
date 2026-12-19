@@ -130,7 +130,7 @@ const historyMethods = {
 
   fetchRemote(cx) {
     const context = this.context, repo = context?.repo;
-    if (!repo || this.fetching) return;
+    if (!repo || this.fetching || this.busy) return;
     this.fetching = true;
     this.problem = null;
     this.problemFile = null;
