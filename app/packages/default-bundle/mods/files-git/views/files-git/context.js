@@ -201,7 +201,10 @@ class WorkspaceContext {
           // One invocation, one config read: the toplevel and containment
           // answer must agree. A symlink/junction can make the cwd text differ
           // from the physical toplevel, so let Git decide.
-          const resolved = await repository.result(["rev-parse", "--show-toplevel", "--is-inside-work-tree"]);
+          const [resolved, worktree] = await Promise.all([
+            repository.result(["rev-parse", "--show-toplevel", "--is-inside-work-tree"]),
+            repository.result(["config", "--get", "core.worktree"]),
+          ]);
           if (resolved.code !== 0) {
             if (!resolved.stderr.includes("not a git repository")) {
               throw new Error(resolved.stderr.trim() || "Cannot open repository");
@@ -211,7 +214,6 @@ class WorkspaceContext {
             root = toplevel ? normalizePath(toplevel) : null;
             // A redirected worktree (core.worktree) can raise the root above
             // the opened folder; never accept it.
-            const worktree = root ? await repository.result(["config", "--get", "core.worktree"]) : null;
             const redirected = !!worktree && worktree.code === 0 && !!worktree.stdout.trim();
             if (root && (inside !== "true" || redirected)) {
               root = null;

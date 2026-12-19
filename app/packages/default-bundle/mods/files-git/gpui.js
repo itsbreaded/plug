@@ -273,7 +273,6 @@ export function controls(React, cx, icon, image) {
       props.onPointerDown = () => setPressed(true);
       props.onPointerUp = () => setPressed(false);
     }
-    const [offset, scroll] = React.useState(0);
     const [open, setOpen] = React.useState(!!node.initialOpen);
     React.useEffect(() => {
       if (!open) return;
@@ -291,38 +290,55 @@ export function controls(React, cx, icon, image) {
     let items = node.items;
     if (node.popupContent && (!node.popover || open))
       items = [...items, node.popupContent.css({ position: 'absolute', left: 0, top: '100%', zIndex: 30 })];
-    if (node.virtual) {
-      const { height, count, key, build } = node.virtual;
-      const start = Math.max(0, Math.min(count, Math.floor(offset / height)) - 10);
-      const end = Math.min(count, start + Math.ceil((ref.current?.clientHeight || 1400) / height) + 20);
-      props['data-row-height'] = height;
-      props.onScroll = (e) => scroll(e.currentTarget.scrollTop);
-      const rows = end > start ? build({ start, end }) : [];
-      items = [
-        div()
-          .h(start * height)
-          .flex_none(),
-        ...rows.map((row, i) => {
-          const id = key(start + i);
-          if (node.itemClick) row.on_click((_, task) => node.itemClick(id, task));
-          row.rowId = id;
-          return row.flex_none();
-        }),
-        div()
-          .h((count - end) * height)
-          .flex_none(),
-      ];
-    }
+    if (node.virtual) return h(VirtualList, { node, props, viewport: ref });
     return h(
       node.tag,
       props,
       ...items.map((item, i) =>
         item instanceof Box
-          ? h(Element, { key: item.rowId || item.props['data-gpui'] || i, node: item })
+          ? h(Element, { key: item.props['data-gpui'] || i, node: item })
           : item,
       ),
     );
   }
+  // Keep scroll updates local to the list. The two spacers represent all offscreen rows.
+  function VirtualList({ node, props, viewport }) {
+    const { height, count, key, build } = node.virtual;
+    const [range, setRange] = React.useState({ start: 0, end: 0 });
+    React.useLayoutEffect(() => {
+      const el = viewport.current;
+      const measure = () => {
+        const first = Math.floor(el.scrollTop / height);
+        const last = Math.ceil((el.scrollTop + el.clientHeight) / height);
+        // Reuse the current rows until the viewport approaches either edge.
+        setRange(old => {
+          if (old.end <= count && old.start <= Math.max(0, first - 3) &&
+              old.end >= Math.min(count, last + 3) && old.end - old.start <= last - first + 24) return old;
+          return { start: Math.max(0, first - 10), end: Math.min(count, last + 10) };
+        });
+      };
+      measure();
+      const observer = new ResizeObserver(measure);
+      observer.observe(el);
+      el.addEventListener('scroll', measure, { passive: true });
+      return () => {
+        observer.disconnect();
+        el.removeEventListener('scroll', measure);
+      };
+    }, [viewport, height, count]);
+    const start = Math.min(count, range.start);
+    const end = Math.min(count, range.end);
+    const rows = end > start ? build({ start, end }) : [];
+    const spacer = size => h('div', { 'aria-hidden': true, style: { height: size, flex: 'none' } });
+    return h('div', {
+      ...props, 'data-row-height': height, style: { ...props.style, overflowAnchor: 'none' },
+    }, spacer(start * height), rows.map((row, i) => {
+      const id = key(start + i);
+      if (node.itemClick) row.on_click((_, task) => node.itemClick(id, task));
+      return h(Element, { key: id, node: row.flex_none() });
+    }), spacer((count - end) * height));
+  }
+
   class Box {
     props = {};
     style = {};

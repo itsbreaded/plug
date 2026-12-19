@@ -63,12 +63,23 @@ class GitRepository {
     return output.stdout;
   }
 
-  async snapshot() {
+  async indexStatus() {
     // Read the index before status: the displayed staged list is then never
     // older than the fingerprint the commit box will compare against.
     const fingerprint = await this.fingerprint();
-    const [status, name, head, upstream, counts] = await Promise.all([
-      this.read(["status", "--porcelain=v1", "-z", "--renames", "--untracked-files=all"]),
+    const status = await this.read(["status", "--porcelain=v1", "-z", "--renames", "--untracked-files=all"]);
+    return { fingerprint, status };
+  }
+
+  async snapshot() {
+    // The upstream diff can load while status scans a large working tree.
+    const [index, branch] = await Promise.all([this.indexStatus(), this.branchStatus()]);
+    return { ...parseStatus(index.status), ...branch, fingerprint: index.fingerprint,
+      statusTruncated: utf8Length(index.status) >= CAPTURE_LIMIT - 4096 };
+  }
+
+  async branchStatus() {
+    const [name, head, upstream, counts] = await Promise.all([
       this.result(["symbolic-ref", "--quiet", "--short", "HEAD"]),
       this.result(["rev-parse", "--verify", "HEAD"]),
       this.result(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]),
@@ -79,9 +90,8 @@ class GitRepository {
     // a repo-configured ref name must never land in an option position.
     const upstreamOid = upstreamName ? await this.resolve(upstreamName).catch(() => null) : null;
     const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-    const snapshot = { ...parseStatus(status), branch: name.stdout.trim(), head: head.code === 0 ? head.stdout.trim() : null,
-      upstream: upstreamName, upstreamOid, ahead: ahead || 0, behind: behind || 0, unpushed: [], fingerprint,
-      statusTruncated: utf8Length(status) >= CAPTURE_LIMIT - 4096 };
+    const snapshot = { branch: name.stdout.trim(), head: head.code === 0 ? head.stdout.trim() : null,
+      upstream: upstreamName, upstreamOid, ahead: ahead || 0, behind: behind || 0, unpushed: [] };
     if (upstreamOid && snapshot.head && snapshot.ahead > 0) {
       snapshot.unpushed = parseChangedFiles(await this.read(["diff", ...DIFF, "--name-status", "-z", `${upstreamOid}..HEAD`, "--"]));
     }

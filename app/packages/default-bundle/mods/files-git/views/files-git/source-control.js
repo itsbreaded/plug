@@ -5,9 +5,10 @@ const svg = plugBindings.kit.svg;
 
 const h_flex = plugBindings.base.h_flex;
 const InputState = plugBindings.base.InputState;
-const Scrollbar = plugBindings.base.Scrollbar;
 const ScrollHandle = plugBindings.base.ScrollHandle;
 const v_flex = plugBindings.base.v_flex;
+const v_virtual_list = plugBindings.base.v_virtual_list;
+const ROW_HEIGHT = 24;
 
 const setShared = plugBindings.actions.setShared;
 const shared = plugBindings.actions.shared;
@@ -55,6 +56,7 @@ const tip = plugBindings.module3.tip;
 
 class SourceControl {
   repositories = new Map();
+  rowCache = new WeakMap();
 
   constructor(cx, editor, autoScroll, openFile, refresh, isCurrent, isVisible, onSelect, onMode) {
     this.editor = editor;
@@ -72,18 +74,6 @@ class SourceControl {
     this.onMode = onMode;
     this.listFocus = cx.focus_handle();
     this.listScroll = ScrollHandle.new();
-    // Rows are built eagerly (each has its own open/stage buttons, which lazy
-    // lists do not allow). Building thousands interrupts the render, so only
-    // the visible slice is real; the rest are same-height spacers, keeping
-    // scroll_to_item indices equal to row indices.
-    this.windowRange = null;
-    this.lastRowCount = 0;
-    this.lastRowsUniform = true;
-    cx.timer.every(120, (cx) => {
-      if (!this.isVisible() || !this.lastRowsUniform || !this.lastRowCount) return;
-      const { start, end } = this.visibleRange(this.lastRowCount);
-      if (!this.windowRange || start < this.windowRange.start || end > this.windowRange.end) cx.notify();
-    });
     this.picker = new ComparePicker(cx, task => this.compare(task));
     this.base = this.picker.base;
     this.target = this.picker.target;
@@ -225,8 +215,10 @@ class SourceControl {
     const files = context.snapshot?.[group] ?? [];
     if (group !== "changes" || !context.snapshot) return files;
     const root = joinPath(context.root, "");
+    const dirty = [...this.editor.dirtyPaths(context)];
+    if (!dirty.length) return files;
     const seen = new Set([...files, ...context.snapshot.conflicts].map(file => pathKey(file.path)));
-    const unsaved = [...this.editor.dirtyPaths(context)].filter(path => pathIsUnder(path, root))
+    const unsaved = dirty.filter(path => pathIsUnder(path, root))
       .map(path => path.slice(root.length)).filter(path => path && !seen.has(pathKey(path)))
       .map(path => ({ path, status: "M", draftOnly: true }));
     return [...files, ...unsaved];
@@ -371,14 +363,22 @@ class SourceControl {
     cx.notify();
   }
 
-  rows() {
+  rows(tree = shared(TREE_PREF) === true) {
     const rows = [], state = this.state;
-    const tree = shared(TREE_PREF) === true;
+    const limit = panelSettings().listLimit;
     const group = (key, label, files) => {
       rows.push({ header: true, id: key, label, count: files.length });
       if (state.closed.has(key)) return;
-      const limit = panelSettings().listLimit;
-      rows.push(...changeRows(key, files.slice(0, limit), tree, state.closed));
+      // Unchanged Git scans retain their file arrays. Cache only the tree structure,
+      // never the live selection, draft indicators or action handlers.
+      let cached = this.rowCache.get(files);
+      if (!cached || cached.key !== key || cached.limit !== limit || cached.tree !== tree ||
+          cached.closed !== state.closed) {
+        cached = { key, limit, tree, closed: state.closed,
+          rows: changeRows(key, files.slice(0, limit), tree, state.closed) };
+        this.rowCache.set(files, cached);
+      }
+      rows.push(...cached.rows);
       if (files.length > limit) rows.push({ id: `${key}:limit`, label: `Display limit reached (${limit.toLocaleString()} files)` });
     };
     if (state.mode === "Working Tree") {
@@ -398,20 +398,13 @@ class SourceControl {
     return rows;
   }
 
-  visibleRange(count) {
-    const ROW = 24, OVERSCAN = 10;
-    const viewport = this.listScroll.viewport_size().height || 600;
-    const offset = this.listScroll.offset().y || 0;
-    const start = Math.max(0, Math.floor(offset / ROW) - OVERSCAN);
-    const end = Math.min(count, Math.ceil((offset + viewport) / ROW) + OVERSCAN);
-    return { start, end: Math.max(end, Math.min(count, start + 1)) };
-  }
-
   openRow(item, cx) {
     if (item.commit) { this.cursor = item.id; this.selectCommit(item.commit, cx); return; }
     this.cursor = item.id;
     if (item.header || item.folder) {
-      if (!this.state.closed.delete(item.id)) this.state.closed.add(item.id);
+      const closed = new Set(this.state.closed);
+      if (!closed.delete(item.id)) closed.add(item.id);
+      this.state.closed = closed;
       cx.notify();
     } else if (item.file) {
       this.selectFile(item.group, item.file, cx);
@@ -447,7 +440,7 @@ class SourceControl {
   row(item, palette) {
     const { state } = this;
     const highlighted = this.cursor === item.id;
-    const row = h_flex().id(`source-${item.id}`).h(24).items_center().pl(6 + (item.depth ?? 0) * INDENT).pr(8)
+    const row = h_flex().id(`source-${item.id}`).h(ROW_HEIGHT).items_center().pl(6 + (item.depth ?? 0) * INDENT).pr(8)
       .gap(5).hover(style => this.hoverRows ? style.bg(palette.hover) : style);
     const open = (_event, cx) => { this.listFocus.focus(); this.openRow(item, cx); };
     if (item.commit) {
@@ -510,22 +503,14 @@ class SourceControl {
     return row.child(div().text_color(palette.dim).child(cleanLabel(item.label)));
   }
 
-  // Eager rows for the visible slice; empty 24px spacers stand in for the
-  // rest so the scroll geometry and row indices stay exact. Commit rows have
-  // their own heights, so History's commit list stays whole (it is capped).
-  windowedRows(rows, palette) {
-    const uniform = !rows.some(item => item.commit);
-    this.lastRowCount = rows.length;
-    this.lastRowsUniform = uniform;
-    if (!uniform) {
-      this.windowRange = null;
-      return rows.map(item => this.row(item, palette));
+  changeList(rows, palette) {
+    // History has variable-height cards. File groups have fixed-height interactive rows.
+    if (rows[0]?.commit) {
+      return v_flex().id("source-tree").overflow_y_scroll()
+        .children(rows.map(item => this.row(item, palette).flex_none()));
     }
-    const { start, end } = this.visibleRange(rows.length);
-    this.windowRange = { start, end };
-    return rows.map((item, index) => (index < start || index >= end
-      ? div().h(24).flex_none()
-      : this.row(item, palette)));
+    return v_virtual_list("source-tree", rows.length, ROW_HEIGHT, index => rows[index].id,
+      ({ start, end }) => rows.slice(start, end).map(item => this.row(item, palette)));
   }
 
   renderSelection(palette, expanded) {
@@ -604,6 +589,7 @@ class SourceControl {
     for (const group of order) {
       const file = this.files(group).find(item => item.path === saved.file);
       if (!file) continue;
+      this.state.closed = new Set(this.state.closed);
       let prefix = "";
       for (const part of saved.file.split("/").slice(0, -1)) {
         prefix = prefix ? `${prefix}/${part}` : part;
@@ -626,8 +612,30 @@ class SourceControl {
     const context = this.context;
     const state = this.state;
     if (!context.snapshot) return message(context.error || (context.loading ? "Loading repository…" : "No Git repository in this directory"), palette);
+    const toggleList = (_e, cx) => {
+      this.autoScroll.stop(cx);
+      state.listVisible = !state.listVisible;
+      cx.notify();
+    };
+    const detail = expanded || this.diff.request ? this.renderSelection(palette, expanded) : null;
+    if (!expanded && detail) {
+      return v_flex().flex_1().min_h(0).min_w(0)
+        .when(!!this.discardConfirm, node => node.child(this.discardConfirmation(palette)))
+        .when(!!this.problem || !!this.operation?.label, node => node.child(this.problemMessage(palette)))
+        .child(detail.flex_1());
+    }
+    if (expanded && !state.listVisible) {
+      return h_flex().flex_1().min_h(0).min_w(0).items_stretch()
+        .child(v_flex().flex_none().w(26).h_full().min_h(0).pt(4).items_center().justify_start().bg(palette.background)
+          .child(iconButton("source-list-toggle", svg("mods/workspace-chrome/chevron-right.svg").size(14), palette,
+            toggleList, { selected: true, hint: "Expand file list" })))
+        .child(v_flex().flex_1().min_h(0).min_w(0)
+          .when(!!this.discardConfirm, node => node.child(this.discardConfirmation(palette)))
+          .when(!!this.problem || !!this.operation?.label, node => node.child(this.problemMessage(palette)))
+          .child(detail.flex_1()));
+    }
     const tree = shared(TREE_PREF) === true;
-    const rows = this.rows();
+    const rows = this.rows(tree);
     const modeButton = (mode, label = mode) => {
       const selected = state.mode === mode;
       return tip(div().id(`mode-${mode}`).flex_1().min_w(0).h(24).flex().items_center().justify_center().rounded(5)
@@ -644,11 +652,6 @@ class SourceControl {
           this.focusReader(cx);
         })
         .child(div().min_w(0).truncate().child(label)), mode);
-    };
-    const toggleList = (_e, cx) => {
-      this.autoScroll.stop(cx);
-      state.listVisible = !state.listVisible;
-      cx.notify();
     };
     const list = v_flex().flex_1().min_w(0).min_h(0)
       .child(h_flex().px(5).py(4).gap(3).items_center().flex_none()
@@ -693,37 +696,13 @@ class SourceControl {
         node => node.child(message("Working tree is clean", palette)))
       .when(!!context.snapshot?.statusTruncated, node => node.child(
         message("Change list may be incomplete: Git output reached the 8 MiB capture limit.", palette)))
-      // File rows need independent open and stage buttons. Virtual rows only support whole-row clicks.
       .when(rows.length > 0, node => node.child(this.autoScroll.bind(div().id("source-scroll-region").flex_1().min_h(0).min_w(0).relative()
-        // Absolute inset gives the list a definite height. Rows run to the
-        // panel edge; the bar floats over them.
-        .child(div().absolute().inset_0()
-          .child(v_flex().id("source-tree").size_full().overflow_y_scroll().track_scroll(this.listScroll)
-            .pb(8).track_focus(this.listFocus).tab_index(0).accessibility_label("Source Control changes")
-            .on_key_down((event, cx) => this.key(event, cx)).children(this.windowedRows(rows, palette))))
-        .child(Scrollbar.vertical("source-tree").mode("always")
-          .viewport_from_layout().absolute().top(0).right(0).bottom(0).w(10)),
-      "source-control", this.listScroll, 24, palette)));
-    const detail = this.renderSelection(palette, expanded);
-    // Docked, the list is the navigation surface; a selection replaces it.
-    if (!expanded && !this.diff.request) return list;
-    if (!expanded) {
-      return v_flex().flex_1().min_h(0).min_w(0)
-        .when(!!this.discardConfirm, node => node.child(this.discardConfirmation(palette)))
-        .when(!!this.problem || !!this.operation?.label, node => node.child(this.problemMessage(palette)))
-        .child(detail.flex_1());
-    }
-    if (!state.listVisible) {
-      return h_flex().flex_1().min_h(0).min_w(0).items_stretch()
-        .child(v_flex().flex_none().w(26).h_full().min_h(0).pt(4).items_center().justify_start().bg(palette.background)
-          .child(iconButton("source-list-toggle", svg("mods/workspace-chrome/chevron-right.svg").size(14), palette,
-            toggleList, { selected: true, hint: "Expand file list" })))
-        .child(v_flex().flex_1().min_h(0).min_w(0)
-          .when(!!this.discardConfirm, node => node.child(this.discardConfirmation(palette)))
-          .when(!!this.problem || !!this.operation?.label, node => node.child(this.problemMessage(palette)))
-          .child(detail.flex_1()));
-    }
-    return fileSplit(expanded ? "git-source-expanded" : "git-source-docked", expanded ? 300 : 182, list, detail, 240);
+        .child(this.changeList(rows, palette).absolute().inset_0().track_scroll(this.listScroll)
+          .pb(8).track_focus(this.listFocus).tab_index(0).accessibility_label("Source Control changes")
+          .on_key_down((event, cx) => this.key(event, cx))),
+      "source-control", this.listScroll, ROW_HEIGHT, palette)));
+    if (!expanded) return list;
+    return fileSplit("git-source-expanded", 300, list, detail, 240);
   }
 }
 

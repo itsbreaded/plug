@@ -1,5 +1,34 @@
 import { expect, it } from 'vitest';
 import filesGit, { migratePreferences } from '../packages/default-bundle/mods/files-git/main.js';
+import gitModule from '../packages/default-bundle/mods/files-git/views/files-git/git.js';
+
+it('reads Git metadata while waiting for the index, then runs status once after the fingerprint', async () => {
+  const { GitRepository } = gitModule({ module5: { utf8Length: Buffer.byteLength } });
+  const index = Promise.withResolvers<string>();
+  const calls: string[] = [];
+  const repo = new GitRepository(async (_file: string, args: string[]) => {
+    if (args.includes('write-tree')) {
+      calls.push('index');
+      return { code: 0, stdout: await index.promise };
+    }
+    if (args.includes('symbolic-ref')) {
+      calls.push('branch');
+      return { code: 0, stdout: 'main\n' };
+    }
+    if (args.includes('status')) {
+      calls.push('status');
+      return { code: 0, stdout: '?? draft.txt\0' };
+    }
+    return { code: 1, stdout: '' };
+  }, '/repo');
+  const snapshot = repo.snapshot();
+  expect(calls).toEqual(['index', 'branch']);
+  index.resolve('abc\n');
+  expect(await snapshot).toMatchObject({
+    branch: 'main', fingerprint: 'tree:abc', changes: [{ path: 'draft.txt' }], upstream: null, unpushed: [],
+  });
+  expect(calls).toEqual(['index', 'branch', 'status']);
+});
 
 it('exposes only native Files & Git workspace and preview commands', () => {
   expect(Object.keys(filesGit.panels)).toEqual(['files-git']);
