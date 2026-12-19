@@ -44,10 +44,12 @@ const server = http.createServer(async (req, res) => {
 await new Promise(ready => server.listen(0, '127.0.0.1', ready));
 const baseUrl = 'http://127.0.0.1:' + server.address().port + '/v1';
 run.env.ANTHROPIC_BASE_URL = baseUrl.slice(0, -3);
+const guideCommand = [process.execPath, join(appDir, 'scripts', 'plug-skill-probe.cjs'), run.appHome]
+  .map(arg => JSON.stringify(arg.replaceAll('\\', '/'))).join(' ');
 const fixtures = new Map([
   [join(claude, 'CLAUDE.md'), 'Existing Claude instructions.'],
   [join(claude, 'settings.json'), JSON.stringify({ hooks: { SessionStart: [
-    { matcher: 'startup', hooks: [{ type: 'command', command: 'echo ClaudeHookMarker' }] },
+    { matcher: 'startup', hooks: [{ type: 'command', command: guideCommand }] },
   ] } })],
 ]);
 for (const [file, value] of fixtures) fs.writeFileSync(file, value);
@@ -121,9 +123,10 @@ async function checkClaudeRecovery(coreId) {
     assert.equal(before.keep, true);
     assert.equal(before.status?.app, 'claude-code');
     assert.equal(before.cwd, run.workDir);
-    const captured = messages.filter(items => JSON.stringify(items).includes(prompt) && JSON.stringify(items).includes('Existing Claude instructions.'));
-    assert.ok(captured.some(items => JSON.stringify(items).includes('ClaudeHookMarker') &&
-      !JSON.stringify(items).includes("You're running inside Plug.")));
+    const captured = messages.map(items => JSON.stringify(items)).filter(body => body.includes(prompt));
+    assert.ok(captured.some(body => body.includes('Existing Claude instructions.') &&
+      body.includes('ClaudeHookMarker ' + pane.paneId)));
+    for (const body of captured) assert.doesNotMatch(body, /You're running inside Plug\.|plug space create/);
     panes.push({ ...pane, before });
   }
   const coverage = call(['integration', 'list']).find(row => row.harness === 'claude');
@@ -195,5 +198,6 @@ async function checkClaudeRecovery(coreId) {
     body.includes('Continue the selected fixture.') && body.includes('Existing Claude instructions.')));
   assert.ok(continued.includes('Fixture alpha') && continued.includes('Fixture reply.'));
   assert.ok(!continued.includes('Fixture beta'));
+  assert.doesNotMatch(continued, /You're running inside Plug\.|plug space create/);
   assert.equal(get(first).status?.app, 'claude-code');
 }

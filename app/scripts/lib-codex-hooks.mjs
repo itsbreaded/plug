@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { join } from 'node:path';
-import { verifyNoDefaultEndpoint } from './lib-run.mjs';
+import { appDir, verifyNoDefaultEndpoint } from './lib-run.mjs';
 
 // Confine the review flow to generated hooks in a new throwaway profile.
 export async function reviewFixture(run, cdp, invoke, exe, profile, { turns, ends }) {
@@ -11,9 +11,12 @@ export async function reviewFixture(run, cdp, invoke, exe, profile, { turns, end
   const script = join(profile, 'plug-fixture.cjs');
   const code = `const fs = require('node:fs');
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+const guidePane = input.hook_event_name === 'UserPromptSubmit'
+  ? require(${JSON.stringify(join(appDir, 'scripts', 'plug-skill-probe.cjs'))})(${JSON.stringify(run.appHome)})
+  : undefined;
 fs.appendFileSync(__dirname + '/events.jsonl', JSON.stringify({
   source: input.hook_event_name === 'SessionEnd' ? 'SessionEnd' : input.source ?? input.hook_event_name,
-  reason: input.reason, session: input.session_id, cwd: input.cwd,
+  reason: input.reason, session: input.session_id, cwd: input.cwd, guidePane,
   terminal: process.env.HC_TERMINAL_ID, pane: process.env.PLUG_PANE_ID, tty: !!process.stdout.isTTY
 }) + '\\n');`;
   const quote = path => "'" + path.replaceAll('\\', '/').replaceAll("'", "''") + "'";
@@ -65,6 +68,7 @@ fs.appendFileSync(__dirname + '/events.jsonl', JSON.stringify({
     assert.equal(matching.length, 1);
     const [event] = matching;
     assert.equal(event.pane, target.paneId);
+    if (turns) assert.equal(event.guidePane, target.paneId);
     assert.equal(event.cwd, run.workDir);
     assert.equal(event.tty, false);
     assert.equal(event.source, turns ? 'UserPromptSubmit' : existing ? 'resume' : 'startup');
@@ -73,6 +77,7 @@ fs.appendFileSync(__dirname + '/events.jsonl', JSON.stringify({
     const body = JSON.stringify(request);
     assert.ok(body.includes('Preserve fixture instructions.'));
     assert.ok(body.includes('Preserve developer instructions.'));
+    assert.doesNotMatch(body, /You're running inside Plug\.|plug space create/);
     return event.session;
   };
 }
