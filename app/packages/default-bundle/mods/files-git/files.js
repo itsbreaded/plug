@@ -1,13 +1,31 @@
 // Runs on the destination under Node. File contents travel only over stdin.
-function saveFile(fs, path, expectedSize, expectedHash, draftHash) {
+function saveFile(fs, execFileSync, path, expectedSize, expectedHash, draftHash) {
   const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
   const text = fs.readFileSync(0);
   if (hash(text) !== draftHash) throw Error('Incomplete file transfer. Your draft was not saved.');
-  const temp = path + '.plug-' + crypto.randomUUID();
-  let owned = false;
+  const conflict = 'The file changed on disk. Reload or compare the draft.';
+  // Serialize independent processes as well as views. Never take over a
+  // directory left by an interrupted save: it may contain the only original.
+  const folder = path + '.plug-save';
   try {
-    const fd = fs.openSync(temp, 'wx', 0o600);
-    owned = true;
+    fs.mkdirSync(folder, 0o700);
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    throw Error('A save is in progress or was interrupted. Check ' + folder + ' before retrying.');
+  }
+  const draft = folder + '/draft';
+  const original = folder + '/original';
+  let needsRecovery = false;
+  // Some Windows drives lack hard links. File.Move also refuses to replace
+  // a concurrent creation. Pass the paths as data, including quotes and spaces.
+  function moveOnWindows(from, to) {
+    execFileSync('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command',
+      "$ErrorActionPreference='Stop'; [IO.File]::Move($env:PLUG_SAVE_FROM, $env:PLUG_SAVE_TO)",
+    ], { windowsHide: true, env: { ...process.env, PLUG_SAVE_FROM: from, PLUG_SAVE_TO: to } });
+  }
+  try {
+    const fd = fs.openSync(draft, 'wx', 0o600);
     try {
       fs.writeFileSync(fd, text);
       fs.fsyncSync(fd);
@@ -15,29 +33,64 @@ function saveFile(fs, path, expectedSize, expectedHash, draftHash) {
       fs.closeSync(fd);
     }
     if (expectedHash === '-') {
-      // Publish without replacing a file created while the draft was open.
-      fs.linkSync(temp, path);
+      fs.linkSync(draft, path);
       return;
     }
-    const info = fs.lstatSync(path);
-    if (!info.isFile() || info.nlink !== 1) throw Error('Expected a regular, unlinked file');
+    const info = fs.lstatSync(path, { bigint: true });
+    if (!info.isFile() || info.nlink !== 1n) throw Error('Expected a regular, unlinked file');
     fs.accessSync(path, fs.constants.W_OK);
-    fs.chmodSync(temp, info.mode & 0o777);
-    if (info.size !== Number(expectedSize) || hash(fs.readFileSync(path)) !== expectedHash)
-      throw Error('The file changed on disk. Reload or compare the draft.');
-    // Rename publishes the complete file. A concurrent writer can still race this final step.
-    const latest = fs.lstatSync(path);
-    if (
-      latest.dev !== info.dev ||
-      latest.ino !== info.ino ||
-      latest.ctimeMs !== info.ctimeMs ||
-      latest.nlink !== 1
-    )
-      throw Error('The file changed on disk. Reload or compare the draft.');
-    fs.renameSync(temp, path);
-    owned = false;
+    fs.chmodSync(draft, Number(info.mode & 0o777n));
+    if (info.size !== BigInt(expectedSize) || hash(fs.readFileSync(path)) !== expectedHash)
+      throw Error(conflict);
+
+    // Probe exclusive publication before moving anything out of the way.
+    let publish = fs.linkSync;
+    try {
+      publish(draft, original);
+    } catch (error) {
+      if (process.platform !== 'win32' || !['ENOTSUP', 'ENOSYS', 'EPERM', 'EINVAL', 'UNKNOWN'].includes(error.code))
+        throw error;
+      publish = moveOnWindows;
+      const probe = folder + '/probe';
+      fs.writeFileSync(probe, '', { flag: 'wx' });
+      try { publish(probe, original); } finally { fs.rmSync(probe, { force: true }); }
+    }
+
+    // A rename over path would silently replace a later edit. Claim the
+    // actual entry first, then compare its identity and bytes in private.
+    function verifyOriginal() {
+      const held = fs.lstatSync(original, { bigint: true });
+      if (!held.isFile() || held.nlink !== 1n || held.dev !== info.dev || held.ino !== info.ino ||
+          held.mode !== info.mode || held.size !== info.size || hash(fs.readFileSync(original)) !== expectedHash)
+        throw Error(conflict);
+    }
+    fs.renameSync(path, original);
+    try {
+      verifyOriginal();
+      publish(draft, path);
+    } catch (error) {
+      try {
+        publish(original, path);
+      } catch {
+        needsRecovery = true;
+        throw Error('Could not restore the file at its original path. Previous file preserved at ' + original);
+      }
+      throw error;
+    }
+    // Moving the entry does not invalidate a writer's existing handle.
+    // Once published we must not roll back over the now-visible file.
+    try {
+      verifyOriginal();
+    } catch {
+      needsRecovery = true;
+      throw Error('The draft is on disk, but the original could not be verified. Previous file preserved at ' + original);
+    }
   } finally {
-    if (owned) fs.unlinkSync(temp);
+    if (!needsRecovery) {
+      fs.rmSync(draft, { force: true });
+      fs.rmSync(original, { force: true });
+      fs.rmdirSync(folder);
+    }
   }
 }
 
@@ -77,7 +130,7 @@ async function publish(host, path, text, expected, check, on) {
   ]);
   const script =
     'const fs=require("node:fs"),crypto=require("node:crypto"); (' +
-    saveFile.toString() + ')(fs, ...process.argv.slice(1))';
+    saveFile.toString() + ')(fs, require("node:child_process").execFileSync, ...process.argv.slice(1))';
   const args = ['-e', script, '--', path, String(before?.length ?? 0), oldHash, draftHash];
   check();
   const child = on

@@ -13,39 +13,15 @@ it('refuses an incomplete save or unavailable peer runtime without publishing pa
   const original = 'original text';
   const draft = 'new draft'.repeat(18000);
   writeFileSync(path, original);
-  let mode = 'short';
-  const host = {
-    async spawn(file: string, args: string[]) {
-      expect(file).toBe('hc');
-      expect(args.slice(0, 4)).toEqual(['exec', '--on', 'peer', '--stdin']);
-      expect(args.join(' ')).not.toContain(original);
-      expect(args.join(' ')).not.toContain(draft);
-      const chunks: Buffer[] = [];
-      const output: { stream: string; bytes: Buffer }[] = [];
-      const completed = Promise.withResolvers<{ code: number }>();
-      return {
-        write(chunk: Uint8Array) { chunks.push(Buffer.from(chunk)); },
-        end() {
-          const input = Buffer.concat(chunks);
-          const result = mode === 'missing' ? { status: 1, stderr: Buffer.from('{"error":{"kind":"spawn_failed"}}') }
-            : spawnSync(process.execPath, args.slice(args.indexOf('node') + 1), {
-              windowsHide: true, input: mode === 'short' ? input.subarray(0, 60000) : input,
-            });
-          output.push({ stream: 'stderr', bytes: result.stderr });
-          completed.resolve({ code: result.status ?? 1 });
-        },
-        completed: completed.promise,
-        output: (async function* () { await completed.promise; yield* output; })(),
-      };
-    },
-  };
+  const host = saveHost(original, draft);
+  host.mode = 'short';
   const save = () => writeText(host, path, draft, original, () => {}, 'peer');
   try {
     await expect(save()).rejects.toThrow('Incomplete file transfer');
-    mode = 'missing';
+    host.mode = 'missing';
     await expect(save()).rejects.toThrow('Cannot start Node.js on peer');
     expect(readFileSync(path, 'utf8')).toBe(original);
-    mode = 'ok';
+    host.mode = 'ok';
     const first = save();
     const second = save();
     await first;
@@ -56,6 +32,142 @@ it('refuses an incomplete save or unavailable peer runtime without publishing pa
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function saveHost(original: string, draft: string, prelude = '') {
+  return {
+    mode: 'ok',
+    async spawn(file: string, args: string[]) {
+      expect(file).toBe('hc');
+      expect(args.slice(0, 4)).toEqual(['exec', '--on', 'peer', '--stdin']);
+      expect(args.join(' ')).not.toContain(original);
+      expect(args.join(' ')).not.toContain(draft);
+      const mode = this.mode;
+      const chunks: Buffer[] = [];
+      const output: { stream: string; bytes: Buffer }[] = [];
+      const completed = Promise.withResolvers<{ code: number }>();
+      return {
+        write(chunk: Uint8Array) { chunks.push(Buffer.from(chunk)); },
+        end() {
+          const input = Buffer.concat(chunks);
+          const command = args.slice(args.indexOf('node') + 1);
+          command[1] = prelude + command[1];
+          const result = mode === 'missing' ? { status: 1, stderr: Buffer.from('{"error":{"kind":"spawn_failed"}}') }
+            : spawnSync(process.execPath, command, {
+              windowsHide: true, input: mode === 'short' ? input.subarray(0, 60000) : input,
+            });
+          output.push({ stream: 'stderr', bytes: result.stderr });
+          completed.resolve({ code: result.status ?? 1 });
+        },
+        completed: completed.promise,
+        output: (async function* () { await completed.promise; yield* output; })(),
+      };
+    },
+  };
+}
+
+// Keep the real filesystem and destination program. Interpose only at the
+// contested syscall, so these checks don't depend on scheduling or I/O speed.
+function saveFixture() {
+  const dir = mkdtempSync(join(tmpdir(), 'plug-save-'));
+  const path = join(dir, "a file 'with' spaces.txt");
+  const original = 'text before saving';
+  const draft = 'the draft to publish';
+  writeFileSync(path, original);
+  const save = (prelude = '', expected: string | null = original) => {
+    const host = saveHost(original, draft, prelude);
+    return writeText(host, path, draft, expected, () => {}, 'peer');
+  };
+  const read = (file = path) => readFileSync(file, 'utf8');
+  const clean = () => rmSync(dir, { recursive: true, force: true });
+  return { path, original, draft, read, save, clean };
+}
+
+const interceptClaim = (before: string, after = '') => `{
+  const io = require('node:fs'), rename = io.renameSync, file = process.argv[1];
+  io.renameSync = (from, to) => {
+    if (from !== file) return rename(from, to);
+    ${before}
+    rename(from, to);
+    ${after}
+  };
+}`;
+
+it('restores a replacement and rolls back failed publication without discarding a draft', async () => {
+  const { path, original, draft, read, save, clean } = saveFixture();
+  try {
+    await expect(save(interceptClaim(`
+      io.writeFileSync(file + '.swap', 'replacement');
+      rename(file + '.swap', file);
+    `))).rejects.toThrow('changed on disk');
+    expect(read()).toBe('replacement');
+    writeFileSync(path, original);
+    await expect(save(`{
+      const io = require('node:fs'), link = io.linkSync;
+      io.linkSync = (source, target) => {
+        if (target === process.argv[1] && source.endsWith('/draft')) throw Error('publish failed');
+        link(source, target);
+      };
+    }`)).rejects.toThrow('publish failed');
+    expect(read()).toBe(original);
+    await save();
+    expect(read()).toBe(draft);
+    await expect(save('', null)).rejects.toThrow();
+    expect(read()).toBe(draft);
+  } finally { clean(); }
+});
+
+it('never overwrites a new occupant, even during rollback', async () => {
+  const { path, read, save, clean, draft } = saveFixture();
+  try {
+    await expect(save(interceptClaim("io.writeFileSync(file, 'changed')", "io.writeFileSync(file, 'new owner')")))
+      .rejects.toThrow('Previous file preserved at');
+    expect(read()).toBe('new owner');
+    expect(read(join(path + '.plug-save', 'original'))).toBe('changed');
+    expect(read(join(path + '.plug-save', 'draft'))).toBe(draft);
+  } finally { clean(); }
+});
+
+it('preserves a late write through an open handle while publishing the draft', async () => {
+  const { path, draft, read, save, clean } = saveFixture();
+  try {
+    await expect(save(`{
+      const io = require('node:fs'), link = io.linkSync, file = process.argv[1];
+      const fd = io.openSync(file, 'r+');
+      io.linkSync = (source, target) => {
+        if (target === file) {
+          io.writeSync(fd, 'late');
+          io.closeSync(fd);
+        }
+        link(source, target);
+      };
+    }`)).rejects.toThrow('Previous file preserved at');
+    expect(read()).toBe(draft);
+    expect(read(join(path + '.plug-save', 'original'))).toBe('late before saving');
+  } finally { clean(); }
+});
+
+it('retains both files across interruption and refuses to reuse the recovery directory', async () => {
+  const { path, original, draft, read, save, clean } = saveFixture();
+  try {
+    await expect(save(interceptClaim('', 'process.exit(23);'))).rejects.toThrow();
+    await expect(save('', null)).rejects.toThrow('interrupted');
+    expect(read(join(path + '.plug-save', 'original'))).toBe(original);
+    expect(read(join(path + '.plug-save', 'draft'))).toBe(draft);
+  } finally { clean(); }
+});
+
+it.runIf(process.platform === 'win32')('uses exclusive Windows moves when hard links are unavailable', async () => {
+  const { path, draft, read, save, clean } = saveFixture();
+  const noLinks = "require('node:fs').linkSync = () => { throw Object.assign(Error('no links'), { code: 'ENOTSUP' }); };";
+  try {
+    await save(noLinks);
+    expect(read()).toBe(draft);
+    await expect(save(noLinks + interceptClaim('', "io.writeFileSync(file, 'another writer')"), draft))
+      .rejects.toThrow('Previous file preserved at');
+    expect(read()).toBe('another writer');
+    expect(read(join(path + '.plug-save', 'original'))).toBe(draft);
+  } finally { clean(); }
+}, 15000);
 
 it('reads Git metadata while waiting for the index, then runs status once after the fingerprint', async () => {
   const { GitRepository } = gitModule({ textUtils: { utf8Length: Buffer.byteLength } });

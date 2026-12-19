@@ -532,18 +532,7 @@ export default function create(plugBindings) {
         if (root && !(await pathIsContained(document.path, root, document.on))) {
           throw new Error('Refusing to save outside the repository');
         }
-        try {
-          await writeWorkingFile(document.path, contents, document.original, document.on);
-        } catch (error) {
-          // The file was deleted or renamed behind the draft: Save recreates it.
-          // `expected: null` refuses when anything is there, so a concurrent edit
-          // is never overwritten and its stale-snapshot error stands.
-          try {
-            await writeWorkingFile(document.path, contents, null, document.on);
-          } catch {
-            throw error;
-          }
-        }
+        await writeWorkingFile(document.path, contents, document.original, document.on, { recreate: true });
         document.roots.add(root ?? null);
         document.original = contents;
         document.savedValue = value;
@@ -555,7 +544,7 @@ export default function create(plugBindings) {
       } catch (error) {
         // A failed save is not a failed read: keep it until the next attempt, so
         // the periodic refresh cannot wipe it with an unrelated successful read.
-        document.saveError = `Couldn't save${document.on ? ` on ${document.on}` : ''}. ${error?.message || error}`;
+        document.saveError = `Couldn't finish saving${document.on ? ` on ${document.on}` : ''}. ${error?.message || error}`;
         await this.checkConflict(document, root);
         return null;
       } finally {

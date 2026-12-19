@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { raceSave } from './files-git-save-race.mjs';
 import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-files-git' });
@@ -329,6 +330,9 @@ try {
   await wait(editor + "?.querySelector('.suggest-widget')?.textContent.includes('exampleToken')");
   await cdp.key('Escape', 'Escape', 27);
   console.log('PASS: folding, multicursor editing and word suggestions');
+  await openFile('other.js');
+  await wait(text + "?.includes('other')");
+  await raceSave(cdp, 'other.js', () => fs.readFileSync(join(run.workDir, 'other.js'), 'utf8'), run.screensDir);
   await openFile('large.txt');
   await wait("document.body.innerText.includes('too large to edit')");
   await openFile('binary.txt');

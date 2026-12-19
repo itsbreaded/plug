@@ -119,23 +119,18 @@ async function findFolderFiles(cwd, on, options = {}) {
 // Write UTF-8 text only while the file still matches `expected` (null: absent),
 // locally or on another machine. Preflight gives specific messages before
 // transfer. The destination compares again immediately before publication.
-async function writeWorkingFile(path, text, expected, on = null) {
-  if (!on) {
-    await writeTextFile(path, text, expected);
-    return;
-  }
-  let current;
-  try {
-    current = await readTextFile(path, { on });
-  } catch (error) {
-    throw new Error(`Cannot read ${path} on ${on}: ${error}`);
-  }
+async function writeWorkingFile(path, text, expected, on = null, { recreate = false } = {}) {
+  const current = await readTextFile(path, { on });
+  // Editor Save can recreate an already missing file. Never retry a failed
+  // replacement as a create: the destination may be in the middle of rollback.
+  if (current === null && recreate) expected = null;
   if (current !== expected) {
-    if (current === null) throw new Error("The file is gone from disk. Save again to recreate it.");
+    if (current === null) throw new Error("The file is gone from disk.");
     if (expected === null) throw new Error("A file already exists at this path. Open it before saving.");
     throw new Error("The file changed on disk since it was read. Reload or compare the draft.");
   }
-  await writeRemoteText(path, text, expected, on);
+  if (on) await writeRemoteText(path, text, expected, on);
+  else await writeTextFile(path, text, expected);
 }
 
 return { containmentPrefixes: containmentPrefixes, pathIsContained: pathIsContained, fileExists: fileExists, findFolderFiles: findFolderFiles, writeWorkingFile: writeWorkingFile };

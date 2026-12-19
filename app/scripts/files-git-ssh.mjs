@@ -1,5 +1,6 @@
 // Opt-in Linux check using the same isolated SSH transport as the theme fixture.
 import assert from 'node:assert/strict';
+import { raceSave } from './files-git-save-race.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -93,6 +94,9 @@ try {
   assert.equal(ssh("cd " + folder + " && git show ':remote \"sample\".js'"), initial);
   assert.equal(read(), expected);
   console.log('PASS: separate SSH host, remote Unicode BOM/CRLF save, diff, stage and unstage');
+  await click(select('workspace-explorer'));
+  await wait(lines + "?.textContent.includes('greeting')");
+  await raceSave(cdp, filename, read, run.screensDir);
 } catch (error) {
   console.error(await host?.cdp.evaluate("document.querySelector('[data-files-git]')?.innerText.slice(-480)"));
   console.error(host?.getOutput().err.slice(-550));
