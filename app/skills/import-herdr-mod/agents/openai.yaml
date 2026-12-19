@@ -1,0 +1,4 @@
+interface:
+  display_name: "Import Herdr Mod"
+  short_description: "Port Herdr desktop customizations to native Plug files"
+  default_prompt: "Use $import-herdr-mod to port my Herdr desktop customization to Plug and verify its behavior in isolation."

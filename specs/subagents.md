@@ -62,7 +62,7 @@ Blocked
 
 ## Helper placement
 
-Imported sidebars can focus a placed terminal or open a transient viewer for a live, unplaced helper. The adapter checks the core, parent, address and creation time, offers Keep as tab and sends keep and park actions through the existing placement service. A helper that exits, disconnects or gains a pane leaves the viewer. See the [import review](reviews/2026-12-18-import-parity.md#resolution-log).
+Before D-208, imported sidebars could focus a placed terminal or open a transient viewer for a live, unplaced helper. The retired adapter checked the core, parent, address and creation time, offered Keep as tab and sent keep and park actions through the existing placement service. A helper that exited, disconnected or gained a pane left the viewer. See the [import review](reviews/2026-12-18-import-parity.md#resolution-log).
 
 **Accepted (D-203).** The default Layout offers these actions from a live background helper's peek.
 

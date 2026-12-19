@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const source = fileURLToPath(new URL('../packages/default-bundle/', import.meta.url));
+const app = fileURLToPath(new URL('../', import.meta.url));
 
 async function filesIn(root) {
   const entries = await readdir(root, { recursive: true, withFileTypes: true });
@@ -12,9 +12,14 @@ async function filesIn(root) {
 }
 
 export async function checkBundledMods(appPath) {
-  const packaged = join(appPath, 'packages', 'default-bundle');
+  for (const directory of ['packages/default-bundle', 'skills']) {
+    await compareTree(join(app, directory), join(appPath, directory));
+  }
+}
+
+async function compareTree(source, packaged) {
   const files = await filesIn(source);
-  assert.deepEqual(await filesIn(packaged), files, 'Bundled mod file list differs from source');
+  assert.deepEqual(await filesIn(packaged), files, 'Bundled file list differs from source');
   for (const file of files) {
     const [original, installed] = await Promise.all([
       readFile(join(source, file)),

@@ -65,11 +65,11 @@ Plug uses a Ghostty-based terminal renderer with Kitty graphics support. Zoom a 
 | Move between panes | Alt+H, J, K or L |
 | Toggle pane zoom | Ctrl+Shift+Z |
 
-## Five plugins come with Plug
+## Four plugins come with Plug
 
-Open **Settings → Plugins** to enable, reload or disable each plugin independently. Use the gear to change its settings or the information button to see what it does. Jira and Mod Compatibility are off by default.
+Open **Settings → Plugins** to enable, reload or disable each plugin independently. Use the gear to change its settings or the information button to see what it does. Jira is off by default.
 
-![Plug plugin settings showing Git, startup instructions, Jira, Mod Compatibility and session restoration](docs/screenshots/plugins.png)
+![Plug plugin settings showing Git, startup instructions, Jira and session restoration](docs/screenshots/plugins.png)
 
 ### Git
 
@@ -102,13 +102,9 @@ Check which terminals have recovery enabled before you restart. The information 
   <img src="docs/screenshots/recovery.png" width="530" alt="Terminal recovery status for the local workspace, build-box and staging">
 </p>
 
-### Mod Compatibility
+### Bring a Herdr customization to Plug
 
-Enable this experimental plugin and choose **Add directory**. Select a folder containing herdr desktop mods. Plug lists the mods it finds so you can enable the ones you trust. Add more folders as needed. Use **Refresh** to find newly installed mods. Each enabled mod gets a button at the top right or in **More tools** (•••). Click a tool to open it beside your terminal. Drag the divider to resize it or click the same button again to close it. Each mod supplies its own controls.
-
-Install Node.js for discovery. To use **Files & Git**, install Git too and select the parent folder of `multiagent-git`. Enable **Explorer, Source Control and Obsidian**, then click **Files & Git** at the top right. The mod is supplied separately and runs with your permissions. Other discovered mods may need additional compatibility support.
-
-<img src="docs/screenshots/compat.png" width="722" alt="Mod Compatibility settings with Add directory, working folder selection and automatic reload">
+Ask your coding agent to use [import-herdr-mod](app/skills/import-herdr-mod/SKILL.md) with a Herdr desktop plugin, layout or theme. The skill guides the agent through dependency discovery, native Plug implementation and isolated testing. It keeps the source intact and checks for existing user files before installation. In a Windows installation, point the agent at `resources/app/skills/import-herdr-mod/SKILL.md` beside Plug.exe.
 
 ## Change the workspace while it’s running
 

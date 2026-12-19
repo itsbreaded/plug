@@ -1,5 +1,7 @@
 # Desktop distribution and updates
 
+**Migration skill (D-208).** Include [import-herdr-mod](../app/skills/import-herdr-mod/SKILL.md) under `resources/app/skills/` beside the CLI skill, with the mod authoring guide and examples available by relative path. The [package check](../app/scripts/check-bundled-mods.mjs) compares shipped skills and bundled mods against the source tree.
+
 **Accepted** under D-128 and D-167. Packages may ship unsigned and without notarization. Users decide whether to install them. [Packaging follow-ups](open-questions.md#oq-t09--packaging-distribution-auto-update) track core installation and bundled edits.
 
 **Accepted (D-168).** Preserve Windows installer and upgrade checks. Build Linux x64 Debian package and macOS arm64 ZIP on native hosts. Test installed or extracted packages against an isolated core before publication. Exercise normal Unix discovery without HC_SOCKET, shell input, CLI execution after resize and reattachment after reopening the packaged app. The initial Unix v0.1.7 packages need a one-time manual upgrade. See the [portability review](reviews/2026-12-18-unix.md).

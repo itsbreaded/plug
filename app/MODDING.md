@@ -29,6 +29,10 @@ with chokidar (90 ms debounce).
 
 Bundled Layouts and Plugins follow the [bundled UI style guide](../specs/experience.md#bundled-ui-style-guide). Use it when adding controls, menus, panels or settings.
 
+## Port a Herdr customization
+
+Point your coding agent at [import-herdr-mod](skills/import-herdr-mod/SKILL.md) and supply the desktop source directory. The agent stages native files and tests behavior in isolation. Existing user imports remain yours. The experimental compatibility plugin has been retired.
+
 ## Layout mods
 
 Use `api.setLayoutState(key, jsonValue)` for persistent workspace preferences. Read them from `api.useView().layoutState?.[layoutId]?.[key]`. Each Layout gets its own keys in the local view. Use stable IDs for references and check that referenced items still exist when restoring.

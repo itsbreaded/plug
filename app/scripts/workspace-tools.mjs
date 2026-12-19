@@ -1,28 +1,24 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
 
-const run = prepareRun({ prefix: 'plug-compat-settings' });
+const run = prepareRun({ prefix: 'plug-tools' });
 run.env.PLUG_BACKGROUND_TEST = '1';
-const first = join(run.runDir, 'Team mods');
-const second = join(run.runDir, 'Personal mods');
-const fixture = (directory, name, title, text) => {
-  const path = join(directory, name);
-  mkdirSync(path, { recursive: true });
-  writeFileSync(join(path, 'mod.json'), JSON.stringify({ title }));
-  writeFileSync(
-    join(path, 'main.js'),
-    `import {View,div} from "gpui-kit";
-window.loaded.push(${JSON.stringify(text)});
-export default class Example extends View {render(){return div().child(${JSON.stringify(text)})}}`,
-  );
-};
-fixture(first, 'example', 'Example', 'First package');
-fixture(first, 'tools', 'Review tools', 'Not enabled');
-fixture(second, 'example', 'Example', 'Second package');
-writeFileSync(join(run.appHome, 'settings.json'), JSON.stringify({ enabledPlugins: ['mod-compat'] }));
+const folder = join(run.appHome, 'mods', 'tools');
+mkdirSync(folder, { recursive: true });
+writeFileSync(join(folder, 'mod.json'), JSON.stringify({ id: 'tools', title: 'Tools' }));
+writeFileSync(join(folder, 'main.js'), `export default {
+  panels: {
+    tools: {
+      slot: 'workspace.right',
+      unframed: true,
+      items: () => Array.from({ length: 14 }, (_, i) => ({ id: String(i+1), title: 'Tool ' + (i+1) })),
+      render: (ctx, placement) => ctx.React.createElement('div', null, 'Loaded Tool ' + placement.itemId),
+    },
+  },
+};`);
 let host;
 await startIsolatedCore(run);
 try {
@@ -31,122 +27,10 @@ try {
   const { cdp } = host;
   const ev = (code) => cdp.evaluate(code);
   const wait = (code) => cdp.waitFor(code, { label: code, timeoutMs: 8000 });
-  await ev(
-    "window.loaded=[];window.api=__plug.kernel.getApi();window.q=s=>document.querySelector(s);window.plug.action('space.new',{name:'Discovery'})",
-  );
-  await wait("!!__plug.kernel.plugins.get('mod-compat')");
-  await ev(`window.picks=${JSON.stringify([null, first, first, second])};
-  window.compat=__plug.kernel.plugins.get('mod-compat').ctx;
-  window.purposes=[];
-  compat.host.pickDirectory=async purpose=>{purposes.push(purpose);return picks.shift()};
-  window.tools=()=>[...document.querySelectorAll('.plug-tools .plug-btn')];
-  window.panel=()=>q('[data-compat-settings]');
-  window.button=name=>[...panel().querySelectorAll('button')].find(b=>b.textContent===name);
-  window.toggles=()=>[...panel().querySelectorAll('[data-compat-package=example] input')];
-  window.ready=()=>panel()&&!button('Add directory').disabled;
-  api.openOverlay('settings:plugins')`);
-  const settings = async () => {
-    await wait("!!q('[data-plugin-id=mod-compat] .plug-plugin-gear')");
-    await ev("q('[data-plugin-id=mod-compat] .plug-plugin-gear').click()");
-    await wait('!!ready()');
-  };
-  await settings();
-  const action = async (name) => {
-    await ev('button(' + JSON.stringify(name) + ').click()');
-    await wait('!!ready()');
-  };
-  assert.equal(await ev("panel().querySelectorAll('input:not([type=checkbox])').length"), 0);
-  await ev("picks.unshift(null);q('[data-import] button').click()");
-  await action('Add directory');
-  assert.deepEqual(await ev('purposes'), ['herdr-source', 'mod-directory']);
-  assert.equal(await ev("!!q('[data-compat-directory]')"), false);
-  await action('Add directory');
-  await wait('toggles().length===1');
-  await action('Add directory');
-  await wait("panel().innerText.includes('already listed')");
-  await action('Add directory');
-  await wait('toggles().length===2 && !toggles().some(x=>x.checked)');
-  for (const index of [0, 1]) {
-    await ev('toggles()[' + index + '].click()');
-    await wait('ready() && toggles()[' + index + '].checked');
-  }
-  assert.equal(
-    await ev("panel().innerText.includes('Working directory') || !!button('Choose folder')"),
-    false,
-  );
-  assert.deepEqual(await ev('loaded'), []);
-  for (const width of [1280, 680]) {
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width,
-      height: 800,
-      deviceScaleFactor: 1,
-      mobile: false,
-    });
-    await sleep(350);
-    assert.ok(await ev('panel().scrollWidth<=panel().clientWidth+1'));
-    await cdp.screenshot(join(run.screensDir, 'settings' + width + '.png'));
-  }
-  await ev('api.openOverlay(null)');
-  await wait("!!q('.plug-tools .plug-tab-add')");
-  assert.equal(await ev("document.querySelectorAll('[role=tab]').length"), 1);
-  await ev("q('.plug-tools .plug-tab-add').click()");
-  await wait("!!q('.plug-tools :popover-open')");
-  await ev('tools()[0].click()');
-  await wait("document.body.innerText.includes('First package')");
-  await ev("q('.plug-tools .plug-tab-add').click(); tools()[1].click()");
-  await wait("document.body.innerText.includes('Second package')");
-  assert.equal(await ev("!!q('.plug-dock-bar')"), false);
-  await ev("q('.plug-tools .plug-tab-add').click();tools()[1].click()");
-  await wait("!q('.plug-dock')");
-  for (let i = 0; i < 9; i++) await ev('api.tabNew(__plug.kernel.getActiveContext().spaceEntry.key,null)');
-  await wait(
-    "document.querySelectorAll('[role=tab]').length===10 && !!q('.plug-tab-strip [aria-label=\"All tabs\"]')",
-  );
-  for (const width of [680, 1280]) {
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width,
-      height: 800,
-      deviceScaleFactor: 1,
-      mobile: false,
-    });
-    await sleep(300);
-    assert.ok(await ev("q('.plug-topbar').scrollWidth<=q('.plug-topbar').clientWidth+1"));
-    assert.ok(
-      await ev(
-        "q('.plug-tab.active').getBoundingClientRect().right<=q('.plug-tabs').getBoundingClientRect().right+1",
-      ),
-    );
-    await cdp.screenshot(join(run.screensDir, 'tools' + width + '.png'));
-    await ev('q(\'.plug-tab-strip [aria-label="All tabs"]\').click()');
-    await wait("!!q('.plug-tab-strip :popover-open')");
-    await cdp.screenshot(join(run.screensDir, 'tabs' + width + '.png'));
-    await ev("q('.plug-tab-strip :popover-open button').click()");
-    await wait("q('.plug-tab').classList.contains('active')");
-  }
-  await ev('tools()[1].click()');
-  await wait("document.body.innerText.includes('Second package')");
-  await ev("api.openOverlay('settings:plugins')");
-  await settings();
-  await wait('toggles().length===2 && toggles().every(x=>x.checked)');
-  await ev('toggles()[1].click()');
-  await wait('ready()&&!toggles()[1].checked');
-  await action('Remove');
-  await wait('toggles().length===1');
-  fixture(second, 'new', 'New mod', 'Not enabled');
-  await action('Refresh');
-  await wait("!!q('[data-compat-package=new]')");
-  await ev('api.openOverlay(null)');
-  await wait("!tools().length && !q('.plug-dock')");
-  assert.equal(await ev("loaded.includes('Not enabled')"), false);
-  const saved = JSON.parse(readFileSync(join(run.appHome, 'settings.json'), 'utf8')).pluginSettings[
-    'mod-compat'
-  ];
-  assert.deepEqual(saved.sources, [{ directory: second, enabled: [] }]);
-  assert.equal(saved.folder, undefined);
-  // Stress the same dock with more tools than the title bar can hold.
-  const enabled = Array.from({ length: 14 }, (_, i) => ({ name: 'fixture-' + i, title: 'Tool ' + (i + 1) }));
-  for (const item of enabled) fixture(second, item.name, item.title, 'Loaded ' + item.title);
-  await ev("compat.setSetting('sources'," + JSON.stringify([{ directory: second, enabled }]) + ')');
+  await ev(`window.api=__plug.kernel.getApi();
+    window.q=s=>document.querySelector(s);
+    window.tools=()=>[...document.querySelectorAll('.plug-tools .plug-btn')];
+    window.plug.action('space.new',{name:'Tools'})`);
   await wait("tools().length===14 && !!q('.plug-tools .plug-tab-add')");
   for (const width of [1280, 680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -295,7 +179,7 @@ try {
       assert.notEqual(shot.data.subarray(edge - 4, edge - 1).toString('hex'), '694487');
     }
   }
-  console.log('Discovery, switching, dock resize and toolbar overflow passed');
+  console.log('Dock resize and toolbar overflow passed');
 } catch (error) {
   console.error(
     await host?.cdp.evaluate(
