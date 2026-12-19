@@ -1,0 +1,239 @@
+import fs from 'node:fs';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+import { fromGit, selectedPatch } from '../packages/default-bundle/mods/files-git/views/files-git/review-data.js';
+import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
+
+const run = prepareRun({ prefix: 'plug-review' });
+run.env.PLUG_BACKGROUND_TEST = '1';
+fs.writeFileSync(join(run.appHome, 'settings.json'), JSON.stringify({ enabledPlugins: ['files-git'] }));
+const git = (...args) => execFileSync('git', args, {
+  cwd: run.workDir, windowsHide: true, encoding: 'utf8',
+});
+const write = (name, value) => fs.writeFileSync(join(run.workDir, name), value);
+const read = name => fs.readFileSync(join(run.workDir, name), 'utf8');
+const fixture = (a, b) => [a, ...Array.from({ length: 16 }, (_, i) => 'line ' + i), b].join('\n');
+const threeBlocks = (left, middle, right) => fixture(left, fixture(middle, right)) + '\n';
+git('init', '-q', '-b', 'work');
+git('config', 'user.name', 'Fixture');
+git('config', 'user.email', 'fixture@example.invalid');
+git('config', 'commit.gpgsign', 'false');
+git('config', 'core.autocrlf', 'false');
+write('conflict.txt', threeBlocks('base1', 'baseMiddle', 'base2'));
+write('change.txt', fixture('before1', 'before2'));
+const long = word => Array.from({ length: 420 }, (_, n) =>
+  n % 400 === 0 ? 'let item = ' + word + ';' : 'line' + n).join('\n');
+write('scroll.js', long('false'));
+write('bytes.bin', Buffer.from([1, 0, 2]));
+git('add', '.');
+git('commit', '-qm', 'Base');
+// Compare Git's actual index with the selected content in both directions.
+// Also exercise a staged rename with an unstaged worktree edit.
+const apply = (path, group, range, hunk = false) => {
+  const raw = git('diff', '--no-color', '-U1000000', ...(group === 'staged' ? ['--cached'] : []));
+  const result = fromGit(raw);
+  const patch = selectedPatch(result, { path }, group, range, hunk);
+  execFileSync('git', ['apply', '--cached', '--whitespace=nowarn', '-'], {
+    cwd: run.workDir, windowsHide: true, input: patch,
+  });
+};
+const first = { first: 1, last: 1, side: 'new' };
+const initial = read('change.txt');
+write('change.txt', initial + '\r\nappended');
+apply('change.txt', 'changes', { side: 'new', first: 19, last: 19 });
+assert.equal(git('show', ':change.txt'), read('change.txt'));
+apply('change.txt', 'staged', { side: 'old', first: 18, last: 18 }, true);
+assert.equal(git('show', ':change.txt'), initial);
+const inserted = 'added\r\n' + initial;
+write('change.txt', inserted.replace('before2', ''));
+apply('change.txt', 'changes', first);
+assert.equal(git('show', ':change.txt'), inserted);
+apply('change.txt', 'changes', { side: 'old', first: 19, last: 19 }, true);
+assert.equal(git('show', ':change.txt'), read('change.txt'));
+apply('change.txt', 'staged', { side: 'old', first: 18, last: 18 }, true);
+assert.equal(git('show', ':change.txt'), inserted);
+apply('change.txt', 'staged', first);
+assert.equal(git('show', ':change.txt'), initial);
+write('change.txt', initial);
+const renamed = 'renamed file.txt';
+git('mv', 'change.txt', renamed);
+write(renamed, fixture('renamed1', 'renamed2'));
+git('add', renamed);
+write(renamed, 'unstaged');
+apply(renamed, 'staged', first);
+assert.equal(git('show', ':' + renamed), fixture('before1', 'renamed2'));
+assert.equal(read(renamed), 'unstaged');
+assert.match(git('diff', '--cached', '--name-status'), /^R\d+\s/);
+git('mv', renamed, 'change.txt');
+write('change.txt', initial);
+git('add', 'change.txt');
+assert.equal(git('status', '--porcelain'), '');
+console.log('Insertion, deletion, rename, CRLF, no final newline and byte preservation passed');
+git('switch', '-qc', 'incoming');
+write('conflict.txt', threeBlocks('theirs1', 'theirsMiddle', 'theirs2'));
+git('commit', '-qam', 'Incoming');
+git('switch', '-q', 'work');
+write('conflict.txt', threeBlocks('ours1', 'oursMiddle', 'ours2'));
+git('commit', '-qam', 'Current');
+assert.throws(() => git('merge', 'incoming'));
+assert.ok(git('ls-files', '-u').includes('conflict.txt'));
+write('change.txt', fixture('after1', 'after2'));
+write('scroll.js', long('true'));
+write('bytes.bin', Buffer.from([3, 0, 4]));
+console.log(run.screensDir);
+let core, host;
+try {
+  core = await startIsolatedCore(run);
+  host = await launchApp(run, { packaged: process.argv[2] });
+  const { cdp } = host;
+  const wait = expression => cdp.waitFor('!!(' + expression + ')', { label: expression, timeoutMs: 6000 });
+  const select = id => `document.querySelector('[data-files-id="${id}"]')`;
+  const click = async id => {
+    await wait(select(id));
+    await cdp.evaluate(select(id) + '.click()');
+  };
+  const check = async (fn, message) => {
+    for (let i = 0; i < 60; i++) {
+      if (fn()) return;
+      await sleep(75);
+    }
+    throw Error(message);
+  };
+  await cdp.evaluate("window.plug.action('space.new',{name:'Review',folder:" + JSON.stringify(run.workDir) + "})");
+  const button = `document.querySelector('[aria-label="Files & Git"]')`;
+  await wait(button);
+  await cdp.evaluate(button + '.click()');
+  await click('source-changes-bytes.bin');
+  await wait("document.body.innerText.includes('Binary file changed')");
+  await click('source-list-back');
+  await click('mode-History');
+  await click('source-commit-' + git('rev-parse', 'HEAD').trim());
+  await wait(select('source-commit-conflict.txt'));
+  await click('history-refresh');
+  await sleep(500);
+  await click('source-commit-conflict.txt');
+  const root = select('git-diff-rows') + '?.shadowRoot';
+  const diff = root + "?.querySelector('.modified .view-lines')";
+  await wait(root + "?.textContent.includes('ours1')");
+  await click('source-list-back');
+  await click('mode-Working Tree');
+  await click('source-changes-scroll.js');
+  await wait(root + "?.textContent.includes('true')");
+  await click('diff-full');
+  await click('git-diff-rows-mode');
+  const old = root + "?.querySelector('.original .view-lines')";
+  await wait(old + "?.textContent.includes('false')");
+  await wait(root + "?.querySelector('.char-insert')");
+  await sleep(250);
+  const viewport = await cdp.evaluate(select('git-diff-rows') + '.getBoundingClientRect().toJSON()');
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel',
+    x: viewport.right - 90, y: viewport.y + 80, deltaX: 0, deltaY: 1150 });
+  await wait('!' + diff + "?.textContent.includes('true')");
+  await wait(old + '?.textContent === ' + diff + '?.textContent');
+  await click('diff-next');
+  await wait(diff + "?.textContent.includes('line399')");
+  await click('diff-previous');
+  await wait(old + "?.textContent.includes('false')");
+  await click('source-list-back');
+  console.log('History refresh, word highlight, synchronized scrolling and navigation passed');
+  await click('source-changes-change.txt');
+  await wait(root + "?.textContent.includes('after1')");
+  await click('git-diff-rows-mode');
+  await wait(root + "?.querySelector('.original .view-lines')?.textContent.includes('before1')");
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    await cdp.screenshot(join(run.screensDir, 'review-' + width + '.png'));
+  }
+  const point = await cdp.evaluate(diff + '.getBoundingClientRect().toJSON()');
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await cdp.send('Input.dispatchMouseEvent', { type, x: point.x + 18, y: point.y + 8, button: 'left', clickCount: 1 });
+  write('.git/index.lock', '');
+  try {
+    await click('diff-stage-Lines');
+    await wait("document.body.innerText.includes('index.lock')");
+    assert.equal(git('show', ':change.txt'), fixture('before1', 'before2'));
+  } finally {
+    fs.unlinkSync(join(run.workDir, '.git/index.lock'));
+  }
+  await click('diff-stage-Lines');
+  await check(() => git('show', ':change.txt') === fixture('after1', 'before2'), 'did not stage first line');
+  assert.equal(read('change.txt'), fixture('after1', 'after2'));
+  await wait("document.body.innerText.includes('+1') && !document.body.innerText.includes('+2')");
+  await click('source-discard-request');
+  await click('source-discard-cancel');
+  assert.equal(read('change.txt'), fixture('after1', 'after2'));
+  await click('source-list-back');
+  await click('source-staged-change.txt');
+  await wait(root + "?.textContent.includes('after1')");
+  await click('diff-stage-Hunk');
+  await check(() => git('show', ':change.txt') === fixture('before1', 'before2'), 'did not unstage first hunk');
+  console.log('Inline, split, binary and partial staging passed');
+  await wait('!' + select('source-list-back'));
+  await click('source-conflicts-conflict.txt');
+  await wait(root + "?.textContent.includes('ours1')");
+  await click('conflict-view-Base');
+  await wait(root + "?.textContent.includes('base1')");
+  await click('conflict-view-Theirs');
+  await cdp.screenshot(join(run.screensDir, 'conflicts.png'));
+  await click('conflict-both');
+  await click('conflict-cancel');
+  assert.ok(read('conflict.txt').includes('<<<<<<<'));
+  await click('conflict-both');
+  await click('conflict-confirm');
+  await check(() => read('conflict.txt').startsWith('ours1\ntheirs1\n'), 'did not keep both');
+  await wait(select('conflict-next') + "?.textContent.includes('1/2')");
+  await click('conflict-ours');
+  await click('conflict-confirm');
+  await wait(select('conflict-next') + "?.textContent.includes('1/1')");
+  await click('conflict-theirs');
+  await click('conflict-confirm');
+  await wait(select('conflict-mark'));
+  const source = select('git-file-source') + '?.shadowRoot?.querySelector(".view-lines")';
+  const editFirstLine = async (before, prefix) => {
+    await click('source-edit-toggle');
+    await wait(source + '?.textContent.includes(' + JSON.stringify(before) + ')');
+    const rect = await cdp.evaluate(source + '.getBoundingClientRect().toJSON()');
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await cdp.send('Input.dispatchMouseEvent', { type, x: rect.x + 8, y: rect.y + 8, button: 'left', clickCount: 1 });
+    await cdp.key('Home', 'Home', 36, { modifiers: 2, ctrlKey: true });
+    await cdp.send('Input.insertText', { text: prefix });
+    await wait(source + '?.textContent.includes(' + JSON.stringify(prefix + before) + ')');
+  };
+  await editFirstLine('ours1', 'edited-');
+  assert.ok(read('conflict.txt').startsWith('ours1'));
+  await click('file-save');
+  const expected = threeBlocks('edited-ours1\ntheirs1', 'oursMiddle', 'theirs2');
+  await check(() => read('conflict.txt') === expected, 'edited result not saved');
+  await click('source-edit-toggle');
+  await wait(root + "?.textContent.includes('edited-ours1')");
+  assert.equal(read('conflict.txt'), expected);
+  assert.ok(git('ls-files', '-u').includes('conflict.txt'));
+  await click('conflict-mark');
+  await check(() => !git('ls-files', '-u').trim(), 'did not stage resolution');
+  assert.equal(git('show', ':conflict.txt'), expected);
+  console.log('Conflict cancellation, both, current, incoming, edit, explicit save and stage passed');
+  await click('source-changes-change.txt');
+  await editFirstLine('after1', 'draft-');
+  write('change.txt', fixture('external', 'after2'));
+  await click('file-save');
+  await click('compare-disk');
+  const comparison = select('disk-draft-diff') + '?.shadowRoot?.textContent';
+  await wait(comparison + "?.includes('draft-after1')");
+  await click('disk-draft-diff-mode');
+  await wait(comparison + "?.includes('external')");
+  await click('compare-disk');
+  await wait(source + "?.textContent.includes('draft-after1')");
+  assert.equal(read('change.txt'), fixture('external', 'after2'));
+  assert.doesNotMatch(host.getOutput().err, /Uncaught (?:Error|TypeError|ReferenceError)/);
+  console.log('Disk comparison, draft preservation and return passed');
+} catch (e) {
+  console.error((await host?.cdp.evaluate('document.body.innerText'))?.slice(-550));
+  console.error(host?.getOutput().err.slice(-800));
+  await host?.cdp.screenshot(join(run.screensDir, 'failure.png'));
+  throw e;
+} finally {
+  await host?.close();
+  if (core) await stopIsolatedCore(run);
+}

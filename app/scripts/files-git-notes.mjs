@@ -1,0 +1,116 @@
+import fs from 'node:fs';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+import { PNG } from 'pngjs';
+import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
+
+const run = prepareRun({ prefix: 'plug-files-git-notes' });
+run.env.PLUG_BACKGROUND_TEST = '1';
+fs.writeFileSync(join(run.appHome, 'settings.json'), JSON.stringify({ enabledPlugins: ['files-git'] }));
+fs.mkdirSync(join(run.workDir, '.obsidian'), { recursive: true });
+execFileSync('git', ['init', '-q'], { cwd: run.workDir, windowsHide: true });
+const png = new PNG({ width: 24, height: 24 });
+png.data.fill(255);
+fs.writeFileSync(join(run.workDir, 'pixel.png'), PNG.sync.write(png));
+fs.writeFileSync(join(run.workDir, 'Child.md'), '# Linked note\n\nEmbedded text\n\n![[Guide]]');
+fs.writeFileSync(join(run.workDir, 'TEST-123.md'), '# First ticket\n\nFirst line\nSecond line');
+fs.writeFileSync(join(run.workDir, 'TEST-456.md'), '# Second ticket');
+fs.writeFileSync(join(run.workDir, 'Guide.md'), [
+  '---','title: Notes','---','','# Example','','[[Child|Read more]]','',
+  '> [!NOTE] Callout','> Description','','- [x] Done','','| Hello |','| --- |','| World |','',
+  'Math $x^2$ and a footnote[^1]','','~~~js','const x = 1;','~~~','',
+  '~~~mermaid','graph TD',' A-->B','~~~','','~~~mermaid','graph TD',' A-->','~~~','',
+  '![Sample](pixel.png)','','![[Child]]','','![[Absent]]','','[^1]: Reference','',
+  '<script>window.markdownUnsafe = true</script>','','[unsafe](javascript:alert(1))','',
+  '<img src=x onerror="window.markdownUnsafe=true">','',
+].join('\n'));
+console.log(run.screensDir);
+let core, host;
+const root = "document.querySelector('[data-markdown]')?.shadowRoot";
+const find = selector => root + '?.querySelector(' + JSON.stringify(selector) + ')';
+try {
+  core = await startIsolatedCore(run);
+  host = await launchApp(run, { packaged: process.argv[2] });
+  const { cdp } = host;
+  const wait = expression => cdp.waitFor('!!(' + expression + ')', { label: expression, timeoutMs: 16000 });
+  const click = async expression => {
+    await wait(expression);
+    await cdp.evaluate(expression + '.click()');
+  };
+  const select = id => 'document.querySelector(\'[data-files-id="' + id + '"]\')';
+  await cdp.evaluate("window.plug.action('space.new',{name:'TEST-123',folder:" + JSON.stringify(run.workDir) + "})");
+  await cdp.evaluate("localStorage.setItem('plug:files-git:shared:files-git.settings'," +
+    JSON.stringify(JSON.stringify({ vaults: { '': run.workDir } })) + ')');
+  await click('document.querySelector(\'[aria-label="Files & Git"]\')');
+  await click(select('workspace-explorer'));
+  await click(select('explorer-Guide.md'));
+  await click(select('markdown-Preview'));
+  await wait(find('.embed'));
+  await wait(find('.diagram svg'));
+  await wait(find('img') + '?.naturalWidth');
+  for (const selector of ['[data-callout]', '.shiki', '.katex', '.footnotes', 'input:checked',
+    'code[data-fallback]', '[data-note]', 'table th']) assert.ok(await cdp.evaluate('!!' + find(selector)), selector);
+  const text = await cdp.evaluate(find('article') + '.innerText');
+  for (const value of ['title', 'Notes', 'Hello', 'Read more', 'Embedded text', 'Circular embed', 'Absent'])
+    assert.ok(text.includes(value), value);
+  assert.equal(await cdp.evaluate('!!window.markdownUnsafe || !!' + find('script,[onerror],[href^="javascript:"]')), false);
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(350);
+    await cdp.screenshot(join(run.screensDir, 'notes-' + width + '.png'));
+  }
+  await click(find('[data-note]'));
+  await wait(find('article > h1') + "?.textContent === 'Linked note'");
+  await click(find('article > button'));
+  await wait(find('article > h1') + "?.textContent === 'Example'");
+  console.log('PASS: rich Markdown, sanitization, wiki links, images, nested notes and fallbacks');
+  await click(select('file-find-open'));
+  await wait(select('file-find-bar') + '?.querySelector("input")');
+  await cdp.evaluate(select('file-find-bar') + '.querySelector("input").focus()');
+  await cdp.send('Input.insertText', { text: 'Embedded text' });
+  await wait(find('mark[data-match]') + "?.textContent === 'Embedded text'");
+  await click(select('file-find-close'));
+  await cdp.evaluate('window.__plug.setSettings({ theme: "light" })');
+  await wait(find('article.light'));
+  await cdp.evaluate('window.__plug.setSettings({ theme: "dark" })');
+  await wait(find('article:not(.light)'));
+  const preview = "document.querySelector('[data-markdown]')";
+  await cdp.evaluate(preview + '.scrollTop = 145');
+  await click(select('markdown-Source'));
+  await wait(select('git-file-source') + "?.shadowRoot?.querySelector('.view-lines')");
+  await click(select('markdown-Preview'));
+  await wait(preview + '?.scrollTop === 145');
+  console.log('PASS: visible-text search, theme switch, source/preview scroll position');
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await click(select('workspace-expand'));
+  await click(select('markdown-Split'));
+  await wait(select('git-file-source') + "?.shadowRoot?.querySelector('.view-lines')");
+  await wait(find('.diagram svg'));
+  await cdp.screenshot(join(run.screensDir, 'split.png'));
+  await click(select('markdown-Preview'));
+  await click(select('workspace-expand'));
+  console.log('PASS: simultaneous source and Markdown panes');
+  const space = 'window.__plug.kernel.getActiveContext().spaceEntry.key';
+  const first = JSON.stringify(await cdp.evaluate(space));
+  await click(select('workspace-obsidian'));
+  const other = join(run.workDir, 'other');
+  fs.mkdirSync(other);
+  await cdp.evaluate("window.__plug.kernel.getApi().spaceNew({name:'TEST-456',folder:" + JSON.stringify(other) + "})");
+  await wait(space + ' !== ' + first);
+  await wait(select('obsidian-card') + "?.innerText.includes('TEST-456')");
+  await cdp.evaluate('window.__plug.kernel.selectSpace(' + first + ')');
+  await wait(select('obsidian-card') + "?.innerText.includes('TEST-123')");
+  await click(select('markdown-Preview'));
+  await wait(find('h1') + "?.textContent === 'First ticket'");
+  await wait(find('p br'));
+  console.log('PASS: ticket switch in flight and return to Obsidian preview');
+} catch (error) {
+  console.error(await host?.cdp.evaluate(find('article') + '?.innerHTML.slice(-1200)'));
+  console.error(await host?.cdp.evaluate('document.body.innerText.slice(-420)'));
+  console.error(host?.getOutput().err.slice(-900));
+  throw error;
+} finally {
+  await host?.close();
+  if (core) await stopIsolatedCore(run);
+}

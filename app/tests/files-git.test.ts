@@ -3,7 +3,7 @@ import filesGit, { migratePreferences } from '../packages/default-bundle/mods/fi
 import gitModule from '../packages/default-bundle/mods/files-git/views/files-git/git.js';
 
 it('reads Git metadata while waiting for the index, then runs status once after the fingerprint', async () => {
-  const { GitRepository } = gitModule({ module5: { utf8Length: Buffer.byteLength } });
+  const { GitRepository } = gitModule({ textUtils: { utf8Length: Buffer.byteLength } });
   const index = Promise.withResolvers<string>();
   const calls: string[] = [];
   const repo = new GitRepository(async (_file: string, args: string[]) => {

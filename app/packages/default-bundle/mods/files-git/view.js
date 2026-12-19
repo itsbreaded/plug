@@ -1,7 +1,7 @@
-import { browser, desktop, dispatch } from './desktop.js';
+import { desktop, dispatch } from './desktop.js';
 import { workspace } from './workspace.js';
 import { imageCache, writeText } from './files.js';
-import { controls } from './gpui.js';
+import { controls } from './react-controls.js';
 
 // When the panel actually unmounts, keep only
 // draft text and its original comparison basis, never the previous view or host.
@@ -424,7 +424,7 @@ export function retainCards(cards) {
 }
 
 export async function mount(ctx, cx, root, placement, services) {
-  const { enabled, create, child: mountChild, asset } = services;
+  const { enabled, load, child: mountChild, asset } = services;
   const prefix = 'plug:' + root + ':';
   const directory = root.slice(0, root.lastIndexOf('/'));
   const name = root.slice(root.lastIndexOf('/') + 1);
@@ -459,7 +459,9 @@ export async function mount(ctx, cx, root, placement, services) {
     cx.check();
   }
   if (machine) await verifyCore();
-  const cache = await imageCache(ctx, cx);
+  const [cache, { default: libraries }, { default: create }] = await Promise.all([
+    imageCache(ctx, cx), import('./generated/controls.js'), load(),
+  ]);
   cx.check();
   const broadcast = observeGuest(directory, cx);
   const commands = [];
@@ -518,42 +520,6 @@ export async function mount(ctx, cx, root, placement, services) {
     );
     cx.notify();
   }
-  // Herdr keeps common artwork next to the mods directory.
-  const artwork = new Map();
-  function image(path) {
-    if (/^(frame|icons)\/(?:[\w-]+\/)*[\w.-]+\.png$/i.test(path)) {
-      if (!artwork.has(path)) {
-        artwork.set(path, null);
-        (asset
-          ? asset(path, true)
-          : ctx.host.run('node', [
-              '-e',
-              "process.stdout.write(require('fs').readFileSync(process.argv[1]).toString('base64'))",
-              directory + '/../' + path,
-            ])
-        )
-          .then((result) => {
-            if (result.code || !result.stdout || cx.stopped) return;
-            artwork.set(
-              path,
-              h('img', {
-                alt: '',
-                src: 'data:image/png;base64,' + result.stdout,
-                style: { width: '100%', height: '100%', objectFit: 'contain' },
-              }),
-            );
-            cx.notify();
-          })
-          .catch(() => {});
-      }
-      return artwork.get(path);
-    }
-    if (/^(mods|icons)\/(?:[\w-]+\/)*[\w.-]+\.svg$/i.test(path)) return icon(path, true);
-    const src = cache.urls.get(cache.home + '/' + path) ?? placement.parentImages?.get(path);
-    return src
-      ? h('img', { src, alt: 'Preview', style: { width: '100%', height: '100%', objectFit: 'contain' } })
-      : 'Image unavailable';
-  }
   let child,
     closing = false;
   function closeChild() {
@@ -575,7 +541,7 @@ export async function mount(ctx, cx, root, placement, services) {
   function openChild(mod, properties) {
     if (!/^[\w-]+$/.test(mod) || (placement.depth ?? 0) >= 6) throw Error('Invalid or recursive overlay');
     if (!enabled(mod))
-      throw Error(services.missing?.(mod) ?? 'Enable ' + mod + ' in Mod Compatibility to open this view.');
+      throw Error('Missing Files & Git dialog: ' + mod);
     const overlay = crypto.randomUUID();
     closeChild();
     const guest = { id: overlay, properties, cx: session(cx.notify, cx.error) };
@@ -616,7 +582,6 @@ export async function mount(ctx, cx, root, placement, services) {
     panes,
     focused,
     ...desktop(ctx, cx, world, { ...placement, directory, asset }, props, storage, verifyCore),
-    pickFiles: (opts) => bridge.pickFiles(opts),
     closeOverlay(id) {
       if (closing || cx.stopped) return;
       if (placement.close && (!id || id === props.overlay)) {
@@ -686,7 +651,6 @@ export async function mount(ctx, cx, root, placement, services) {
         }
         return res.stdout;
       }
-      if (bridge.selected.has(path)) return bridge.selected.get(path).text();
       if (path === cache.home + '/settings.json') return null;
       return optionalText(() => ctx.host.readText(path));
     },
@@ -751,33 +715,11 @@ export async function mount(ctx, cx, root, placement, services) {
     openOverlay: ({ mod, props }) => {
       if (closing || cx.stopped) return;
       if (placement.closing) return placement.openSibling(mod, props);
-      if (enabled(mod)) return openChild(mod, props);
-      if (mod === 'files-git-notes') {
-        const text = props.notes.map((n) => n.file + ':' + n.startLine + ' — ' + n.text).join('\n');
-        return show(
-          'Review notes',
-          h(
-            'div',
-            null,
-            h('pre', { style: { whiteSpace: 'pre-wrap', userSelect: 'text' } }, text),
-            h(
-              'button',
-              {
-                className: 'plug-btn',
-                type: 'button',
-                onClick: () => cx.write_to_clipboard(text).catch(cx.error),
-              },
-              'Copy notes',
-            ),
-          ),
-        );
-      }
-      if (mod !== 'files-git-image') return openChild(mod, props);
-      show(props.name, h('div', { style: { width: props.width, height: props.height } }, image(props.path)));
+      return openChild(mod, props);
     },
   };
   const icons = new Map();
-  function icon(path, original = false) {
+  function icon(path) {
     const file = path.split('/').pop();
     if (!icons.has(path)) {
       const fallback = {
@@ -798,32 +740,21 @@ export async function mount(ctx, cx, root, placement, services) {
       };
       icons.set(path, fallback[file] || '·');
       if (/^(mods|icons)\/(?:[\w-]+\/)*[\w.-]+\.svg$/.test(path)) {
-        (asset
-          ? asset(path)
-          : ctx.host.readText(
-              path.startsWith('icons/') ? directory + '/../' + path : directory + path.slice(4),
-            )
-        )
+        asset(path)
           .then((svg) => {
             if (!svg || cx.stopped) return;
             const url = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
             icons.set(
               path,
-              original
-                ? h('img', {
-                    alt: '',
-                    src: 'data:image/svg+xml,' + encodeURIComponent(svg),
-                    style: { width: '100%', height: '100%' },
-                  })
-                : ctx.React.createElement('span', {
-                    style: {
-                      display: 'block',
-                      width: '100%',
-                      height: '100%',
-                      background: 'currentColor',
-                      mask: url + ' center / contain no-repeat',
-                    },
-                  }),
+              h('span', {
+                style: {
+                  display: 'block',
+                  width: '100%',
+                  height: '100%',
+                  background: 'currentColor',
+                  mask: url + ' center / contain no-repeat',
+                },
+              }),
             );
             cx.notify();
           })
@@ -832,15 +763,13 @@ export async function mount(ctx, cx, root, placement, services) {
     }
     return icons.get(path);
   }
-  const ui = controls(ctx.React, cx, icon, image);
+  const ui = controls(ctx, cx, icon, libraries(ctx));
 
-  const bridge = browser(ctx, cx, ui, directory);
   const View = await create({
+    imageUrl: path => cache.urls.get(cache.home + '/' + path) ?? placement.parentImages?.get(path),
     ctx,
     props,
     actions: api,
-    globals: bridge.globals,
-    fetch: bridge.fetch,
     preview: {
       show,
       error: (error) => cx.error(error),
@@ -849,8 +778,7 @@ export async function mount(ctx, cx, root, placement, services) {
         cx.notify();
       },
     },
-    kit: ui.kit,
-    base: ui.base,
+    ui,
     storage,
     crypto: { randomUUID: () => crypto.randomUUID() },
     fs: cache.fs,
@@ -891,7 +819,7 @@ export async function mount(ctx, cx, root, placement, services) {
       return h(
         ctx.React.Fragment,
         null,
-        ui.render(view.render(cx)),
+        view.render(cx),
         dialog,
         child?.instance &&
           h(

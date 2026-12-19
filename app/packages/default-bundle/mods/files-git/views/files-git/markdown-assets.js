@@ -1,12 +1,12 @@
 export default function create(plugBindings) {
 const exec = plugBindings.actions.exec;
 
-const containmentPrefixes = plugBindings.module9.containmentPrefixes;
-const pathIsContained = plugBindings.module9.pathIsContained;
+const containmentPrefixes = plugBindings.fileAccess.containmentPrefixes;
+const pathIsContained = plugBindings.fileAccess.pathIsContained;
 
-const imageExtension = plugBindings.module14.imageExtension;
+const imageExtension = plugBindings.imageFormat.imageExtension;
 
-const psLiteral = plugBindings.module8.psLiteral;
+const psLiteral = plugBindings.psQuote.psLiteral;
 
 
 const windowsPath = path => /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(path);
@@ -113,7 +113,7 @@ walk "$1" 0 && printf '\0'`, "markdown-vault-index", root || "/",
     if (!entry) continue;
     const path = windows ? entry : entry.replace(/\/{2,}/g, "/");
     const name = path.slice(path.lastIndexOf("/") + 1);
-    if (!imageExtension(name)) continue;
+    if (!imageExtension(name) && !/\.(md|markdown)$/i.test(name)) continue;
     const key = fold(name, windows);
     index.set(key, index.has(key) ? null : path);
   }

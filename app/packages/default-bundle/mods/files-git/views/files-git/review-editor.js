@@ -1,0 +1,98 @@
+import { editorStyles } from '../../workers.js';
+
+// Each mounted comparison owns its models. No global Monaco instance or stylesheet.
+export function createReviewEditor(React) {
+  const h = React.createElement;
+  return function Review({ id, before, after, path, owner, size, full, context, palette }) {
+    const host = React.useRef(null);
+    const editor = React.useRef(null);
+    const [error, report] = React.useState('');
+    const [split, toggle] = React.useState(false);
+    const theme = React.useRef(null);
+    const options = React.useRef(null);
+    options.current = {
+      renderSideBySide: split, useInlineViewWhenSpaceIsLimited: false,
+      hideUnchangedRegions: { enabled: !full, contextLineCount: context ?? 3 },
+      fontSize: size || 14,
+    };
+    React.useLayoutEffect(() => {
+      let cancelled = false;
+      const cleanups = [];
+      const element = host.current;
+      report('');
+      import('../../generated/engine.js').then(engine => {
+        if (cancelled) return;
+        const root = element.shadowRoot ?? element.attachShadow({ mode: 'open' });
+        const style = document.createElement('style');
+        style.textContent = editorStyles(engine.css);
+        const container = document.createElement('div');
+        container.style.cssText = 'position:absolute;inset:0';
+        root.replaceChildren(style, container);
+        cleanups.push(() => root.replaceChildren());
+        const lang = engine.languages.getLanguages().find(item =>
+          item.extensions?.some(ext => path?.toLowerCase().endsWith(ext)))?.id ?? 'plaintext';
+        const model = text => {
+          const value = engine.editor.createModel(text, lang);
+          cleanups.push(() => value.dispose());
+          return value;
+        };
+        const original = model(before), modified = model(after);
+        const view = engine.editor.createDiffEditor(container, {
+          ...options.current, readOnly: true, originalEditable: false, automaticLayout: true,
+          minimap: { enabled: false }, renderOverviewRuler: false, lineNumbersMinChars: 3, lineDecorationsWidth: 18,
+          ignoreTrimWhitespace: false, scrollBeyondLastLine: false, renderMarginRevertIcon: false,
+          ariaLabel: 'File comparison', diffAlgorithm: 'advanced',
+        });
+        editor.current = view;
+        cleanups.push(() => view.dispose());
+        view.setModel({ original, modified });
+        theme.current = engine.applyTheme;
+        if (palette?.background && palette.foreground) engine.applyTheme(palette.background, palette.foreground);
+        if (!owner) return;
+        owner.range = { side: 'new', first: 1, last: 1 };
+        const left = view.getOriginalEditor(), right = view.getModifiedEditor();
+        let first = true;
+        const changed = view.onDidUpdateDiff(() => {
+          if (first) view.revealFirstDiff();
+          first = false;
+        });
+        cleanups.push(() => changed.dispose());
+        const api = owner.comparisonView = {
+          move(direction) { view.goToDiff(direction < 0 ? 'previous' : 'next'); },
+          reveal(row, start, end) {
+            if (!row) return;
+            const target = row.newLine != null || row.number ? right : left;
+            const line = row.newLine ?? row.number ?? row.oldLine;
+            target.setSelection(new engine.Range(line, start + 1, line, end + 1));
+            target.revealLineInCenter(line);
+          },
+        };
+        cleanups.push(() => { if (owner.comparisonView === api) owner.comparisonView = null; });
+        for (const [side, pane] of [['old', left], ['new', right]]) {
+          const listener = pane.onDidChangeCursorSelection(({ selection }) => {
+            const first = selection.startLineNumber;
+            const last = Math.max(first, selection.endLineNumber - Number(selection.endColumn === 1));
+            owner.range = { side, first, last };
+          });
+          cleanups.push(() => listener.dispose());
+        }
+      }).catch(e => { if (!cancelled) report(e.message || String(e)); });
+      return () => {
+        cancelled = true;
+        theme.current = null;
+        editor.current = null;
+        for (const cleanup of cleanups.reverse()) cleanup();
+      };
+    }, [before, after, owner, path]);
+    React.useLayoutEffect(() => {
+      if (palette?.background && palette.foreground) theme.current?.(palette.background, palette.foreground);
+    }, [palette?.background, palette?.foreground]);
+    React.useLayoutEffect(() => { editor.current?.updateOptions(options.current); }, [full, context, size, split]);
+    return h('div', { style: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0 } },
+      h('div', { style: { padding: '3px 8px', display: 'flex', gap: 8, alignItems: 'center' } },
+        h('button', { type: 'button', className: 'plug-btn', 'data-files-id': id + '-mode',
+          'aria-pressed': split, onClick: () => toggle(!split) }, split ? 'Inline' : 'Side by side'),
+        error && h('span', { role: 'alert' }, error)),
+      h('div', { ref: host, 'data-files-id': id, style: { position: 'relative', flex: 1, minHeight: 0 } }));
+  };
+}

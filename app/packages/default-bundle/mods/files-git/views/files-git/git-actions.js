@@ -1,9 +1,10 @@
 export default function create(plugBindings) {
 const window = plugBindings.actions.window;
 
-const filePaths = plugBindings.module6.filePaths;
+const writeWorkingFile = plugBindings.fileAccess.writeWorkingFile;
+const filePaths = plugBindings.git.filePaths;
 
-const psLiteral = plugBindings.module8.psLiteral;
+const psLiteral = plugBindings.psQuote.psLiteral;
 
 
 // Write commands share the read-side hardening: literal pathspecs and no
@@ -78,6 +79,25 @@ async function removeIndex(repo, index) {
     if (result.code !== 0) console.log("files-git: could not remove temporary index", index, result.stderr.trim());
   } catch (error) {
     console.log("files-git: could not remove temporary index", index, String(error));
+  }
+}
+
+// Git applies an exact patch to the index only. A unique temporary file
+// carries the patch to local or remote Git because host.run has no stdin.
+async function applySelection(repo, group, file, expected, patch, current) {
+  const dir = (await repo.read(["rev-parse", "--absolute-git-dir"])).trim();
+  const temp = dir + "/plug-selection-" + crypto.randomUUID() + ".patch";
+  if (!current()) return;
+  await writeWorkingFile(temp, patch, null, repo.on);
+  try {
+    const raw = await repo.patch(group, file, null, 1_000_000);
+    if (!current()) return;
+    if (raw !== expected) throw Error("The diff changed. Refresh and select lines again.");
+    const result = await repo.exec("git", [...WRITE, "apply", "--cached", "--whitespace=nowarn", "--", temp],
+      { cwd: repo.cwd, on: repo.on });
+    if (result.code) throw Error(result.stderr.trim() || "Git could not stage this selection.");
+  } finally {
+    await removeIndex(repo, temp);
   }
 }
 
@@ -231,5 +251,5 @@ async function commitStaged(repo, message, baseline, snapshot, isCurrent, amend 
   }
 }
 
-return { hasConflictMarkers: hasConflictMarkers, changeStage: changeStage, changeStageMany: changeStageMany, discardChange: discardChange, markResolved: markResolved, commitStaged: commitStaged };
+return { applySelection, hasConflictMarkers: hasConflictMarkers, changeStage: changeStage, changeStageMany: changeStageMany, discardChange: discardChange, markResolved: markResolved, commitStaged: commitStaged };
 }

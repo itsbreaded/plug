@@ -1,11 +1,11 @@
 export default function create(plugBindings) {
 // Pure repository-set rules. No Herdr imports, so node:test can load this
 // module directly. `repos.js` owns persistence, Git discovery and status.
-const leafName = plugBindings.module1.leafName;
-const normalizePath = plugBindings.module1.normalizePath;
-const pathIsUnder = plugBindings.module1.pathIsUnder;
-const pathKey = plugBindings.module1.pathKey;
-const splitPath = plugBindings.module1.splitPath;
+const leafName = plugBindings.paths.leafName;
+const normalizePath = plugBindings.paths.normalizePath;
+const pathIsUnder = plugBindings.paths.pathIsUnder;
+const pathKey = plugBindings.paths.pathKey;
+const splitPath = plugBindings.paths.splitPath;
 
 
 // A ticket that touches more repos than this is rare; the bound keeps the

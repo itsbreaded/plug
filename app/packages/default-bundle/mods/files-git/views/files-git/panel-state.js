@@ -1,5 +1,5 @@
 export default function create(plugBindings) {
-const WORKING_GROUP_KEYS = plugBindings.module10.WORKING_GROUP_KEYS;
+const WORKING_GROUP_KEYS = plugBindings.changeTree.WORKING_GROUP_KEYS;
 
 const PIN_KEY = "files-git.pins";
 const VIEW_KEY = "files-git.views";

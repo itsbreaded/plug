@@ -1,9 +1,8 @@
 export default function create(plugBindings) {
-const { fetch } = plugBindings;
-const isWorkingTree = plugBindings.module6.isWorkingTree;
-const WORKING_TREE = plugBindings.module6.WORKING_TREE;
+const isWorkingTree = plugBindings.git.isWorkingTree;
+const WORKING_TREE = plugBindings.git.WORKING_TREE;
 
-const sameFileEntry = plugBindings.module43.sameFileEntry;
+const sameFileEntry = plugBindings.sourceControlState.sameFileEntry;
 
 
 // Compare refs, commit history and comparison runs. Mixed into SourceControl.

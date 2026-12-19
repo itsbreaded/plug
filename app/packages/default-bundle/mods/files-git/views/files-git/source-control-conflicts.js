@@ -1,13 +1,13 @@
 export default function create(plugBindings) {
 const readTextFile = plugBindings.actions.readTextFile;
 
-const pathIsContained = plugBindings.module9.pathIsContained;
-const writeWorkingFile = plugBindings.module9.writeWorkingFile;
+const pathIsContained = plugBindings.fileAccess.pathIsContained;
+const writeWorkingFile = plugBindings.fileAccess.writeWorkingFile;
 
-const hasConflictMarkers = plugBindings.module41.hasConflictMarkers;
-const markResolvedGit = plugBindings.module41.markResolved;
+const hasConflictMarkers = plugBindings.gitActions.hasConflictMarkers;
+const markResolvedGit = plugBindings.gitActions.markResolved;
 
-const joinPath = plugBindings.module1.joinPath;
+const joinPath = plugBindings.paths.joinPath;
 
 
 // Conflict block resolution. Mixed into SourceControl.
@@ -39,14 +39,13 @@ const conflictMethods = {
         if (text === null) throw new Error("Cannot read the conflicted file");
         const normalized = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
         if (normalized !== confirm.text) throw new Error("The file changed. Refresh and try again.");
-        const lines = normalized.split("\n");
-        const chosen = confirm.side === "ours"
-          ? lines.slice(confirm.block.oursStart, confirm.block.oursEnd)
-          : lines.slice(confirm.block.theirsStart, confirm.block.theirsEnd);
-        const next = [...lines.slice(0, confirm.block.start), ...chosen, ...lines.slice(confirm.block.end + 1)].join("\n");
+        const lines = text.replace(/^\uFEFF/, "").split(/(?<=\n)|(?<=\r)(?!\n)/);
+        const ours = lines.slice(confirm.block.oursStart, confirm.block.oursEnd);
+        const theirs = lines.slice(confirm.block.theirsStart, confirm.block.theirsEnd);
+        const chosen = confirm.side === "ours" ? ours : confirm.side === "theirs" ? theirs : [...ours, ...theirs];
+        const next = [...lines.slice(0, confirm.block.start), ...chosen, ...lines.slice(confirm.block.end + 1)].join("");
         const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
-        const eol = text.includes("\r\n") ? "\r\n" : "\n";
-        await writeWorkingFile(path, bom + next.replace(/\n/g, eol), text, context.on);
+        await writeWorkingFile(path, bom + next, text, context.on);
         if (this.conflictConfirm === confirm) this.conflictConfirm = null;
       } catch (error) {
         if (this.context === context) this.problem = String(error);
@@ -64,7 +63,8 @@ const conflictMethods = {
     if (!request || request.group !== "conflicts" || this.busy || this.state.mode !== "Working Tree") return;
     const context = this.context, snapshot = context.snapshot, operation = this.busy = {};
     const path = joinPath(context.root, request.file.path);
-    const stillCurrent = () => this.isCurrent(context) && this.busy === operation && this.state.mode === "Working Tree";
+    const reviewed = this.diff.conflictText;
+    const stillCurrent = () => this.diff.request === request && this.isCurrent(context) && this.busy === operation && this.state.mode === "Working Tree";
     this.problem = null;
     cx.spawn(async task => {
       try {
@@ -73,6 +73,9 @@ const conflictMethods = {
         if (!await pathIsContained(path, context.root, context.on)) {
           throw new Error("Refusing to access a path outside the repository");
         }
+        const content = await readTextFile(path, { on: context.on });
+        if (content?.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n") !== reviewed)
+          throw Error("The file changed. Refresh and review the result before staging.");
         // Scan the whole file; readTextFile stops at 1 MiB and cannot prove that
         // markers past the cap are gone.
         if (await hasConflictMarkers(context.repo, path)) {

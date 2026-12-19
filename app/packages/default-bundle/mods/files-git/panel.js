@@ -2,16 +2,20 @@ import { mount, session } from './view.js';
 
 // Recolor the existing frame on focus. Frameless editors get an inset ring.
 export const styles = `
-[data-compat] :focus-visible { outline: 1px solid var(--plug-accent); outline-offset: -1px; }
-[data-compat] :is(input, textarea) { caret-color: var(--plug-accent); }
-[data-compat] :is(input, textarea)::placeholder { color: var(--plug-dim); opacity: 1; }
-[data-compat] ::selection { background-color: var(--term-selection-bg); }
-[data-compat] :is(input, textarea)[data-compat-frame]:focus,
-[data-compat] [data-compat-frame]:has(> :is(input, textarea):focus) {
-  border-color: var(--plug-accent) !important;
-}
-[data-compat] :is(input, textarea)[data-compat-frame]:focus,
-[data-compat] [data-compat-frame] > :is(input, textarea):focus { outline: none; }
+[data-files-git] :focus-visible { outline: 1px solid var(--plug-accent); outline-offset: -1px; }
+[data-files-git] :is(input, textarea) { caret-color: var(--plug-accent); }
+[data-files-git] :is(input, textarea)::placeholder { color: var(--plug-dim); opacity: 1; }
+[data-files-git] ::selection { background-color: var(--term-selection-bg); }
+[data-files-git] *, [data-files-git] { box-sizing: border-box; }
+[data-files-git] [style*="border"]:has(> input:focus) { border-color: var(--plug-accent) !important; }
+[data-files-git] [style*="border"] > input:focus { outline: none; }
+@keyframes files-spin { to { transform: rotate(360deg); } }
+[data-files-git] [style*="--fg-hover-background"]:hover { background: var(--fg-hover-background) !important; }
+[data-files-git] [style*="--fg-hover-color"]:hover { color: var(--fg-hover-color) !important; }
+[data-files-git] [style*="--fg-hover-border"]:hover { border-color: var(--fg-hover-border) !important; }
+[data-files-git] [style*="--fg-active-background"]:active { background: var(--fg-active-background) !important; }
+[data-files-git] [style*="--fg-active-color"]:active { color: var(--fg-active-color) !important; }
+[data-files-git] [style*="--fg-active-border"]:active { border-color: var(--fg-active-border) !important; }
 `;
 
 async function asset(path, binary) {
@@ -33,11 +37,10 @@ export function plugin(id, views, standalone, palette = []) {
   const mounted = new Map();
   const start = async (ctx, cx, root, placement) => {
     const instance = await mount(ctx, cx, root, placement, {
-      create: views[root.split('/').pop()],
+      load: views[root.split('/').pop()],
       child: start,
       enabled,
       asset,
-      missing: (name) => 'Missing Files & Git dialog: ' + name,
     });
     if (!cx.stopped && !placement.depth) {
       const name = root.split('/').pop();
@@ -159,7 +162,7 @@ export function viewPanel(id, start) {
     return h(
       'section',
       {
-        'data-compat': name,
+        'data-files-git': name,
         style: {
           display: 'flex',
           position: 'relative',

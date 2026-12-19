@@ -1,5 +1,7 @@
+import { editorStyles } from './workers.js';
+
 // The panel tracks focus and selection through a textarea-shaped ref.
-export function sourceEditor(React, input) {
+export function sourceEditor(React) {
   const Surface = React.forwardRef(function Surface({ documentState: state, ...props }, ref) {
     const host = React.useRef(null);
     const instance = React.useRef(null);
@@ -26,7 +28,7 @@ export function sourceEditor(React, input) {
         if (cancelled) return;
         const shadow = element.shadowRoot ?? element.attachShadow({ mode: 'open' });
         const style = document.createElement('style');
-        style.textContent = engine.css;
+        style.textContent = editorStyles(engine.css);
         const container = document.createElement('div');
         container.style.cssText = 'position:absolute;inset:0';
         shadow.replaceChildren(style, container);
@@ -57,20 +59,12 @@ export function sourceEditor(React, input) {
     });
     if (failed) return React.createElement('textarea', { ...props, ref });
     return React.createElement('div', {
-      ref: host, tabIndex: 0, 'data-gpui': props['data-gpui'],
+      ref: host, tabIndex: 0, 'data-files-id': props['data-files-id'],
       style: { ...props.style, position: 'relative', padding: 0, overflow: 'hidden' },
       onBlur: props.onBlur, onFocus: props.onFocus,
     });
   });
-  return { new(state) {
-    const field = input(state, true);
-    // Keep mixed endings read-only. Monaco normalizes them on load.
-    if (!state.text.includes('\r')) {
-      field.tag = Surface;
-      field.props.documentState = state;
-    }
-    return field;
-  } };
+  return Surface;
 }
 
 function update(editor, element) {

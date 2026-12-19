@@ -1,7 +1,7 @@
 export default function create(plugBindings) {
-const WORKING_GROUP_KEYS = plugBindings.module10.WORKING_GROUP_KEYS;
+const WORKING_GROUP_KEYS = plugBindings.changeTree.WORKING_GROUP_KEYS;
 
-const WORKING_TREE = plugBindings.module6.WORKING_TREE;
+const WORKING_TREE = plugBindings.git.WORKING_TREE;
 
 
 const WORKING_LABELS = { conflicts: "Merge Changes", staged: "Staged Changes", changes: "Changes",

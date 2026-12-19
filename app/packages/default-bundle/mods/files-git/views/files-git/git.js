@@ -1,6 +1,5 @@
 export default function create(plugBindings) {
-const { fetch } = plugBindings;
-const utf8Length = plugBindings.module5.utf8Length;
+const utf8Length = plugBindings.textUtils.utf8Length;
 
 
 const READ = ["--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];

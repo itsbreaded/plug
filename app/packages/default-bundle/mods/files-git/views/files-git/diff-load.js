@@ -1,57 +1,34 @@
+import { fromGit, fromText } from './review-data.js';
 export default function create(plugBindings) {
 const readTextFile = plugBindings.actions.readTextFile;
 
-const joinPath = plugBindings.module1.joinPath;
+const joinPath = plugBindings.paths.joinPath;
 
-const pathIsContained = plugBindings.module9.pathIsContained;
+const pathIsContained = plugBindings.fileAccess.pathIsContained;
 
-const displayColumns = plugBindings.module12.displayColumns;
-const parseConflicts = plugBindings.module12.parseConflicts;
-const parsePatch = plugBindings.module12.parsePatch;
-const patchFromText = plugBindings.module12.patchFromText;
-const previewSide = plugBindings.module12.previewSide;
-const workingPath = plugBindings.module12.workingPath;
+const parseConflicts = plugBindings.diffData.parseConflicts;
+const previewSide = plugBindings.diffData.previewSide;
 
-const markChangedWords = plugBindings.module36.markChangedWords;
+const loadRevisionImage = plugBindings.imagePreview.loadRevisionImage;
+const loadWorkingImage = plugBindings.imagePreview.loadWorkingImage;
 
-const loadRevisionImage = plugBindings.module15.loadRevisionImage;
-const loadWorkingImage = plugBindings.module15.loadWorkingImage;
+const imageKind = plugBindings.imageFormat.imageKind;
 
-const imageKind = plugBindings.module14.imageKind;
+const prepareMarkdown = plugBindings.markdown.prepareMarkdown;
 
-const prepareMarkdown = plugBindings.module23.prepareMarkdown;
+const panelSettings = plugBindings.panelSettings.panelSettings;
 
-const panelSettings = plugBindings.module2.panelSettings;
-
-const languageFor = plugBindings.module37.languageFor;
-
-const utf8Length = plugBindings.module5.utf8Length;
-
+const utf8Length = plugBindings.textUtils.utf8Length;
 
 // Large enough that Git includes the whole text file around every change.
 const FULL_CONTEXT = 1_000_000;
 // exec() captures at most 8 MiB and readTextFile at most 1 MiB.
 const CAPTURE_LIMIT = 8 * 1024 * 1024;
 const READ_LIMIT = 1024 * 1024;
-// Full file is one hunk spanning the whole file; the normal 6,000-row cap can
-// end before the changes. The 8 MiB capture still bounds this.
-const FULL_LIMIT = 50_000;
-
 function diffImageKind({ file, group }) {
   if (group === "conflicts") return null;
   const before = file.oldPath && imageKind(file.oldPath), after = imageKind(file.path);
   return before === "image" || after === "image" ? "image" : before || after;
-}
-
-// Hunk keys use their header text so a hunk keeps its key when folds shift
-// later row indices.
-function rowKey(row, index) {
-  if (row.kind === "hunk") return `hunk:${row.text}`;
-  if (row.kind === "fold") return `fold:${row.start}-${row.end}`;
-  if (row.kind === "conflict-action") return `conflict-action:${row.action}:${row.block?.start ?? index}`;
-  if (row.kind === "conflict") return `conflict:${row.side}:${row.number ?? index}`;
-  return row.oldLine !== undefined || row.newLine !== undefined
-    ? `${row.kind}:${row.oldLine ?? ""}:${row.newLine ?? ""}` : `${row.kind}:${index}`;
 }
 
 const searchableRow = row => row.kind === "add" || row.kind === "remove" || row.kind === "context"
@@ -82,30 +59,25 @@ const diffLoadMethods = {
       this.find.reset();
       this.contextLines = 3;
       this.full = panelSettings().defaultFull;
-      this.revealChange = this.full;
-      this.expandedRuns.clear();
-      this.viewRows = null;
+      this.range = null;
+      this.stageSide = "Ours";
+      this.block = 0;
+
       this.markdownSide = null;
       this.markdown = null;
       this.imagePreviews = [null, null];
       for (const viewport of this.imageViewports) viewport.setActual(false);
       this.svgPreview = false;
-      this.syntaxLanguage = null;
+
       this.htmlConfirm = false;
       this.result = null;
       this.error = null;
-      this.position = -1;
-      this.selected = null;
-      this.selection.clear();
+
       this.noteDraft = null;
       this.conflictBlocks = null;
       this.conflictMarkers = false;
       this.conflictText = null;
-      if (request) {
-        this.scroll.scroll_to_item(0);
-        this.markdownScroll.scroll_to_item(0);
-        this.horizontal.scrollTo(0);
-      }
+      if (request) this.markdownScroll.scroll_to_item(0);
     }
     if (request) {
       this.load(cx);
@@ -134,9 +106,9 @@ const diffLoadMethods = {
         : markers
           ? "Conflict markers are present but not a complete block; resolve them in an editor."
           : conflictReason(file) },
-      ...lines.slice(0, 1500).map((line, index) => ({ kind: "context", number: index + 1, newLine: index + 1,
-        text: (line || " ").replace(/\t/g, "    ") }))],
-      blocks: [], markers, text: normalized, binary: false, truncated: lines.length > 1500, readTruncated: truncated };
+      ...lines.map((line, index) => ({ kind: "context", number: index + 1, newLine: index + 1,
+        text: line }))],
+      blocks: [], markers, text: normalized, binary: false, truncated: false, readTruncated: truncated };
   },
 
   loadImages(request, cx) {
@@ -184,7 +156,7 @@ const diffLoadMethods = {
       this.loadImages(request, cx);
       return;
     }
-    const contextLines = this.full ? FULL_CONTEXT : this.contextLines;
+    const contextLines = FULL_CONTEXT;
     cx.spawn(async task => {
       const current = () => this.request === request && this.generation === generation;
       const unchanged = (...input) => !this.error && this.resultInput?.length === input.length
@@ -201,16 +173,21 @@ const diffLoadMethods = {
           const revision = file.refExists ? await context.repo.blob(comparison.base ?? comparison.target, file.path) : "";
           if (!current() || unchanged(text, revision)) return;
           input = [text, revision];
-          result = comparison?.base === null ? patchFromText(text, revision) : patchFromText(revision, text);
+          result = comparison?.base === null ? fromText(text, revision) : fromText(revision, text);
           if (utf8Length(text) >= READ_LIMIT - 4) result.truncated = true;
         } else if (group === "conflicts") {
           result = await this.loadConflict(context, file);
+          const versions = await Promise.all([1, 2, 3].map(stage =>
+            context.repo.result(["cat-file", "blob", ":" + stage + ":" + file.path])));
+          result.versions = Object.fromEntries(versions.map((version, i) =>
+            [["Base", "Ours", "Theirs"][i], version.code === 0 ? version.stdout : ""]));
+          result.after = result.text;
           if (!current() || unchanged(result.text, result.readTruncated)) return;
           input = [result.text, result.readTruncated];
         } else {
           // A whole-file diff on a slow remote share needs longer than the
           // default Git call.
-          const options = this.full ? { timeout: context.on ? 120000 : 60000 } : undefined;
+          const options = { timeout: context.on ? 120000 : 60000 };
           const raw = group === "unpushed"
             ? (context.snapshot?.upstreamOid ? await context.repo.unpushedPatch(file, context.snapshot.upstreamOid, contextLines, options)
               : (() => { throw new Error("This branch has no upstream to compare against"); })())
@@ -220,32 +197,18 @@ const diffLoadMethods = {
               : await context.repo.patch(group, file, comparison, contextLines, options);
           if (!current() || unchanged(raw)) return;
           input = [raw];
-          result = parsePatch(raw, contextLines === FULL_CONTEXT ? FULL_LIMIT : undefined);
-          if (utf8Length(raw) >= CAPTURE_LIMIT - 4096) result.truncated = true;
+          if (utf8Length(raw) >= CAPTURE_LIMIT - 4096) throw Error("Diff exceeds the 8 MiB capture limit.");
+          result = fromGit(raw);
         }
-        markChangedWords(result.rows);
         if (group === "conflicts") {
           this.conflictBlocks = result.blocks ?? [];
           this.conflictMarkers = !!result.markers;
           this.conflictText = result.text ?? null;
         }
-        // Highlight lazily in line(): only visible rows pay for tokenizing.
-        this.syntaxLanguage = languageFor(workingPath(request) ?? file.path);
-        result.columns = result.rows.reduce((max, row) => Math.max(max, displayColumns(row.text)), 0);
         result.searchable = result.rows.some(searchableRow);
-        if (this.selection.anchor && (this.result?.rows.length !== result.rows.length || result.rows.some((row, index) => {
-          const previous = this.result.rows[index];
-          return rowKey(row, index) !== rowKey(previous, index) || row.text !== previous.text || row.source !== previous.source;
-        }))) this.selection.clear();
         this.resultInput = input;
         this.result = result;
         this.error = null;
-        this.viewRows = null;
-        if (this.revealChange) {
-          this.revealChange = false;
-          const first = this.changeStarts(result.rows)[0];
-          if (first !== undefined) this.scroll.scroll_to_item(Math.max(0, first - 3));
-        }
         this.find.refresh(task);
         // A note draft is pinned to the lines it was written on: if they moved
         // or changed, keep the text but require the person to select them again.
@@ -318,5 +281,5 @@ const diffLoadMethods = {
   },
 };
 
-return { diffImageKind: diffImageKind, rowKey: rowKey, searchableRow: searchableRow, diffLoadMethods: diffLoadMethods };
+return { diffImageKind: diffImageKind, searchableRow: searchableRow, diffLoadMethods: diffLoadMethods };
 }

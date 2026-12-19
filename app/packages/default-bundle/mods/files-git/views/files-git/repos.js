@@ -1,20 +1,20 @@
 export default function create(plugBindings) {
 const exec = plugBindings.actions.exec;
 
-const GitRepository = plugBindings.module6.GitRepository;
-const parseStatus = plugBindings.module6.parseStatus;
+const GitRepository = plugBindings.git.GitRepository;
+const parseStatus = plugBindings.git.parseStatus;
 
-const normalizePath = plugBindings.module1.normalizePath;
-const pathIsUnder = plugBindings.module1.pathIsUnder;
-const pathKey = plugBindings.module1.pathKey;
+const normalizePath = plugBindings.paths.normalizePath;
+const pathIsUnder = plugBindings.paths.pathIsUnder;
+const pathKey = plugBindings.paths.pathKey;
 
-const changeCounts = plugBindings.module50.changeCounts;
-const containingRoot = plugBindings.module50.containingRoot;
-const followRoot = plugBindings.module50.followRoot;
-const mergeRoots = plugBindings.module50.mergeRoots;
-const rootsKey = plugBindings.module50.rootsKey;
-const rootId = plugBindings.module50.rootId;
-const ROOTS_LIMIT = plugBindings.module50.ROOTS_LIMIT;
+const changeCounts = plugBindings.reposData.changeCounts;
+const containingRoot = plugBindings.reposData.containingRoot;
+const followRoot = plugBindings.reposData.followRoot;
+const mergeRoots = plugBindings.reposData.mergeRoots;
+const rootsKey = plugBindings.reposData.rootsKey;
+const rootId = plugBindings.reposData.rootId;
+const ROOTS_LIMIT = plugBindings.reposData.ROOTS_LIMIT;
 
 
 // Per-space repository set. The pin stays the one folder per tab (panel-state);

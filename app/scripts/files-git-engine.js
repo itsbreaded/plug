@@ -2,6 +2,11 @@ import { editor, languages, Range, KeyMod, KeyCode } from 'monaco-editor/editor/
 import 'monaco-editor/editor/contrib/bracketMatching/browser/bracketMatching.js';
 import 'monaco-editor/editor/contrib/clipboard/browser/clipboard.js';
 import 'monaco-editor/editor/contrib/comment/browser/comment.js';
+// Language workers can load these features after standalone services freeze.
+// Register their dependencies before the first editor (including plain text).
+import 'monaco-editor/editor/contrib/codelens/browser/codeLensCache.js';
+import 'monaco-editor/editor/common/services/treeViewsDndService.js';
+import 'monaco-editor/editor/contrib/documentSymbols/browser/outlineModel.js';
 import 'monaco-editor/editor/contrib/folding/browser/folding.js';
 import 'monaco-editor/editor/contrib/linesOperations/browser/linesOperations.js';
 import 'monaco-editor/editor/contrib/multicursor/browser/multicursor.js';
@@ -23,6 +28,13 @@ import 'monaco-editor/languages/definitions/sql/register.js';
 import 'monaco-editor/languages/definitions/cpp/register.js';
 import 'monaco-editor/languages/definitions/csharp/register.js';
 import 'monaco-editor/languages/definitions/go/register.js';
+
+import 'monaco-editor/languages/features/typescript/register.js';
+import 'monaco-editor/languages/features/json/register.js';
+import 'monaco-editor/editor/browser/widget/diffEditor/diffEditor.contribution.js';
+import 'monaco-editor/editor/contrib/hover/browser/hoverContribution.js';
+import 'monaco-editor/editor/contrib/gotoError/browser/gotoError.js';
+export { editor, languages, Range, applyTheme };
 
 let palette;
 function applyTheme(background, foreground) {

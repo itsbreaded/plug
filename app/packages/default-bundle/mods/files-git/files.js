@@ -95,7 +95,7 @@ export async function imageCache(ctx, cx) {
   }
   cx.check();
   if (result.code || !result.stdout) throw Error('Cannot locate the local temporary directory');
-  const home = result.stdout.replaceAll('\\', '/') + '/plug-compat-' + crypto.randomUUID();
+  const home = result.stdout.replaceAll('\\', '/') + '/plug-files-git-' + crypto.randomUUID();
   const urls = new Map();
   const watchers = new Set();
   function watchFolder(folder) {
@@ -157,7 +157,7 @@ export async function imageCache(ctx, cx) {
         '-e',
         `
       const path=require('node:path'),dir=path.resolve(process.argv[1]);
-      if(path.dirname(dir)===path.resolve(require('node:os').tmpdir()) && /^plug-compat-[a-f0-9-]{36}$/.test(path.basename(dir)))
+      if(path.dirname(dir)===path.resolve(require('node:os').tmpdir()) && /^plug-files-git-[a-f0-9-]{36}$/.test(path.basename(dir)))
         require('node:fs').rmSync(dir,{recursive:true,force:true});
     `,
         home,

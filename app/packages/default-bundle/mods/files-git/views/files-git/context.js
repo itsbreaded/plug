@@ -7,11 +7,11 @@ const spaces = plugBindings.actions.spaces;
 const watchFolder = plugBindings.actions.watchFolder;
 const window = plugBindings.actions.window;
 
-const GitRepository = plugBindings.module6.GitRepository;
+const GitRepository = plugBindings.git.GitRepository;
 
-const panelSettings = plugBindings.module2.panelSettings;
+const panelSettings = plugBindings.panelSettings.panelSettings;
 
-const normalizePath = plugBindings.module1.normalizePath;
+const normalizePath = plugBindings.paths.normalizePath;
 
 
 const PANEL = "files-git-panel";

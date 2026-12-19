@@ -1,7 +1,5 @@
+import { disposeWorkers } from './workers.js';
 import { plugin } from './panel.js';
-import workspace from './views/files-git/index.mjs';
-import image from './views/files-git-image/index.mjs';
-import notes from './views/files-git-notes/index.mjs';
 
 // Copy this plugin's view preferences once, leaving rollback data intact.
 export function migratePreferences(storage) {
@@ -17,9 +15,9 @@ export function migratePreferences(storage) {
 }
 
 const filesGit = plugin('files-git', {
-  'files-git': workspace,
-  'files-git-image': image,
-  'files-git-notes': notes,
+  'files-git': () => import('./views/files-git/index.mjs'),
+  'files-git-image': () => import('./views/files-git-image/index.mjs'),
+  'files-git-notes': () => import('./views/files-git-notes/index.mjs'),
 }, 'files-git', [
   { title: 'Preview HTML in Files & Git', command: 'files-git.browser-preview', words: 'html browser preview pane' },
   { title: 'Close HTML preview', command: 'files-git.browser-close', words: 'html browser preview pane' },
@@ -33,5 +31,6 @@ export default {
     } catch (error) {
       console.warn('Files & Git could not copy saved preferences', error);
     }
+    return disposeWorkers;
   },
 };

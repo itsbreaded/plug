@@ -9,10 +9,10 @@ const readTextFile = plugBindings.actions.readTextFile;
 const window = plugBindings.actions.window;
 const writeTextFile = plugBindings.actions.writeTextFile;
 
-const isWindowsPath = plugBindings.module1.isWindowsPath;
-const slashPath = plugBindings.module1.slashPath;
+const isWindowsPath = plugBindings.paths.isWindowsPath;
+const slashPath = plugBindings.paths.slashPath;
 
-const psLiteral = plugBindings.module8.psLiteral;
+const psLiteral = plugBindings.psQuote.psLiteral;
 
 
 const windowsPath = psLiteral;

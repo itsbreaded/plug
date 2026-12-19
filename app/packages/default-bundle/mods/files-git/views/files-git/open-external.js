@@ -3,9 +3,9 @@ const exec = plugBindings.actions.exec;
 const notify = plugBindings.actions.notify;
 const window = plugBindings.actions.window;
 
-const pathIsContained = plugBindings.module9.pathIsContained;
+const pathIsContained = plugBindings.fileAccess.pathIsContained;
 
-const psLiteral = plugBindings.module8.psLiteral;
+const psLiteral = plugBindings.psQuote.psLiteral;
 
 
 function workingExternalKind(path) {
