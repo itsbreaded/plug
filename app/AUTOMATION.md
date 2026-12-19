@@ -90,9 +90,23 @@ Use `--machine` for IDs that exist on several machines. Repeat `--token key=valu
 
 Each source name accepts up to 80 characters from the key alphabet plus dots and colons. Optional nonnegative sequence numbers up to 9007199254740991 must increase per source. Older and duplicate reports succeed without changing anything. Plug remembers up to 32 sequenced sources per Space, even after their tokens expire. Unsequenced writes leave those counters intact.
 
+### Temporary pane metadata
+
+```powershell
+& $plug pane report-metadata --pane $id --source build --title "Build 42" --token stage=test --ttl-ms 60000
+& $plug pane get --pane $id --json
+& $plug pane report-metadata --pane $id --source build --clear-title --clear-token stage
+```
+
+Pane metadata follows the live terminal across placements. Read it through `pane get`, `pane current`, `pane list` and the `panes` array of `session snapshot`. Subscribe to `pane.metadata_updated` for the current fields on each affected pane. A report leaves the permanent pane name, terminal status and shared desktop document unchanged.
+
+The token rules above apply per terminal. Tokens and presentation fields share the source sequence. A presentation report replaces that source's fields unless it includes a clear flag. A clear edits only that source, preserving unrelated fields. Use `--title`, `--display-agent` and `--state-labels` (a JSON object with keys from idle, working, blocked, done and unknown), or the corresponding `--clear-title`, `--clear-display-agent` and `--clear-state-labels`. The newest visible value wins for each field. Presentation expires per source, so an older title can reappear. A token-only update leaves presentation unchanged.
+
+`--agent codex` limits presentation to the native Codex status. Tokens remain visible independently. When the native report disappears, Plug drops the agent's presentation and ignores matching late reports until an agent appears again. A switch between chats with the same native status is indistinguishable. `--applies-to-source` returns `unavailable` because core exposes no hook ownership. These fields currently reach automation clients only.
+
 ### Command discovery
 
-Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. Inspect `plug api schema --json` for the [Herdr operation inventory](src/shared/automation-parity.json) under `parity`. An entry with `unavailable` describes a missing operation or an infrastructure exception. Calling it returns exit 5 with `error.details.operation` and `error.details.reason`. For example, `pane report-metadata` reports `shared_metadata_unavailable`. Unknown CLI operations return exit 2. Use `plug api schema --live --json` to check availability of callable methods in the running client.
+Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. Inspect `plug api schema --json` for the [Herdr operation inventory](src/shared/automation-parity.json) under `parity`. An entry with `unavailable` describes a missing operation or an infrastructure exception. Calling it returns exit 5 with `error.details.operation` and `error.details.reason`. For example, `pane clear` reports `terminal_clear_unavailable`. Unknown CLI operations return exit 2. Use `plug api schema --live --json` to check availability of callable methods in the running client.
 
 ## Harness coverage
 

@@ -287,7 +287,7 @@ try {
     }
   }
   assert.equal(offline.methods['space.report_metadata'].effect, 'local');
-  assert.equal(cli(['pane', 'report-metadata']).error.details.reason, 'shared_metadata_unavailable');
+  assert.equal(offline.methods['pane.report_metadata'].effect, 'local');
   assert.equal(cli(['pane', 'report-metadtaa']).status, 2);
   assert.deepEqual(call(['capabilities']).parity, offline.parity);
   checks.offlineAndMissingInstance = true;
@@ -732,7 +732,18 @@ try {
   assert.equal(call(['pane', 'current', '--focused']).paneId, test.paneId);
   checks.linkActivation = true;
   checks.linkRegions = true;
+  const paneMetadata = ['pane', 'report-metadata', '--pane', test.paneId, '--source', 'review'];
+  const paneInfo = () => call(['pane', 'get', '--pane', test.paneId]);
+  const beforeMetadata = paneInfo();
   const shared = call(['session', 'snapshot']).docs;
+  call([...paneMetadata, '--title', 'Review', '--display-agent', 'Assistant', '--token', 'review=open',
+    '--state-labels', JSON.stringify({ working: 'Reviewing' }), '--seq', '2']);
+  call([...paneMetadata, '--seq', '1', '--token', 'review=stale']);
+  assert.deepEqual(paneInfo(), { ...beforeMetadata, title: 'Review', displayAgent: 'Assistant',
+    stateLabels: { working: 'Reviewing' }, tokens: { review: 'open' } });
+  assert.equal(cli([...paneMetadata, '--title', 'Bad', '--applies-to-source', 'herdr:codex']).error.code, 'unavailable');
+  assert.equal(call(['pane', 'current', '--focused']).title, 'Review');
+  assert.equal(call(['session', 'snapshot']).panes.find(p => p.paneId === test.paneId).title, 'Review');
   const changed = call(['pane', 'resize', '--tab', space.tabId, '--container-id', container.id, '--delta', '0.05']);
   assert.ok(Math.abs(changed.ratio - 0.70) < 0.001);
   const originalOrder = call(['pane', 'layout', '--pane', test.paneId]).root;
@@ -741,6 +752,11 @@ try {
   assert.notDeepEqual(swapped, originalOrder);
   assert.deepEqual(call(['session', 'snapshot']).local.root, swapped);
   checks.snapshotLocalArrangement = true;
+  assert.equal(paneInfo().title, 'Review');
+  assert.equal(call(['pane', 'list']).find(p => p.paneId === space.paneId).title, undefined);
+  call([...paneMetadata, '--clear-title', '--clear-display-agent', '--clear-state-labels', '--clear-token', 'review']);
+  assert.deepEqual(paneInfo(), beforeMetadata);
+  checks.paneMetadata = true;
   call(['pane', 'move', '--pane', test.paneId, '--peer', space.paneId, '--direction', 'down']);
   assert.notDeepEqual(call(['pane', 'layout', '--pane', test.paneId]).root, swapped);
   assert.deepEqual(call(['session', 'snapshot']).docs, shared);

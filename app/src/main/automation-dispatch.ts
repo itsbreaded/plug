@@ -1,4 +1,4 @@
-import { SpaceMetadata } from './space-metadata';
+import { AutomationMetadata } from './automation-metadata';
 import { parity } from './automation-parity';
 import { openScrollback } from './scrollback-editor';
 import { closeTarget } from '../shared/close-target';
@@ -80,17 +80,23 @@ function matches(row: Target, params: Params): boolean {
 }
 
 // A visible surface can outlive its pane or connection while a renderer read is in flight.
-function outputIdentity(world: WorldSnapshot, target: Target) {
+function terminalIdentity(world: WorldSnapshot, target: Target) {
   const { machine, spaceId, tabId, paneId, terminal } = target;
   const peer = machine === null ? undefined : world.machines.find(m => m.name === machine);
   const doc = world.docs.find(d => d.machine === machine);
   if (!world.connected || (machine !== null && !peer?.connected) || doc?.error)
-    throw new AutomationError('unavailable', 'Output source is disconnected or stale', undefined, true);
+    throw new AutomationError('unavailable', 'Terminal source is disconnected or stale', undefined, true);
   const binding = doc && findPaneInDoc(doc, spaceId, tabId!, paneId!)?.pane.content.terminal;
   const row = world.terminals.find(t => t.address === terminal && t.machine === machine);
   if (!binding || qualifyAddress(machine, binding) !== terminal || !row || row.state === 'finished')
     throw new AutomationError('target_gone', 'Pane binding changed or terminal exited');
   return { core: world.coreId, peer: record(peer?.raw) ? peer.raw.id : undefined, created: row.created_ms };
+}
+
+function checkTerminal(world: WorldSnapshot, target: Target, original: ReturnType<typeof terminalIdentity>) {
+  const now = terminalIdentity(world, target);
+  if (now.core !== original.core || now.peer !== original.peer || now.created !== original.created)
+    throw new AutomationError('target_gone', 'Terminal was replaced');
 }
 
 function publicTree(node: LayoutNode): unknown {
@@ -100,8 +106,13 @@ function publicTree(node: LayoutNode): unknown {
 }
 
 export class AutomationDispatcher {
-  private readonly metadata = new SpaceMetadata((target, tokens) =>
-    this.publish('space.metadata_updated', { ...target, tokens }));
+  private readonly metadata = new AutomationMetadata((target, data) => {
+    if (!target.terminal) return this.publish('space.metadata_updated', { ...target, ...data });
+    for (const row of structure(this.world.getSnapshot()).panes) {
+      if (row.machine === target.machine && row.terminal === target.terminal)
+        this.publish('pane.metadata_updated', { ...row, ...data });
+    }
+  });
   private sequence = 0;
   private readonly events = new EventEmitter();
   private previous: WorldSnapshot;
@@ -109,6 +120,7 @@ export class AutomationDispatcher {
   constructor(private readonly world: WorldService, private readonly renderer: Renderer, private readonly instance: () => string,
     private readonly host: (method: Method, params: Params) => unknown) {
     this.previous = world.getSnapshot();
+    this.metadata.reconcile(this.previous);
     this.events.setMaxListeners(40);
     world.on('snapshot', (next: WorldSnapshot) => this.onWorld(next));
     world.on('stream-closed', ({ address }) => this.events.emit('output', address));
@@ -182,6 +194,7 @@ export class AutomationDispatcher {
     const world = this.world.getSnapshot();
     const rows = structure(world);
     rows.spaces = rows.spaces.map(space => this.metadata.decorate(space));
+    rows.panes = rows.panes.map(pane => this.metadata.decorate(pane));
     const snapshot = {
       instance: this.instance(), seq: this.sequence, connected: world.connected,
       machines: machineRows(world),
@@ -230,7 +243,7 @@ export class AutomationDispatcher {
         return [name, { ...descriptor, available: !reason, reason }];
       })),
       events: ['session.snapshot', 'space.created', 'space.changed', 'space.metadata_updated', 'space.closed', 'tab.created', 'tab.changed',
-        'tab.closed', 'pane.created', 'pane.changed', 'pane.closed', 'terminal.state', 'agent.changed', 'machine.connectivity', 'view.changed', 'provider.changed'],
+        'tab.closed', 'pane.created', 'pane.changed', 'pane.metadata_updated', 'pane.closed', 'terminal.state', 'agent.changed', 'machine.connectivity', 'view.changed', 'provider.changed'],
     };
   }
 
@@ -420,7 +433,7 @@ export class AutomationDispatcher {
   }
 
   private waitOutput(target: Resource, params: Params, context: Context) {
-    const original = outputIdentity(this.world.getSnapshot(), target);
+    const original = terminalIdentity(this.world.getSnapshot(), target);
     return new Promise((resolve, reject) => {
       let running = false;
       let done = false;
@@ -435,9 +448,7 @@ export class AutomationDispatcher {
       const current = () => {
         if (done) return false;
         try {
-          const now = outputIdentity(this.world.getSnapshot(), target);
-          if (now.core !== original.core || now.peer !== original.peer || now.created !== original.created)
-            throw new AutomationError('target_gone', 'Output source was replaced');
+          checkTerminal(this.world.getSnapshot(), target, original);
           return true;
         } catch (error) {
           cleanup();
@@ -510,20 +521,24 @@ export class AutomationDispatcher {
       case 'events.subscribe': return this.awaitEvent(context, params, true);
       case 'space.list': return structure(world).spaces.filter((row) => matches(row, params)).map(row => this.metadata.decorate(row));
       case 'tab.list': return structure(world).tabs.filter((row) => matches(row, params));
-      case 'pane.list': return structure(world).panes.filter((row) => matches(row, params));
+      case 'pane.list': return structure(world).panes.filter((row) => matches(row, params)).map(row => this.metadata.decorate(row));
     }
     const commandTarget = (method === 'command.invoke' || method === 'plugin.action.invoke') && record(params.target)
       ? params.target : undefined;
     const scope = descriptor.target ?? (commandTarget?.paneId ? 'pane' : commandTarget?.tabId ? 'tab' : commandTarget?.spaceId ? 'space' : null);
     if (commandTarget && !scope) throw new AutomationError('invalid_params', 'Command target requires an explicit resource ID');
-    const target = scope ? await this.resolve(scope, commandTarget ?? params, context, method.endsWith('.close')) : undefined;
+    // Metadata uses agent as a presentation guard. Resolve only the explicit pane.
+    const selector = method === 'pane.report_metadata' ? { ...params, agent: undefined } : commandTarget ?? params;
+    const target = scope ? await this.resolve(scope, selector, context, method.endsWith('.close')) : undefined;
     context.signal.throwIfAborted();
-    if (method === 'space.report_metadata') {
-      this.metadata.report(this.world.getSnapshot(), target!, params);
+    if (method === 'space.report_metadata' || method === 'pane.report_metadata') {
+      const current = this.world.getSnapshot();
+      if (method === 'pane.report_metadata') checkTerminal(current, target!, terminalIdentity(world, target!));
+      this.metadata.report(current, target!, params);
       return { ok: true };
     }
-    if (method === 'space.get') return this.metadata.decorate(target!);
-    if (method === 'tab.get' || method === 'pane.get' || method === 'pane.current') return target;
+    if (method === 'space.get' || method === 'pane.get' || method === 'pane.current') return this.metadata.decorate(target!);
+    if (method === 'tab.get') return target;
     if (method === 'pane.process_info')
       return this.world.automationTerminal(target!, 'process', 0, context.signal, context.started);
     if (method === 'pane.edit_scrollback') {

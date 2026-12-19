@@ -9,7 +9,7 @@ import { discoveryFile, maxFrame, methods, protocol, record, validate, wireError
 import { AutomationError } from '../shared/automation-error';
 
 const flags: Record<string, string> = { space: 'spaceId', tab: 'tabId', pane: 'paneId', peer: 'targetId', member: 'spaceIds' };
-const booleanFlags = new Set(['focus', 'current', 'focused', 'zoom', 'present', 'disabled']);
+const booleanFlags = new Set(['clearTitle', 'clearDisplayAgent', 'clearStateLabels', 'focus', 'current', 'focused', 'zoom', 'present', 'disabled']);
 const numericFlags = new Set(['seq', 'ttlMs', 'lines', 'ratio', 'delta', 'windowId', 'viewportRow', 'col', 'offsetFromBottom']);
 const camel = (name: string) => name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
 const usage = (message: string): never => { throw new AutomationError('invalid_params', message); };
@@ -128,7 +128,7 @@ async function main() {
     } else {
       const value = next();
       if (key === 'target' && words[0] === 'integration') params.target = value;
-      else if (['args', 'target', 'arrangement', 'patch', 'filter', 'sort', 'cursor', 'previous'].includes(key)) {
+      else if (['stateLabels', 'args', 'target', 'arrangement', 'patch', 'filter', 'sort', 'cursor', 'previous'].includes(key)) {
         try { params[key] = JSON.parse(value); }
         catch { return usage(`Expected JSON for --${option}`); }
       } else params[key] = numericFlags.has(key) ? Number(value) : key === 'machine' && value === 'local' ? null : value;

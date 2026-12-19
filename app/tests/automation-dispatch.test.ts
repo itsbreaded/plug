@@ -99,6 +99,77 @@ function outputFixture() {
   return f;
 }
 
+describe('Pane presentation metadata', () => {
+  const local = { machine: null, paneId: 'p' };
+  const report = (params: object) => ({ ...local, source: 'ci', ...params });
+
+  it('follows the terminal across placements, publishes expiry on the new pane and rejects replacement', async () => {
+    vi.useFakeTimers();
+    try {
+      const { dispatch, context, service, snapshot } = outputFixture();
+      const update = (params: object) => dispatch('pane.report_metadata', report(params), context);
+      await update({ title: 'First', tokens: { build: 'ready' }, seq: 1 });
+      await update({ title: 'Latest', source: 'other', displayAgent: 'Review', ttlMs: 100, tokens: { temp: 'yes' } });
+      await update({ clearTitle: true, seq: 1 });
+      expect(await dispatch('pane.get', local, context)).toMatchObject({ title: 'Latest' });
+      expect(await dispatch('pane.get', { ...local, machine: 'remote' }, context)).not.toHaveProperty('title');
+      snapshot.docs[0].spaces[0].tabs[0].root.id = 'moved';
+      service.emit('snapshot', structuredClone(snapshot));
+      const moved = { ...local, paneId: 'moved' };
+      const expiry = dispatch('events.wait', { ...moved, family: 'pane.metadata_updated' }, context);
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(expiry).resolves.toMatchObject({ data: { ...moved, title: 'First', tokens: { build: 'ready' } } });
+      const result = await dispatch('pane.get', moved, context);
+      expect(result).not.toHaveProperty('displayAgent');
+      expect(result).not.toHaveProperty('tokens.temp');
+      snapshot.terminals[0].created_ms = 11;
+      service.emit('snapshot', structuredClone(snapshot));
+      expect(await dispatch('pane.get', moved, context)).not.toHaveProperty('tokens');
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('merges the newest field across sources and scopes clears to the reporting source', async () => {
+    const { dispatch, context } = outputFixture();
+    const update = (params: object) => dispatch('pane.report_metadata', report(params), context);
+    await update({ title: 'Base', stateLabels: { working: 'Build', idle: 'Ready' } });
+    await update({ source: 'override', stateLabels: { Working: 'Review' }, title: 'New' });
+    await update({ source: 'override', clearTitle: true });
+    expect(await dispatch('pane.get', local, context)).toMatchObject({
+      title: 'Base', stateLabels: { working: 'Review', idle: 'Ready' },
+    });
+    await update({ source: 'override', displayAgent: 'Preview' });
+    expect(await dispatch('pane.get', local, context)).toMatchObject({
+      displayAgent: 'Preview', stateLabels: { working: 'Build', idle: 'Ready' },
+    });
+    for (const params of [{ clearTitle: true, title: 'bad' }, { stateLabels: { wrong: 'invalid' } }, { agent: ' ', title: 'bad' }, {}]) {
+      await expect(update(params)).rejects.toMatchObject({ code: 'invalid_params' });
+    }
+  });
+
+  it('gates presentation on a native agent and keeps plain tokens independent of agent exit', async () => {
+    const { dispatch, context, service, snapshot } = outputFixture();
+    const setAgent = (app: string) => {
+      snapshot.terminals[0].status = { app, state: 'idle' };
+      service.emit('snapshot', structuredClone(snapshot));
+    };
+    setAgent('other');
+    await dispatch('pane.report_metadata', report({ agent: 'codex', title: 'Task', tokens: { key: 'value' } }), context);
+    expect(await dispatch('pane.get', local, context)).not.toHaveProperty('title');
+    setAgent('codex');
+    expect(await dispatch('pane.get', local, context)).toHaveProperty('title', 'Task');
+    setAgent('');
+    await dispatch('pane.report_metadata', report({ agent: 'codex', title: 'Late', tokens: { key: 'late' } }), context);
+    await dispatch('pane.report_metadata', report({ source: 'herdr:codex', title: 'Stale' }), context);
+    setAgent('codex');
+    const result = await dispatch('pane.get', local, context);
+    expect(result).not.toHaveProperty('title');
+    expect(result).toHaveProperty('tokens.key', 'value');
+  });
+});
+
 describe('automation event streams', () => {
   it.each(['disconnect', 'offline peer', 'closed', 'rebound', 'new terminal', 'new peer', 'new core'])(
     'rejects stale viewport output on %s during a read', async change => {

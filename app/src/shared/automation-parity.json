@@ -432,13 +432,9 @@
     }
   },
   "pane.report_metadata": {
-    "owner": "Shared desktop document (D-064)",
-    "status": "Unavailable on desktop 0.1.21",
-    "check": "Verify token expiry, source ordering, shared visibility and unchanged terminal identity before enabling.",
-    "unavailable": {
-      "reason": "shared_metadata_unavailable",
-      "message": "The desktop Pane has no verified support for expiring metadata. Use pane.rename only for permanent names."
-    }
+    "owner": "Plug terminal presentation",
+    "status": "Partial. Local presentation and tokens only. Active hook source unavailable.",
+    "check": "Packaged pane swap and clear verified. Dispatcher tests cover movement, expiry, sequence, native agent changes and late reports."
   },
   "pane.clear_agent_authority": {
     "owner": "Harness provider (D-065)",

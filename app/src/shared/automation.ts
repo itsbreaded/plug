@@ -26,6 +26,10 @@ const object = (properties: Record<string, Schema> = {}, required: string[] = []
   ({ type: 'object', properties, required, additionalProperties: false }) as const;
 const machine = { anyOf: [str, { type: 'null' }] } as const;
 const selectors = { machine, spaceId: str, tabId: str, paneId: str, current: bool, focused: bool };
+const metadata = {
+  machine, source: str, seq: integer(0, Number.MAX_SAFE_INTEGER), ttlMs: integer(1, 86400000),
+  tokens: { type: 'object', additionalProperties: { anyOf: [text, { type: 'null' }] } },
+} as const;
 const viewFields = { owner: str, contribution: str, itemId: str };
 const pluginView = object(viewFields, ['owner', 'contribution']);
 const openPluginView = object({ ...viewFields, placement: oneOf('overlay', 'tab', 'right', 'zoomed') }, ['owner', 'contribution']);
@@ -69,8 +73,7 @@ export const methods = {
   'space.get': method('Read a Space', 'read', 'space', object(selectors)),
   'space.create': method('Create a Space with a new terminal', 'shared', null, object({ machine: selectors.machine, name: text, ...launch })),
   'space.report_metadata': method('Patch temporary Space tokens in this Plug instance', 'local', 'space', object({
-    machine, spaceId: str, source: str, seq: integer(0, Number.MAX_SAFE_INTEGER), ttlMs: integer(1, 86400000),
-    tokens: { type: 'object', additionalProperties: { anyOf: [text, { type: 'null' }] } },
+    ...metadata, spaceId: str,
   }, ['spaceId', 'source', 'tokens'])),
   'space.rename': method('Rename a Space', 'shared', 'space', object({ ...selectors, name: text }, ['name'])),
   'space.close': method('Close a Space and its terminals', 'shared', 'space', object(selectors)),
@@ -108,6 +111,11 @@ export const methods = {
   'pane.input.set': method('Route right clicks to the Layout or a mouse-reporting pane', 'local', 'pane',
     object({ ...selectors, rightClick: oneOf('plug', 'herdr', 'pane', 'default') }, ['rightClick']), 'renderer'),
   'pane.zoom': method('Set Pane zoom', 'local', 'pane', object({ ...selectors, zoom: bool }, ['zoom']), 'renderer'),
+  'pane.report_metadata': method('Set local terminal presentation without renaming a Pane', 'local', 'pane', object({
+    ...metadata, spaceId: str, tabId: str, paneId: str, title: text, displayAgent: text, agent: str,
+    appliesToSource: str, stateLabels: { type: 'object', additionalProperties: text },
+    clearTitle: bool, clearDisplayAgent: bool, clearStateLabels: bool,
+  }, ['paneId', 'source'])),
   'pane.rename': method('Set a shared Pane name or clear it with an empty name', 'shared', 'pane', object({ ...selectors, name: text }, ['name'])),
   'pane.swap': method('Swap two Panes in the local Tab arrangement', 'local', 'pane', object({ ...selectors, targetId: str }, ['targetId']), 'renderer'),
   'pane.move': method('Move a Pane within the local Tab arrangement', 'local', 'pane', object({ ...selectors, targetId: str, direction }, ['targetId', 'direction']), 'renderer'),
