@@ -265,9 +265,9 @@
     "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
   },
   "pane.move": {
-    "owner": "Local arrangement handlers",
-    "status": "Verified for local same-Tab moves; cross-Tab gap",
-    "check": "observe effective geometry, atomic apply, unchanged shared document and unavailable cross-Tab variants"
+    "owner": "Local pane.move and shared pane.transfer",
+    "status": "Local same-Tab moves and same-machine transfers across Tabs and Spaces",
+    "check": "Verify local geometry stays private. Check shared placement and terminal continuity with desktop, stale bindings, zoom and explicit focus."
   },
   "pane.zoom": {
     "owner": "Local arrangement handlers",

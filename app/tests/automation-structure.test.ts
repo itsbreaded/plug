@@ -318,6 +318,72 @@ describe('structural automation and UI action retries', () => {
       .rejects.toMatchObject({ code:'target_gone' });
   });
 
+  it.each(['t1', 't2'])('refuses a replacement process at %s even if pane IDs still match', async replaced => {
+    const raw = { spaces: [space('a', [leaf('p', 't1')]), space('b', [leaf('q', 't2')])] };
+    const { service, rpc } = setup((method, params) => {
+      if (method === 'doc.get') return { value: raw };
+      if (method === 'terminal.get') return {
+        address: params!.terminal, state: 'live', created_ms: params!.terminal === replaced ? 22 : 11,
+      };
+      throw Error(method);
+    });
+    Object.assign(service.getSnapshot(), {
+      terminals: ['t1', 't2'].map(address => ({ machine: null, address, created_ms: 11 })),
+    });
+    await expect(service.transferPane(
+      { machine: null, spaceId: 'a', tabId: 'a-tab', paneId: 'p', terminal: 't1' },
+      { kind: 'tab', direction: 'right',
+        anchor: { machine: null, spaceId: 'b', tabId: 'b-tab', paneId: 'q', terminal: 't2' } },
+      new AbortController().signal, vi.fn())).rejects.toMatchObject({ code: 'target_gone' });
+    expect(rpc.mock.calls.map(([method]) => method)).not.toContain('doc.set');
+  });
+
+  it.each(['source', 'anchor', 'neither'])('rechecks %s after a transfer conflict', async replaced => {
+    const a = space('a', [leaf('p', 't1'), leaf('remain', 't3')]);
+    const b = space('b', [leaf('q', 't2')]);
+    const source = a.tabs[0]!.root.children[0]!;
+    const anchor = b.tabs[0]!.root.children[0]!;
+    Object.assign(source, { title: 'Keep me', extra: true, size: { px: 300, weight: 2 } });
+    const raw = { spaces: [a, b], extension: 'old' };
+    let writes = 0;
+    let saved: unknown;
+    const { service, rpc } = setup((method, params) => {
+      if (method === 'doc.get') return { version: writes, value: saved ?? raw };
+      if (method === 'terminal.get') return { address: params!.terminal, state: 'live', created_ms: 10 };
+      if (method === 'doc.set') {
+        if (++writes === 1) {
+          raw.extension = 'new';
+          if (replaced === 'source') source.content.terminal = 't4';
+          if (replaced === 'anchor') anchor.content.terminal = 't4';
+          throw conflict();
+        }
+        saved = params!.value;
+      }
+      return {};
+    }, ['t1', 't2', 't3']);
+    const result = service.transferPane(
+      { machine: null, spaceId: 'a', tabId: 'a-tab', paneId: 'p', terminal: 't1' },
+      { kind: 'tab', direction: 'down', ratio: 0.6,
+        anchor: { machine: null, spaceId: 'b', tabId: 'b-tab', paneId: 'q', terminal: 't2' } },
+      new AbortController().signal, vi.fn());
+    if (replaced === 'neither') {
+      await expect(result).resolves.toMatchObject({ paneId: 'p', spaceId: 'b', removedTabId: null });
+      expect(saved).toMatchObject({ extension: 'new', spaces: [
+        { tabs: [{ root: { id: 'remain' } }] },
+        { tabs: [{ root: { type: 'column', children: [
+          { id: 'q', size: { weight: 1.2 } },
+          { id: 'p', content: { terminal: 't1' }, title: 'Keep me', extra: true, size: { weight: 0.8 } },
+        ] } }] },
+      ] });
+    } else {
+      await expect(result).rejects.toMatchObject({ code: 'target_gone' });
+      expect(writes).toBe(1);
+      expect(saved).toBeUndefined();
+    }
+    expect(rpc.mock.calls.map(([method]) => method)).not.toContain('terminal.kill');
+    expect(rpc.mock.calls.map(([method]) => method)).not.toContain('terminal.run');
+  });
+
   it('moves tabs by identity without dropping desktop fields and rejects a stale target', async () => {
     const a = space('a', [leaf('p', 't1')]).tabs[0]!;
     const b = space('b', [leaf('q', 't2')]).tabs[0]!;

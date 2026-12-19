@@ -1273,6 +1273,30 @@ try {
   call(['pane', 'wait-for-output', '--machine', machine, '--pane', peerTab.paneId, '--match', 'REMOTE_READY:false']);
   await backgroundInput(peerTab, peerFile, ['--machine', machine]);
   checks.hiddenPeerInput = true;
+  const transfer = ['pane', 'transfer', '--machine', machine, '--pane', peerTab.paneId];
+  const joinTab = [...transfer, '--destination', 'tab', '--target-tab-id', remote.tabId,
+    '--target-pane-id', remote.paneId, '--direction', 'down'];
+  assert.equal(cli([...joinTab, '--tab-name', 'ignored']).error.code, 'invalid_params');
+  assert.equal(cli([...transfer, '--destination', 'tab', '--direction', 'down',
+    '--target-tab-id', peerTab.tabId]).error.code, 'invalid_params');
+  const joined = call([...joinTab, '--focus']);
+  assert.equal(joined.focused, true, JSON.stringify(joined));
+  assert.equal(joined.terminal, peerTab.terminal);
+  assert.equal(joined.tabId, remote.tabId);
+  assert.equal(joined.removedTabId, peerTab.tabId);
+  const currentTransferPane = () => call(['pane', 'current', '--focused']);
+  assert.equal(currentTransferPane().paneId, peerTab.paneId);
+  const zoom = ['pane', 'zoom', '--machine', machine, '--pane', peerTab.paneId];
+  call([...zoom, '--zoom']);
+  assert.equal(cli([...transfer, '--destination', 'new_tab']).error.code, 'unavailable');
+  assert.equal(currentTransferPane().tabId, remote.tabId);
+  call([...zoom, '--no-zoom']);
+  const detached = call([...transfer, '--destination', 'new_tab', '--focus']);
+  assert.equal(detached.focused, true, JSON.stringify(detached));
+  assert.equal(detached.terminal, peerTab.terminal);
+  assert.equal(currentTransferPane().tabId, detached.tabId);
+  assert.equal(currentTransferPane().paneId, peerTab.paneId);
+  checks.peerPaneTransfer = true;
   call(['space', 'close', '--machine', machine, '--space', remote.spaceId]);
   checks.isolatedRemotePromptRefusal = true;
   const mod = join(run.appHome, 'mods', 'hello-fixture');

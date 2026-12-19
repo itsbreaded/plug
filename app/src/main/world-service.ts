@@ -1669,6 +1669,79 @@ export class WorldService extends EventEmitter {
     return { ok: true, moved, refreshed: moved ? await this.refreshAfterMutation() : false };
   }
 
+  async transferPane(source: import('../shared/automation').Target, destination:
+    | { kind: 'tab'; anchor: import('../shared/automation').Target; direction: 'right' | 'down'; ratio?: number }
+    | { kind: 'new_tab'; spaceId: string; tabName: string }
+    | { kind: 'new_space'; spaceName: string; tabName: string },
+    signal: AbortSignal, verify: () => void) {
+    const { machine, spaceId, tabId, paneId, terminal } = source;
+    const client = this.client;
+    if (!client?.isConnected || !terminal || !tabId || !paneId)
+      throw new AutomationError('target_gone', 'Missing transfer source');
+    const result = await this.withDoc(machine, async doc => {
+      verify();
+      const resolve = (target: typeof source) => {
+        const hit = findPaneInDoc(doc, target.spaceId, target.tabId!, target.paneId!);
+        if (target.machine !== machine || !hit?.pane.content.terminal ||
+            qualifyAddress(machine, hit.pane.content.terminal) !== target.terminal)
+          throw new AutomationError('target_gone', 'Transfer pane binding changed');
+        return hit;
+      };
+      const from = resolve(source);
+      const anchor = destination.kind === 'tab' ? resolve(destination.anchor) : null;
+      if (anchor?.tab === from.tab) throw new AutomationError('invalid_params', 'Use pane.move within a Tab');
+      const targetSpace = destination.kind === 'new_space'
+        ? { id: newId('sp'), folder: from.space.folder, name: destination.spaceName, tabs: [] as TabDoc[] }
+        : destination.kind === 'tab' ? anchor!.space : doc.spaces.find(s => s.id === destination.spaceId);
+      if (!targetSpace) throw new AutomationError('target_gone', 'Destination Space disappeared');
+      if (targetSpace.tabs.some(t => t !== from.tab && listPanes(t.root).some(p => p.id === paneId)))
+        throw new AutomationError('invalid_params', 'Destination already contains the pane ID');
+      const live = async (address: string) => {
+        const observed = this.snapshot.terminals.find(t => t.machine === machine && t.address === address);
+        const current = await client.request<RawTerminal>('terminal.get', { terminal: address }, signal).catch(error => {
+          signal.throwIfAborted();
+          const kind = isRecord(error) && isRecord(error.rpc) && isRecord(error.rpc.data) && error.rpc.data.kind;
+          if (kind === 'not_found' || kind === 'finished')
+            throw new AutomationError('target_gone', 'Transfer terminal disappeared');
+          throw new AutomationError('unavailable', 'Could not verify the transfer terminal');
+        });
+        if (current.address !== address || current.state !== 'live' || this.client !== client ||
+            (observed?.created_ms != null && current.created_ms !== observed.created_ms))
+          throw new AutomationError('target_gone', 'Transfer terminal was replaced or exited');
+        return current;
+      };
+      const [current] = await Promise.all([live(terminal), destination.kind === 'tab' ? live(destination.anchor.terminal!) : null]);
+      if (destination.kind === 'new_space') {
+        targetSpace.folder = terminalFolder(current) || from.space.folder;
+        doc.spaces.push(targetSpace);
+      }
+      const { node } = removePaneNode(from.tab.root, paneId);
+      if (node) from.tab.root = node;
+      else from.space.tabs = from.space.tabs.filter(t => t !== from.tab);
+      const closedSpace = targetSpace !== from.space && !from.space.tabs.length;
+      if (closedSpace) doc.spaces = doc.spaces.filter(s => s !== from.space);
+      // Keep the shared block, including its title and desktop extensions. Size belongs to its new slot.
+      const block = { ...from.pane, size: { weight: 1 } };
+      let targetTabId: string;
+      if (destination.kind === 'tab') {
+        const next = splitPaneNode(anchor!.tab.root, anchor!.pane.id, destination.direction, block, newId('n'), destination.ratio);
+        if (!next) throw new AutomationError('target_gone', 'Transfer destination changed');
+        anchor!.tab.root = next;
+        targetTabId = anchor!.tab.id;
+      } else {
+        targetTabId = newId('tb');
+        targetSpace.tabs.push({ id: targetTabId, name: destination.tabName,
+          root: { id: targetTabId, type: 'row', children: [block] } });
+      }
+      verify();
+      return { changed: true, value: doc, result: {
+        moved: true, spaceId: targetSpace.id, tabId: targetTabId, paneId, terminal: { address: terminal },
+        removedTabId: node ? null : tabId, removedSpaceId: closedSpace ? spaceId : null,
+      } };
+    }, signal);
+    return { ...result, refreshed: await this.refreshAfterMutation() };
+  }
+
   private async actionTabMove(args: Record<string, unknown>) {
     const machine = argOptionalString(args, 'machine');
     const spaceId = argString(args, 'spaceId');

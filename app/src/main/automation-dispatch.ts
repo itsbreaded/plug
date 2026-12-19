@@ -188,6 +188,55 @@ export class AutomationDispatcher {
     this.publish(event, data);
   }
 
+  private async prepareTransfer(world: WorldSnapshot, source: Target, p: Params, context: Context) {
+    const origin = terminalIdentity(world, source);
+    const rows = structure(world);
+    const machine = source.machine;
+    const invalid = () => { throw new AutomationError('invalid_params', 'Invalid pane transfer destination'); };
+    const inspect = async (target: Target) => {
+      const info = await this.renderer({ method: 'pane.transfer', target, params: {} }, context.signal);
+      if (!record(info) || typeof info.zoomed !== 'boolean')
+        throw new AutomationError('unavailable', 'Tab state unavailable');
+      if (info.zoomed) throw new AutomationError('unavailable', 'Unzoom the Tab before transferring a pane');
+      return info.paneId;
+    };
+    let destination: Parameters<WorldService['transferPane']>[1];
+    let verify = () => checkTerminal(this.world.getSnapshot(), source, origin);
+    if (p.destination === 'tab') {
+      if (!p.targetTabId || !p.direction || p.tabName !== undefined || p.spaceName !== undefined) return invalid();
+      const tabs = rows.tabs.filter(t => t.machine === machine && t.tabId === p.targetTabId &&
+        (!p.targetSpaceId || t.spaceId === p.targetSpaceId));
+      const tab = tabs[0];
+      if (!tab) throw new AutomationError('target_gone', 'Destination Tab is missing');
+      if (tabs.length > 1) throw new AutomationError('ambiguous_target', 'Specify the destination Space');
+      if (tab.spaceId === source.spaceId && tab.tabId === source.tabId)
+        throw new AutomationError('invalid_params', 'Use pane.move within a Tab');
+      const selected = await inspect(tab);
+      const anchor = rows.panes.find(t => t.machine === machine && t.spaceId === tab.spaceId &&
+        t.tabId === tab.tabId && t.paneId === (p.targetPaneId ?? selected));
+      if (!anchor) throw new AutomationError('target_gone', 'Transfer destination is missing');
+      const identity = terminalIdentity(world, anchor);
+      verify = () => {
+        const current = this.world.getSnapshot();
+        checkTerminal(current, source, origin);
+        checkTerminal(current, anchor, identity);
+      };
+      destination = { kind: 'tab', anchor, direction: p.direction as 'right' | 'down', ratio: p.ratio as number | undefined };
+    } else {
+      if (p.targetTabId || p.targetPaneId || p.direction || p.ratio !== undefined) return invalid();
+      const tabName = String(p.tabName ?? '');
+      if (p.destination === 'new_space') {
+        if (p.targetSpaceId) return invalid();
+        destination = { kind: 'new_space', tabName, spaceName: String(p.spaceName ?? '') };
+      } else {
+        if (p.spaceName !== undefined) return invalid();
+        destination = { kind: 'new_tab', spaceId: String(p.targetSpaceId ?? source.spaceId), tabName };
+      }
+    }
+    await inspect(source);
+    return { destination, verify };
+  }
+
   private async local(context: Context, arrangement = false): Promise<Params | null> {
     const result = await this.renderer({ method: 'selection', params: arrangement ? { arrangement } : {} }, context.signal).catch(() => null);
     return record(result) ? result : null;
@@ -666,6 +715,7 @@ export class AutomationDispatcher {
       }
     }
     const epoch = params.focus === true ? (await this.local(context))?.epoch : undefined;
+    const transfer = method === 'pane.transfer' ? await this.prepareTransfer(world, target!, params, context) : null;
     context.signal.throwIfAborted();
     context.started();
     const action = method === 'space.create' ? 'space.new' : method === 'tab.create' ? 'tab.new' : method;
@@ -675,13 +725,14 @@ export class AutomationDispatcher {
     if (method.endsWith('.close') && !closing) throw new AutomationError('target_gone', 'Close target disappeared');
     const guard = closing && target ? closeTarget(target.machine, closing, target.tabId, target.paneId) : {};
     const binding = target ? { spaceId: target.spaceId, tabId: target.tabId, paneId: target.paneId, terminal: target.terminal } : {};
-    const result = await this.world.action(action, { ...params, ...binding, machine, folder: params.cwd, source,
+    const result = transfer ? await this.world.transferPane(target!, transfer.destination, context.signal, transfer.verify)
+      : await this.world.action(action, { ...params, ...binding, machine, folder: params.cwd, source,
       automationSignal: context.signal, ...guard });
     if (!record(result)) return result;
     if (Array.isArray(result.cleanupFailures) && result.cleanupFailures.length) {
       throw new AutomationError('partial_effect', 'Shared structure was removed but some terminals could not be closed', result);
     }
-    if (['space.create', 'tab.create', 'pane.split'].includes(method)) {
+    if (['space.create', 'tab.create', 'pane.split', 'pane.transfer'].includes(method)) {
       const created = { ...result, machine, terminal: record(result.terminal) ? result.terminal.address : null };
       let focused = false;
       let focusReason = 'background';

@@ -42,6 +42,18 @@ Use `plug pane copy-search` and `plug pane copy-motion` to calculate ranges and 
 
 Run `plug pane edit-scrollback --pane <id>` to edit a local text copy of the focused pane's retained output. This includes offscreen rows in the current buffer and joins soft wraps. It never writes edits back to the terminal. Even for SSH panes the copy stays on the client. Plug starts `VISUAL`, then falls back to `EDITOR` if unset. Use a command that waits for the file to close, such as `code --wait`. Arguments are passed directly without shell expansion. Windows defaults to Notepad and macOS to `open -W -t`. Other systems require a configured graphical editor. Plug removes the temporary file when the editor process exits. A crash or forced shutdown can leave a copy in the local temporary directory.
 
+### Move a live pane between tabs
+
+`plug pane move` stays within the current local arrangement. Use `plug pane transfer` to change placement for every client on the same machine. The pane keeps its ID, title and terminal. Moving the last pane removes its empty tab. An empty source Space is removed when crossing Spaces.
+
+```powershell
+plug pane transfer --pane $pane --destination tab --target-tab-id $tab --direction right --ratio 0.6
+plug pane transfer --pane $pane --destination new_tab --target-space-id $space --tab-name Review
+plug pane transfer --pane $pane --destination new_space --space-name Review --focus
+```
+
+An existing tab takes `right` or `down`. The ratio is the original pane's share. Use `--target-pane-id` to override that tab's selected pane. A new tab defaults to the current Space. A new Space uses the terminal's directory. Unzoom both tabs first. Use `--focus` to request local focus after the move. Check `focused` in the result if selection may have changed concurrently.
+
 Use `plug pane send-text --pane <id> --text <literal>` for a single line without Enter or `plug pane send-input --pane <id> --bytes <base64>` for intentional raw input. If the viewer is absent, Plug opens a temporary stream, checks the pane binding again and closes the stream after writing. This leaves the pane in the background. These commands write directly to the PTY. They cannot guard a particular chat or pending draft.
 
 Use `plug pane read --pane <id> --source visible --json` to get a viewport snapshot. Run `plug pane link resolve --pane <id> --viewport-row <row> --col <column> --content-revision <contentRevision> --offset-from-bottom <offsetFromBottom> --json` to locate a plain web URL without opening it. Rows and columns count display cells from zero. Add the snapshot's `start` to the index in `rows`. Regions include both endpoints and clip to the visible rows. OSC 8 labels have no plain-text regions. If the viewport or revision changed, read again before retrying. An unmounted pane returns `stale_target`.

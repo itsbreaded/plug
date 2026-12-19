@@ -2267,6 +2267,11 @@ export class Kernel {
       if (scrollTop === null) throw new AutomationError('unavailable', 'Terminal surface is not mounted');
       return { ...target, scrollTop };
     }
+    if (method === 'pane.transfer' && tab) {
+      const tabKey = tabKeyOf(key, tab.id);
+      const selected = resolveActivePane(resolveActiveTab(entry, tab.id), this.state.view.focused[tabKey]);
+      return { zoomed: !!this.state.view.zoomed[tabKey], paneId: selected?.id };
+    }
     if (!tab) throw new AutomationError('unavailable', 'Tab geometry is unavailable');
     const tabKey = tabKeyOf(key, tab.id);
     const layout = this.state.layout?.Component as LayoutAutomation | undefined;

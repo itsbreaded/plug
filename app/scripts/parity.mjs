@@ -7,6 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+  appDir,
   prepareRun,
   startIsolatedCore,
   stopIsolatedCore,
@@ -266,6 +267,54 @@ export async function runParity() {
     desktopAction('tab.move', { id: second.id, index: 2 });
     await checkOrder('desktop Tab move', [original, peer]);
     report.checks.sharedTabOrder = true;
+
+    const cli = (...args) => {
+      const result = spawnSync(process.execPath, [join(appDir, 'out/main/automation-cli.js'), '--app-home', run.appHome, '--json', ...args],
+        { env: run.env, cwd: run.runDir, encoding: 'utf8', timeout: 15000, windowsHide: true });
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+      return JSON.parse(result.stdout).result;
+    };
+    const identity = () => {
+      const { pid, created_ms, cwd } = JSON.parse(hcCommand(['get', second.terminal], run.env).stdout);
+      assert.ok(pid && created_ms && cwd);
+      return { pid, created_ms, cwd };
+    };
+    const running = identity();
+    const transfer = async (...args) => {
+      const moved = cli('pane', 'transfer', '--pane', second.pane, ...args);
+      assert.equal(moved.terminal, second.terminal);
+      assert.equal(moved.paneId, second.pane);
+      const deadline = Date.now() + 10000;
+      for (;;) {
+        const placements = herdrLs().spaces.flatMap(s => s.tabs.flatMap(t => t.terminals
+          .filter(p => p.terminal === second.terminal || p.pane === second.pane)
+          .map(p => ({ spaceId: s.id, tabId: t.id, paneId: p.pane, terminal: p.terminal }))));
+        const expected = [{ spaceId: moved.spaceId, tabId: moved.tabId, paneId: second.pane, terminal: second.terminal }];
+        if (JSON.stringify(placements) === JSON.stringify(expected)) break;
+        if (Date.now() >= deadline) assert.deepEqual(placements, expected);
+        await sleep(150);
+      }
+      const current = cli('pane', 'get', '--pane', second.pane);
+      assert.equal(current.tabId, moved.tabId);
+      assert.equal(current.spaceId, moved.spaceId);
+      assert.equal(current.terminal, second.terminal);
+      assert.deepEqual(identity(), running);
+      assert.equal(await cdp.evaluate(active + '.id'), binding.pane);
+      return moved;
+    };
+    const across = await transfer('--destination', 'new_tab', '--target-space-id', peer.id, '--tab-name', 'Across');
+    assert.equal(across.removedTabId, second.id);
+    assert.equal(across.spaceId, peer.id);
+    const separate = await transfer('--destination', 'new_space', '--space-name', 'Temporary');
+    assert.equal(separate.removedTabId, across.tabId);
+    const split = await transfer('--destination', 'tab', '--target-tab-id', first.id, '--direction', 'right', '--ratio', '0.6');
+    assert.equal(split.removedSpaceId, separate.spaceId);
+    assert.equal(split.tabId, first.id);
+    const back = await transfer('--destination', 'new_tab');
+    assert.equal(back.removedTabId, null);
+    await checkOrder('after transfers', [{ id: original.id, tabs: [first, { ...second, id: back.tabId }] }, peer]);
+    report.checks.sharedPaneTransfer = true;
+
 
     // Focus the herdr-created terminal in Plug and verify it attaches/initializes.
     if (herdrCreatedAddress) {
