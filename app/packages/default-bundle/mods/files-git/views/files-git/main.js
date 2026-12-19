@@ -1222,6 +1222,7 @@ export default function create(plugBindings) {
           'div',
           {
             'data-files-id': 'branch-toggle',
+            'aria-haspopup': 'dialog',
             'aria-expanded': this.popup?.kind === 'branches',
             title: snapshot?.upstream ? `${branch} · ${cleanLabel(snapshot.upstream)}` : branch,
             style: {
@@ -1234,7 +1235,7 @@ export default function create(plugBindings) {
               cursor: 'pointer',
               '--fg-hover-background': palette.hover,
               borderRadius: 5,
-              background: palette.raised,
+              background: this.popup?.kind === 'branches' ? palette.selected : palette.raised,
               fontSize: 11,
             },
           },
