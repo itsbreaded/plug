@@ -308,7 +308,7 @@ export function freePort() {
 export async function launchApp(run, options = {}) {
   const electronPath = options.packaged || run.versions?.electronPath || require('electron');
   const cdpPort = await freePort();
-  const args = [...(options.packaged ? [] : [options.entry ?? '.']), `--remote-debugging-port=${cdpPort}`];
+  const args = [...(options.packaged ? [] : [options.entry ?? '.']), `--remote-debugging-port=${cdpPort}`, '--mute-audio'];
   const env = { ...run.env, ELECTRON_ENABLE_LOGGING: '1' };
   if (options.mockKeychain) {
     if (process.platform !== 'darwin' || options.sharedDev || options.discoverUnix || !options.packaged) {
