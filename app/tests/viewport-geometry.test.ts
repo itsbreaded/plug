@@ -75,6 +75,16 @@ describe('preserved remote grid decisions', () => {
 });
 
 describe('fit stabilization decisions', () => {
+  it('confirms moderate remount shrinks but accepts recovery and settled fits', () => {
+    const grid = { cols: 100, rows: 41 };
+    const short = { cols: 100, rows: 33 };
+    expect(shouldDeferFit(grid, short, false, true)).toBe(true);
+    expect(shouldDeferFit(grid, short, true, true)).toBe(false);
+    expect(shouldDeferFit(grid, grid, false, true)).toBe(false);
+    expect(shouldDeferFit(short, grid, false, true)).toBe(false);
+    expect(shouldDeferFit(grid, short, false)).toBe(false);
+  });
+
   it('defers drastic or tiny shrinks until the layout settles', () => {
     expect(shouldDeferFit({ cols: 69, rows: 47 }, { cols: 69, rows: 22 }, false)).toBe(true);
     expect(shouldDeferFit({ cols: 69, rows: 47 }, { cols: 69, rows: 5 }, false)).toBe(true);

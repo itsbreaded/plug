@@ -40,12 +40,12 @@ export function shouldAwaitFirstPaint(alreadyAttached: boolean, receivedPaint: b
  * a remount or window transition must not resize the PTY: a running TUI redraws
  * for only a few rows and stays top-aligned after the pane grows back.
  */
-export function shouldDeferFit(previous: GridSize, next: GridSize, settled: boolean): boolean {
+export function shouldDeferFit(previous: GridSize, next: GridSize, settled: boolean, returning = false): boolean {
   if (settled) return false;
   const rowShrink = previous.rows - next.rows;
   const colShrink = previous.cols - next.cols;
   if (rowShrink <= 0 && colShrink <= 0) return false;
-  return next.rows < 6 || next.cols <= 10 ||
+  return returning || next.rows < 6 || next.cols <= 10 ||
     (rowShrink >= 8 && next.rows * 3 <= previous.rows * 2) ||
     (colShrink >= 8 && next.cols * 3 <= previous.cols * 2);
 }

@@ -1530,6 +1530,11 @@ export class GhosttySurface {
     return this.scrollInputSeq;
   }
 
+  /** Commit virtualized rows at the restored position before the pane appears. */
+  paintRemount(): void {
+    if (this.wt && !this.disposed) internalWTerm(this.wt)._doRender?.();
+  }
+
   /** Whether the settled viewport is reading retained history instead of following live output. */
   isReadingHistory(): boolean {
     return this.readingFromBottom !== null;

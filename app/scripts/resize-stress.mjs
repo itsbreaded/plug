@@ -245,9 +245,16 @@ async function runHistoryStress(cdp) {
 
   // Put the terminal into wrapped history, then verify repeated vertical cycles keep the
   // same top content and intra-row offset, including when the visible row count changes.
-  const target = await cdp.evaluate(`(() => {
+  const target = await cdp.evaluate(`(async () => {
     const w = document.querySelector(${JSON.stringify(`${term.wrap} .wterm`)});
     w.scrollTop = (w.scrollHeight - w.clientHeight) * 0.42;
+    // The replay boundary varies. Choose a numbered line rather than
+    // accidentally starting on a continuation of a WRAP row.
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    const top = w.getBoundingClientRect().top;
+    const line = [...w.querySelectorAll('.term-row')].find(row =>
+      row.textContent.startsWith('LINE ') && row.getBoundingClientRect().top >= top);
+    if (line) w.scrollTop += line.getBoundingClientRect().top - top + 3;
     return w.scrollTop;
   })()`);
   await wait(250);
@@ -460,6 +467,62 @@ async function runLiveStress(cdp) {
     baseline.atBottom && baseline.visibleCount > 5 && baseline.last.includes('LINE_END'),
     { ...baseline, joined: undefined },
   );
+  const rec = `window.__plug.kernel.manager.records.get(${term.addr})`;
+  let outputLines = 0;
+  for (const [width, reading] of [[1200, false], [940, false], [940, true]]) {
+    await setSize(cdp, width, 820);
+    await wait(300);
+    if (reading) {
+      await cdp.evaluate(`${rec}.surface.setScrollFromBottom(75)`);
+      await wait(100);
+    }
+    const before = await snapshot(cdp, term);
+    await cdp.evaluate("window.__plug.dispatchAction('tab.next')");
+    await cdp.waitFor(`!${rec}.container`, {label: 'live tab hidden'});
+    await cdp.evaluate(`window.plug.sendInput(${term.addr}, [114])`);
+    outputLines += 8;
+    await cdp.waitFor(`${term.surface}.state.joinedText.includes('MORE ${outputLines - 1}')`);
+    // Hold a shorter host across two paints on return. The child must never
+    // see that intermediate grid, even though it is above the tiny-fit cutoff.
+    const result = await cdp.evaluate(`(async () => {
+      const record = ${rec};
+      const s = record.surface;
+      const el = s.element;
+      const height = s.getCellSize()[1];
+      const style = document.createElement('style');
+      style.textContent = '${term.wrap} .plug-terminal-host { bottom: ' + height * 8 + 'px }';
+      document.head.append(style);
+      const sizes = [];
+      const gaps = [];
+      const stop = s.onResize((cols, rows) => sizes.push([cols, rows]));
+      try {
+        await window.__plug.dispatchAction('tab.next');
+        for (let frame = 0; frame < 60 && gaps.length < 8; frame++) {
+          await new Promise(requestAnimationFrame);
+          if (!record.container) continue;
+          gaps.push(Math.abs((${reading} ? ${before.scrollTop} : el.scrollHeight - el.clientHeight) - el.scrollTop));
+          if (gaps.length === 3) style.remove();
+        }
+        const marker = [...el.querySelectorAll('.term-row')].findLast(row => row.textContent.includes('MORE_END'));
+        return { gap: el.getBoundingClientRect().bottom - marker?.getBoundingClientRect().bottom,
+          sizes, gaps, height, pending: !!record.scrollRestore || record.fitSettleTimer !== null };
+      } finally {
+        stop();
+        style.remove();
+      }
+    })()`);
+    const after = await snapshot(cdp, term);
+    const stable = !result.sizes.length && !result.pending && result.gaps.length === 8 &&
+      result.gaps.every(gap => gap <= 1);
+    if (reading) {
+      check('returnHistory', stable && !before.atBottom && !after.atBottom && before.first === after.first,
+        { ...result, before: before.first, after: after.first });
+      await cdp.evaluate(`${rec}.surface.scrollToBottom()`);
+    } else {
+      check('returnLive' + width, stable && result.gap >= 0 && result.gap < result.height * 2 + 5, result);
+      await cdp.screenshot(join(resultsDir, 'resize-return-' + width + '.png'));
+    }
+  }
   await installFrameProbe(cdp, term.address);
   const failures = [];
   for (let round = 0; round < 6; round += 1) {
@@ -473,12 +536,13 @@ async function runLiveStress(cdp) {
       if (!sample.atBottom) failures.push({ round, i, h, atBottom: sample.atBottom, gap: sample.gap });
     }
     await wait(180);
-    await cdp.waitFor(`(${term.surface}?.state?.joinedText || '').includes('MORE ${round * 8 + 7}\\n')`, {
+    outputLines += 8;
+    await cdp.waitFor(`(${term.surface}?.state?.joinedText || '').includes('MORE ${outputLines - 1}\\n')`, {
       timeoutMs: 5000,
       label: 'live output marker',
     });
     const settled = await snapshot(cdp, term);
-    if (!settled.atBottom || !settled.joined.includes('MORE ' + (round * 8 + 7) + '\nMORE_END')) {
+    if (!settled.atBottom || !settled.joined.includes('MORE ' + (outputLines - 1) + '\nMORE_END')) {
       failures.push({ round, settled: { atBottom: settled.atBottom, gap: settled.gap, rows: settled.visibleCount } });
     }
   }

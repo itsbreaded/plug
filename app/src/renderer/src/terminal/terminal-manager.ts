@@ -410,6 +410,14 @@ export class TerminalManager {
         record.container = container;
         container.appendChild(record.surface.element);
         record.surface.measureFont();
+        const restore = record.scrollRestore;
+        // Reparenting can reset scrollTop to zero. Restore a painted grid
+        // before the first frame, then let normal resize anchoring own the fit.
+        if (record.receivedPaint && !record.awaitingFirstPaint && restore && record.surface.element.clientHeight &&
+            restore.inputSeq === record.surface.getScrollInputSeq()) {
+          this.applyScrollRestore(record, restore);
+          record.surface.paintRemount();
+        }
       }
       if (record.error && opts.onError) opts.onError(record.error);
     }
@@ -778,8 +786,6 @@ export class TerminalManager {
     // A history reader must not reflow on every frame of a window drag: each
     // reflow rebuilds the renderer and moves the scrollbar and reading anchor.
     // Wait for the drag to settle, then apply one resize through the content anchor.
-    // Only repeated container resizes during a drag debounce; attach, mount and
-    // single layout transitions stay immediate so they are not delayed or shifted.
     const now = performance.now();
     const rapidObserver =
       fromObserver &&
@@ -787,20 +793,18 @@ export class TerminalManager {
       now - record.lastObserverFitAt < 80;
     if (fromObserver) record.lastObserverFitAt = now;
     const historyReading = rapidObserver && cols !== current.cols && record.surface.isReadingHistory();
-    // Layout transitions can expose a momentarily tiny host (remount, window
-    // switch, split/close). Feeding that to WTerm and the PTY makes a running
-    // TUI redraw for a handful of rows, and growing back does not repaint it;
-    // the screen then sits at the top of a full pane. Confirm a drastic shrink
-    // after the layout settles, while growth applies immediately.
-    const drastic = shouldDeferFit(current, { cols, rows }, settled);
-    if (!settled && (historyReading || drastic)) {
+    // Even a moderate shrink on return can leave a TUI drawn for the
+    // temporary height. Keep the retained grid until the first stable fit.
+    const returning = record.receivedPaint && record.fittedMountGeneration !== record.mountGeneration;
+    const deferShrink = shouldDeferFit(current, size, settled, returning);
+    if (!settled && (historyReading || deferShrink)) {
       if (record.fitSettleTimer !== null) window.clearTimeout(record.fitSettleTimer);
       record.fitSettleTimer = window.setTimeout(
         () => {
           record.fitSettleTimer = null;
           if (!record.disposed && record.initialized) this.fit(record, true);
         },
-        drastic ? 150 : 70,
+        deferShrink ? 150 : 70,
       );
       return;
     }
@@ -884,6 +888,13 @@ export class TerminalManager {
     record.scrollRestore = null;
   }
 
+  private applyScrollRestore(record: SurfaceRecord, restore: ScrollRestore): void {
+    if ('scrollTop' in restore) record.surface.restoreViewport(restore);
+    else record.surface.setScrollFromBottom(restore.fromBottom);
+    record.scrollRestore = null;
+    this.captureViewport(record);
+  }
+
   private scheduleScrollRestore(record: SurfaceRecord): void {
     if (!record.scrollRestore || record.awaitingFirstPaint || !record.container?.isConnected) return;
     if (record.scrollRestoreFrame !== null || record.disposed) return;
@@ -918,10 +929,7 @@ export class TerminalManager {
           this.captureViewport(record);
           return;
         }
-        if ('scrollTop' in restore) record.surface.restoreViewport(restore);
-        else record.surface.setScrollFromBottom(restore.fromBottom);
-        record.scrollRestore = null;
-        this.captureViewport(record);
+        this.applyScrollRestore(record, restore);
       });
     });
   }
