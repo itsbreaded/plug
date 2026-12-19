@@ -51,6 +51,12 @@ try {
     assert.equal(agents[0].promptAvailable,false);
     assert.equal(agents[0].fresh,true);
   };
+  for (const [alias, target] of [['agy', 'antigravity-cli'], ['codex-cli', 'codex'], ['github-copilot', 'copilot']]) {
+    await report(alias, 'working');
+    const rows = await ev("command('integration.list',{machine:null})");
+    assert.deepEqual(rows.filter(row => row.liveReports).map(row => [row.harness, row.liveReports]), [[target, 1]]);
+    console.log('Native alias and integration count passed', alias, target);
+  }
   for (const app of harnesses) {
     await ev(`k.getApi().focusTerminalAddress('${other.terminal.address}'); true`);
     await wait(`k.getActiveAddress()==='${other.terminal.address}'`);

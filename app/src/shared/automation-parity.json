@@ -77,9 +77,9 @@
     "check": "Verify the main Electron window title returns to Plug."
   },
   "client_shell.surface.set": {
-    "owner": "Presentation providers",
-    "status": "Pending",
-    "check": "observe visible result and provider-unavailable paths",
+    "owner": "Herdr TUI attached client",
+    "status": "Unavailable. Plug automation clients do not negotiate a TUI render surface.",
+    "check": "Activation requires a per-client projection revision, input routing and viewer geometry. Keep explicit refusal until the transport supports all three.",
     "unavailable": {
       "reason": "shell_surface_unavailable",
       "message": "Plug has no equivalent Herdr client shell surface."
@@ -482,7 +482,7 @@
   "integration.list": {
     "owner": "Harness provider (D-065)",
     "status": "Partial · [six Windows launchers, optional reviewed Codex guidance and manual fallback](research/plug-app-verification.md#startup-guidance)",
-    "check": "Verify live report counts separately from launcher versions and Windows recovery results. Still verify stable session identity, replaced sessions and isolated hooks."
+    "check": "Native aliases checked separately from launcher versions and Windows recovery results. Still verify stable session identity, replaced sessions and isolated hooks."
   },
   "integration.install": {
     "owner": "Harness provider (D-065)",

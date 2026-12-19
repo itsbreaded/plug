@@ -1,3 +1,4 @@
+import programNames from './names.json' with { type: 'json' };
 import { agentName, renameAgent, startNames } from './agent-names.mjs';
 import { Guidance, prepareGuidance } from './guidance.mjs';
 import { promptAdmission, promptPolicy } from './prompt.mjs';
@@ -142,6 +143,16 @@ const harnesses = [
   'kiro', 'maki', 'gemini', 'cline', 'command-code', 'crush', 'muse', 'prime-agent',
 ];
 
+// Herdr's integration target can differ from its native report (e.g. agy).
+// Only aggregate counts. Preserve the reported app for identity and input checks.
+const programKey = name => name.trim().toLowerCase().replace(/^herdr:/, '').replace(/[-_ ]/g, '');
+const reportTargets = new Map(harnesses.map(id => [programKey(id), id]));
+for (const [label, aliases] of Object.entries(programNames)) {
+  const keys = [label, ...aliases].map(programKey);
+  const target = keys.map(key => reportTargets.get(key)).find(Boolean);
+  if (target) for (const key of keys) reportTargets.set(key, target);
+}
+
 // Verified against the isolated Windows core. These results describe the
 // tested versions only. OSC 7501 cannot confirm a resume registration.
 const windowsRecovery = {
@@ -156,8 +167,8 @@ export function startupCoverage(machine, startup, world) {
   const counts = new Map();
   if (connected) for (const terminal of world.terminals) {
     if (terminal.machine !== machine || terminal.state !== 'live' || typeof terminal.status?.app !== 'string') continue;
-    const app = terminal.status.app.toLowerCase().replace(/^herdr:/, '');
-    counts.set(app, (counts.get(app) ?? 0) + 1);
+    const target = reportTargets.get(programKey(terminal.status.app));
+    if (target) counts.set(target, (counts.get(target) ?? 0) + 1);
   }
   return harnesses.map((harness) => {
     const automatic = machine === null ? startup?.automatic?.find((item) => item.harness === harness) : null;

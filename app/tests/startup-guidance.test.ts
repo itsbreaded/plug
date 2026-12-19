@@ -27,6 +27,21 @@ function packaged(version: string) {
 }
 
 describe('Plug Startup Instructions startup guidance', () => {
+  it('counts each native program alias under exactly one integration target', () => {
+    const file = new URL('../packages/default-bundle/mods/harness-support/detection.json', import.meta.url);
+    const { agents } = JSON.parse(readFileSync(file, 'utf8'));
+    const cases = [...agents, { id: 'omp', aliases: ['oh-my-pi'] }, { id: 'mastracode' },
+      { id: 'codex', aliases: ['herdr:Codex-CLI', 'openai-codex'] }];
+    for (const { id, aliases = [] } of cases) {
+      const names = [id, ...aliases];
+      const world = { connected: true, machines: [], terminals: names.map(app => ({
+        machine: null, state: 'live', status: { app },
+      })) };
+      const active = startupCoverage(null, {}, world).filter((row: { liveReports: number }) => row.liveReports);
+      expect(active, id).toMatchObject([{ harness: id === 'agy' ? 'antigravity-cli' : id, liveReports: names.length }]);
+    }
+  });
+
   it('separates machine reports, launcher coverage and recovery evidence', () => {
     const startup = { platform: 'win32', cliPackaged: true, automatic: [{ harness: 'pi', verifiedVersion: 'fixture' }] };
     const world = {
