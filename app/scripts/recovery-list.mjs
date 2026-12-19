@@ -9,6 +9,7 @@ run.env.PLUG_BACKGROUND_TEST = '1';
 const dir = join(run.appHome, 'mods', 'long-list');
 mkdirSync(dir, { recursive: true });
 copyFileSync(join(appDir, 'packages/default-bundle/mods/session-restoration/recovery-list.mjs'), join(dir, 'recovery-list.mjs'));
+copyFileSync(join(appDir, 'packages/default-bundle/mods/session-restoration/main.js'), join(dir, 'service.js'));
 writeFileSync(join(dir, 'mod.json'), JSON.stringify({
   id: 'long-list', title: 'Session Restoration',
   description: 'Recovery list fixture.\n' + 'Long description with plenty of detail. '.repeat(40) + 'x'.repeat(300),
@@ -19,7 +20,26 @@ writeFileSync(join(dir, 'main.js'), `
     machine:null, paneId:String(i), address:'t'+i, status:['kept','not_kept','finished','unknown'][i%4],
     space:i === 2 ? 'LongFolder'.repeat(35) : 'Workspace '+(i+1),
   }));
-  export default { panels: { report: { slot:'plugin.info', title:'Recovery list',
+  import service from './service.js';
+
+  // Exercise the real storage bridge under this fixture's own plugin ID.
+  // Two snapshots and retirement share a turn, before IPC can acknowledge.
+  async function start(ctx) {
+    const controller = new AbortController();
+    const world = { connected:true, coreId:'fixture', machines:[], docs:[{machine:null}],
+      terminals:[{ machine:null, id:'t1', created_ms:42, state:'live', status:{app:'codex'}, raw:{keep:true,pid:10} }] };
+    let update;
+    const stop = await service.start({
+      signal:controller.signal, storage:ctx.storage,
+      api:{ bridge:{ onWorld:fn=>{ update=fn; } }, getState:()=>({world}) }
+    });
+    world.terminals[0].status = null;
+    update(world);
+    controller.abort();
+    await stop();
+    if ((await ctx.storage.get()).entries.length) throw Error('Agent exit lost during retirement');
+  }
+  export default { start, panels: { report: { slot:'plugin.info', title:'Recovery list',
     render: ctx => ctx.React.createElement(RecoveryList, {ctx, panes})
   } } };
 `);
@@ -62,6 +82,9 @@ try {
     await ev("$('dialog .plug-modal-close').click()");
     await cdp.waitFor("!$('dialog')");
   }
+  const fixtureFile = join(dataDir, createHash('sha256').update('long-list', 'utf16le').digest('hex') + '.json');
+  assert.deepEqual(JSON.parse(readFileSync(fixtureFile, 'utf8')).value, { version: 1, entries: [] });
+  console.log('Recovery hint removed before retirement completed');
   // Exercise the actual bundled service with an unreadable file at startup
   // or one that becomes unreadable while the recovery panel is already open.
   await ev("api.openOverlay(null); true");

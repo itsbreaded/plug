@@ -30,10 +30,18 @@ export function observe(world, history) {
   let changed = false;
   for (const terminal of world.terminals) {
     const key = binding(world, terminal);
-    if (!key) continue;
+    if (!key) {
+      // The listing cannot establish which incarnation disappeared here.
+      complete.delete(terminal.machine);
+      continue;
+    }
     const previous = history.get(key);
     const { keep, pid } = terminal.raw ?? {};
-    if (terminal.state === 'finished' || keep === false) continue;
+    if (terminal.state === 'finished' || keep === false) {
+      // A positive terminal observation stands even if fetching the layout failed.
+      if (history.delete(key)) changed = true;
+      continue;
+    }
     current.add(key);
     if (terminal.state !== 'live' || keep !== true || !Number.isSafeInteger(pid) || pid <= 0) continue;
     // Match the native aliases used by startup coverage without requiring that plugin.
@@ -106,27 +114,22 @@ async function start(ctx) {
       return () => listeners.delete(listener);
     },
   });
-  let saving;
-  let dirty = false;
+  const pending = new Set();
   const update = world => {
-    if (ctx.signal.aborted) return;
-    if (observe(world, history)) dirty = true;
-    if (!dirty || saving || !writable) return;
-    saving = (async () => {
-      while (dirty && !ctx.signal.aborted) {
-        dirty = false;
-        await ctx.storage.set({ version: 1, entries: [...history].map(([key, { pid, picker }]) =>
-          picker ? [key, pid, picker] : [key, pid]) });
-      }
-    })().catch(() => {
+    if (ctx.signal.aborted || !observe(world, history) || !writable) return;
+    // Submit in observation order. The main process writes synchronously in IPC
+    // order, but retirement blocks any new submissions before cleanup runs.
+    const save = ctx.storage.set({ version: 1, entries: [...history].map(([key, { pid, picker }]) =>
+      picker ? [key, pid, picker] : [key, pid]) }).catch(() => {
       // Keep observations in memory if this profile stops accepting writes.
       writable = false;
       for (const listener of listeners) listener();
-    }).finally(() => { saving = undefined; });
+    }).finally(() => pending.delete(save));
+    pending.add(save);
   };
   ctx.api.bridge.onWorld(update);
   update(ctx.api.getState().world);
-  return () => saving;
+  return async () => { await Promise.all(pending); };
 }
 
 function isShell(path) {

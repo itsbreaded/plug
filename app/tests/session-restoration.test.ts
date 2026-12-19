@@ -66,7 +66,7 @@ it('distinguishes a shell fallback from an intentional exit and clears on a fres
   expect(row().status).toBe('kept');
 });
 
-it('persists only identity data, serializes changes and forgets finished terminals', async () => {
+it('submits an exit before retirement even while the previous save is awaiting acknowledgement', async () => {
   const { world, terminal } = fixture();
   const initial = Promise.withResolvers<void>();
   const storage = { get: async () => undefined, set: vi.fn(async (_data: unknown) => initial.promise) };
@@ -81,14 +81,18 @@ it('persists only identity data, serializes changes and forgets finished termina
   update(world);
   terminal.state = 'finished';
   update(world);
-  expect(storage.set).toHaveBeenCalledTimes(1);
-  initial.resolve();
-  await stop();
-  expect(storage.set.mock.calls[1][0]).toEqual({ version: 1, entries: [] });
   controller.abort();
+  const retired = stop();
+  initial.resolve();
+  await retired;
+  expect(storage.set.mock.calls.map(([value]) => value)).toEqual([
+    { version: 1, entries: [['["local","first","t1",123]', 10]] },
+    { version: 1, entries: [['["local","first","t1",123]', 11]] },
+    { version: 1, entries: [] },
+  ]);
   terminal.state = 'live';
   update(world);
-  expect(storage.set).toHaveBeenCalledTimes(2);
+  expect(storage.set).toHaveBeenCalledTimes(3);
 });
 
 it.each([
@@ -205,6 +209,25 @@ it('retains evidence through incomplete process and machine snapshots', () => {
   expect(update()).toBe(false);
   expect(history.size).toBe(1);
   Object.assign(world.docs[0], { error: undefined });
+  expect(update()).toBe(true);
+  expect(history.size).toBe(0);
+});
+
+it('retains a missing creation timestamp but honors explicit exit and keep changes during a document error', () => {
+  const { world, terminal, update, history } = fixture();
+  update();
+  const created = terminal.created_ms;
+  Object.assign(terminal, { created_ms: undefined });
+  expect(update()).toBe(false);
+  expect(history.size).toBe(1);
+  terminal.created_ms = created;
+  Object.assign(world.docs[0], { error: 'unavailable' });
+  terminal.raw.keep = false;
+  expect(update()).toBe(true);
+  expect(history.size).toBe(0);
+  terminal.raw.keep = true;
+  update();
+  terminal.state = 'finished';
   expect(update()).toBe(true);
   expect(history.size).toBe(0);
 });
