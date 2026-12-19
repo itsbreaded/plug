@@ -24,7 +24,8 @@ try {
     api.setSettings({disabledMods:['layout:default','theme:dark','layout:test-layout','theme:test-theme','test-theme','plugin:example']})`);
   await ev("api.openOverlay('settings:mods'); true");
   await wait("!!pick('Layouts') && !!pick('Themes')");
-  assert.equal(await ev("document.querySelectorAll('.plug-settings-tab').length"), 6);
+  assert.deepEqual(await ev("[...document.querySelectorAll('.plug-settings-tab')].map(b=>b.textContent.trim())"),
+    ['Appearance','Notifications','Plugins','Machines','Key Bindings','Updates','About']);
   assert(await ev("has('Layouts','default') && has('Themes','dark')"));
   assert.deepEqual(await ev("document.querySelectorAll('.plug-appearance-picker button').forEach(b=>b.click()); folders"), ['userLayouts','userThemes']);
   copyFileSync(join(bundle,'layouts','default.js'),layout);

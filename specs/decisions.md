@@ -196,3 +196,5 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-190 | 2026-12-18 | Configure [terminal backgrounds](experience.md#settings) in Terminal settings with images, gradients, opacity, fit and machine or Space overrides. Support defaults in Layouts and Themes. | Owner |
 | D-191 | 2026-12-18 | Supersede D-189. A thin line centered at the top of a [layout preview](mods.md#editable-desktop-imports) expands to show Exit and Import. | Owner |
 | D-192 | 2026-12-18 | Supersede D-191. During [layout preview](mods.md#editable-desktop-imports), place a fourth button immediately left of Minimize in the application window controls. Click it for Exit and Import. | Owner |
+| D-193 | 2026-12-18 | Move terminal font and background settings to [Appearance](experience.md#settings) and remove the separate Terminal category. Supersedes the placement in D-190. | Owner |
+| D-194 | 2026-12-18 | [Theme from image](experience.md#settings) derives the palette from a chosen image and applies the same image as the terminal background. | Owner |

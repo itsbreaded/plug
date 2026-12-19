@@ -108,7 +108,9 @@ Search names, terminal titles and IDs, agent labels and parent context. Show mac
 
 ## Settings
 
-**Terminal backgrounds (D-190).** In Settings → Terminal, preview a local PNG or JPEG, a two-color diagonal gradient or a plain terminal. Image fit offers Cover, Contain, Stretch and Tile. Opacity affects only the artwork. Save applies to open and future panes without replacing the terminal. Choose all terminals, the current machine or the current Space. Space overrides machine, then all terminals, then [Layout and Theme defaults](mods.md#theme). Plain suppresses inherited artwork. Inherit removes the selected override. The [isolated background check](../app/scripts/background-check.mjs) covers image load and rejection, fit, a Space override, inheritance and live gradient rendering at narrow and full settings widths.
+**Theme from image (D-194).** In Settings → Appearance, choose an image under Layout and theme. Review its colors, terminal sample, fit and opacity. **Create & apply theme** saves a new [user Theme](mods.md#theme) and selects it. It replaces the All terminals override with the theme background. Machine and Space overrides stay in effect. **Save background only** keeps the existing colors. Changing the Theme selection switches away from the generated colors and image together.
+
+**Terminal appearance (D-190, D-193).** Appearance contains the terminal font family, size, sample, reset and background controls. Older `settings:terminal` links lead to the font controls. In Settings → Appearance, preview a local PNG or JPEG, a two-color diagonal gradient or a plain terminal. Image fit offers Cover, Contain, Stretch and Tile. Opacity affects only the artwork. Save applies to open and future panes without replacing the terminal. Choose all terminals, the current machine or the current Space. Space overrides machine, then all terminals, then [Layout and Theme defaults](mods.md#theme). Plain suppresses inherited artwork. Inherit removes the selected override. The [isolated background check](../app/scripts/background-check.mjs) covers image load and rejection, fit, a Space override, inheritance and live gradient rendering at narrow and full settings widths.
 
 Apply the [application-wide choice rule](#choosing-values) to settings, including [Mod Compatibility](mods.md#experimental-mod-compatibility) under D-172.
 
@@ -135,12 +137,12 @@ Apply the [application-wide choice rule](#choosing-values) to settings, includin
 
 **Machines (D-083).** List this computer first, then saved machines with connection state, version and applicable actions. Group [SSH suggestions](herdr-core.md#machines) separately with Add and Refresh. Keep manual entry available below them. Show the [verified update outcome](herdr-core.md#machines) in plain language and omit IPC error wrappers.
 
-**Implemented (D-034, D-088):** a two-pane dialog with [Appearance](mods.md#management-ui), Notifications, Terminal, Plugins, Machines, Key Bindings, Updates and About; cross-category search and Escape to close. See [storage](storage-and-restore.md) for the persisted settings and keys.
+**Implemented (D-034, D-088):** a two-pane dialog with [Appearance](mods.md#management-ui), Notifications, Plugins, Machines, Key Bindings, Updates and About; cross-category search and Escape to close. See [storage](storage-and-restore.md) for the persisted settings and keys.
 
 **Proposed (OQ-020):** the full settings scope below. These are subject areas, not a competing navigation design:
 
-- **General / Appearance** — theme, zoom, density.
-- **Terminal** — Ghostty-related options, font, ligatures, cursor, scrollback, images, copy/paste behavior.
+- **General / Appearance** — theme, terminal font and background, zoom, density.
+- **Terminal** — Potential future technical controls for ligatures, cursor, scrollback and copy/paste behavior.
 - **Keybinds** — edit bindings per context; reset to default.
 - **Notifications** — in-app, OS, sounds, per-event (done, blocked, error), click behavior.
 - **Integrations** — harness integrations installed/available per harness (herdr parity).

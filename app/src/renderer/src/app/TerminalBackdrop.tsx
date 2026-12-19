@@ -10,7 +10,7 @@ export function resolveBackground(
 }
 
 // Share a decoded local image across splits and the settings preview.
-const images = new Map<string, { users: number; url: Promise<string> }>();
+const images = new Map<string, { users: number; image: Promise<HTMLImageElement> }>();
 
 async function loadImage(path: string) {
   const bytes = await window.plug.readBackgroundImage(path);
@@ -19,7 +19,7 @@ async function loadImage(path: string) {
     const image = new Image();
     image.src = url;
     await image.decode();
-    return url;
+    return image;
   } catch (error) {
     URL.revokeObjectURL(url);
     throw error;
@@ -28,26 +28,26 @@ async function loadImage(path: string) {
 
 export function TerminalBackdrop({ value, onImageReady }: {
   value: TerminalBackground;
-  onImageReady?: (path: string) => void;
+  onImageReady?: (path: string, image?: HTMLImageElement) => void;
 }) {
   const path = value.kind === 'image' ? value.path : '';
   const [image, setImage] = useState<{ path: string; url: string }>();
   useEffect(() => {
     if (!path || typeof path !== 'string') return;
-    const entry = images.get(path) ?? { users: 0, url: loadImage(path) };
+    const entry = images.get(path) ?? { users: 0, image: loadImage(path) };
     images.set(path, entry);
     entry.users++;
     let active = true;
-    void entry.url.catch(() => '').then(url => {
+    void entry.image.catch(() => undefined).then(decoded => {
       if (!active) return;
-      setImage({ path, url });
-      onImageReady?.(url ? path : '');
+      setImage({ path, url: decoded?.src ?? '' });
+      onImageReady?.(decoded ? path : '', decoded);
     });
     return () => {
       active = false;
       if (--entry.users === 0) {
         images.delete(path);
-        void entry.url.then(URL.revokeObjectURL, () => {});
+        void entry.image.then(decoded => URL.revokeObjectURL(decoded.src), () => {});
       }
     };
   }, [path, onImageReady]);

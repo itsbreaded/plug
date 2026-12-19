@@ -2430,7 +2430,7 @@ async function main() {
     // Open Settings through the sidebar gear button.
     await cdp.evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /Settings/.test((x.getAttribute('title') || '') + ' ' + x.textContent)); b?.click(); return !!b; })()`);
     await cdp.waitFor(`!!document.querySelector('.plug-modal.settings-modal')`, { label: 'settings modal' });
-    const tabs = ['Appearance', 'Terminal', 'Plugins', 'Machines', 'Key Bindings', 'About'];
+    const tabs = ['Appearance', 'Plugins', 'Machines', 'Key Bindings', 'About'];
     const tabResults = [];
     for (const label of tabs) {
       const clicked = await cdp.evaluate(`(() => { const b = [...document.querySelectorAll('.plug-settings-tab')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); b?.click(); return !!b; })()`);

@@ -2,10 +2,39 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { FALLBACK_THEME, shiftThemeHue, themeCssVariables, validateTheme } from '../src/renderer/src/app/theme';
+import { imagePalette } from '../packages/default-bundle/layouts/default.js';
 
 const bundle = (rel: string) => fileURLToPath(new URL(`../packages/default-bundle/${rel}`, import.meta.url));
 
 describe('theme tokens', () => {
+  it('samples visible colors, including a smaller saturated accent, and handles transparent images', () => {
+    const background = [20, 25, 30, 255];
+    const pixels = [...background, ...background, 255, 60, 0, 255];
+    const palette = validateTheme(imagePalette(pixels));
+    expect(palette.colorScheme).toBe('dark');
+    expect(palette.accent).toMatch(/^#ff/);
+    expect(imagePalette([...pixels, 0, 255, 255, 0])).toEqual(imagePalette(pixels));
+    expect(imagePalette([0, 255, 255, 0])).toBeNull();
+    expect(imagePalette([0, 0, 255, 255]).accent).not.toEqual(palette.accent);
+  });
+
+  it('keeps foreground and accent legible for flat, light, dark and saturated artwork', () => {
+    function luminance(hex: string) {
+      const linear = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+      return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2];
+    }
+    for (const rgb of [[0,0,0], [255,255,255], [124,124,124], [0,255,0], [0,0,255], [255,195,32]]) {
+      const palette = validateTheme(imagePalette([...rgb, 255]));
+      for (const fill of [palette.background, palette.surface]) {
+        for (const ink of [palette.foreground, palette.accent]) {
+          const a = luminance(fill), b = luminance(ink);
+          expect((Math.max(a,b) + .05) / (Math.min(a,b) + .05)).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
   it('accepts the fallback theme and bundled themes', () => {
     expect(validateTheme(FALLBACK_THEME).background).toBe(FALLBACK_THEME.background);
     const files = fs.readdirSync(bundle('themes')).filter((file) => file.endsWith('.json'));

@@ -117,7 +117,7 @@ that remote session afterwards. The remote default core is never touched.
   palette action `terminal.reattach`).
 - **Default bundle** (`packages/default-bundle/`): default layout mod (`layouts/default.js`) with
   Spaces/Agents sidebar, tabs, recursive split panes, local splitter resize, local pane swap, zoom,
-  palette, settings (appearance/terminal, layouts/themes/mods, plugin settings, machines, keys,
+  palette, settings (appearance including terminal fonts and image themes, layouts/themes/mods, plugin settings, machines, keys,
   about/diagnostics), new-space and rename modals, help; `layouts/minimal.js` terminal-only layout
   to demonstrate whole-shell replacement; `themes/dark.json` and `themes/light.json`; bundled
   starter plugin template in `packages/mod-template/`; bundled `settings.json` and `keys.json`.

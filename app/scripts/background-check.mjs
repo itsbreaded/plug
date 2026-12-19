@@ -1,5 +1,6 @@
 ﻿import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { PNG } from 'pngjs';
 import { join } from 'node:path';
 import { launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 
@@ -19,7 +20,7 @@ try {
   const instance = await cdp.evaluate(surface + '.dataset.instanceId');
   await cdp.evaluate("window.__plug.dispatchAction('app.settings')");
   await cdp.waitFor("!!document.querySelector('.plug-settings-tab')");
-  await cdp.evaluate("[...document.querySelectorAll('.settings-modal button')].find(b => b.textContent.trim() === 'Terminal').click()");
+  assert.equal(await cdp.evaluate("[...document.querySelectorAll('.plug-settings-tab')].some(b=>b.textContent.trim()==='Terminal')"), false);
   const choose = (id, value) => cdp.evaluate(`(() => {
     const select = document.querySelector('#plug-background-' + '${id}');
     select.value = '${value}';
@@ -69,6 +70,49 @@ try {
   await cdp.evaluate("window.__plug.kernel.getApi().openOverlay(null)");
   await sleep(200);
   await cdp.screenshot(join(run.screensDir, 'gradient.png'));
+  await cdp.evaluate("window.api=__plug.kernel.getApi();api.openOverlay('settings:appearance')");
+  await cdp.waitFor("!!document.querySelector('#plug-image-theme')");
+  const original = await cdp.evaluate('api.getState().themeId');
+  await cdp.evaluate("api.setSettings({terminalBackgrounds:{...api.getState().settings.terminalBackgrounds,'machine:other':{kind:'plain'},'space:other':{kind:'plain'}}})");
+  const image = new PNG({width:64,height:64});
+  for(let i=0;i<image.data.length;i+=4)
+    image.data.set(i%256<190 ? [22,42,65,255] : [249,102,7,255],i);
+  const path = join(run.runDir,'Harbor.png');
+  writeFileSync(path, PNG.sync.write(image));
+  const doc = await cdp.send('DOM.getDocument');
+  const input = await cdp.send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:'#plug-theme-image-file'});
+  await cdp.send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[path]});
+  await cdp.waitFor("!!document.querySelector('#plug-create-theme')");
+  assert.equal(await cdp.evaluate('api.getState().themeId'),original);
+  for(const width of [1280,650]){
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:760,deviceScaleFactor:1,mobile:false});
+    await cdp.evaluate("document.querySelector('.plug-background-preview').scrollIntoView({block:'center'})");
+    await sleep(200);
+    assert(await cdp.evaluate("Array.from(document.querySelectorAll('.plug-settings-content, .plug-settings-pad')).every(e => e.scrollWidth <= e.clientWidth)"));
+    await cdp.screenshot(join(run.screensDir,'palette'+width+'.png'));
+  }
+  await cdp.evaluate("document.querySelector('#plug-create-theme').click()");
+  await cdp.waitFor("api.getState().theme.name==='Harbor'");
+  await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
+  const id = await cdp.evaluate('api.getState().themeId');
+  const saved = JSON.parse(readFileSync(join(run.appHome,'themes',id+'.json'),'utf8'));
+  assert.deepEqual(saved.terminalBackground, {kind:'image',path,opacity:0.25,fit:'cover'});
+  assert.equal(saved.ansi.length,16);
+  assert.deepEqual(await cdp.evaluate('api.getState().settings.terminalBackgrounds'), {
+    'machine:other':{kind:'plain'}, 'space:other':{kind:'plain'},
+  });
+  assert.equal(await cdp.evaluate(surface + '.dataset.instanceId'),instance);
+  await cdp.evaluate("api.openOverlay(null)");
+  await sleep(200);
+  await cdp.screenshot(join(run.screensDir,'applied.png'));
+  await cdp.evaluate(`api.setSettings({theme:${JSON.stringify(original)}})`);
+  await cdp.waitFor('!'+layer);
+  await cdp.evaluate(`api.setSettings({theme:${JSON.stringify(id)}})`);
+  await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
+  await host.close();
+  host = await launchApp(run);
+  await host.cdp.waitFor("__plug.kernel.getState().theme.name==='Harbor'");
+  await host.cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
 } finally {
   await host?.close();
   stopIsolatedCore(run);

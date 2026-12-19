@@ -777,6 +777,12 @@ async function bootstrap(): Promise<void> {
       return shell.openPath(target);
     });
     let settingsRevision = 0;
+    ipcMain.handle('plug:create-user-theme', async (_event, theme) => {
+      const id = 'theme-' + randomUUID();
+      const file = path.join(appHome, 'themes', id + '.json');
+      await fs.promises.writeFile(file, JSON.stringify(theme, null, 2) + '\n', { flag: 'wx' });
+      return { id, snapshot: await mods.rescan('create-theme') };
+    });
     ipcMain.handle('plug:background-image', async (_event, file: string) => {
       if (typeof file !== 'string' || !path.isAbsolute(file) || !/\.(png|jpe?g)$/i.test(file))
         throw new Error('Choose a local PNG or JPEG file');

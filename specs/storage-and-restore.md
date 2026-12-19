@@ -22,6 +22,8 @@ If the saved target has disappeared, prefer the previously focused surviving pan
 
 ## Kernel storage
 
+**Image themes (D-194).** Store the palette and image path, fit and opacity in a new user `themes/theme-<uuid>.json` using exclusive creation. Repeated names receive a numbered display suffix. Theme selection and clearing the global background override share one settings write. The local image stays at its original path. Moving it leaves the stored colors usable.
+
 **Terminal backgrounds (D-190).** Persist validated [background values](../app/src/shared/terminal-background.ts) under `terminalBackgrounds` in settings.json. Keys are `all`, `machine:<name>` (empty name for local) and `space:<qualified Space key>`. Images stay on the client. Only the local path is saved, including for remote panes.
 
 **D-165.** Merge [notification choices](experience.md#notification-sounds) by event at the settings writer. Saving one selector or the master switch preserves the other event keys and any older shared tone.

@@ -77,8 +77,8 @@ try {
   assert.equal(await ev('copies.length'), 3);
   await ev('k.dispatchAction("app.settings")');
   await cdp.waitFor('!!document.querySelector(".plug-settings-tab")');
-  await ev(`[...document.querySelectorAll('.plug-settings-tab')].find(t=>t.textContent.trim()==='Terminal').click()`);
-  await cdp.waitFor('document.body.textContent.includes("Terminal font family")');
+  await ev(`[...document.querySelectorAll('.plug-settings-tab')].find(t=>t.textContent.trim()==='Appearance').click()`);
+  await cdp.waitFor('!!document.querySelector(".plug-appearance .plug-font-trigger")');
   assert.equal(await ev('document.body.textContent.includes("Copy on select") || document.body.textContent.includes("Allow terminal clipboard writes")'), false);
   await emit();
   await cdp.waitFor('document.body.textContent.includes("DONEDONEDONE")');
