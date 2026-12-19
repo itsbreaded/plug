@@ -2,7 +2,8 @@ import { RecoveryList } from './recovery-list.mjs';
 
 // Only remember where an agent reported. These observations never authorize a
 // launch or identify a conversation. The latest core snapshot owns placement.
-const histories = new WeakMap();
+const observations = new WeakMap();
+const codexNames = new Set(['codex', 'codexcli', 'openaicodex']);
 const maxEntries = 512;
 
 function binding(world, terminal) {
@@ -28,8 +29,10 @@ export function observe(world, history) {
     if (terminal.state === 'finished' || keep === false) continue;
     current.add(key);
     if (terminal.state !== 'live' || keep !== true || !Number.isSafeInteger(pid) || pid <= 0) continue;
-    const codex = /^(?:herdr:)?codex$/i.test(terminal.status?.app);
-    if (terminal.status?.app && (previous?.pid !== pid || previous.codex !== codex)) {
+    // Match the native aliases used by startup coverage without requiring that plugin.
+    const app = terminal.status?.app;
+    const codex = typeof app === 'string' && codexNames.has(app.trim().toLowerCase().replace(/^herdr:/, '').replace(/[-_ ]/g, ''));
+    if (typeof app === 'string' && app.trim() && (previous?.pid !== pid || previous.codex !== codex)) {
       if (previous === undefined) additions.push([key, { pid, codex }]);
       else {
         history.set(key, { pid, codex });
@@ -62,24 +65,42 @@ export function observe(world, history) {
   return changed;
 }
 
-async function start(ctx) {
+function readHistory(stored) {
   const history = new Map();
-  const stored = await ctx.storage.get().catch(() => null);
   if (stored !== undefined) {
-    if (stored?.version !== 1 || !Array.isArray(stored.entries)) return;
-    for (const row of stored.entries.slice(-maxEntries)) {
-      if (!Array.isArray(row) || typeof row[0] !== 'string' || !Number.isSafeInteger(row[1])) return;
+    if (stored?.version !== 1 || !Array.isArray(stored.entries) || stored.entries.length > maxEntries) return;
+    for (const row of stored.entries) {
+      if (!Array.isArray(row) || typeof row[0] !== 'string' || !Number.isSafeInteger(row[1]) || row[1] <= 0 ||
+          !(row.length === 2 || (row.length === 3 && row[2] === 'codex'))) return;
       try {
         const key = JSON.parse(row[0]);
-        if (!Array.isArray(key) || key.length !== 4) return;
+        if (!Array.isArray(key) || key.length !== 4 || history.has(row[0]) ||
+            typeof key[0] !== 'string' || !key[0] || (key[1] !== null && typeof key[1] !== 'string') ||
+            typeof key[2] !== 'string' || !key[2] || !Number.isSafeInteger(key[3])) return;
       } catch { return; }
       history.set(row[0], { pid: row[1], codex: row[2] === 'codex' });
     }
   }
-  histories.set(ctx, history);
+  return history;
+}
+
+async function start(ctx) {
+  // Never overwrite unreadable data or rely on a partially decoded snapshot.
+  const loaded = readHistory(await ctx.storage.get().catch(() => null));
+  if (ctx.signal.aborted) return;
+  const history = loaded ?? new Map();
+  let writable = !!loaded;
+  const listeners = new Set();
+  observations.set(ctx, {
+    history,
+    persisted: () => writable,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  });
   let saving;
   let dirty = false;
-  let writable = true;
   const update = world => {
     if (ctx.signal.aborted) return;
     if (observe(world, history)) dirty = true;
@@ -93,6 +114,7 @@ async function start(ctx) {
     })().catch(() => {
       // Keep observations in memory if this profile stops accepting writes.
       writable = false;
+      for (const listener of listeners) listener();
     }).finally(() => { saving = undefined; });
   };
   ctx.api.bridge.onWorld(update);
@@ -174,7 +196,7 @@ export function recoveryStatus(world, machine, history) {
 export function checkPane(ctx, pane, dismiss) {
   if (ctx.signal.aborted || !pane.binding) return;
   const world = ctx.api.getState().world;
-  const current = recoveryStatus(world, pane.machine, histories.get(ctx)).find(row =>
+  const current = recoveryStatus(world, pane.machine, observations.get(ctx)?.history).find(row =>
     row.binding === pane.binding && row.shellPid === pane.shellPid && row.address === pane.address &&
     row.spaceId === pane.spaceId && row.tabId === pane.tabId && row.paneId === pane.paneId);
   if (!current) return;
@@ -187,9 +209,14 @@ export function checkPane(ctx, pane, dismiss) {
 
 function RecoveryPanel({ ctx, dismiss }) {
   const world = ctx.api.useWorld();
-  const panes = recoveryStatus(world, undefined, histories.get(ctx));
-  return panes.length ? ctx.html`<${RecoveryList} ctx=${ctx} panes=${panes} onCheck=${dismiss && (pane => checkPane(ctx, pane, dismiss))} />`
-    : ctx.html`<p>${world.connected ? 'No panes to check.' : 'Could not connect to herdr-core.'}</p>`;
+  const state = observations.get(ctx);
+  const persisted = ctx.React.useSyncExternalStore(state.subscribe, state.persisted);
+  const panes = recoveryStatus(world, undefined, state.history);
+  return ctx.html`<div>
+    ${!persisted && ctx.html`<p role="status">Plug cannot save recovery hints. New hints are available only in this window until the plugin reloads. Core terminal recovery is unchanged.</p>`}
+    ${panes.length ? ctx.html`<${RecoveryList} ctx=${ctx} panes=${panes} onCheck=${dismiss && (pane => checkPane(ctx, pane, dismiss))} />`
+      : ctx.html`<p>${world.connected ? 'No panes to check.' : 'Could not connect to herdr-core.'}</p>`}
+  </div>`;
 }
 
 export default {

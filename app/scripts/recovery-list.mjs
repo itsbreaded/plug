@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 
@@ -22,6 +23,14 @@ writeFileSync(join(dir, 'main.js'), `
     render: ctx => ctx.React.createElement(RecoveryList, {ctx, panes})
   } } };
 `);
+const dataDir = join(run.appHome, 'data', 'plugins-v1');
+const file = join(dataDir, createHash('sha256').update('session-restoration', 'utf16le').digest('hex') + '.json');
+const unreadable = process.argv.includes('--unreadable');
+function damageFixture() {
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(file, '{invalid fixture', { flag: 'wx' });
+}
+if (unreadable) damageFixture();
 await startIsolatedCore(run);
 let host;
 try {
@@ -53,6 +62,36 @@ try {
     await ev("$('dialog .plug-modal-close').click()");
     await cdp.waitFor("!$('dialog')");
   }
+  // Exercise the actual bundled service with an unreadable file at startup
+  // or one that becomes unreadable while the recovery panel is already open.
+  await ev("api.openOverlay(null); true");
+  const reporter = [process.execPath, '-e', `
+    const timer = setInterval(() => {
+      if (!require('node:fs').existsSync('report-now')) return;
+      clearInterval(timer);
+      process.stdout.write(String.fromCharCode(27)+"]7501;state=working:app=codex-cli"+String.fromCharCode(7));
+      process.stdin.resume();
+    }, 100);
+  `];
+  await ev(`api.bridge.action('space.new',{name:'Recovery fixture',folder:${JSON.stringify(run.workDir)},argv:${JSON.stringify(reporter)}})`);
+  await ev("api.openOverlay('settings:plugins'); true");
+  const button = "$('[data-plugin-id=session-restoration] .plug-plugin-info-button')";
+  await cdp.waitFor("!!" + button);
+  await ev(button + '.click()');
+  await cdp.waitFor("$('dialog[open] li')?.textContent.includes('Enabled')");
+  const warning = "$('dialog[open] [role=status]')?.textContent.includes('cannot save recovery hints')";
+  assert.equal(await ev('!!(' + warning + ')'), unreadable);
+  if (!unreadable) damageFixture();
+  writeFileSync(join(run.workDir, 'report-now'), 'go');
+  await cdp.waitFor("$('dialog[open] li')?.textContent.includes('codex-cli')");
+  await cdp.waitFor(warning);
+  for (const [width,height] of [[1280,800],[440,540]]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+    await sleep(100);
+    assert.ok(await ev("$('dialog .plug-modal-body').scrollWidth <= $('dialog .plug-modal-body').clientWidth"));
+    await cdp.screenshot(join(run.screensDir,'storage-'+width+'.png'));
+  }
+  assert.equal(readFileSync(file, 'utf8'), '{invalid fixture');
 } finally {
   try { await host?.close(); } finally { stopIsolatedCore(run); }
 }

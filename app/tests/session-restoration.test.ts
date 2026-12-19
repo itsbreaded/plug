@@ -91,6 +91,47 @@ it('persists only identity data, serializes changes and forgets finished termina
   expect(storage.set).toHaveBeenCalledTimes(2);
 });
 
+it.each([
+  ['read error', async () => { throw new Error('read failed'); }],
+  ['future version', async () => ({ version: 2, entries: [] })],
+  ['invalid row', async () => ({ version: 1, entries: [['["local","first","t1",123]', 10], ['invalid', 3]] })],
+  ['unknown marker', async () => ({ version: 1, entries: [['["local","first","t1",123]', 10, 'unknown']] })],
+  ['malformed identity', async () => ({ version: 1, entries: [['[1,2,3,4]', 10]] })],
+] as const)(
+  'tracks locally without rewriting unusable recovery data (%s)', async (_reason, get) => {
+    const { world, terminal } = fixture();
+    terminal.status = { app: 'Codex' };
+    const onWorld = vi.fn();
+    const storage = { get, set: vi.fn() };
+    const focusPane = vi.fn();
+    const ctx = { signal: new AbortController().signal, storage,
+      api: { bridge: { onWorld }, getState: () => ({ world }), focusPane,
+        listSpaces: () => [{ machine: 'peer', space: { id: 's' }, key: 'key' }] } };
+    await plugin.start(ctx);
+    expect(onWorld).toHaveBeenCalledOnce();
+    terminal.raw.pid++;
+    terminal.status = null;
+    terminal.raw.foreground = { pid: terminal.raw.pid, name: 'pwsh', argv: ['pwsh'] };
+    onWorld.mock.calls[0][0](world);
+    const history = new Map([['["local","first","t1",123]', { pid: 10, codex: true }]]);
+    checkPane(ctx, recoveryStatus(world, 'peer', history)[0], vi.fn());
+    expect(focusPane).toHaveBeenCalledWith('key', 'tab', 'p');
+    expect(storage.set).not.toHaveBeenCalled();
+  },
+);
+
+it('recognizes native Codex aliases for picker hints without accepting partial matches', () => {
+  for (const app of ['herdr:Codex-CLI', 'OpenAI_Codex', 'not-codex', 'codex-helper']) {
+    const { terminal, update, row } = fixture();
+    terminal.status = { app };
+    update();
+    terminal.status = null;
+    terminal.raw.pid++;
+    terminal.raw.foreground = { pid: terminal.raw.pid, name: 'pwsh', argv: ['pwsh'] };
+    expect(row().manualCommand, app).toBe(['not-codex', 'codex-helper'].includes(app) ? null : 'codex --no-daemon resume');
+  }
+});
+
 it('shows the Codex picker hint only for the last observed harness in that shell', () => {
   const { terminal, update, row } = fixture();
   terminal.status = { app: 'herdr:Codex' };
