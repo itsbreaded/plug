@@ -29,6 +29,7 @@ try {
         const plan = await ctx.host.readText(path);
         const response = await ctx.host.request({url:'http://127.0.0.1:${server.address().port}',headers:{Authorization:'Bearer fixture'}});
         const proc = await ctx.host.run(${JSON.stringify(process.execPath)}, ['-e', 'console.log(42)']);
+        window.showReview = () => ctx.views.openOverlay('dialog');
         window.result = [plan, response.status, response.body, proc.code, proc.stdout.trim()];
         const id = setInterval(() => window.ticks = (window.ticks || 0) + 1, 25);
         return () => { clearInterval(id); window.cleaned = true; };
@@ -42,6 +43,12 @@ try {
         }
       },
       panels: {
+        dialog: { slot: 'workspace.overlay', render() { return 'Review overlay'; } },
+        tools: {
+          slot: 'workspace.right', searchIcon: 'file', unframed: true,
+          items() { return [{ id: 'notes', title: 'Notes', detail: 'Draft notes' }]; },
+          render() { return null; }
+        },
         'status.right': {
           render(ctx) {
             const [draft, setDraft] = ctx.React.useState('Plan');
@@ -73,6 +80,20 @@ try {
   await wait('Object.values(window.__plug.terminalStates().surfaces).some(s=>s.attached)');
   await cdp.evaluate(`window.__plug.dispatchAction('review.send','echo REVIEW_SENT\\r')`);
   await wait("Object.values(window.__plug.terminalStates().surfaces).some(s=>s.state.joinedText.includes('REVIEW_SENT'))");
+  const tools = "__plug.kernel.getApi().getPluginViews('workspace.right').filter(v=>v.pluginId==='review')";
+  const expected = [{ pluginId:'review', contributionId:'tools', itemId:'notes', title:'Notes',
+    detail:'Draft notes', searchIcon:'file', unframed:true }];
+  assert.deepEqual(await cdp.evaluate(tools), expected);
+  assert.ok(await cdp.evaluate(tools + ".every(v=>!('url' in v) && !('render' in v))"));
+  assert.equal(await cdp.evaluate("window.showReview()"), true);
+  await wait("document.body.innerText.includes('Review overlay')");
+  await cdp.evaluate("__plug.setSettings({layout:'minimal'})");
+  await wait("__plug.getState().layout.id==='minimal' && !__plug.kernel.getApi().getPluginOverlay()");
+  assert.equal(await cdp.evaluate("window.showReview()"), false);
+  await wait('Object.values(__plug.terminalStates().surfaces).some(s=>s.attached)');
+  await cdp.evaluate("__plug.setSettings({layout:'default'})");
+  await wait("!!document.querySelector('#review')");
+  assert.deepEqual(await cdp.evaluate(tools), expected);
   for (const width of [1280, 760]) {
     await cdp.evaluate(`window.plugTest.setWindowSize(${width},720)`);
     await sleep(350);
@@ -100,6 +121,7 @@ try {
   assert.equal(await cdp.evaluate('window.ticks'), ticks);
   await cdp.evaluate("window.__plug.setSettings({disabledMods:['plugin:review']})");
   await wait('window.stopped');
+  assert.deepEqual(await cdp.evaluate(tools), []);
   install('slow', 'export default { async activate(ctx) { await new Promise(r => window.resume = r); window.cancelled = ctx.signal.aborted; return () => {window.disposed = true} } }');
   await wait('!!window.resume');
   fs.unlinkSync(join(run.appHome, 'mods', 'slow', 'mod.json'));

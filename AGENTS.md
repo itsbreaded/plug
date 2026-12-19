@@ -49,7 +49,7 @@ The Electron implementation lives in `app/`. See the [product spec](specs/README
 
 ### Accepted boundary principles
 
-These come from decisions the owner has made (see `decisions.md`). They are binding; the detailed kernel charter is still open (OQ-010).
+These come from decisions the owner has made (see `decisions.md`). They are binding. D-218 and D-219 settle the v1 kernel and plugin boundaries.
 
 - **herdr-core owns terminals.** Share terminals, Spaces and pane arrangements with **herdr-app desktop**, not the TUI (D-026). A terminal closed elsewhere disappears here; never keep a private authoritative copy of core state.
 - **The terminal subsystem is in the kernel** and is the stable seed: a mod failure must never take terminals down. How the terminal is *displayed and arranged* is up to the Layout.

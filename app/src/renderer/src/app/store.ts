@@ -20,6 +20,8 @@ import type {
   PluginModule,
   ResolvedMenuAction,
   PluginPanel,
+  PluginPanelItem,
+  PluginView,
   PluginPlacement,
   PluginReloadResult,
   PluginSettingsField,
@@ -283,7 +285,7 @@ function normalizePluginModule(raw: unknown): PluginModule {
         unframed: panel.unframed === true,
         items: typeof panel.items === 'function' ? panel.items as PluginPanel['items'] : undefined,
         render: panel.render as PluginPanel['render'],
-      };
+      } satisfies Record<keyof PluginPanel, unknown>;
     }
     module.panels = panels;
   }
@@ -1098,7 +1100,7 @@ export class Kernel {
           signal.throwIfAborted();
           if (!this.state.layout?.pluginSlots?.includes('workspace.overlay') ||
             this.plugins.get(pluginId)?.ctx.signal !== signal ||
-            !this.getPluginPanels('workspace.overlay').some((view) =>
+            !this.getPluginPanels('workspace.overlay').some(({ view }) =>
               view.pluginId === pluginId && view.contributionId === contributionId)) return false;
           this.setOverlay(`plugin:${JSON.stringify([pluginId, contributionId])}`);
           return true;
@@ -1149,7 +1151,7 @@ export class Kernel {
   private publishPlugins(): void {
     const overlay = this.getPluginOverlay();
     this.patch({
-      ...(overlay && !this.getPluginPanels('workspace.overlay').some((view) =>
+      ...(overlay && !this.getPluginPanels('workspace.overlay').some(({ view }) =>
         view.pluginId === overlay.pluginId && view.contributionId === overlay.contributionId) ? { overlay: null } : {}),
       pluginErrors: Object.fromEntries(this.pluginErrors),
       pluginRevision: this.state.pluginRevision + 1,
@@ -1471,22 +1473,24 @@ export class Kernel {
   }
 
   getPluginPanels(slot: string, placement: PluginPlacement = {}, ref?: PluginViewRef) {
-    const out: Array<PluginViewRef & { title: string; detail?: string; searchIcon?: string; unframed?: boolean; url: string; render(): unknown }> = [];
+    const out: Array<{ view: PluginView; url: string; render(): unknown }> = [];
     for (const plugin of this.plugins.values()) {
       if (plugin.ctx.signal.aborted || (ref && ref.pluginId !== plugin.id)) continue;
       for (const [id, panel] of Object.entries(plugin.module.panels ?? {})) {
         if (panel.slot !== slot || (ref && ref.contributionId !== id)) continue;
         const title = panel.title ?? plugin.module.title ?? plugin.meta.title;
-        const add = (item?: { id: string; title: string; detail?: string }) => {
+        const add = (item?: PluginPanelItem) => {
           if (ref && ref.itemId !== item?.id) return;
           out.push({
-            pluginId: plugin.id,
-            contributionId: id,
-            itemId: item?.id,
-            detail: typeof item?.detail === 'string' ? item.detail : undefined,
-            title: item?.title ?? title,
-            searchIcon: panel.searchIcon,
-            unframed: panel.unframed,
+            view: {
+              pluginId: plugin.id,
+              contributionId: id,
+              itemId: item?.id,
+              detail: typeof item?.detail === 'string' ? item.detail : undefined,
+              title: item?.title ?? title,
+              searchIcon: panel.searchIcon,
+              unframed: panel.unframed,
+            } satisfies Record<keyof PluginView, unknown>,
             url: plugin.url,
             render: () => plugin.ctx.signal.aborted ? null : panel.render(plugin.ctx, { ...placement, itemId: item?.id }),
           });

@@ -94,13 +94,13 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Keep herdr-app's concepts and folder familiar (layout JSON + mod JS + theme JSON) but make a real manifest; unify app settings/keys under the app home; allow full plugin capabilities and detached-window declarations. Decide before writing the loader.
 
 ### OQ-010 — Ratify the kernel charter
-**Status:** Open · full charter not ratified; the accepted terminal, runtime and recovery boundaries apply to v1.
+**Status:** Resolved for v1 by D-218. See the [current boundary](README.md#product-contract).
 **Question:** [Architecture](architecture.md#kernel-charter--proposed-oq-010) proposes the kernel-owned list and the "kernel must not own" list, plus the mechanism-vs-policy split. Confirm, remove, or add items. Grey areas: machine management, default keymap, event/status ownership. The original terminal drawing/hosting question is covered by D-003/D-025.
 **Why it matters:** This is the boundary the owner wants strict from the beginning. The exact list determines what a mod can replace and what is stable.
 **Proposed default:** As written in `architecture.md`. Normal product UI is mod-owned; minimal kernel recovery UI is the accepted exception (D-021).
 
 ### OQ-011 — Layout scope and references to plugins
-**Status:** Open · v1 format and initial slots are set by D-029; the Layout/Plugin relationship is not.
+**Status:** Resolved for v1 by D-219. See [package dependencies](../app/MODDING.md#package-dependencies) and the [plugin surface](README.md#delivery-register).
 **Question:** What can a Layout reference and bundle? Does a Layout declare named regions that plugins mount into? Does it reference installed plugins by name, carry its own plugin files, or both? What happens when a referenced plugin is missing or disabled? Can the same plugin appear in multiple Layouts?
 **Proposed default:** Layout declares regions (stable ids) and mounts installed plugins/views by name with props; a layout may also come with bundled plugin files; a missing plugin renders an empty/placeholder region rather than failing the layout; plugins are installed independently and reusable across layouts.
 
@@ -206,7 +206,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 **Proposed default:** Broad public API covering those groups; no capability gates; direct Node-like capabilities allowed (D-008); typed SDK generated from one schema; everything goes through the kernel broker for stability/lifecycle, not for permission checks.
 
 ### OQ-028 — Plugin dependency and import model
-**Status:** D-149 establishes self-contained plugin packages. Sharing code, runtime dependencies and bare package resolution remain open. [v1 authoring](../app/MODDING.md#package-dependencies) supports relative ESM files and prebuilt bundles.
+**Status:** Resolved for v1 by D-219. See [package dependencies](../app/MODDING.md#package-dependencies) and the [plugin surface](README.md#delivery-register).
 **Question:** May a mod import another mod's code? Bundle its own dependencies? Use npm packages? herdr-app mods are self-contained (own folder only; copy shared engines; no cross-mod imports). The owner wants arbitrary code (subprocess, HTTP).
 **Question** How can independent plugins avoid maintaining divergent implementations and repeating expensive operations? What happens when a provider is disabled, unavailable or reloading?
 
@@ -223,7 +223,7 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 
 ### OQ-030 — Layout contract and plugin coupling
 **[Showcase scope accepted under D-163](mods.md#showcase-acceptance-checks).** Test desktop focus, Tab restoration and replaceable terminal status UI.
-**Status:** Open for the stable Layout/Plugin contract. D-136 requires both [Space row rendering options](mods.md#space-row-contributions). D-029 and D-055 document the [v1 hosted slots and placement](mods.md#layout).
+**Status:** Resolved for v1 by D-219. See [package dependencies](../app/MODDING.md#package-dependencies) and the [plugin surface](README.md#delivery-register).
 **Question:** What is the stable contract between Layouts and plugins (region/node ids, shared state keys)? Can plugins read/modify other plugins' state? How do layout changes avoid breaking plugins (herdr-app requires handling absent nodes and treats ids/shared keys as stable)?
 **Proposed default:** Layouts expose named regions with stable ids; plugins mount into regions and must degrade when absent; cross-mod shared state via an explicit kernel API with namespaced keys; changing a contract id is a breaking change with a check.
 

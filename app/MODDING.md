@@ -446,6 +446,13 @@ npm dependencies during authoring with your browser bundler, resolve asset URLs 
 type-only import. Zip the built directory with `mod.json` and its runtime files. The loader
 does not install packages or resolve bare npm imports.
 
+Keep plugins independently installable. Bundle shared source at build time. For a live
+provider, use an advertised command or a documented contribution slot. Treat private
+storage, implementation files and DOM structure as internal. A missing provider or
+slot should leave the rest of the Layout usable. Release subscriptions on unload and
+ignore late results from a retired provider. Treat a renamed slot or a changed public
+payload as a compatibility change and test existing consumers before shipping.
+
 For example, with esbuild available in the authoring project, run
 `esbuild src/main.ts --bundle --platform=browser --format=esm --splitting --outdir=dist --entry-names=main`.
 Copy `mod.json` and unbundled static assets into `dist/`, then install the contents as one mod

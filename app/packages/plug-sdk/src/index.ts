@@ -432,9 +432,15 @@ export interface PluginPlacement {
   active?: boolean;
 }
 
+export interface PluginPanelItem {
+  id: string;
+  title: string;
+  detail?: string;
+}
+
 export interface PluginPanel {
   /** Pure, synchronous list of independently addressable workspace.right tools. */
-  items?(ctx: PluginContext): Array<{ id: string; title: string; detail?: string }>;
+  items?(ctx: PluginContext): PluginPanelItem[];
   searchIcon?: string;
   unframed?: boolean;
   slot?: string;
@@ -472,11 +478,15 @@ export interface ResolvedMenuAction extends MenuAction {
   items?: ResolvedMenuAction[];
 }
 
+/** Public panel metadata. The Layout receives neither the loader URL nor the render callback. */
+export interface PluginView extends PluginViewRef, Pick<PluginPanel, 'searchIcon' | 'unframed'>,
+  Pick<PluginPanelItem, 'title' | 'detail'> {}
+
 export interface LayoutPluginApi {
   isPluginDisabled(id: string): boolean;
   loadPluginMenu(target: string, placement: PluginPlacement, signal: AbortSignal,
     append: (items: ResolvedMenuAction[]) => void): void;
-  getPluginViews(slot: string): Array<PluginViewRef & { title: string; detail?: string; searchIcon?: string; unframed?: boolean }>;
+  getPluginViews(slot: string): PluginView[];
   getPluginOverlay(): PluginViewRef | null;
   getPluginMenu(target: string, placement: PluginPlacement): Array<{ key: string; title: string; run(): Promise<void> }>;
   renderPluginPanels(slot: string, placement?: PluginPlacement, view?: PluginViewRef): import('react').ReactNode[];
