@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { recoveryStatus } from '../packages/default-bundle/mods/session-restoration/main.js';
+import { expect, it, vi } from 'vitest';
+import plugin, { observe, recoveryStatus } from '../packages/default-bundle/mods/session-restoration/main.js';
 
 it('separates terminal keep from agent reports and avoids stale remote status', () => {
   const machines = [{ name: 'peer', connected: true }];
@@ -14,4 +14,87 @@ it('separates terminal keep from agent reports and avoids stale remote status', 
   expect(row()).toMatchObject({ status: 'finished', harness: null });
   machines[0].connected = false;
   expect(row()).toMatchObject({ status: 'unknown', harness: null, reason: expect.stringMatching(/Reconnect/) });
+});
+
+function fixture() {
+  const peer = { name: 'peer', connected: true, raw: { id: 'first' } };
+  const pane = { type: 'block', id: 'p', content: { terminal: 't1' } };
+  const terminal = {
+    address: 'peer/t1', machine: 'peer', id: 't1', state: 'live', created_ms: 123, raw: { pid: 10, keep: true },
+    argv: ['C:\\Windows\\PowerShell.exe', 'private-argument'], status: { app: 'private-name' } as { app: string } | null,
+  };
+  const world = { connected: true, coreId: 'local', machines: [peer], terminals: [terminal],
+    docs: [{ machine: 'peer', spaces: [{ id: 's', tabs: [{ id: 'tab', root: pane }] }] }] };
+  const history = new Map();
+  const update = () => observe(world, history);
+  const row = () => recoveryStatus(world, 'peer', history)[0];
+  return { peer, terminal, world, history, update, row };
+}
+
+it('distinguishes a shell fallback from an intentional exit and clears on a fresh report', () => {
+  const { terminal, peer, world, update, row, history } = fixture();
+  expect(update()).toBe(true);
+  expect(update()).toBe(false);
+  peer.connected = false;
+  expect(update()).toBe(false);
+  expect(row().status).toBe('unknown');
+  peer.connected = true;
+  terminal.raw.pid = 12;
+  terminal.status = null;
+  update();
+  expect(row().status).toBe('shell');
+  terminal.argv[0] = 'other.exe';
+  expect(row().status).toBe('kept');
+  terminal.argv[0] = '/bin/bash';
+  peer.raw.id = 'replacement';
+  expect(row().status).toBe('kept');
+  peer.raw.id = 'first';
+  world.coreId = 'replacement';
+  expect(row().status).toBe('kept');
+  world.coreId = 'local';
+  terminal.created_ms++;
+  expect(row().status).toBe('kept');
+  terminal.created_ms--;
+  expect(row().status).toBe('shell');
+  terminal.status = { app: 'new' };
+  update();
+  expect(row().status).toBe('kept');
+  terminal.status = null;
+  update();
+  expect(history.size).toBe(0);
+  terminal.raw.pid = 13;
+  expect(row().status).toBe('kept');
+});
+
+it('persists only identity data, serializes changes and forgets finished terminals', async () => {
+  const { world, terminal } = fixture();
+  const initial = Promise.withResolvers<void>();
+  const storage = { get: async () => undefined, set: vi.fn(async (_data: unknown) => initial.promise) };
+  const controller = new AbortController();
+  const onWorld = vi.fn();
+  const stop = await plugin.start({ signal: controller.signal, storage,
+    api: { bridge: { onWorld }, getState: () => ({ world }) } });
+  const update = onWorld.mock.calls[0][0];
+  expect(storage.set.mock.calls[0][0]).toEqual({ version: 1, entries: [['["local","first","t1",123]', 10]] });
+  update(world);
+  terminal.raw.pid++;
+  update(world);
+  terminal.state = 'finished';
+  update(world);
+  expect(storage.set).toHaveBeenCalledTimes(1);
+  initial.resolve();
+  await stop();
+  expect(storage.set.mock.calls[1][0]).toEqual({ version: 1, entries: [] });
+  controller.abort();
+  terminal.state = 'live';
+  update(world);
+  expect(storage.set).toHaveBeenCalledTimes(2);
+});
+
+it('bounds observations without rewriting unchanged oversized snapshots', () => {
+  const { world, terminal, history, update } = fixture();
+  world.terminals = Array.from({ length: 600 }, (_, i) => ({ ...terminal, id: String(i) }));
+  expect(update()).toBe(true);
+  expect(history.size).toBe(512);
+  expect(update()).toBe(false);
 });

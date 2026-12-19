@@ -233,6 +233,20 @@ async function checkRecovery(pane, open) {
   assert.equal(after.status?.app, undefined);
   assert.equal(invoke(['agent', 'list']).length, 0);
   assert.equal(invoke(['pane', 'list']).length, 1);
+  const { cdp } = host;
+  await cdp.evaluate("window.__plug.kernel.getApi().openOverlay('settings:plugins'); true");
+  const button = "document.querySelector('[data-plugin-id=session-restoration] .plug-plugin-info-button')";
+  await cdp.waitFor('!!' + button, { label: 'Session Restoration plugin' });
+  await cdp.evaluate(button + '.click()');
+  await cdp.waitFor("document.querySelector('dialog[open] li')?.textContent.includes('Check pane')",
+    { label: 'shell fallback after a Codex report', timeoutMs: 5000 });
+  for (const width of [1280, 440]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
+    await sleep(150);
+    assert.equal(await cdp.evaluate("Array.from(document.querySelectorAll('dialog[open] li')).every(row => row.scrollWidth <= row.clientWidth)"), true);
+    await cdp.screenshot(join(run.screensDir, 'recovery-' + width + '.png'));
+  }
+  checks.shellWarning = true;
   checks.restartedProgram = after.argv[0];
   checks.conversationResumed = false;
   checks.placement = true;
