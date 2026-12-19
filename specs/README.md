@@ -10,7 +10,7 @@ Keep the terminal engine and minimal recovery in the kernel. Normal UI belongs i
 
 ## Delivery register
 
-Read the **[code audit](reviews/2026-12-19-delivery.md)** for reproduction steps and test limits. Fix stale destructive targets first (14), then link replay (08). Harness integration, recovery and discovery remain release requirements (04, 06, 11). The automation inventory includes explicit capability gaps (10).
+Read the **[code audit](reviews/2026-12-19-delivery.md)** for reproduction steps and test limits. Helper identity checks now cover replacement and reconnection (14). Link replay still loses target and wrap metadata before rendering (08). Harness integration, recovery and discovery remain release requirements (04, 06, 11). The automation inventory includes explicit capability gaps (10).
 
 | ID | Area history | State | Reviewed | Required behavior and current evidence | Next acceptance check |
 |---|---|---|---|---|---|
@@ -49,7 +49,7 @@ Edit this document in place. Expand a row or add a section here for a new capabi
 
 ## Change checks
 
-Run `npm.cmd --prefix app run check:specs` from the root. Set `SPEC_BASE` to the revision before a multi-commit change. CI uses the pull request base or previous main revision. Checks require meaningful changes to the affected row, retain history and reject new standalone product specs. For an internal change with no contract or status impact, record the actual check and unchanged outcome in that row. Dates alone do not count.
+Run `npm.cmd --prefix app run check:specs` from the root. Set `SPEC_BASE` to the revision before a multi-commit change. CI uses the pull request base or previous main revision. Dedicated checks for helper peers, harness reports, directory history, Files & Git and portable builds require evidence in their own areas. Checks require meaningful changes to the affected row, retain history and reject new standalone product specs. For an internal change with no contract or status impact, record the actual check and unchanged outcome in that row. Dates alone do not count.
 
 ## Research and verification, oldest first
 
