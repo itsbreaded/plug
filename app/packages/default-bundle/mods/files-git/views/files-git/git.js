@@ -1,3 +1,4 @@
+import { checkpointGit } from './checkpoint.js';
 export default function create(plugBindings) {
 const utf8Length = plugBindings.textUtils.utf8Length;
 
@@ -129,16 +130,24 @@ class GitRepository {
   }
 
   // Git emits NUL separators for paths and line numbers, even for unusual names.
-  async searchText(query, limit) {
-    const result = await this.result(['grep', '--untracked', '--no-color', '-I', '-i', '-n', '-z', '-F', '-e', query, '--']);
+  async searchText(query, limit, options = {}) {
+    const patterns = (value, exclude) => (value ?? '').split(',').map(s => s.trim()).filter(Boolean)
+      .map(pattern => ':(glob' + (exclude ? ',exclude' : '') + ')' + (pattern.includes('/') ? '' : '**/') + pattern);
+    const args = [...READ.filter(arg => arg !== '--literal-pathspecs'), 'grep', '--untracked', '--no-color',
+      '-I', '-n', '-z', '--column', options.regex ? '-E' : '-F'];
+    if (!options.caseSensitive) args.push('-i');
+    if (options.word) args.push('-w');
+    args.push('-e', query, '--', ...patterns(options.include), ...patterns(options.exclude, true));
+    const result = await this.exec('git', args, { cwd: this.cwd, on: this.on });
     if (result.code === 1) return [];
     if (result.code) throw Error(result.stderr.trim() || 'Repository search failed');
     const matches = [];
-    const records = /([^\0]+)\0(\d+)\0([^\n]*)\n/gy;
+    const records = /([^\0]+)\0(\d+)\0(\d+)\0([^\n]*)\n/gy;
+    const encoder = new TextEncoder(), decoder = new TextDecoder();
     let record;
     while (matches.length < limit && (record = records.exec(result.stdout))) {
-      const [, path, number, text] = record;
-      const start = Math.max(0, text.toLowerCase().indexOf(query.toLowerCase()));
+      const [, path, number, column, text] = record;
+      const start = decoder.decode(encoder.encode(text).subarray(0, Number(column) - 1)).length;
       matches.push({ path, lineNumber: Number(number), column: start + 1,
         snippet: text.slice(Math.max(0, start - 40), start + query.length + 80).trim() });
     }
@@ -158,13 +167,13 @@ class GitRepository {
     return result.stdout.trim();
   }
 
-  async compare(baseRef, targetRef, commonAncestor, snapshot) {
+  async compare(baseRef, targetRef, commonAncestor, snapshot, checkpoint) {
     const workingBase = isWorkingTree(baseRef);
     const workingTarget = !targetRef.trim() || isWorkingTree(targetRef);
     if (workingBase && workingTarget) throw new Error("Choose a Git ref on the other side of Working Tree");
     if (workingBase || workingTarget) {
       const revision = await this.resolve(workingBase ? targetRef : baseRef);
-      return this.compareWorkingTree(revision, workingBase, snapshot);
+      return this.compareWorkingTree(revision, workingBase, snapshot, checkpoint);
     }
     const base = await this.resolve(baseRef);
     const target = await this.resolve(targetRef);
@@ -178,7 +187,39 @@ class GitRepository {
     return { base: from, target, files };
   }
 
-  async compareWorkingTree(revision, workingBase, snapshot) {
+  // One metadata read per refresh, even when several reviewed files are off screen.
+  async reviewStamps(paths) {
+    const script = `
+      const fs = require('node:fs');
+      console.log(JSON.stringify(JSON.parse(fs.readFileSync(0, 'utf8')).map(path => {
+        const stat = fs.lstatSync(path, { bigint: true, throwIfNoEntry: false });
+        return stat ? [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':') : 'missing';
+      })));
+    `;
+    const result = await this.exec('node', ['-e', script], { on: this.on, cwd: this.cwd, stdin: JSON.stringify(paths) });
+    if (result.code) throw Error('Cannot verify reviewed files');
+    return JSON.parse(result.stdout);
+  }
+
+  async checkpoint(revision) {
+    const script = 'console.log(JSON.stringify((' + checkpointGit + ')()))';
+    const result = await this.exec('node', ['-e', script, '--', ...(revision ? [revision] : [])],
+      { on: this.on, cwd: this.cwd, timeout: 60000 });
+    if (result.code) throw Error(result.stderr.trim() || 'Checkpoint unavailable');
+    return JSON.parse(result.stdout);
+  }
+
+  async compareWorkingTree(revision, workingBase, snapshot, checkpoint) {
+    if (revision === checkpoint && !workingBase) {
+      const { changes, added } = await this.checkpoint(revision);
+      const files = parseChangedFiles(changes);
+      const newPaths = new Set(snapshot.changes.filter(file => file.untracked).map(file => file.path));
+      for (const file of files) {
+        if (newPaths.has(file.path)) Object.assign(file, { untracked: true, refExists: true });
+      }
+      for (const path of added.split('\0').filter(Boolean)) files.push({ status: 'A', path, untracked: true });
+      return { base: revision, target: null, files };
+    }
     const direction = workingBase ? ["-R"] : [];
     const files = parseChangedFiles(await this.read(["diff", ...DIFF, ...direction, "--name-status", "-z", revision, "--"]));
     const untracked = new Map(snapshot.changes.filter(file => file.untracked).map(file => [file.path, file]));
@@ -211,9 +252,9 @@ class GitRepository {
     return this.read(["diff", ...DIFF, `--unified=${contextLines}`, `${upstream}..HEAD`, "--", ...filePaths(file)], options);
   }
 
-  async history(limit = 200) {
+  async history(limit = 200, path) {
     const result = await this.result(["log", "--no-show-signature", `--max-count=${limit}`, "--date=relative",
-      "--format=%H%x1f%h%x1f%an%x1f%ar%x1f%D%x1f%s"]);
+      "--format=%H%x1f%h%x1f%an%x1f%ar%x1f%D%x1f%s", ...(path ? ["--follow", "--", path] : [])]);
     if (result.code !== 0) {
       if (/does not have any commits/.test(result.stderr)) return [];
       throw new Error(result.stderr.trim() || "Cannot read history");

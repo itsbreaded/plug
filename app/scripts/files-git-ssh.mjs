@@ -122,6 +122,13 @@ try {
   console.log('PASS SSH path, Add and Markdown folder browsers, keyboard, cancel and machine-scoped selection');
   await wait(explorer);
   await click(select('explorer-open'));
+  await click(select('quick-open-symbols'));
+  const symbolInput = select('quick-open-query') + "?.querySelector('input')";
+  await ev(symbolInput + '.focus()');
+  await cdp.send('Input.insertText', { text: 'double' });
+  await wait(select('quick-file-helper.js:1'));
+  await click(select('quick-open-close'));
+  await click(select('explorer-open'));
   await click(select('quick-open-mode'));
   const query = select('quick-open-query') + "?.querySelector('input')";
   await wait(query + "?.placeholder === 'Search text in repository'");

@@ -416,6 +416,8 @@ export interface PluginContext {
     dispatchAction(name: string, args?: unknown): Promise<void>;
     bridge: {
       onWorld(callback: (world: WorldSnapshot) => void): () => void;
+      acceptsBracketedPaste(address: string): boolean;
+      writeClipboardText(text: string): Promise<{ ok: boolean }>;
       sendInput(address: string, bytes: Uint8Array | number[]): Promise<{ ok: boolean }>;
     };
   };

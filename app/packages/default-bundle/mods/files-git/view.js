@@ -1,3 +1,4 @@
+import { feedback } from './feedback.js';
 import { desktop, dispatch } from './desktop.js';
 import { workspace } from './workspace.js';
 import { imageCache, pipeText, writeText } from './files.js';
@@ -630,6 +631,7 @@ export async function mount(ctx, cx, root, placement, services) {
     return overlay;
   }
   const api = {
+    feedback: feedback(ctx),
     checking: () => false,
     window: () => placement.panelWindow?.hidden ? { ...guestWindow(), active: false, visible: false } : guestWindow(placement.panelWindow?.child?.document),
     panelWindow: () => placement.panelWindow,

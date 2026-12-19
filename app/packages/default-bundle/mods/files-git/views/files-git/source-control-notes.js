@@ -94,11 +94,11 @@ export default function create(plugBindings) {
           UI.h('div', { style: { flex: '1 1 0%' } }),
           button(
             'notes-send',
-            'Send…',
+            'Share\u2026',
             palette,
             (_e, cx) => this.openNotesSend(cx),
             false,
-            'Send notes to an agent',
+            'Copy or insert review notes',
           ),
           button(
             'notes-clear',

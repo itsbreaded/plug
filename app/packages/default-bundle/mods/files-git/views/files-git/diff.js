@@ -87,7 +87,7 @@ export default function create(plugBindings) {
     }
 
     openFind(cx) {
-      return this.find.open(cx);
+      return this.stageSide !== 'All' && this.find.open(cx);
     }
     closeFind(cx, restore) {
       return this.find.close(cx, restore);
@@ -343,7 +343,8 @@ export default function create(plugBindings) {
       const findBar = this.find.render(palette);
       const rows = result?.rows ?? [];
       const { additions, deletions, changes, maxContext } = result ?? {};
-      const comparing = !this.markdownSide && !this.error && !!rows.length;
+      const threeWay = result?.versions && this.stageSide === 'All';
+      const comparing = !threeWay && !this.markdownSide && !this.error && !!rows.length;
       const collapsible = comparing && !result.versions && maxContext >= 3;
       const navigate = comparing && (changes > 1 || collapsible);
       const labels = comparisonLabels(request);
@@ -491,7 +492,7 @@ export default function create(plugBindings) {
                         )
                       : null,
                     kind === 'svg' ? this.svgButton(palette) : null,
-                    (this.markdownSide ? this.markdown?.text !== undefined : !!result?.searchable)
+                    !threeWay && (this.markdownSide ? this.markdown?.text !== undefined : !!result?.searchable)
                       ? button(
                           'diff-find-open',
                           'Find',
@@ -507,6 +508,9 @@ export default function create(plugBindings) {
                       palette,
                       (_e, cx) => { this.split = !this.split; cx.notify(); },
                     ),
+                    comparing && !result.versions && button('diff-whitespace', 'Ignore spaces', palette,
+                      (_e, cx) => { this.ignoreWhitespace = !this.ignoreWhitespace; cx.notify(); },
+                      this.ignoreWhitespace, 'Ignore leading and trailing whitespace in the viewer'),
                     collapsible && maxContext >= 100 && !this.full
                       ? button(
                           'diff-context',
@@ -687,21 +691,22 @@ export default function create(plugBindings) {
                         alignItems: 'center',
                       },
                     },
-                    ['Base', 'Ours', 'Theirs'].map((side) =>
+                    ['Base', 'Ours', 'Theirs', 'All'].map((side) =>
                       button(
                         'conflict-view-' + side,
                         side,
                         palette,
                         (_e, cx) => {
+                          if (side === 'All') this.closeFind(cx, false);
                           this.stageSide = side;
                           cx.notify();
                         },
                         side === this.stageSide,
                       ),
                     ),
-                    UI.h('div', { style: { color: palette.dim } }, '\u2192 Result'),
+                    !threeWay && UI.h('div', { style: { color: palette.dim } }, '\u2192 Result'),
                   ),
-                  !!blocks.length && !result?.readTruncated,
+                  !threeWay && !!blocks.length && !result?.readTruncated,
                   (row) =>
                     UI.decorate(
                       row,
@@ -735,6 +740,16 @@ export default function create(plugBindings) {
         {},
         request.group === 'conflicts' && result?.readTruncated
           ? message('File is too large to verify conflict markers. Resolve it in an editor.', palette)
+          : threeWay
+            ? UI.h('div', { style: { display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 } },
+                ['Ours', 'Theirs'].map(side => UI.h('section', {
+                  key: side, style: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 },
+                },
+                  UI.h('div', { style: { padding: '3px 9px', background: palette.raised } }, 'Base \u2192 ' + side),
+                  React.createElement(ReviewEditor, {
+                    id: 'conflict-' + side, palette, size: codeSize, path: file.path,
+                    before: result.versions.Base, after: result.versions[side], full: true,
+                  }))))
           : this.markdownSide
             ? this.markdown?.text !== undefined
               ? markdownPreview(
@@ -762,8 +777,10 @@ export default function create(plugBindings) {
                 )
               : React.createElement(ReviewEditor, {
                   id: 'git-diff-rows',
+                  feedback: plugBindings.actions.feedback,
                   owner: this,
                   split: this.split,
+                  ignoreWhitespace: !result.versions && this.ignoreWhitespace,
                   palette,
                   size: codeSize,
                   path: file.path,

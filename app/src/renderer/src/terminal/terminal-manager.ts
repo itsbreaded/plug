@@ -1293,6 +1293,10 @@ export class TerminalManager {
     return !!record?.attached && record.surface.getMouseTracking() !== 0;
   }
 
+  acceptsBracketedPaste(address: string): boolean {
+    return this.records.get(address)?.surface.acceptsBracketedPaste() ?? false;
+  }
+
   getSelectedText(address: string): string {
     return this.records.get(address)?.surface.getSelectedText() ?? '';
   }

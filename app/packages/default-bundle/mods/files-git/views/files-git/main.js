@@ -262,6 +262,11 @@ export default function create(plugBindings) {
       view.editor.explore = exploration(plugBindings, view.editor, (path, location) => {
         if (active()) this.openExplorerFile(context, path, cx, location);
       });
+      view.editor.showHistory = path => {
+        if (!active() || !context.repo) return;
+        this.selectTab('Source Control', cx);
+        view.source.fileHistory(path, cx);
+      };
       view.explorer = new Explorer(
         cx,
         view.editor,

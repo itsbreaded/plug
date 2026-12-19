@@ -391,10 +391,18 @@ export default function create(plugBindings) {
             } else if (document.original !== source) {
               // A rewrite by another program (an agent appending to the file, a
               // formatter) must not move the reader to the top.
-              const range = document.editor.selected_range();
-              document.editor.release();
-              this.createEditor(document, source, cx);
-              this.restoreRange(document, range);
+              const surface = document.editor.element;
+              const live = surface?.refreshText && !document.truncated && source.length <= PREVIEW_LIMIT &&
+                utf8Length(source) < READ_LIMIT - 4 && !source.replace(/\r\n/g, '').includes('\r') &&
+                !(source.includes('\r\n') && /(^|[^\r])\n/.test(source));
+              if (live) {
+                this.createEditor(document, source, cx, surface);
+              } else {
+                const range = document.editor.selected_range();
+                document.editor.release();
+                this.createEditor(document, source, cx);
+                this.restoreRange(document, range);
+              }
             }
           } else {
             this.createEditor(document, source, cx);
@@ -462,7 +470,7 @@ export default function create(plugBindings) {
       });
     },
 
-    createEditor(document, source, cx) {
+    createEditor(document, source, cx, surface) {
       document.original = source;
       document.conflict = false;
       document.diskView = null;
@@ -480,6 +488,12 @@ export default function create(plugBindings) {
       // Mixed files keep the line endings already present in the editor buffer.
       document.crlf = text.includes('\r\n') && !/(^|[^\r])\n/.test(text);
       const value = document.crlf ? text.replace(/\r\n/g, '\n') : text;
+      if (surface) {
+        surface.refreshText(value);
+        document.savedValue = value;
+        if (document.markdown) this.prepareWorkingMarkdown(document, cx, true);
+        return;
+      }
       document.editor = createTextEditor(
         document.path,
         document.truncated ? value.slice(0, PREVIEW_LIMIT) : value,

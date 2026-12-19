@@ -1,15 +1,17 @@
+import { feedbackActions } from '../../feedback.js';
 import { editorStyles } from '../../workers.js';
 
 // Each mounted comparison owns its models. No global Monaco instance or stylesheet.
 export function createReviewEditor(React) {
   const h = React.createElement;
-  return function Review({ id, before, after, path, owner, size, full, context, palette, split }) {
+  return function Review({ id, feedback, before, after, path, owner, ignoreWhitespace, size, full, context, palette, split }) {
     const host = React.useRef(null);
     const editor = React.useRef(null);
     const [error, report] = React.useState('');
     const theme = React.useRef(null);
     const options = React.useRef(null);
     options.current = {
+      ignoreTrimWhitespace: !!ignoreWhitespace,
       renderSideBySide: !!split, useInlineViewWhenSpaceIsLimited: false,
       hideUnchangedRegions: { enabled: !full, contextLineCount: context ?? 3 },
       fontSize: size || 14,
@@ -41,7 +43,7 @@ export function createReviewEditor(React) {
         const view = engine.editor.createDiffEditor(container, {
           ...options.current, readOnly: true, originalEditable: false, automaticLayout: true,
           minimap: { enabled: false }, renderOverviewRuler: false, lineNumbersMinChars: 3, lineDecorationsWidth: 18,
-          ignoreTrimWhitespace: false, scrollBeyondLastLine: false, renderMarginRevertIcon: false,
+          scrollBeyondLastLine: false, renderMarginRevertIcon: false,
           ariaLabel: 'File comparison', diffAlgorithm: 'advanced',
         });
         // Monaco carries manually expanded lines across option changes.
@@ -85,6 +87,7 @@ export function createReviewEditor(React) {
         };
         cleanups.push(() => { if (owner.comparisonView === api) owner.comparisonView = null; });
         for (const [side, pane] of [['old', left], ['new', right]]) {
+          if (feedback) cleanups.push(feedbackActions(pane, path, feedback));
           const listener = pane.onDidChangeCursorSelection(({ selection }) => {
             const first = selection.startLineNumber;
             const last = Math.max(first, selection.endLineNumber - Number(selection.endColumn === 1));
@@ -103,7 +106,7 @@ export function createReviewEditor(React) {
     React.useLayoutEffect(() => {
       if (palette?.background && palette.foreground) theme.current?.(palette.background, palette.foreground);
     }, [palette?.background, palette?.foreground]);
-    React.useLayoutEffect(() => { editor.current?.(options.current); }, [full, context, size, split]);
+    React.useLayoutEffect(() => { editor.current?.(options.current); }, [full, context, size, split, ignoreWhitespace]);
     return h('div', { style: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0 } },
       error && h('span', { role: 'alert' }, error),
       h('div', { ref: host, 'data-files-id': id, style: { position: 'relative', flex: 1, minHeight: 0 } }));

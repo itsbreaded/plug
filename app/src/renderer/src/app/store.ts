@@ -1064,6 +1064,14 @@ export class Kernel {
         action: async (name, args) => { signal.throwIfAborted(); return api.action(name, args); },
         dispatchAction: async (name, args) => { signal.throwIfAborted(); await this.dispatchAction(name, args, signal); },
         bridge: {
+          acceptsBracketedPaste: address => {
+            signal.throwIfAborted();
+            return this.manager.acceptsBracketedPaste(address);
+          },
+          writeClipboardText: async text => {
+            signal.throwIfAborted();
+            return this.bridge.writeClipboardText(text);
+          },
           sendInput: async (address, bytes) => {
             signal.throwIfAborted();
             return this.bridge.sendInput(address, bytes);

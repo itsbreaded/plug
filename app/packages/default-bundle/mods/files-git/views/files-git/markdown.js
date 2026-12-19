@@ -262,6 +262,20 @@ export default function create(bindings) {
       root.adoptedStyleSheets = [previewSheet];
       const article = doc.importNode(page.article, true);
       root.replaceChildren(article);
+      const headings = [...article.querySelectorAll('h1,h2,h3,h4,h5,h6')];
+      if (headings.length > 1) {
+        const outline = doc.createElement('select');
+        outline.setAttribute('aria-label', 'Jump to heading');
+        outline.style.cssText = 'display:block;position:sticky;top:0;z-index:2;max-width:100%;width:100%;padding:4px 8px;font:inherit;font-size:12px;color:inherit;background:var(--plug-background);border:0;border-bottom:1px solid var(--plug-border)';
+        for (const heading of [null, ...headings]) {
+          const option = doc.createElement('option');
+          option.textContent = heading ? '\u00a0'.repeat(2 * (Number(heading.tagName[1]) - 1)) + heading.textContent : 'Headings';
+          outline.append(option);
+          if (heading) heading.style.scrollMarginTop = '34px';
+        }
+        outline.onchange = () => headings[outline.selectedIndex - 1]?.scrollIntoView({ block: 'start' });
+        root.prepend(outline);
+      }
       if (pages.length) {
         const back = doc.createElement('button');
         back.textContent = '← Back';

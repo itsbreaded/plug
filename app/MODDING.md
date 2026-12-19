@@ -419,7 +419,10 @@ export default {
 - `ctx.api.getState().world` supplies terminal status. Return the unsubscribe function from
   `ctx.api.bridge.onWorld(callback)` for a service that watches changes. After confirming
   the target address, use `ctx.api.bridge.sendInput(address, new TextEncoder().encode(text))`
-  to send annotations to an attached terminal. Include a carriage return only to submit.
+  to send annotations to an attached terminal. For insertion without submission, check
+  `ctx.api.bridge.acceptsBracketedPaste(address)` before wrapping sanitized text in bracketed paste
+  markers. Otherwise escape line breaks and remove control characters. Never append Enter.
+  `ctx.api.bridge.writeClipboardText(text)` writes through the app clipboard and returns an ok flag.
 - Services run while Plug is open. Timers may be throttled. Persist due times in `ctx.storage`
   and handle missed runs and duplicate attempts in the mod.
 

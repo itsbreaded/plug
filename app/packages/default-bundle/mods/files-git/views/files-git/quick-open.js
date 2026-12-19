@@ -1,3 +1,4 @@
+import { projectSources } from './exploration.js';
 import { createWorker } from '../../workers.js';
 export default function create(plugBindings) {
   const UI = plugBindings.ui;
@@ -37,6 +38,9 @@ export default function create(plugBindings) {
     scroll = UI.target();
     context = null;
     cache = null;
+    flags = {};
+    include = UI.fieldState({ placeholder: 'Include e.g. *.ts' });
+    exclude = UI.fieldState({ placeholder: 'Exclude e.g. test/**' });
 
     constructor(cx, openFile, returnFocus, onClosed) {
       this.focus = cx.focus_handle();
@@ -50,7 +54,7 @@ export default function create(plugBindings) {
       this.returnFocus = returnFocus;
       this.onClosed = onClosed;
       this.input.on('submit', (_event, task) => this.submit(task));
-      this.input.on('change', (_event, task) => {
+      for (const field of [this.input, this.include, this.exclude]) field.on('change', (_event, task) => {
         // A queued Enter applies only to the query that was submitted.
         this.pendingSubmit = false;
         this.selected = 0;
@@ -77,7 +81,8 @@ export default function create(plugBindings) {
     open(context, cx, content = false) {
       if (!context?.cwd) return;
       this.content = content;
-      this.input.options.placeholder = content ? 'Search text in repository' : 'Search files or enter a path';
+      this.input.options.placeholder = content === 'symbols' ? 'Search JS and TS symbols' : content ? 'Search text in repository' : 'Search files or enter a path';
+      this.symbols = null;
       this.context = context;
       this.root = context.root || context.cwd;
       this.selected = 0;
@@ -177,7 +182,30 @@ export default function create(plugBindings) {
         const job = this.job = {};
         this.delay = cx.timer.after(250, async task => {
           try {
-            const paths = await this.context.repo.searchText(query, RESULT_LIMIT + 1);
+            let paths;
+            if (this.content === 'symbols') {
+              const { root, fileRevision } = this.context;
+              if (this.symbols?.root !== root || this.symbols?.revision !== fileRevision || !this.symbols) {
+                const sources = await projectSources(this.context, plugBindings.actions);
+                if (this.job !== job || task.stopped) return;
+                const engine = await import('../../generated/engine.js');
+                const symbols = await engine.workspaceSymbols(sources);
+                if (this.job !== job || task.stopped) return;
+                // Remote polling increments the revision even when nothing changed.
+                // Do not starve a slow query. The next input checks the new revision.
+                if (this.context.root !== root || (!this.context.on && this.context.fileRevision !== fileRevision))
+                  return this.search(task);
+                this.symbols = { root, revision: fileRevision, items: symbols };
+              }
+              const needle = query.toLowerCase();
+              paths = this.symbols.items.filter(item => item.snippet.toLowerCase().includes(needle));
+            } else {
+              paths = await this.context.repo.searchText(query, RESULT_LIMIT + 1, {
+                ...this.flags,
+                include: this.flags.filters ? this.include.value() : '',
+                exclude: this.flags.filters ? this.exclude.value() : '',
+              });
+            }
             if (this.job !== job || task.stopped) return;
             this.matchesFound = { count: paths.length, paths: paths.slice(0, RESULT_LIMIT) };
           } catch (error) {
@@ -287,10 +315,25 @@ export default function create(plugBindings) {
           this.context.repo && button('quick-open-mode', this.content ? 'Files' : 'Text', palette,
             (_event, task) => this.switchMode(!this.content, task), false,
             this.content ? 'Find a file' : 'Search repository text (Ctrl+Shift+F)'),
+          this.context.repo && this.content !== 'symbols' && button('quick-open-symbols', '@', palette,
+            (_, task) => this.switchMode('symbols', task), false, 'Find a JavaScript or TypeScript symbol'),
           button('quick-open-close', 'Esc', palette, (_event, cx) => this.close(cx), false, 'Close Go to File'),
         ),
+        this.content === true && UI.h('div', { style: { display: 'flex', gap: 3, alignItems: 'center' } },
+          ...[['caseSensitive', 'Aa', 'Match case'], ['word', 'ab', 'Whole word'], ['regex', '.*', 'Extended regular expression'],
+            ['filters', 'Paths', 'Include or exclude globs']].map(([key, label, title]) =>
+            button('search-' + key, label, palette, (_, task) => {
+              this.flags[key] = !this.flags[key];
+              this.selected = 0;
+              this.pendingSubmit = false;
+              this.search(task);
+              this.input.focus();
+              task.notify();
+            }, !!this.flags[key], title))),
+        this.content === true && this.flags.filters && UI.h('div', { style: { display: 'flex', gap: 4 } },
+          field('search-include', this.include, palette), field('search-exclude', this.exclude, palette)),
         this.limited ? message(`Showing files from the first ${FILE_LIMIT} paths`, palette) : null,
-        total > RESULT_LIMIT ? message(this.content ? 'Showing the first 100 matching lines' : `Showing the first ${RESULT_LIMIT} of ${total} matches`, palette) : null,
+        total > RESULT_LIMIT ? message(this.content === 'symbols' ? 'Showing the first 100 symbols' : this.content ? 'Showing the first 100 matching lines' : `Showing the first ${RESULT_LIMIT} of ${total} matches`, palette) : null,
         !!this.error && !matches.length
           ? UI.h(
               'div',
@@ -312,6 +355,7 @@ export default function create(plugBindings) {
           : null,
         !this.error && !matches.length
           ? message(
+              this.content === 'symbols' ? (this.job ? 'Indexing...' : this.input.value().trim() ? 'No matching symbols' : 'Find a symbol in up to 256 saved JS and TS files') :
               this.content ? (this.job ? 'Searching...' : this.input.value().trim() ? 'No matching lines' : 'Search saved files, including untracked files') :
               this.loading || this.job ? 'Finding files…' : 'No matching files · Enter opens the typed path',
               palette,
@@ -321,7 +365,7 @@ export default function create(plugBindings) {
           ? UI.h(UI.VirtualList, {
               'data-files-id': 'quick-open-list', ref: UI.attach(this.scroll), count: matches.length, height: 25,
               style: { height: matches.length * 25, maxHeight: 240, minHeight: 25, flexShrink: 1 },
-              rowKey: index => this.content ? JSON.stringify([matches[index].path, matches[index].lineNumber]) : matches[index],
+              rowKey: index => this.content ? JSON.stringify([matches[index].path, matches[index].lineNumber, matches[index].column]) : matches[index],
               build: ({ start, end }) => matches.slice(start, end).map((match, index) => {
                 const path = this.content ? match.path + ':' + match.lineNumber : match;
                 const slash = this.content ? -1 : path.lastIndexOf('/');

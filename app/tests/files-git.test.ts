@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { writeText } from '../packages/default-bundle/mods/files-git/files.js';
 import filesGit, { migratePreferences } from '../packages/default-bundle/mods/files-git/main.js';
+import { feedback, reference } from '../packages/default-bundle/mods/files-git/feedback.js';
 import { readImports } from '../packages/default-bundle/mods/files-git/views/files-git/exploration.js';
 import gitModule from '../packages/default-bundle/mods/files-git/views/files-git/git.js';
 
@@ -235,7 +236,7 @@ it('searches literal Git text and decodes NUL-delimited paths, line numbers and 
   const { GitRepository } = gitModule({ textUtils: { utf8Length: Buffer.byteLength } });
   const repo = new GitRepository(async (_file: string, args: string[]) => {
     expect(args.slice(-3)).toEqual(['-e', '-[a]', '--']);
-    return { code: 0, stdout: ['a:b\nc.ts', '42', '\u{1F30E} -[A]\nother.ts', '7', '-[a]\n'].join('\0') };
+    return { code: 0, stdout: ['a:b\nc.ts', '42', '6', '\u{1F30E} -[A]\nother.ts', '7', '1', '-[a]\n'].join('\0') };
   }, '/repo');
   expect(await repo.searchText('-[a]', 1)).toEqual([
     { path: 'a:b\nc.ts', lineNumber: 42, column: 4, snippet: '\u{1F30E} -[A]' },
@@ -264,4 +265,37 @@ it('reads only bounded regular imports inside the working directory', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+it('never submits feedback, rejects replaced terminals and excludes column-one selection endpoints', async () => {
+  const terminal = { address: 'a', state: 'live', created_ms: 10 };
+  let bracketed = false;
+  const sent: string[] = [], copied: string[] = [], errors: string[] = [];
+  const actions = feedback({
+    notify: (_title: string, body: string) => errors.push(body),
+    api: {
+      getActiveAddress: () => 'a',
+      getState: () => ({ world: { coreId: 'test', connected: true, terminals: [terminal] } }),
+      bridge: {
+        acceptsBracketedPaste: () => bracketed,
+        writeClipboardText: (text: string) => { copied.push(text); return { ok: true }; },
+        sendInput: (_address: string, bytes: Uint8Array) => { sent.push(new TextDecoder().decode(bytes)); return { ok: true }; },
+      },
+    },
+  });
+  const range = { startLineNumber: 3, endLineNumber: 6, endColumn: 1 };
+  const message = reference('src/a.ts', range, 'one\ntwo\nthree\n');
+  expect(message).toBe('src/a.ts:3-5\none\ntwo\nthree\n');
+  const target = actions.target();
+  expect(await actions.deliver(message, undefined)).toBe(true);
+  expect(copied).toEqual([message]);
+  await actions.deliver(message, target);
+  expect(sent[0]).toBe('src/a.ts:3-5\\none\\ntwo\\nthree\\n');
+  bracketed = true;
+  await actions.deliver('a\x1b[201~\rb', target);
+  expect(sent[1]).toBe('\x1b[200~a[201~\nb\x1b[201~');
+  terminal.created_ms++;
+  expect(await actions.deliver('stale', target)).toBe(false);
+  expect(sent).toHaveLength(2);
+  expect(errors[0]).toMatch(/replaced/);
 });

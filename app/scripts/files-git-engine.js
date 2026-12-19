@@ -1,3 +1,6 @@
+import { StandaloneServices } from 'monaco-editor/editor/standalone/browser/standaloneServices.js';
+import { ICommandService } from 'monaco-editor/platform/commands/common/commands.js';
+import 'monaco-editor/editor/contrib/stickyScroll/browser/stickyScrollContribution.js';
 import { ensureCodeWindow } from 'monaco-editor/base/browser/window.js';
 import { editor, languages, Range, Uri, KeyCode, KeyMod } from 'monaco-editor/editor/editor.api.js';
 import 'monaco-editor/editor/contrib/bracketMatching/browser/bracketMatching.js';
@@ -42,14 +45,28 @@ import 'monaco-editor/editor/contrib/contextmenu/browser/contextmenu.js';
 import 'monaco-editor/editor/contrib/documentSymbols/browser/documentSymbols.js';
 import 'monaco-editor/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.js';
 import 'monaco-editor/editor/contrib/gotoSymbol/browser/goToCommands.js';
-import 'monaco-editor/editor/contrib/parameterHints/browser/parameterHints.js';
 import 'monaco-editor/editor/contrib/wordHighlighter/browser/wordHighlighter.js';
 import 'monaco-editor/editor/standalone/browser/referenceSearch/standaloneReferenceSearch.js';
 import 'monaco-editor/editor/standalone/browser/quickAccess/standaloneGotoLineQuickAccess.js';
 import 'monaco-editor/editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.js';
-import 'monaco-editor/editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess.js';
+import { StandaloneCommandsQuickAccessProvider } from 'monaco-editor/editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess.js';
+import { Registry } from 'monaco-editor/platform/registry/common/platform.js';
+import { Extensions } from 'monaco-editor/platform/quickinput/common/quickAccess.js';
+
+// Keep keybindings available while trimming transformation commands from F1.
+// This registry is private to the bundled Monaco instance.
+class ReadingCommands extends StandaloneCommandsQuickAccessProvider {
+  async getCommandPicks() {
+    const picks = await super.getCommandPicks();
+    return picks.filter(({ commandId }) => !/^editor\.action\.(transform|sortLines|joinLines|moveLines|copyLines|duplicateSelection|transpose|rename|refactor|organizeImports)/.test(commandId));
+  }
+}
+const commands = Registry.as(Extensions.Quickaccess).getQuickAccessProvider('>');
+if (commands?.ctor === StandaloneCommandsQuickAccessProvider) commands.ctor = ReadingCommands;
 
 for (const defaults of [javascriptDefaults, typescriptDefaults]) {
+  defaults.setModeConfiguration({ ...defaults.modeConfiguration, rename: false, signatureHelp: false, onTypeFormattingEdits: false });
+  defaults.setDiagnosticsOptions({ ...defaults.getDiagnosticsOptions(), diagnosticCodesToIgnore: [2307, 2792, 7016] });
   defaults.setCompilerOptions({ ...defaults.getCompilerOptions(), allowJs: true, jsx: JsxEmit.Preserve,
     module: ModuleKind.ESNext, moduleResolution: ModuleResolutionKind.NodeJs });
 }
@@ -66,6 +83,26 @@ function navigation(view, model, workspace) {
       return true;
     },
   });
+  if (workspace.history) {
+    view.addAction({ id: 'plug.fileHistory', label: 'Show File History', contextMenuGroupId: '3_git',
+      run: workspace.history });
+    const blame = view.createDecorationsCollection();
+    let generation = 0;
+    function reset() { generation++; blame.clear(); }
+    view.onDidChangeCursorPosition(reset);
+    view.onDidChangeModelContent(reset);
+    view.addAction({ id: 'plug.blame', label: 'Blame Line', contextMenuGroupId: '3_git', async run() {
+      if (blame.length) return reset();
+      const request = ++generation;
+      const line = view.getPosition().lineNumber;
+      const text = await workspace.blame(line).catch(() => 'Line unavailable in Git');
+      if (disposed || request !== generation || !text) return;
+      const end = model.getLineMaxColumn(line);
+      blame.set([{ range: new Range(line, end, line, end), options: {
+        showIfCollapsed: true, after: { content: '    ' + text, inlineClassName: 'plug-blame' },
+      } }]);
+    } });
+  }
   const language = model.getLanguageId();
   async function syncImports() {
     if (language !== 'typescript' && language !== 'javascript') return;
@@ -74,12 +111,13 @@ function navigation(view, model, workspace) {
     const worker = await service(model.uri);
     if (disposed) return;
     const groups = await worker.importCandidates(model.uri.toString());
-    if (disposed || !groups.length) return;
+    if (disposed) return;
     const prefix = model.uri.path.slice(0, model.uri.path.indexOf('/', 1) + 1);
     const paths = groups.map(group => group.map(name => Uri.parse(name).path)
       .filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length)));
     const sources = await workspace.read(paths);
     if (disposed) return;
+    const direct = new Set(paths.flat());
     for (const [path, text] of sources) {
       const uri = model.uri.with({ path: prefix + path });
       if (editor.getModel(uri)) continue;
@@ -87,7 +125,12 @@ function navigation(view, model, workspace) {
       // Extra libraries trigger revalidation once the asynchronous reads finish.
       // The matching model also supplies Peek with a readable source buffer.
       const lib = defaults.addExtraLib(text, uri.toString(true));
-      dependencies.set(uri.toString(), { path, lib, model: editor.createModel(text, 'plaintext', uri) });
+      // Materialize direct imports now and let Monaco request other buffers
+      // only if a navigation action needs one.
+      const lookup = !direct.has(path) && defaults !== typescriptDefaults
+        ? typescriptDefaults.addExtraLib(text, uri.toString(true)) : null;
+      if (direct.has(path)) editor.createModel(text, 'plaintext', uri);
+      dependencies.set(uri.toString(), { path, lib, lookup, uri });
     }
   }
   syncImports().catch(error => {
@@ -105,7 +148,8 @@ function navigation(view, model, workspace) {
     opener.dispose();
     for (const entry of dependencies.values()) {
       entry.lib.dispose();
-      entry.model.dispose();
+      entry.lookup?.dispose();
+      editor.getModel(entry.uri)?.dispose();
     }
   };
 }
@@ -148,6 +192,10 @@ export function mount(container, state, changed, workspace) {
   try {
     view = editor.create(container, {
       model, readOnly: !!readonly, automaticLayout: true, minimap: { enabled: false },
+      stickyScroll: { enabled: true, maxLineCount: 3 },
+      guides: { indentation: true, bracketPairs: 'active' }, bracketPairColorization: { enabled: true },
+      quickSuggestions: false, suggestOnTriggerCharacters: false, parameterHints: { enabled: false },
+      formatOnType: false, formatOnPaste: false,
       wordWrap: soft_wrap ? 'on' : 'off', fontFamily: font_family || 'monospace',
       scrollBeyondLastLine: false, lineNumbersMinChars: 3, overviewRulerLanes: 0,
       fixedOverflowWidgets: false, padding: { top: 8 },
@@ -168,6 +216,13 @@ export function mount(container, state, changed, workspace) {
     if (syncedText !== state.text) changed(syncedText);
   });
   return {
+    view,
+    refreshText(value) {
+      const position = view.saveViewState();
+      state.text = value;
+      model.setValue(value);
+      view.restoreViewState(position);
+    },
     openFind: () => view.getAction('actions.find').run(),
     focus: () => view.focus(),
     blur: () => container.getRootNode().activeElement?.blur(),
@@ -196,4 +251,15 @@ export function mount(container, state, changed, workspace) {
       }
     },
   };
+}
+
+export const outline = uri => StandaloneServices.get(ICommandService).executeCommand('_executeDocumentSymbolProvider', uri);
+
+export async function workspaceSymbols(sources) {
+  // A language worker starts lazily even when the first search is from the tree.
+  const seed = editor.createModel('', 'typescript');
+  try {
+    const service = await getTypeScriptWorker();
+    return await (await service(seed.uri)).workspaceSymbols(sources);
+  } finally { seed.dispose(); }
 }

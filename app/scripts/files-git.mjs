@@ -591,7 +591,14 @@ try {
   await cdp.key('d', 'KeyD', 68, ctrl);
   await cdp.key('d', 'KeyD', 68, ctrl);
   await cdp.key('x', 'KeyX', 88);
-  await wait(text + " === 'xxexam'");
+  // Check the model rather than concatenating Monaco's virtualized DOM rows.
+  const editedWords = `(async () => {
+    const url = performance.getEntriesByType('resource').find(e => e.name.includes('/engine.js')).name;
+    const engine = await import(url);
+    const view = engine.editor.getEditors().find(v => v.getDomNode()?.getRootNode() === ${editor});
+    return view?.getValue();
+  })()`;
+  assert.equal(await cdp.evaluate(editedWords), 'x\nx\nexam');
   await cdp.key('z', 'KeyZ', 90, ctrl);
   await wait(text + "?.includes('exampleToken')");
   await cdp.key('Escape', 'Escape', 27);

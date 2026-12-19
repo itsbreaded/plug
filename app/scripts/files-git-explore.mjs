@@ -37,6 +37,12 @@ try {
   })()`);
   await wait("engine.editor.getModels().some(m=>m.uri.path.endsWith('math tools.ts'))");
   await wait("!engine.editor.getModelMarkers({resource:current().getModel().uri}).some(m=>m.code == 2307)");
+  await wait(select('source-outline'));
+  await wait(root + "?.querySelector('.plug-added')");
+  await cdp.evaluate("current().setSelection(new engine.Range(2,1,3,1));current().getAction('plug.copySelection').run()");
+  const copied = (await cdp.evaluate('plugTest.readClipboard()')).text;
+  assert.match(copied, /^main.ts:2\r?\nfunction example/);
+  await cdp.evaluate("current().setPosition({lineNumber:2,column:31});current().focus()");
   await cdp.key('F12','F12',123);
   await wait(lines + "?.includes('calculation')");
   await wait("current()?.getPosition()?.lineNumber === 2");

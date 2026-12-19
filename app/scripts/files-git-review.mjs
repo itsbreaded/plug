@@ -223,6 +223,10 @@ try {
   await wait("document.body.innerText.includes('Keep this helper') && document.body.innerText.includes('deleted.js:1 (old)')");
   await click('notes-send');
   await click('notes-cancel');
+  await click('notes-send');
+  await click('notes-copy');
+  await wait("!document.querySelector('[data-files-id=notes-copy]')");
+  assert.match((await cdp.evaluate('plugTest.readClipboard()')).text, /deleted\.js:1 .*Keep this helper/s);
   await click('notes-clear');
   await wait("!document.body.innerText.includes('Keep this helper')");
   const original = select('git-diff-rows') + "?.shadowRoot?.querySelector('.original .view-lines')";
@@ -339,6 +343,12 @@ try {
   await wait(root + "?.textContent.includes('ours1')");
   await click('conflict-view-Base');
   await wait(root + "?.textContent.includes('base1')");
+  await click('conflict-view-All');
+  for (const [side, text] of [['Ours', 'ours1'], ['Theirs', 'theirs1']]) {
+    const pane = select('conflict-' + side) + '?.shadowRoot';
+    await wait(pane + "?.textContent.includes('base1') && " + pane + "?.textContent.includes('" + text + "')");
+  }
+  await cdp.screenshot(join(run.screensDir, 'three-way.png'));
   await click('conflict-view-Theirs');
   await cdp.screenshot(join(run.screensDir, 'conflicts.png'));
   await click('conflict-both');

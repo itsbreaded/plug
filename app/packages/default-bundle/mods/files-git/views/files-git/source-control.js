@@ -52,6 +52,10 @@ export default function create(plugBindings) {
       this.editor = editor;
       this.autoScroll = autoScroll;
       this.diff = new DiffView(autoScroll, editor.returnFocus, isVisible);
+      this.diff.onReview = (request, id) => {
+        const marks = this.review(request.group);
+        if (marks.get(request.file.path)?.id !== id) marks.delete(request.file.path);
+      };
       this.diff.onPartial = (range, hunk, task) => this.partialStage(range, hunk, task);
       this.diff.onNote = (note) => this.addNote(note);
       this.diff.onResolveConflict = (block, side, task) => this.askConflict(block, side, task);
@@ -117,6 +121,7 @@ export default function create(plugBindings) {
       const snapshotChanged = previous !== context.snapshot;
       state.filesChanged ||= snapshotChanged || filesChanged;
       state.snapshot = context.snapshot;
+      if (state.filesChanged) this.checkReviews(cx);
       this.picker.followHead(state.snapshot.branch);
       if (!this.restored) {
         this.restored = true;
@@ -405,7 +410,12 @@ export default function create(plugBindings) {
         state = this.state;
       const limit = panelSettings().listLimit;
       const group = (key, label, files) => {
-        rows.push({ header: true, id: key, label, count: files.length });
+        const marks = this.review(key);
+        if (marks.size) {
+          const paths = new Set(files.map(file => file.path));
+          for (const path of marks.keys()) if (!paths.has(path)) marks.delete(path);
+        }
+        rows.push({ header: true, id: key, label: marks.size ? label + ' (' + marks.size + ' reviewed)' : label, count: files.length });
         if (state.closed.has(key)) return;
         // Unchanged Git scans retain their file arrays. Cache only the tree structure,
         // never the live selection, draft indicators or action handlers.
@@ -672,6 +682,7 @@ export default function create(plugBindings) {
         const dirty = this.context.root
           ? this.editor.draft(this.context, joinPath(this.context.root, file.path))
           : null;
+        const reviewed = this.review(group).has(file.path);
         const selected = state.selection?.group === group && state.selection.file.path === file.path;
         return UI.decorate(
           UI.when(row, selected || highlighted, (node) =>
@@ -698,7 +709,7 @@ export default function create(plugBindings) {
                       : palette.ansi3,
               },
             },
-            file.status,
+            reviewed ? '\u2713' : file.status,
           ),
           UI.when(UI.h('div', { style: { width: 8, flex: 'none', color: palette.ansi3 } }), !!dirty, (node) =>
             UI.decorate(tip(node, 'Unsaved changes'), {}, '●'),
@@ -771,6 +782,68 @@ export default function create(plugBindings) {
         rowKey: (index) => rows[index].id,
         build: ({ start, end }) => rows.slice(start, end).map((item) => this.row(item, palette)),
       });
+    }
+
+    checkReviews(cx) {
+      const entries = [];
+      for (const { marks } of this.state.reviews?.values() ?? []) {
+        for (const [path, mark] of marks) {
+          if (mark.working) entries.push({ path, marks, mark });
+        }
+      }
+      if (!entries.length) return;
+      const repo = this.context.repo;
+      cx.spawn(async task => {
+        const stamps = await repo.reviewStamps(entries.map(item => item.path)).catch(() => []);
+        let changed = false;
+        entries.forEach(({ path, marks, mark }, i) => {
+          if (marks.get(path) !== mark) return;
+          if (!stamps[i] || (mark.stamp && mark.stamp !== stamps[i])) {
+            marks.delete(path);
+            changed = true;
+          } else mark.stamp = stamps[i];
+        });
+        if (changed) task.notify();
+      });
+    }
+
+    review(group) {
+      const { snapshot, comparison, history } = this.state;
+      const key = JSON.stringify(group === 'comparison' ? [comparison?.base, comparison?.target]
+        : group === 'commit' ? history.commit?.sha
+        : group === 'unpushed' ? [snapshot.head, snapshot.upstreamOid]
+        : [snapshot.head, snapshot.fingerprint]);
+      const reviews = this.state.reviews ??= new Map();
+      if (reviews.get(group)?.key !== key) reviews.set(group, { key, marks: new Map() });
+      return reviews.get(group).marks;
+    }
+
+    reviewControls(request, palette) {
+      const { group, file } = request;
+      const files = this.files(group);
+      const index = files.findIndex(item => item.path === file.path);
+      if (index < 0) return null;
+      const marks = this.review(group);
+      const { result, resultInput, error } = this.diff;
+      const next = (delta, cx) => {
+        if (this.diff.request !== request) return;
+        const target = files[index + delta];
+        if (target) this.selectFile(group, target, cx);
+      };
+      return UI.h('div', { style: { display: 'flex', alignItems: 'center', gap: 2 } },
+        index > 0 && button('review-prev', '\u2039', palette, (_, cx) => next(-1, cx), false, 'Previous changed file'),
+        index + 1 < files.length && button('review-next', '\u203a', palette, (_, cx) => next(1, cx), false, 'Next changed file'),
+        !!result && !!resultInput && !error && !result.truncated && !result.readTruncated &&
+          button('review-mark', (marks.has(file.path) ? '\u2713 ' : '') + marks.size + '/' + files.length,
+            palette, (_, cx) => {
+              if (this.diff.request !== request || this.diff.resultInput !== resultInput) return;
+              if (!marks.delete(file.path)) {
+                const working = !!workingPath(request);
+                marks.set(file.path, { id: result.reviewId, working });
+                if (working) this.checkReviews(cx);
+              }
+              cx.notify();
+            }, marks.has(file.path), marks.has(file.path) ? 'Mark unreviewed' : 'Mark reviewed'));
     }
 
     renderSelection(palette, expanded) {
@@ -893,6 +966,7 @@ export default function create(plugBindings) {
               `Discard unstaged changes to ${cleanLabel(file.path)}`,
             )
           : null,
+        !editing && this.reviewControls(request, palette),
         editing || this.canEdit(request)
           ? button(
               'source-edit-toggle',
@@ -1181,6 +1255,13 @@ export default function create(plugBindings) {
               UI.h(
                 'div',
                 { style: { display: 'flex', paddingInline: 6, paddingBottom: 4, gap: 3, flexWrap: 'wrap' } },
+                button('checkpoint-save', state.capturing ? 'Capturing...' : state.checkpoint ? 'Replace checkpoint' : 'Set checkpoint',
+                  palette, (_, cx) => this.captureCheckpoint(cx), false, 'Snapshot saved files including non-ignored untracked files in Git for this session'),
+                state.checkpoint && button('checkpoint-review', 'Since ' + state.checkpointTime, palette, (_, cx) => {
+                  this.picker.setRef('base', state.checkpoint);
+                  this.picker.setRef('target', plugBindings.git.WORKING_TREE);
+                  this.compare(cx);
+                }),
                 button(
                   'compare-fetch',
                   this.fetching ? 'Fetching…' : this.fetchLabel(),
@@ -1237,6 +1318,7 @@ export default function create(plugBindings) {
                   flex: 'none',
                 },
               },
+              state.history.path && button('history-all', 'All files', palette, (_, cx) => this.fileHistory(null, cx)),
               !!state.history.commit
                 ? button('history-back', '← Commits', palette, (_e, cx) => this.backHistory(cx))
                 : null,
@@ -1256,7 +1338,7 @@ export default function create(plugBindings) {
                 cleanLabel(
                   state.history.commit
                     ? `${state.history.commit.short} ${state.history.commit.subject}`
-                    : `${state.history.commits.length} commits`,
+                    : `${state.history.commits.length} commits` + (state.history.path ? ' / ' + state.history.path : ''),
                 ),
               ),
               iconButton(

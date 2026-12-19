@@ -213,8 +213,8 @@ const diffLoadMethods = {
           result.versions = Object.fromEntries(versions.map((version, i) =>
             [["Base", "Ours", "Theirs"][i], version.code === 0 ? version.stdout : ""]));
           result.after = result.text;
-          if (!current() || unchanged(result.text, result.readTruncated)) return;
-          input = [result.text, result.readTruncated];
+          input = [result.text, result.readTruncated, ...Object.values(result.versions)];
+          if (!current() || unchanged(...input)) return;
         } else {
           // A whole-file diff on a slow remote share needs longer than the
           // default Git call.
@@ -236,6 +236,10 @@ const diffLoadMethods = {
           this.conflictMarkers = !!result.markers;
           this.conflictText = result.text ?? null;
         }
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(input)));
+        if (!current()) return;
+        result.reviewId = new Uint8Array(digest).join('.');
+        this.onReview?.(request, result.reviewId);
         summarize(result);
         result.searchable = result.rows.some(searchableRow);
         this.resultInput = input;

@@ -2026,6 +2026,10 @@ export class GhosttySurface {
     }
   }
 
+  acceptsBracketedPaste(): boolean {
+    return !!this.core?.bracketedPaste?.();
+  }
+
   getSelectedText(): string {
     try {
       return this.wt && this.wt.getSelectionText ? this.wt.getSelectionText() || '' : '';

@@ -75,7 +75,7 @@ publish('controls.js', `export default function libraries({ React, createPortal 
 // Check their syntax and linked exports without replacing the editable sources.
 await build({
   ...defaults, entryPoints: [join(output, '..', 'main.js')], format: 'esm',
-  // Explorer serializes its file operations for a separate Node host.
+  // Explorer and review checkpoints serialize their file operations for a separate Node host.
   // Match relative to absWorkingDir. Absolute globs miss generated files on Windows.
-  external: [generated + '/*', 'node:fs', 'node:path'],
+  external: [generated + '/*', 'node:fs', 'node:path', 'node:child_process', 'node:os'],
 });

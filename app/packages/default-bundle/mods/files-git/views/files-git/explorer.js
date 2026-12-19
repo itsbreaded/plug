@@ -163,6 +163,7 @@ export default function create(plugBindings) {
 
     select(path, cx, focus = false, reveal = true, location) {
       path = normalizePath(path);
+      this.editor.rememberVisit?.(path, location);
       this.state.selected = path;
       this.onSelect?.(path);
       if (focus) this.listFocus.focus();

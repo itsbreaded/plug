@@ -38,6 +38,42 @@ const historyMethods = {
     });
   },
 
+  fileHistory(path, cx) {
+    this.state.history = { path, commits: [], loaded: false, loading: false };
+    if (this.state.mode !== 'History') this.setMode('History', cx);
+    else {
+      this.clearFile(cx);
+      this.loadHistory(cx);
+    }
+    cx.notify();
+  },
+
+  captureCheckpoint(cx) {
+    const { state, context } = this;
+    if (state.capturing || !context.repo) return;
+    state.capturing = true;
+    this.problem = null;
+    cx.notify();
+    cx.spawn(async task => {
+      try {
+        const id = await context.repo.checkpoint();
+        if (this.state !== state || this.context !== context) return;
+        const reviewing = state.checkpoint && state.base === state.checkpoint && isWorkingTree(state.target);
+        state.checkpoint = id;
+        state.checkpointTime = new Date().toLocaleTimeString();
+        if (reviewing && state.mode === 'Compare' && this.picker.ref('base') === state.base && isWorkingTree(this.picker.ref('target'))) {
+          this.picker.setRef('base', id);
+          this.compare(task);
+        }
+      } catch (error) {
+        if (this.state === state) this.problem = String(error);
+      } finally {
+        state.capturing = false;
+        task.notify();
+      }
+    });
+  },
+
   loadHistory(cx, force = false) {
     const context = this.context, history = this.state.history;
     if (!context.repo || history.loading || (history.loaded && !force)) return;
@@ -48,7 +84,7 @@ const historyMethods = {
     const generation = history.loadGeneration = {};
     cx.spawn(async task => {
       try {
-        const commits = await context.repo.history(200);
+        const commits = await context.repo.history(200, history.path);
         if (this.context === context && this.state.history === history && history.loadGeneration === generation) {
           history.commits = commits;
           history.loaded = true;
@@ -200,7 +236,7 @@ const historyMethods = {
         const tipsChanged = !resolved || resolved.base !== baseOid || resolved.target !== targetOid || resolved.branch !== branch;
         const working = !baseOid || !targetOid;
         if (!manual && !tipsChanged && (!working || !dirty) && !state.comparisonError) return;
-        const comparison = await repo.compare(baseOid ?? WORKING_TREE, targetOid ?? WORKING_TREE, ancestor, snapshot);
+        const comparison = await repo.compare(baseOid ?? WORKING_TREE, targetOid ?? WORKING_TREE, ancestor, snapshot, state.checkpoint);
         if (!current()) return;
         if (state.comparisonError && this.problem === state.comparisonError) {
           this.problem = null;
@@ -208,7 +244,7 @@ const historyMethods = {
         }
         state.comparisonError = null;
         const previous = state.comparison;
-        const label = ref => ref === "HEAD" && snapshot.branch ? snapshot.branch
+        const label = ref => ref === state.checkpoint ? 'Checkpoint ' + state.checkpointTime : ref === "HEAD" && snapshot.branch ? snapshot.branch
           : isWorkingTree(ref) ? WORKING_TREE : ref.replace(/^refs\/(heads|remotes|tags)\//, "");
         const from = ancestor && comparison.base && comparison.target ? `Common ancestor ${comparison.base.slice(0, 8)}` : label(base);
         comparison.label = `${from} → ${label(target)}`;

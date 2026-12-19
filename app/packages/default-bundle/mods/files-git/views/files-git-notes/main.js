@@ -3,8 +3,7 @@ export default function create(plugBindings) {
 
   const agents = plugBindings.actions.agents;
   const closeOverlay = plugBindings.actions.closeOverlay;
-  const hc = plugBindings.actions.hc;
-  const notify = plugBindings.actions.notify;
+  const feedback = plugBindings.actions.feedback;
   const props = () => plugBindings.props;
   const theme = plugBindings.actions.theme;
 
@@ -55,26 +54,13 @@ export default function create(plugBindings) {
   }
 
   class NotesSend {
-    send(agent, cx) {
+    send(target, cx) {
       const p = props() ?? {},
         notes = p.notes ?? [];
       if (!notes.length) return;
-      const message = `Review notes for ${clean(p.root ?? 'the repository')}:\n\n${noteText(p)}`.slice(0, 200000);
+      const message = `Review notes for ${clean(p.root ?? 'the repository')}:\n\n${noteText(p)}`;
       cx.spawn(async (task) => {
-        try {
-          const result = await hc(['send', agent.address, message]);
-          try {
-            if (JSON.parse(result.stdout)?.started === false) await hc(['keys', agent.address, 'enter']);
-          } catch {}
-          notify({
-            title: 'Review notes sent',
-            body: `${notes.length} note${notes.length === 1 ? '' : 's'} to ${agent.program?.name ?? agent.app ?? agent.address}`,
-            level: 'success',
-          });
-          if (p.overlay) closeOverlay(p.overlay);
-        } catch (error) {
-          notify({ title: 'Could not send notes', body: String(error), level: 'error' });
-        }
+        if (await feedback.deliver(message, target) && p.overlay) closeOverlay(p.overlay);
         task.notify();
       });
     }
@@ -83,7 +69,8 @@ export default function create(plugBindings) {
       const palette = theme(),
         p = props() ?? {},
         notes = p.notes ?? [],
-        list = agents();
+        list = agents().map(agent => ({ ...agent, target: feedback.target(agent.address) })),
+        active = feedback.target();
       const cancel = () => {
         if (p.overlay) closeOverlay(p.overlay);
       };
@@ -115,7 +102,7 @@ export default function create(plugBindings) {
               borderColor: palette.border,
             },
           },
-          UI.h('div', { style: { fontSize: 13, fontWeight: 600 } }, 'Send review notes'),
+          UI.h('div', { style: { fontSize: 13, fontWeight: 600 } }, 'Copy or insert review notes'),
           UI.h(
             'div',
             {
@@ -134,7 +121,7 @@ export default function create(plugBindings) {
           ? UI.h(
               'div',
               { style: { paddingInline: 12, paddingBlock: 10, color: palette.muted } },
-              'No agents are running.',
+              'Insert into the active terminal or copy the notes.',
             )
           : null,
         !notes.length
@@ -162,7 +149,7 @@ export default function create(plugBindings) {
               'div',
               {
                 'data-files-id': `note-agent-${agent.address}`,
-                onClick: UI.bind((_event, cx) => this.send(agent, cx)),
+                onClick: UI.bind((_event, cx) => this.send(agent.target, cx)),
                 style: {
                   display: 'flex',
                   paddingInline: 8,
@@ -212,6 +199,8 @@ export default function create(plugBindings) {
               justifyContent: 'flex-end',
             },
           },
+          button('notes-copy', 'Copy', palette, cx => this.send(undefined, cx)),
+          active && button('notes-insert', 'Insert into terminal', palette, cx => this.send(active, cx)),
           button('notes-cancel', 'Cancel', palette, cancel),
         ),
       );

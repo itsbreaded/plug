@@ -107,11 +107,6 @@ export function desktop(ctx, cx, workspace, placement, props, storage, verifyCor
     async knownAgents({ on } = {}) {
       return discoverAgents(ctx, on, verifyCore);
     },
-    async hc(args) {
-      await verifyCore();
-      cx.check();
-      return ctx.host.run('hc', args);
-    },
     async playSound(path) {
       if (!/^mods\/[\w-]+\/sounds\/[\w.-]+\.mp3$/.test(path)) throw Error('Invalid sound path');
       const res = placement.asset
