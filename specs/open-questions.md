@@ -8,11 +8,11 @@ A **Proposed default** is not authorization to implement it. Under resolved entr
 
 ## Next release scope
 
-These choices concern the next release. Until the owner changes the scope, the accepted decisions remain in effect. See the [delivery register](README.md#delivery-register) for implementation evidence.
+These choices concern the next release. See the [delivery register](README.md#delivery-register) for implementation evidence.
 
 ### OQ-044 — Assistant coverage
 
-**Status:** Open. D-010 and D-065 require full coverage. D-224 prioritizes Codex.
+**Status:** Resolved by D-225. Require end-to-end checks for Codex and Claude Code. Preserve existing support for other assistants.
 
 **Question:** Which assistants must pass end-to-end checks before the next release?
 
@@ -22,6 +22,8 @@ These choices concern the next release. Until the owner changes the scope, the a
 
 **Status:** Open. D-061 and D-096 govern recovery.
 
+**Evidence:** [Native Windows restoration](research/windows-session-recovery.md#codex-and-claude-code-evidence) is limited by missing resume reports from both assistants. Selecting a conversation manually works. The release decision and Hibernate/Wake scope remain open.
+
 **Question:** Can the next release use manual Codex chat selection after a restart, or must it restore the exact chat automatically? Must Hibernate and Wake ship with it?
 
 **Proposed default:** Keep the verified manual picker for this release. Retain automatic conversation recovery and Hibernate/Wake as planned work. Never guess which chat to reopen.
@@ -29,6 +31,8 @@ These choices concern the next release. Until the owner changes the scope, the a
 ### OQ-046 — Agent automation
 
 **Status:** Open. D-064, D-067 and D-068 govern exceptions and delivery.
+
+**Evidence:** The owner considers automation important. The [remaining operations](README.md#10-external-automation) include two guarded agent input commands beyond the seven explicit capability gaps. Release priority remains open.
 
 **Question:** Should missing automation operations block the release, especially starting an agent in an existing shell and delivering a prompt to a specific conversation?
 

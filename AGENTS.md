@@ -57,8 +57,7 @@ These come from decisions the owner has made (see `decisions.md`). They are bind
 - **Mods are trusted code**: no approval prompts, no sandbox requirement, no marketplace in the bundled app. Plugins may use subprocesses, HTTP, files and HTML with no artificial capability limits. The boundary is about stability and organization, not security.
 - **The harness is external**; "the app builds itself" means the harness edits files the app loads. Do not add a built-in agent, model, or special self-modification API.
 - **Spaces follow herdr's structure and logic**: Machines → Spaces → Tabs → Panes (terminals), horizontal/vertical splits, a directory per Space.
-- Codex is the primary harness (D-224). Exercise affected workflows with Codex first and cover other harnesses that share the changed behavior.
-- **Harness parity is day one**: all herdr-supported harnesses, detection, status, integrations, notifications, session restoration.
+- For the next release, verify detection, status, integrations, notifications and recovery end to end with Codex first and Claude Code second (D-225). Preserve existing support for other assistants and test shared behavior when affected. Additional harness coverage does not block this release.
 - **A reliable default, not a feature pile.** ADEs and multiplexers ship bloated — too many features or too few. A cross-machine multiplexer is only worth using if it ships a reliable herdr-parity default and lets the developer make it theirs: add what they want, when they want. The default bundle is the floor; the kernel never absorbs a feature just because it is common.
 
 ### Reference material is read-only
