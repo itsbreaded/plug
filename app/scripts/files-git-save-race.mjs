@@ -20,7 +20,7 @@ function armWriter() {
   };
 }
 
-export async function raceSave(cdp, filename, read, screens) {
+export async function raceSave(cdp, filename, read, screens, moveAside) {
   const ev = expr => cdp.evaluate(expr);
   const lines = `document.querySelector('[data-files-id="git-file-source"]')?.shadowRoot?.querySelector('.view-lines')`;
   const before = read();
@@ -57,4 +57,15 @@ export async function raceSave(cdp, filename, read, screens) {
   }
   await cdp.send('Emulation.clearDeviceMetricsOverride');
   console.log('PASS: concurrent edit at rename preserved on disk and draft retained');
+
+  // The user moved the conflicting version aside. A new, explicit Save may
+  // now recreate the missing file without touching the competing version.
+  const readMoved = moveAside();
+  const save = `document.querySelector('[data-files-id="file-save"]')`;
+  await cdp.waitFor(save + "?.textContent === 'Save'");
+  await ev(save + '.click()');
+  await cdp.waitFor('!' + save + " && !document.body.innerText.includes('changed on disk')", { timeoutMs: 25000 });
+  assert.equal(read(), before.replace(/^(\uFEFF?)/, '$1pendingDraft'));
+  assert.equal(readMoved(), before.replace('const ', 'let   '));
+  console.log('PASS: explicit retry after rename recreated the draft and kept the other file');
 }

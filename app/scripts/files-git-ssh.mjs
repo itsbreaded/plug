@@ -96,7 +96,10 @@ try {
   console.log('PASS: separate SSH host, remote Unicode BOM/CRLF save, diff, stage and unstage');
   await click(select('workspace-explorer'));
   await wait(lines + "?.textContent.includes('greeting')");
-  await raceSave(cdp, filename, read, run.screensDir);
+  await raceSave(cdp, filename, read, run.screensDir, () => {
+    ssh("cd " + folder + " && mv -- '" + filename + "' previous");
+    return () => ssh('cd ' + folder + ' && cat previous');
+  });
 } catch (error) {
   console.error(await host?.cdp.evaluate("document.querySelector('[data-files-git]')?.innerText.slice(-480)"));
   console.error(host?.getOutput().err.slice(-550));

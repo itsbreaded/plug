@@ -332,7 +332,11 @@ try {
   console.log('PASS: folding, multicursor editing and word suggestions');
   await openFile('other.js');
   await wait(text + "?.includes('other')");
-  await raceSave(cdp, 'other.js', () => fs.readFileSync(join(run.workDir, 'other.js'), 'utf8'), run.screensDir);
+  const other = join(run.workDir, 'other.js');
+  await raceSave(cdp, 'other.js', () => fs.readFileSync(other, 'utf8'), run.screensDir, () => {
+    fs.renameSync(other, other + '.previous');
+    return () => fs.readFileSync(other + '.previous', 'utf8');
+  });
   await openFile('large.txt');
   await wait("document.body.innerText.includes('too large to edit')");
   await openFile('binary.txt');
