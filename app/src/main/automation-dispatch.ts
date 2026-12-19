@@ -1,3 +1,4 @@
+import { openScrollback } from './scrollback-editor';
 import { closeTarget } from '../shared/close-target';
 import { EventEmitter } from 'node:events';
 import type { LayoutNode, WorldSnapshot } from '@plug/sdk';
@@ -399,6 +400,11 @@ export class AutomationDispatcher {
     if (method === 'space.get' || method === 'tab.get' || method === 'pane.get' || method === 'pane.current') return target;
     if (method === 'pane.process_info')
       return this.world.automationTerminal(target!, 'process', 0, context.signal, context.started);
+    if (method === 'pane.edit_scrollback') {
+      const text = await this.renderer({ method, params, target }, context.signal);
+      if (typeof text !== 'string') throw new AutomationError('unavailable', 'Terminal history is unavailable');
+      return openScrollback(text, context.signal, () => context.started());
+    }
     if (method === 'pane.read') return this.read(target!, params, context);
     if (method === 'pane.wait_for_output') return this.waitOutput(target!, params, context);
     if (method === 'agent.send_keys') {

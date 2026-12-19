@@ -2041,6 +2041,16 @@ export class Kernel {
       else if (pane && tab) this.focusPane(key, tab.id, pane.id);
       return { ...target, focused: true };
     }
+    if (method === 'pane.edit_scrollback' && target.terminal) {
+      const active = this.getActiveContext();
+      if (active.address !== target.terminal || active.pane?.id !== target.paneId ||
+          active.tabEntry?.tab.id !== target.tabId || active.spaceEntry?.key !== key) {
+        throw new AutomationError('stale_target', 'Pane is no longer focused');
+      }
+      const text = this.manager.scrollbackText(target.terminal);
+      if (text === null) throw new AutomationError('unavailable', 'Focused terminal history is unavailable');
+      return text;
+    }
     if ((method === 'pane.read' || method === 'pane.selection.read') && target.terminal) {
       const result = method === 'pane.read'
         ? this.manager.readText(target.terminal, { area: 'viewport', count: Number(params.lines ?? 50) })

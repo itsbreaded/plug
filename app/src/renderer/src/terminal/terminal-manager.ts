@@ -1251,6 +1251,22 @@ export class TerminalManager {
     return { status: 'ready', address, instanceId: record.surface.instanceId, ...record.surface.getSelectionState() };
   }
 
+  scrollbackText(address: string): string | null {
+    const record = this.records.get(address);
+    if (!record?.container?.isConnected || !record.attached || record.awaitingFirstPaint) return null;
+    // Drain bounded reads synchronously so a write cannot shift the history
+    // between pages. Preserve soft wraps even across a page boundary.
+    const lines: string[] = [];
+    for (let start = 0; ; ) {
+      const page = this.readText(address, { area: 'retained', start });
+      if (page.status !== 'ready' || page.start !== start) return null;
+      for (const row of page.rows) lines.push(row.text, row.wrapsToNext ? '' : '\n');
+      start += page.rows.length;
+      if (start === page.totalRows) return lines.join('');
+      if (!page.rows.length) return null;
+    }
+  }
+
   readText(address: string, options?: TerminalReadOptions): TerminalText {
     const record = this.records.get(address);
     if (!record || record.disposed) return { status: 'unavailable', address, reason: 'missing' };

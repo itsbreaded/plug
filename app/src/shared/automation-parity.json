@@ -310,9 +310,9 @@
     "check": "observe viewport and selection without incidental focus or clipboard changes"
   },
   "pane.edit_scrollback": {
-    "owner": "Terminal surface",
-    "status": "Pending",
-    "check": "observe viewport and selection without incidental focus or clipboard changes"
+    "owner": "pane.edit_scrollback",
+    "status": "Verified with a local Windows editor fixture",
+    "check": "focused retained history, local editor argv, stale focus and temporary file cleanup"
   },
   "pane.selection.read": {
     "owner": "pane.selection.read",

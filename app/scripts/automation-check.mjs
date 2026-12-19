@@ -159,10 +159,17 @@ try {
       } }
     }`);
   }
+  const editor = join(run.workDir, 'test editor.cjs');
+  const capture = join(run.workDir, 'editor.json');
+  fs.writeFileSync(editor, `const fs = require('node:fs');
+    const [output, path] = process.argv.slice(2);
+    fs.writeFileSync(output + '.tmp', JSON.stringify({path, text:fs.readFileSync(path, 'utf8')}));
+    fs.renameSync(output + '.tmp', output);`);
+  const visual = [process.execPath, editor, capture].map(arg => '"' + arg + '"').join(' ');
   const port = await freePort();
   app = spawn(join(dist, 'Plug.exe'), [
     `--app-home=${run.appHome}`, `--window-state=${join(run.runDir, 'window.json')}`, `--remote-debugging-port=${port}`,
-  ], { env: { ...run.env, PLUG_BACKGROUND_TEST: '1' }, cwd: dist, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  ], { env: { ...run.env, PLUG_BACKGROUND_TEST: '1', VISUAL: visual, EDITOR: 'missing-editor' }, cwd: dist, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   app.stderr.pipe(fs.createWriteStream(join(run.runDir, 'automation-electron.log')));
   const file = join(run.appHome, 'automation-v1.json');
   const info = await wait(() => fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')), 'owner-only discovery');
@@ -208,7 +215,7 @@ try {
   assert.equal(call(['tab', 'get', '--tab', space.tabId]).name, 'Automation Tab');
   assert.equal(call(['tab', 'focus', '--tab', space.tabId]).focused, true);
   const test = call(['pane', 'split', '--pane', space.paneId, '--direction', 'right', '--ratio', '0.65', '--',
-    process.execPath, '-e', 'for(let i=0;i<110;i++) console.log(i);console.log(JSON.stringify(process.argv.slice(1)));console.log("https://ex.test/x");process.stdin.resume()', 'a b', 'a"b', '']);
+    process.execPath, '-e', 'for(let i=0;i<310;i++) console.log(i);console.log(JSON.stringify(process.argv.slice(1)));process.stdin.setRawMode(true);process.stdin.once("data",()=>{console.log("wrapped:"+"x".repeat(350));console.log("https://ex.test/x")});process.stdin.resume()', 'a b', 'a"b', '']);
   assert.equal(test.focused, false);
   const output = await wait(() => {
     const result = call(['pane', 'read', '--pane', test.paneId, '--lines', '30']);
@@ -259,6 +266,8 @@ try {
   assert.equal(hiddenLink.error.code, 'stale_target');
   assert.equal(call(['pane', 'zoom', '--pane', test.paneId, '--no-zoom']).zoom, false);
   await page.waitFor('document.querySelectorAll("[data-plug-pane-id]").length === 2', { label: 'unzoom restores both panes' });
+  // Send the wrapped line after attach. Legacy core replay turns soft wraps into CRLF.
+  call(['pane', 'send-input', '--pane', test.paneId, '--bytes', 'dw==']);
   const { resolve, region, row } = await wait(() => {
     const viewport = call(['pane', 'read', '--pane', test.paneId, '--source', 'visible']);
     assert.equal(viewport.source, 'visible');
@@ -281,6 +290,17 @@ try {
   assert.equal(stale.error.code, 'stale_content');
   const scrolled = call(['pane', 'read', '--pane', test.paneId, '--source', 'visible']);
   assert.ok(scrolled.offsetFromBottom > region.offsetFromBottom);
+  const edit = ['pane', 'edit-scrollback', '--pane'];
+  assert.equal(cli([...edit, space.paneId]).error.code, 'stale_target');
+  assert.equal(fs.existsSync(capture), false);
+  assert.equal(call([...edit, test.paneId]).opened, true);
+  const copy = await wait(() => fs.existsSync(capture) && JSON.parse(fs.readFileSync(capture, 'utf8')), 'editor capture');
+  assert.ok(copy.text.includes('1\n2\n3\n') && copy.text.includes('308\n309\n'));
+  assert.ok(copy.text.includes('wrapped:' + 'x'.repeat(350) + '\n'));
+  assert.ok(copy.text.includes('https://ex.test/x'));
+  await wait(() => !fs.existsSync(join(copy.path, '..')), 'editor temporary directory cleanup');
+  assert.deepEqual(call(['pane', 'read', '--pane', test.paneId, '--source', 'visible']), scrolled);
+  checks.scrollbackEditor = true;
   assert.ok(scroll(8).scrollTop > back.scrollTop);
   assert.deepEqual(call(resolve).regions, region.regions);
   assert.ok(cli([...resolve.slice(0, -1), '-1']).error);
@@ -848,7 +868,7 @@ try {
   checks.cleanExit = true;
   app = spawn(join(dist, 'Plug.exe'), [
     `--app-home=${run.appHome}`, `--window-state=${join(run.runDir, 'window.json')}`, '--safe-mode',
-  ], { env: { ...run.env, PLUG_BACKGROUND_TEST: '1' }, cwd: dist, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  ], { env: { ...run.env, PLUG_BACKGROUND_TEST: '1', VISUAL: visual, EDITOR: 'missing-editor' }, cwd: dist, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   app.stdout.resume();
   app.stderr.resume();
   await wait(() => fs.existsSync(file) && cli(['ping']).result?.connected, 'zero-mod automation startup');

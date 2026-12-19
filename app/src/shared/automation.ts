@@ -97,6 +97,7 @@ export const methods = {
   'layout.set_split_ratio': method('Set the first child share of a local binary split', 'local', 'tab', object({ ...selectors, containerId: str, ratio }, ['containerId', 'ratio']), 'renderer'),
   'pane.link.resolve': method('Locate plain web link cells in a visible terminal', 'read', 'pane', linkCell, 'renderer'),
   'pane.link.activate': method('Offer a visible web link to a plugin without opening a browser', 'local', 'pane', linkCell, 'renderer'),
+  'pane.edit_scrollback': method('Open focused terminal history in the local editor', 'local', 'pane', object(selectors)),
   'pane.selection.read': method('Read terminal selection without copying', 'read', 'pane', object(selectors), 'renderer'),
   'pane.scroll': method('Scroll a visible terminal by signed rows', 'local', 'pane',
     object({ ...selectors, delta: integer(-10000, 10000) }, ['delta']), 'renderer'),
