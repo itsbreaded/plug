@@ -103,6 +103,44 @@ const wait = async (fn, description) => {
   throw new Error(`Timed out waiting for ${description}`);
 };
 
+async function checkNotifications(page) {
+  const show = (...args) => call(['notification', 'show', '--title', '  Build\t complete  ', ...args]);
+  assert.equal(cli(['notification', 'show', '--title', '   ']).status, 2);
+  assert.equal(cli(['notification', 'show', '--title', 'test', '--position', 'middle']).status, 2);
+  await page.waitFor('Array.isArray(window.shownNotes)');
+  const toast = "document.querySelector('.plug-toast')";
+  await page.waitFor('!' + toast);
+  try {
+    for (const [index, position] of ['top-left', 'bottom-right', 'bottom-left', 'top-right'].entries()) {
+      const width = index % 2 ? 440 : 1280;
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
+      const started = Date.now();
+      const body = 'Long ' + 'x'.repeat(250);
+      const args = index === 1 ? [] : ['--position', position, '--sound', index ? 'request' : 'done'];
+      assert.deepEqual(show(...args, '--body', body), { shown: true, reason: 'shown' });
+      await page.waitFor(toast + "?.innerText.includes('Build complete')");
+      assert.deepEqual(show(), { shown: false, reason: 'busy' });
+      const box = await page.evaluate(`(() => {
+        const toast = document.querySelector('.plug-toast');
+        const {left,top,right,bottom} = toast.getBoundingClientRect();
+        return [Math.round(left), Math.round(top), Math.round(innerWidth-right), Math.round(innerHeight-bottom),
+          toast.querySelector('span').textContent.length, toast.scrollWidth<=toast.clientWidth];
+      })()`);
+      assert.equal(box[position.endsWith('left') ? 0 : 2], 14, position);
+      assert.equal(box[position.startsWith('top') ? 1 : 3], 42, position);
+      assert.deepEqual(box.slice(4), [240, true]);
+      await page.screenshot(join(run.screensDir, 'toast-' + position + '.png'));
+      await page.evaluate("document.querySelector('.plug-toast-close').click()");
+      await page.waitFor('!' + toast);
+      if (!index) assert.deepEqual(show(), { shown: false, reason: 'rate_limited' });
+      assert.equal(await page.evaluate('window.shownNotes.length'), index + 1);
+      await sleep(Math.max(0, 1200 - (Date.now() - started)));
+    }
+  } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride');
+  }
+}
+
 async function checkNoticeProviders(page) {
   const notes = ['release-notes', 'dismiss', '--version', '1.2.3'];
   const announcement = ['product-announcement', 'dismiss', '--version', '1.2.3', '--id', 'onboarding'];
@@ -297,6 +335,13 @@ try {
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(join(directory, 'mod.json'), JSON.stringify({ id }));
     fs.writeFileSync(join(directory, 'main.js'), `export default {
+      start(ctx) {
+        if ('${id}' !== 'link-a') return;
+        window.shownNotes = [];
+        return ctx.notifications.subscribe(note => {
+          if (note.source === 'automation') window.shownNotes.push(note);
+        });
+      },
       linkHandlers: [
         { id:'exact', pattern:/^https:[/][/]ex[.]test[/]/, command:'follow' },
         { id:'fallback', pattern:/https:/, command:'follow' }
@@ -359,6 +404,8 @@ try {
   }, 'isolated renderer debugger');
   page = new Cdp(pageUrl);
   await page.connect();
+  await checkNotifications(page);
+  checks.automationToastPlacementAndAdmission = true;
   const manifests = call(['server', 'agent-manifests']).manifests;
   assert.equal(manifests.length, 22);
   assert.equal(manifests.reduce((n, entry) => n + entry.rules, 0), 144);

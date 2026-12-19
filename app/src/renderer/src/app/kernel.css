@@ -314,6 +314,16 @@ textarea {
   cursor: default;
 }
 
+.plug-toast[data-position]:not([data-position="bottom-right"]) {
+  position: fixed;
+  width: min(380px, calc(100vw - 28px));
+}
+.plug-toast[data-position^="top-"] { top: 42px; }
+.plug-toast[data-position$="-left"] { left: 14px; }
+.plug-toast[data-position="top-right"] { right: 14px; }
+.plug-toast[data-position="bottom-left"] { bottom: 42px; }
+.plug-toast-text strong { overflow-wrap: anywhere; }
+
 .plug-toast.error {
   border-color: var(--plug-danger);
 }

@@ -16,11 +16,47 @@ const fixture = () => {
   vi.spyOn(service, 'getSnapshot').mockReturnValue(snapshot);
   const action = vi.spyOn(service, 'action').mockResolvedValue({ ok: true });
   const render = vi.fn(async (): Promise<unknown> => ({ machine: 'remote', spaceId: 's', tabId: 't', paneId: 'p' }));
-  const dispatcher = new AutomationDispatcher(service, render, () => 'fixture', () => ({}));
+  const host = vi.fn(() => ({}));
+  const dispatcher = new AutomationDispatcher(service, render, () => 'fixture', host);
   const dispatch = dispatcher.dispatch;
   const context = { caller: {}, signal: new AbortController().signal, emit: vi.fn(), started: vi.fn() };
-  return { service, snapshot, dispatch, context, action, render, dispatcher };
+  return { service, snapshot, dispatch, context, action, render, dispatcher, host };
 };
+
+describe('automation notifications', () => {
+  it('requires a renderer and does not announce delivery if it is unavailable', async () => {
+    const { dispatch, context, render, host } = fixture();
+    render.mockRejectedValue(new Error('renderer unavailable'));
+    expect(await dispatch('capabilities', {}, context)).toMatchObject({
+      methods: { 'notification.show': { available: false, reason: 'renderer_unavailable' } },
+    });
+    await expect(dispatch('notification.show', { title: 'Ready', sound: 'done' }, context)).rejects.toThrow('renderer unavailable');
+    expect(host).not.toHaveBeenCalled();
+  });
+
+  it('filters controls and bounds Unicode text before submitting a toast', async () => {
+    const { dispatch, context, render, host } = fixture();
+    await expect(dispatch('notification.show', { title: '\r\t\u0007\u0080' }, context)).rejects.toMatchObject({ code: 'invalid_params' });
+    expect(context.started).not.toHaveBeenCalled();
+    const symbol = String.fromCodePoint(0x1f680);
+    render.mockResolvedValue({ shown: true, reason: 'shown' });
+    await dispatch('notification.show', { title: 'B\u0000uild\t  ' + symbol.repeat(90), body: 'x'.repeat(300) }, context);
+    expect(render).toHaveBeenCalledWith({ method: 'notification.show', params: {
+      title: 'Build ' + symbol.repeat(74), body: 'x'.repeat(240), position: 'bottom-right', id: expect.any(String),
+    } }, context.signal);
+    expect(host).not.toHaveBeenCalled();
+  });
+
+  it.each([['done', 'done'], ['request', 'blocked']])('routes %s only after admission', async (sound, category) => {
+    const { dispatch, context, render, host } = fixture();
+    render.mockResolvedValueOnce({ shown: false, reason: 'busy' }).mockResolvedValueOnce({ shown: true, reason: 'shown' });
+    const show = () => dispatch('notification.show', { title: 'Ready', sound }, context);
+    expect(await show()).toMatchObject({ shown: false, reason: 'busy' });
+    expect(host).not.toHaveBeenCalled();
+    expect(await show()).toMatchObject({ shown: true, reason: 'shown' });
+    expect(host).toHaveBeenCalledWith('notification.show', expect.objectContaining({ title: 'Ready', category }));
+  });
+});
 
 describe('Space presentation metadata', () => {
   const local = { machine: null, spaceId: 's' };

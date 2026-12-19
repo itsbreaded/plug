@@ -190,6 +190,14 @@ Specify `--item-id <id>` for a dynamic dock item. Switching between right and zo
 
 Closing, replacing or unloading the panel retires its ID. A stale ID returns `target_gone` and leaves the current UI alone. Focus and close also accept `--owner` and `--contribution` together for the current instance, including `--item-id` when applicable. Use the ID when the panel could have reopened. These IDs are local to the window and cannot target shared terminal panes. Opening a panel does not launch a command or create a shared terminal split. Check `plug api schema --live` for Layout support.
 
+## Showing a notification
+
+Run `plug notification show --title "Build finished" --body "Tests passed" --position top-right`. Positions are `top-left`, `top-right`, `bottom-left` and `bottom-right` (default). Plug removes controls, collapses whitespace and limits the title and body to 80 and 240 Unicode characters.
+
+Check `shown` and `reason`. The renderer accepts a toast with `shown`, returns `busy` while a toast or modal dialog occupies the UI, and returns `rate_limited` for another request within one second of acceptance. An unavailable renderer fails the operation. Only accepted requests notify subscribers. This result says nothing about OS delivery.
+
+By default the alert stays in Plug. Use `--sound done` for completion or `--sound request` for attention to request a native alert when Plug is in the background. Each follows the corresponding notification sound preference and master mute. Explicit `--sound none` keeps the default.
+
 ## Dismissing plugin notices
 
 A plugin that owns a notice can advertise a command with `automation.target` set to `null` and either of these `automation.method` values. Plug ships no default notice feed. Check the live schema for an enabled provider. Missing or competing providers return `unavailable`.

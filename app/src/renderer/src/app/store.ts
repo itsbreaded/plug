@@ -91,6 +91,7 @@ type LayoutAutomation = {
 
 export interface UiToast extends ToastMessage {
   id: string;
+  position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 }
 
 export interface KernelState {
@@ -411,6 +412,7 @@ export class Kernel {
   private viewPersistTimer: number | null = null;
   private worldUnsubs: Array<() => void> = [];
   private booted = false;
+  private lastAutomationToast = -Infinity;
   private readonly toastTimers = new Map<string, number>();
 
   constructor(bridge: typeof window.plug = window.plug) {
@@ -492,6 +494,7 @@ export class Kernel {
       id,
       title: input.title,
       body: input.body,
+      position: input.position,
       tone: input.tone || 'info',
       terminalAddress: input.terminalAddress,
       terminalCreatedMs: input.terminalCreatedMs,
@@ -2094,6 +2097,17 @@ export class Kernel {
   private async automation({ method, target, params, agent }: RendererCall, signal: AbortSignal): Promise<unknown> {
     if (signal.aborted) throw new AutomationError('cancelled', 'Renderer request was cancelled');
     if (!this.state.ready) throw new AutomationError('unavailable', 'Renderer is starting');
+    if (method === 'notification.show') {
+      if (this.state.toasts.length || document.querySelector('dialog:modal')) return { shown: false, reason: 'busy' };
+      const now = performance.now();
+      if (now - this.lastAutomationToast < 1000) return { shown: false, reason: 'rate_limited' };
+      this.lastAutomationToast = now;
+      const note: DeliveredNotification = { source: 'automation', event: 'show', id: String(params.id),
+        title: String(params.title), body: String(params.body) };
+      this.addToast({ ...note, position: params.position as UiToast['position'] });
+      for (const listener of this.noteListeners) listener(note);
+      return { shown: true, reason: 'shown' };
+    }
     if (method === 'selection') {
       const selection = { ...this.viewSelection(), focusedSurface: this.focusedSurface(), windowFocused: document.hasFocus() };
       if (!params.arrangement) return selection;

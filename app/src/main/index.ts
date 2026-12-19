@@ -7,7 +7,7 @@ import { loadProgramNames } from './terminal-notes';
 import { createHash, randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import type { BootstrapInfo, ModSnapshot, NotificationEvent, PluginNotification, DeliveredNotification, ToastMessage } from '@plug/sdk';
+import type { BootstrapInfo, ModSnapshot, NotificationEvent, NotificationKey, PluginNotification, DeliveredNotification, ToastMessage } from '@plug/sdk';
 import {
   app,
   BrowserWindow,
@@ -363,11 +363,9 @@ async function bootstrap(): Promise<void> {
     };
     if (method === 'window.list') return [...ownedWindows.values()].map((window) => ({ id: window.id, title: window.getTitle() }));
     if (method === 'notification.show') {
-      send('plug:note', {
-        source: 'automation', event: 'show', id: randomUUID(),
-        title: String(params.title).slice(0, 400), body: String(params.body ?? '').slice(0, 2048),
-      } satisfies DeliveredNotification);
-      return { shown: true };
+      // The renderer has already admitted the toast and notified subscribers.
+      return deliverNative({ source: 'automation', event: 'show', id: String(params.id),
+        title: String(params.title), body: String(params.body) }, params.category === 'done' ? 'done' : 'blocked');
     }
     if (method.startsWith('client.window_title.')) {
       if (!mainWindow || mainWindow.isDestroyed()) throw new AutomationError('unavailable', 'Main window is unavailable');
@@ -478,6 +476,9 @@ async function bootstrap(): Promise<void> {
     const toast = bindNotification(world.getSnapshot(), input);
     const category = toast.source === 'plugin' ? pluginNotificationKey(toast.pluginId, toast.event) : toast.event;
     send('plug:note', toast);
+    deliverNative(toast, category);
+  }
+  function deliverNative(toast: DeliveredNotification, category: NotificationKey) {
     try {
       const settings = storage.getSettings();
       if (!backgroundTest && !mainWindow?.isFocused() && Notification.isSupported()) {

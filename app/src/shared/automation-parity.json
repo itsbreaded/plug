@@ -48,8 +48,8 @@
   },
   "notification.show": {
     "owner": "Presentation providers",
-    "status": "Partial · in-app toast",
-    "check": "observe visible result and provider-unavailable paths"
+    "status": "In-app toast with renderer admission and optional background sound",
+    "check": "Packaged four-corner placement, busy and rate limits, subscriber count, invalid text and unavailable renderer"
   },
   "product_announcement.dismiss": {
     "owner": "product_announcement.dismiss",

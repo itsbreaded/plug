@@ -189,7 +189,7 @@ function ToastHost(): React.ReactElement | null {
           kernel.activateNote(toast);
         };
         return (
-          <div key={toast.id} className={`plug-toast ${toast.tone || 'info'}`}
+          <div key={toast.id} data-position={toast.position} className={`plug-toast ${toast.tone || 'info'}`}
             onClick={actionable ? activate : undefined}>
             {actionable ? (
               <button type="button" className="plug-toast-text plug-toast-action">

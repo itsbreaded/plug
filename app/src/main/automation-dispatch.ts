@@ -2,6 +2,7 @@ import { AutomationMetadata } from './automation-metadata';
 import { parity } from './automation-parity';
 import { openScrollback } from './scrollback-editor';
 import { closeTarget } from '../shared/close-target';
+import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { LayoutNode, WorldSnapshot } from '@plug/sdk';
 import { checkAgent, agentIdentity, type AgentIdentity, literalTerminalText, methods, providerMethods, protocol, record, validate, type Caller, type Method, type Params, type RendererCall, type Target } from '../shared/automation';
@@ -23,6 +24,12 @@ function providerBinding(commands: unknown, method: string) {
   if (matches.length !== 1) return;
   const { owner, id, input, resultKey } = matches[0];
   return { owner, id, resultKey, remote: record(input) && record(input.properties) && Object.hasOwn(input.properties, 'machine') };
+}
+
+// Herdr counts Unicode scalar values before trimming the bounded message.
+function notificationText(input: string, limit: number) {
+  const cleaned = input.replace(/[\r\n\t]/g, ' ').replace(/\p{Cc}/gu, '').replace(/\p{White_Space}+/gu, ' ');
+  return Array.from(cleaned).slice(0, limit).join('').trim();
 }
 
 function machineRows(world: WorldSnapshot) {
@@ -604,7 +611,7 @@ export class AutomationDispatcher {
   dispatch: AutomationDispatch = async (method, params, context) => {
     const world = this.world.getSnapshot();
     const descriptor = methods[method];
-    if (method === 'plugin.link' || method === 'plugin.unlink' || method.startsWith('window.') || method.startsWith('client.window_title.') || method === 'notification.show') {
+    if (method === 'plugin.link' || method === 'plugin.unlink' || method.startsWith('window.') || method.startsWith('client.window_title.')) {
       if (descriptor.effect !== 'read') context.started();
       return this.host(method, params);
     }
@@ -649,6 +656,18 @@ export class AutomationDispatcher {
     if (method === 'tab.get') return target;
     if (method === 'pane.process_info')
       return this.world.automationTerminal(target!, 'process', 0, context.signal, context.started);
+    if (method === 'notification.show') {
+      const title = notificationText(String(params.title), 80);
+      if (!title) throw new AutomationError('invalid_params', 'Notification title is empty');
+      const note = { id: randomUUID(), title, body: notificationText(String(params.body ?? ''), 240),
+        position: params.position ?? 'bottom-right' };
+      context.started();
+      const result = await this.renderer({ method, params: note }, context.signal);
+      if (record(result) && result.shown === true && (params.sound === 'done' || params.sound === 'request')) {
+        this.host(method, { ...note, category: params.sound === 'done' ? 'done' : 'blocked' });
+      }
+      return result;
+    }
     if (method === 'pane.edit_scrollback') {
       const text = await this.renderer({ method, params, target }, context.signal);
       if (typeof text !== 'string') throw new AutomationError('unavailable', 'Terminal history is unavailable');
