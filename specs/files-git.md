@@ -28,7 +28,7 @@ The following library choices are proposed. Each row requires comparison against
 
 ## First editor slice
 
-**In progress, 2026-12-19.** [Optional editor source](../optional/files-git/) targets the existing standalone import. The checkout contains only the replacement and its build and test code. The local build copies the supplied mod and replaces its single Editor factory registration in that copy. All other input controls stay intact. It packages Monaco, the editor worker, CSS, icons and notices locally. The original textarea remains available for mixed line endings or an engine load failure. A changed registration or an existing output directory stops staging.
+**In progress, 2026-12-19.** The former optional/files-git/ editor source (retired by D-212, see [bundled plugin](../app/packages/default-bundle/mods/files-git/)) targets the existing standalone import. The checkout contains only the replacement and its build and test code. The local build copies the supplied mod and replaces its single Editor factory registration in that copy. All other input controls stay intact. It packages Monaco, the editor worker, CSS, icons and notices locally. The original textarea remains available for mixed line endings or an engine load failure. A changed registration or an existing output directory stops staging.
 
 From the checkout root with a trusted copy of the standalone import, run:
 
