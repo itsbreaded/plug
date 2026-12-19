@@ -67,8 +67,12 @@ export async function openScrollback(text: string, signal: AbortSignal, started:
         shell: false, stdio: 'ignore', windowsHide: process.env.PLUG_BACKGROUND_TEST === '1',
       });
       child.once('error', reject);
-      child.once('spawn', resolve);
-      child.once('close', clean);
+      // A failed spawn also emits close. Only transfer cleanup to the child
+      // once it starts, otherwise the catch below must await the sole removal.
+      child.once('spawn', () => {
+        child.once('close', clean);
+        resolve();
+      });
     });
     return { opened: true };
   } catch {
