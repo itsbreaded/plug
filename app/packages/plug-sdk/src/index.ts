@@ -59,6 +59,8 @@ export interface TerminalStatus {
 }
 
 export interface TerminalInfo {
+  parent?: string | null;
+  template?: string | null;
   address: string;
   id: string;
   machine: MachineRef;
@@ -223,6 +225,7 @@ export interface BootstrapInfo {
 }
 
 export interface ToastMessage {
+  terminalCreatedMs?: number;
   id: string;
   title: string;
   body?: string;

@@ -436,7 +436,7 @@ export class TerminalManager {
     this.notify();
   }
 
-  unmount(address: string, container: HTMLElement): void {
+  unmount(address: string, container: HTMLElement, transient = false): void {
     const record = this.records.get(address);
     if (!record || record.disposed) return;
     if (record.container !== container) return;
@@ -447,7 +447,7 @@ export class TerminalManager {
       this.setStreamFocused(record, false);
     }
     if (this.focusOwner === address) this.focusOwner = null;
-    this.captureViewport(record);
+    if (!transient) this.captureViewport(record);
     this.cancelScrollRestore(record);
     record.mountGeneration += 1;
     record.fittedMountGeneration = -1;
@@ -461,6 +461,12 @@ export class TerminalManager {
     }
     if (record.surface.element.parentElement === container) {
       this.hiddenPool.appendChild(record.surface.element);
+    }
+    if (transient) {
+      // A placement may take over the same surface in this render.
+      queueMicrotask(() => {
+        if (!record.container && !record.disposed) this.disposeRecord(record, true);
+      });
     }
     this.notify();
   }

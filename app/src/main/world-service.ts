@@ -614,6 +614,8 @@ export class WorldService extends EventEmitter {
       return {
         address: String(t.address),
         id: parsed.localId,
+        parent: typeof t.parent === 'string' ? t.parent : null,
+        template: typeof t.template === 'string' ? t.template : null,
         machine: parsed.machine,
         name: typeof t.name === 'string' ? t.name : null,
         title: typeof t.title === 'string' ? t.title : null,
@@ -705,6 +707,10 @@ export class WorldService extends EventEmitter {
         const event = statusState === 'done' ? 'finished' : statusState === 'blocked' ? 'needs attention' : 'reported an error';
         this.emit('terminal-note', {
           terminalAddress: t.address,
+          ...(t.parent && {
+            terminalCreatedMs: t.created_ms,
+            body: `${t.name || t.template || t.address} · Helper of ${t.parent}`,
+          }),
           category: statusState,
           title: `${program ?? 'Agent'} ${event}`,
           tone: statusState === 'blocked' || statusState === 'error' ? 'warning' : 'success',

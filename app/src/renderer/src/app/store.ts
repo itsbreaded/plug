@@ -26,6 +26,7 @@ import type {
   PluginViewRef,
   Settings,
   ThemeTokens,
+  TerminalInfo,
   ToastMessage,
   WorldSnapshot,
 } from '@plug/sdk';
@@ -85,6 +86,7 @@ export interface KernelState {
   paneFocusRequest?: { source: 'navigation' | 'pointer' | 'cancel' };
   ready: boolean;
   notificationFocus: number;
+  notificationHelper?: TerminalInfo | null;
   fatalError: string | null;
   info: BootstrapInfo | null;
   world: WorldSnapshot;
@@ -452,6 +454,7 @@ export class Kernel {
       body: input.body,
       tone: input.tone || 'info',
       terminalAddress: input.terminalAddress,
+      terminalCreatedMs: input.terminalCreatedMs,
     };
     const oldest = this.state.toasts[0];
     if (this.state.toasts.length >= 6 && oldest) this.dismissToast(oldest.id);
@@ -471,14 +474,18 @@ export class Kernel {
 
   activateNote(note: ToastMessage): void {
     if (note.terminalAddress) {
-      const pane = findPaneByAddress(this.state.world, note.terminalAddress);
+      const target = terminalForAddress(this.state.world, note.terminalAddress);
+      const current = note.terminalCreatedMs == null || target?.created_ms === note.terminalCreatedMs;
+      const pane = current && findPaneByAddress(this.state.world, note.terminalAddress);
       if (pane) {
-        this.patch({ overlay: null, notificationFocus: this.state.notificationFocus + 1 });
+        this.patch({ overlay: null, notificationHelper: null, notificationFocus: this.state.notificationFocus + 1 });
         const key = tabKeyOf(pane.spaceKey, pane.tabId);
         if (this.state.view.zoomed[key] && this.state.view.zoomed[key] !== pane.paneId) {
           this.updateView((view) => { view.zoomed[key] = null; return view; });
         }
         this.focusPane(pane.spaceKey, pane.tabId, pane.paneId, true);
+      } else if (current && target?.parent && target.state === 'live') {
+        this.patch({ overlay: null, notificationHelper: target, notificationFocus: this.state.notificationFocus + 1 });
       }
     }
     if (note.id) {

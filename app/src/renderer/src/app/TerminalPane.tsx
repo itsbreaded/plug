@@ -5,11 +5,12 @@ import { useKernel } from './context';
 export interface TerminalPaneProps {
   address: string;
   active?: boolean;
+  transient?: boolean;
   className?: string;
   renderStatus?: (status: { kind: 'error' | 'finished' | 'missing'; message: string; exitCode?: number }) => React.ReactNode;
 }
 
-export function TerminalPane({ address, active = false, className = '', renderStatus }: TerminalPaneProps) {
+export function TerminalPane({ address, active = false, transient = false, className = '', renderStatus }: TerminalPaneProps) {
   const kernel = useKernel();
   const manager = kernel.manager;
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -29,9 +30,9 @@ export function TerminalPane({ address, active = false, className = '', renderSt
     });
     return () => {
       alive = false;
-      manager.unmount(address, host);
+      manager.unmount(address, host, transient);
     };
-  }, [manager, address]);
+  }, [manager, address, transient]);
 
   const terminal = state.world.terminals.find((t) => t.address === address);
   const background = resolveBackground(state);

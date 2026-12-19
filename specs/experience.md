@@ -65,7 +65,7 @@ Give Git separate Space and pane settings, on by default and independent of Work
 
 ## Agents pinning and grouping
 
-See [subagents](subagents.md#agents-list) for nested helpers, family urgency and the interaction with pinning and grouping (D-156).
+Settings > Appearance > Helpers controls the initial expansion of each agent family. See [subagents](subagents.md#agents-list) for nested helpers, family urgency and the interaction with pinning and grouping (D-156).
 
 **Accepted (D-074).** The Agents sidebar supports pinning, a Pinned section at the top, and grouping by recent activity or by Space. See the [herdr-app source review](research/herdr-notes.md#agents-pinning-and-grouping-evidence).
 

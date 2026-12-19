@@ -109,6 +109,9 @@ try {
   await ev("$('.plug-settings-result').click()");
   await wait("document.activeElement.id==='plug-sound-error'");
   await search('show sidebar', undefined);
+  await search('subagents', 'Helpers');
+  await ev("$('.plug-settings-result').click()");
+  await wait("document.activeElement.id==='plug-helpers'");
   await search('Machines','Machines');
   assert.equal(await ev("[...document.querySelectorAll('.plug-settings-result-sub')].slice(1).every(row=>row.textContent.startsWith('Machines'))"),true);
   for (const width of [1280,680]) {

@@ -463,6 +463,23 @@ dialog.plug-plugin-info::backdrop { background:var(--plug-scrim); }
 .plug-agent-section-count { color:var(--plug-dim); font-size:10.5px; }
 .plug-agent-section-chevron { margin-left:auto; display:inline-flex; align-items:center; color:var(--plug-dim); }
 .plug-agent-row { display:flex; align-items:center; gap:6px; min-height:30px; padding:3px 6px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--plug-foreground); cursor:pointer; width:100%; text-align:left; min-width:0; }
+.plug-helper { font-family:inherit; height:26px; min-height:26px; padding:0 7px 0 27px; gap:0; color:var(--plug-muted); font-size:11.5px; }
+.plug-helper.active { color:var(--plug-foreground); }
+.plug-helper-guide { flex:none; height:26px; width:13px; position:relative; }
+.plug-helper-guide.line::before, .plug-helper-guide.elbow::after { content:""; position:absolute; top:0; left:0; border-left:1px solid var(--plug-border); height:100%; }
+.plug-helper-guide.elbow::after { width:9px; height:13px; border-bottom:1px solid var(--plug-border); border-bottom-left-radius:6px; }
+.plug-helper-label { flex:1; margin:0 6px 0 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.plug-helper-icon, .plug-helper-fold { appearance:none; border:none; background:none; padding:0; cursor:pointer; }
+.plug-helper-icon { display:flex; flex:none; }
+.plug-helper-fold:disabled { cursor:default; }
+.plug-helper-icon:hover { opacity:0.8; }
+.plug-helper-fold { display:inline-flex; align-items:center; gap:2px; flex:none; color:var(--plug-dim); font-size:11px; padding:2px; border-radius:4px; }
+.plug-helper-fold.working { color:var(--plug-working); }
+.plug-helper-fold.done { color:var(--plug-done); }
+.plug-helper-fold:not(:disabled):hover { color:var(--plug-foreground); background:var(--plug-hover); }
+.plug-helper-peek::backdrop { background:var(--plug-scrim); }
+.plug-helper-peek { padding:0; margin:auto; display:grid; grid-template-rows:auto minmax(0,1fr); width:min(1000px,94vw); height:80vh; background:var(--plug-background); border:1px solid var(--plug-border); border-radius:8px; overflow:hidden; color:var(--plug-foreground); }
+.plug-helper-peek header { display:flex; align-items:center; gap:8px; padding:6px 10px; background:var(--plug-chrome); border-bottom:1px solid var(--plug-border); }
 .plug-agent-row:hover { background:var(--plug-hover); }
 .plug-agent-row:hover .plug-agent-pin { opacity:1; }
 .plug-agent-row:hover .plug-agent-age > span { visibility:hidden; }
@@ -577,6 +594,58 @@ function launchedHarness(argv) {
     }
   }
   return harnesses.get(command);
+}
+
+// Core has already translated parent addresses into this client's namespace.
+// Build the forest once, including ordinary programs between listed agents.
+export function agentFamilies(terminals, listed) {
+  const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
+  const agents = new Map(listed.map(row => [row.address, row]));
+  const live = new Map(terminals.filter(t => t.state === 'live' || agents.has(t.address)).map(t => [t.address, t]));
+  const children = new Map();
+  const roots = [];
+  for (const t of live.values()) {
+    if (!live.has(t.parent) || agents.get(t.address)?.pinned) {
+      roots.push(t);
+    } else {
+      if (!children.has(t.parent)) children.set(t.parent, []);
+      children.get(t.parent).push(t);
+    }
+  }
+  const families = new Map();
+  const visited = new Set();
+  // Try leftover listed nodes last so a malformed cycle cannot hide a pane.
+  for (const root of [...roots, ...listed.map(row => live.get(row.address))]) {
+    if (!root || visited.has(root.address)) continue;
+    const stack = [{ t: root, family: null, guides: [], last: true }];
+    while (stack.length) {
+      let { t, family, guides, last } = stack.pop();
+      if (visited.has(t.address)) continue;
+      visited.add(t.address);
+      const row = agents.get(t.address);
+      if (!family && row) {
+        family = { ...row, group: row.state, helpers: [], urgency: null };
+        families.set(row.address, family);
+      } else if (family) {
+        const raw = t.status?.state;
+        const background = raw === 'error' ? 'blocked' : raw === 'done' ? 'idle' : raw;
+        const state = row?.state ?? (Object.hasOwn(rank, background) ? background : null);
+        family.helpers.push({ terminal: t, state, guides, last });
+        if (rank[state] > (rank[family.urgency] || 0)) family.urgency = state;
+        // A listed child can keep its Done mark without promoting the parent.
+        if (state !== 'done' && rank[state] > rank[family.group]) family.group = state;
+        guides = [...guides, !last].slice(-4);
+      }
+      const kids = children.get(t.address) || [];
+      for (let i = kids.length - 1; i >= 0; i--)
+        stack.push({ t: kids[i], family, guides, last: i === kids.length - 1 });
+    }
+  }
+  return Array.from(agents.keys(), address => families.get(address)).filter(Boolean);
+}
+
+function helperLabel(t) {
+  return t.name || t.template || t.status?.app || basename(t.argv?.[0]) || t.address;
 }
 
 function terminalProgram(terminal) {
@@ -1491,13 +1560,16 @@ export default function createLayout(api) {
 
   function collectAgentRows(world, seenDone) {
     const rows = [];
+    const seen = new Set();
+    const terminals = new Map(world.terminals.map(t => [t.address, t]));
     for (const entry of H.listSpaces(world)) {
       const spaceName = spaceTitle(entry.space);
       for (const tab of H.listTabs(entry)) {
         for (const pane of H.listPanes(tab.tab.root)) {
           const address = H.paneAddress(entry.machine, pane);
-          if (!address) continue;
-          const terminal = H.terminalForAddress(world, address);
+          if (!address || seen.has(address)) continue;
+          seen.add(address);
+          const terminal = terminals.get(address);
           const program = terminalProgram(terminal);
           if (!program?.agent || terminal.state === 'finished') continue;
           const tone = terminalTone(terminal, seenDone);
@@ -1611,7 +1683,22 @@ export default function createLayout(api) {
 
   function stopRowEvent(event) { event.stopPropagation(); }
 
-  function Sidebar({ collapsed, active, appUpdate, onNewSpace, onRenameSpace }) {
+  function HelperRow({ helper, selected, open }) {
+    const { terminal, state, guides, last } = helper;
+    const label = helperLabel(terminal);
+    const title = [label, terminal.address, terminal.machine || 'Local', state].filter(Boolean).join(' / ');
+    return html`<button type="button" data-helper=${terminal.address}
+      className=${'plug-agent-row plug-helper' + (selected ? ' active' : '')}
+      aria-label=${title} title=${title} onClick=${() => open(terminal)}>
+      ${guides.map((line, i) => html`<span key=${i} className=${'plug-helper-guide' + (line ? ' line' : '')} />`)}
+      <span className=${'plug-helper-guide elbow' + (last ? '' : ' line')} />
+      <${ProgramIcon} program=${terminalProgram(terminal)} size=${14} />
+      <span className="plug-helper-label">${label}</span>
+      ${state && html`<${AgentStatus} tone=${state} />`}
+    </button>`;
+  }
+
+  function Sidebar({ collapsed, active, appUpdate, onNewSpace, onRenameSpace, openHelper, shownHelper }) {
     const world = api.useWorld();
     const showMenu = React.useContext(PluginMenu);
     const { seenDone } = React.useContext(AgentActivity);
@@ -1627,6 +1714,8 @@ export default function createLayout(api) {
     });
     const [foldedMachines, setFoldedMachines] = useSavedState('plug.sidebar.foldedMachines', []);
     const [collapsedSections, setCollapsedSections] = useSavedState('plug.agents.collapsed', { idle: true });
+    const [folds, setFolds] = useSavedState('plug.agents.helperFolds', {});
+    const defaultFolded = readLocal('plug.agents.helpers', 'shown') === 'folded';
     const [grouping, setGrouping] = useSavedState('plug.agents.grouping', 'recent');
     const [spaceColors, setSpaceColors] = useSavedState('plug.spaces.colors', {});
     const pinWrites = useRef(new Map());
@@ -1729,11 +1818,13 @@ export default function createLayout(api) {
         </div>
       </div>`;
     }
-    const agentRows = collectAgentRows(world, seenDone);
+    const placedAgents = collectAgentRows(world, seenDone);
+    const agentRows = agentFamilies(world.terminals, placedAgents);
+    // Helpers change family urgency, never the number of placed agents.
     const countsBySpace = new Map();
     const workingBySpace = new Set();
     const countsByMachine = new Map();
-    for (const row of agentRows) {
+    for (const row of placedAgents) {
       countsBySpace.set(row.spaceKey, (countsBySpace.get(row.spaceKey) || 0) + 1);
       countsByMachine.set(row.machine ?? null, (countsByMachine.get(row.machine ?? null) || 0) + 1);
       if (row.state === 'working') workingBySpace.add(row.spaceKey);
@@ -1795,7 +1886,7 @@ export default function createLayout(api) {
           items: unpinned.filter((row) => row.spaceKey === entry.key),
         }))
         : [['blocked', 'Blocked'], ['done', 'Done'], ['working', 'Working'], ['idle', 'Idle']]
-          .map(([id, label]) => ({ id, label, items: unpinned.filter((row) => row.state === id) }))),
+          .map(([id, label]) => ({ id, label, items: unpinned.filter((row) => row.group === id) }))),
     ];
     const togglePin = async (event, row) => {
       event.stopPropagation();
@@ -1805,7 +1896,7 @@ export default function createLayout(api) {
       const promise = (previous?.promise ?? Promise.resolve()).then(async () => {
         try {
           await api.action('terminal.pin', { address: row.address, pinned });
-          const destination = pinned ? 'pinned' : grouping === 'space' ? `space:${row.spaceKey}` : row.state;
+          const destination = pinned ? 'pinned' : grouping === 'space' ? `space:${row.spaceKey}` : row.group;
           setCollapsedSections((current) => current[destination] ? { ...current, [destination]: false } : current);
         } catch (error) {
           api.notify({ title: pinned ? 'Could not pin agent' : 'Could not unpin agent', body: String(error), tone: 'error' });
@@ -1942,37 +2033,68 @@ export default function createLayout(api) {
                 >
                   <span className="plug-agent-section-label">${section.label}</span>
                   <span className="plug-agent-section-count">${section.items.length}</span>
+                  ${closed && section.id !== 'blocked' && section.items.some(row => row.group === 'blocked')
+                    && html`<${AgentStatus} tone="blocked" />`}
                   <span className="plug-agent-section-chevron"><${Icon} name=${closed ? 'chevron-right' : 'chevron-down'} size=${13} /></span>
                 </div>
-                ${closed ? null : section.items.map((row) => html`<div
-                  key=${row.address}
-                  className=${`plug-agent-row ${active.address === row.address ? 'active' : ''}`}
-                  title=${terminalTooltip(row)}
-                  onClick=${() => api.focusTerminalAddress(row.address)}
-                >
-                  <${ProgramIcon} program=${row.program} size=${15} />
-                  <div className="plug-agent-content">
-                    <button className="plug-agent-main plug-agent-primary" type="button">
-                      <${AgentText} row=${row} />
-                    </button>
-                    <span className="plug-agent-age">
-                      <span>${row.age || '—'}</span>
-                      <button type="button" className="plug-agent-pin" data-agent-pin=${row.address}
-                        aria-label=${row.pinned ? 'Unpin agent' : 'Pin agent'}
-                        title=${row.pinned ? 'Unpin agent' : 'Pin agent'}
-                        onClick=${(event) => void togglePin(event, row)}>
-                        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" aria-hidden="true">
-                          <path d="M6 2h4l-1 4 2 2v1H5V8l2-2-1-4Zm2 7v5" />
-                          ${row.pinned ? html`<path d="m2 2 12 12" />` : null}
-                        </svg>
-                      </button>
-                    </span>
-                  </div>
-                  <span className=${`plug-agent-mark ${row.state}`}>
-                    <${AgentStatus} tone=${row.state} />
-                    ${row.state === 'blocked' ? html`<span aria-hidden="true">Needs you</span>` : null}
-                  </span>
-                </div>`)}
+                ${closed ? null : section.items.map((row) => {
+                  const key = JSON.stringify([world.coreId, row.address, row.terminal.created_ms]);
+                  const forced = row.urgency === 'blocked';
+                  const folded = !forced && (folds[key] ?? defaultFolded);
+                  const toggle = (event) => {
+                    event.stopPropagation();
+                    if (forced) return;
+                    setFolds(previous => {
+                      // Bound overrides for old terminal identities without discarding live choices on disconnect.
+                      const entries = Object.entries(previous).filter(([id]) => id !== key).slice(-255);
+                      return { ...Object.fromEntries(entries), [key]: !folded };
+                    });
+                  };
+                  const hint = forced ? 'A helper needs you' : folded ? 'Show helpers' : 'Hide helpers';
+                  return html`<div key=${key} className="plug-agent-family">
+                    <div
+                      className=${`plug-agent-row ${!shownHelper && active.address === row.address ? 'active' : ''}`}
+                      title=${terminalTooltip(row)}
+                      onClick=${() => api.focusTerminalAddress(row.address)}
+                    >
+                      ${row.helpers.length && !forced
+                        ? html`<button type="button" className="plug-helper-icon" title=${hint} aria-label=${hint} aria-expanded=${!folded} onClick=${toggle}>
+                            <${ProgramIcon} program=${row.program} size=${15} />
+                          </button>`
+                        : html`<${ProgramIcon} program=${row.program} size=${15} />`}
+                      <div className="plug-agent-content">
+                        <button className="plug-agent-main plug-agent-primary" type="button">
+                          <${AgentText} row=${row} />
+                        </button>
+                        <span className="plug-agent-age">
+                          <span>${row.age || '—'}</span>
+                          <button type="button" className="plug-agent-pin" data-agent-pin=${row.address}
+                            aria-label=${row.pinned ? 'Unpin agent' : 'Pin agent'}
+                            title=${row.pinned ? 'Unpin agent' : 'Pin agent'}
+                            onClick=${(event) => void togglePin(event, row)}>
+                            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" aria-hidden="true">
+                              <path d="M6 2h4l-1 4 2 2v1H5V8l2-2-1-4Zm2 7v5" />
+                              ${row.pinned ? html`<path d="m2 2 12 12" />` : null}
+                            </svg>
+                          </button>
+                        </span>
+                      </div>
+                      ${row.helpers.length > 0 && html`<button type="button" title=${hint} disabled=${forced}
+                        aria-label=${hint + ' (' + row.helpers.length + ')'} aria-expanded=${!folded}
+                        className=${'plug-helper-fold ' + (folded ? row.urgency : '')} onClick=${toggle}>
+                        <${Icon} name=${folded ? 'chevron-right' : 'chevron-down'} size=${11} />
+                        ${folded ? row.helpers.length : null}
+                      </button>`}
+                      <span className=${`plug-agent-mark ${row.state}`}>
+                        <${AgentStatus} tone=${row.state} />
+                        ${row.state === 'blocked' ? html`<span aria-hidden="true">Needs you</span>` : null}
+                      </span>
+                    </div>
+                    ${!folded && row.helpers.map(helper => html`<${HelperRow} key=${helper.terminal.address}
+                      helper=${helper} selected=${(shownHelper || active.address) === helper.terminal.address}
+                      open=${openHelper} />`)}
+                    </div>`;
+                })}
               </div>`;
             })}
         ${api.renderPluginPanels('sidebar.extra')}
@@ -3135,6 +3257,7 @@ export default function createLayout(api) {
       setting('updates', 'Check for updates', 'See the current version and update status', 'release download install version'),
       setting('appearance', 'Follow terminal background', 'Match theme colors to a gradient or background image', 'wallpaper palette', '#plug-follow-background'),
       setting('appearance', 'Theme hue', 'Shift or reset the active theme colors', 'hue accent color spectrum tint reset', '#plug-theme-hue'),
+      setting('appearance', 'Helpers', 'Show or fold subagents', 'agents helpers children', '#plug-helpers'),
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations', '#plug-focus-choice'),
       setting('appearance', 'Hide direct pane clicks', 'Control focus animation on pointer clicks', 'mouse', '#plug-focus-clicks'),
       setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance', '#plug-userLayouts'),
@@ -3324,6 +3447,13 @@ export default function createLayout(api) {
                 <div className="plug-appearance-group">
                   <${AppearancePicker} label="Layout" items=${layouts} selected=${state.layout?.id || settings.layout}
                     folder="userLayouts" onChange=${layout => void api.setSettings({ layout }).then(() => api.openOverlay(null))} />
+                  <label className="plug-appearance-row">
+                    <span>Helpers<span className="plug-hint" style=${{display:'block'}}>Default for new agent families. Helpers that need you always expand.</span></span>
+                    <select id="plug-helpers" className="plug-select" value=${readLocal('plug.agents.helpers', 'shown')}
+                      onChange=${e => writeLocal('plug.agents.helpers', e.currentTarget.value)}>
+                      <option value="shown">Shown</option><option value="folded">Folded</option>
+                    </select>
+                  </label>
                   <label className="plug-appearance-row">
                     <span>Follow terminal background
                       <span className="plug-hint" style=${{display:'block'}}>Use colors from a gradient or image. Plain uses the selected theme.</span>
@@ -3641,6 +3771,37 @@ export default function createLayout(api) {
     </div>`;
   }
 
+  function HelperPeek({ terminal, close }) {
+    const dialog = useRef(null);
+    React.useLayoutEffect(() => {
+      const el = dialog.current;
+      el.showModal();
+      return () => el.close();
+    }, []);
+    return html`<div className="plug-overlay" style=${{background:'transparent'}}>
+      <dialog className="plug-helper-peek" ref=${dialog} aria-label=${helperLabel(terminal)}
+        onCancel=${event => {
+          event.preventDefault();
+          if (!document.activeElement?.closest('.plug-terminal-wrap')) close();
+        }}
+        onKeyDownCapture=${event => {
+          if (event.key === 'Escape' && event.shiftKey) {
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+          }
+        }}>
+        <header>
+          <${ProgramIcon} program=${terminalProgram(terminal)} />
+          <strong className="plug-helper-label">${helperLabel(terminal)}</strong>
+          <span className="plug-hint">${terminal.address}</span>
+          <button type="button" className="plug-btn small" title="Close helper (Shift+Escape)" onClick=${close}>Close</button>
+        </header>
+        <${TerminalPane} address=${terminal.address} transient=${true} active=${true} />
+      </dialog>
+    </div>`;
+  }
+
   function DefaultLayout() {
     const world = api.useWorld();
     const settings = api.useSettings();
@@ -3676,11 +3837,33 @@ export default function createLayout(api) {
     const [contributions, setContributions] = useState(null);
     const { pluginRevision } = api.useKernelState();
     const overlayName = api.useOverlay();
+    const [peek, setPeek] = useState(null);
+    const openHelper = (target) => {
+      const snapshot = api.getState().world;
+      const current = H.terminalForAddress(snapshot, target.address);
+      if (!snapshot.connected || current?.state !== 'live' || current.created_ms !== target.created_ms) return;
+      if (H.findPaneByAddress(snapshot, current.address)) {
+        setPeek(null);
+        api.focusTerminalAddress(current.address);
+      } else {
+        setPeek({ address: current.address, created: current.created_ms, core: snapshot.coreId });
+      }
+    };
+    const candidate = peek && H.terminalForAddress(world, peek.address);
+    const helper = candidate?.state === 'live' && candidate.created_ms === peek.created &&
+      world.connected && world.coreId === peek.core && !overlayName &&
+      !H.findPaneByAddress(world, peek.address) ? candidate : null;
+    React.useLayoutEffect(() => {
+      if (peek && !helper) setPeek(null);
+    }, [peek, helper]);
     const notificationFocus = api.useNotificationFocus();
     const lastNotificationFocus = useRef(notificationFocus);
     React.useLayoutEffect(() => {
       if (lastNotificationFocus.current === notificationFocus) return;
       lastNotificationFocus.current = notificationFocus;
+      const target = api.getState().notificationHelper;
+      if (target) openHelper(target);
+      else setPeek(null);
       setSelectedView(null);
       closeDock();
       setMenu(null);
@@ -3856,6 +4039,7 @@ export default function createLayout(api) {
       <aside className=${`plug-sidebar${collapsed ? ' collapsed' : ''}${dragWidth !== null ? ' resizing' : ''}`}
         style=${{ width: `${width}px` }}>
         <${Sidebar}
+          openHelper=${openHelper} shownHelper=${helper?.address}
           appUpdate=${appUpdate}
           collapsed=${dragWidth === null ? collapsed : dragWidth < collapseAt}
           active=${active}
@@ -3919,6 +4103,7 @@ export default function createLayout(api) {
           </details>` : null}
         </div>
       </div>
+      ${helper && html`<${HelperPeek} key=${helper.address} terminal=${helper} close=${() => setPeek(null)} />`}
       <${SearchOverlays} revealWorkspace=${() => { setSelectedView(null); closeDock(); }} />
       ${overlayView?.unframed ? overlayViews : overlayViews.length ? html`<div className="plug-overlay" onKeyDown=${(event) => {
         if (event.key !== 'Tab') return;

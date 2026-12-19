@@ -89,6 +89,11 @@ reparents existing emulators across layout remounts). Avoid recreating terminal 
 reloads; use `api.dispatchAction` / kernel actions for Space/tab/pane mutations and local view for
 focus/zoom/weights/swaps.
 
+Use `TerminalInfo.parent` as the core-provided parent address and `template` as an optional label.
+For a temporary preview of a live unplaced terminal, render `TerminalPane` with `transient` set to
+true. The kernel releases the viewer on unmount unless a placement takes over in the same render.
+Leave this flag off on normal panes. See [helper behavior](../specs/subagents.md).
+
 ### Desktop Layouts
 
 Keep `layouts/desk.js` as the entry and put its helpers and assets in `layouts/desk/`. Import `./desk/lib/label.js` normally. A save anywhere in that tree versions the whole graph. Side effects belong in React effects with cleanup so failed imports leave the working Layout intact.

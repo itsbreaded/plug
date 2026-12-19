@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { hcCommand, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
+
+const run = prepareRun({ prefix: 'plug-helpers' });
+run.env.PLUG_BACKGROUND_TEST = '1';
+const script = join(run.workDir, 'probe.cjs');
+writeFileSync(script, String.raw`
+  process.stdin.setRawMode(true);
+  function report(state) {
+    process.stdout.write('\x1b]7501;state=' + state + ':app=codex\x07');
+  }
+  report(process.argv[2]);
+  console.log('ready-' + process.argv[2]);
+  process.stdin.on('data', bytes => {
+    console.log('input-' + bytes);
+    if (String(bytes).includes('b')) report('blocked');
+    if (String(bytes).includes('w')) report('working');
+    if (String(bytes).includes('d')) report('done');
+  });
+`);
+let app;
+try {
+  await startIsolatedCore(run);
+  app = await launchApp(run);
+  const { cdp } = app;
+  const ev = code => cdp.evaluate(code);
+  const wait = code => cdp.waitFor(code, { label: code, timeoutMs: 12000 });
+  const click = selector => ev(`q('${selector}').click()`);
+  const shot = async name => {
+    for (const width of [1280, 680]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+      await sleep(300);
+      await cdp.screenshot(join(run.screensDir, name + width + '.png'));
+    }
+  };
+  console.log(run.screensDir);
+  await wait('!!window.__plug?.kernel && !!document.querySelector(".plug-shell")');
+  const space = await ev('window.q=s=>document.querySelector(s); window.k=__plug.kernel; k.getApi().spaceNew({name:"Development"})');
+  const tab = await ev('window.plug.action("tab.new",' + JSON.stringify({
+    spaceId: space.spaceId, folder: run.workDir, argv: [process.execPath, script, 'idle'],
+  }) + ')');
+  const parent = tab.terminal.address;
+  const spawn = (name, owner, status) => {
+    const res = hcCommand(['run', '--bg', '--no-notify', '--name', name, '--parent', owner,
+      '--cwd', run.workDir, '--', process.execPath, script, status], run.env);
+    assert.equal(res.status, 0, res.stderr);
+    return JSON.parse(res.stdout).address;
+  };
+  const before = await ev('JSON.stringify(k.getState().world.docs)');
+  const child = spawn('review', parent, 'working');
+  const nested = spawn('tests', child, 'working');
+  spawn('docs', parent, 'idle');
+  await wait("document.querySelectorAll('[data-helper]').length===3 && !!q('.plug-agent-section-head.working')");
+  assert.equal(await ev("q('.plug-agent-mark').classList.contains('idle')"), true);
+  assert.deepEqual(await ev("Array.from(document.querySelectorAll('.plug-helper-label'),e=>e.innerText)"), ['review', 'tests', 'docs']);
+  await shot('expanded');
+  await ev("k.getApi().openOverlay('settings')");
+  await wait("!!q('#plug-helpers')");
+  await ev("q('#plug-helpers').value='folded';q('#plug-helpers').dispatchEvent(new Event('change',{bubbles:true}))");
+  await wait("!q('[data-helper]')");
+  await ev("k.getApi().openOverlay(null)");
+  await click('.plug-helper-fold');
+  await wait("!!q('[data-helper]')");
+  await click('.plug-helper-icon');
+  await wait("!q('[data-helper]') && q('.plug-helper-fold').innerText.trim()==='3'");
+  await shot('folded');
+  await ev("k.getApi().setLayoutState('plug.agents.helpers','shown')");
+  await sleep(500);
+  await cdp.send('Page.reload');
+  await sleep(1000);
+  await wait('!!window.__plug?.kernel && !!document.querySelector(".plug-helper-fold")');
+  await ev('window.q=s=>document.querySelector(s); window.k=__plug.kernel; true');
+  assert.equal(await ev("q('.plug-helper-fold').ariaExpanded"), 'false');
+  const signal = hcCommand(['keys', nested, 'b'], run.env);
+  assert.equal(signal.status, 0, signal.stderr);
+  await wait("!!q('.plug-helper-fold:disabled') && !!q('.plug-agent-section-head.blocked') && !!q('.plug-helper .blocked')");
+  await shot('blocked');
+  await wait("!!q('.plug-toast-action')");
+  await click('.plug-toast-action');
+  await wait(`!!q('.plug-helper-peek [data-plug-terminal-address="${nested}"] .terminal-surface')`);
+  await shot('peek');
+  const point = await ev("(()=>{const r=q('.plug-helper-peek .terminal-surface').getBoundingClientRect();return {x:r.x+25,y:r.y+20}})()");
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await cdp.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'w', code: 'KeyW', text: 'w' });
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'w', code: 'KeyW' });
+  await wait("!q('[data-helper]') && !!q('.plug-agent-section-head.working')");
+  await click('.plug-helper-peek button');
+  await wait("!q('.plug-helper-peek')");
+  assert.match(hcCommand(['read', '--lines', '0', nested], run.env).stdout, /input-w/);
+  assert.doesNotMatch(hcCommand(['read', '--lines', '0', parent], run.env).stdout, /input-w/);
+  await click('.plug-helper-fold');
+  await wait("!!q('[data-helper]')");
+  await click('[data-helper=' + child + ']');
+  await wait("!!q('.plug-helper-peek')");
+  await click('.plug-helper-peek button');
+  await click('.plug-agent-sort');
+  await click('.plug-agent-sort-menu button:last-child');
+  await wait("q('.plug-agent-section-label').innerText==='Development' && !!q('[data-helper]')");
+  await click('.plug-agent-pin');
+  await wait("!!q('.plug-agent-section-head.pinned') && !!q('[data-helper]')");
+  await click('.plug-agent-pin');
+  await wait("!q('.plug-agent-section-head.pinned') && !!q('[data-helper]')");
+  assert.equal(await ev('JSON.stringify(k.getState().world.docs)'), before);
+  console.log('Verified hierarchy, urgency, folds, notification peek, input isolation, grouping and pinning.');
+} catch (error) {
+  console.error(await app?.cdp.evaluate('document.body.innerText.slice(0,800)'));
+  throw error;
+} finally {
+  await app?.close();
+  await stopIsolatedCore(run);
+}
