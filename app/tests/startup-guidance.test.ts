@@ -50,6 +50,7 @@ describe('Plug Startup Instructions startup guidance', () => {
       terminals: [
         { machine: null, state: 'live', status: { app: 'herdr:Codex' } },
         { machine: null, state: 'finished', status: { app: 'codex' } },
+        { machine: null, state: 'live', status: { app: 'claude-code' } },
         { machine: 'peer', state: 'live', status: { app: 'pi' } },
       ],
     };
@@ -60,6 +61,9 @@ describe('Plug Startup Instructions startup guidance', () => {
     expect(row(null, 'codex')).toMatchObject({ optionalStartup: { requiresReview: true },
       startup: 'manual', liveReports: 1, version: null,
       recoveryTest: { outcome: 'shell_only' } });
+    expect(row(null, 'claude')).toMatchObject({ liveReports: 1,
+      recoveryTest: { version: '2.1.352', outcome: 'shell_only' } });
+    expect(row('peer', 'claude').recoveryTest).toBeNull();
     expect(row(null, 'pi')).toMatchObject({ liveReports: 0, version: 'fixture', versionSource: 'tested_launcher',
       recoveryTest: { outcome: 'conversation' } });
     expect(row('peer', 'pi')).toMatchObject({ startup: 'manual', liveReports: 1, version: null, recoveryTest: null });

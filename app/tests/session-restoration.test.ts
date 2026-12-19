@@ -113,22 +113,26 @@ it.each([
     terminal.status = null;
     terminal.raw.foreground = { pid: terminal.raw.pid, name: 'pwsh', argv: ['pwsh'] };
     onWorld.mock.calls[0][0](world);
-    const history = new Map([['["local","first","t1",123]', { pid: 10, codex: true }]]);
+    const history = new Map([['["local","first","t1",123]', { pid: 10, picker: 'codex' }]]);
     checkPane(ctx, recoveryStatus(world, 'peer', history)[0], vi.fn());
     expect(focusPane).toHaveBeenCalledWith('key', 'tab', 'p');
     expect(storage.set).not.toHaveBeenCalled();
   },
 );
 
-it('recognizes native Codex aliases for picker hints without accepting partial matches', () => {
-  for (const app of ['herdr:Codex-CLI', 'OpenAI_Codex', 'not-codex', 'codex-helper']) {
+it('recognizes native harness aliases for picker hints without accepting partial matches', () => {
+  for (const [app, command] of [
+    ['herdr:Codex-CLI', 'codex --no-daemon resume'], ['OpenAI_Codex', 'codex --no-daemon resume'],
+    ['claude-code', 'claude --resume'], ['herdr:Claude', 'claude --resume'],
+    ['not-codex', null], ['codex-helper', null], ['claude-helper', null],
+  ] as const) {
     const { terminal, update, row } = fixture();
     terminal.status = { app };
     update();
     terminal.status = null;
     terminal.raw.pid++;
     terminal.raw.foreground = { pid: terminal.raw.pid, name: 'pwsh', argv: ['pwsh'] };
-    expect(row().manualCommand, app).toBe(['not-codex', 'codex-helper'].includes(app) ? null : 'codex --no-daemon resume');
+    expect(row().manualCommand, app).toBe(command);
   }
 });
 

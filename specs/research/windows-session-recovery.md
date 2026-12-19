@@ -29,7 +29,13 @@ Abrupt VM loss remains open. VirtualBox listed only Ubuntu guests, and Hyper-V d
 
 The [Codex Hooks reference](https://developers.openai.com/docs/hooks) supplies an exact session ID to hooks, but hook stdout is captured. Windows Codex 0.178.0 is still affected by the [native Windows program-resume gap](https://github.com/openai/codex/issues/68099). Its npm launcher strips the resume credential in the Windows spawn path. No verified Codex hook currently has both the owning PTY and credential.
 
-[Claude Code's Hooks reference](https://code.claude.com/docs/en/hooks) provides session IDs and startup reasons for resume, clear and fork. SessionStart stdout is captured for agent context. [Rex's Claude integration](https://www.superlogical.com/rex/docs/features/session-restore) shows a terminal-specific registration route, but does not establish that route for core on Windows. The Claude CLI was not available on the local PATH or in the standard user binary directory, so runtime feasibility remains open.
+[Claude Code's Hooks reference](https://code.claude.com/docs/en/hooks) provides session IDs and startup reasons for resume, clear and fork. SessionStart stdout is captured for agent context. [Rex's Claude integration](https://www.superlogical.com/rex/docs/features/session-restore) shows a terminal-specific registration route, but does not establish that route for core on Windows. The [manual picker test](#manual-claude-picker) uses isolated native binaries. Automatic registration remains unproven.
+
+### Manual Claude picker
+
+Windows core 0.1.23, packaged Plug, Claude Code 2.1.352 (mxuigjr4-h803m) and 2.1.353 (mxuigjr5-m0xwp). Run `node scripts/startup-guidance.mjs --claude-recovery <directory-containing-claude.exe>` from app with the portable build. The fixture supplies a disposable Git project, isolated profile and loopback model. Both the direct launch and PowerShell child retained user instructions and hook output. Only the pinned 2.1.352 launcher added Plug guidance.
+
+Each run saw two live claude-code reports in one directory. After a controlled core restart both kept terminals retained creation times and cwd, with new PowerShell leaders and no agent report. Session Restoration showed two manual hints at 1280 and 440 pixels. Check pane opened the first. Running `claude --resume` and selecting the older row with the keyboard sent its earlier prompt and reply to the model on continuation, excluding the other conversation. Filtering the list alone left Enter in search in earlier runs. No automatic selection, crash recovery or session ownership is inferred.
 
 ## Codex terminal fallback
 
