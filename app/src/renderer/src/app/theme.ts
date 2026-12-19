@@ -96,6 +96,7 @@ export function validateTheme(raw: unknown): ThemeTokens {
     warning: record.warning as string,
     ansi: ansi.slice(0, 16).map(String),
   };
+  if (record.paletteSource === 'terminal-background') theme.paletteSource = record.paletteSource;
   if (record.terminalBackground !== undefined) {
     if (!isTerminalBackground(record.terminalBackground)) throw new Error('Invalid theme.terminalBackground');
     theme.terminalBackground = record.terminalBackground;

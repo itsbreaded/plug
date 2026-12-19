@@ -35,7 +35,7 @@ export function TerminalPane({ address, active = false, className = '', renderSt
   }, [manager, address]);
 
   const terminal = state.world.terminals.find((t) => t.address === address);
-  const backgrounds = state.settings.terminalBackgrounds;
+  const backgrounds = state.previewBackgrounds ?? state.settings.terminalBackgrounds;
   const pane = backgrounds && findPaneByAddress(state.world, address);
   const background = resolveBackground(backgrounds, pane?.machine ?? terminal?.machine ?? null, pane?.spaceKey)
     ?? state.layoutBackground ?? state.theme.terminalBackground;

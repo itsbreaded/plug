@@ -8,7 +8,6 @@ import type {
   PluginProcessChunk,
   PluginProcessExit,
   Settings,
-  ThemeTokens,
   DeliveredNotification,
   PluginNotification,
   ToastMessage,
@@ -108,7 +107,6 @@ export interface PlugBridge {
   ): Promise<string>;
   localFilePath(file: File): string;
   readBackgroundImage(path: string): Promise<Uint8Array>;
-  createUserTheme(theme: ThemeTokens): Promise<{ id: string; snapshot: ModSnapshot }>;
   getSettings(defaultsOnly?: boolean): Promise<Settings>;
   setSettings(patch: Record<string, unknown>): Promise<SettingsWrite>;
   setPluginSetting(id: string, key: string, value: unknown): Promise<SettingsWrite>;

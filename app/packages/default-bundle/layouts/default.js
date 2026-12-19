@@ -213,7 +213,6 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-field input[type=color] { height:32px; padding:3px; cursor:pointer; }
 .plug-field input[type=range] { accent-color:var(--plug-accent); }
 .plug-font-sample, .plug-background-preview { padding:16px; border-radius:6px; background:var(--plug-background); overflow-wrap:anywhere; line-height:1.6; }
-.plug-image-palette { display:grid; gap:8px; }
 .plug-plugin-row { display:flex; gap:10px; padding:12px 13px; flex-wrap:wrap; align-items:center; }
 .plug-plugin-row + .plug-plugin-row { border-top:1px solid var(--plug-border); }
 .plug-plugin-row .plug-list-row-main { flex:1 1 205px; overflow-wrap:anywhere; }
@@ -583,59 +582,6 @@ function terminalProgram(terminal) {
   const icon = harness || (reported ? 'agent' : null)
     || (!argv.length || shells.has(basename(argv[0])) ? 'shell' : 'program');
   return { icon, tint: !colored.has(icon), agent: Boolean(harness || reported), reported };
-}
-
-// Sample the original artwork before terminal opacity or the current theme is applied.
-export function imagePalette(pixels) {
-  const bins = new Map();
-  for (let i = 0; i < pixels.length; i += 4) {
-    const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2], weight = pixels[i + 3] / 255;
-    if (!weight) continue;
-    const key = (r >> 5) * 64 + (g >> 5) * 8 + (b >> 5);
-    const bin = bins.get(key) || { count: 0, sum: [0, 0, 0] };
-    bin.count += weight;
-    bin.sum[0] += r * weight;
-    bin.sum[1] += g * weight;
-    bin.sum[2] += b * weight;
-    bins.set(key, bin);
-  }
-  if (!bins.size) return null;
-  const colors = [...bins.values()].map(({ count, sum }) => {
-    const rgb = sum.map(v => v / count);
-    const chroma = Math.max(...rgb) - Math.min(...rgb);
-    return { rgb, count, score: Math.sqrt(count) * (chroma + 8) };
-  });
-  const base = colors.reduce((a, b) => a.count >= b.count ? a : b).rgb;
-  const vivid = colors.reduce((a, b) => a.score >= b.score ? a : b).rgb;
-  const light = base[0] * .299 + base[1] * .587 + base[2] * .114 > 170;
-  const mix = (a, b, amount) => a.map((v, i) => v + (b[i] - v) * amount);
-  const gray = v => [v, v, v];
-  const hex = rgb => '#' + rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
-  const tone = (dark, pale) => hex(mix(gray(light ? pale : dark), base, .09));
-  const ink = (rgb, amount) => hex(mix(rgb, gray(light ? 0 : 255), amount));
-  const accent = ink(vivid, light ? .63 : .58);
-  // Preserve recognizable ANSI and status hues while tinting them with the image.
-  const hues = [[226,56,62],[32,171,84],[220,153,10],[45,111,227],[170,72,203],[0,165,178]];
-  const ansiColors = amount => hues.map(rgb => ink(mix(rgb, vivid, .12), amount));
-  const normal = ansiColors(light ? .34 : .35);
-  const bright = ansiColors(light ? .18 : .60);
-  return {
-    colorScheme: light ? 'light' : 'dark', background: tone(9, 253), chrome: tone(14, 246),
-    surface: tone(21, 239), raised: tone(30, 231), hover: tone(42, 220), border: tone(58, 194),
-    foreground: tone(249, 10), muted: tone(189, 68), dim: tone(153, 97), accent,
-    selected: hex(mix(gray(light ? 235 : 36), vivid, .19)),
-    selectionBg: accent + '52', working: accent, done: normal[1], danger: normal[0],
-    warning: normal[2], blocked: normal[2],
-    ansi: [tone(44, 24), ...normal, tone(224, 85), tone(140, 104), ...bright, tone(255, 46)],
-  };
-}
-
-function sampleArtwork(image) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 64;
-  const context = canvas.getContext('2d');
-  context.drawImage(image, 0, 0, 64, 64);
-  return imagePalette(context.getImageData(0, 0, 64, 64).data);
 }
 
 export default function createLayout(api) {
@@ -2955,33 +2901,22 @@ export default function createLayout(api) {
     </div>`;
   }
 
-  function BackgroundSettings({ state, themeInput, previewFont }) {
-    const [picked, setPicked] = useState(null);
-    const editor = useRef(null);
-    useEffect(() => {
-      if (picked) editor.current?.scrollIntoView({ block: 'center' });
-    }, [picked]);
+  const emptyBackgrounds = {};
+  function BackgroundSettings({ state, previewFont }) {
     const { machine, spaceEntry } = api.getActiveContext();
     const [scope, setScope] = useState('all');
     const machineKey = 'machine:' + (machine ?? '');
     const spaceKey = spaceEntry && 'space:' + spaceEntry.key;
     const key = scope === 'space' && spaceKey ? spaceKey : scope === 'machine' ? machineKey : 'all';
-    const saved = state.settings.terminalBackgrounds ?? {};
+    const saved = state.settings.terminalBackgrounds ?? emptyBackgrounds;
     const inherited = (key === spaceKey && saved[machineKey]) || (key !== 'all' && saved.all)
       || state.layoutBackground || state.theme.terminalBackground;
-    return html`<section ref=${editor}>
+    return html`<section>
       <h3>Terminal background</h3>
-      <input hidden type="file" ref=${themeInput} accept=".png,.jpg,.jpeg" id="plug-theme-image-file" onChange=${event => {
-        const file = event.target.files[0];
-        if (!file) return;
-        setScope('all');
-        setPicked({ path: api.bridge.localFilePath(file), id: crypto.randomUUID() });
-        event.target.value = '';
-      }} />
       <div className="plug-appearance-group plug-settings-pad">
-        <${BackgroundEditor} key=${picked?.id || key} target=${key} saved=${saved} inherited=${inherited} picked=${picked} previewFont=${previewFont}
+        <${BackgroundEditor} key=${key} target=${key} saved=${saved} inherited=${inherited} live=${!!state.theme.paletteSource} previewFont=${previewFont}
           scopePicker=${html`<label className="plug-field"><span className="plug-label">Apply to</span>
-            <select id="plug-background-scope" className="plug-select" value=${scope} onChange=${e => { setPicked(null); setScope(e.target.value); }}>
+            <select id="plug-background-scope" className="plug-select" value=${scope} onChange=${e => setScope(e.target.value)}>
               <option value="all">All terminals</option>
               <option value="machine">Machine · ${machine || 'Local'}</option>
               ${spaceEntry && html`<option value="space">Space · ${spaceEntry.space.name || spaceEntry.space.id}</option>`}
@@ -2990,30 +2925,27 @@ export default function createLayout(api) {
     </section>`;
   }
 
-  function BackgroundEditor({ target, saved, inherited, scopePicker, picked, previewFont }) {
-    const [draft, setDraft] = useState(() => {
-      if (!picked) return saved[target];
-      const current = saved[target] || inherited;
-      return current?.kind === 'image' && current.path === picked.path
-        ? current : { kind: 'image', path: picked.path, fit: 'cover', opacity: .25 };
-    });
+  function BackgroundEditor({ target, saved, inherited, scopePicker, live, previewFont }) {
+    const [draft, setDraft] = useState(saved[target]);
     const [saving, setSaving] = useState(false);
     const [readyPath, setReadyPath] = useState('');
-    const [sample, setSample] = useState(null);
-    const [message, setMessage] = useState('');
-    const imageReady = React.useCallback((path, image) => {
-      setReadyPath(path);
-      if (!image || target !== 'all') return setSample(null);
-      try { setSample({ path, colors: sampleArtwork(image) }); }
-      catch { setSample({ path, colors: null }); }
-    }, [target]);
+    const imageReady = React.useCallback(path => setReadyPath(path), []);
+    const changed = JSON.stringify(draft) !== JSON.stringify(saved[target]);
+    const invalid = draft?.kind === 'image' && (!draft.path || draft.path !== readyPath);
+    const backgrounds = React.useMemo(() => {
+      const next = { ...saved };
+      if (draft) next[target] = draft;
+      else delete next[target];
+      return next;
+    }, [saved, target, draft]);
+    useEffect(() => {
+      if (!live || !changed || invalid) return;
+      api.previewTerminalBackgrounds(backgrounds);
+      return () => api.previewTerminalBackgrounds(undefined);
+    }, [live, changed, invalid, backgrounds]);
     const kind = draft?.kind || 'inherit';
-    const update = patch => {
-      setMessage('');
-      setDraft({ ...draft, ...patch });
-    };
+    const update = patch => setDraft({ ...draft, ...patch });
     function changeKind(next) {
-      setMessage('');
       if (next === 'inherit') return setDraft(undefined);
       if (saved[target]?.kind === next) return setDraft(saved[target]);
       if (inherited?.kind === next) return setDraft(inherited);
@@ -3022,33 +2954,11 @@ export default function createLayout(api) {
       setDraft({ kind: 'plain' });
     }
     async function save() {
-      const backgrounds = { ...saved };
-      if (draft) backgrounds[target] = draft;
-      else delete backgrounds[target];
       setSaving(true);
       try { await api.setSettings({ terminalBackgrounds: backgrounds }); }
       finally { setSaving(false); }
     }
     const preview = draft || inherited;
-    const colors = kind === 'image' && sample?.path === draft.path && readyPath === draft.path ? sample.colors : null;
-    async function createTheme() {
-      setSaving(true);
-      setMessage('');
-      try {
-        const title = draft.path.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') || 'Image';
-        const names = new Set(api.getEnabledThemes().map(item => item.title));
-        let name = title;
-        for (let n = 2; names.has(name); n++) name = title + ' (' + n + ')';
-        const theme = await api.createUserTheme({ ...colors, name, terminalBackground: draft });
-        const backgrounds = { ...api.getState().settings.terminalBackgrounds };
-        delete backgrounds.all;
-        await api.setSettings({ theme, terminalBackgrounds: backgrounds });
-        setDraft(undefined);
-        setMessage('Applied ' + name + '. Find it in the Theme list.');
-      } catch (error) {
-        setMessage('Could not apply theme. ' + error.message);
-      } finally { setSaving(false); }
-    }
     return html`<div className="plug-form-grid">
       ${scopePicker}
       <label className="plug-field"><span className="plug-label">Background type</span>
@@ -3095,26 +3005,14 @@ export default function createLayout(api) {
         onInput=${e => update({ opacity: Number(e.target.value) / 100 })} />
     </label>`}
     <div className="plug-background-preview" aria-label="Background preview"
-      style=${colors ? { ...previewFont, backgroundColor: colors.background, color: colors.foreground } : previewFont}>
+      style=${previewFont}>
       ${preview && html`<${api.TerminalBackdrop} value=${preview} onImageReady=${imageReady} />`}
-      <div style=${{position:'relative'}}><span style=${{color:colors?.accent || 'var(--plug-accent)'}}>~/project › </span>git status<br />On branch main</div>
+      <div style=${{position:'relative'}}><span style=${{color:'var(--plug-accent)'}}>~/project › </span>git status<br />On branch main</div>
     </div>
     <div className="plug-settings-actions">
-      <button className=${colors ? 'plug-btn' : 'plug-btn primary'} disabled=${saving || (kind === 'image' && (!draft.path || readyPath !== draft.path)) ||
-        JSON.stringify(draft) === JSON.stringify(saved[target])} onClick=${save}>${colors ? 'Save background only' : 'Save background'}</button>
-      ${colors && html`<button id="plug-create-theme" className="plug-btn primary" disabled=${saving} onClick=${createTheme}>Create & apply theme</button>`}
-    </div>
-    ${colors && html`<div className="plug-image-palette">
-      <div aria-label="Theme colors" style=${{display:'flex',gap:4}}>
-        ${['background','surface','selected','accent','done','warning','danger','foreground'].map(token =>
-          html`<span key=${token} title=${token + ' ' + colors[token]} style=${{background:colors[token],flex:1,height:16,borderRadius:4}} />`)}
-      </div>
-      <div className="plug-hint">A new theme pairs these colors with the image and replaces the All terminals background. Machine and Space overrides stay in effect.</div>
-    </div>`}
-    ${kind === 'image' && sample?.path === draft.path && !sample.colors && html`<div className="plug-hint">No visible colors found. Choose another image to create a theme.</div>`}
-    ${message && html`<div role="status" className="plug-hint">${message}</div>`}`;
+      <button className="plug-btn primary" disabled=${saving || invalid || !changed} onClick=${save}>Save background</button>
+    </div>`;
   }
-
 
   function SearchOverlays({ revealWorkspace }) {
     const overlay = api.useOverlay();
@@ -3140,7 +3038,6 @@ export default function createLayout(api) {
       setKeyFilter(entry.actionName || '');
       setDestination(entry);
     };
-    const themeInput = useRef(null);
     const [fontDefaults, setFontDefaults] = useState(null);
     useEffect(() => {
       if (tab === 'appearance' && settingsOpen && !fontDefaults) api.bridge.getSettings(true).then(setFontDefaults);
@@ -3231,8 +3128,7 @@ export default function createLayout(api) {
         page:true,
       })),
       setting('updates', 'Check for updates', 'See the current version and update status', 'release download install version'),
-      setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance', '#plug-userThemes'),
-      setting('appearance', 'Theme from image', 'Match theme colors to a terminal background', 'palette wallpaper photo png jpeg', '#plug-image-theme'),
+      setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance terminal background image wallpaper', '#plug-userThemes'),
       setting('appearance', 'Theme hue', 'Shift or reset the active theme colors', 'hue accent color spectrum tint reset', '#plug-theme-hue'),
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations', '#plug-focus-choice'),
       setting('appearance', 'Hide direct pane clicks', 'Control focus animation on pointer clicks', 'mouse', '#plug-focus-clicks'),
@@ -3422,10 +3318,7 @@ export default function createLayout(api) {
                     folder="userLayouts" onChange=${layout => void api.setSettings({ layout }).then(() => api.openOverlay(null))} />
                   <${AppearancePicker} label="Theme" items=${themes} selected=${state.themeId || settings.theme}
                     folder="userThemes" onChange=${theme => void api.setSettings({ theme })} />
-                  <div className="plug-appearance-row">
-                    <span>Theme from image<span className="plug-hint" style=${{display:'block'}}>Match colors to your terminal background.</span></span>
-                    <button id="plug-image-theme" className="plug-btn" onClick=${() => themeInput.current?.click()}>Choose image…</button>
-                  </div>
+                  ${state.theme.paletteSource && html`<div className="plug-hint">Colors follow the background image of the active Space. Choose an image under Terminal background below.</div>`}
                   <${ThemeHue} value=${state.themeHue ?? 0} disabled=${state.themeId === 'kernel-fallback'} />
                 </div>
               </section>
@@ -3459,7 +3352,7 @@ export default function createLayout(api) {
                   </div>
                 </div>
               </section>
-              <${BackgroundSettings} state=${state} themeInput=${themeInput} previewFont=${previewFont} />
+              <${BackgroundSettings} state=${state} previewFont=${previewFont} />
               <${FocusChoice} value=${settings.paneFocusAnimation} onClicks=${settings.animatePaneClicks} />
               <section>
                 <h3>General</h3>

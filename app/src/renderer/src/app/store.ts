@@ -92,6 +92,7 @@ export interface KernelState {
   keys: KeyMap;
   view: LocalView;
   mods: ModSnapshot;
+  previewBackgrounds?: Settings['terminalBackgrounds'];
   layoutBackground?: ThemeTokens['terminalBackground'];
   theme: ThemeTokens;
   themeId: string;
@@ -363,6 +364,7 @@ export class Kernel {
   private readonly retiring = new Map<string, { done: Promise<void>; timeout?: number }>();
   private themeLoadedUrl = '';
   private baseTheme = FALLBACK_THEME;
+  private backgroundPalette?: ThemeTokens;
   private readonly pendingThemeHues = new Map<string, { value: number }>();
   private themeHueTimer: number | undefined;
   private savingThemeHue = false;
@@ -758,13 +760,25 @@ export class Kernel {
     return first ? { meta: first, id: first.id } : { meta: null, id: '' };
   }
 
-  private applyThemeAppearance(base = this.baseTheme, id = this.state.themeId): void {
+  previewTerminalBackgrounds(previewBackgrounds: Settings['terminalBackgrounds']): void {
+    this.patch({ previewBackgrounds });
+  }
+
+  setBackgroundPalette(colors?: ThemeTokens): void {
+    if (colors === this.backgroundPalette) return;
+    this.backgroundPalette = colors;
+    if (this.baseTheme.paletteSource) this.applyThemeAppearance(this.baseTheme, this.state.themeId, true);
+  }
+
+  private applyThemeAppearance(base = this.baseTheme, id = this.state.themeId, refresh = false): void {
     const saved = this.state.settings.themeHue ?? {};
     const savedHue = Object.hasOwn(saved, id) ? saved[id] ?? 0 : 0;
     const hue = id === 'kernel-fallback' ? 0 : this.pendingThemeHues.get(id)?.value ?? savedHue;
-    if (base === this.baseTheme && id === this.state.themeId && hue === this.state.themeHue) return;
+    if (!refresh && base === this.baseTheme && id === this.state.themeId && hue === this.state.themeHue) return;
     this.baseTheme = base;
-    const theme = shiftThemeHue(base, hue);
+    const palette = base.paletteSource && this.backgroundPalette;
+    const theme = shiftThemeHue(palette ? { ...palette, name: base.name, paletteSource: base.paletteSource,
+      terminalBackground: base.terminalBackground } : base, hue);
     applyTheme(theme);
     this.syncTerminalTheme(theme);
     this.patch({ theme, themeId: id, themeHue: hue });

@@ -200,3 +200,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-194 | 2026-12-18 | [Theme from image](experience.md#settings) derives the palette from a chosen image and applies the same image as the terminal background. | Owner |
 | D-195 | 2026-12-18 | In [Appearance](experience.md#settings), the terminal background preview follows the font section and reflects the current font choices. | Owner |
 | D-196 | 2026-12-18 | Align font picker highlights with both edges of the [search field](experience.md#settings). | Owner |
+| D-197 | 2026-12-18 | Refine D-194. Choose [Terminal background](experience.md#settings) as a persistent Theme option. Derive colors immediately in memory without creating files for individual images. | Owner |

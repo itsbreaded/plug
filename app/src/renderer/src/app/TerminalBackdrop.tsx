@@ -26,13 +26,10 @@ async function loadImage(path: string) {
   }
 }
 
-export function TerminalBackdrop({ value, onImageReady }: {
-  value: TerminalBackground;
-  onImageReady?: (path: string, image?: HTMLImageElement) => void;
-}) {
-  const path = value.kind === 'image' ? value.path : '';
-  const [image, setImage] = useState<{ path: string; url: string }>();
+export function useBackgroundImage(path: string) {
+  const [image, setImage] = useState<{ path: string; decoded?: HTMLImageElement }>();
   useEffect(() => {
+    setImage(undefined);
     if (!path || typeof path !== 'string') return;
     const entry = images.get(path) ?? { users: 0, image: loadImage(path) };
     images.set(path, entry);
@@ -40,8 +37,7 @@ export function TerminalBackdrop({ value, onImageReady }: {
     let active = true;
     void entry.image.catch(() => undefined).then(decoded => {
       if (!active) return;
-      setImage({ path, url: decoded?.src ?? '' });
-      onImageReady?.(decoded ? path : '', decoded);
+      setImage({ path, decoded });
     });
     return () => {
       active = false;
@@ -50,7 +46,19 @@ export function TerminalBackdrop({ value, onImageReady }: {
         void entry.image.then(decoded => URL.revokeObjectURL(decoded.src), () => {});
       }
     };
-  }, [path, onImageReady]);
+  }, [path]);
+  return image?.path === path ? image : undefined;
+}
+
+export function TerminalBackdrop({ value, onImageReady }: {
+  value: TerminalBackground;
+  onImageReady?: (path: string, image?: HTMLImageElement) => void;
+}) {
+  const path = value.kind === 'image' ? value.path : '';
+  const image = useBackgroundImage(path);
+  useEffect(() => {
+    if (image) onImageReady?.(image.decoded ? path : '', image.decoded);
+  }, [image, path, onImageReady]);
 
   if (value.kind === 'plain') return null;
   const opacity = Number.isFinite(value.opacity) ? Math.max(0, Math.min(1, value.opacity)) : 0.25;
@@ -60,9 +68,9 @@ export function TerminalBackdrop({ value, onImageReady }: {
       backgroundImage: 'linear-gradient(135deg, ' + value.from + ', ' + value.to + ')' }} />;
   }
   if (value.kind !== 'image' || !path || image?.path !== path) return null;
-  if (!image.url) return onImageReady ? <span role="alert">Cannot load image. Choose a PNG or JPEG up to 32 MB.</span> : null;
+  if (!image.decoded) return onImageReady ? <span role="alert">Cannot load image. Choose a PNG or JPEG up to 32 MB.</span> : null;
   return <div className="plug-terminal-backdrop" style={{ ...style,
-    backgroundImage: 'url("' + image.url + '")',
+    backgroundImage: 'url("' + image.decoded.src + '")',
     backgroundPosition: value.fit === 'tile' ? 'left top' : 'center',
     backgroundSize: value.fit === 'stretch' ? '100% 100%' : value.fit === 'tile' ? 'auto' : value.fit,
     backgroundRepeat: value.fit === 'tile' ? 'repeat' : 'no-repeat',

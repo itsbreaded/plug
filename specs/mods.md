@@ -178,7 +178,7 @@ Plugins are not limited to display. They may use any code, including (accepted, 
 
 ## Theme
 
-**Image themes (D-194).** The default Layout samples a 64 × 64 copy of the local artwork before opacity blending. It weights pixels by alpha, derives surfaces from the dominant color and favors saturated colors for the accent. It tints ANSI and status colors while retaining their distinct hues. The result is an ordinary Theme with a [local image reference](storage-and-restore.md#kernel-storage). The original Theme remains unchanged. [Palette tests](../app/tests/theme-bundle.test.ts) cover transparent, monochrome, light and saturated artwork.
+**Image themes (D-194, D-197).** A Theme can set `paletteSource` to `terminal-background`. Its own colors provide the fallback. The renderer samples a 64 × 64 copy of the local artwork before opacity blending. It weights pixels by alpha, derives surfaces from the dominant color and favors saturated colors for the accent. It tints ANSI and status colors while retaining their distinct hues. [The derived colors stay in memory](storage-and-restore.md#kernel-storage). [Palette tests](../app/tests/theme-bundle.test.ts) cover transparent, monochrome, light and saturated artwork.
 
 **Terminal backgrounds (D-190).** The optional [TerminalBackground](../app/packages/plug-sdk/src/index.ts) value is available as `terminalBackground` on Theme tokens and Layout appearance suggestions. A Layout suggestion takes priority over the Theme. [User overrides](experience.md#settings) take precedence over both. See [authoring](../app/MODDING.md#desktop-layouts).
 

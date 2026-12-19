@@ -18,7 +18,6 @@ import htm from 'htm';
 import React, { Component, useSyncExternalStore } from 'react';
 import type { Kernel, KernelState, UiToast } from './store';
 import { TerminalBackdrop } from './TerminalBackdrop';
-import { validateTheme } from './theme';
 import { TerminalPane, type TerminalPaneProps } from './TerminalPane';
 import {
   type ActiveContext,
@@ -168,7 +167,7 @@ export interface LayoutApi extends LayoutPluginApi {
     shortPath(folder: string | null | undefined): string;
   };
   previewThemeHue(value: number): void;
-  createUserTheme(theme: ThemeTokens): Promise<string>;
+  previewTerminalBackgrounds(value: Settings['terminalBackgrounds']): void;
   setSettings(patch: Record<string, unknown>): Promise<Settings>;
   setKeys(keys: unknown): Promise<void>;
   chordFromEvent(event: KeyboardEvent): string | null;
@@ -392,12 +391,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
       },
     },
     previewThemeHue: (value) => kernel.previewThemeHue(value),
-    createUserTheme: async (theme) => {
-      const { id, snapshot } = await kernel.bridge.createUserTheme(validateTheme(theme));
-      await kernel.handleModsSnapshot(snapshot);
-      if (!kernel.getEnabledThemes().some(item => item.id === id)) throw Error('Theme could not be loaded');
-      return id;
-    },
+    previewTerminalBackgrounds: value => kernel.previewTerminalBackgrounds(value),
     setSettings: (patch) => kernel.setSettings(patch),
     setKeys: (keys) => kernel.setKeys(keys),
     chordFromEvent,

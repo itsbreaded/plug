@@ -95,7 +95,6 @@ const api: PlugBridge = {
   openFolder: (kind) => ipcRenderer.invoke('plug:open-folder', kind) as Promise<string>,
   localFilePath: file => webUtils.getPathForFile(file),
   readBackgroundImage: path => ipcRenderer.invoke('plug:background-image', path),
-  createUserTheme: theme => ipcRenderer.invoke('plug:create-user-theme', theme),
   getSettings: (defaultsOnly = false) => ipcRenderer.invoke('plug:settings:get', defaultsOnly) as Promise<Settings>,
   setSettings: (patch) => ipcRenderer.invoke('plug:settings:set', patch),
   setPluginSetting: (id, key, value) => ipcRenderer.invoke('plug:plugin-setting:set', id, key, value),

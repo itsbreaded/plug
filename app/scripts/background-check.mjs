@@ -1,5 +1,5 @@
 ﻿import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { join } from 'node:path';
 import { launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
@@ -71,19 +71,30 @@ try {
   await sleep(200);
   await cdp.screenshot(join(run.screensDir, 'gradient.png'));
   await cdp.evaluate("window.api=__plug.kernel.getApi();api.openOverlay('settings:appearance')");
-  await cdp.waitFor("!!document.querySelector('#plug-image-theme')");
+  await cdp.waitFor("!!document.querySelector('#plug-userThemes')");
   const original = await cdp.evaluate('api.getState().themeId');
   await cdp.evaluate("api.setSettings({terminalBackgrounds:{...api.getState().settings.terminalBackgrounds,'machine:other':{kind:'plain'},'space:other':{kind:'plain'}}})");
+  const themes = () => readdirSync(join(run.appHome,'themes'));
+  const before = themes();
+  const id = 'terminal-background';
+  await cdp.evaluate("document.querySelector('#plug-userThemes').value='terminal-background';document.querySelector('#plug-userThemes').dispatchEvent(new Event('change',{bubbles:true}))");
+  await cdp.waitFor("api.getState().theme.paletteSource==='terminal-background'");
+  const fallback = await cdp.evaluate('api.getState().theme.accent');
+  await choose('kind','image');
+  await cdp.waitFor("!!document.querySelector('#plug-background-file')");
   const image = new PNG({width:64,height:64});
   for(let i=0;i<image.data.length;i+=4)
     image.data.set(i%256<190 ? [22,42,65,255] : [249,102,7,255],i);
   const path = join(run.runDir,'Harbor.png');
   writeFileSync(path, PNG.sync.write(image));
   const doc = await cdp.send('DOM.getDocument');
-  const input = await cdp.send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:'#plug-theme-image-file'});
+  const input = await cdp.send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:'#plug-background-file'});
   await cdp.send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[path]});
-  await cdp.waitFor("!!document.querySelector('#plug-create-theme')");
-  assert.equal(await cdp.evaluate('api.getState().themeId'),original);
+  await cdp.waitFor("api.getState().theme.accent!=="+JSON.stringify(fallback));
+  await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
+  const accent = await cdp.evaluate('api.getState().theme.accent');
+  assert.equal(await cdp.evaluate('api.getState().settings.terminalBackgrounds.all.kind'),'gradient');
+  assert.deepEqual(themes(),before);
   for(const width of [1280,650]){
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:760,deviceScaleFactor:1,mobile:false});
     await cdp.evaluate("document.querySelector('.plug-background-preview').scrollIntoView({block:'center'})");
@@ -91,27 +102,44 @@ try {
     assert(await cdp.evaluate("Array.from(document.querySelectorAll('.plug-settings-content, .plug-settings-pad')).every(e => e.scrollWidth <= e.clientWidth)"));
     await cdp.screenshot(join(run.screensDir,'palette'+width+'.png'));
   }
-  await cdp.evaluate("document.querySelector('#plug-create-theme').click()");
-  await cdp.waitFor("api.getState().theme.name==='Harbor'");
+  await save();
+  await cdp.waitFor("api.getState().settings.terminalBackgrounds.all.kind==='image'");
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
-  const id = await cdp.evaluate('api.getState().themeId');
-  const saved = JSON.parse(readFileSync(join(run.appHome,'themes',id+'.json'),'utf8'));
-  assert.deepEqual(saved.terminalBackground, {kind:'image',path,opacity:0.25,fit:'cover'});
-  assert.equal(saved.ansi.length,16);
   assert.deepEqual(await cdp.evaluate('api.getState().settings.terminalBackgrounds'), {
+    all:{kind:'image',path,opacity:0.25,fit:'cover'},
     'machine:other':{kind:'plain'}, 'space:other':{kind:'plain'},
   });
   assert.equal(await cdp.evaluate(surface + '.dataset.instanceId'),instance);
+  const other = join(run.runDir,'Other.png');
+  image.data.fill(255);
+  writeFileSync(other, PNG.sync.write(image));
+  await cdp.send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[other]});
+  await cdp.waitFor("api.getState().theme.colorScheme==='light'");
   await cdp.evaluate("api.openOverlay(null)");
+  await cdp.waitFor("!api.getState().previewBackgrounds");
+  await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(accent));
   await sleep(200);
   await cdp.screenshot(join(run.screensDir,'applied.png'));
   await cdp.evaluate(`api.setSettings({theme:${JSON.stringify(original)}})`);
-  await cdp.waitFor('!'+layer);
+  assert(await cdp.evaluate('!!'+layer));
+  assert.notEqual(accent,fallback);
   await cdp.evaluate(`api.setSettings({theme:${JSON.stringify(id)}})`);
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
+  await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(accent));
+  const scoped = await cdp.evaluate("api.getState().settings.terminalBackgrounds");
+  const scope = await cdp.evaluate("'space:'+api.getActiveContext().spaceEntry.key");
+  const setScope = value => cdp.evaluate('api.setSettings({terminalBackgrounds:'+JSON.stringify(value)+'})');
+  await setScope({...scoped,[scope]:{...scoped.all,path:other}});
+  await cdp.waitFor("api.getState().theme.colorScheme==='light'");
+  await setScope({...scoped,[scope]:{...scoped.all,path:invalid}});
+  await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(fallback));
+  await setScope(scoped);
+  await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(accent));
+  assert.equal(await cdp.evaluate(surface + '.dataset.instanceId'),instance);
   await host.close();
   host = await launchApp(run);
-  await host.cdp.waitFor("__plug.kernel.getState().theme.name==='Harbor'");
+  await host.cdp.waitFor("__plug.kernel.getState().theme.accent==="+JSON.stringify(accent));
+  assert.deepEqual(themes(),before);
   await host.cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
 } finally {
   await host?.close();

@@ -22,7 +22,7 @@ If the saved target has disappeared, prefer the previously focused surviving pan
 
 ## Kernel storage
 
-**Image themes (D-194).** Store the palette and image path, fit and opacity in a new user `themes/theme-<uuid>.json` using exclusive creation. Repeated names receive a numbered display suffix. Theme selection and clearing the global background override share one settings write. The local image stays at its original path. Moving it leaves the stored colors usable.
+**Image themes (D-197).** Recompute colors on restart from the effective background. Only the normal Theme selection and explicitly saved background settings persist. Sampling writes no palette, image copy or Theme file. Existing user Themes remain untouched.
 
 **Terminal backgrounds (D-190).** Persist validated [background values](../app/src/shared/terminal-background.ts) under `terminalBackgrounds` in settings.json. Keys are `all`, `machine:<name>` (empty name for local) and `space:<qualified Space key>`. Images stay on the client. Only the local path is saved, including for remote panes.
 
