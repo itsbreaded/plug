@@ -41,6 +41,33 @@ function conflictReason(file) {
   return "Both modified · no conflict markers found";
 }
 
+// Compute toolbar availability once per comparison, not on every panel render.
+// Monaco keeps context on each changed edge and folds at least three lines.
+function summarize(result) {
+  let additions = 0, deletions = 0, changes = 0, gap = 0, maxContext = 0;
+  for (const row of result.rows) {
+    if (row.kind === "context") { gap++; continue; }
+    if (row.kind === "note") continue;
+    if (!changes || gap) {
+      maxContext = Math.max(maxContext, (gap - 3) / (changes ? 2 : 1));
+      changes++;
+    }
+    gap = 0;
+    if (row.kind === "add") additions++;
+    if (row.kind === "remove") deletions++;
+    if (!result.initialRange) {
+      const line = row.newLine ?? row.oldLine;
+      result.initialRange = { side: row.newLine ? "new" : "old", first: line, last: line };
+    }
+  }
+  // A resolved conflict can still be reviewed before staging, with no markers left.
+  if (!result.initialRange && result.versions && result.after) {
+    result.initialRange = { side: "new", first: 1, last: 1 };
+  }
+  maxContext = Math.max(maxContext, gap - 3);
+  Object.assign(result, { additions, deletions, changes, maxContext });
+}
+
 // Fetch, parse and publish the diff model. Mixed into DiffView.
 const diffLoadMethods = {
   open(request, cx, refresh = false) {
@@ -60,6 +87,7 @@ const diffLoadMethods = {
       this.contextLines = 3;
       this.full = panelSettings().defaultFull;
       this.range = null;
+      this.split = false;
       this.stageSide = "Ours";
       this.block = 0;
 
@@ -205,6 +233,7 @@ const diffLoadMethods = {
           this.conflictMarkers = !!result.markers;
           this.conflictText = result.text ?? null;
         }
+        summarize(result);
         result.searchable = result.rows.some(searchableRow);
         this.resultInput = input;
         this.result = result;

@@ -8,7 +8,8 @@ export default function create(plugBindings) {
   const changeStage = plugBindings.gitActions.changeStage;
   const changeStageMany = plugBindings.gitActions.changeStageMany;
   const commitStaged = plugBindings.gitActions.commitStaged;
-  const discardChange = plugBindings.gitActions.discardChange;
+  const { discardChange, discardStamp } = plugBindings.gitActions;
+  const { filePaths } = plugBindings.git;
 
   const joinPath = plugBindings.paths.joinPath;
 
@@ -202,13 +203,28 @@ export default function create(plugBindings) {
 
     askDiscard(file, cx) {
       if (this.busy || this.state.mode !== 'Working Tree' || !file) return;
-      this.discardConfirm = file;
+      const context = this.context;
+      const request = (this.discardConfirm = { file, context, snapshot: context.snapshot });
+      this.problem = null;
+      cx.spawn(async task => {
+        try {
+          const stamps = await discardStamp(context.repo, filePaths(file));
+          if (this.discardConfirm !== request) return;
+          request.stamps = stamps;
+        } catch (error) {
+          if (this.discardConfirm !== request) return;
+          this.discardConfirm = null;
+          this.problem = String(error);
+        }
+        task.notify();
+      });
       cx.notify();
     },
 
     discardConfirmation(palette) {
-      const file = this.discardConfirm;
-      if (!file) return null;
+      const request = this.discardConfirm;
+      if (!request) return null;
+      const { file } = request;
       return UI.h(
         'div',
         {
@@ -229,14 +245,14 @@ export default function create(plugBindings) {
           { style: { flex: '1 1 0%', minWidth: 0, fontSize: 11, color: palette.ansi1 } },
           `Discard unstaged changes to ${cleanLabel(file.path)}? Staged changes are preserved.`,
         ),
-        button(
+        request.stamps && !this.busy ? button(
           'source-discard-confirm',
           'Discard',
           palette,
           (_e, cx) => this.discard(cx),
           false,
           'Confirm discard',
-        ),
+        ) : message('Checking file...', palette),
         button('source-discard-cancel', 'Cancel', palette, (_e, cx) => {
           this.discardConfirm = null;
           cx.notify();
@@ -250,25 +266,29 @@ export default function create(plugBindings) {
     },
 
     discard(cx) {
-      const file = this.discardConfirm;
-      if (!file || this.busy) return;
-      const context = this.context,
-        snapshot = context.snapshot,
-        operation = (this.busy = {});
+      const request = this.discardConfirm;
+      if (!request?.stamps || this.busy) return;
+      const { file, context } = request;
+      const operation = (this.busy = {});
       const stillCurrent = () =>
-        this.isCurrent(context) && this.busy === operation && this.state.mode === 'Working Tree';
+        this.discardConfirm === request && this.isCurrent(context) &&
+        this.busy === operation && this.state.mode === 'Working Tree';
+      const canWrite = () => {
+        if (!stillCurrent()) return false;
+        if (filePaths(file).some(path => this.editor.draft(context, joinPath(context.root, path))))
+          throw Error('Save or resolve the open draft before discarding this file.');
+        return true;
+      };
       this.problem = null;
       cx.spawn(async (task) => {
         try {
-          const draft = this.editor.draft(context, joinPath(context.root, file.path));
-          if (draft) throw new Error('Save or resolve the open draft before discarding this file.');
-          if (!(await discardChange(context.repo, file, snapshot, stillCurrent)) || !stillCurrent()) return;
-          if (this.discardConfirm === file) this.discardConfirm = null;
+          if (!canWrite() || !(await discardChange(context.repo, request, canWrite)) || !stillCurrent()) return;
           if (this.state.selection?.file.path === file.path && this.state.selection.group === 'changes')
             this.clearFile(task);
         } catch (error) {
-          if (this.context === context) this.problem = String(error);
+          if (stillCurrent()) this.problem = String(error);
         } finally {
+          if (this.discardConfirm === request) this.discardConfirm = null;
           if (this.busy === operation) this.busy = null;
           if (this.context === context) this.refresh(task, true);
           if (this.isVisible()) task.notify();

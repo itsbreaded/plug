@@ -26,6 +26,7 @@ const long = word => Array.from({ length: 420 }, (_, n) =>
   n % 400 === 0 ? 'let item = ' + word + ';' : 'line' + n).join('\n');
 write('scroll.js', long('false'));
 write('bytes.bin', Buffer.from([1, 0, 2]));
+write('deleted.js', long('gone'));
 git('add', '.');
 git('commit', '-qm', 'Base');
 // Compare Git's actual index with the selected content in both directions.
@@ -81,6 +82,7 @@ assert.ok(git('ls-files', '-u').includes('conflict.txt'));
 write('change.txt', fixture('after1', 'after2'));
 write('scroll.js', long('true'));
 write('bytes.bin', Buffer.from([3, 0, 4]));
+fs.unlinkSync(join(run.workDir, 'deleted.js'));
 console.log(run.screensDir);
 let core, host;
 try {
@@ -106,6 +108,35 @@ try {
   await cdp.evaluate(button + '.click()');
   await click('source-changes-bytes.bin');
   await wait("document.body.innerText.includes('Binary file changed')");
+  const absent = async (...ids) => {
+    for (const id of ids) assert.equal(await cdp.evaluate('!!' + select(id)), false, id);
+  };
+  await absent('diff-context', 'diff-full', 'diff-next', 'diff-previous', 'diff-text-smaller',
+    'diff-text-larger', 'diff-note', 'git-diff-rows-mode', 'diff-stage-Lines');
+  await click('source-list-back');
+  await click('source-changes-deleted.js');
+  await wait(select('git-diff-rows') + "?.shadowRoot?.textContent.includes('line1')");
+  await absent('diff-context', 'diff-full', 'diff-next', 'diff-previous', 'diff-stage-Lines');
+  await wait(select('git-diff-rows-mode'));
+  assert.ok(await cdp.evaluate(select('git-diff-rows-mode') + '.parentElement === ' + select('diff-note') + '.parentElement'));
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 850, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    assert.ok(await cdp.evaluate(select('git-diff-rows') + "?.shadowRoot?.textContent.includes('line1line2')"));
+    await cdp.screenshot(join(run.screensDir, 'deleted-' + width + '.png'));
+  }
+  await click('diff-note');
+  const note = select('diff-note-text') + "?.querySelector('input')";
+  await wait(note);
+  await cdp.evaluate(note + '.focus()');
+  await cdp.send('Input.insertText', { text: 'Keep this helper' });
+  await click('diff-note-save');
+  await wait("document.body.innerText.includes('Keep this helper') && document.body.innerText.includes('deleted.js:1 (old)')");
+  await click('notes-send');
+  await click('notes-cancel');
+  await click('notes-clear');
+  await wait("!document.body.innerText.includes('Keep this helper')");
+  console.log('PASS: binary and deleted file toolbars, old-side note, review dialog and clear');
   await click('source-list-back');
   await click('mode-History');
   await click('source-commit-' + git('rev-parse', 'HEAD').trim());
@@ -120,7 +151,20 @@ try {
   await click('mode-Working Tree');
   await click('source-changes-scroll.js');
   await wait(root + "?.textContent.includes('true')");
+  const hidden = "Array.from(" + root + ".querySelectorAll('span')).map(e=>e.textContent).filter(t=>/^\\d+ hidden lines$/.test(t)).map(t=>parseInt(t))";
+  await wait(hidden + '.includes(393)');
+  await click('diff-context');
+  await wait(hidden + '.includes(199)');
+  await click('diff-context');
+  await wait(hidden + '.includes(393)');
   await click('diff-full');
+  await wait(hidden + '.length===0');
+  await absent('diff-context');
+  await click('diff-full');
+  await wait(hidden + '.includes(393)');
+  await click('diff-full');
+  await wait(hidden + '.length===0');
+  console.log('PASS: More and Less Context change actual hidden line counts, Full file and Hunks restore visibility');
   await click('git-diff-rows-mode');
   const old = root + "?.querySelector('.original .view-lines')";
   await wait(old + "?.textContent.includes('false')");
@@ -162,9 +206,25 @@ try {
   assert.equal(read('change.txt'), fixture('after1', 'after2'));
   await wait("document.body.innerText.includes('+1') && !document.body.innerText.includes('+2')");
   await click('source-discard-request');
-  await click('source-discard-cancel');
+  await wait(select('source-discard-confirm'));
+  // Cancel after submission while Git is still verifying the reviewed snapshot.
+  await cdp.evaluate(select('source-discard-confirm') + '.click();' + select('source-discard-cancel') + '.click()');
+  await wait('!' + select('source-discard-cancel'));
+  await sleep(500);
   assert.equal(read('change.txt'), fixture('after1', 'after2'));
-  await click('source-list-back');
+  await click('source-discard-request');
+  await wait(select('source-discard-confirm'));
+  write('change.txt', fixture('after1', 'edited2'));
+  await click('source-discard-confirm');
+  await wait("document.body.innerText.includes('working file changed')");
+  assert.equal(read('change.txt'), fixture('after1', 'edited2'));
+  assert.equal(git('show', ':change.txt'), fixture('after1', 'before2'));
+  await click('source-discard-request');
+  await click('source-discard-confirm');
+  await check(() => read('change.txt') === fixture('after1', 'before2'), 'discard did not preserve the staged hunk');
+  assert.equal(git('show', ':change.txt'), fixture('after1', 'before2'));
+  console.log('PASS: cancel during verification, reject newer worktree edits and preserve staged content');
+  await wait('!' + select('source-list-back'));
   await click('source-staged-change.txt');
   await wait(root + "?.textContent.includes('after1')");
   await click('diff-stage-Hunk');
@@ -190,6 +250,9 @@ try {
   await click('conflict-theirs');
   await click('conflict-confirm');
   await wait(select('conflict-mark'));
+  await click('diff-note');
+  await wait(note);
+  await click('diff-note-cancel');
   const source = select('git-file-source') + '?.shadowRoot?.querySelector(".view-lines")';
   const editFirstLine = async (before, prefix) => {
     await click('source-edit-toggle');

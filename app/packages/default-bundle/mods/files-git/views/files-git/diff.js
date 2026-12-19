@@ -269,7 +269,11 @@ export default function create(plugBindings) {
     }
 
     beginNote(cx) {
-      const range = this.range;
+      const selection = this.range;
+      const range = selection && this.result.rows.some(row => {
+        const line = selection.side === 'old' ? row.oldLine : row.newLine;
+        return line >= selection.first && line <= selection.last;
+      }) ? selection : this.result.initialRange;
       if (!range) return;
       const side = this.request.group === 'conflicts' ? 'conflict' : range.side;
       if (side === 'conflict' && range.side === 'old') return;
@@ -337,15 +341,17 @@ export default function create(plugBindings) {
       const result = this.result;
       const findBar = this.find.render(palette);
       const rows = result?.rows ?? [];
-      const additions = rows.filter((item) => item.kind === 'add').length;
-      const deletions = rows.filter((item) => item.kind === 'remove').length;
+      const { additions, deletions, changes, maxContext } = result ?? {};
+      const comparing = !this.markdownSide && !this.error && !!rows.length;
+      const collapsible = comparing && !result.versions && maxContext >= 3;
+      const navigate = comparing && (changes > 1 || collapsible);
       const labels = comparisonLabels(request);
       const font = settings();
       const codeSize = clampSize(editorView().codeSize, font.font_size || 14);
       const markdownSize = clampSize(editorView().previewSize, font.font_size || 14);
       const staged = request.group === 'staged';
       const partial =
-        !this.markdownSide &&
+        comparing &&
         result?.raw &&
         (file.status === 'M' || (staged && file.status === 'R')) &&
         (staged || request.group === 'changes');
@@ -380,7 +386,7 @@ export default function create(plugBindings) {
                     UI.h('div', {
                       style: { width: 1, height: 16, flex: 'none', background: palette.border, marginInline: 1 },
                     }),
-                    iconButton(
+                    navigate && iconButton(
                       'diff-previous',
                       UI.h(
                         'div',
@@ -391,7 +397,7 @@ export default function create(plugBindings) {
                       (_e, cx) => this.comparisonView?.move(-1),
                       { hint: 'Previous change' },
                     ),
-                    iconButton(
+                    navigate && iconButton(
                       'diff-next',
                       UI.h(
                         'div',
@@ -402,7 +408,7 @@ export default function create(plugBindings) {
                       (_e, cx) => this.comparisonView?.move(1),
                       { hint: 'Next change' },
                     ),
-                    button(
+                    (comparing || this.markdownSide) && button(
                       'diff-text-smaller',
                       '-',
                       palette,
@@ -410,7 +416,7 @@ export default function create(plugBindings) {
                       false,
                       `Smaller ${this.markdownSide ? 'preview' : 'diff'} text`,
                     ),
-                    button(
+                    (comparing || this.markdownSide) && button(
                       'diff-text-larger',
                       '+',
                       palette,
@@ -498,7 +504,13 @@ export default function create(plugBindings) {
                           'Find in this diff or preview (Ctrl+F / Cmd+F)',
                         )
                       : null,
-                    !file.untracked && request.group !== 'conflicts' && !this.full
+                    comparing && button(
+                      'git-diff-rows-mode',
+                      this.split ? 'Inline' : 'Side by side',
+                      palette,
+                      (_e, cx) => { this.split = !this.split; cx.notify(); },
+                    ),
+                    collapsible && maxContext >= 100 && !this.full
                       ? button(
                           'diff-context',
                           this.contextLines === 3 ? 'More Context' : 'Less Context',
@@ -509,7 +521,7 @@ export default function create(plugBindings) {
                           },
                         )
                       : null,
-                    !file.untracked && request.group !== 'conflicts'
+                    collapsible
                       ? button(
                           'diff-full',
                           this.full ? 'Hunks' : 'Full file',
@@ -539,7 +551,7 @@ export default function create(plugBindings) {
                     ),
                 ),
                 {},
-                this.notesEnabled && !this.markdownSide && rows.length
+                this.notesEnabled && comparing && result.initialRange && this.onNote
                   ? button(
                       'diff-note',
                       'Note',
@@ -754,6 +766,7 @@ export default function create(plugBindings) {
               : React.createElement(ReviewEditor, {
                   id: 'git-diff-rows',
                   owner: this,
+                  split: this.split,
                   palette,
                   size: codeSize,
                   path: file.path,

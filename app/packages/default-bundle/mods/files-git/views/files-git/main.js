@@ -777,6 +777,12 @@ export default function create(plugBindings) {
           this.quickOpen.open(this.workspace.current, cx);
         }
       } else if (event.key === 'escape') {
+        if (this.tab === 'Source Control' && this.source.discardConfirm) {
+          this.source.discardConfirm = null;
+          cx.stop_propagation();
+          cx.notify();
+          return;
+        }
         if (this.popup) {
           this.closePopup(cx);
           this.handle.focus();

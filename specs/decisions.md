@@ -225,3 +225,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-219 | 2026-12-19 | Keep plugins independently installed and self-contained. Share source at build time or use optional published commands and stable named Layout slots at runtime. Handle missing providers and regions gracefully. Avoid importing private files or depending on private state. Follow [package dependencies](../app/MODDING.md#package-dependencies). Resolves OQ-011, OQ-028 and OQ-030 for v1. | Owner-delegated under D-216 |
 | D-220 | 2026-12-19 | Open new Obsidian cards in Files & Git in Preview mode. | Owner |
 | D-221 | 2026-12-19 | Use a cogwheel for the Files & Git settings button. | Owner |
+| D-222 | 2026-12-19 | Keep Side by side and Inline in the existing Files & Git comparison toolbar with the same button style as adjacent actions. Hide controls that cannot affect the current comparison. | Owner |

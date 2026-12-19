@@ -1,7 +1,6 @@
 export default function create(plugBindings) {
 const window = plugBindings.actions.window;
 
-const writeWorkingFile = plugBindings.fileAccess.writeWorkingFile;
 const filePaths = plugBindings.git.filePaths;
 
 const psLiteral = plugBindings.psQuote.psLiteral;
@@ -82,23 +81,14 @@ async function removeIndex(repo, index) {
   }
 }
 
-// Git applies an exact patch to the index only. A unique temporary file
-// carries the patch to local or remote Git because host.run has no stdin.
+// Revalidate the reviewed bytes immediately before sending the patch on stdin.
 async function applySelection(repo, group, file, expected, patch, current) {
-  const dir = (await repo.read(["rev-parse", "--absolute-git-dir"])).trim();
-  const temp = dir + "/plug-selection-" + crypto.randomUUID() + ".patch";
+  const raw = await repo.patch(group, file, null, 1_000_000);
   if (!current()) return;
-  await writeWorkingFile(temp, patch, null, repo.on);
-  try {
-    const raw = await repo.patch(group, file, null, 1_000_000);
-    if (!current()) return;
-    if (raw !== expected) throw Error("The diff changed. Refresh and select lines again.");
-    const result = await repo.exec("git", [...WRITE, "apply", "--cached", "--whitespace=nowarn", "--", temp],
-      { cwd: repo.cwd, on: repo.on });
-    if (result.code) throw Error(result.stderr.trim() || "Git could not stage this selection.");
-  } finally {
-    await removeIndex(repo, temp);
-  }
+  if (raw !== expected) throw Error("The diff changed. Refresh and select lines again.");
+  const result = await repo.exec("git", [...WRITE, "apply", "--cached", "--whitespace=nowarn", "-"],
+    { cwd: repo.cwd, on: repo.on, stdin: patch });
+  if (result.code !== 0) throw Error(result.stderr.trim() || "Git could not stage this selection.");
 }
 
 async function changeStage(repo, group, file, snapshot, isCurrent, savedDraft = false) {
@@ -161,34 +151,52 @@ async function changeStageMany(repo, group, files, snapshot, isCurrent) {
   return true;
 }
 
-async function discardChange(repo, file, snapshot, isCurrent) {
-  const fresh = await repo.snapshot();
-  if (!await isCurrent()) return false;
-  if (!unchangedHead(fresh, snapshot)) throw new Error("The branch changed. Review the refreshed changes and try again.");
-  const matching = fresh.changes.find(item => item.path === file.path
-    && item.status === file.status && item.oldPath === file.oldPath && item.untracked === file.untracked);
-  if (!matching) throw new Error("The file changed status. Review the refreshed changes and try again.");
-  const paths = filePaths(matching);
-  // Restore what the index knows from the index (this keeps a staged part and
-  // recreates the source half of an unstaged rename), then remove the rest.
+// Read only metadata, including for binary files and symlinks. A second edit
+// often leaves the porcelain status unchanged. Never follow a link for this check.
+async function discardStamp(repo, paths) {
+  const script = [
+    'const fs = require("node:fs");',
+    'console.log(JSON.stringify(process.argv.slice(1).map(path => {',
+    '  const info = fs.lstatSync(path, { bigint: true, throwIfNoEntry: false });',
+    '  if (!info) return null;',
+    '  if (info.isDirectory()) throw Error("Cannot discard a directory");',
+    '  return [info.dev,info.ino,info.mode,info.ctimeNs,info.mtimeNs,info.size].join("/");',
+    '})));',
+  ].join("\n");
+  const result = await repo.exec("node", ["-e", script, "--", ...paths], { cwd: repo.cwd, on: repo.on });
+  if (result.code) throw Error(result.stderr.trim() || "Cannot verify the working file.");
+  const stamps = JSON.parse(result.stdout);
+  return new Map(paths.map((path, index) => [path, stamps[index]]));
+}
+
+async function discardChange(repo, { file, snapshot, stamps }, isCurrent) {
+  const paths = filePaths(file);
   const indexed = new Set((await repo.read(["ls-files", "-z", "--", ...paths])).split("\0").filter(Boolean));
   const restore = paths.filter(path => indexed.has(path));
   const clean = paths.filter(path => !indexed.has(path));
-  // The awaits above give an agent time to switch branch or restage; re-check
-  // currency and HEAD immediately before each destructive write.
-  const verify = async () => {
-    const again = await repo.snapshot();
-    if (!await isCurrent()) return false;
-    if (!unchangedHead(again, snapshot)) throw new Error("The branch changed. Review the refreshed changes and try again.");
+  const verify = async (remaining) => {
+    const fresh = await repo.snapshot();
+    if (!isCurrent()) return false;
+    if (!unchangedHead(fresh, snapshot) || fresh.fingerprint !== snapshot.fingerprint)
+      throw Error("The branch or index changed. Review the refreshed changes and try again.");
+    // Restoring a rename's source can change its status before the clean step.
+    if (remaining === paths && !matchingFiles(fresh.changes, [file])[0])
+      throw Error("The file changed status. Review the refreshed changes and try again.");
+    const latest = await discardStamp(repo, remaining);
+    if (!isCurrent()) return false;
+    if (remaining.some(path => latest.get(path) !== stamps.get(path)))
+      throw Error("The working file changed. Review it before discarding.");
     return true;
   };
+  if (!await verify(paths)) return false;
   if (restore.length) {
-    if (!await verify()) return false;
+    if (!isCurrent()) return false;
     const result = await repo.exec("git", [...WRITE, "restore", "--worktree", "--", ...restore], { cwd: repo.cwd, on: repo.on });
     if (result.code !== 0) throw new Error(result.stderr.trim() || "Git could not discard the working copy");
   }
   if (clean.length) {
-    if (!await verify()) return false;
+    if (restore.length && !await verify(clean)) return false;
+    if (!isCurrent()) return false;
     const result = await repo.exec("git", [...WRITE, "clean", "-f", "--", ...clean], { cwd: repo.cwd, on: repo.on });
     if (result.code !== 0) throw new Error(result.stderr.trim() || "Git could not remove the untracked file");
   }
@@ -251,5 +259,5 @@ async function commitStaged(repo, message, baseline, snapshot, isCurrent, amend 
   }
 }
 
-return { applySelection, hasConflictMarkers: hasConflictMarkers, changeStage: changeStage, changeStageMany: changeStageMany, discardChange: discardChange, markResolved: markResolved, commitStaged: commitStaged };
+return { discardStamp, applySelection, hasConflictMarkers: hasConflictMarkers, changeStage: changeStage, changeStageMany: changeStageMany, discardChange: discardChange, markResolved: markResolved, commitStaged: commitStaged };
 }

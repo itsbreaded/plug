@@ -1,4 +1,4 @@
-import { parsePatch, structuredPatch, createTwoFilesPatch } from '../../generated/patch.js';
+import { parsePatch, structuredPatch, formatPatch } from '../../generated/patch.js';
 
 // Git supplies the authoritative edit order. The full context keeps line
 // coordinates valid in both Monaco models, even when unchanged lines fold.
@@ -44,7 +44,6 @@ export function selectedPatch(result, file, group, range, wholeHunk) {
   const { rows } = result;
   const reverse = group === 'staged';
   const path = file.path;
-  if (/[\r\n\t"]/.test(path)) throw Error('Use whole-file staging for this filename.');
   const key = range.side === 'old' ? 'oldLine' : 'newLine';
   const touched = line => line >= range.first && line <= range.last;
   const runs = [];
@@ -97,6 +96,6 @@ export function selectedPatch(result, file, group, range, wholeHunk) {
   while (cursor < rows.length) output.push(rows[cursor++].value);
   const next = output.join('');
   if (index === next) throw Error('Selection contains no change to the index.');
-  return createTwoFilesPatch('a/' + path, 'b/' + path, index, next, '', '', { context: 3 })
-    .replace(/^[=]+\n/, '').replace(/^(--- .*?)\n(\+\+\+ .*?)\n/, '$1\t\n$2\t\n');
+  const patch = structuredPatch('a/' + path, 'b/' + path, index, next, '', '', { context: 3 });
+  return formatPatch({ ...patch, isGit: true });
 }

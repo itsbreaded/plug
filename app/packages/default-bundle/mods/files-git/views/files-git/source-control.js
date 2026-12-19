@@ -286,6 +286,8 @@ export default function create(plugBindings) {
       const request = { context: this.context, group, file, comparison, commit };
       this.conflictConfirm = null;
       const wasEditing = this.editing;
+      if (group !== 'changes' || file.path !== this.discardConfirm?.file.path || edit)
+        this.discardConfirm = null;
       this.state.selection = { group, file, edit };
       if (WORKING_GROUP_KEYS.includes(group)) this.onSelect?.({ group, file: file.path });
       this.savedSelection = null;
@@ -356,6 +358,7 @@ export default function create(plugBindings) {
     }
 
     clearFile(cx) {
+      this.discardConfirm = null;
       if (this.isVisible() && this.editing) this.editor.open(this.context, null, cx);
       this.state.selection = null;
       this.diff.open(null, cx);

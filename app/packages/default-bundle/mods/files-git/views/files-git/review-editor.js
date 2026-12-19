@@ -3,15 +3,14 @@ import { editorStyles } from '../../workers.js';
 // Each mounted comparison owns its models. No global Monaco instance or stylesheet.
 export function createReviewEditor(React) {
   const h = React.createElement;
-  return function Review({ id, before, after, path, owner, size, full, context, palette }) {
+  return function Review({ id, before, after, path, owner, size, full, context, palette, split }) {
     const host = React.useRef(null);
     const editor = React.useRef(null);
     const [error, report] = React.useState('');
-    const [split, toggle] = React.useState(false);
     const theme = React.useRef(null);
     const options = React.useRef(null);
     options.current = {
-      renderSideBySide: split, useInlineViewWhenSpaceIsLimited: false,
+      renderSideBySide: !!split, useInlineViewWhenSpaceIsLimited: false,
       hideUnchangedRegions: { enabled: !full, contextLineCount: context ?? 3 },
       fontSize: size || 14,
     };
@@ -43,17 +42,32 @@ export function createReviewEditor(React) {
           ignoreTrimWhitespace: false, scrollBeyondLastLine: false, renderMarginRevertIcon: false,
           ariaLabel: 'File comparison', diffAlgorithm: 'advanced',
         });
-        editor.current = view;
+        // Monaco carries manually expanded lines across option changes.
+        // Reset those folds only for an explicit change of context or Hunks.
+        let folds = options.current.hideUnchangedRegions;
+        let resetFolds = false;
+        editor.current = next => {
+          const regions = next.hideUnchangedRegions;
+          if (regions.enabled && (!folds.enabled || folds.contextLineCount !== regions.contextLineCount)) resetFolds = true;
+          folds = regions;
+          view.updateOptions(next);
+        };
         cleanups.push(() => view.dispose());
         view.setModel({ original, modified });
         theme.current = engine.applyTheme;
         if (palette?.background && palette.foreground) engine.applyTheme(palette.background, palette.foreground);
         if (!owner) return;
-        owner.range = { side: 'new', first: 1, last: 1 };
+        owner.range = owner.result?.initialRange;
         const left = view.getOriginalEditor(), right = view.getModifiedEditor();
         let first = true;
         const changed = view.onDidUpdateDiff(() => {
-          if (first) view.revealFirstDiff();
+          if (resetFolds) {
+            resetFolds = false;
+            view.collapseAllUnchangedRegions();
+          }
+          // A deletion has no modified line to reveal. Monaco would scroll
+          // to the empty placeholder below the entire removed file.
+          if (first && after && before) view.revealFirstDiff();
           first = false;
         });
         cleanups.push(() => changed.dispose());
@@ -87,12 +101,9 @@ export function createReviewEditor(React) {
     React.useLayoutEffect(() => {
       if (palette?.background && palette.foreground) theme.current?.(palette.background, palette.foreground);
     }, [palette?.background, palette?.foreground]);
-    React.useLayoutEffect(() => { editor.current?.updateOptions(options.current); }, [full, context, size, split]);
+    React.useLayoutEffect(() => { editor.current?.(options.current); }, [full, context, size, split]);
     return h('div', { style: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0 } },
-      h('div', { style: { padding: '3px 8px', display: 'flex', gap: 8, alignItems: 'center' } },
-        h('button', { type: 'button', className: 'plug-btn', 'data-files-id': id + '-mode',
-          'aria-pressed': split, onClick: () => toggle(!split) }, split ? 'Inline' : 'Side by side'),
-        error && h('span', { role: 'alert' }, error)),
+      error && h('span', { role: 'alert' }, error),
       h('div', { ref: host, 'data-files-id': id, style: { position: 'relative', flex: 1, minHeight: 0 } }));
   };
 }

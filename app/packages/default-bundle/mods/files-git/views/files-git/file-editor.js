@@ -348,6 +348,7 @@ export default function create(plugBindings) {
           ? message('No text differences', palette)
           : React.createElement(ReviewEditor, {
               id: 'disk-draft-diff',
+              split: view.split,
               before: view.text,
               after,
               path: document.path,
@@ -553,7 +554,14 @@ export default function create(plugBindings) {
           false,
           `${delta < 0 ? 'Smaller' : 'Larger'} ${previewShown ? 'preview' : 'code'} text`,
         );
+      const disk = document.diskView;
       const controls = [
+        ...(disk?.text !== undefined && disk.text !== savedText(document, document.editor.value())
+          ? [button('disk-draft-diff-mode', disk.split ? 'Inline' : 'Side by side', palette, (_e, cx) => {
+              disk.split = !disk.split;
+              cx.notify();
+            })]
+          : []),
         ...(svgPreview ? [previewButton()] : []),
         ...(markdownControls ? [modeButton('Source'), modeButton('Preview')] : []),
         ...(document.delimiter && !this.sourceOnly
