@@ -1,14 +1,14 @@
 // Minimal streaming replies for the isolated native CLI fixtures.
-export function replyCodex(response) {
+export function replyCodex(response, text = 'Fixture received.') {
   const item = { id: 'msg_fixture', type: 'message', role: 'assistant', status: 'completed',
-    content: [{ type: 'output_text', text: 'Fixture received.', annotations: [] }] };
+    content: [{ type: 'output_text', text, annotations: [] }] };
   const envelope = { id: 'resp_fixture', object: 'response', created_at: 1,
     model: 'fixture-model', output: [item], status: 'completed',
     usage: { input_tokens: 100, output_tokens: 4, total_tokens: 104 } };
   const events = [
     { type: 'response.created', response: { ...envelope, status: 'in_progress', output: [] } },
     { type: 'response.output_item.added', output_index: 0, item: { ...item, status: 'in_progress', content: [] } },
-    { type: 'response.output_text.delta', item_id: item.id, output_index: 0, content_index: 0, delta: 'Fixture received.' },
+    { type: 'response.output_text.delta', item_id: item.id, output_index: 0, content_index: 0, delta: text },
     { type: 'response.output_item.done', output_index: 0, item },
     { type: 'response.completed', response: envelope },
   ];

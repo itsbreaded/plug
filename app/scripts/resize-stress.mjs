@@ -11,6 +11,8 @@ import {
   stopIsolatedCore,
 } from './lib-run.mjs';
 import { join } from 'node:path';
+import http from 'node:http';
+import { replyCodex } from './lib-model-response.mjs';
 import fs from 'node:fs';
 
 const checks = {};
@@ -71,7 +73,7 @@ process.on('exit', () => clearInterval(timer));
 
 const wait = (ms) => sleep(ms);
 
-async function setupTerminal(cdp, name, fixture) {
+async function setupTerminal(cdp, name, argv) {
   const ctx = 'window.__plug.kernel.getActiveContext()';
   await cdp.evaluate(`window.__plug.kernel.getApi().spaceNew({ name: ${JSON.stringify(`Stress ${name}`)} })`);
   await cdp.waitFor(`${ctx}.spaceEntry?.space.name === ${JSON.stringify(`Stress ${name}`)}`, {
@@ -82,7 +84,7 @@ async function setupTerminal(cdp, name, fixture) {
     const result = await window.plug.action('tab.new', {
       spaceId: spaceEntry.space.id,
       machine,
-      argv: ${JSON.stringify(['node', '-e', fixture])},
+      argv: ${JSON.stringify(argv)},
     });
     return result.terminal.address;
   })()`);
@@ -237,7 +239,7 @@ const VERTICAL_STEPS = [
 ];
 
 async function runHistoryStress(cdp) {
-  const term = await setupTerminal(cdp, 'history', HISTORY_FIXTURE);
+  const term = await setupTerminal(cdp, 'history', ['node', '-e', HISTORY_FIXTURE]);
   await cdp.waitFor(`(${term.surface}?.state?.joinedText || '').includes('LINE_END')`, {
     timeoutMs: 25000,
     label: 'history fixture output',
@@ -456,16 +458,18 @@ async function runHistoryStress(cdp) {
   await wait(150);
 }
 
+const panes = `[...document.querySelectorAll('.plug-terminal-wrap')]
+  .filter(w => w.clientHeight && w.querySelector('.wterm'))
+  .map(w => window.__plug.kernel.manager.records.get(w.dataset.plugTerminalAddress))`;
+
 async function runReplayStress(cdp) {
   await setSize(cdp, 1200, 750);
-  const term = await setupTerminal(cdp, 'replay', HISTORY_FIXTURE);
+  const term = await setupTerminal(cdp, 'replay', ['node', '-e', HISTORY_FIXTURE]);
   await cdp.waitFor(`(${term.surface}?.state?.joinedText || '').includes('LINE_END')`);
   await cdp.evaluate(`window.__plug.dispatchAction('pane.split:right', {
     argv: ${JSON.stringify(['node', '-e', HISTORY_FIXTURE])}
   })`);
-  const panes = `[...document.querySelectorAll('.plug-terminal-wrap')]
-    .filter(w => w.clientHeight && w.querySelector('.wterm'))
-    .map(w => window.__plug.kernel.manager.records.get(w.dataset.plugTerminalAddress))`;
+
   await cdp.waitFor(`${panes}.filter(r => r.surface.getScrollbackCount() > 800).length === 2`);
   await wait(500);
   const read = () => cdp.evaluate(`${panes}.map(({surface:s}) => {
@@ -499,6 +503,12 @@ async function runReplayStress(cdp) {
   await send(99);
   await cdp.waitFor(`${panes}.every(r => r.surface.core.synchronizedOutput() && !r.surface.getScrollbackCount())`);
   await cdp.evaluate(`${panes}.forEach(r => r.surface.scrollToBottom())`);
+  await setSize(cdp, 1200, 760);
+  await cdp.waitFor(`${panes}.every(r => r.surface.rows > ${after[0].rows})`);
+  await setSize(cdp, 1200, 650);
+  await cdp.waitFor(`${panes}.every(r => r.surface.rows === ${after[0].rows})`);
+  check('livePinnedWhileReplayHeld', await cdp.evaluate(`${panes}.every(r =>
+    r.surface.core.synchronizedOutput() && r.surface.getScrollState().atBottom)`));
   await send(100);
   await cdp.waitFor(`${panes}.every(r => !r.surface.core.synchronizedOutput() && r.surface.getScrollbackCount() > 800)`);
   await wait(250);
@@ -507,7 +517,7 @@ async function runReplayStress(cdp) {
 }
 
 async function runLiveStress(cdp) {
-  const term = await setupTerminal(cdp, 'live', HISTORY_FIXTURE);
+  const term = await setupTerminal(cdp, 'live', ['node', '-e', HISTORY_FIXTURE]);
   await cdp.waitFor(`(${term.surface}?.state?.joinedText || '').includes('LINE_END')`, {
     timeoutMs: 25000,
     label: 'live fixture output',
@@ -622,7 +632,7 @@ async function runLiveStress(cdp) {
 }
 
 async function runTuiStress(cdp) {
-  const term = await setupTerminal(cdp, 'tui', TUI_FIXTURE);
+  const term = await setupTerminal(cdp, 'tui', ['node', '-e', TUI_FIXTURE]);
   await cdp.waitFor(`(${term.surface}?.state?.joinedText || '').includes('TUI_HEADER')`, {
     timeoutMs: 15000,
     label: 'tui fixture frame',
@@ -689,12 +699,123 @@ async function runTuiStress(cdp) {
   await wait(150);
 }
 
+async function startCodexFixture(run, model) {
+  const exe = process.env.PLUG_TEST_CODEX_EXE;
+  if (!exe || !fs.existsSync(exe)) throw Error('Set PLUG_TEST_CODEX_EXE to a local Codex executable');
+  const profile = join(run.runDir, 'codex-profile');
+  for (const key of Object.keys(run.env)) if (/^(CODEX|OPENAI)/i.test(key)) delete run.env[key];
+  Object.assign(run.env, { CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only' });
+  fs.mkdirSync(profile);
+  const reply = Array.from({length: 1600}, (_, i) =>
+    'Message ' + String(i).padStart(4, '0') + ' test content for a much longer conversation').join('\n\n');
+  model.on('request', (req, res) => {
+    req.resume();
+    if (req.url !== '/v1/responses') return res.writeHead(404).end();
+    req.on('end', () => replyCodex(res, reply));
+  });
+  await new Promise(resolve => model.listen(0, '127.0.0.1', resolve));
+  fs.writeFileSync(join(profile, 'config.toml'), `model = "fixture-model"
+model_provider = "fixture"
+check_for_update_on_startup = false
+approval_policy = "never"
+sandbox_mode = "read-only"
+[projects.${JSON.stringify(run.workDir)}]
+trust_level = "trusted"
+[model_providers.fixture]
+name = "Plug Native Fixture"
+base_url = "http://127.0.0.1:${model.address().port}/v1"
+env_key = "PLUG_TEST_CODEX_TOKEN"
+wire_api = "responses"
+requires_openai_auth = false
+supports_websockets = false
+`);
+  return [exe, '--no-daemon', '--no-alt-screen', '-C', run.workDir, 'test'];
+}
+
+async function runCodexStress(cdp, argv) {
+  await setSize(cdp, 1200, 780);
+  const term = await setupTerminal(cdp, 'codex', argv);
+  await cdp.waitFor(`${term.surface}.state.scrollbackCount > 1500`, { timeoutMs: 30000 });
+  await cdp.evaluate(`window.__plug.dispatchAction('pane.split:right', { argv: ${JSON.stringify(argv)} })`);
+  await cdp.waitFor(`${panes}.some(r => r.address !== ${term.addr} && r.surface.getScrollbackCount() > 1500)`,
+    { timeoutMs: 30000 });
+  // Let Codex rebuild its retained suffix before choosing a row it will replay.
+  await wait(1000);
+  await setSize(cdp, 1200, 850);
+  await cdp.waitFor(`${panes}.filter(r => {
+    const n = r.surface.getScrollbackCount();
+    return n > 800 && n < 1200 && !r.surface.core.synchronizedOutput();
+  }).length === 2`);
+  await wait(500);
+  await stressDrag(cdp, 'live', 980);
+  await stressDrag(cdp, 'corner', 900);
+  await cdp.evaluate(`${panes}[0].surface.setScrollFromBottom(829.5)`);
+  await wait(200);
+  await stressDrag(cdp, 'reading', 850);
+}
+
+async function stressDrag(cdp, mode, finalHeight) {
+  const live = mode !== 'reading';
+  await cdp.evaluate(`window.dragProbes = ${panes}.map((record, i) => {
+    const s = record.surface, el = s.element;
+    const sample = () => {
+      const box = el.getBoundingClientRect();
+      const marker = [...el.querySelectorAll('.term-row')].find(row =>
+        row.getBoundingClientRect().bottom > box.top + 1 && row.textContent.includes('Message '));
+      return { top: el.scrollTop, gap: el.scrollHeight - el.clientHeight - el.scrollTop,
+        line: marker?.textContent.trim(), offset: marker?.getBoundingClientRect().top - box.top,
+        history: s.getScrollbackCount(), rows: s.rows, sent: record.lastSentRows };
+    };
+    const before = sample();
+    const stats = { before, peak: before.history, samples: 0, changes: 0 };
+    let last = before.rows;
+    const observe = () => {
+      const v = sample();
+      stats.samples++;
+      if (v.rows !== last) stats.changes++;
+      last = v.rows;
+      stats.peak = Math.max(stats.peak, v.history);
+      const held = ${live} || i === 1
+        ? v.gap <= 1
+        : v.top > 0 && v.line === before.line && Math.abs(v.offset - before.offset) <= 1;
+      if (!held) stats.firstFailure ??= v;
+    };
+    const observer = new ResizeObserver(observe);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      observe();
+      return { ...stats, after: sample() };
+    };
+  })`);
+  const start = Date.now();
+  let steps = 0;
+  while (Date.now() - start < 30000) {
+    // Flood the window with small steps, then try larger jumps paced to
+    // let the child repaint, including pauses long enough to start replay.
+    const width = mode === 'corner' ? Math.round(1200 + 150 * Math.sin(steps * 0.17)) : 1200;
+    await setSize(cdp, width, Math.round(870 + 265 * Math.sin(steps++ * (live ? 0.17 : 0.61))));
+    if (!live) await wait(Date.now() - start > 20000 && steps % 19 === 0 ? 200 : 10);
+  }
+  await setSize(cdp, 1200, finalHeight);
+  await wait(1500);
+  const results = await cdp.evaluate('window.dragProbes.map(finish => finish())');
+  const report = { steps, results };
+  evidence[mode + 'Drag'] = report;
+  check('codexSustainedResize-' + mode, results.length === 2 && results.every(r =>
+    r.changes > 300 && !r.firstFailure && r.peak <= r.before.history + r.before.rows &&
+    r.before.line && r.after.line && r.after.sent === r.after.rows && r.after.history !== r.before.history && r.after.history > 800), report);
+}
+
 async function main() {
   const run = prepareRun({ prefix: 'plug-resize-stress' });
   run.env.PLUG_BACKGROUND_TEST ??= '1';
+  const only = process.argv.slice(2);
+  const model = only.includes('--codex') ? http.createServer() : null;
   let core;
   let host;
   try {
+    const argv = model && await startCodexFixture(run, model);
     core = await startIsolatedCore(run);
     host = await launchApp(run, { testMode: true, windowState: join(run.runDir, 'window-state.json') });
     const { cdp } = host;
@@ -702,14 +823,15 @@ async function main() {
       timeoutMs: 20000,
       label: 'Plug stress shell',
     });
-    const only = process.argv.slice(2);
-    if (only.some((arg) => !['--history', '--live', '--tui', '--replay'].includes(arg))) {
-      throw new Error('Expected --history, --live, --tui or --replay');
+
+    if (only.some((arg) => !['--history', '--live', '--tui', '--replay', '--codex'].includes(arg))) {
+      throw new Error('Expected --history, --live, --tui, --replay or --codex');
     }
     if (!only.length || only.includes('--history')) await runHistoryStress(cdp);
     if (!only.length || only.includes('--live')) await runLiveStress(cdp);
     if (!only.length || only.includes('--tui')) await runTuiStress(cdp);
     if (!only.length || only.includes('--replay')) await runReplayStress(cdp);
+    if (argv) await runCodexStress(cdp, argv);
     const pass = Object.values(checks).every((value) => value === true);
     const report = {
       checkedAt: new Date().toISOString(),
@@ -729,6 +851,7 @@ async function main() {
     console.log('Report:', file);
     if (!pass) process.exitCode = 1;
   } finally {
+    model?.close();
     if (host) await host.close();
     if (core) stopIsolatedCore(run);
   }

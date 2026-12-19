@@ -525,13 +525,28 @@ export class TerminalManager {
     };
     surface.element.addEventListener('scroll', onViewportScroll, true);
     record.cleanup.push(() => surface.element.removeEventListener('scroll', onViewportScroll, true));
+    let pendingSize: number | undefined;
+    record.cleanup.push(() => window.clearTimeout(pendingSize));
     record.cleanup.push(
       surface.onResize((cols, rows) => {
-        if (!record.attached || record.disposed || record.streamMeta?.sizeControl) return;
+        window.clearTimeout(pendingSize);
+        const stream = record.streamMeta;
+        if (!record.attached || record.disposed || stream?.sizeControl) return;
         if (cols === record.lastSentCols && rows === record.lastSentRows) return;
-        record.lastSentCols = cols;
-        record.lastSentRows = rows;
-        void window.plug.resizeStream(address, cols, rows).catch(() => {});
+        const send = () => {
+          if (!record.attached || record.disposed || record.streamMeta !== stream) return;
+          record.lastSentCols = cols;
+          record.lastSentRows = rows;
+          void window.plug.resizeStream(address, cols, rows).catch(() => {});
+        };
+        // Fit the viewport every frame, but let window drags settle before
+        // asking the child to repaint. Repeated shrink/redraw cycles push the
+        // same screen into scrollback until they evict the reader's anchor.
+        if (surface.getScrollbackCount() > 0) {
+          pendingSize = window.setTimeout(send, 120);
+        } else {
+          send();
+        }
       }),
     );
     const onFocusIn = () => {
@@ -879,6 +894,9 @@ export class TerminalManager {
     const returning = record.receivedPaint && record.fittedMountGeneration !== record.mountGeneration;
     const deferShrink = shouldDeferFit(current, size, settled, returning);
     if (!settled && (historyReading || deferShrink)) {
+      // A large shrink can change the scroll range even while the old grid
+      // is retained. Keep live output pinned through that intermediate frame.
+      if (!returning) record.surface.resize(current.cols, current.rows);
       if (record.fitSettleTimer !== null) window.clearTimeout(record.fitSettleTimer);
       record.fitSettleTimer = window.setTimeout(
         () => {

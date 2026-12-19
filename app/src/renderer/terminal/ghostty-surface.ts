@@ -1076,6 +1076,14 @@ export class GhosttySurface {
     const el = internal.element;
     if (el.clientHeight === 0) return;
     const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+    // Chromium can clamp the old frame on growth, then deliver that scroll
+    // after a shrink but before ResizeObserver. The intermediate top no
+    // longer matches either the old pin or the current maximum. Wheel and
+    // explicit scroll requests already update readingFromBottom directly.
+    if (this.readingFromBottom === null && el.clientHeight !== this.lastViewportHeight) {
+      this.scrollToBottom();
+      return;
+    }
     const expected = this.expectedScrollTop ?? internal._programmaticScrollTop;
     this.expectedScrollTop = null;
     if (expected != null && Math.abs(el.scrollTop - expected) <= 1) return;
@@ -1717,7 +1725,11 @@ export class GhosttySurface {
     // ResizeObserver/fit runs before the frame's paint; commit the renderer setup and
     // scroll now so the old grid never paints against the new container height.
     internal._doRender?.();
-    if (following && this.readingFromBottom !== null) this.scrollToBottom();
+    // Synchronized output can hold the render while the browser has already
+    // resized the old frame. Pin that frame too, before a delayed scroll event
+    // can turn its transient gap into a history anchor.
+    if (following && (this.readingFromBottom !== null ||
+        internal.element.clientHeight !== this.lastViewportHeight)) this.scrollToBottom();
     this.scheduleVirtualRender();
   }
 
