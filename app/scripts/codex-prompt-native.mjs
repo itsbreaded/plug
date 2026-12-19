@@ -29,6 +29,8 @@ const managed = process.argv.includes('--managed');
 assert.ok(!managed || !hooks);
 assert.ok(!shared || (lifecycle && !shell && !hooks && !managed), 'Use --shared with --lifecycle alone');
 assert.ok(!(hooks || managed) || lifecycle);
+const picker = process.argv.includes('--picker');
+assert.ok(!picker || (lifecycle && !hooks && !managed && !shared));
 const checks = {};
 // Windows recovery state must be inside the current account's profile.
 const run = prepareRun({ prefix: 'plug-codex-prompt',
@@ -271,7 +273,46 @@ supports_websockets = false
       checks.separateHookSessions = true;
     }
     if (origin) invoke(['space','close','--space', origin.spaceId]);
-    await checkRecovery(pane, neighbor, open);
+    const pickerCommand = await checkRecovery(pane, neighbor, open);
+    if (picker) {
+      const { cdp } = host;
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+      invoke(['pane', 'focus', '--pane', pane.paneId]);
+      await cdp.waitFor('window.__plug.kernel.getActiveAddress() === ' + JSON.stringify(pane.terminal));
+      const text = value => invoke(['pane', 'send-text', '--pane', pane.paneId, '--text', value]);
+      const enter = () => invoke(['pane', 'send-keys', '--pane', pane.paneId, '--keys', 'enter']);
+      verifyNoDefaultEndpoint(run);
+      assert.equal(pickerCommand, 'codex --no-daemon resume');
+      text("if ($env:CODEX_HOME -eq '" + profile.replaceAll("'", "''") + "') { " + pickerCommand + " }");
+      enter();
+      const screen = record + '.surface.getState().joinedText';
+      await cdp.waitFor(`${screen}.includes('Review the fixture only') && ${screen}.includes('Review the second fixture')`,
+        { label: 'same-folder Codex picker', timeoutMs: 15000 });
+      await cdp.screenshot(join(run.screensDir, 'picker.png'));
+      text('fixture only');
+      await cdp.waitFor(`${screen}.includes('Review the fixture only') && !${screen}.includes('Review the second fixture')`,
+        { label: 'filtered older conversation' });
+      enter();
+      await cdp.waitFor(`${screen}.includes('Fixture received.') && ${screen}.includes('fixture-model')`,
+        { label: 'first conversation reopened', timeoutMs: 15000 });
+      text(followup);
+      await sleep(250);
+      enter();
+      await cdp.waitFor(`(${screen}.match(/Fixture received[.]/g) || []).length >= 2`,
+        { label: 'follow-up response in the original pane', timeoutMs: 15000 });
+      const requests = calls.filter(request => userInput(request).includes(followup));
+      assert.equal(requests.length, 1);
+      assert.ok(userInput(requests[0]).includes(payload));
+      assert.equal(userInput(requests[0]).at(-1), followup);
+      const active = invoke(['agent', 'get', '--pane', pane.paneId]);
+      assert.equal(active.terminal, pane.terminal);
+      assert.equal(active.source, 'osc7501');
+      assert.equal(active.harness, 'codex');
+      assert.ok(!userInput(requests[0]).includes(secondPrompt));
+      assert.equal(codexCoverage().liveReports, 1);
+      assert.equal(invoke(['pane', 'list']).length, 2);
+      checks.pickerResumed = true;
+    }
     if (managed) {
       verifyHook();
       checks.managedRemoval = true;
@@ -416,7 +457,7 @@ supports_websockets = false
   }
   await sleep(450);
   matchingRequests = calls.filter((request) => userInput(request).some(isPrompt) &&
-    !(hooks && userInput(request).includes(followup))).length;
+    !((hooks || picker) && userInput(request).includes(followup))).length;
   assert.equal(matchingRequests, 1, 'Expected one native request for this submitted user prompt');
   if (!diagnostic) assert.ok(intact, 'Native prompt differed from the exact payload');
 } finally {
@@ -435,9 +476,9 @@ supports_websockets = false
   await new Promise((resolve) => model.close(resolve));
   const report = lifecycle ? (shell ? 'codex-lifecycle-shell' : 'codex-lifecycle')
     : diagnostic ? 'codex-prompt-native-multiline-diagnostic' : multiline ? 'codex-prompt-native-multiline' : 'codex-prompt-native';
-  const file = writeReport(report + (inherited ? '-shared-pane' : shared ? '-shared' : titleProbe ? '-title' : ends ? '-ends' : turns ? '-turns' : hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
+  const file = writeReport(report + (picker ? '-picker' : inherited ? '-shared-pane' : shared ? '-shared' : titleProbe ? '-title' : ends ? '-ends' : turns ? '-turns' : hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
     runId: run.runId, checks, observed, intact, multiline, diagnostic,
-    acceptancePassed: Boolean((!shared || checks.sharedGuidanceSkipped) && (!managed || checks.managedRemoval) && (!hooks || checks.forkAndSwitch) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
+    acceptancePassed: Boolean((!picker || checks.pickerResumed) && (!shared || checks.sharedGuidanceSkipped) && (!managed || checks.managedRemoval) && (!hooks || checks.forkAndSwitch) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
     refusedByPolicy, version, coreId: core?.manifest.coreId, fixtureRequests: calls.length, matchingRequests,
   });
   console.log(JSON.stringify({ observed, intact, version, file, checks }));
@@ -504,7 +545,8 @@ async function checkRecovery(pane, neighbor, open) {
   const checkButton = target => `document.querySelector(${JSON.stringify('dialog[open] li button[aria-label="Check pane ' + target.terminal + '"]')})`;
   const check = checkButton(pane);
   await cdp.waitFor('!!' + check + ' && !!' + checkButton(neighbor), { label: 'two separate shell warnings' });
-  const pickerHint = check + "?.closest('li').textContent.includes('codex resume')";
+  const command = check + "?.closest('li').querySelector('code')";
+  const pickerHint = command + "?.textContent === 'codex --no-daemon resume'";
   await cdp.waitFor(pickerHint, { label: 'Codex picker at the returned shell' });
   // Only interact with the newly restored shell in this isolated core.
   const idle = read('get', pane.terminal);
@@ -536,10 +578,12 @@ async function checkRecovery(pane, neighbor, open) {
   await cdp.waitFor(pickerHint, { label: 'picker hint restored on shell return', timeoutMs: 10000 });
   assert.equal(read('get', pane.terminal).foreground?.pid, after.pid);
   checks.busyPaneGuard = true;
+  const pickerCommand = await cdp.evaluate(command + '.textContent');
   for (const width of [1280, 440]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
     await sleep(150);
     assert.equal(await cdp.evaluate("Array.from(document.querySelectorAll('dialog[open] li')).every(row => row.scrollWidth <= row.clientWidth)"), true);
+    assert.equal(await cdp.evaluate(`getComputedStyle(${command}).userSelect`), 'all');
     await cdp.screenshot(join(run.screensDir, 'recovery-' + width + '.png'));
   }
   await active(neighbor.terminal);
@@ -563,4 +607,5 @@ async function checkRecovery(pane, neighbor, open) {
   checks.restartedProgram = after.argv[0];
   checks.conversationResumed = false;
   checks.placement = true;
+  return pickerCommand;
 }

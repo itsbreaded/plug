@@ -147,7 +147,9 @@ export function recoveryStatus(world, machine, history) {
             : terminal.raw?.keep === false ? 'not_kept' : 'unknown';
       const shell = status === 'kept' && shellAfterAgent(world, terminal, history);
       const key = shell && shell !== 'busy' ? binding(world, terminal) : null;
+      const picker = shell === 'ready' && history.get(key)?.codex;
       panes.push({
+        manualCommand: picker ? 'codex --no-daemon resume' : null,
         binding: key, shellPid: key ? terminal.raw.pid : null,
         machine: doc.machine, spaceId: space.id, tabId: tab.id, paneId: node.id,
         space: space.name || space.folder || 'Untitled Space',
@@ -155,8 +157,7 @@ export function recoveryStatus(world, machine, history) {
         harness: connected && status !== 'finished' ? terminal?.status?.app || null : null,
         reason: shell === 'busy' ? 'Another process is in the foreground. Check it before resuming a conversation.'
           : shell === 'unconfirmed' ? 'A shell reopened. Check what is running before resuming a conversation.'
-          : shell && history.get(key)?.codex
-            ? 'A shell reopened. To choose your Codex conversation, run codex resume in this pane.'
+          : picker ? 'A shell reopened. Run this in the pane to choose your Codex conversation.'
           : shell ? 'A shell reopened. The previous agent is no longer reporting. Check the pane before resuming manually.'
           : !connected ? 'Reconnect to check this terminal.'
           : !terminal ? 'Waiting for the terminal list.'

@@ -97,23 +97,23 @@ it('shows the Codex picker hint only for the last observed harness in that shell
   update();
   terminal.raw.pid++;
   terminal.status = null;
-  expect(row().reason).not.toContain('codex resume');
+  expect(row().manualCommand).toBeNull();
   terminal.raw.foreground = { pid: terminal.raw.pid, name: 'PowerShell.exe', argv: ['PowerShell.exe'] };
-  expect(row().reason).toContain('codex resume');
+  expect(row().manualCommand).toBe('codex --no-daemon resume');
   terminal.raw.foreground = { pid: terminal.raw.pid + 1, name: 'node.exe' };
   expect(row()).toMatchObject({ status: 'busy', binding: null });
-  expect(row().reason).not.toContain('codex resume');
+  expect(row().manualCommand).toBeNull();
   terminal.raw.foreground = { pid: terminal.raw.pid, name: 'pwsh.exe', argv: ['pwsh', '-Command', 'other'] };
-  expect(row().reason).not.toContain('codex resume');
+  expect(row().manualCommand).toBeNull();
   terminal.raw.foreground = { pid: terminal.raw.pid, name: 'PowerShell.exe', argv: ['PowerShell.exe'] };
-  expect(row().reason).toContain('codex resume');
+  expect(row().manualCommand).toBe('codex --no-daemon resume');
   terminal.status = { app: 'codex' };
   update();
   terminal.status = { app: 'other' };
   expect(update()).toBe(true);
   terminal.status = null;
   terminal.raw.pid++;
-  expect(row().reason).not.toContain('codex resume');
+  expect(row().manualCommand).toBeNull();
 });
 
 it('rechecks the shell and placement before leaving settings, including legacy records', async () => {

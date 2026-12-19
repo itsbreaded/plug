@@ -41,6 +41,12 @@ After terminating the isolated Plug process and restarting its isolated core, on
 
 A restored Windows PowerShell can carry `-NoExit -Command` solely for core's directory tracker. The exact signature in herdr-core 0a7e36a crates/herdr-core/src/platform/windows_exec.rs (PROMPT_HOOK) is also recognized by windows_resume.rs. Ignore unrecognized command strings for picker advice, including any additional helper command. An old launcher name alone cannot distinguish an available shell from a shell running a foreground task. Foreground information is advisory and cannot authorize input. A future native Codex restart needs transcript continuity and duplicate checks before claiming conversation recovery.
 
+### Manual Codex picker
+
+2026-12-19. After building portable Plug, run `npm.cmd run test:prompt:native -- --lifecycle --picker` from app with PLUG_TEST_CODEX_EXE set as above. Repeat with --shell. Codex 0.179.0 direct mxuefxtf-315d5 and PowerShell mxuefxte-3ipvg passed. Both histories belonged to the same folder. After restart both panes returned to shells. The fixture read the selectable command from Session Restoration, checked it was exactly `codex --no-daemon resume` and ran it only inside the original disposable pane under a matching CODEX_HOME check. It searched for the older conversation, selected it and received one follow-up request with the original prompt and no neighboring prompt. Both panes remained, with one native Codex report on the first terminal. The user still selects a chat. Plug never runs the command.
+
+The command fit at 440 and 1280 pixels. A foreground Node process suppressed the hint and Check pane action until it exited. The separate recovery-list.mjs run mxuefxt1-nakqa exercised 253 rows. Remote machines, other Codex versions and automatic resume are outside these checks.
+
 ### Codex switch identity
 
 The bundled provider always returns a null session ID for OSC 7501. Inspecting that field alone cannot tell us what core observed. On Windows with Codex 0.179.0, repeat the lifecycle runs above with `--ends`. After each of /fork, /resume and /new the fixture samples the core status and title before sending the next prompt. It compares them to the ID then observed by UserPromptSubmit and checks the resulting conversation history. Both direct and PowerShell runs (mxue7mbx-jofml and mxue7mbx-vniyp) had three different target chats but only two distinct titles. The last prompt still pointed to the prior chat at every sample. Neither the title nor the status contained the full target ID with or without hyphens.

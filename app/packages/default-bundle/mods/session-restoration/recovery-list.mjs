@@ -19,6 +19,7 @@ export function RecoveryList({ ctx, panes, onCheck }) {
           alignItems:'center', borderTop:'1px solid var(--plug-border)', padding:'5px 0' }}>
         <span style=${{overflowWrap:'anywhere'}}>${pane.space} <span style=${{ color:'var(--plug-muted)', marginLeft:4 }}>${pane.address}</span>
           ${pane.reason || pane.harness ? html`<div className="plug-hint">${pane.reason || pane.harness + ' conversation recovery is unconfirmed.'}</div>` : null}
+          ${pane.manualCommand && html`<code style=${{display:'block', userSelect:'all', marginTop:3}}>${pane.manualCommand}</code>`}
         </span>
         ${pane.status === 'shell' && onCheck
           ? html`<button type="button" className="plug-btn" style=${{ color:state.color }}
