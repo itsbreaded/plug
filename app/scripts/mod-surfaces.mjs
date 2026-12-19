@@ -33,7 +33,9 @@ try {
       },
       panels: {
         bottom: { slot: 'workspace.bottom', render: (ctx, p) => ctx.html\`<div id="bottom" data-address=\${p.address}>Fixture bottom panel</div>\` },
-        files: { slot: 'workspace.tab', title: 'Fixture files', render: ctx => ctx.html\`<input id="plugin-tab-input" aria-label="File name" />\` },
+        files: { slot: 'workspace.tab', title: 'Fixture files', render: ctx => ctx.html\`<input id="plugin-tab-input" data-plug-pane-focus aria-label="File name" />\` },
+        tool: { slot: 'workspace.right', items: () => [{ id:'left', title:'Tool A' }, { id:'right', title:'Tool B' }],
+          render: (ctx, p) => ctx.html\`<input id="tool-input" data-item=\${p.itemId} data-plug-pane-focus aria-label="Tool item" />\` },
         review: { slot: 'workspace.overlay', title: 'Review pane', render: ctx => ctx.html\`<input id="plugin-overlay-input" className="plug-input" aria-label="Review note" placeholder="Review note" />\` },
         decoration: { slot: 'terminal.decoration', render: (ctx, p) => ctx.html\`<span className="fixture-decoration" data-address=\${p.address} style=\${{position:'absolute',right:'20px',top:'12px'}}>Fixture marker</span>\` },
       },
@@ -76,6 +78,7 @@ try {
   await wait(`window.fixture.terminal.read(${addr}).rows?.some(row => row.text.includes('PLUG_MOD_CONTENT'))`);
   assert.equal((await evaluate(`window.fixture.terminal.selection(${addr})`)).owns, false);
   assert.equal((await evaluate(`window.fixture.terminal.read(${addr}, {area:'viewport'})`)).status, 'ready');
+  await wait("[...document.querySelectorAll('.terminal-surface .term-row')].some(row => row.textContent.includes('PLUG_MOD_CONTENT'))");
   const selected = await evaluate(`(() => {
     const row = [...document.querySelectorAll('.terminal-surface .term-row')].find(row => row.textContent.includes('PLUG_MOD_CONTENT'));
     if (!row) return null;
@@ -106,6 +109,41 @@ try {
   assert.equal(editorFocus, true);
   await evaluate("document.querySelector('.plug-tab-name').closest('[role=tab]').click()");
   await wait("!document.querySelector('#plugin-tab-input')");
+  const pane = (operation, params) => evaluate(`(async () => {
+    try { return await window.__plug.kernel.automation({method:'plugin.pane.${operation}', params:${JSON.stringify(params)}}, new AbortController().signal); }
+    catch (error) { return { code: error.code, message: error.message }; }
+  })()`);
+  const workspace = (placement, contribution = 'tool', itemId) => pane('open', {owner:'surface', contribution, itemId, placement});
+  const tab = await workspace('tab', 'files');
+  assert.equal(tab.placement, 'tab', JSON.stringify(tab));
+  assert.equal(await evaluate('document.activeElement.id'), 'plugin-tab-input');
+  assert.equal((await workspace('tab', 'files')).paneId, tab.paneId);
+  assert.equal((await workspace('right', 'files')).code, 'unavailable');
+  assert.equal((await workspace('right')).code, 'unavailable');
+  const tool = await workspace('right', 'tool', 'left');
+  assert.equal(tool.placement, 'right', JSON.stringify(tool));
+  assert.equal(await evaluate('document.activeElement.dataset.item'), 'left');
+  assert.equal((await pane('close', {paneId:tab.paneId})).code, 'target_gone');
+  await evaluate("document.activeElement.blur()");
+  assert.equal((await pane('focus',{paneId:tool.paneId})).paneId, tool.paneId);
+  assert.equal(await evaluate('document.activeElement.id'), 'tool-input');
+  for (const width of [1280, 730]) {
+    await host.cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
+    await wait(`Math.abs(window.innerWidth - ${width}) <= 1 && document.querySelector('#tool-input')?.getClientRects().length`);
+    await host.cdp.screenshot(join(run.screensDir, `dock-${width}.png`));
+    assert.equal((await pane('focus', {paneId:tool.paneId})).paneId, tool.paneId);
+  }
+  await host.cdp.send('Emulation.clearDeviceMetricsOverride');
+  const zoomed = await workspace('zoomed', 'tool', 'left');
+  assert.equal(zoomed.paneId, tool.paneId);
+  assert.equal(await evaluate("!!document.querySelector('.plug-dock.expanded')"), true);
+  const other = await workspace('right', 'tool', 'right');
+  assert.notEqual(other.paneId, tool.paneId);
+  assert.equal((await pane('close', {paneId:tool.paneId})).code, 'target_gone');
+  assert.equal(await evaluate('document.activeElement.dataset.item'), 'right');
+  assert.equal((await pane('close', {paneId:other.paneId})).paneId, other.paneId);
+  assert.equal(await evaluate("!!document.querySelector('.plug-dock')"), false);
+  assert.equal((await terminal()).instanceId, original);
   await evaluate("document.querySelector('.plug-pane-header').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:300,clientY:280}))");
   await wait("!!document.querySelector('[role=menuitem]')");
   await evaluate("document.querySelector('[role=menuitem]').click()");

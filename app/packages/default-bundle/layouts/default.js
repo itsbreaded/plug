@@ -2489,7 +2489,7 @@ export default function createLayout(api) {
     </div>`;
   }
 
-  function RightDock({ view, active, expanded, expand, close, narrow }) {
+  function RightDock({ view, active, expanded, expand, close, narrow, panelRef }) {
     const [width, saveWidth] = useSavedState('plug.workspace.dockWidth', 520);
     const [preview, setPreview] = useState(null);
     const clamp = (value, parent) => Math.max(320, Math.min(value, parent.clientWidth - 260));
@@ -2518,7 +2518,7 @@ export default function createLayout(api) {
           saveWidth(clamp(dock.offsetWidth + (e.key === 'ArrowLeft' ? 24 : -24), dock.parentElement));
         }} />
       ${!view.unframed && header(null)}
-      <div className="plug-dock-body">${api.renderPluginPanels('workspace.right',
+      <div className="plug-dock-body" ref=${panelRef} tabIndex="-1">${api.renderPluginPanels('workspace.right',
         { ...activePlacement(active), dock: { expanded, expand, close, header } }, view)}</div>
     </aside>`;
   }
@@ -4229,16 +4229,36 @@ export default function createLayout(api) {
     useEffect(() => { if (dockRef && !dock) closeDock(); }, [dockRef, !!dock]);
     const selectedPlugin = selectedView?.tabKey === activeTabKey
       ? pluginTabs.find((view) => sameView(view, selectedView?.view)) : undefined;
-    const openTool = view => {
-      setSelectedView(null);
-      if (tools.includes(view)) {
-        if (sameView(view, dock)) closeDock();
-        else { setDock(view); expand(false); }
-      } else {
+    const panelRef = useRef(null);
+    const panel = dock || selectedPlugin;
+    const paneId = useMemo(() => panel ? 'workspace-' + crypto.randomUUID() : null,
+      [panel?.pluginId, panel?.contributionId, panel?.itemId, !!dock, selectedPlugin && activeTabKey]);
+    const closeTool = () => { setSelectedView(null); closeDock(); };
+    const showTool = (view, placement) => {
+      if (placement === 'tab') {
         closeDock();
-        if (!sameView(view, selectedPlugin)) setSelectedView({view, tabKey:activeTabKey});
+        if (!sameView(view, selectedPlugin)) setSelectedView({ view, tabKey: activeTabKey });
+      } else {
+        setSelectedView(null);
+        setDock(view);
+        expand(placement === 'zoomed');
       }
     };
+    const openTool = view => {
+      if (sameView(view, panel)) closeTool();
+      else showTool(view, tools.includes(view) ? 'right' : 'tab');
+    };
+    React.useLayoutEffect(() => {
+      DefaultLayout.workspacePane = {
+        current: panel && panelRef.current ? {
+          paneId, view: panel, element: panelRef.current,
+          placement: dock ? (expanded ? 'zoomed' : 'right') : 'tab',
+        } : undefined,
+        open: showTool,
+        close: closeTool,
+      };
+      return () => { delete DefaultLayout.workspacePane; };
+    });
     const searchTool = tools.find(view => view.searchIcon === 'file');
     const overlay = api.getPluginOverlay();
     const overlayViews = overlay ? api.renderPluginPanels('workspace.overlay', activePlacement(active), overlay) : [];
@@ -4459,11 +4479,11 @@ export default function createLayout(api) {
                 ${!world.connected && world.error ? html`<button type="button" className="plug-btn" onClick=${() => void api.dispatchAction('mod.reload')}>Reload mods</button>` : null}
               </div>`}
           </div>
-          ${selectedPlugin ? html`<div className="plug-plugin-tab-view" role="tabpanel">
+          ${selectedPlugin ? html`<div className="plug-plugin-tab-view" role="tabpanel" ref=${panelRef} tabIndex="-1">
             ${api.renderPluginPanels('workspace.tab', activePlacement(active), selectedPlugin)}
           </div>` : null}
           </div>
-          ${dock && html`<${RightDock} view=${dock} narrow=${narrow} active=${active} expanded=${expanded} expand=${expand} close=${closeDock} />`}
+          ${dock && html`<${RightDock} panelRef=${panelRef} view=${dock} narrow=${narrow} active=${active} expanded=${expanded} expand=${expand} close=${closeDock} />`}
           </div>
           ${bottom.length ? html`<details className="plug-plugin-bottom" open><summary>Plugin panels</summary>
             <div className="plug-plugin-bottom-content">${bottom}</div>

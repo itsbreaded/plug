@@ -236,6 +236,10 @@ turns off and retire the whole suite on unload. See [Jira](packages/default-bund
 | `terminal.decoration` | Pointer-transparent layer next to each terminal; placement carries the address and pane ID |
 | `agent.activity` | One display-only provider per contribution. Render a component that publishes observations in an effect and returns no UI. |
 
+Mark the preferred keyboard destination in a tab or dock with `data-plug-pane-focus`. The default Layout focuses the panel container when no destination is marked and preserves focus already inside the panel.
+
+To support [plugin pane automation](AUTOMATION.md#plugin-panes), a Layout can expose `Component.workspacePane` while mounted. Provide synchronous `open(view, placement)` and `close()` methods and publish `current` after each render. An open panel supplies `{ view, paneId, placement, element }` with a unique ID per opening and a focusable container. Keep the ID when expanding a dock. Clear `current` on dismissal and remove the provider on unmount. Plug checks the declared slot and requested item before opening.
+
 Set `searchIcon: "file"` on a `workspace.right` panel to request a file button beside Settings. The default Layout moves the first matching tool there and keeps other tools in the toolbar.
 
 A `workspace.right` panel can supply a pure synchronous `items(ctx)` function returning
@@ -317,7 +321,7 @@ use their own lifetime. Recheck the Space before acting.
 Use ctx.views.openOverlay(id) for a workspace.overlay panel. Set unframed to true
 when the plugin supplies its own dialog, focus target, dismissal and accessible label.
 Mark one focusable destination with `data-plug-overlay-focus` inside `.plug-overlay`.
-The default Layout supplies this for framed dialogs. [Plugin pane focus](AUTOMATION.md#plugin-overlays)
+The default Layout supplies this for framed dialogs. [Plugin pane focus](AUTOMATION.md#plugin-panes)
 preserves focus inside the overlay and returns unavailable if it cannot focus a target.
 The [worktree example](packages/default-bundle/mods/git-worktrees/menu.js) uses
 ctx.api.userHome(), ctx.api.appHome(), selectSpace(key) and spaceNew({ machine, folder }).

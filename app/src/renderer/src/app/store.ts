@@ -33,7 +33,7 @@ import type {
   WorldSnapshot,
 } from '@plug/sdk';
 import type { ComponentType } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import type { AppUpdateStatus, HostOperation, PluginDiagnostic, SecretRequest } from '../../../shared/bridge';
 import { PluginHistory } from './plugin-history';
 import { AutomationError } from '../../../shared/automation-error';
@@ -75,7 +75,13 @@ export interface LayoutState {
   pluginSlots?: string[];
 }
 
+type WorkspacePlacement = 'tab' | 'right' | 'zoomed';
 type LayoutAutomation = {
+  workspacePane?: {
+    current?: { view: PluginViewRef; paneId: string; placement: WorkspacePlacement; element: HTMLElement };
+    open(view: PluginView, placement: WorkspacePlacement): void;
+    close(): void;
+  };
   paneInput?: (target: Target, rightClick: string) => boolean;
   agentView?: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => unknown;
   effectiveArrangement?: (root: LayoutNode, tabKey: string, view: LocalView) => LayoutNode;
@@ -1557,6 +1563,52 @@ export class Kernel {
     return out;
   }
 
+  private workspacePane(method: string, params: Record<string, unknown>) {
+    const layout = this.state.layout;
+    const component = layout?.Component as LayoutAutomation | undefined;
+    const workspace = component?.workspacePane;
+    const opening = method === 'plugin.pane.open';
+    const closing = method === 'plugin.pane.close';
+    const matches = (view: PluginViewRef) => view.pluginId === params.owner &&
+      view.contributionId === params.contribution && view.itemId === params.itemId;
+    if (opening) {
+      const placement = params.placement as WorkspacePlacement;
+      const slot = placement === 'tab' ? 'workspace.tab' : 'workspace.right';
+      const [panel] = this.getPluginPanels(slot, {}, {
+        pluginId: String(params.owner), contributionId: String(params.contribution), itemId: params.itemId as string | undefined,
+      });
+      if (!workspace || !layout?.pluginSlots?.includes(slot) || !panel || this.state.overlay) {
+        throw new AutomationError('unavailable', 'Workspace panel is unavailable');
+      }
+      // Read the mounted instance after the Layout commits, including its focus target.
+      flushSync(() => workspace.open(panel.view, placement));
+    }
+    const current = component?.workspacePane?.current;
+    if (!current || !current.element.isConnected ||
+        (params.paneId !== undefined ? params.paneId !== current.paneId : !matches(current.view))) {
+      if (opening) throw new AutomationError('unavailable', 'Layout did not mount the requested panel');
+      throw new AutomationError('target_gone', 'Workspace panel is not open');
+    }
+    const { view, element, paneId, placement } = current;
+    if (closing) {
+      flushSync(() => component?.workspacePane?.close());
+      if (component?.workspacePane?.current?.paneId === paneId) {
+        throw new AutomationError('unavailable', 'Layout did not close the panel');
+      }
+      if (!this.state.overlay) this.focusActiveTerminal();
+    } else {
+      if (this.state.overlay) throw new AutomationError('unavailable', 'An overlay is open');
+      if (!element.contains(document.activeElement)) {
+        const target = element.querySelector<HTMLElement>('[data-plug-pane-focus]') ?? element;
+        target.focus({ preventScroll: true });
+      }
+      if (component?.workspacePane?.current?.paneId !== paneId || !element.contains(document.activeElement)) {
+        throw new AutomationError('unavailable', 'Workspace panel could not receive focus');
+      }
+    }
+    return { owner: view.pluginId, contribution: view.contributionId, itemId: view.itemId, paneId, placement };
+  }
+
   focusPluginOverlay(): boolean {
     if (!this.getPluginOverlay()) return false;
     const target = document.querySelector('[data-plug-overlay-focus]');
@@ -1991,9 +2043,13 @@ export class Kernel {
       if (this.isPluginDisabled(id) === (method === 'plugin.enable')) await this.toggleMod('plugin', id);
       return { owner: id, enabled: !this.isPluginDisabled(id) };
     }
-    if (method === 'plugin.pane.available') return !!this.state.layout?.pluginSlots?.includes('workspace.overlay');
+    if (method === 'plugin.pane.available') return !!(this.state.layout?.pluginSlots?.includes('workspace.overlay') ||
+      (this.state.layout?.Component as LayoutAutomation)?.workspacePane);
     if (method.startsWith('plugin.pane.')) {
-      if (method === 'plugin.pane.open') {
+      const opening = method === 'plugin.pane.open';
+      if (opening) {
+        if (params.placement && params.placement !== 'overlay') return this.workspacePane(method, params);
+        if (params.itemId !== undefined) throw new AutomationError('invalid_params', 'Overlay panels have no item ID');
         const plugin = this.plugins.get(String(params.owner));
         if (!plugin || plugin.ctx.signal.aborted || !plugin.ctx.views.openOverlay(String(params.contribution))) {
           throw new AutomationError('unavailable', 'Plugin overlay is unavailable');
@@ -2002,8 +2058,9 @@ export class Kernel {
       const view = this.getPluginOverlay();
       const paneId = this.pluginPaneId;
       if (!view || !paneId || (params.paneId !== undefined ? params.paneId !== paneId :
-          params.owner !== view.pluginId || params.contribution !== view.contributionId)) {
-        throw new AutomationError('target_gone', 'Plugin overlay is not open');
+          params.owner !== view.pluginId || params.contribution !== view.contributionId || params.itemId !== undefined)) {
+        if (opening) throw new AutomationError('unavailable', 'Plugin overlay did not open');
+        return this.workspacePane(method, params);
       }
       if (method === 'plugin.pane.focus') {
         if (!this.focusPluginOverlay()) throw new AutomationError('unavailable', 'Plugin overlay has no focus target');

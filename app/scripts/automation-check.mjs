@@ -1074,7 +1074,12 @@ try {
   fs.mkdirSync(mod);
   fs.writeFileSync(join(mod, 'mod.json'), JSON.stringify({ title: 'Fixture Command' }));
   const commandSource = (value) => `export default {
-    panels:{ detail:{slot:'workspace.overlay',render(){return 'Fixture overlay'}} },
+    panels:{
+      detail:{slot:'workspace.overlay',render(){return 'Fixture overlay'}},
+      files:{slot:'workspace.tab',title:'Fixture files',render(){return 'Fixture tab'}},
+      changes:{slot:'workspace.right',items:()=>[{id:'a',title:'Change A'},{id:'b',title:'Change B'}],
+        render(ctx, p){return 'Change '+p.itemId}},
+    },
     commands: { hello: {
     title:'Hello', automation:{description:'Fixture query',target:null,effects:[],input:{type:'null'},output:{type:'object'}},
     run(){return {value:${value}}}
@@ -1161,10 +1166,36 @@ try {
   }
   assert.equal(call(byPane('close', secondOverlay.paneId)).paneId, secondOverlay.paneId);
   assert.equal(call(['ui', 'inspect']).overlay, null);
+  const localPanel = (placement, contribution, ...extra) => [
+    'plugin', 'pane', 'open', ...owner, '--placement', placement, '--contribution', contribution, ...extra,
+  ];
+  const currentPane = call(['space', 'create', '--cwd', run.workDir, '--focus']);
+  await wait(() => call(['pane', 'current', '--focused']).paneId === currentPane.paneId, 'panel host pane');
+  const localTab = call(localPanel('tab', 'files'));
+  assert.equal(localTab.placement, 'tab');
+  assert.equal(await page.evaluate("document.activeElement.classList.contains('plug-plugin-tab-view')"), true);
+  assert.equal(call(localPanel('tab', 'files')).paneId, localTab.paneId);
+  assert.equal(cli(localPanel('right', 'files')).error.code, 'unavailable');
+  assert.equal(cli(localPanel('right', 'changes')).error.code, 'unavailable');
+  assert.equal(cli(localPanel('split', 'changes')).error.code, 'invalid_params');
+  const localDock = call(localPanel('right', 'changes', '--item-id', 'a'));
+  assert.equal(localDock.itemId, 'a');
+  assert.equal(cli(byPane('close', localTab.paneId)).error.code, 'target_gone');
+  assert.equal(call(localPanel('zoomed', 'changes', '--item-id', 'a')).paneId, localDock.paneId);
+  assert.equal(await page.evaluate("!!document.querySelector('.plug-dock.expanded')"), true);
+  const nextDock = call(localPanel('right', 'changes', '--item-id', 'b'));
+  assert.notEqual(nextDock.paneId, localDock.paneId);
+  assert.equal(cli(byPane('focus', localDock.paneId)).error.code, 'target_gone');
+  assert.equal(call(byPane('focus', nextDock.paneId)).itemId, 'b');
+  assert.equal(call(['pane', 'current', '--focused']).paneId, currentPane.paneId);
+  checks.workspacePanePlacements = true;
   const thirdOverlay = call(overlay('open'));
+  assert.equal(cli(byPane('focus', nextDock.paneId)).error.code, 'unavailable');
   call(['plugin', 'disable', ...owner]);
   await wait(() => call(['ui', 'inspect']).overlay === null, 'disable retires overlay');
   assert.equal(cli(byPane('focus', thirdOverlay.paneId)).error.code, 'target_gone');
+  assert.equal(cli(byPane('close', nextDock.paneId)).error.code, 'target_gone');
+  call(['space', 'close', '--space', currentPane.spaceId]);
   checks.overlayIdentityAndFocus = true;
   assert.equal(fs.readFileSync(join(mod, 'main.js'), 'utf8'), commandSource(2));
   checks.modCommandLifecycle = true;

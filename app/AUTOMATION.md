@@ -99,14 +99,23 @@ Use `plug agent read --pane <id>` for recent output without changing focus. Add 
 
 Rows with `source: "screen"` and `fresh: false` are observations only. They cannot authorize waits, input, agent aliases or recovery. Native reports take precedence. The default Layout shows these estimates in Agents and pane and tab indicators. Hover the agent row to identify an estimate. Disabling Harness Support withdraws the estimates and leaves native reporting intact.
 
-## Plugin overlays
+## Plugin panes
 
-Use `plug plugin pane open --owner <plugin> --contribution <id> --json` for a `workspace.overlay` panel. The result includes a local `paneId`. Repeating open for the current panel returns the same ID.
+Use `plug plugin pane open --owner <plugin> --contribution <id> --json` to open a panel. Omit `--placement` for an overlay. The default Layout also supports these local placements.
 
-- `plug plugin pane focus --pane <id>` restores keyboard focus inside the open overlay.
+| Placement | Plugin slot | Result |
+| --- | --- | --- |
+| `overlay` | `workspace.overlay` | Dialog above the workspace |
+| `tab` | `workspace.tab` | Local tool covering the current tab |
+| `right` | `workspace.right` | Resizable dock, full width on narrow windows |
+| `zoomed` | `workspace.right` | Dock expanded over the workspace |
+
+Specify `--item-id <id>` for a dynamic dock item. Switching between right and zoomed keeps the current item mounted. Opening a different tab tool or dock replaces the previous workspace tool. Dismiss an overlay before opening or focusing a tool behind it. The result includes a local `paneId`. Repeating open for the current panel returns the same ID.
+
+- `plug plugin pane focus --pane <id>` restores keyboard focus inside the open panel.
 - `plug plugin pane close --pane <id>` dismisses that instance.
 
-Closing, replacing or unloading the panel retires its ID. A stale ID returns `target_gone` and leaves the current UI alone. Focus and close also accept `--owner` and `--contribution` together for the current instance. Use the ID when the panel could have reopened. These IDs are local to the window and cannot target shared terminal panes. Only overlay placement is supported. Check `plug api schema --live` for Layout support.
+Closing, replacing or unloading the panel retires its ID. A stale ID returns `target_gone` and leaves the current UI alone. Focus and close also accept `--owner` and `--contribution` together for the current instance, including `--item-id` when applicable. Use the ID when the panel could have reopened. These IDs are local to the window and cannot target shared terminal panes. Opening a panel does not launch a command or create a shared terminal split. Check `plug api schema --live` for Layout support.
 
 ## Dismissing plugin notices
 

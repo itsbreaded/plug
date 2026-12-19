@@ -26,7 +26,9 @@ const object = (properties: Record<string, Schema> = {}, required: string[] = []
   ({ type: 'object', properties, required, additionalProperties: false }) as const;
 const machine = { anyOf: [str, { type: 'null' }] } as const;
 const selectors = { machine, spaceId: str, tabId: str, paneId: str, current: bool, focused: bool };
-const pluginView = object({ owner: str, contribution: str }, ['owner', 'contribution']);
+const viewFields = { owner: str, contribution: str, itemId: str };
+const pluginView = object(viewFields, ['owner', 'contribution']);
+const openPluginView = object({ ...viewFields, placement: oneOf('overlay', 'tab', 'right', 'zoomed') }, ['owner', 'contribution']);
 const pluginPane = { anyOf: [object({ paneId: str }, ['paneId']), pluginView] };
 const agentSelectors = { ...selectors, agent: str };
 const launch = {
@@ -175,9 +177,9 @@ export const methods = {
     ...selectors, keys: { type: 'array', items: str, minItems: 1, maxItems: 256 },
   }, ['keys']), 'provider'),
   'integration.list': method('List harness startup support, live reports and tested recovery outcomes', 'read', null, object({ machine }), 'provider', resultList),
-  'plugin.pane.open': method('Open a plugin overlay contribution and return its pane ID', 'local', null, pluginView, 'renderer'),
-  'plugin.pane.focus': method('Focus an open plugin overlay by pane ID or owner and contribution', 'local', null, pluginPane, 'renderer'),
-  'plugin.pane.close': method('Close an open plugin overlay by pane ID or owner and contribution', 'local', null, pluginPane, 'renderer'),
+  'plugin.pane.open': method('Open a plugin overlay, tab or dock and return its local pane ID', 'local', null, openPluginView, 'renderer'),
+  'plugin.pane.focus': method('Focus an open plugin pane by ID or owner and contribution', 'local', null, pluginPane, 'renderer'),
+  'plugin.pane.close': method('Close an open plugin pane by ID or owner and contribution', 'local', null, pluginPane, 'renderer'),
   'events.subscribe': method('Observe a snapshot and subsequent events', 'read', null, object({ family: str, machine: selectors.machine, spaceId: str, tabId: str, paneId: str })),
   'events.wait': method('Wait for a matching future event or structure presence', 'read', null, object({
     family: str, machine: selectors.machine, spaceId: str, tabId: str, paneId: str, present: bool,
