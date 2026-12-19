@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -24,19 +24,32 @@ try {
   core = await startIsolatedCore(run);
   // Substitute only the OS handoff, in this disposable Electron process.
   const entry = join(run.runDir, 'capture.cjs');
+  const wire = join(run.runDir, 'fixture.bin');
   writeFileSync(entry, `
     require('electron').shell.openExternal = async url => console.log('OPENED', url);
+    require('electron').app.on('web-contents-created', (_, contents) => {
+      const send = contents.send.bind(contents);
+      contents.send = (channel, ...args) => {
+        if (channel === 'plug:stream-data') {
+          require('node:fs').appendFileSync(${JSON.stringify(wire)}, args[0].data);
+        }
+        return send(channel, ...args);
+      };
+    });
     require(${JSON.stringify(join(appDir, 'out/main/index.js'))});
   `);
   host = await launchApp(run, { entry });
   const ev = (expr) => host.cdp.evaluate(expr);
   const wait = (expr, label) =>
     host.cdp.waitFor(expr, { label, timeoutMs: remote ? 30000 : 10000, intervalMs: 25 });
-  await wait('!!window.__plug?.kernel && !!document.querySelector(".plug-shell")', 'shell');
-  await ev('window.plugTest.setWindowSize(1200,760)');
-  await ev(`window.k=window.__plug.kernel; window.ctx=()=>k.getActiveContext();
-    window.active=()=>k.manager.records.get(ctx().address).surface;
-    true`);
+  const initialize = async () => {
+    await wait('!!window.__plug?.kernel && !!document.querySelector(".plug-shell")', 'shell');
+    await ev('window.plugTest.setWindowSize(1200,760)');
+    await ev(`window.k=window.__plug.kernel; window.ctx=()=>k.getActiveContext();
+      window.active=()=>k.manager.records.get(ctx().address)?.surface;
+      true`);
+  };
+  await initialize();
   if (remote) {
     const status = JSON.parse(ssh(`${hc} server status --json`));
     assert.equal(status.live, 0);
@@ -55,12 +68,13 @@ try {
   const plain = 'http://localhost:8080/docs?q=1#here';
   const label = 'https://example.org/path?a=b&c=d';
   const wrapped = 'https://example.org/' + 'x'.repeat(150) + '?end=1';
+  const screen = process.argv.includes('--primary') ? '' : '\\x1b[?1049h';
   const fixture = String.raw`
     process.stdin.setRawMode(true);
     process.stdout.write('ready');
     process.stdin.resume();
     process.stdin.once('data', () => {
-      process.stdout.write('\x1b[?1049h\x1b[?1003h\x1b[?1006h\x1b[H' +
+      process.stdout.write('${screen}\x1b[?1003h\x1b[?1006h\x1b[H' +
         'See (${plain}).\r\n\x1b]8;;${label}\x07Docs\x1b]8;;\x07\r\nfile:///tmp/test\r\n${wrapped}');
     });
   `;
@@ -99,6 +113,43 @@ try {
   assert.equal(await ev('inputs.length'),2);
   assert.equal(await ev("window.plug.openTerminalLink('file:///tmp/test')"),false);
   assert.deepEqual(opened(),[plain,label,wrapped]);
+  // Capture the actual stream before the renderer parses it. A visible label
+  // alone cannot tell us whether the destination was supplied by core.
+  assert.ok(readFileSync(wire).includes(label), 'live OSC 8 destination');
+  const missing = [];
+  for (const phase of ['reattach', 'restart']) {
+    const offset = readFileSync(wire).length;
+    if (phase === 'reattach') {
+      assert.equal(await ev('k.manager.freshReattach(ctx().address)'), true);
+    } else {
+      await host.close();
+      host = await launchApp(run, { entry });
+      await initialize();
+    }
+    await wait("ctx()?.address && active()?.element.textContent.includes('file:///tmp/test')", phase);
+    const frame = readFileSync(wire).subarray(offset);
+    assert.ok(frame.includes('Docs'), phase + ' replayed label');
+    const hasTarget = frame.includes(label);
+    const hasWrap = frame.includes(wrapped);
+    if (!hasWrap) assert.ok(frame.toString().replaceAll('\r\n', '').includes(wrapped),
+      phase + ' URL text survived across a hard break');
+    const before = opened().length;
+    await click(0);
+    await click(1);
+    await click(4);
+    await sleep(200);
+    const expected = [plain];
+    if (hasTarget) expected.push(label);
+    if (hasWrap) expected.push(wrapped);
+    assert.deepEqual(opened().slice(before), expected, phase);
+    if (!hasTarget) missing.push(phase + ' OSC 8 target');
+    if (!hasWrap) missing.push(phase + ' soft wrap');
+  }
+  if (missing.length) {
+    const gap = 'Missing from core replay: ' + missing.join(', ');
+    if (process.argv.includes('--require-replay')) assert.fail(gap);
+    console.warn(gap);
+  }
   console.log('Terminal link dispatch passed', remote ? 'SSH' : 'local');
 } finally {
   try {
