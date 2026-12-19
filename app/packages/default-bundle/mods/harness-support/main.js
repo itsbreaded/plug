@@ -1,6 +1,5 @@
 import programNames from './names.json' with { type: 'json' };
 import { agentName, renameAgent, startNames } from './agent-names.mjs';
-import { Guidance, prepareGuidance } from './guidance.mjs';
 import { promptAdmission, promptPolicy } from './prompt.mjs';
 
 import { activateDetection, executable, manifestCommand, screenAgents } from './screen-agents.mjs';
@@ -165,7 +164,7 @@ const windowsRecovery = {
   claude: { version: '2.1.353', versions: ['2.1.353', '2.1.352'], outcome: 'shell_only' },
 };
 
-export function startupCoverage(machine, startup, world) {
+export function integrationReports(machine, platform, world) {
   const connected = world?.connected && (machine === null ||
     world.machines.some(item => item.name === machine && item.connected));
   const counts = new Map();
@@ -175,118 +174,19 @@ export function startupCoverage(machine, startup, world) {
     if (target) counts.set(target, (counts.get(target) ?? 0) + 1);
   }
   return harnesses.map((harness) => {
-    const automatic = machine === null ? startup?.automatic?.find((item) => item.harness === harness) : null;
-    const localWindows = machine === null && startup?.platform === 'win32';
-    const test = localWindows ? windowsRecovery[harness] : null;
-    const testedWindows = localWindows && startup.cliPackaged && startup.reason !== 'harness_provider_disabled';
+    const test = machine === null && platform === 'win32' ? windowsRecovery[harness] : null;
     return {
-      machine, harness, version: automatic?.verifiedVersion ?? null,
-      versions: automatic ? automatic.verifiedVersions ?? [automatic.verifiedVersion] : [],
-      versionSource: automatic ? 'tested_launcher' : null,
-      optionalStartup: harness === 'codex' && machine === null && startup?.platform === 'win32' && startup.cliPackaged
-        ? { mechanism: 'SessionStart', testedVersion: '0.179.0', requiresReview: true,
-            script: 'resources/app/packages/default-bundle/mods/harness-support/codex-session-start.mjs',
-            launch: 'codex --no-daemon' }
-        : null,
+      machine, harness,
       liveReports: connected ? counts.get(harness) ?? 0 : null,
       recoveryTest: test ? { ...test, versions: test.versions ?? [test.version], coreVersion: '0.1.23', platform: 'win32' } : null,
-      nativeMechanism: automatic?.nativeMechanism ?? null,
-      startup: automatic ? 'direct_and_shell' : 'manual',
-      resume: automatic ? 'preserve_existing_session' : 'unverified',
-      recoveryHook: 'unmanaged',
-      reason: machine !== null ? 'remote_boundary' : automatic ? null
-        : testedWindows && harness === 'gemini' ? 'startup_hook_can_send_without_input'
-        : harness === 'codex' && startup?.cliPackaged ? 'startup_hook_requires_trust' : startup?.reason ?? 'native_context_unverified',
-      fallback: machine === null ? 'Ask the agent to run plug --skill in a local Plug terminal' : 'Use the local Plug CLI with --machine',
     };
   });
-}
-
-async function managedHook(ctx, operation) {
-  try {
-    const status = await ctx.api.action('harness.startup.coverage');
-    if (!status.cliPackaged || status.platform !== 'win32' || !status.directory)
-      return { error: 'unavailable', unsupported: true };
-    ctx.signal.throwIfAborted();
-    const result = await ctx.host.run('node', [status.directory + '/codex-hooks.mjs', operation], undefined, 5000);
-    if (!result.code) return JSON.parse(result.stdout);
-  } catch {
-    // A missing Node installation must leave the other harnesses usable.
-  }
-  return { error: 'unavailable' };
-}
-
-function hookCommand(operation, title) {
-  return {
-    title,
-    automation: {
-      method: 'integration.' + operation, description: title, target: null, effects: ['filesystem'],
-      input: { type: 'object', properties: { target: { type: 'string', minLength: 1 } },
-        required: ['target'], additionalProperties: false },
-      output: { type: 'object' },
-    },
-    run(ctx) {
-      if (ctx.args == null) {
-        ctx.views.openOverlay('startup.coverage');
-        return {};
-      }
-      if (ctx.args.target !== 'codex') return { error: 'unavailable' };
-      return managedHook(ctx, operation);
-    },
-  };
-}
-
-function CodexSetup({ ctx }) {
-  const { React, html } = ctx;
-  const [status, setStatus] = React.useState(null);
-  const [busy, setBusy] = React.useState(false);
-  React.useEffect(() => {
-    let mounted = true;
-    managedHook(ctx, 'status').then(value => { if (mounted) setStatus(value); });
-    return () => { mounted = false; };
-  }, [ctx]);
-  if (!status || status.unsupported) return null;
-  const current = status.state === 'current';
-  const update = async () => {
-    if (busy) return;
-    setBusy(true);
-    const result = await managedHook(ctx, current ? 'uninstall' : 'install');
-    setStatus({ file: status.file, ...result });
-    setBusy(false);
-  };
-  return html`<section aria-label="Codex startup" style=${{ overflowWrap:'anywhere', lineHeight:1.5 }}>
-    <strong>Codex startup</strong>
-    <div role="status">${status.error === 'conflict'
-      ? 'Review the existing hooks file. Plug left it unchanged.'
-      : status.error ? 'Check your Codex home and Node.js installation.'
-      : current ? 'Hook installed. Review it in Codex with /hooks, then start a new session with codex --no-daemon.'
-      : 'Add Plug instructions to new local sessions. Codex will ask you to review the hook.'}</div>
-    <div className="plug-hint" style=${{ userSelect:'text', margin:'4px 0 7px' }}>${status.file}</div>
-    ${!status.error && html`<button className="plug-btn" type="button" disabled=${busy} onClick=${update}>
-      ${current ? 'Remove hook' : 'Install hook'}</button>`}
-  </section>`;
-}
-
-function StartupCoverageDialog({ ctx }) {
-  const { html } = ctx;
-  return html`<div className="plug-overlay center" onMouseDown=${event => {
-    if (event.target === event.currentTarget) ctx.views.closeOverlay();
-  }}>
-    <section className="plug-modal narrow" role="dialog" aria-modal="true" aria-label="Harness startup coverage">
-      <div className="plug-modal-head"><span className="plug-modal-title">Harness startup coverage</span></div>
-      <div className="plug-modal-body">
-        <${Guidance} ctx=${ctx} coverage=${startupCoverage} setup=${CodexSetup} />
-      </div>
-      <div className="plug-modal-foot"><button className="plug-btn" data-plug-overlay-focus onClick=${ctx.views.closeOverlay}>Close</button></div>
-    </section>
-  </div>`;
 }
 
 export default {
   settings: [{ key: 'manifestUpdates', label: 'Check herdr.dev for agent detection updates', type: 'boolean', default: true }],
   async activate(ctx) {
     activateDetection(ctx);
-    await prepareGuidance(ctx);
     const stopNames = await startNames(ctx);
     const stopActivity = startActivity(ctx);
     return () => {
@@ -298,14 +198,6 @@ export default {
     activity: {
       slot: 'agent.activity',
       render: (ctx, placement) => ctx.html`<${Activity} ctx=${ctx} feed=${feeds.get(ctx)} publish=${placement.publishAgentActivity} />`,
-    },
-    guidance: {
-      slot: 'plugin.info', title: 'Startup guidance',
-      render: ctx => ctx.html`<${Guidance} ctx=${ctx} coverage=${startupCoverage} />`,
-    },
-    'startup.coverage': {
-      slot: 'workspace.overlay', unframed: true,
-      render: ctx => ctx.html`<${StartupCoverageDialog} ctx=${ctx} />`,
     },
   },
   commands: {
@@ -359,29 +251,21 @@ export default {
       },
       run: listAgents,
     },
-    'integration.install': hookCommand('install', 'Add a local startup hook for Codex review'),
-    'integration.uninstall': hookCommand('uninstall', 'Remove the unchanged Plug startup hook for Codex'),
     'integration.list': {
-      title: 'List harness startup coverage',
+      title: 'List agent integrations',
       automation: {
-        description: 'Report startup guidance, live program reports and tested recovery behavior',
+        description: 'List live agent reports and tested recovery outcomes',
         target: null, effects: [],
         input: { type: 'object', properties: { machine: { anyOf: [{ type: 'string' }, { type: 'null' }] },
-          startup: { type: 'object' } }, required: ['machine'], additionalProperties: false },
+          platform: { type: 'string' } }, required: ['machine'], additionalProperties: false },
         output: { type: 'array', items: { type: 'object' } },
       },
-      async run(ctx) {
-        if (ctx.args == null) {
-          if (!ctx.views.openOverlay('startup.coverage')) {
-            ctx.notify('Harness startup coverage', 'Run plug integration list to see coverage.', 'info');
-          }
-          return [];
-        }
-        const { machine, startup } = ctx.args;
-        if (machine !== null && !ctx.api.getState().world.machines.some((entry) => entry.name === machine)) return [];
-        const rows = startupCoverage(machine, startup, ctx.api.getState().world);
-        const codex = rows.find(row => row.harness === 'codex');
-        if (codex?.optionalStartup) codex.managedStartup = await managedHook(ctx, 'status');
+      run(ctx) {
+        const { machine = null, platform } = ctx.args ?? {};
+        const world = ctx.api.getState().world;
+        if (machine !== null && !world.machines.some(entry => entry.name === machine)) return [];
+        const rows = integrationReports(machine, platform, world);
+        if (!ctx.args) ctx.notify('Agent integrations', 'Run plug integration list to see live reports and recovery results.', 'info');
         return rows;
       },
     },

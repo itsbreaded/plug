@@ -32,8 +32,8 @@ CSS custom-property theme tokens, Vitest, Biome, and pinned dependencies.
 
 ## Languages and platform dependencies
 
-- TypeScript and TSX implement the app and SDK. JavaScript implements browser-loaded mods, startup policy, test runners, and build tooling. HTML and CSS define the UI.
-- The Windows build uses Node 26 to embed a shared console launcher for the CLI and harness shims. The named-pipe helper runs in bundled Electron and uses the prebuilt `koffi` Win32 x64 binding. Install npm optional dependencies for packaging. The build and portable app have no .NET build or runtime dependency.
+- TypeScript and TSX implement the app and SDK. JavaScript implements browser-loaded mods, test runners, and build tooling. HTML and CSS define the UI.
+- The Windows build uses Node 26 to embed the Plug console CLI. The named-pipe helper runs in bundled Electron and uses the prebuilt `koffi` Win32 x64 binding. Install npm optional dependencies for packaging. The build and portable app have no .NET build or runtime dependency.
 - The packaged Ghostty WebAssembly file is an upstream build artifact. The Rust patch under `spike/windows-terminal-engine` is historical experiment material. Neither introduces a Rust build requirement for Plug. PowerShell and Git Bash are used by Windows fixtures and shell examples.
 
 Get owner approval before introducing a new programming or scripting language. See [contributing rules](../AGENTS.md#changes).

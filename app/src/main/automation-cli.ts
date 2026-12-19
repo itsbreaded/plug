@@ -127,16 +127,11 @@ async function main() {
       params[key] = value === true || value === 'true';
     } else {
       const value = next();
-      if (key === 'target' && words[0] === 'integration') params.target = value;
-      else if (['stateLabels', 'args', 'target', 'arrangement', 'patch', 'filter', 'sort', 'cursor', 'previous'].includes(key)) {
+      if (['stateLabels', 'args', 'target', 'arrangement', 'patch', 'filter', 'sort', 'cursor', 'previous'].includes(key)) {
         try { params[key] = JSON.parse(value); }
         catch { return usage(`Expected JSON for --${option}`); }
       } else params[key] = numericFlags.has(key) ? Number(value) : key === 'machine' && value === 'local' ? null : value;
     }
-  }
-  if (words.length === 3 && words[0] === 'integration' && ['install', 'uninstall'].includes(words[1]!)) {
-    if (Object.hasOwn(params, 'target')) return usage('Duplicate integration target');
-    params.target = words.pop();
   }
   const rawCall = words[0] === 'api' && words[1] === 'call';
   const methodName = rawCall ? words[2] : words.map((word) => word.replaceAll('-', '_')).join('.');
@@ -147,7 +142,7 @@ async function main() {
   }
   if (!words.length || help) {
     if (methodName && Object.hasOwn(methods, methodName)) console.log(JSON.stringify(methods[methodName as Method], null, 2));
-    else console.log('Usage: plug [--app-home PATH] GROUP VERB [flags]\n' + Object.entries(methods).map(([name, entry]) => `${name.replaceAll('.', ' ')}  ${entry.description}`).join('\n'));
+    else console.log('Usage: plug --skill  (desktop guide)\n       plug [--app-home PATH] GROUP VERB [flags]\n' + Object.entries(methods).map(([name, entry]) => `${name.replaceAll('.', ' ')}  ${entry.description}`).join('\n'));
     return;
   }
   if (methodName === 'api.schema' && !live) { print({ v: protocol, id: '1', result: { version: protocol, methods, parity } }); return; }

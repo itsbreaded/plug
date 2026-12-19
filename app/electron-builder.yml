@@ -19,6 +19,7 @@ mac:
   icon: resources/icon.png
   extraFiles:
     - from: out/automation/bin
+      filter: ["plug", "plug.exe"]
       to: MacOS/bin
 linux:
   target: deb
@@ -29,6 +30,7 @@ linux:
   icon: resources/icon.png
   extraFiles:
     - from: out/automation/bin
+      filter: ["plug", "plug.exe"]
       to: bin
 deb:
   depends:
@@ -49,6 +51,7 @@ deb:
 win:
   extraFiles:
     - from: out/automation/bin
+      filter: ["plug", "plug.exe"]
       to: bin
   target: nsis
   icon: resources/icon.ico

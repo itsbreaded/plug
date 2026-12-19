@@ -307,8 +307,7 @@ try {
   assert.equal(offline.parity['pane.process_info'].owner, 'pane.process_info');
   assert.equal(offline.parity['pane.input.set'].owner, 'pane.input.set');
   for (const op of ['install', 'uninstall']) {
-    assert.equal(offline.methods['integration.' + op].effect, 'local');
-    assert.equal(offline.methods['integration.' + op].owner, 'provider');
+    assert.equal(offline.methods['integration.' + op], undefined);
   }
   assert.deepEqual(offline.parity, JSON.parse(fs.readFileSync(join(dist, 'resources', 'app', 'out', 'automation', 'parity.json'), 'utf8')));
   const gaps = new Map();
@@ -1043,12 +1042,8 @@ try {
   const namedAgent = ['--agent', 'reviewer-1'];
   const hookFile = join(run.env.CODEX_HOME, 'hooks.json');
   const integrations = call(['integration', 'list']);
-  assert.equal(integrations.find(row => row.harness === 'codex').managedStartup.file, hookFile);
   assert.equal(integrations.length, 25);
-  assert.equal(cli(['integration', 'install', 'codex', '--machine', 'peer']).error.code, 'invalid_params');
-  assert.equal(cli(['integration', 'install', 'unknown']).error.code, 'unavailable');
   call(['plugin', 'disable', '--owner', 'harness-support']);
-  assert.equal(cli(['integration', 'install', 'codex']).error.code, 'unavailable');
   assert.equal(fs.existsSync(hookFile), false);
   checks.integrationRefusals = true;
   assert.equal(cli(['agent', 'get', ...namedAgent]).error.code, 'unavailable');

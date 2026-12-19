@@ -240,7 +240,7 @@ export class WorldService extends EventEmitter {
   private readonly pipePath: string;
   private readonly expectedCoreId: string | null;
   private readonly automationHome?: string;
-  private readonly prepareLocalLaunch?: (argv: string[] | undefined, env: Record<string, string>) => string[] | undefined;
+  private readonly prepareLocalEnvironment?: (env: Record<string, string>) => void;
   private readonly clipboardReader: ClipboardReader;
   private client: CoreClient | null = null;
   private stopped = true;
@@ -278,14 +278,14 @@ export class WorldService extends EventEmitter {
     expectedCoreId,
     clipboardReader,
     automationHome,
-    prepareLocalLaunch,
+    prepareLocalEnvironment,
   }: {
     programNames?: ReadonlyMap<string, string>;
     pipePath: string;
     expectedCoreId?: string | null;
     clipboardReader: ClipboardReader;
     automationHome?: string;
-    prepareLocalLaunch?: (argv: string[] | undefined, env: Record<string, string>) => string[] | undefined;
+    prepareLocalEnvironment?: (env: Record<string, string>) => void;
   }) {
     super();
     this.programNames = programNames ?? new Map();
@@ -293,7 +293,7 @@ export class WorldService extends EventEmitter {
     this.expectedCoreId = expectedCoreId || null;
     this.clipboardReader = clipboardReader;
     this.automationHome = automationHome;
-    this.prepareLocalLaunch = prepareLocalLaunch;
+    this.prepareLocalEnvironment = prepareLocalEnvironment;
     this.snapshot = {
       connected: false,
       coreId: null,
@@ -1004,7 +1004,7 @@ export class WorldService extends EventEmitter {
         PLUG_SPACE_ID: labels['plug.space'],
         PLUG_TAB_ID: labels['plug.tab'],
       });
-      if (this.prepareLocalLaunch) argv = this.prepareLocalLaunch(argv, cleanEnv);
+      this.prepareLocalEnvironment?.(cleanEnv);
     }
     if (argv && argv.length) params.argv = argv;
     if (Object.keys(cleanEnv).length) params.env = cleanEnv;

@@ -5,6 +5,20 @@ description: Operate a running Plug desktop instance from a shell and extend it 
 
 # Operate Plug
 
+Use `plug` for the desktop and `hc --skill` for core terminal commands. Run `plug doctor --json` and `plug context --json` first. Confirm the intended machine and pane before changing anything. A new local terminal in development or a packaged build has PLUG_CLI and PLUG_HOME set for its own instance.
+
+## Work with spaces and tabs
+
+Inspect `plug session snapshot --json` first. Reuse the intended space when it exists. For a requested new space and tab in PowerShell, use the IDs from each result.
+
+```powershell
+$space = plug space create --name Demo --cwd "$PWD" --json | ConvertFrom-Json
+if ($LASTEXITCODE) { throw $space.error.message }
+plug tab create --space $space.result.spaceId --name Tests --cwd "$PWD" --json
+```
+
+A new space already includes a tab and terminal. Use `plug pane split --help` for split options. Ask before closing work you did not start.
+
 ## Delegate inside a core terminal
 
 Only delegate when authorized. Run `hc --skill` and `hc templates` first. Capture the parent's HC_TERMINAL_ID before launch. In PowerShell, interpolate the parent address into the task in the parent shell. Use an interactive child so Plug can display its progress. Codex requires `--no-daemon` even in templates.

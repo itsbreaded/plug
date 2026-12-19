@@ -66,7 +66,7 @@ export function observe(world, history, disabled = new Set()) {
     }
     current.add(key);
     if (terminal.state !== 'live' || keep !== true || !Number.isSafeInteger(pid) || pid <= 0) continue;
-    // Match the native aliases used by startup coverage without requiring that plugin.
+    // Match the native aliases used by Agent Detection without requiring that plugin.
     const app = terminal.status?.app;
     const agent = agentFor(app);
     if (typeof app === 'string' && app.trim() && disabled.has(agent ?? 'other')) {

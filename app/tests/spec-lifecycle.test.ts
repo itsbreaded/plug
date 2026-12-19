@@ -70,7 +70,7 @@ it('pairs product changes with evidence in the single product spec', () => {
     [/^app\/(?:skills\/import-herdr-mod\/|scripts\/workspace-tools\.mjs$)/, ['05']],
     [/^app\/(?:src\/(?:renderer\/terminal|shared)\/terminal-link\.ts|scripts\/terminal-links\.mjs)$/, ['08']],
     [/^app\/(?:src\/(?:main|shared)\/automation|scripts\/(?:automation|codex-prompt)|packages\/default-bundle\/mods\/harness-support\/prompt)/, ['10']],
-    [/^app\/(?:src\/main\/harness-startup|scripts\/harness-discovery|skills\/plug\/)/, ['11']],
+    [/^app\/(?:scripts\/(?:harness-discovery|plug-skill)|skills\/plug\/)/, ['11']],
     [/^app\/src\/renderer\/src\/terminal\/viewport-geometry/, ['09']],
     [/^app\/packages\/default-bundle\/mods\/git-worktrees\//, ['10', '12']],
   ];

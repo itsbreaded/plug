@@ -18,6 +18,4 @@ export const providerMethods = {
   'server.reload_agent_manifests': localAction('Reload harness detection manifests', {}),
   'release_notes.dismiss': localAction('Dismiss the current release notes for this version', { version: text }),
   'product_announcement.dismiss': localAction('Dismiss the current announcement by version and ID', { version: text, id: text }),
-  'integration.install': localAction('Add a local startup hook for Codex review', { target: text }),
-  'integration.uninstall': localAction('Remove the unchanged Plug startup hook for Codex', { target: text }),
 };

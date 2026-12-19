@@ -9,7 +9,7 @@
     "packages/*"
   ],
   "scripts": {
-    "predev": "node scripts/build-files-git.mjs && node scripts/build-detection.mjs",
+    "predev": "node scripts/build-files-git.mjs && node scripts/build-detection.mjs && node scripts/build-automation-pipe.mjs",
     "prebuild": "node scripts/build-files-git.mjs && node scripts/build-detection.mjs",
     "pretest:files-git": "node scripts/build-files-git.mjs",
     "test:files-git:ssh": "node scripts/files-git-ssh.mjs",
@@ -52,7 +52,7 @@
     "prepare:wasm": "node scripts/copy-wasm.mjs",
     "test:portable": "node scripts/portable-check.mjs",
     "test:automation": "node scripts/automation-check.mjs",
-    "test:harness-discovery": "node scripts/harness-discovery-check.mjs",
+    "test:harness-discovery": "node scripts/plug-skill.mjs && node scripts/harness-discovery-check.mjs",
     "test:prompt:native": "node scripts/codex-prompt-native.mjs",
     "dist": "npm run build && electron-builder --win nsis --x64 --publish never"
   },

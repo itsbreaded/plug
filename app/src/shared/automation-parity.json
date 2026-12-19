@@ -481,18 +481,20 @@
   },
   "integration.list": {
     "owner": "Harness provider (D-065)",
-    "status": "Partial · [seven Windows launchers, optional reviewed Codex guidance and manual fallback](research/plug-app-verification.md#startup-guidance)",
-    "check": "Native aliases checked separately from launcher versions and Windows recovery results. Still verify stable session identity, replaced sessions and isolated hooks."
+    "status": "Live reports and tested recovery outcomes",
+    "check": "Verify aliases and machine-scoped counts with harness-reports.mjs."
   },
   "integration.install": {
-    "owner": "Harness provider (D-065)",
-    "status": "Partial · Windows Codex startup guidance only",
-    "check": "Disposable hooks.json, idempotent install, foreign hooks, conflicting edits and Codex review. Other targets unavailable."
+    "owner": "Outside Plug (D-233)",
+    "status": "Manual",
+    "unavailable": { "reason": "manual_discovery", "message": "Use plug --skill. Plug does not manage startup hooks." },
+    "check": "Use plug --skill. Plug does not install agent hooks."
   },
   "integration.uninstall": {
-    "owner": "Harness provider (D-065)",
-    "status": "Partial · Windows Codex startup guidance only",
-    "check": "Disposable hooks.json, idempotent uninstall, foreign hooks, conflicting edits and Codex review. Other targets unavailable."
+    "owner": "Outside Plug (D-233)",
+    "status": "Manual",
+    "unavailable": { "reason": "manual_discovery", "message": "Use plug --skill. Plug does not manage startup hooks." },
+    "check": "Plug does not edit agent profiles."
   },
   "plugin.link": {
     "owner": "plugin.link",

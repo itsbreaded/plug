@@ -24,8 +24,6 @@ assert.ok((await stat(join(output, `${installer}.blockmap`))).size > 0);
 const packaged = join(output, 'win-unpacked');
 const bundle = join(packaged, 'resources', 'app');
 await checkBundledMods(bundle);
-const startup = JSON.parse(await readFile(join(bundle, 'packages', 'default-bundle', 'mods', 'harness-support', 'startup.json'), 'utf8'));
-for (const path of ['bin/plug.exe', ...startup.windows.map(({ sourceExecutable }) => join('bin', 'harness', sourceExecutable))]) {
-  assert.ok((await stat(join(packaged, path))).size > 0, path);
-}
+assert.ok((await stat(join(packaged, 'bin', 'plug.exe'))).size > 0);
+await assert.rejects(stat(join(packaged, 'bin', 'harness')), { code: 'ENOENT' });
 console.log(`Verified installer, blockmap and update feed for Plug ${version}.`);

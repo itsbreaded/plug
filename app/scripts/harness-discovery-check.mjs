@@ -129,12 +129,8 @@ try {
   await openPlug();
   assert.equal(call(['context']).callerStatus, 'absent');
   assert.equal(call(['mod', 'guide']).mods, join(run.appHome, 'mods'));
-  const shim = call(['doctor']).startup.automatic.find(item => item.harness === (recovery ?? 'omp'));
-  assert.equal(shim.verifiedVersion, recovery === 'pi' ? '1.10.0' : '19.7.0');
   const integrations = call(['integration', 'list']);
   assert.equal(integrations.length, 25);
-  assert.equal(integrations.find((entry) => entry.harness === 'omp').startup, 'direct_and_shell');
-  assert.equal(integrations.find((entry) => entry.harness === 'codex').startup, 'manual');
 
   if (recovery) await checkRecovery(recovery);
   else await checkStartup(existing, userHook);
@@ -176,22 +172,21 @@ async function checkStartup(existing, userHook) {
   call(['api', 'call', 'space.create', '--stdin'], args([installed, ...options, fixturePrompt]));
   const direct = await captured(fixturePrompt);
   const directSystem = direct.filter((item) => item.role === 'system').map((item) => requestText(item.content)).join('\n');
-  assert.equal(directSystem.split(intro).length - 1, 1);
-  assert.match(directSystem, /plug --skill/);
-  checks.directNativeContext = true;
+  assert.equal(directSystem.split(intro).length - 1, 0);
+  checks.directWithoutInjection = true;
 
   const shell = 'omp -p --offline --no-tools --no-session --model plug-fixture/discovery-fixture ' +
     `'${childPrompt}'`;
   call(['api', 'call', 'space.create', '--stdin'], args(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', shell]));
   const viaShell = await captured(childPrompt);
-  assert.equal(viaShell.filter((item) => item.role === 'system').map((item) => requestText(item.content)).join('\n').split(intro).length - 1, 1);
-  checks.ordinaryShellNativeContext = true;
+  assert.equal(viaShell.filter((item) => item.role === 'system').map((item) => requestText(item.content)).join('\n').split(intro).length - 1, 0);
+  checks.shellWithoutInjection = true;
 
   const resumedPrompt = 'Continue the fixture conversation.';
   call(['api', 'call', 'space.create', '--stdin'], args([installed, ...options, '--continue', resumedPrompt]));
   const resumed = await captured(resumedPrompt);
   assert.ok(resumed.some((item) => item.role === 'user' && requestText(item.content).includes(fixturePrompt)));
-  assert.ok(JSON.stringify(resumed).split(intro).length - 1 <= 1);
+  assert.ok(JSON.stringify(resumed).split(intro).length === 1);
   checks.resumePreservesConversation = true;
 
   const appendedPrompt = 'Check my preexisting fixture instructions.';
@@ -203,17 +198,17 @@ async function checkStartup(existing, userHook) {
   assert.ok(!preexistingSystem.includes(intro));
   checks.explicitUserGuidancePreserved = true;
 
-  const launcher = join(junction, 'bin', 'harness', 'omp.exe');
+  assert.equal(fs.existsSync(join(junction, 'bin', 'harness')), false);
   const exactArgs = ['a b', 'a"b', '', 'café', 'trailing\\'];
   const child = 'console.log("LAUNCH_ARGV:"+JSON.stringify(process.argv.slice(1)));console.log("TTY:"+!!process.stdin.isTTY+":"+!!process.stdout.isTTY);process.stdin.setRawMode(true);process.stdin.once("data",bytes=>console.log("TTY_INPUT:"+bytes.toString("hex")));setTimeout(()=>{},8000)';
   const inherited = call(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
-    cwd: run.workDir, argv: [launcher, '--plug-native-executable', process.execPath, '-e', child, ...exactArgs], focus: true,
+    cwd: run.workDir, argv: [process.execPath, '-e', child, ...exactArgs], focus: true,
   }));
   call(['pane', 'wait-for-output', '--pane', inherited.paneId, '--match', 'LAUNCH_ARGV:' + JSON.stringify(exactArgs)]);
   call(['pane', 'wait-for-output', '--pane', inherited.paneId, '--match', 'TTY:true:true']);
   call(['pane', 'send-text', '--pane', inherited.paneId, '--text', 'x']);
   call(['pane', 'wait-for-output', '--pane', inherited.paneId, '--match', 'TTY_INPUT:78']);
-  checks.sharedLauncherPreservesArgvAndTerminal = true;
+  checks.directLaunchPreservesArgvAndTerminal = true;
   call(['space', 'close', '--space', inherited.spaceId]);
 
   const gate = join(run.workDir, 'split-ready');
@@ -274,9 +269,8 @@ async function checkRecovery(harness) {
     assert.equal(agent.source, 'osc7501');
     assert.equal(agent.pid, current(terminal).pid);
     const coverage = call(['integration', 'list']).find(row => row.harness === harness);
-    assert.equal(coverage.versionSource, 'tested_launcher');
     assert.equal(coverage.recoveryTest.outcome, 'conversation');
-    assert.equal(coverage.recoveryTest.version, coverage.version);
+    assert.equal(coverage.recoveryTest.version, harness === 'pi' ? '1.10.0' : '19.7.0');
     assert.ok(coverage.liveReports >= 1);
     assert.equal(agent.sessionId, null);
     assert.equal(agent.promptAvailable, false);
@@ -346,7 +340,7 @@ async function checkRecovery(harness) {
     }
     const messages = await checkTurn(prompt, terminal, key, false);
     assert.equal(toolCounts.get(messages), 0, 'no tools at launch');
-    assert.equal(JSON.stringify(messages).split(intro).length - 1, 1);
+    assert.equal(JSON.stringify(messages).split(intro).length - 1, 0);
     await wait(() => current(terminal).status?.state === 'done', 'native completion');
     const before = current(terminal);
     assert.equal(before.status.app, harness);

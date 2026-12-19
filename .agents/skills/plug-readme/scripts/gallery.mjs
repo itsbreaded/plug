@@ -11,7 +11,7 @@ if (run) assert.match(run, /^plug-showcase-[a-z0-9]+-[a-z0-9]+$/);
 const source = run ? join(root, 'app', '.runs', run, 'screens') : gallery;
 const readme = readFileSync(join(root, 'README.md'), 'utf8');
 assert.doesNotMatch(readme, /(?:[A-Z]:[\\/](?!\/)|file:\/\/|~[\\/]|\/(?:home|users)\/|\.runs[\\/]|--git-dir|\\\\\.\\pipe)/i);
-const scenes = ['workspace', 'machines', 'tickets', 'palette', 'plugins', 'git', 'jira', 'startup', 'recovery'];
+const scenes = ['workspace', 'machines', 'tickets', 'palette', 'plugins', 'git', 'jira', 'recovery'];
 const files = scenes.map(scene => {
   const file = scene + '.png';
   assert.ok(readme.includes('docs/screenshots/' + file), file + ' is missing from README');

@@ -708,9 +708,8 @@ export class AutomationDispatcher {
         throw new AutomationError('unavailable', 'Guarded agent prompt delivery is unavailable for this target', details);
       }
       if (method === 'integration.list') {
-        const startup = this.host('doctor', {});
         return this.renderer({ method: 'command.invoke', params: {
-          owner: 'harness-support', command: method, args: { machine: params.machine ?? null, startup },
+          owner: 'harness-support', command: method, args: { machine: params.machine ?? null, platform: process.platform },
         } }, context.signal);
       }
       if (method.startsWith('agent.')) {

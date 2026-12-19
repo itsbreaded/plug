@@ -38,7 +38,6 @@ import {
 import { WorldService } from './world-service';
 import { AutomationDispatcher } from './automation-dispatch';
 import { AutomationServer } from './automation-server';
-import { HarnessStartup } from './harness-startup';
 import { AutomationError } from '../shared/automation-error';
 import { record, type RendererCall } from '../shared/automation';
 
@@ -282,9 +281,9 @@ async function bootstrap(): Promise<void> {
   }
 
   const storage = new AppStorage({ appHome, bundledDir, runtimeHome, viewHome });
-  const harnessStartup = new HarnessStartup(path.dirname(process.execPath), path.join(bundledDir, 'mods', 'harness-support', 'startup.json'), () =>
-    !args.safeMode && !args.noBundledMods && !(storage.getSettings().disabledMods ?? []).some((id) =>
-      id === 'harness-support' || id === 'plugin:harness-support'));
+  const cliDir = app.isPackaged ? path.join(path.dirname(process.execPath), 'bin') : path.join(appRoot, 'out', 'automation', 'bin');
+  const cli = path.join(cliDir, process.platform === 'win32' ? 'plug.exe' : 'plug');
+  const cliAvailable = fs.existsSync(cli);
   const secrets = new PluginSecretsStore(path.join(profileHome, 'secrets-v1'), {
     available: async () => {
       // Linux async storage may silently fall back. Only use the OS keyring provider.
@@ -320,7 +319,16 @@ async function bootstrap(): Promise<void> {
     expectedCoreId,
     clipboardReader: () => hostClipboard.read(),
     automationHome: runtimeHome,
-    prepareLocalLaunch: (argv, env) => harnessStartup.prepare(argv, env),
+    prepareLocalEnvironment(env) {
+      env.PLUG = '1';
+      if (cliAvailable) {
+        env.PLUG_CLI = cli;
+        const key = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH';
+        if (process.platform === 'win32' || env[key]) {
+          env[key] = [cliDir, env[key] ?? process.env.PATH].filter(Boolean).join(path.delimiter);
+        }
+      }
+    },
   });
   world.setLogSink((entry) => storage.log(entry));
 
@@ -352,7 +360,7 @@ async function bootstrap(): Promise<void> {
     web.send('plug:automation:request', { id, call });
   });
   const dispatcher = new AutomationDispatcher(world, invokeRenderer, () => automation.instance, (method, params) => {
-    if (method === 'doctor') return harnessStartup.status();
+    if (method === 'doctor') return { platform: process.platform, cliAvailable, skillCommand: process.platform === 'win32' ? 'plug --skill' : '"$PLUG_CLI" --skill' };
     if (method === 'plugin.link')
       return mods.changeLink('link', String(params.path), params.disabled === true, storage.getSettings().enabledPlugins);
     if (method === 'plugin.unlink') return mods.changeLink('unlink', String(params.owner));
@@ -884,7 +892,6 @@ async function bootstrap(): Promise<void> {
         args && typeof args === 'object' && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
       logs('action', name, { args: safeArgs });
       try {
-        if (name === 'harness.startup.coverage') return harnessStartup.status();
         const result = await world.action(name, safeArgs);
         return result ?? null;
       } catch (e) {

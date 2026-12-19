@@ -5,7 +5,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { rcedit } from 'rcedit';
-import { stageWindowsLaunchers } from './windows-launchers.mjs';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const electronDir = path.join(appDir, 'node_modules', 'electron', 'dist');
@@ -53,7 +52,8 @@ fs.mkdirSync(path.join(packagedOutput, 'automation'));
 for (const file of ['pipe.cjs', 'parity.json']) {
   fs.copyFileSync(path.join(nativeOutput, file), path.join(packagedOutput, 'automation', file));
 }
-stageWindowsLaunchers(appDir, nativeOutput, path.join(outDir, 'bin'));
+fs.mkdirSync(path.join(outDir, 'bin'), { recursive: true });
+fs.copyFileSync(path.join(nativeOutput, 'bin', 'plug.exe'), path.join(outDir, 'bin', 'plug.exe'));
 for (const file of ['AUTOMATION.md', 'MODDING.md']) fs.copyFileSync(path.join(appDir, file), path.join(appRoot, file));
 fs.cpSync(path.join(appDir, 'skills'), path.join(appRoot, 'skills'), { recursive: true });
 fs.cpSync(path.join(appDir, 'packages', 'mod-template'), path.join(appRoot, 'packages', 'mod-template'), { recursive: true });

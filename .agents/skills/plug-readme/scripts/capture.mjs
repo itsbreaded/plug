@@ -54,7 +54,7 @@ const { manifest } = await startIsolatedCore(run);
 try {
   await connect('build-box', manifest);
   await connect('staging', manifest);
-  // The portable build includes the actual Windows CLI and startup launchers.
+  // The portable build includes the actual Windows CLI.
   run.versions = { electronPath: join(appDir, 'dist', 'Plug-win32-x64', 'Plug.exe') };
   host = await launchApp(run);
   const { cdp } = host;
@@ -144,18 +144,11 @@ try {
   await wait("!!q('[data-plugin-id=jira]')");
   await shot('plugins', '.settings-modal');
   await resize(1290, 1080);
-  for (const [id, name] of [['harness-support','startup'], ['session-restoration','recovery']]) {
-    await ev(`q('[data-plugin-id="${id}"] .plug-plugin-info-button').click()`);
-    await wait("!!q('dialog.plug-plugin-info[open]')");
-    if (name === 'startup') {
-      await ev("q('dialog.plug-plugin-info summary').click()");
-      await wait("q('dialog.plug-plugin-info').textContent.includes('Start a new conversation')");
-    }
-    else await wait("q('dialog.plug-plugin-info').textContent.includes('staging/')");
-    await shot(name, '.plug-plugin-info');
-    await ev("q('dialog.plug-plugin-info').close()");
-    await wait("!q('dialog.plug-plugin-info')");
-  }
+  await ev("q('[data-plugin-id=session-restoration] .plug-plugin-info-button').click()");
+  await wait("q('dialog.plug-plugin-info[open]')?.textContent.includes('staging/')");
+  await shot('recovery', '.plug-plugin-info');
+  await ev("q('dialog.plug-plugin-info').close()");
+  await wait("!q('dialog.plug-plugin-info')");
   for (const [id, title, scene] of [['git-worktrees','Git','git'], ['jira','Jira','jira']]) {
     await ev(`q('[data-plugin-id="${id}"] .plug-plugin-gear').click()`);
     const selector = `section[aria-label="${title} settings"]`;

@@ -71,7 +71,7 @@ Plug uses a Ghostty-based terminal renderer with Kitty graphics support. Zoom a 
 
 Open **Settings → Plugins** to enable, reload or disable each plugin independently. Use the gear to change its settings or the information button to see what it does. Jira is off by default.
 
-![Plug plugin settings showing Git, startup instructions, Jira and session restoration](docs/screenshots/plugins.png)
+![Plug plugin settings showing Git, agent detection, Jira and session restoration](docs/screenshots/plugins.png)
 
 ### Git
 
@@ -88,13 +88,9 @@ Connect Jira Cloud and put a ticket key in a Space or tab name. Plug checks the 
   <img src="docs/screenshots/jira.png" width="560" alt="Jira Cloud settings with a sample connection, project filters and a 15-minute refresh interval">
 </p>
 
-### Plug Startup Instructions
+### Agent Detection
 
-On Windows, give supported agents a short introduction to Plug when a new local conversation starts. They learn how to identify their pane, find commands and work with mods. Open the plugin’s information panel to preview the text and see which agents get it automatically. For manual instructions in a new local Plug terminal, run `plug --skill` on Windows or `"$PLUG_CLI" --skill` on Linux and macOS.
-
-<p align="center">
-  <img src="docs/screenshots/startup.png" width="530" alt="The startup introduction expanded above the list of supported Windows agent launchers and manual instructions">
-</p>
+Plug recognizes coding agents and displays their activity. To teach an agent how to work with spaces, tabs and panes, ask it to run `plug --skill` in a new local Plug terminal. On Linux and macOS use `"$PLUG_CLI" --skill`. For core terminal commands use `hc --skill`. The desktop guide is available in development builds too.
 
 ### Session Restoration
 

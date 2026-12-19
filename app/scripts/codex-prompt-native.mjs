@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { diagnosticSubmissionSteps, promptPolicy, submissionSteps } from '../packages/default-bundle/mods/harness-support/prompt.mjs';
 import { appDir, hcCommand, launchApp, verifyNoDefaultEndpoint, prepareRun, sleep, startIsolatedCore, stopIsolatedCore, writeReport } from './lib-run.mjs';
 
-import { introduction } from '../packages/default-bundle/mods/harness-support/introduction.mjs';
 import { reviewFixture } from './lib-codex-hooks.mjs';
 
 const exe = process.env.PLUG_TEST_CODEX_EXE;
@@ -29,10 +28,8 @@ const ends = titleProbe || process.argv.includes('--ends');
 const turns = ends || process.argv.includes('--turns');
 assert.ok(!turns || !process.argv.includes('--hooks'));
 const hooks = turns || process.argv.includes('--hooks');
-const managed = process.argv.includes('--managed');
-assert.ok(!managed || !hooks);
-assert.ok(!shared || (lifecycle && !shell && !hooks && !managed), 'Use --shared with --lifecycle alone');
-assert.ok(!(hooks || managed) || lifecycle);
+assert.ok(!shared || (lifecycle && !shell && !hooks), 'Use --shared with --lifecycle alone');
+assert.ok(!hooks || lifecycle);
 const picker = process.argv.includes('--picker');
 assert.ok(!picker || (lifecycle && !hooks && !shared));
 const checks = {};
@@ -101,7 +98,7 @@ try {
   await new Promise((resolve) => model.listen(0, '127.0.0.1', resolve));
   fs.writeFileSync(join(profile, 'config.toml'), `model = "fixture-model"
 model_provider = "fixture"
-${hooks || managed ? 'developer_instructions = "Preserve developer instructions."' : ''}
+${hooks ? 'developer_instructions = "Preserve developer instructions."' : ''}
 check_for_update_on_startup = false
 approval_policy = "never"
 sandbox_mode = "read-only"
@@ -124,7 +121,7 @@ supports_websockets = false
     packaged: lifecycle || coreSend ? join(appDir, 'dist', 'Plug-win32-x64', 'Plug.exe') : undefined });
   host = await open();
   for (let i = 0; i < 50 && !fs.existsSync(join(run.appHome, 'automation-v1.json')); i++) await sleep(100);
-  const verifyHook = (hooks || managed || shared) && await reviewFixture(run, host.cdp, invoke, exe, profile, { managed, turns, ends });
+  const verifyHook = (hooks || shared) && await reviewFixture(run, host.cdp, invoke, exe, profile, { turns, ends });
   let transport = ['--no-daemon'];
   if (shared) {
     // AF_UNIX on Windows requires a short path with an owner-only ACL.
@@ -249,11 +246,6 @@ supports_websockets = false
     state('working');
     const coverage = codexCoverage();
     assert.equal(coverage.liveReports, 1);
-    assert.equal(coverage.startup, 'manual');
-    assert.equal(coverage.optionalStartup.requiresReview, true);
-    assert.ok(version.endsWith(coverage.optionalStartup.testedVersion));
-    assert.ok(fs.existsSync(join(appDir, 'dist', 'Plug-win32-x64', coverage.optionalStartup.script)));
-    assert.equal(coverage.version, null);
     assert.equal(coverage.recoveryTest.outcome, 'shell_only');
     assert.ok(version.endsWith(coverage.recoveryTest.version));
     checks.integration = true;
@@ -283,15 +275,6 @@ supports_websockets = false
     assert.equal(codexCoverage().liveReports, 2);
     invoke(['pane', 'focus', '--pane', pane.paneId]);
     await focus(pane.terminal);
-    if (managed) {
-      for (const request of calls.filter(call => userInput(call).some(isPrompt) || userInput(call).includes(secondPrompt))) {
-        const body = JSON.stringify(request);
-        assert.ok(body.includes('Preserve fixture instructions.'));
-        assert.ok(body.includes('Preserve developer instructions.'));
-        assert.equal(body.split(introduction).length - 1, 1);
-      }
-      checks.managedGuidance = true;
-    }
     if (shared) {
       const events = fs.readFileSync(join(profile, 'events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
       assert.equal(events.length, 2);
@@ -300,10 +283,8 @@ supports_websockets = false
         assert.equal(event.source, 'startup');
         assert.equal(event.terminal, origin?.terminal);
         assert.equal(event.pane, origin?.paneId);
-        assert.equal(event.supplied, false);
       }
-      for (const request of calls) assert.ok(!JSON.stringify(request).includes(introduction));
-      checks.sharedGuidanceSkipped = true;
+      checks.sharedIdentityChecked = true;
     }
     const original = hooks && verifyHook(pane, calls.find(call => userInput(call).some(isPrompt)));
     if (hooks) {
@@ -350,18 +331,7 @@ supports_websockets = false
       assert.ok(!userInput(requests[0]).includes(secondPrompt));
       assert.equal(codexCoverage().liveReports, 1);
       assert.equal(invoke(['pane', 'list']).length, 2);
-      if (managed) {
-        const body = JSON.stringify(requests[0]);
-        assert.ok(body.includes('Preserve fixture instructions.'));
-        assert.ok(body.includes('Preserve developer instructions.'));
-        assert.equal(body.split(introduction).length - 1, 1, 'Resume should retain the original introduction once');
-        checks.managedResume = true;
-      }
       checks.pickerResumed = true;
-    }
-    if (managed) {
-      verifyHook();
-      checks.managedRemoval = true;
     }
     if (hooks) {
       const resumeById = async (session, prompt) => {
@@ -421,7 +391,6 @@ supports_websockets = false
           t.address === ${JSON.stringify(resumed.terminal)} && t.status?.state === 'done')`,
           { label: command + ' completion', timeoutMs: 20000 });
         const [call] = matches();
-        assert.equal(JSON.stringify(call).split(introduction).length - 1, turns ? 0 : 1, command);
         assert.ok(!userInput(call).includes(secondPrompt));
         return userInput(call);
       };
@@ -441,13 +410,12 @@ supports_websockets = false
           assert.equal(event.source, 'UserPromptSubmit');
           assert.equal(event.cwd, run.workDir);
           assert.equal(event.tty, false);
-          assert.equal(event.supplied, false);
         }
         assert.equal(changes[2].session, original);
         checks.switchReportedOnPrompt = true;
       } else {
-        assert.deepEqual(changes.map(event => [event.source, event.supplied]), [
-          ['resume', false], ['fork', false], ['startup', true],
+        assert.deepEqual(changes.map(event => event.source), [
+          'resume', 'fork', 'startup',
         ]);
         checks.switchReportedBySessionStart = false;
       }
@@ -486,7 +454,7 @@ supports_websockets = false
           { label: 'Codex exited after closing loaded sessions', timeoutMs: 20000 });
         const closed = ended();
         assert.deepEqual(closed.map(event => event.session).sort(), ids);
-        assert.ok(closed.every(event => event.reason === 'other' && !event.supplied));
+        assert.ok(closed.every(event => event.reason === 'other'));
         checks.sessionEndBeforeNextPrompt = false;
         checks.loadedSessionsEndedOnExit = closed.length;
       } else {
@@ -523,10 +491,10 @@ supports_websockets = false
   const report = coreSend ? 'codex-core-send-' + (template ? 'template' : shell ? 'shell' : 'direct') + (multiline ? '-multiline' : '')
     : lifecycle ? (shell ? 'codex-lifecycle-shell' : 'codex-lifecycle')
     : diagnostic ? 'codex-prompt-native-multiline-diagnostic' : multiline ? 'codex-prompt-native-multiline' : 'codex-prompt-native';
-  const file = writeReport(report + (picker && managed ? '-managed-picker' : picker ? '-picker' : inherited ? '-shared-pane' : shared ? '-shared' : titleProbe ? '-title' : ends ? '-ends' : turns ? '-turns' : hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
+  const file = writeReport(report + (picker ? '-picker' : inherited ? '-shared-pane' : shared ? '-shared' : titleProbe ? '-title' : ends ? '-ends' : turns ? '-turns' : hooks ? '-hooks' : '') + '.json', {
     runId: run.runId, checks, observed, intact, multiline, diagnostic, coreSend, shell, template,
     coreSendPassed: coreSend && Boolean((template ? checks.templateLaunched : checks.coreSendAcknowledged) && observed && intact && matchingRequests === 1),
-    acceptancePassed: Boolean(!coreSend && (!picker || checks.pickerResumed) && (!shared || checks.sharedGuidanceSkipped) && (!managed || checks.managedRemoval) && (!hooks || checks.forkAndSwitch) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
+    acceptancePassed: Boolean(!coreSend && (!picker || checks.pickerResumed) && (!shared || checks.sharedIdentityChecked) && (!hooks || checks.forkAndSwitch) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
     refusedByPolicy, version, coreId: core?.manifest.coreId, fixtureRequests: calls.length, matchingRequests,
   });
   console.log(JSON.stringify({ observed, intact, version, file, checks }));

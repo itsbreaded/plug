@@ -128,15 +128,11 @@ Use `plug command list --json` to discover owner-qualified commands and their in
 
 ## Harness coverage
 
-`plug integration list` reports each supported harness on the selected machine. `liveReports` counts live terminals reporting that program and is null when disconnected. Counts include known aliases, so an `agy` report contributes to `antigravity-cli`. Agent commands still use the original reported identity. A zero count says nothing about installation. `versionSource: "tested_launcher"` identifies the primary tested startup release in `version`. The `versions` array lists all supported startup releases for that launcher, including Claude Code 2.1.353 and 2.1.352. Manual guidance returns an empty array. Plug does not run programs to inventory installed versions.
-
-On packaged Windows builds, Gemini stays on manual guidance. The reason `startup_hook_can_send_without_input` refers to a Gemini CLI 0.74.1 probe. A SessionStart hook alone triggered a model request when stdin was empty. Plug installs no Gemini hook. Ask Gemini to run `plug --skill` in a local terminal.
-
-`resume: "preserve_existing_session"` describes how startup guidance treats a resume. It does not confirm recovery. On local Windows, `recoveryTest` records the harness and core versions tested and whether a conversation or only a shell returned. The nested `recoveryTest.versions` array covers only releases tested across a core restart. A null result means no published test for that target. No result guarantees that a particular session will resume. When a kept terminal returns to an idle shell, Session Restoration can show `codex --no-daemon resume` or `claude --resume` based on its last native report. Use Check pane and select the intended conversation yourself.
+`plug integration list` reports each supported harness on the selected machine. `liveReports` counts live terminals reporting that program and is null when disconnected. Counts include known aliases, so an `agy` report contributes to `antigravity-cli`. Agent commands still use the original reported identity. A zero count says nothing about installation. On local Windows, `recoveryTest` records the harness and core versions tested and whether a conversation or only a shell returned. The nested `recoveryTest.versions` array covers only releases tested across a core restart. A null result means no published test for that target. No result guarantees that a particular session will resume. When a kept terminal returns to an idle shell, Session Restoration can show `codex --no-daemon resume` or `claude --resume` based on its last native report. Use Check pane and select the intended conversation yourself.
 
 ### Screen detection
 
-Use `plug server agent-manifests --json` to inspect the active bundled rule versions and `plug server reload-agent-manifests` to recompile them. A failed reload keeps the previous working rules. The Harness Support plugin ships with Herdr detection rules. To replace one agent's rules, create `agent-detection/<agent>.toml` under the current Plug app home. Use the canonical ID from the manifest listing, for example `agent-detection/codex.toml`. Reload after editing or deleting the file.
+Use `plug server agent-manifests --json` to inspect the active bundled rule versions and `plug server reload-agent-manifests` to recompile them. A failed reload keeps the previous working rules. The Agent Detection plugin ships with Herdr detection rules. To replace one agent's rules, create `agent-detection/<agent>.toml` under the current Plug app home. Use the canonical ID from the manifest listing, for example `agent-detection/codex.toml`. Reload after editing or deleting the file.
 
 ```toml
 id = "codex"
@@ -149,9 +145,9 @@ region = "bottom_lines(6)"
 contains = ["Waiting for review"]
 ```
 
-An override replaces the entire rule list. Executable names and aliases stay bound to the bundled agent. The listing shows `sourceKind: "override"` when active. If a local file fails validation, Plug shows a warning and uses the last compatible cached update for that agent, then its bundled rules. Plug runs bundled, cached and local patterns with Rust regex 1.13.1 in the Harness Support worker. It applies Herdr's rule and matcher limits. Use Rust regex syntax, including Unicode classes and scoped flags. Lookaround and backreferences are unsupported. A `line_regex` sees each line without its terminator. A `regex` sees the entire selected region, including its trailing newline when present.
+An override replaces the entire rule list. Executable names and aliases stay bound to the bundled agent. The listing shows `sourceKind: "override"` when active. If a local file fails validation, Plug shows a warning and uses the last compatible cached update for that agent, then its bundled rules. Plug runs bundled, cached and local patterns with Rust regex 1.13.1 in the Agent Detection worker. It applies Herdr's rule and matcher limits. Use Rust regex syntax, including Unicode classes and scoped flags. Lookaround and backreferences are unsupported. A `line_regex` sees each line without its terminator. A `regex` sees the entire selected region, including its trailing newline when present.
 
-By default Harness Support checks the [Herdr catalog](https://herdr.dev/agent-detection/index.toml) at startup and every 30 minutes for known agents. Requests omit terminal content and reject redirects. Plug validates each file before saving it in this profile. Older versions and changes to an existing cached version are rejected. Failed downloads leave working rules in place. Disable **Check herdr.dev for agent detection updates** in the plugin settings to stop downloads and keep the cache. Isolated profiles skip automatic checks.
+By default Agent Detection checks the [Herdr catalog](https://herdr.dev/agent-detection/index.toml) at startup and every 30 minutes for known agents. Requests omit terminal content and reject redirects. Plug validates each file before saving it in this profile. Older versions and changes to an existing cached version are rejected. Failed downloads leave working rules in place. Disable **Check herdr.dev for agent detection updates** in the plugin settings to stop downloads and keep the cache. Isolated profiles skip automatic checks.
 
 Reload reads local files and the cache without contacting Herdr. Look for `sourceKind: "remote"` when cached rules are active. The listing includes `cachedRemoteVersion` even under a local override, plus `lastCheckMs` and `failedAgents` from the last saved catalog check.
 
@@ -159,7 +155,7 @@ Without a native report, `agent list`, `agent get` and `agent explain` can inspe
 
 Use `plug agent read --pane <id>` for recent output without changing focus. Add `--source visible` for the visible terminal surface. Use `plug agent focus --pane <id>` to switch to the detected pane. Both operations recheck its placement, core, peer, terminal creation time, terminal PID and foreground PID. A changed process or a new native report invalidates the estimate. These checks identify a running program and cannot distinguish two conversations inside it.
 
-Rows with `source: "screen"` and `fresh: false` are observations only. They cannot authorize waits, input, agent aliases or recovery. Native reports take precedence. The default Layout shows these estimates in Agents and pane and tab indicators. Hover the agent row to identify an estimate. Disabling Harness Support withdraws the estimates and leaves native reporting intact.
+Rows with `source: "screen"` and `fresh: false` are observations only. They cannot authorize waits, input, agent aliases or recovery. Native reports take precedence. The default Layout shows these estimates in Agents and pane and tab indicators. Hover the agent row to identify an estimate. Disabling Agent Detection withdraws the estimates and leaves native reporting intact.
 
 ## Plugin panes
 
@@ -207,29 +203,11 @@ A plugin that owns a notice can advertise a command with `automation.target` set
 
 Use the same dismissal handler as the UI. Check the current notice inside that handler and leave other overlays alone. Return `{dismissed: true}` after success. A stale response exits with code 4.
 
-## Optional Codex guidance on Windows
+## Agent discovery
 
-The portable build includes an optional [SessionStart hook](https://developers.openai.com/codex/hooks/). Start Plug with Node.js on PATH and the intended Codex home. In Search, choose **List harness startup coverage**, check the displayed file and select **Install hook**. In Codex, review the specific command with `/hooks`, then start fresh sessions with `codex --no-daemon`. Tested with Codex CLI 0.179.0. A shared daemon can inherit another terminal's environment.
+From a new local Plug terminal, run `plug --skill` for desktop commands and `hc --skill` for terminal commands. Development and packaged builds provide the CLI. On Linux and macOS use `"$PLUG_CLI" --skill`. Use `--json` for a machine-readable response. The guide works offline.
 
-The equivalent commands are `plug integration install codex` and `plug integration uninstall codex`. The API methods take `{"target":"codex"}`. These local operations use the running Plug client's `CODEX_HOME` or the account's existing `.codex` folder. Other targets are unavailable. A custom home set only in a pane does not select the client's hook file.
-
-Run `plug integration list --json` and inspect `managedStartup` on the Codex row. It reports the file and whether the exact managed entry is present. Only Codex can confirm trust. Installation and removal are repeatable. Removal leaves the configuration file in place, including an empty list when appropriate. Remove the hook before moving Plug or Node.js. A manual hook, an edited managed command, conflicting entries or invalid JSON require review. Plug does not change those files. Avoid simultaneous edits from another program while saving.
-
-For manual setup only, append this entry to the `hooks.SessionStart` array in `hooks.json` instead of installing through Plug. Preserve other entries and substitute your absolute paths. `optionalStartup.script` is relative to the portable installation. The example uses PowerShell quoting.
-
-```json
-{
-  "matcher": "startup",
-  "hooks": [{
-    "type": "command",
-    "command": "& 'C:/Program Files/nodejs/node.exe' 'C:/Plug/resources/app/packages/default-bundle/mods/harness-support/codex-session-start.mjs'"
-  }]
-}
-```
-
-Review this specific command in Codex with `/hooks`, then start a fresh session. To remove it, delete only that entry. Update the path and review the change if Plug moves. The script checks the calling pane and enabled provider with the adjacent Plug CLI. It adds the short introduction once at startup. It does not store session IDs, register recovery, or send terminal input. Use `plug --skill` when guidance is unavailable.
-
-For recovery, select the intended conversation in Codex. A terminal can host several loaded conversations. In isolated Codex 0.179.0 runs, returning to a loaded conversation skipped SessionStart. UserPromptSubmit identified it only on the next prompt. SessionEnd reported all three loaded conversations together on exit. Hook order cannot identify which conversation to reopen.
+Plug does not inject instructions, install startup hooks or modify agent profiles. If you previously installed a Plug SessionStart hook, remove its old `codex-session-start.mjs` entry in your Codex hooks file, preserving other entries.
 
 ## Agent views
 

@@ -194,7 +194,7 @@ export const methods = {
   'agent.send_keys': method('Send ordered keys to a reported agent', 'input', 'pane', object({
     ...selectors, keys: { type: 'array', items: str, minItems: 1, maxItems: 256 },
   }, ['keys']), 'provider'),
-  'integration.list': method('List harness startup support, live reports and tested recovery outcomes', 'read', null, object({ machine }), 'provider', resultList),
+  'integration.list': method('List agent integrations, live reports and tested recovery outcomes', 'read', null, object({ machine }), 'provider', resultList),
   'plugin.pane.open': method('Open a plugin overlay, tab or dock and return its local pane ID', 'local', null, openPluginView, 'renderer'),
   'plugin.pane.focus': method('Focus an open plugin pane by ID or owner and contribution', 'local', null, pluginPane, 'renderer'),
   'plugin.pane.close': method('Close an open plugin pane by ID or owner and contribution', 'local', null, pluginPane, 'renderer'),
