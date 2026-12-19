@@ -490,7 +490,7 @@ export async function mount(ctx, cx, root, placement, services) {
     },
     active: 'workspace-view',
     children: [
-      { id: 'files-git-panel', hidden: name !== 'files-git' },
+      { id: 'files-git-panel', get hidden() { return name !== 'files-git' || !!placement.panelWindow?.hidden; } },
     ],
   };
   const h = ctx.React.createElement;
@@ -582,7 +582,7 @@ export async function mount(ctx, cx, root, placement, services) {
   }
   const api = {
     checking: () => false,
-    window: () => guestWindow(placement.panelWindow?.child?.document),
+    window: () => placement.panelWindow?.hidden ? { ...guestWindow(), active: false, visible: false } : guestWindow(placement.panelWindow?.child?.document),
     panelWindow: () => placement.panelWindow,
     layout: () => placement.tree?.root ?? layout,
     spaces,

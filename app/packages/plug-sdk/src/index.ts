@@ -451,6 +451,7 @@ export interface PluginPlacement {
   dismiss?(): void;
   itemId?: string;
   dock?: {
+    hidden?: boolean;
     /** Retain the mounted panel outside the dock until it returns. */
     setDetached?(focus: (() => void) | null, restore?: boolean): void;
     expanded: boolean;
@@ -488,6 +489,8 @@ export interface PluginPanel {
   items?(ctx: PluginContext): PluginPanelItem[];
   searchIcon?: string;
   unframed?: boolean;
+  /** Keep this right dock mounted after first use while hidden. */
+  keepMounted?: boolean;
   slot?: string;
   title?: string;
   render(ctx: PluginContext, placement: PluginPlacement): unknown;
@@ -524,7 +527,7 @@ export interface ResolvedMenuAction extends MenuAction {
 }
 
 /** Public panel metadata. The Layout receives neither the loader URL nor the render callback. */
-export interface PluginView extends PluginViewRef, Pick<PluginPanel, 'searchIcon' | 'unframed'>,
+export interface PluginView extends PluginViewRef, Pick<PluginPanel, 'searchIcon' | 'unframed' | 'keepMounted'>,
   Pick<PluginPanelItem, 'title' | 'detail'> {}
 
 export interface LayoutPluginApi {

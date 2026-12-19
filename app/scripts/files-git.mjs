@@ -99,7 +99,7 @@ try {
   await palette('Toggle Expanded View');
   await wait("!document.querySelector('.plug-dock.expanded')");
   await palette('Toggle Files & Git');
-  await wait('!' + panel);
+  await wait('!' + panel + '?.checkVisibility({visibilityProperty:true})');
   await palette('Open Settings');
   const settings = select('panel-settings');
   await wait(settings + '?.contains(document.activeElement)');
@@ -137,7 +137,7 @@ try {
   await wait(interval + "?.value === '30'");
   await cdp.evaluate(select('settings-close') + '.click()');
   await palette('Toggle Files & Git');
-  await wait('!' + panel);
+  await wait('!' + panel + '?.checkVisibility({visibilityProperty:true})');
   const started = Date.now();
   await cdp.evaluate(button + '.click()');
   const tree = select('source-tree');
@@ -171,6 +171,14 @@ try {
   assert.equal(middle.row, 24);
   assert.equal(middle.gap, 0);
   assert.equal(middle.top, 4800);
+  await cdp.evaluate(button + '.click()');
+  await wait('!' + tree + '?.checkVisibility({visibilityProperty:true})');
+  await sleep(250);
+  await cdp.evaluate(button + '.click()');
+  await wait(tree + '?.checkVisibility({visibilityProperty:true})');
+  await sleep(250);
+  assert.deepEqual(await measure(), middle);
+  console.log('PASS: sidebar toggle retains source tree scroll position and visible rows');
   await cdp.evaluate(tree + '.scrollTop = ' + tree + '.scrollHeight');
   await wait(select('source-unpushed-assets/icons/351.txt'));
   const bottom = await measure();
@@ -341,6 +349,13 @@ try {
   await wait(text + "?.includes('testconst')");
   assert.equal(fs.readFileSync(file, 'utf8'), initial);
   console.log('PASS: panel palette, detached diff and unsaved draft');
+  await cdp.evaluate("window.savedEditor = " + editor + ".querySelector('.monaco-editor'); true");
+  await cdp.evaluate(button + '.click()');
+  await wait(button + ".ariaPressed === 'false' && !window.savedEditor?.checkVisibility({visibilityProperty:true})");
+  await cdp.evaluate(button + '.click()');
+  await wait('window.savedEditor?.checkVisibility({visibilityProperty:true})');
+  await wait(text + "?.includes('testconst')");
+  console.log('PASS: sidebar hide and reopen preserve the mounted editor and draft');
   const openFile = async name => {
     const back = `document.querySelector('[data-files-id="explorer-list-back"]')`;
     await wait(back);

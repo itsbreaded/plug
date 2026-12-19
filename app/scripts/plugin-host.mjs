@@ -82,7 +82,7 @@ try {
   await wait("Object.values(window.__plug.terminalStates().surfaces).some(s=>s.state.joinedText.includes('REVIEW_SENT'))");
   const tools = "__plug.kernel.getApi().getPluginViews('workspace.right').filter(v=>v.pluginId==='review')";
   const expected = [{ pluginId:'review', contributionId:'tools', itemId:'notes', title:'Notes',
-    detail:'Draft notes', searchIcon:'file', unframed:true }];
+    detail:'Draft notes', searchIcon:'file', unframed:true, keepMounted:false }];
   assert.deepEqual(await cdp.evaluate(tools), expected);
   assert.ok(await cdp.evaluate(tools + ".every(v=>!('url' in v) && !('render' in v))"));
   assert.equal(await cdp.evaluate("window.showReview()"), true);

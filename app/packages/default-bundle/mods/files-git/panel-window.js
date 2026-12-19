@@ -1,5 +1,5 @@
 // The session and its models stay in Panel. Only the rendered controls move.
-export function usePanelWindow(ctx, host, target, view) {
+export function usePanelWindow(ctx, host, target, view, hidden) {
   const { useLayoutEffect, useRef, useState } = ctx.React;
   const [child, setChild] = useState(null);
   const current = useRef(null);
@@ -57,12 +57,13 @@ export function usePanelWindow(ctx, host, target, view) {
       child?.focus();
       send(action);
     }
+    command.hidden = hidden && !child;
     host.current = command;
     if (view) for (const action of pending.current.splice(0)) send(action);
     return () => { if (host.current === command) host.current = null; };
   });
   target.panelWindow = {
-    child, detachable: !!target.dock.current?.setDetached, command: action => host.current?.(action),
+    child, hidden: hidden && !child, detachable: !!target.dock.current?.setDetached, command: action => host.current?.(action),
   };
   return child;
 }

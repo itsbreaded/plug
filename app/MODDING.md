@@ -257,6 +257,8 @@ A `workspace.right` panel can supply a pure synchronous `items(ctx)` function re
 `{id, title, detail?}` entries for separate buttons. Use stable IDs unique within the panel.
 During render, `placement.itemId` identifies the selected entry. Omit `items` for a single tool.
 The default Layout supplies `placement.dock` with `expanded`, `expand(boolean)` and `close()`.
+Set `keepMounted: true` on a `workspace.right` contribution to retain its session in the default Layout after first use. Check `placement.dock.hidden` to pause background work while the dock is hidden. A detached window may still be visible. Release resources on unmount.
+
 An unframed panel can call `placement.dock.header(extraControls)` to include the standard
 header with its own controls. Switching tools or closing the dock unmounts the panel.
 

@@ -315,6 +315,7 @@ function normalizePluginModule(raw: unknown): PluginModule {
         title: typeof panel.title === 'string' ? panel.title : undefined,
         searchIcon: typeof panel.searchIcon === 'string' ? panel.searchIcon : undefined,
         unframed: panel.unframed === true,
+        keepMounted: panel.keepMounted === true,
         items: typeof panel.items === 'function' ? panel.items as PluginPanel['items'] : undefined,
         render: panel.render as PluginPanel['render'],
       } satisfies Record<keyof PluginPanel, unknown>;
@@ -1604,6 +1605,7 @@ export class Kernel {
               title: item?.title ?? title,
               searchIcon: panel.searchIcon,
               unframed: panel.unframed,
+              keepMounted: panel.keepMounted,
             } satisfies Record<keyof PluginView, unknown>,
             url: plugin.url,
             render: () => plugin.ctx.signal.aborted ? null : panel.render(plugin.ctx, { ...placement, itemId: item?.id }),

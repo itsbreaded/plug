@@ -81,6 +81,8 @@ export const css = `
 .plug-overflow > button { overflow-wrap:anywhere; }
 .plug-work-row { position:relative; flex:1; min-height:0; display:flex; container:work / inline-size; }
 .plug-dock { position:relative; display:flex; flex-direction:column; flex:none; background:var(--plug-background); max-width:calc(100% - 260px); }
+/* Keep measured rows and editor viewports sized while a retained dock is hidden. */
+.plug-dock[inert] { position:absolute; inset:0 0 0 auto; visibility:hidden; opacity:0; pointer-events:none; }
 .plug-dock-grip { position:absolute; left:-4px; width:8px; top:0; bottom:0; z-index:8; cursor:ew-resize; touch-action:none; }
 .plug-dock-grip:focus-visible { outline:none; }
 .plug-dock-bar { display:flex; align-items:center; gap:6px; padding:5px 8px 5px 12px; background:var(--plug-chrome); border-bottom:1px solid var(--plug-border); }
@@ -2491,7 +2493,7 @@ export default function createLayout(api) {
     </div>`;
   }
 
-  function RightDock({ view, active, expanded, expand, close, narrow, panelRef, detached, setDetached }) {
+  function RightDock({ view, active, expanded, expand, close, narrow, panelRef, hidden, setDetached }) {
     const [width, saveWidth] = useSavedState('plug.workspace.dockWidth', 520);
     const [preview, setPreview] = useState(null);
     const clamp = (value, parent) => Math.max(320, Math.min(value, parent.clientWidth - 260));
@@ -2508,7 +2510,7 @@ export default function createLayout(api) {
       <button className="plug-btn small" aria-label="Close tool" title="Close tool" onClick=${close}>×</button>
     </div>`;
     return html`<aside className=${'plug-dock' + (expanded ? ' expanded' : '')} aria-label=${view.title}
-      style=${{ width: (preview ?? width) + 'px', display: detached ? 'none' : undefined }}>
+      inert=${hidden} style=${{ width: (preview ?? width) + 'px' }}>
       <div className="plug-dock-grip" role="separator" aria-orientation="vertical" aria-label="Resize tool" tabIndex="0"
         onPointerDown=${e => { if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove=${move} onPointerUp=${() => { if (preview != null) saveWidth(preview); setPreview(null); }}
@@ -2521,7 +2523,7 @@ export default function createLayout(api) {
         }} />
       ${!view.unframed && header(null)}
       <div className="plug-dock-body" ref=${panelRef} tabIndex="-1">${api.renderPluginPanels('workspace.right',
-        { ...activePlacement(active), dock: { expanded, expand, close, header, setDetached } }, view)}</div>
+        { ...activePlacement(active), dock: { expanded, expand, close, header, setDetached, hidden } }, view)}</div>
     </aside>`;
   }
 
@@ -4279,6 +4281,13 @@ export default function createLayout(api) {
       if (detached.length !== floating.length) setFloating(detached);
     }, [detached.length, floating.length]);
     const dock = dockRef && tools.find(view => sameView(view, dockRef));
+    // Retain only opted-in tools after first use. Removing the contribution releases its panel.
+    const [retained, setRetained] = useState([]);
+    const available = retained.filter(ref => tools.some(view => view.keepMounted && sameView(view, ref)));
+    useEffect(() => {
+      if (available.length !== retained.length) setRetained(available);
+    }, [available.length, retained.length]);
+    const hiddenTools = available.filter(ref => !sameView(ref, dock) && !detached.some(entry => sameView(entry.view, ref)));
     const closeDock = () => { setDock(null); expand(false); };
     useEffect(() => { if (dockRef && !dock) closeDock(); }, [dockRef, !!dock]);
     const selectedPlugin = selectedView?.tabKey === activeTabKey
@@ -4296,6 +4305,7 @@ export default function createLayout(api) {
         if (!sameView(view, selectedPlugin)) setSelectedView({ view, tabKey: activeTabKey });
       } else {
         setSelectedView(null);
+        if (view.keepMounted) setRetained(prev => prev.some(ref => sameView(ref, view)) ? prev : [...prev, view]);
         setDock(view);
         expand(placement === 'zoomed');
       }
@@ -4547,10 +4557,10 @@ export default function createLayout(api) {
             ${api.renderPluginPanels('workspace.tab', activePlacement(active), selectedPlugin)}
           </div>` : null}
           </div>
-          ${[...detached.map(entry => entry.view), ...(dock ? [dock] : [])].map(view => html`
+          ${[...hiddenTools, ...detached.map(entry => entry.view), ...(dock ? [dock] : [])].map(view => html`
             <${RightDock} key=${JSON.stringify([view.pluginId, view.contributionId, view.itemId])}
               panelRef=${view === dock ? panelRef : null} view=${view} narrow=${narrow} active=${active}
-              detached=${view !== dock} setDetached=${(focus, restore) => setDetached(view, focus, restore)}
+              hidden=${view !== dock} setDetached=${(focus, restore) => setDetached(view, focus, restore)}
               expanded=${view === dock && expanded} expand=${expand} close=${closeDock} />`)}
           </div>
           ${bottom.length ? html`<details className="plug-plugin-bottom" open><summary>Plugin panels</summary>

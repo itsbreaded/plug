@@ -81,8 +81,8 @@ export function plugin(id, views, standalone, palette = []) {
           title,
           run(ctx) {
             const action = command.slice(id.length + 1);
-            if (!host.current) {
-              if (action.startsWith('browser-')) throw Error('Open Files & Git first');
+            if (!host.current || host.current.hidden) {
+              if (!host.current && action.startsWith('browser-')) throw Error('Open Files & Git first');
               if (!ctx.views.openWorkspace(standalone) || !host.current) throw Error('Files & Git is unavailable');
               if (action === 'toggle') return host.current('focus');
             }
@@ -98,6 +98,7 @@ export function plugin(id, views, standalone, palette = []) {
           slot: standalone ? 'workspace.right' : id,
           searchIcon: 'file',
           unframed: true,
+          keepMounted: true,
           render(ctx, placement) {
             return ctx.React.createElement(Panel, { ctx, name, placement });
           },
@@ -149,7 +150,7 @@ export function viewPanel(id, start, host) {
     const [error, report] = R.useState('');
     const [view, setView] = R.useState(null);
     const target = usePlacement(R, name, placement, view, ctx.api);
-    const child = usePanelWindow(ctx, host, target, view);
+    const child = usePanelWindow(ctx, host, target, view, placement.dock?.hidden);
     ctx.api.useTheme();
     const world = ctx.api.useWorld();
     const listLimit = ctx.getSetting('listLimit');
