@@ -83,20 +83,31 @@ export function readTerminalRows(
   return { start: first, rows, truncated: first > 0 || end < totalRows };
 }
 
-// A synchronized erase of saved lines (CSI 3 J) can move even a valid
-// tracked position to row zero. The final J may arrive in its own chunk.
-function beforePossibleReplay(core: GhosttyCore, anchor: SurfaceScrollAnchor, data: Uint8Array) {
-  if (!data.includes(0x4a)) return;
+type ReadingAnchor = SurfaceScrollAnchor & { replayLines?: string[] };
+
+function captureReplayContext(core: GhosttyCore, anchor: ReadingAnchor) {
   const row = anchor.resolve()?.row;
   const history = core.getScrollbackCount();
   if (!row || row >= history || core.usingAltScreen()) return;
-  const context = readTerminalRows(core, history, 0, history + core.getRows(), { start: row, count: 3 });
+  // Include enough following text to distinguish repeated continuation rows.
+  const lines = anchor.replayLines ?? readTerminalRows(core, history, 0, history + core.getRows(), {
+    start: row, count: 12,
+  }).rows.map(line => line.text);
+  return { row, lines };
+}
+
+// A synchronized erase of saved lines (CSI 3 J) can move even a valid
+// tracked position to row zero. The final J may arrive in its own chunk.
+function beforePossibleReplay(core: GhosttyCore, anchor: ReadingAnchor, data: Uint8Array) {
+  if (!data.includes(0x4a)) return;
+  const context = captureReplayContext(core, anchor);
+  if (!context) return;
   const generation = core.synchronizedOutputGeneration();
   const synchronized = core.synchronizedOutput();
   return () => {
     if (anchor.resolve()?.row || core.usingAltScreen()) return;
     if (!synchronized && !core.synchronizedOutput() && generation === core.synchronizedOutputGeneration()) return;
-    return { row, lines: context.rows.map(line => line.text) };
+    return context;
   };
 }
 
@@ -105,17 +116,48 @@ function beforePossibleReplay(core: GhosttyCore, anchor: SurfaceScrollAnchor, da
 function findReplayedRow(core: GhosttyCore, row: number, lines: string[]): number | undefined {
   const history = core.getScrollbackCount();
   const last = history - 1;
-  if (last < 0 || !lines.some(line => line.trim())) return undefined;
-  const matches = (start: number) => lines.every((text, i) =>
-    readTerminalRows(core, history, 0, history + core.getRows(), {
-      start: start + i, count: 1,
-    }).rows[0]?.text === text);
+  const leading = lines.slice(0, 3);
+  if (last < 0 || !leading.some(line => line.trim())) return undefined;
+  const total = history + core.getRows();
+  const cache: string[] = [];
+  const lineAt = (index: number) => {
+    cache[index] ??= readTerminalRows(core, history, 0, total, { start: index, count: 1 }).rows[0]!.text;
+    return cache[index];
+  };
+  const matches = (start: number, context: string[]) => start + context.length <= total &&
+    context.every((text, i) => lineAt(start + i) === text);
   const center = Math.min(row, last);
+  let partial: number | undefined;
   for (let delta = 0; delta <= Math.max(center, last - center); delta++) {
-    if (center >= delta && matches(center - delta)) return center - delta;
-    if (delta && center + delta <= last && matches(center + delta)) return center + delta;
+    for (const start of delta ? [center - delta, center + delta] : [center]) {
+      if (start < 0 || start > last || !matches(start, leading)) continue;
+      if (matches(start, lines)) return start;
+      partial ??= start;
+    }
   }
-  return undefined;
+  // Codex redraws paragraphs with hard breaks at the new width. A tracked
+  // continuation may now start inside a row. Keep blank paragraph separators
+  // and map the matching text back to its physical row in the new grid.
+  const compact = (text: string) => text.replace(/\s+/g, '') || '\n';
+  const ends: number[] = [];
+  let text = '';
+  for (let i = 0; i < total; i++) {
+    text += compact(lineAt(i));
+    ends.push(text.length);
+  }
+  const reflowed = (context: string[]) => {
+    const needle = context.map(compact).join('');
+    let best: number | undefined;
+    let candidate = 0;
+    for (let pos = text.indexOf(needle); pos >= 0; pos = text.indexOf(needle, pos + 1)) {
+      while (ends[candidate]! <= pos) candidate++;
+      if (candidate >= history) break;
+      if (best === undefined || Math.abs(candidate - row) < Math.abs(best - row)) best = candidate;
+    }
+    return best;
+  };
+  // A changed prompt near the live end can invalidate the longer context.
+  return reflowed(lines) ?? partial ?? reflowed(leading);
 }
 
 export interface SurfaceTheme {
@@ -383,7 +425,7 @@ export class GhosttySurface {
     replay?: { row: number; lines: string[] };
   } | null = null;
   /** Keep the same cell even when a wrap continuation moves into the middle of a wider row. */
-  private readingAnchor: SurfaceScrollAnchor | null = null;
+  private readingAnchor: ReadingAnchor | null = null;
   /** Settled reading position in rows from the live end; null follows output. */
   private readingFromBottom: number | null = null;
   private lastViewportTop = 0;
@@ -779,6 +821,7 @@ export class GhosttySurface {
       const replayRow = pending.replay && this.core
         ? findReplayedRow(this.core, pending.replay.row, pending.replay.lines)
         : undefined;
+      if (pending.replay && replayRow === undefined) pending.replay = undefined;
       pending.trackedTop = this.readingAnchor
         ? (this.anchorScrollTop(this.readingAnchor, frame.rowHeight, internal.element, replayRow) ?? 0)
         : null;
@@ -855,6 +898,7 @@ export class GhosttySurface {
           return;
         }
         this.updateReadingPosition(internal, maxScrollTop);
+        if (pending?.replay && this.readingAnchor) this.readingAnchor.replayLines = pending.replay.lines;
         // Under continuous output the next RAF can already see newer core rows.
         // Check readiness at the commit boundary while both layers still agree.
         if (this.coldState === 'gated' && performance.now() - this.firstPaintStartedAt >= 250) {
@@ -1715,7 +1759,14 @@ export class GhosttySurface {
       // committed reading position, not an anchor sampled from that transient DOM.
       const fromBottom = cold ? null : this.readingFromBottom;
       if (fromBottom === null) this.clearResizeAnchor();
-      else this.resizeRestore ??= { fromBottom };
+      else {
+        // Keep the original words across repeated width changes. Sampling
+        // the start of each newly wrapped row drifts backwards on every pass.
+        if (this.readingAnchor && this.core && this.wt.cols !== cols) {
+          this.readingAnchor.replayLines ??= captureReplayContext(this.core, this.readingAnchor)?.lines;
+        }
+        this.resizeRestore ??= { fromBottom };
+      }
       this.contentVersion++;
       this.wt.resize(cols, rows);
       // Carry the follow intent into the render; WTerm's resize reads stale geometry.

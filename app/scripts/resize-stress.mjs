@@ -42,6 +42,13 @@ process.stdin.on('data', (bytes) => {
     // Hold a Codex-style history rebuild open across a real window resize.
     if (byte === 0x63) out('\x1b[?2026h\x1b[r\x1b[0m\x1b[H\x1b[2J\x1b[3J\x1b[H');
     if (byte === 0x64) out(text.slice(text.indexOf('LINE 0301')) + 'LINE_END\r\n\x1b[?2026l');
+    if (byte === 101 || byte === 102) {
+      // Simulate an application inserting newlines at its new width.
+      const body = byte === 101 ? 'one two\r\nthree\r\nfour\r\nfive' : 'one two three four five';
+      let reply = '\x1b[?2026h\x1b[H\x1b[2J\x1b[3J';
+      for (let i = 0; i < 250; i++) reply += 'LINE ' + i + '\r\n' + body + '\r\n\r\n';
+      out(reply + 'END ' + byte + '\r\n\x1b[?2026l');
+    }
   }
 });
 `;
@@ -475,7 +482,8 @@ async function runReplayStress(cdp) {
   const read = () => cdp.evaluate(`${panes}.map(({surface:s}) => {
     const top = s.element.getBoundingClientRect().top;
     const row = [...s.element.querySelectorAll('.term-row')].find(r => r.getBoundingClientRect().bottom > top + 1);
-    return {line:row?.textContent.trim(), offset:row?.getBoundingClientRect().top - top,
+    const marker = s.readText('', {area:'viewport', start:0, count:8}).rows.find(r => r.text.startsWith('LINE '));
+    return {line:row?.textContent.trim(), marker:marker?.text, offset:row?.getBoundingClientRect().top - top,
       top:s.element.scrollTop, rows:s.rows};
   })`);
   const send = byte => cdp.evaluate(`Promise.all(${panes}.map(r => window.plug.sendInput(r.address, [${byte}])))`);
@@ -533,6 +541,30 @@ async function runReplayStress(cdp) {
   })()`);
   check('liveSurvivesReversedResize', reversal.length === 2 && reversal.every(v =>
     v.tall > v.initial && v.final === v.initial && v.gap <= 1), reversal);
+  const redraw = async byte => {
+    await send(byte);
+    await cdp.waitFor(`${panes}.every(r => !r.surface.core.synchronizedOutput() &&
+      r.surface.readText('').rows.some(line => line.text === 'END ${byte}'))`);
+    await wait(100);
+  };
+  await redraw(101);
+  // Start on identical continuation rows in different paragraphs.
+  await cdp.evaluate(`${panes}.forEach(({surface:s}, i) =>
+    s.setScrollTop((6 * (100 + i * 30) + 2) * s.getCellSize()[1] + 8))`);
+  await wait(100);
+  const narrow = await read();
+  await setSize(cdp, 1600, 650);
+  await redraw(102);
+  const wide = await read();
+  await setSize(cdp, 1200, 650);
+  await redraw(101);
+  const restored = await read();
+  evidence.rewrap = { narrow, wide, restored };
+  check('horizontalHardWrapReplay', narrow.length === 2 && narrow.every((p, i) =>
+    p.line === 'three' && p.marker === 'LINE ' + (101 + i * 30) &&
+    wide[i].line === 'one two three four five' && restored[i].line === p.line &&
+    [wide[i], restored[i]].every(v => v.marker === p.marker && Math.abs(v.offset - p.offset) <= 1)),
+    evidence.rewrap);
   await cdp.evaluate("window.__plug.dispatchAction('tab.close')");
 }
 
@@ -752,7 +784,7 @@ supports_websockets = false
   return [exe, '--no-daemon', '--no-alt-screen', '-C', run.workDir, 'test'];
 }
 
-async function runCodexStress(cdp, argv) {
+async function runCodexStress(cdp, argv, horizontalOnly) {
   await setSize(cdp, 1200, 780);
   const term = await setupTerminal(cdp, 'codex', argv);
   await cdp.waitFor(`${term.surface}.state.scrollbackCount > 1500`, { timeoutMs: 30000 });
@@ -767,6 +799,14 @@ async function runCodexStress(cdp, argv) {
     return n > 800 && n < 1200 && !r.surface.core.synchronizedOutput();
   }).length === 2`);
   await wait(500);
+  await stressDrag(cdp, 'horizontal', 850);
+  // Keep a numbered paragraph in the suffix Codex replays at every width.
+  await cdp.evaluate(`${panes}[0].surface.setScrollFromBottom(252.5)`);
+  await wait(200);
+  await stressDrag(cdp, 'horizontalReading', 850);
+  if (horizontalOnly) return;
+  await cdp.evaluate(`${panes}[0].surface.scrollToBottom()`);
+  await wait(200);
   await stressDrag(cdp, 'live', 980);
   await stressDrag(cdp, 'corner', 900);
   await stressDrag(cdp, 'reversals', 980);
@@ -776,7 +816,8 @@ async function runCodexStress(cdp, argv) {
 }
 
 async function stressDrag(cdp, mode, finalHeight) {
-  const live = mode !== 'reading';
+  const live = mode !== 'reading' && mode !== 'horizontalReading';
+  const horizontal = mode.startsWith('horizontal');
   const reversals = mode === 'reversals';
   await cdp.evaluate(`window.dragProbes = ${panes}.map((record, i) => {
     const s = record.surface, el = s.element;
@@ -786,21 +827,27 @@ async function stressDrag(cdp, mode, finalHeight) {
         row.getBoundingClientRect().bottom > box.top + 1 && row.textContent.includes('Message '));
       return { top: el.scrollTop, gap: el.scrollHeight - el.clientHeight - el.scrollTop,
         line: marker?.textContent.trim(), offset: marker?.getBoundingClientRect().top - box.top,
-        history: s.getScrollbackCount(), rows: s.rows, sent: record.lastSentRows };
+        history: s.getScrollbackCount(), rows: s.rows, sent: record.lastSentRows,
+        width: el.clientWidth, height: el.clientHeight, cols: s.cols, sentCols: record.lastSentCols };
     };
     const before = sample();
-    const stats = { before, peak: before.history, samples: 0, changes: 0 };
-    let last = before.rows;
+    const stats = { before, peak: before.history, samples: 0, changes: 0, childWidths: 0 };
+    let last = before;
+    const message = v => v.line?.match(/^Message [0-9]+/)?.[0];
     const observe = () => {
       const v = sample();
       stats.samples++;
-      if (v.rows !== last) stats.changes++;
-      last = v.rows;
+      if (${horizontal} ? v.width !== last.width : v.rows !== last.rows) stats.changes++;
+      if (v.sentCols !== last.sentCols) stats.childWidths++;
+      last = v;
       stats.peak = Math.max(stats.peak, v.history);
+      const sameText = ${horizontal} ? message(before) && message(v) === message(before) : v.line === before.line;
       const held = ${live} || i === 1
         ? v.gap <= 1
-        : v.top > 0 && v.line === before.line && Math.abs(v.offset - before.offset) <= 1;
-      if (!held) stats.firstFailure ??= v;
+        : v.top > 0 && sameText && Math.abs(v.offset - before.offset) <= 1;
+      if (!held || (${horizontal} && (v.height !== before.height || v.rows !== before.rows))) {
+        stats.firstFailure ??= v;
+      }
     };
     const observer = new ResizeObserver(observe);
     observer.observe(el);
@@ -812,7 +859,14 @@ async function stressDrag(cdp, mode, finalHeight) {
   })`);
   const start = Date.now();
   let steps = 0;
-  while (Date.now() - start < (reversals ? 45000 : 30000)) {
+  while (Date.now() - start < (reversals || horizontal ? 45000 : 30000)) {
+    if (horizontal) {
+      const width = Math.round(1470 + 520 * Math.sin(steps++ * 0.116));
+      await setSize(cdp, width, finalHeight);
+      // Pause long enough for deferred history fits and the child's hard-wrapped redraw.
+      if (steps % 60 === 0) await wait(live ? 145 : 275);
+      continue;
+    }
     if (reversals) {
       // Sweep across wrapping thresholds and reverse height independently.
       // Repeated heights and pauses hit coalesced layouts during Codex replay.
@@ -837,15 +891,17 @@ async function stressDrag(cdp, mode, finalHeight) {
   // They must fit in history and return to normal at the original width.
   check('codexSustainedResize-' + mode, results.length === 2 && results.every(r =>
     r.changes > 300 && !r.firstFailure && r.peak < 2000 &&
-    (reversals ? r.after.history : r.peak) <= r.before.history + r.before.rows &&
-    r.before.line && r.after.line && r.after.sent === r.after.rows && r.after.history !== r.before.history && r.after.history > 800), report);
+    (reversals || horizontal ? r.after.history : r.peak) <= r.before.history + r.before.rows &&
+    r.before.line && r.after.line && r.after.sent === r.after.rows && r.after.history > 800 &&
+    (horizontal ? r.childWidths > 5 && r.after.cols === r.before.cols && r.after.sentCols === r.after.cols
+      : r.after.history !== r.before.history)), report);
 }
 
 async function main() {
   const run = prepareRun({ prefix: 'plug-resize-stress' });
   run.env.PLUG_BACKGROUND_TEST ??= '1';
   const only = process.argv.slice(2);
-  const model = only.includes('--codex') ? http.createServer() : null;
+  const model = only.includes('--codex') || only.includes('--horizontal') ? http.createServer() : null;
   let core;
   let host;
   try {
@@ -858,14 +914,14 @@ async function main() {
       label: 'Plug stress shell',
     });
 
-    if (only.some((arg) => !['--history', '--live', '--tui', '--replay', '--codex'].includes(arg))) {
-      throw new Error('Expected --history, --live, --tui, --replay or --codex');
+    if (only.some((arg) => !['--history', '--live', '--tui', '--replay', '--codex', '--horizontal'].includes(arg))) {
+      throw new Error('Expected --history, --live, --tui, --replay, --codex or --horizontal');
     }
     if (!only.length || only.includes('--history')) await runHistoryStress(cdp);
     if (!only.length || only.includes('--live')) await runLiveStress(cdp);
     if (!only.length || only.includes('--tui')) await runTuiStress(cdp);
     if (!only.length || only.includes('--replay')) await runReplayStress(cdp);
-    if (argv) await runCodexStress(cdp, argv);
+    if (argv) await runCodexStress(cdp, argv, !only.includes('--codex'));
     const pass = Object.values(checks).every((value) => value === true);
     const report = {
       checkedAt: new Date().toISOString(),
