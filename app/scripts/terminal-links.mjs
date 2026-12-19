@@ -16,8 +16,8 @@ const remote = process.argv.includes('--remote');
 const peer = process.argv.includes('--peer') ? prepareRun({ prefix: 'plug-link-peer' }) : null;
 assert.ok(!remote || !peer, 'Choose --peer or --remote');
 const connected = "k.getState().world.machines.some(m=>m.name==='peer' && m.connected)";
-let link, peerCore;
-const SSH_TARGET = remote ? testSshTarget() : null;
+let link, peerCore, connectRemote;
+const SSH_TARGET = remote ? testSshTarget(run) : null;
 const session = 'plug-links-' + randomUUID().slice(0, 12);
 const ssh = (command) =>
   execFileSync('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', SSH_TARGET, command], {
@@ -89,14 +89,17 @@ try {
     assert.ok(ssh(`grep -F '${socket}' /proc/net/unix`).endsWith(socket));
     started = true;
     console.log('SSH session', session, status.core.id);
-    const machine = await ev(
-      `window.plug.action('machine.add',{name:'test-remote',target: ${JSON.stringify(SSH_TARGET)},session:'${session}'})`,
-    );
-    assert.equal(machine.session, session);
-    await wait(
-      `k.getState().world.machines.some(m=>m.name==='test-remote' && m.session==='${session}' && m.connected)`,
-      'SSH machine',
-    );
+    connectRemote = async () => {
+      const machine = await ev(
+        `window.plug.action('machine.add',{name:'test-remote',target: ${JSON.stringify(SSH_TARGET)},session:'${session}'})`,
+      );
+      assert.equal(machine.session, session);
+      await wait(
+        `k.getState().world.machines.some(m=>m.name==='test-remote' && m.session==='${session}' && m.connected && m.raw.id==='${status.core.id}')`,
+        'SSH machine',
+      );
+    };
+    await connectRemote();
   }
   const plain = 'http://localhost:8080/docs?q=1#here';
   const label = 'https://example.org/path?a=b&c=d';
@@ -208,11 +211,18 @@ try {
   assert.ok(readFileSync(wire).includes(label), 'live OSC 8 destination');
   const missing = [];
   const phases = ['reattach', 'restart'];
-  if (peer) phases.push('reconnect');
+  if (peer || remote) phases.push('reconnect');
   for (const phase of phases) {
     const offset = readFileSync(wire).length;
     if (phase === 'reattach') {
       assert.equal(await ev('k.manager.freshReattach(ctx().address)'), true);
+    } else if (phase === 'reconnect' && remote) {
+      const address = await ev('ctx().address');
+      await ev("window.plug.action('machine.remove',{name:'test-remote'})");
+      await wait("!k.getState().world.machines.some(m=>m.name==='test-remote')", 'SSH removed');
+      await connectRemote();
+      await wait(`k.getState().world.terminals.some(t=>t.address===${JSON.stringify(address)})`, 'SSH terminal');
+      await ev(`k.focusTerminalAddress(${JSON.stringify(address)})`);
     } else if (phase === 'reconnect') {
       link.disconnect();
       await wait('!(' + connected + ')', 'peer disconnected');

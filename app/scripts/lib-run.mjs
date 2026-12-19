@@ -63,10 +63,19 @@ export function makeIsolatedEnv(run) {
   return env;
 }
 
-export function testSshTarget() {
+export function testSshTarget(run) {
   const target = process.env.PLUG_TEST_SSH_TARGET?.trim();
   if (!target || target.startsWith('-') || /\s/.test(target))
     throw new Error('Set PLUG_TEST_SSH_TARGET to a test SSH host alias');
+  // Git's OpenSSH resolves ~/.ssh against HOME. Use a disposable profile
+  // with absolute IdentityFile and UserKnownHostsFile paths in the fixture.
+  const config = process.env.PLUG_TEST_SSH_CONFIG;
+  if (run && config) {
+    verifyNoDefaultEndpoint(run);
+    const folder = join(run.runDir, 'home', '.ssh');
+    fs.mkdirSync(folder, { mode: 0o700 });
+    fs.copyFileSync(config, join(folder, 'config'), fs.constants.COPYFILE_EXCL);
+  }
   return target;
 }
 

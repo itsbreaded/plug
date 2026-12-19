@@ -56,7 +56,9 @@ export async function updateMachine(
     const { stdout } = await run('hc', ['machine', 'update', machine.name], { ...options, timeout: 180000 });
     const result = JSON.parse(stdout);
     if (typeof result?.version !== 'string') throw new Error('No version returned by hc.');
-    return { version: result.version };
+    const installed = result.version.trim().replace(/^hc\s+/, '');
+    if (installed !== local) throw new Error('Unexpected version returned by hc.');
+    return { version: installed };
   } catch (error) {
     // A nonzero installer exit can follow a successful binary swap. Never retry the install.
     if (await verify?.()) return { version: local, verifiedAfterError: true };

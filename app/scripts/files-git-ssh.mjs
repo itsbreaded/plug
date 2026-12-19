@@ -6,8 +6,8 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, testSshTarget, sleep } from './lib-run.mjs';
 
-const target = testSshTarget();
 const run = prepareRun({ prefix: 'plug-files-ssh' });
+const target = testSshTarget(run);
 run.env.PLUG_BACKGROUND_TEST = '1';
 writeFileSync(join(run.appHome, 'settings.json'), JSON.stringify({ enabledPlugins: ['files-git'] }));
 const session = 'plug-files-' + randomUUID().slice(0, 12);

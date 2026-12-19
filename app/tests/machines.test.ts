@@ -66,6 +66,10 @@ it('uses the saved name on the selected core and rejects stale or mismatched upd
   await expect(updateMachine(machine, '0.1.23', 'test')).rejects.toThrow('unreachable');
   cli.mockResolvedValueOnce({ stdout: 'hc 0.1.23' }).mockResolvedValueOnce({ stdout: '{"version":"0.1.23"}' });
   expect(await updateMachine(machine, '0.1.23', 'test')).toEqual({ version: '0.1.23' });
+  cli.mockResolvedValueOnce({ stdout: 'hc 0.1.23' }).mockResolvedValueOnce({ stdout: '{"version":"hc 0.1.23"}' });
+  expect(await updateMachine(machine, '0.1.23', 'test')).toEqual({ version: '0.1.23' });
+  cli.mockResolvedValueOnce({ stdout: 'hc 0.1.23' }).mockResolvedValueOnce({ stdout: '{"version":"hc 0.1.22"}' });
+  await expect(updateMachine(machine, '0.1.23', 'test')).rejects.toThrow('Unexpected version');
   expect(cli).toHaveBeenLastCalledWith('hc', ['machine', 'update', 'desktop'], expect.objectContaining({
     env: expect.objectContaining({ HC_SOCKET: 'test' }), windowsHide: true,
   }));
