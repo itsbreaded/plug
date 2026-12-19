@@ -67,7 +67,6 @@ it('distinguishes package entry points from other scripts and option values', ()
   ]) expect(detect(...args), args.join(' ')).toBeNull();
   for (const [id, ...args] of [
     ['omp', 'omp'], ['omp', 'bun', 'node_modules/@oh-my-pi/pi-coding-agent/dist/cli.js'],
-    ['mastracode', 'mastra-code'], ['mastracode', 'node', 'node_modules/mastracode/dist/cli.js'],
   ]) expect(detect(...args)).toMatchObject({ harness: id, state: 'idle', matchedRule: null,
     fallbackReason: 'default_known_agent_idle_fallback' });
 });

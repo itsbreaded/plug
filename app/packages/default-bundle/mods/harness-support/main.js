@@ -142,7 +142,7 @@ function Activity({ ctx, feed, publish }) {
 
 const harnesses = [
   'claude', 'codex', 'copilot', 'cursor', 'opencode', 'pi', 'omp', 'droid', 'devin', 'kimi',
-  'kilo', 'hermes', 'qodercli', 'qwen', 'letta', 'mastracode', 'grok', 'antigravity-cli', 'amp',
+  'kilo', 'hermes', 'qodercli', 'qwen', 'letta', 'grok', 'antigravity-cli', 'amp',
   'kiro', 'maki', 'gemini', 'cline', 'command-code', 'muse', 'prime-agent',
 ];
 
@@ -163,7 +163,6 @@ const windowsRecovery = {
   omp: { version: '19.7.0', outcome: 'conversation' },
   codex: { version: '0.179.0', outcome: 'shell_only' },
   claude: { version: '2.1.353', versions: ['2.1.353', '2.1.352'], outcome: 'shell_only' },
-  mastracode: { version: '0.52.3', outcome: 'shell_only' },
 };
 
 export function startupCoverage(machine, startup, world) {
@@ -197,7 +196,6 @@ export function startupCoverage(machine, startup, world) {
       recoveryHook: 'unmanaged',
       reason: machine !== null ? 'remote_boundary' : automatic ? null
         : testedWindows && harness === 'gemini' ? 'startup_hook_can_send_without_input'
-        : testedWindows && harness === 'mastracode' ? 'startup_hook_context_ignored'
         : harness === 'codex' && startup?.cliPackaged ? 'startup_hook_requires_trust' : startup?.reason ?? 'native_context_unverified',
       fallback: machine === null ? 'Ask the agent to run plug --skill in a local Plug terminal' : 'Use the local Plug CLI with --machine',
     };

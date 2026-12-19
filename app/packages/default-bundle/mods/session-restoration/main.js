@@ -5,10 +5,10 @@ import { RecoveryList } from './recovery-list.mjs';
 const observations = new WeakMap();
 const agents = new Map([
   ['codex', 'Codex'], ['claude', 'Claude Code'], ['pi', 'Pi'],
-  ['omp', 'OMP'], ['mastracode', 'MastraCode'], ['other', 'Other agents'],
+  ['omp', 'OMP'], ['other', 'Other agents'],
 ]);
 const aliases = new Map([
-  ['pi', 'pi'], ['omp', 'omp'], ['ohmypi', 'omp'], ['mastracode', 'mastracode'],
+  ['pi', 'pi'], ['omp', 'omp'], ['ohmypi', 'omp'],
   ['codex', 'codex'], ['codexcli', 'codex'], ['openaicodex', 'codex'],
   ['claude', 'claude'], ['claudecode', 'claude'],
 ]);
@@ -109,7 +109,9 @@ function readHistory(stored) {
   const history = new Map();
   if (stored !== undefined) {
     if (stored?.version !== 1 || !Array.isArray(stored.entries) || stored.entries.length > maxEntries) return;
-    for (const row of stored.entries) {
+    for (let row of stored.entries) {
+      // Retired v1 tags must not invalidate unrelated saved hints.
+      if (Array.isArray(row) && row.length === 3 && row[2] === 'mastracode') row = row.slice(0, 2);
       if (!Array.isArray(row) || typeof row[0] !== 'string' || !Number.isSafeInteger(row[1]) || row[1] <= 0 ||
           !(row.length === 2 || (row.length === 3 && row[2] !== 'other' && agents.has(row[2])))) return;
       try {

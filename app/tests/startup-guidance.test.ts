@@ -31,7 +31,7 @@ describe('Plug Startup Instructions startup guidance', () => {
   it('counts each native program alias under exactly one integration target', () => {
     const file = new URL('../packages/default-bundle/mods/harness-support/detection.json', import.meta.url);
     const { agents } = JSON.parse(readFileSync(file, 'utf8'));
-    const cases = [...agents, { id: 'omp', aliases: ['oh-my-pi'] }, { id: 'mastracode' },
+    const cases = [...agents, { id: 'omp', aliases: ['oh-my-pi'] },
       { id: 'codex', aliases: ['herdr:Codex-CLI', 'openai-codex'] }];
     for (const { id, aliases = [] } of cases) {
       const names = [id, ...aliases];
@@ -59,9 +59,6 @@ describe('Plug Startup Instructions startup guidance', () => {
       rows(machine).find((entry: { harness: string }) => entry.harness === name);
     expect(row(null, 'gemini')).toMatchObject({ startup: 'manual', version: null, optionalStartup: null,
       reason: 'startup_hook_can_send_without_input' });
-    expect(row(null, 'mastracode')).toMatchObject({ startup: 'manual', version: null,
-      recoveryTest: { versions: ['0.52.3'], outcome: 'shell_only' }, reason: 'startup_hook_context_ignored' });
-    expect(row('peer', 'mastracode')).toMatchObject({ reason: 'remote_boundary', recoveryTest: null });
     expect(row('peer', 'gemini').reason).toBe('remote_boundary');
     expect(row('peer', 'codex').optionalStartup).toBeNull();
     expect(row(null, 'codex')).toMatchObject({ optionalStartup: { requiresReview: true },
@@ -78,11 +75,9 @@ describe('Plug Startup Instructions startup guidance', () => {
     world.connected = false;
     expect(row(null, 'codex').liveReports).toBeNull();
     startup.cliPackaged = false;
-    expect(row(null, 'mastracode').reason).not.toBe('startup_hook_context_ignored');
     expect(row(null, 'gemini').reason).not.toBe('startup_hook_can_send_without_input');
     startup.cliPackaged = true;
     startup.platform = 'linux';
-    expect(row(null, 'mastracode').reason).not.toBe('startup_hook_context_ignored');
     expect(row(null, 'gemini').reason).not.toBe('startup_hook_can_send_without_input');
     expect(row(null, 'pi').recoveryTest).toBeNull();
     expect(row(null, 'codex').optionalStartup).toBeNull();

@@ -1044,7 +1044,7 @@ try {
   const hookFile = join(run.env.CODEX_HOME, 'hooks.json');
   const integrations = call(['integration', 'list']);
   assert.equal(integrations.find(row => row.harness === 'codex').managedStartup.file, hookFile);
-  assert.equal(integrations.length, 26);
+  assert.equal(integrations.length, 25);
   assert.equal(cli(['integration', 'install', 'codex', '--machine', 'peer']).error.code, 'invalid_params');
   assert.equal(cli(['integration', 'install', 'unknown']).error.code, 'unavailable');
   call(['plugin', 'disable', '--owner', 'harness-support']);

@@ -132,7 +132,7 @@ try {
   const shim = call(['doctor']).startup.automatic.find(item => item.harness === (recovery ?? 'omp'));
   assert.equal(shim.verifiedVersion, recovery === 'pi' ? '1.10.0' : '19.7.0');
   const integrations = call(['integration', 'list']);
-  assert.equal(integrations.length, 26);
+  assert.equal(integrations.length, 25);
   assert.equal(integrations.find((entry) => entry.harness === 'omp').startup, 'direct_and_shell');
   assert.equal(integrations.find((entry) => entry.harness === 'codex').startup, 'manual');
 

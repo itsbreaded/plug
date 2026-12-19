@@ -50,7 +50,7 @@ function fixture() {
 
 it.each([
   ['codex', 'herdr:openai-codex'], ['claude', 'Claude Code'], ['pi', 'Pi'],
-  ['omp', 'oh-my-pi'], ['mastracode', 'MastraCode'], ['other', 'private-name'],
+  ['omp', 'oh-my-pi'], ['other', 'private-name'],
 ])('allows independent recovery opt-out for %s', async (key, app) => {
   const { world, terminal, history, update } = fixture();
   expect(plugin.settings).toContainEqual(expect.objectContaining({ key, default: true }));

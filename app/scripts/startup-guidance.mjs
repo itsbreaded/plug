@@ -183,7 +183,7 @@ try {
     coverage = call(['integration', 'list'], undefined, attempt < 20);
     if (!coverage) await sleep(100);
   }
-  assert.equal(coverage.length, 26);
+  assert.equal(coverage.length, 25);
   assert.deepEqual(coverage.filter(row => row.startup === 'direct_and_shell').map(row => row.harness).sort(),
     ['claude', 'copilot', 'kilo', 'omp', 'opencode', 'pi', 'qwen']);
   assert.equal(coverage.find(row => row.harness === 'codex').reason, 'startup_hook_requires_trust');

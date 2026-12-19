@@ -122,7 +122,6 @@ const packages = new Map([
   ['@qwen-code/qwen-code/dist/index.js', 'qwen'],
   ['@qwen-code/qwen-code/cli-entry.js', 'qwen'],
   ['@qwen-code/qwen-code/cli.js', 'qwen'],
-  ['mastracode/dist/cli.js', 'mastracode'],
   ['@letta-ai/letta-code/letta.js', 'letta'],
 ]);
 
@@ -157,7 +156,6 @@ function interactiveLetta(args) {
 function programName(name, args) {
   if (name === '.cline') return 'cline';
   if (name === 'opencode2') return 'opencode';
-  if (name === 'mastra-code' || name === 'mastra code') return 'mastracode';
   if (/^muse-bin-\d/.test(name)) return 'muse';
   if (['letta', 'letta-code', 'letta code'].includes(name) && !interactiveLetta(args)) return '';
   return name;

@@ -204,11 +204,8 @@ export function compileManifests(agents, overrides = new Map(), parse, remote = 
     return { agent: agent.id, aliases: agent.aliases ?? [], source, sourceKind: source, ...(warning && { warning }),
       ...(cachedVersion && { cachedRemoteVersion: cachedVersion }), activeVersion: agent.version, rules: rules.length };
   });
-  // Herdr recognizes these executables even without a bundled rules file.
-  // Keep them out of the manifest listing and use the ordinary idle fallback.
-  for (const id of ['omp', 'mastracode']) {
-    if (!programs.has(id)) programs.set(id, { agent: { id }, rules: [] });
-  }
+  // OMP uses the idle fallback without a rules manifest.
+  if (!programs.has('omp')) programs.set('omp', { agent: { id: 'omp' }, rules: [] });
   function detect(program, input) {
     const entry = programs.get(program);
     if (!entry) return null;

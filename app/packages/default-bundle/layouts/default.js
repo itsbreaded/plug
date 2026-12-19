@@ -555,7 +555,6 @@ for (const [icon, ...aliases] of [
   ['hermes', 'hermes-agent'],
   ['kimi', 'kimi-code', 'kimi code', 'kimicodecli'],
   ['kiro', 'kiro-cli'],
-  ['mastracode'],
   ['muse', 'muse-code', 'muse-cli'],
   ['omp', 'oh-my-pi'],
   ['opencode', 'open-code'],
