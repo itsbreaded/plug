@@ -2,6 +2,8 @@
 
 **Planned · 14 · D-156.** A developer can watch an agent delegate work, see which helper needs attention and open that terminal without rearranging the workspace. Follow the [desktop reference and core probes](research/herdr-notes.md#subagent-terminals-and-desktop-helpers). [Delivery register](roadmap.md#delivery-register).
 
+**Observed gap (2026-12-18).** A real background Codex helper reached Plug’s world snapshot with parent and status intact, but the Agents list omitted it. See the [isolated reproduction](research/herdr-notes.md#subagent-terminals-and-desktop-helpers). The first sidebar regression check should assert that an unplaced working child is visible beneath its placed parent.
+
 ## Scope and ownership
 
 **Accepted.** Support subagents launched through stock herdr-core and show their hierarchy in the default Layout's Agents list. A helper is a live core terminal descended from a listed agent. It may run another harness, a shell, a test or a build. A harness-internal worker without a core terminal has no independently addressable row. Never infer parentage from a PID, matching directory, title, session, transcript or hook.
