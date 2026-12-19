@@ -649,7 +649,17 @@ export class ModsService {
     const sortMeta = (m: Map<string, ModMeta>) => [...m.values()].sort((a, b) => a.id.localeCompare(b.id));
     this.validPackages = validPackages;
     this.linkedRoots = linkedRoots;
-    errors.push(...this.legacyStorage([...validPackages.values()].map(({ meta }) => meta.id)));
+    // Legacy ownership hints are optional. A failed scan must not block startup or reload.
+    try {
+      errors.push(...this.legacyStorage([...validPackages.values()].map(({ meta }) => meta.id)));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        errors.push({
+          path: path.join(this.userDir, 'data'),
+          message: 'Cannot inspect legacy plugin data: ' + (error instanceof Error ? error.message : String(error)),
+        });
+      }
+    }
     return {
       layouts: sortMeta(layouts),
       plugins: sortMeta(plugins),

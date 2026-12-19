@@ -85,6 +85,35 @@ it('refuses to unlink installed plugins or overwrite malformed registrations', a
   } finally { await service.stop(); }
 });
 
+it('keeps plugin discovery available when legacy data disappears or cannot be read', async () => {
+  const appHome = temporaryHome();
+  const storage = new AppStorage({ appHome, bundledDir: appHome });
+  const folder = path.join(appHome, 'mods', 'working');
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, 'mod.json'), '{"id":"working"}');
+  fs.writeFileSync(path.join(folder, 'main.js'), 'export default {}');
+  fs.rmdirSync(storage.dataDir);
+  const service = new ModsService({
+    userDir: appHome, bundledDir: appHome, skipBundled: true, onSnapshot() {}, log() {},
+    legacyStorage: ids => storage.legacyPluginStorage(ids),
+  });
+  try {
+    expect(await service.start()).toMatchObject({ plugins: [{ id: 'working' }], errors: [] });
+    storage.setPluginData('working', 'saved');
+    expect(storage.getPluginData('working')).toBe('saved');
+    const denied = vi.spyOn(storage, 'legacyPluginStorage').mockImplementationOnce(() => {
+      throw Object.assign(new Error('Permission denied'), { code: 'EACCES' });
+    });
+    try {
+      expect(await service.rescan('manual')).toMatchObject({
+        plugins: [{ id: 'working' }],
+        errors: [{ path: storage.dataDir, message: expect.stringContaining('Permission denied') }],
+      });
+    } finally { denied.mockRestore(); }
+    expect((await service.rescan('manual')).errors).toEqual([]);
+  } finally { await service.stop(); }
+});
+
 it('versions nested Layout imports and assets without replacing unrelated Layouts', async () => {
   const home = temporaryHome();
   const tree = path.join(home, 'layouts', 'desk', 'lib');
