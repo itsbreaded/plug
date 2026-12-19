@@ -1,10 +1,10 @@
 // Preserve the active Space and machine identity in guest snapshots. Never let a peer path fall through to a local process.
 export function workspace(api, placement) {
-  const machine = placement.machine ?? null;
-  const tab = placement.tabKey || 'local';
+  const visited = new Set();
   function current() {
     const entry = api.listSpaces().find((s) => s.key === placement.spaceKey);
-    if (!entry || entry.machine !== machine) throw Error('Workspace changed. Reopen the mod tab.');
+    if (!entry || entry.machine !== (placement.machine ?? null)) throw Error('Workspace changed. Reopen the mod tab.');
+    visited.add(entry.machine);
     return entry;
   }
   function spaces() {
@@ -18,7 +18,7 @@ export function workspace(api, placement) {
           id,
           name: t.name,
           active:
-            id === tab ||
+            id === placement.tabKey ||
             (entry.key !== active.key && (selected?.[entry.key] ?? entry.space.tabs[0]?.id) === t.id),
         };
       });
@@ -69,8 +69,14 @@ export function workspace(api, placement) {
     return result;
   }
   return {
-    machine,
-    tab,
+    get machine() {
+      return placement.machine ?? null;
+    },
+    get tab() {
+      return placement.tabKey || 'local';
+    },
+    // Pending work can finish on the peer where it started.
+    accepts: (on) => on === placement.machine || visited.has(on),
     spaces,
     panes,
     focused: () => panes().find((p) => p.focused) ?? null,

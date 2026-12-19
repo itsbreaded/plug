@@ -2,7 +2,7 @@ import { choices, pluginTitle } from './catalog.js';
 import { settings } from './settings.js';
 import { herdr, session } from './herdr.js';
 
-import { styles as guestStyles } from './panel.js';
+import { styles as guestStyles, usePlacement } from './panel.js';
 
 let active, reloadActive;
 function Panel({ ctx, placement, adapter }) {
@@ -16,8 +16,7 @@ function Panel({ ctx, placement, adapter }) {
     name = '',
     directory = '',
   } = choices(ctx).find((item) => item.root === placement.itemId) ?? {};
-  const dock = R.useRef(placement.dock);
-  dock.current = placement.dock;
+  const target = usePlacement(R, name, placement, mod);
   const watch = ctx.getSetting('watch', false);
   ctx.api.useTheme();
   R.useEffect(() => {
@@ -67,7 +66,7 @@ function Panel({ ctx, placement, adapter }) {
         }
         // Keep the mounted session until the complete candidate is usable.
         candidate = session(refresh, report);
-        const instance = await adapter(ctx, candidate, root, { ...placement, dock });
+        const instance = await adapter(ctx, candidate, root, target);
         if (closed) return;
         candidate.check();
         instance.render();
@@ -103,7 +102,7 @@ function Panel({ ctx, placement, adapter }) {
       candidate?.dispose();
       current?.cx.dispose();
     };
-  }, [root, watch, adapter, placement.spaceKey, placement.tabKey, placement.address, placement.machine]);
+  }, [root, watch, adapter, target]);
   if (!root) return null;
   let body,
     issue = error;

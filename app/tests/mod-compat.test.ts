@@ -142,6 +142,15 @@ it('keeps pane paths scoped to their machine and follows the current core snapsh
   terminal.cwd = '/moved';
   expect(current.focused()?.cwd).toBe('/moved');
   expect(current.spaces()[0]).toMatchObject({ machine: 'peer', folder: '/fallback' });
+  // A long-lived guest must see the new tab and peer while previous reads finish.
+  Object.assign(placement, { machine: 'next', spaceKey: 'next/s', tabKey: 'next/s::u', address: 'next/a' });
+  Object.assign(entry, { key: 'next/s', machine: 'next' });
+  space.tabs[0].id = 'u';
+  expect(current.spaces()[0].tabs[0]).toMatchObject({ active: true, id: 'next/s::u' });
+  expect(current.focused()).toMatchObject({ terminal: 'next/a', tab: 'next/s::u' });
+  expect(current.machine).toBe('next');
+  expect(current.accepts('peer')).toBe(true);
+  expect(current.accepts('unknown')).toBe(false);
   entry.machine = 'different';
   expect(current.panes).toThrow('Workspace changed');
   expect(current.spaces).toThrow('Workspace changed');

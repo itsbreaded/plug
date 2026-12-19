@@ -381,6 +381,52 @@ try {
       await ev('q(\'[data-gpui="edited-sample.txt"]\').click()');
       await wait("q('[data-compat] textarea')?.value.includes('after edit')");
     } else await wait("q('[data-compat]')?.innerText.includes('sample.txt')");
+    if (name === 'multiagent-git') {
+      const other = join(run.runDir, 'other');
+      mkdirSync(other);
+      writeFileSync(join(other, 'other.txt'), 'other');
+      await ev(`
+        window.originPane = api.getActiveContext();
+        window.gitHost = __plug.kernel.plugins.get('imported-multiagent-git').ctx.host;
+        window.readOriginal = gitHost.readText;
+        window.readCount = 0;
+        gitHost.readText = async path => {
+          const text = await readOriginal.call(gitHost, path);
+          if (path.endsWith('sample.txt') && ++readCount === 1)
+            await new Promise(resolve => window.finishRead = resolve);
+          return text;
+        };
+        q('[data-gpui=workspace-explorer]').click()
+      `);
+      const sample = 'q(\'[data-gpui="explorer-sample.txt"]\')';
+      await wait('!!' + sample);
+      await ev(sample + '.click()');
+      await wait('!!window.finishRead');
+      await ev(`api.spaceNew({name:'Other',folder:${JSON.stringify(other)}})`);
+      await wait('!!q(\'[data-gpui="explorer-other.txt"]\')');
+      await ev('finishRead()');
+      await sleep(400);
+      assert.ok(!(await ev("!!q('[data-gpui=git-file-source]')")));
+      await ev('api.selectSpace(originPane.spaceEntry.key)');
+      const loaded = "q('[data-gpui=git-file-source]')?.value.includes('after edit')";
+      await wait(loaded);
+      assert.equal(await ev('readCount'), 1, 'Returning to a Space restarted the pending read');
+      await ev("__plug.kernel.dispatchAction('pane.split:right')");
+      await wait('api.getActiveContext().address !== originPane.address');
+      await ev('window.splitPaneId = api.getActiveContext().pane.id');
+      await sleep(600);
+      await ev('api.focusPane(originPane.spaceEntry.key,originPane.tabEntry.tab.id,originPane.pane.id)');
+      await wait('api.getActiveContext().address === originPane.address && ' + loaded);
+      await sleep(500);
+      assert.equal(await ev('readCount'), 1, 'Changing pane discarded the cached file');
+      await ev('gitHost.readText = readOriginal; void 0');
+      await ev(`window.plug.action('pane.close',{
+        machine:originPane.machine,spaceId:originPane.spaceEntry.space.id,
+        tabId:originPane.tabEntry.tab.id,paneId:splitPaneId
+      })`);
+      await wait("document.querySelectorAll('[data-plug-pane-id]').length===1");
+      console.log('Files & Git retained the pending read and cached editor');
+    }
     console.log('Opened', name);
     await ev("api.toggleMod('plugin','imported-" + name + "')");
     await wait("!q('[data-compat]')");

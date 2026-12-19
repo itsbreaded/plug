@@ -3,7 +3,7 @@ import { workspace } from './workspace.js';
 import { imageCache, writeText } from './files.js';
 import { controls } from './gpui.js';
 
-// Tools unmount on close or context changes. Keep only
+// When the panel actually unmounts, keep only
 // draft text and its original comparison basis, never the previous view or host.
 const suspended = new Map();
 export function preserveDrafts(view, key, cx) {
@@ -356,9 +356,9 @@ export async function mount(ctx, cx, root, placement, services) {
     exec: async (file, args, { cwd: dir, on, stdin, input, timeout } = {}) => {
       cx.check();
       if (stdin != null || input != null) throw Error('Process input unsupported');
-      if (on || machine || file === 'hc') await verifyCore();
+      if (on || world.machine || file === 'hc') await verifyCore();
       if (on) {
-        if (on !== machine) throw Error('Unexpected remote machine');
+        if (!world.accepts(on)) throw Error('Unexpected remote machine');
         const argsForHost = ['exec', '--on', on];
         if (dir) argsForHost.push('--cwd', dir);
         if (timeout) argsForHost.push('--timeout', String(Math.min(600, Math.ceil(timeout / 1000))));
@@ -378,7 +378,7 @@ export async function mount(ctx, cx, root, placement, services) {
     readTextFile: async (path, options) => {
       cx.check();
       if (options?.on) {
-        if (options.on !== machine) throw Error('Unexpected remote machine');
+        if (!world.accepts(options.on)) throw Error('Unexpected remote machine');
         await verifyCore();
         const res = await ctx.host.run('hc', ['file', 'read', '--on', options.on, '--', path]);
         if (res.code) throw Error(res.stderr || 'Remote file read failed');
@@ -584,8 +584,13 @@ export async function mount(ctx, cx, root, placement, services) {
   if (typeof View !== 'function') throw Error('Expected a default View class in main.js');
   const view = new View();
   view.init?.(props, cx);
-  preserveDrafts(view, JSON.stringify([root, tab, machine]), cx);
+  // Files & Git already keys shared drafts by machine and absolute path.
+  const follows = name === 'multiagent-git';
+  preserveDrafts(view, follows ? root : JSON.stringify([root, tab, machine]), cx);
   return {
+    follow() {
+      if (follows) cx.invoke(() => view.workspace?.tick?.(cx));
+    },
     close() {
       if (closing) return;
       closing = true;

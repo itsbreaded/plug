@@ -56,6 +56,23 @@ export function plugin(id, views, standalone, resumeHome) {
   };
 }
 
+// Files & Git owns its directory cache and pending tasks across navigation.
+// Other guests still receive a fresh session for each placement.
+export function usePlacement(R, name, placement, instance) {
+  const { spaceKey, machine, tabKey, address, paneId } = placement;
+  const follows = name === 'multiagent-git';
+  const scope = follows ? Boolean(spaceKey) : JSON.stringify([spaceKey, machine, tabKey, address]);
+  const target = R.useMemo(() => ({ ...placement, dock: { current: placement.dock } }), [name, scope]);
+  R.useLayoutEffect(() => {
+    target.dock.current = placement.dock;
+    Object.assign(target, { spaceKey, machine, tabKey, address, paneId, props: placement.props });
+  });
+  R.useLayoutEffect(() => {
+    if (follows && spaceKey) instance?.follow?.();
+  }, [instance, follows, spaceKey, machine, tabKey, address, paneId]);
+  return target;
+}
+
 export function viewPanel(id, start) {
   return function Panel({ ctx, name, placement }) {
     const { React: R } = ctx,
@@ -63,16 +80,15 @@ export function viewPanel(id, start) {
     const [, refresh] = R.useReducer((n) => n + 1, 0);
     const [error, report] = R.useState('');
     const [view, setView] = R.useState(null);
-    const dock = R.useRef(null);
-    dock.current = placement.dock;
+    const target = usePlacement(R, name, placement, view);
     ctx.api.useTheme();
     ctx.api.useWorld();
     R.useEffect(() => {
       setView(null);
       report('');
-      if (!placement.spaceKey) return;
+      if (!target.spaceKey) return;
       const cx = session(refresh, report);
-      start(ctx, cx, id + '/' + name, { ...placement, dock }).then(
+      start(ctx, cx, id + '/' + name, target).then(
         (instance) => {
           if (!cx.stopped) setView(instance);
         },
@@ -81,7 +97,7 @@ export function viewPanel(id, start) {
         },
       );
       return () => cx.dispose();
-    }, [ctx, name, placement.spaceKey, placement.machine, placement.tabKey, placement.address]);
+    }, [ctx, name, target]);
     let body,
       issue = error;
     try {
