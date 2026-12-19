@@ -190,6 +190,8 @@ async function main() {
     };
     timer = setTimeout(() => finish(lost()), Math.min(timeout, 5000));
     socket.once('connect', () => write({ v: protocol, id: 'hello', method: 'hello', params: { ...target, endpoint: undefined, major: protocol, caller } }));
+    // readline forwards input errors before the socket listener runs.
+    reader.once('error', () => finish(lost()));
     socket.once('error', () => finish(lost()));
     socket.once('close', () => finish(lost()));
     reader.on('line', (line) => {

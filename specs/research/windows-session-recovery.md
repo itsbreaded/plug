@@ -38,3 +38,13 @@ The local hc 0.1.23 schema exposes terminal input, keep, kill and new terminal c
 The working-tree regression checks also passed. These were `check:specs`, `typecheck`, `test:unit` (106 tests), `test:contract`, `test:zero` and `test:plugins`.
 
 2026-12-19. Updated the local and peer placement assertions to compare the normalized single-pane root (doc-tree.ts collapses singleton containers). The isolated Windows session-recovery.mjs run passed, including same-directory reporters in background Spaces, app reopen, survival through a core restart, fallback shells, deliberate exits and recovery after a separate peer core stopped. This was a controlled stop, not a VM power loss. Installed hc 0.1.23 schema exposes terminal keep, foreground and OSC 7501 state. It provides no observable 7577 registration, exclusive session claim or conditional resume-in-place operation. Do not infer a session ID from argv, send commands into an arbitrary shell or kill a terminal for hibernation.
+
+## Packaged conversations
+
+2026-12-19. After build and portable, run `node app/scripts/harness-discovery-check.mjs --recovery pi` and repeat with `--recovery omp`. Pi 1.10.0 (plug-discovery-mxu4yxws-i7xzx) and OMP 19.7.0 (plug-discovery-mxu4yxws-oavd8) passed with Windows hc 0.1.23. Run without arguments for the original OMP launch and caller checks.
+
+Each run created two interactive conversations through Plug's packaged launchers in the same folder, using a disposable profile, explicit session directory and loopback model. Pi project trust was declined. After the first completed turns, killing only the isolated Plug process left a stale automation endpoint. Before the fix, readline forwarded the socket error and the CLI crashed. Now ping exits 3 with a structured error and doctor reports offline.
+
+With Plug still closed, the test stopped and started the dedicated core. Both terminals reported fresh idle status before Plug reopened. The test checked replacement processes, preserved terminal creation times, working directory, Space, Tab, pane and address, then sent a distinct follow-up to each isolated harness. Each request carried only its own prior conversation and advertised no tools. The same two transcript files and session IDs received the replies. These are test-only checks against fixture data. The product does not read conversation history to authorize recovery.
+
+The core can report PowerShell as the terminal launcher while the recovered agent runs inside it. Launcher identity cannot establish a fallback or authorize another launch. This exercise covers completed local turns and an orderly core stop. Abrupt machine loss, remote native reporting and managed hibernation remain unverified.
