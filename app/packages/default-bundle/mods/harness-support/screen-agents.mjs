@@ -4,7 +4,7 @@ import { readCache, scheduleUpdates } from './manifest-updates.mjs';
 // must leave native program reporting operational.
 const registries = new WeakMap();
 async function createEngine({ signal, home, host, storage }, validateOnly = false) {
-  const moduleUrl = new URL('./detection.mjs', import.meta.url);
+  const moduleUrl = new URL('./generated/detection-worker.js', import.meta.url);
   const dataUrl = new URL('./detection.json', import.meta.url);
   // Load generation-scoped assets from the plugin origin before starting a blob worker.
   const asset = async url => {
@@ -23,31 +23,8 @@ async function createEngine({ signal, home, host, storage }, validateOnly = fals
       if (text !== null) overrides.set(id, text);
     } catch { overrides.set(id, null); }
   }));
-  const parser = validateOnly || overrides.size || Object.keys(cache?.entries ?? {}).length ? await asset(new URL('./generated/toml.js', import.meta.url)) : '';
   signal.throwIfAborted();
-  const source = `${parser}\n${code}
-    self.onmessage = ({data}) => {
-      if (data.validateOnly) {
-        const { agents } = data;
-        self.onmessage = ({data: {id, program, input}}) => {
-          let value = null;
-          try {
-            if (program === 'catalog') value = parseCatalog(agents, input, toml.parse);
-            else {
-              remoteRules(agents.find(agent => agent.id === input.id), input.text, toml.parse, input.previous);
-              value = true;
-            }
-          } catch { /* Keep untrusted input and parse diagnostics inside this worker. */ }
-          postMessage({id, value});
-        };
-        postMessage({id:0,value:true});
-        return;
-      }
-      const engine = compileManifests(data.agents, data.overrides, typeof toml === 'undefined' ? undefined : toml.parse, data.remote);
-      self.onmessage = ({data}) => postMessage({id:data.id, value:engine.detect(data.program, data.input)});
-      postMessage({id:0,value:{ manifests:engine.manifests, names:engine.names }});
-    };`;
-  const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
   let worker;
   try { worker = new Worker(url, { type: 'module' }); }
   finally { URL.revokeObjectURL(url); }

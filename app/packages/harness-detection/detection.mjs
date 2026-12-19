@@ -1,11 +1,15 @@
-// Regions and match semantics follow Herdr's src/detect/manifest.rs.
-// Only the Rust regex dialect used in the bundled data is supported.
+import { RRegex } from 'rregex';
+
+// The worker owns all compiled expressions until reload or shutdown.
 function compile(pattern) {
-  const flags = pattern.match(/^\(\?([imsx]+)\)/)?.[1] ?? '';
-  let source = flags ? pattern.slice(flags.length + 3) : pattern;
-  if (flags.includes('x')) source = source.replace(/\s/g, '');
-  source = source.replaceAll('\\x{', '\\u{').replaceAll('\\A', '(?<![\\s\\S])').replaceAll('\\z', '(?![\\s\\S])');
-  return new RegExp(source, flags.replace('x', '') + 'u');
+  return new RRegex(pattern);
+}
+
+// Rust str::lines excludes the final terminator, but region slices keep it.
+function rustLines(text) {
+  const lines = text.split(/\r?\n/);
+  if (lines.at(-1) === '') lines.pop();
+  return lines;
 }
 
 function gate(rule) {
@@ -16,8 +20,8 @@ function gate(rule) {
   const any = (rule.any ?? []).map(gate);
   const not = (rule.not ?? []).map(gate);
   return (text, lower) => contains.every(part => lower.includes(part)) &&
-    regex.every(re => re.test(text)) &&
-    lines.every(re => text.split('\n').some(line => re.test(line))) &&
+    regex.every(re => re.isMatch(text)) &&
+    lines.every(re => rustLines(text).some(line => re.isMatch(line))) &&
     all.every(test => test(text, lower)) &&
     (!any.length || any.some(test => test(text, lower))) &&
     !not.some(test => test(text, lower));
@@ -28,32 +32,32 @@ function region(name = 'whole_recent') {
   if (counted && (!Number.isSafeInteger(Number(counted[2])) || (counted[1] === 'top' &&
       (counted[2].startsWith('0') || Number(counted[2]) > 65535)))) throw Error('Invalid line count');
   const bottom = /^bottom_lines\((\d+)\)$/.exec(name);
-  if (bottom && Number.isSafeInteger(Number(bottom[1]))) return ({ lines }) =>
-    lines.slice(Math.max(0, lines.length - Number(bottom[1]))).join('\n');
-  if (counted) return ({ lines }) => {
+  if (bottom && Number.isSafeInteger(Number(bottom[1]))) return ({ lines, slice }) =>
+    slice(Math.max(0, lines.length - Number(bottom[1])));
+  if (counted) return ({ lines, slice }) => {
     const nonempty = lines.flatMap((line, i) => line.trim() ? [i] : []);
     if (!nonempty.length) return '';
     const count = Math.min(nonempty.length, Number(counted[2]));
     if (!count) return '';
-    return counted[1] === 'top' ? lines.slice(0, nonempty[count - 1] + 1).join('\n')
-      : lines.slice(nonempty.at(-count)).join('\n');
+    return counted[1] === 'top' ? slice(0, nonempty[count - 1] + 1)
+      : slice(nonempty.at(-count));
   };
   switch (name) {
     case 'osc_title': return input => input.title ?? '';
     case 'osc_progress': return input => input.progress ?? '';
     case 'whole_recent': return input => input.screen;
-    case 'after_last_prompt_marker': return ({ lines, prompt }) => lines.slice(prompt + 1).join('\n');
-    case 'before_current_prompt_marker': return ({ screen, lines, current }) =>
-      current < 0 ? screen : lines.slice(0, current).join('\n');
+    case 'after_last_prompt_marker': return ({ slice, prompt }) => slice(prompt + 1);
+    case 'before_current_prompt_marker': return ({ screen, slice, current }) =>
+      current < 0 ? screen : slice(0, current);
     case 'whole_recent_without_current_prompt_marker': return ({ screen, current }) => current < 0 ? screen : '';
-    case 'after_last_horizontal_rule': return ({ lines, borders }) => lines.slice((borders.at(-1) ?? -1) + 1).join('\n');
-    case 'above_prompt_box': return ({ screen, lines, borders }) =>
-      borders.length < 2 ? screen : lines.slice(0, borders.at(-2)).join('\n');
+    case 'after_last_horizontal_rule': return ({ slice, borders }) => slice((borders.at(-1) ?? -1) + 1);
+    case 'above_prompt_box': return ({ screen, slice, borders }) =>
+      borders.length < 2 ? screen : slice(0, borders.at(-2));
     case 'current_prompt_block_marker': return ({ lines, block }) => lines[block] ?? '';
-    case 'after_current_prompt_block_marker': return ({ lines, block }) =>
-      block < 0 ? '' : lines.slice(block).join('\n');
-    case 'prompt_box_body': return ({ lines, borders }) =>
-      borders.length < 2 ? '' : lines.slice(borders.at(-2) + 1, borders.at(-1)).join('\n');
+    case 'after_current_prompt_block_marker': return ({ slice, block }) =>
+      block < 0 ? '' : slice(block);
+    case 'prompt_box_body': return ({ slice, borders }) =>
+      borders.length < 2 ? '' : slice(borders.at(-2) + 1, borders.at(-1));
     case 'last_non_empty_above_prompt_box': return ({ lines, borders }) =>
       lines.slice(0, borders.at(-2)).findLast(line => line.trim()) ?? '';
     default: throw new Error('Unsupported manifest region ' + name);
@@ -208,12 +212,17 @@ export function compileManifests(agents, overrides = new Map(), parse, remote = 
   function detect(program, input) {
     const entry = programs.get(program);
     if (!entry) return null;
-    const lines = input.screen.split('\n');
+    const lines = rustLines(input.screen);
+    const starts = [0];
+    for (let i = 0; i < input.screen.length; i++) {
+      if (input.screen[i] === '\n') starts.push(i + 1);
+    }
+    const slice = (from, until) => input.screen.slice(starts[from] ?? input.screen.length, starts[until]);
     const prompt = lines.findLastIndex(line => /^\u203a(?: |$)/u.test(line));
     const block = lines.findLastIndex(line => /^[\u2022\u25a0\u2717\u2713]/u.test(line));
     const current = block > prompt ? -1 : prompt;
     const borders = lines.flatMap((line, i) => /^\u2500(?:\u2500{2,}.*|\u2500?)$/u.test(line.trim()) ? [i] : []);
-    const context = { ...input, lines, prompt, current, borders, block: current < 0 ? -1 : block };
+    const context = { ...input, lines, slice, prompt, current, borders, block: current < 0 ? -1 : block };
     const match = entry.rules.find(rule => {
       const text = rule.read(context);
       return rule.test(text, text.toLowerCase());

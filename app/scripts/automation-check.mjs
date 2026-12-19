@@ -343,14 +343,14 @@ try {
   const reload = () => call(['server', 'reload-agent-manifests']).manifests;
   const codex = rows => rows.find(entry => entry.agent === 'codex');
   assert.equal(codex(manifests).warning, undefined);
-  const rules = 'id = "codex"\nversion = "2026.12.19.1"\n[[rules]]\nid = "custom"\nstate = "working"\ncontains = ["Working (12s)"]\n';
+  const rules = 'id = "codex"\nversion = "2026.12.19.1"\n[[rules]]\nid = "custom"\nstate = "working"\nregex = ["(?i:working) [(][0-9&&[^0]]+s[)]"]\n';
   fs.writeFileSync(override, rules);
   const custom = reload();
   assert.equal(codex(custom).sourceKind, 'override');
   assert.equal(codex(custom).activeVersion, '2026.12.19.1');
   assert.deepEqual(custom.filter(row => row.agent !== 'codex'), manifests.filter(row => row.agent !== 'codex'));
   assert.equal(call(['agent', 'explain', ...screenTarget]).matchedRule, 'custom');
-  fs.writeFileSync(override, rules + 'regex = ["("]\n');
+  fs.writeFileSync(override, rules.replace('(?i:working)', '(?=Working)Working'));
   const fallback = codex(reload());
   assert.equal(fallback.sourceKind, 'bundled');
   assert.match(fallback.warning, /codex/);

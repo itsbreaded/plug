@@ -107,6 +107,7 @@
     "remark-parse": "11.0.0",
     "remark-rehype": "11.1.2",
     "remark-wiki-link": "2.0.1",
+    "rregex": "1.13.5",
     "shiki": "4.6.1",
     "typescript": "7.0.2",
     "unified": "11.0.5",

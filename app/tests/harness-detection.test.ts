@@ -1,6 +1,6 @@
 import { parse, stringify } from 'smol-toml';
 import { expect, it } from 'vitest';
-import { compileManifests } from '../packages/default-bundle/mods/harness-support/detection.mjs';
+import { compileManifests } from '../packages/harness-detection/detection.mjs';
 import { executable } from '../packages/default-bundle/mods/harness-support/screen-agents.mjs';
 import data from '../packages/default-bundle/mods/harness-support/detection.json';
 
@@ -68,6 +68,37 @@ it('distinguishes package entry points from other scripts and option values', ()
     ['mastracode', 'mastra-code'], ['mastracode', 'node', 'node_modules/mastracode/dist/cli.js'],
   ]) expect(detect(...args)).toMatchObject({ harness: id, state: 'idle', matchedRule: null,
     fallbackReason: 'default_known_agent_idle_fallback' });
+});
+
+it('matches Rust Unicode classes, scoped flags, intersections and extended mode', () => {
+  const rules = [
+    { id: 'whole', state: 'working', regex: [String.raw`\A(?i:working) \w+\z`] },
+    { id: 'line', state: 'blocked', line_regex: ['(?x) ^ [a-z&&[^aeiou]]+ $ # consonants'] },
+  ];
+  const { detect } = compileManifests([{ id: 'codex', rules }]);
+  expect(detect('codex', { screen: 'WORKING \u03b1' }).matchedRule).toBe('whole');
+  expect(detect('codex', { screen: 'WORKING \u03b1\n' }).matchedRule).toBeNull();
+  expect(detect('codex', { screen: 'hello\nbcdf\nend' }).matchedRule).toBe('line');
+  expect(detect('codex', { screen: 'hello\nbcad\nend' }).matchedRule).toBeNull();
+  for (const pattern of ['(?=ready)', '(test)\\1']) {
+    expect(() => compileManifests([{ id: 'codex', rules: [{ regex: [pattern] }] }])).toThrow();
+  }
+});
+
+it('keeps region delimiters and Rust line boundaries for anchored patterns', () => {
+  const match = (screen: string, region: string, regex: string, line = false) => {
+    const rule = { region, id: 'match', [line ? 'line_regex' : 'regex']: [regex] };
+    return compileManifests([{ id: 'codex', rules: [rule] }]).detect('codex', { screen }).matchedRule;
+  };
+  expect(match('ok\n', 'whole_recent', '^$', true)).toBeNull();
+  expect(match('ok\n\n', 'whole_recent', '^$', true)).toBe('match');
+  expect(match('ok\r\n', 'whole_recent', '^ok$', true)).toBe('match');
+  expect(match('a\nb\n', 'bottom_lines(1)', '^b\\n$')).toBe('match');
+  expect(match('a\nb\n', 'top_non_empty_lines(1)', '^a\\n$')).toBe('match');
+  expect(match('a\n\u203a action', 'before_current_prompt_marker', '^a\\n$')).toBe('match');
+  const box = 'title\n\u2500\nbody\n\u2500\n';
+  expect(match(box, 'above_prompt_box', '^title\\n$')).toBe('match');
+  expect(match(box, 'prompt_box_body', '^body\\n$')).toBe('match');
 });
 
 it('uses only current Codex evidence and respects priority and transcript suppression', () => {

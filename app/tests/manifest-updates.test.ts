@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { parse } from 'smol-toml';
-import { compileManifests, parseCatalog, remoteRules } from '../packages/default-bundle/mods/harness-support/detection.mjs';
+import { compileManifests, parseCatalog, remoteRules } from '../packages/harness-detection/detection.mjs';
 import { scheduleUpdates, updateRules } from '../packages/default-bundle/mods/harness-support/manifest-updates.mjs';
 import data from '../packages/default-bundle/mods/harness-support/detection.json';
 

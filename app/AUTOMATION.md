@@ -87,7 +87,7 @@ region = "bottom_lines(6)"
 contains = ["Waiting for review"]
 ```
 
-An override replaces the entire rule list. Executable names and aliases stay bound to the bundled agent. The listing shows `sourceKind: "override"` when active. If a local file fails validation, Plug shows a warning and uses the last compatible cached update for that agent, then its bundled rules. Plug supports the bundled regex subset and applies Herdr's rule and matcher limits.
+An override replaces the entire rule list. Executable names and aliases stay bound to the bundled agent. The listing shows `sourceKind: "override"` when active. If a local file fails validation, Plug shows a warning and uses the last compatible cached update for that agent, then its bundled rules. Plug runs bundled, cached and local patterns with Rust regex 1.13.1 in the Harness Support worker. It applies Herdr's rule and matcher limits. Use Rust regex syntax, including Unicode classes and scoped flags. Lookaround and backreferences are unsupported. A `line_regex` sees each line without its terminator. A `regex` sees the entire selected region, including its trailing newline when present.
 
 By default Harness Support checks the [Herdr catalog](https://herdr.dev/agent-detection/index.toml) at startup and every 30 minutes for known agents. Requests omit terminal content and reject redirects. Plug validates each file before saving it in this profile. Older versions and changes to an existing cached version are rejected. Failed downloads leave working rules in place. Disable **Check herdr.dev for agent detection updates** in the plugin settings to stop downloads and keep the cache. Isolated profiles skip automatic checks.
 
