@@ -446,13 +446,13 @@
   },
   "integration.install": {
     "owner": "Harness provider (D-065)",
-    "status": "Pending",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "status": "Partial · Windows Codex startup guidance only",
+    "check": "Disposable hooks.json, idempotent install, foreign hooks, conflicting edits and Codex review. Other targets unavailable."
   },
   "integration.uninstall": {
     "owner": "Harness provider (D-065)",
-    "status": "Pending",
-    "check": "fixture manifests, report precedence, stable session identity, replaced sessions and isolated hook directories"
+    "status": "Partial · Windows Codex startup guidance only",
+    "check": "Disposable hooks.json, idempotent uninstall, foreign hooks, conflicting edits and Codex review. Other targets unavailable."
   },
   "plugin.link": {
     "owner": "plugin.link",

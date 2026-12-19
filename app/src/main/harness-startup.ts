@@ -6,9 +6,11 @@ type StartupShim = { harness: string; executable: string; shim: string; verified
 
 export class HarnessStartup {
   readonly cli: string | null;
+  private readonly directory: string;
   private readonly shims: StartupShim[] = [];
 
   constructor(portableDir: string, configuration: string, private readonly enabled: () => boolean) {
+    this.directory = path.dirname(configuration);
     const cli = path.join(portableDir, 'bin', process.platform === 'win32' ? 'plug.exe' : 'plug');
     this.cli = fs.existsSync(cli) ? cli : null;
     if (!this.cli || process.platform !== 'win32') return;
@@ -30,6 +32,7 @@ export class HarnessStartup {
   status() {
     return {
       platform: process.platform,
+      directory: this.directory,
       skillCommand: process.platform === 'win32' ? 'plug --skill' : '"$PLUG_CLI" --skill',
       cliPackaged: Boolean(this.cli),
       automatic: this.enabled() ? this.shims.map(({ harness, verifiedVersion, nativeMechanism }) =>

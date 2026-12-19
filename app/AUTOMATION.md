@@ -68,9 +68,13 @@ Use `plug command list --json` to discover owner-qualified commands and their in
 
 ### Optional Codex guidance on Windows
 
-The portable build includes a [SessionStart hook](https://developers.openai.com/codex/hooks/). Plug leaves Codex configuration and trust decisions to you. The default remains manual. For automatic guidance in fresh sessions, use Codex CLI 0.179.0 with `codex --no-daemon` and Node.js. A shared daemon can inherit another terminal's environment.
+The portable build includes an optional [SessionStart hook](https://developers.openai.com/codex/hooks/). Start Plug with Node.js on PATH and the intended Codex home. In Search, choose **List harness startup coverage**, check the displayed file and select **Install hook**. In Codex, review the specific command with `/hooks`, then start fresh sessions with `codex --no-daemon`. Tested with Codex CLI 0.179.0. A shared daemon can inherit another terminal's environment.
 
-The Codex row in `plug integration list --json` gives the script location under the portable installation in `optionalStartup.script`. This describes availability only. To opt in, append this entry to the `hooks.SessionStart` array in your Codex home?s `hooks.json`. Preserve other entries and substitute your actual absolute paths. The example uses PowerShell quoting.
+The equivalent commands are `plug integration install codex` and `plug integration uninstall codex`. The API methods take `{"target":"codex"}`. These local operations use the running Plug client's `CODEX_HOME` or the account's existing `.codex` folder. Other targets are unavailable. A custom home set only in a pane does not select the client's hook file.
+
+Run `plug integration list --json` and inspect `managedStartup` on the Codex row. It reports the file and whether the exact managed entry is present. Only Codex can confirm trust. Installation and removal are repeatable. Removal leaves the configuration file in place, including an empty list when appropriate. Remove the hook before moving Plug or Node.js. A manual hook, an edited managed command, conflicting entries or invalid JSON require review. Plug does not change those files. Avoid simultaneous edits from another program while saving.
+
+For manual setup only, append this entry to the `hooks.SessionStart` array in `hooks.json` instead of installing through Plug. Preserve other entries and substitute your absolute paths. `optionalStartup.script` is relative to the portable installation. The example uses PowerShell quoting.
 
 ```json
 {
@@ -95,7 +99,7 @@ plug agent view clear --source review
 
 Use the panel's clear button or omit the source on clear to remove any view. A mismatched source leaves the view intact. A source of `plugin:<id>` requires an active plugin and expires with that activation. A Layout switch discards the view. Check `plug api schema --live` for Layout support. The underlying `agent list`, Space counts and shared terminal state stay unchanged.
 
-- Combine `all` or `any` with a nonempty `filters` array, or `not` with a single `filter`. Use `eq` with a `value`, `in` with 1?32 `values`, or `exists` with a field alone. Limits are 8 levels and 64 nodes.
+- Combine `all` or `any` with a nonempty `filters` array, or `not` with a single `filter`. Use `eq` with a `value`, `in` with 1 to 32 `values`, or `exists` with a field alone. Limits are 8 levels and 64 nodes.
 - Match `status` (working, blocked, done, idle or unknown), `agent`, `seen`, `state_change_seq`, or a string token field such as `{"token":"team"}` from status tokens. Plug maps seen to acknowledged idle state and uses the core status timestamp in milliseconds for sequence comparisons. Missing tokens and timestamps stay absent.
 - Match `workspace_id`, `tab_id` or `pane_id` on the active Machine. The first two also accept the matching context value `current_workspace_id` or `current_tab_id`.
 - Sort on up to eight fields with optional `order` of `asc` (default) or `desc`. Use the same fields except IDs, plus `attention`, `workspace_order`, `tab_order` and `pane_order`. Missing values sort last. An explicit sort replaces status and pin grouping until cleared.

@@ -20,7 +20,7 @@ export async function prepareGuidance(ctx) {
   }
 }
 
-export function Guidance({ ctx, coverage }) {
+export function Guidance({ ctx, coverage, setup: Setup }) {
   const { html } = ctx;
   const status = reports.get(ctx);
   const world = ctx.api.useWorld();
@@ -30,6 +30,7 @@ export function Guidance({ ctx, coverage }) {
   const automatic = rows.filter(row => row.startup === 'direct_and_shell');
   const manual = rows.filter(row => row.startup === 'manual');
   return html`<div className="plug-settings-pad" style=${{ lineHeight: 1.5, overflowWrap: 'anywhere' }}>
+    ${Setup && html`<${Setup} ctx=${ctx} />`}
     <div><strong>Startup guidance</strong>
       <div>Before your first message, Plug tells supported agents where they’re running and how to find commands. They can then check which pane they’re in, manage terminals and learn how to build mods.</div>
     </div>
@@ -47,7 +48,7 @@ export function Guidance({ ctx, coverage }) {
     <div><strong>Manual guidance</strong>
       <div>${status.cliPackaged ? html`Ask the agent to run <code>${status.skillCommand ?? 'plug --skill'}</code>. You can also paste the introduction above into the conversation.`
         : 'Run plug --skill in the Windows portable build and share the output with your agent.'}</div>
-      <div>Codex requires approval for a startup hook. Plug leaves your hooks and instructions unchanged.</div>
+      <div>Codex needs your approval before its optional startup hook can run.</div>
       ${manual.length ? html`<details><summary style=${{ cursor: 'pointer' }}>Agents without automatic guidance</summary>
         <div className="plug-hint">${manual.map(label).join(', ')}</div>
       </details>` : null}

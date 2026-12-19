@@ -84,6 +84,71 @@ export function startupCoverage(machine, startup, world) {
   });
 }
 
+async function managedHook(ctx, operation) {
+  try {
+    const status = await ctx.api.action('harness.startup.coverage');
+    if (!status.cliPackaged || status.platform !== 'win32' || !status.directory)
+      return { error: 'unavailable', unsupported: true };
+    ctx.signal.throwIfAborted();
+    const result = await ctx.host.run('node', [status.directory + '/codex-hooks.mjs', operation], undefined, 5000);
+    if (!result.code) return JSON.parse(result.stdout);
+  } catch {
+    // A missing Node installation must leave the other harnesses usable.
+  }
+  return { error: 'unavailable' };
+}
+
+function hookCommand(operation, title) {
+  return {
+    title,
+    automation: {
+      method: 'integration.' + operation, description: title, target: null, effects: ['filesystem'],
+      input: { type: 'object', properties: { target: { type: 'string', minLength: 1 } },
+        required: ['target'], additionalProperties: false },
+      output: { type: 'object' },
+    },
+    run(ctx) {
+      if (ctx.args == null) {
+        ctx.views.openOverlay('startup.coverage');
+        return {};
+      }
+      if (ctx.args.target !== 'codex') return { error: 'unavailable' };
+      return managedHook(ctx, operation);
+    },
+  };
+}
+
+function CodexSetup({ ctx }) {
+  const { React, html } = ctx;
+  const [status, setStatus] = React.useState(null);
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    let mounted = true;
+    managedHook(ctx, 'status').then(value => { if (mounted) setStatus(value); });
+    return () => { mounted = false; };
+  }, [ctx]);
+  if (!status || status.unsupported) return null;
+  const current = status.state === 'current';
+  const update = async () => {
+    if (busy) return;
+    setBusy(true);
+    const result = await managedHook(ctx, current ? 'uninstall' : 'install');
+    setStatus({ file: status.file, ...result });
+    setBusy(false);
+  };
+  return html`<section aria-label="Codex startup" style=${{ overflowWrap:'anywhere', lineHeight:1.5 }}>
+    <strong>Codex startup</strong>
+    <div role="status">${status.error === 'conflict'
+      ? 'Review the existing hooks file. Plug left it unchanged.'
+      : status.error ? 'Check your Codex home and Node.js installation.'
+      : current ? 'Hook installed. Review it in Codex with /hooks, then start a new session with codex --no-daemon.'
+      : 'Add Plug instructions to new local sessions. Codex will ask you to review the hook.'}</div>
+    <div className="plug-hint" style=${{ userSelect:'text', margin:'4px 0 7px' }}>${status.file}</div>
+    ${!status.error && html`<button className="plug-btn" type="button" disabled=${busy} onClick=${update}>
+      ${current ? 'Remove hook' : 'Install hook'}</button>`}
+  </section>`;
+}
+
 function StartupCoverageDialog({ ctx }) {
   const { html } = ctx;
   return html`<div className="plug-overlay center" onMouseDown=${event => {
@@ -92,7 +157,7 @@ function StartupCoverageDialog({ ctx }) {
     <section className="plug-modal narrow" role="dialog" aria-modal="true" aria-label="Harness startup coverage">
       <div className="plug-modal-head"><span className="plug-modal-title">Harness startup coverage</span></div>
       <div className="plug-modal-body">
-        <${Guidance} ctx=${ctx} coverage=${startupCoverage} />
+        <${Guidance} ctx=${ctx} coverage=${startupCoverage} setup=${CodexSetup} />
       </div>
       <div className="plug-modal-foot"><button className="plug-btn" data-plug-overlay-focus onClick=${ctx.views.closeOverlay}>Close</button></div>
     </section>
@@ -163,6 +228,8 @@ export default {
       },
       run(ctx) { return reportedAgents(ctx, ctx.args?.machine); },
     },
+    'integration.install': hookCommand('install', 'Add a local startup hook for Codex review'),
+    'integration.uninstall': hookCommand('uninstall', 'Remove the unchanged Plug startup hook for Codex'),
     'integration.list': {
       title: 'List harness startup coverage',
       automation: {
@@ -172,7 +239,7 @@ export default {
           startup: { type: 'object' } }, required: ['machine'], additionalProperties: false },
         output: { type: 'array', items: { type: 'object' } },
       },
-      run(ctx) {
+      async run(ctx) {
         if (ctx.args == null) {
           if (!ctx.views.openOverlay('startup.coverage')) {
             ctx.notify('Harness startup coverage', 'Run plug integration list to see coverage.', 'info');
@@ -181,7 +248,10 @@ export default {
         }
         const { machine, startup } = ctx.args;
         if (machine !== null && !ctx.api.getState().world.machines.some((entry) => entry.name === machine)) return [];
-        return startupCoverage(machine, startup, ctx.api.getState().world);
+        const rows = startupCoverage(machine, startup, ctx.api.getState().world);
+        const codex = rows.find(row => row.harness === 'codex');
+        if (codex?.optionalStartup) codex.managedStartup = await managedHook(ctx, 'status');
+        return rows;
       },
     },
   },

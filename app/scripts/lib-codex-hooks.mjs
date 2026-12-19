@@ -7,7 +7,7 @@ import { introduction } from '../packages/default-bundle/mods/harness-support/in
 
 // Confine the review flow to one generated hook in a new throwaway profile.
 // The wrapper observes fixture IDs for assertions. The shipped hook never stores them.
-export async function reviewFixture(run, cdp, invoke, exe, profile) {
+export async function reviewFixture(run, cdp, invoke, exe, profile, managed = false) {
   verifyNoDefaultEndpoint(run);
   assert.equal(profile, join(run.runDir, 'codex-profile'));
   assert.equal(run.env.CODEX_HOME, profile);
@@ -25,15 +25,50 @@ fs.appendFileSync(__dirname + '/events.jsonl', JSON.stringify({
 }) + '\\n');
 process.stdout.write(output);`;
   const quote = path => "'" + path.replaceAll('\\', '/').replaceAll("'", "''") + "'";
-  const command = '& ' + quote(process.execPath) + ' ' + quote(script);
-  const config = JSON.stringify({ hooks: { SessionStart: [
+  const command = '& ' + quote(process.execPath) + ' ' + quote(managed ? hook : script) +
+    (managed ? ' --plug-managed-startup-v1' : '');
+  let config = JSON.stringify({ hooks: { SessionStart: [
     { matcher: 'startup|resume', hooks: [{ type: 'command', command }] },
   ] } });
   const file = join(profile, 'hooks.json');
   const instructions = join(profile, 'AGENTS.md');
-  fs.writeFileSync(script, code, { flag: 'wx' });
-  fs.writeFileSync(file, config, { flag: 'wx' });
+  const status = () => invoke(['integration', 'list']).find(row => row.harness === 'codex').managedStartup;
+  if (managed) {
+    assert.equal(status()?.file, file, 'Only modify the fixture profile');
+    assert.equal(status().state, 'not_installed');
+    assert.equal(fs.existsSync(file), false);
+    const setup = "document.querySelector('section[aria-label=\"Codex startup\"]')";
+    await cdp.evaluate("window.__plug.kernel.runPluginCommand('integration.install', undefined, 'harness-support')");
+    await cdp.waitFor(setup + "?.textContent.includes('Install hook')", { label: 'hook setup' });
+    assert.equal(await cdp.evaluate(setup + '.textContent.includes(' + JSON.stringify(file) + ')'), true);
+    for (const width of [1280, 540]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 810, deviceScaleFactor: 1, mobile: false });
+      await cdp.waitFor(setup + '.scrollWidth <= ' + setup + '.clientWidth');
+      await cdp.screenshot(join(run.screensDir, 'codex-install-' + width + '.png'));
+    }
+    const click = setup + ".querySelector('button').click()";
+    await cdp.evaluate(click);
+    await cdp.waitFor(setup + "?.textContent.includes('Remove hook')");
+    await cdp.screenshot(join(run.screensDir, 'codex-installed.png'));
+    assert.equal(status().state, 'current');
+    await cdp.evaluate(click);
+    await cdp.waitFor(setup + "?.textContent.includes('Install hook')");
+    assert.equal(status().state, 'not_installed');
+    await cdp.evaluate("window.__plug.kernel.getApi().openOverlay(null); true");
+    assert.equal(invoke(['integration', 'install', 'codex']).changed, true);
+    assert.equal(invoke(['integration', 'install', '--target', 'codex']).changed, false);
+    assert.equal(status().state, 'current');
+    config = fs.readFileSync(file, 'utf8');
+    assert.deepEqual(JSON.parse(config), { hooks: { SessionStart: [
+      { matcher: 'startup', hooks: [{ type: 'command', command }] },
+    ] } });
+  } else {
+    fs.writeFileSync(script, code, { flag: 'wx' });
+    fs.writeFileSync(file, config, { flag: 'wx' });
+  }
   fs.writeFileSync(instructions, 'Preserve fixture instructions.', { flag: 'wx' });
+  if (managed) await cdp.send('Emulation.setDeviceMetricsOverride',
+    { width: 1840, height: 960, deviceScaleFactor: 1, mobile: false });
   const pane = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
     cwd: run.workDir, argv: [exe, '--no-daemon'], focus: true,
     env: { CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only' },
@@ -47,9 +82,9 @@ process.stdout.write(output);`;
   key('enter');
   await wait(/t trust .*esc back/);
   const details = (await cdp.evaluate(screen)).replace(/\s/g, '');
-  assert.ok(details.includes(command.replace(/\s/g, '')));
+  assert.ok(details.includes(command.replace(/\s/g, '')), details.slice(-530));
   assert.ok(details.includes(run.runId + '\\codex-profile\\hooks.json'));
-  assert.equal(fs.readFileSync(script, 'utf8'), code);
+  if (!managed) assert.equal(fs.readFileSync(script, 'utf8'), code);
   assert.equal(fs.readFileSync(file, 'utf8'), config);
   invoke(['pane', 'send-text', '--pane', pane.paneId, '--text', 't']);
   await wait(/Trust\s+Trusted/);
@@ -58,6 +93,19 @@ process.stdout.write(output);`;
   key('escape');
   await wait(/fixture-model/);
   invoke(['space', 'close', '--space', pane.spaceId]);
+
+  if (managed) return () => {
+    assert.equal(status().file, file);
+    assert.equal(status().state, 'current');
+    const other = { matcher: 'startup', hooks: [{ type: 'command', command: 'echo unrelated' }] };
+    const data = JSON.parse(config);
+    data.hooks.SessionStart.unshift(other);
+    fs.writeFileSync(file, JSON.stringify(data));
+    assert.equal(invoke(['integration', 'uninstall', 'codex']).changed, true);
+    assert.equal(invoke(['integration', 'uninstall', 'codex']).changed, false);
+    assert.equal(status().state, 'not_installed');
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { hooks: { SessionStart: [other] } });
+  };
 
   return (target, request, existing) => {
     assert.equal(fs.readFileSync(file, 'utf8'), config);

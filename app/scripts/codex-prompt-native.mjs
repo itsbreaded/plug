@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { diagnosticSubmissionSteps, promptPolicy, submissionSteps } from '../packages/default-bundle/mods/harness-support/prompt.mjs';
 import { appDir, hcCommand, launchApp, verifyNoDefaultEndpoint, prepareRun, sleep, startIsolatedCore, stopIsolatedCore, writeReport } from './lib-run.mjs';
 
+import { introduction } from '../packages/default-bundle/mods/harness-support/introduction.mjs';
 import { reviewFixture } from './lib-codex-hooks.mjs';
 
 const exe = process.env.PLUG_TEST_CODEX_EXE;
@@ -16,7 +17,9 @@ const shell = process.argv.includes('--shell');
 assert.ok(!shell || lifecycle, 'Use --shell with --lifecycle');
 assert.ok(!lifecycle || !process.argv.includes('--multiline'));
 const hooks = process.argv.includes('--hooks');
-assert.ok(!hooks || lifecycle);
+const managed = process.argv.includes('--managed');
+assert.ok(!managed || !hooks);
+assert.ok(!(hooks || managed) || lifecycle);
 const checks = {};
 // Windows recovery state must be inside the current account's profile.
 const run = prepareRun({ prefix: 'plug-codex-prompt',
@@ -105,7 +108,7 @@ supports_websockets = false
     packaged: lifecycle ? join(appDir, 'dist', 'Plug-win32-x64', 'Plug.exe') : undefined });
   host = await open();
   for (let i = 0; i < 50 && !fs.existsSync(join(run.appHome, 'automation-v1.json')); i++) await sleep(100);
-  const verifyHook = hooks && await reviewFixture(run, host.cdp, invoke, exe, profile);
+  const verifyHook = (hooks || managed) && await reviewFixture(run, host.cdp, invoke, exe, profile, managed);
   const pane = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
     cwd: run.workDir, argv: shell ? ['powershell.exe', '-NoLogo', '-NoProfile', '-NoExit'] : [exe, '--no-daemon'],
     focus: true, env: {
@@ -209,14 +212,24 @@ supports_websockets = false
     assert.equal(codexCoverage().liveReports, 2);
     invoke(['pane', 'focus', '--pane', pane.paneId]);
     await focus(pane.terminal);
-    const original = verifyHook && verifyHook(pane, calls.find(call => userInput(call).some(isPrompt)));
-    if (verifyHook) {
+    if (managed) {
+      for (const request of calls.filter(call => userInput(call).some(isPrompt) || userInput(call).includes(secondPrompt))) {
+        assert.equal(JSON.stringify(request).split(introduction).length - 1, 1);
+      }
+      checks.managedGuidance = true;
+    }
+    const original = hooks && verifyHook(pane, calls.find(call => userInput(call).some(isPrompt)));
+    if (hooks) {
       const second = verifyHook(neighbor, calls.find(call => userInput(call).includes(secondPrompt)));
       assert.notEqual(original, second);
       checks.separateHookSessions = true;
     }
     await checkRecovery(pane, neighbor, open);
-    if (verifyHook) {
+    if (managed) {
+      verifyHook();
+      checks.managedRemoval = true;
+    }
+    if (hooks) {
       const resumed = invoke(['api', 'call', 'space.create', '--stdin'], JSON.stringify({
         cwd: run.workDir, argv: [exe, '--no-daemon', 'resume', original, followup], focus: true,
         env: { CODEX_HOME: profile, PLUG_TEST_CODEX_TOKEN: 'fixture-only' },
@@ -244,9 +257,9 @@ supports_websockets = false
   await new Promise((resolve) => model.close(resolve));
   const report = lifecycle ? (shell ? 'codex-lifecycle-shell' : 'codex-lifecycle')
     : diagnostic ? 'codex-prompt-native-multiline-diagnostic' : multiline ? 'codex-prompt-native-multiline' : 'codex-prompt-native';
-  const file = writeReport(report + (hooks ? '-hooks' : '') + '.json', {
+  const file = writeReport(report + (hooks ? '-hooks' : managed ? '-managed' : '') + '.json', {
     runId: run.runId, checks, observed, intact, multiline, diagnostic,
-    acceptancePassed: Boolean((!hooks || checks.explicitResume) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
+    acceptancePassed: Boolean((!managed || checks.managedRemoval) && (!hooks || checks.explicitResume) && (!lifecycle || checks.placement) && !diagnostic && observed && intact && matchingRequests === 1),
     refusedByPolicy, version, coreId: core?.manifest.coreId, fixtureRequests: calls.length, matchingRequests,
   });
   console.log(JSON.stringify({ observed, intact, version, file, checks }));

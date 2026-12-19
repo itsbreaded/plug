@@ -11,6 +11,8 @@ import {
 } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-automation' });
+run.env.CODEX_HOME = join(run.runDir, 'codex');
+fs.mkdirSync(run.env.CODEX_HOME);
 const gitLocation = spawnSync('git', ['--exec-path'], { encoding: 'utf8', windowsHide: true }).stdout?.trim();
 const gitBin = gitLocation ? resolve(gitLocation, '..', '..', '..', 'bin') : null;
 if (gitBin && fs.existsSync(join(gitBin, 'sh.exe'))) {
@@ -139,6 +141,10 @@ try {
   assert.equal(offline.parity['tab.move'].owner, 'tab.move');
   assert.equal(offline.parity['pane.process_info'].owner, 'pane.process_info');
   assert.equal(offline.parity['pane.input.set'].status, 'Pending');
+  for (const op of ['install', 'uninstall']) {
+    assert.equal(offline.methods['integration.' + op].effect, 'local');
+    assert.equal(offline.methods['integration.' + op].owner, 'provider');
+  }
   checks.offlineAndMissingInstance = true;
   core = await startIsolatedCore(run);
   for (const id of ['link-z', 'link-a']) {
@@ -537,7 +543,14 @@ try {
   assert.equal(cli([...renameAgent, 'Bad Name']).error.code, 'invalid_agent_name');
   assert.equal(call([...renameAgent, 'reviewer-1']).name, 'reviewer-1');
   const namedAgent = ['--agent', 'reviewer-1'];
+  const hookFile = join(run.env.CODEX_HOME, 'hooks.json');
+  assert.equal(call(['integration', 'list']).find(row => row.harness === 'codex').managedStartup.file, hookFile);
+  assert.equal(cli(['integration', 'install', 'codex', '--machine', 'peer']).error.code, 'invalid_params');
+  assert.equal(cli(['integration', 'install', 'unknown']).error.code, 'unavailable');
   call(['plugin', 'disable', '--owner', 'harness-support']);
+  assert.equal(cli(['integration', 'install', 'codex']).error.code, 'unavailable');
+  assert.equal(fs.existsSync(hookFile), false);
+  checks.integrationRefusals = true;
   assert.equal(cli(['agent', 'get', ...namedAgent]).error.code, 'unavailable');
   call(['plugin', 'enable', '--owner', 'harness-support']);
   await wait(() => cli(['agent', 'list']).result?.some(row => row.name === 'reviewer-1'), 'alias after provider reload');
