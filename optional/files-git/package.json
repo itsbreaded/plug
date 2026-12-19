@@ -1,0 +1,9 @@
+{
+  "name": "plug-files-git-editor",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "monaco-editor": "0.58.0"
+  }
+}

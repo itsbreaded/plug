@@ -1,0 +1,85 @@
+import { editor, languages, Range, KeyMod, KeyCode } from 'monaco-editor/editor/editor.api.js';
+import 'monaco-editor/editor/contrib/bracketMatching/browser/bracketMatching.js';
+import 'monaco-editor/editor/contrib/clipboard/browser/clipboard.js';
+import 'monaco-editor/editor/contrib/comment/browser/comment.js';
+import 'monaco-editor/editor/contrib/folding/browser/folding.js';
+import 'monaco-editor/editor/contrib/linesOperations/browser/linesOperations.js';
+import 'monaco-editor/editor/contrib/multicursor/browser/multicursor.js';
+import 'monaco-editor/editor/contrib/suggest/browser/suggestController.js';
+import 'monaco-editor/editor/contrib/tokenization/browser/tokenization.js';
+import 'monaco-editor/editor/contrib/wordOperations/browser/wordOperations.js';
+import 'monaco-editor/languages/definitions/javascript/register.js';
+import 'monaco-editor/languages/definitions/typescript/register.js';
+import 'monaco-editor/languages/definitions/css/register.js';
+import 'monaco-editor/languages/definitions/html/register.js';
+import 'monaco-editor/languages/definitions/python/register.js';
+import 'monaco-editor/languages/definitions/rust/register.js';
+import 'monaco-editor/languages/definitions/markdown/register.js';
+import 'monaco-editor/languages/definitions/yaml/register.js';
+import 'monaco-editor/languages/definitions/powershell/register.js';
+
+let palette;
+function applyTheme(background, foreground) {
+  const key = background + foreground;
+  if (palette === key) return;
+  const [r, g, b] = background.slice(1).match(/../g).map(pair => parseInt(pair, 16));
+  editor.defineTheme('plug-files', {
+    base: r * .299 + g * .587 + b * .114 < 128 ? 'vs-dark' : 'vs',
+    inherit: true, rules: [],
+    colors: { 'editor.background': background, 'editor.foreground': foreground,
+      'editorGutter.background': background },
+  });
+  editor.setTheme('plug-files');
+  palette = key;
+}
+
+export function mount(container, state, changed) {
+  const { language, readonly, soft_wrap, font_family } = state.options;
+  const id = languages.getLanguages().find(item =>
+    item.id === language || item.extensions?.includes('.' + language))?.id;
+  const model = editor.createModel(state.text, id ?? 'plaintext');
+  let view;
+  try {
+    view = editor.create(container, {
+      model, readOnly: !!readonly, automaticLayout: true, minimap: { enabled: false },
+      wordWrap: soft_wrap ? 'on' : 'off', fontFamily: font_family || 'monospace',
+      scrollBeyondLastLine: false, lineNumbersMinChars: 3, overviewRulerLanes: 0,
+      fixedOverflowWidgets: false, padding: { top: 8 },
+    });
+  } catch (error) {
+    model.dispose();
+    throw error;
+  }
+  let fontSize;
+  view.restoreViewState(state.sourceView ?? null);
+  view.onDidChangeModelContent(() => {
+    const value = model.getValue();
+    if (value !== state.text) changed(value);
+  });
+  // The panel opens its existing Find bar on key-up.
+  view.addCommand(KeyMod.CtrlCmd | KeyCode.KeyF, () => {});
+  return {
+    focus: () => view.focus(),
+    blur: () => container.getRootNode().activeElement?.blur(),
+    get selectionStart() { return model.getOffsetAt(view.getSelection().getStartPosition()); },
+    get selectionEnd() { return model.getOffsetAt(view.getSelection().getEndPosition()); },
+    setSelectionRange(start, end) {
+      const range = Range.fromPositions(model.getPositionAt(start), model.getPositionAt(end));
+      view.setSelection(range);
+      view.revealRangeInCenterIfOutsideViewport(range);
+    },
+    update(size, background, foreground) {
+      if (state.text !== model.getValue()) model.setValue(state.text);
+      if (size !== fontSize) {
+        fontSize = size;
+        view.updateOptions({ fontSize });
+      }
+      applyTheme(background, foreground);
+    },
+    dispose() {
+      state.sourceView = view.saveViewState();
+      view.dispose();
+      model.dispose();
+    },
+  };
+}

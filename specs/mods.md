@@ -64,6 +64,8 @@ Run `node app/scripts/showcase.mjs` after build and repeat with `--portable` aft
 
 ### Editable desktop imports
 
+See the [Files & Git migration plan](files-git.md) for the optional user plugin and its acceptance checks.
+
 **Accepted (D-208).** The external coding agent uses [import-herdr-mod](../app/skills/import-herdr-mod/SKILL.md) to port a desktop plugin, a Layout with its dependencies or a Theme. Ship the same skill in source and [application packages](distribution.md). Produce editable, self-contained native user files. Keep references read-only, check for conflicts across the whole output set before publication and preserve existing files (D-180/D-181). Record reference behavior, test in isolation, report gaps and separate enhancements from parity. A port may need an API proposal. Keep plugin-specific behavior inside the port.
 
 **Verification (2026-12-19).** The [developer entry point](../.agents/skills/import-herdr-mod/SKILL.md) links to the packaged instructions. In disposable portable run `plug-skill-theme-mxu1dv5a-fwt48`, the supplied Atom One Dark palette was ported by hand using Graphite Dark for missing UI colors. Verified the ANSI array, background, foreground, selection and accent, captured 1280 and 680 px and switched back to Dark. A complete Layout with dependent plugins remains unverified.

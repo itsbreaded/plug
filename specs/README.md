@@ -30,6 +30,7 @@ Start with 01–03, then read the area you are changing. Numbers order the index
 | Document | Use it for |
 |---|---|
 | [Roadmap](roadmap.md#delivery-register) | Current delivery state, evidence and next work for every numbered spec |
+| [Files & Git migration](files-git.md) | Optional user plugin migration and acceptance plan for spec 05 |
 | [Automation parity](automation-parity.md) | Operation-level coverage and exceptions for spec 10 |
 | [Decisions](decisions.md) | Binding decisions (`D-nnn`); supersede rather than rewrite |
 | [Open questions](open-questions.md) | Unsettled choices (`OQ-nnn`, `OQ-Tnn`), proposed defaults, resolved-question history |
