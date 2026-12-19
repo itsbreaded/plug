@@ -1051,6 +1051,16 @@ export class GhosttySurface {
     return Math.max(0, gap / rowHeight);
   }
 
+  /** Reject Chromium's selection autoscroll before either scroll listener learns it. */
+  preventSelectionScroll(): boolean {
+    if (!this.wt || this.disposed || this.resizeRestore) return false;
+    const { element, _programmaticScrollTop } = internalWTerm(this.wt);
+    if (element.clientHeight !== this.lastViewportHeight || element.scrollTop === this.lastViewportTop ||
+        element.scrollTop === _programmaticScrollTop || element.scrollTop === this.expectedScrollTop) return false;
+    element.scrollTop = this.lastViewportTop;
+    return element.scrollTop === this.lastViewportTop;
+  }
+
   /** Update the persistent anchor only for real, settled scroll changes. */
   private syncReadingAnchorFromScroll(): void {
     if (this.disposed || !this.wt) return;

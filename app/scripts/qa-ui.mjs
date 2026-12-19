@@ -203,17 +203,20 @@ out(print('FV', 200) + 'FV_READY\r\n');
 process.stdin.setRawMode(true);
 process.stdin.resume();
 process.stdin.on('data', (bytes) => {
-  const text = bytes.toString('binary');
+  // Core can deliver the focus report and the next counter query together.
+  const text = bytes.toString('binary').replace(/\x1b\[([IO])/g, (_, direction) => {
+    if (direction === 'I') focusIn += 1;
+    else focusOut += 1;
+    return '';
+  });
   if (text === 'q') { queries += 1; out('Q' + queries + ':' + [focusIn,focusOut,mouse,inputs].join(',') + '!' + '\r\n'); return; }
   if (text === 'm') { mouseOn = !mouseOn; out('\x1b[?' + (mouseOn ? '1000h' : '1000l') + '\x1b[?' + (mouseOn ? '1006h' : '1006l') + 'MOUSE ' + (mouseOn ? 'on' : 'off') + '\r\n'); return; }
   if (text === 'f') { focusOn = !focusOn; out('\x1b[?' + (focusOn ? '1004h' : '1004l') + 'FOCUS ' + (focusOn ? 'on' : 'off') + '\r\n'); return; }
   if (text === 'e') { out(print('EV', 2200) + 'EVICT_END\r\n'); return; }
   if (text === '~') { out('\x1b[H\x1b[2J\x1b[3J' + 'CLEAR_MARK\r\n'); return; }
   if (text === ';') { let block = ''; for (let i = 0; i < 260; i += 1) block += 'WRAP ' + String(i).padStart(4, '0') + ' ' + 'x'.repeat(90) + '\r\n'; out(block + 'WRAP_END\r\n'); return; }
-  focusIn += (text.match(/\x1b\[I/g) || []).length;
-  focusOut += (text.match(/\x1b\[O/g) || []).length;
   mouse += (text.match(/\x1b\[(?:M[\s\S]{3}|<\d+;\d+;\d+[Mm])/g) || []).length;
-  const rest = text.replace(/\x1b\[I/g, '').replace(/\x1b\[O/g, '').replace(/\x1b\[(?:M[\s\S]{3}|<\d+;\d+;\d+[Mm])/g, '');
+  const rest = text.replace(/\x1b\[(?:M[\s\S]{3}|<\d+;\d+;\d+[Mm])/g, '');
   if (rest) { inputs += 1; out('IN ' + Buffer.from(rest, 'binary').toString('hex') + '\r\n'); }
 });
 `;
@@ -276,7 +279,8 @@ async function checkViewportFocus(cdp) {
     const row = rows[${index}];
     if (!row) return null;
     const b = row.getBoundingClientRect();
-    return { x: b.x + Math.min(60, b.width / 3), y: b.y + b.height / 2 };
+    // The first visible row may be clipped enough that its center hits the pane header.
+    return { x: b.x + Math.min(60, b.width / 3), y: (Math.max(b.top, wr.top) + Math.min(b.bottom, wr.bottom)) / 2 };
   })()`);
   const screenPoint = (target, index = 0) => cdp.evaluate(`(() => {
     const wrap = document.querySelector(${JSON.stringify(wrapSelector(target))});
@@ -442,9 +446,20 @@ async function checkViewportFocus(cdp) {
   await clickAt(await rowPoint(address, 0));
   const reacquireImmediate = await immediateOf(address);
   await active(address);
-  await sleep(140);
+  // The active pane changes before core delivers DEC 1004 to the child.
+  // Observe that transition before trying the redundant click. Never retry a
+  // click or accept a duplicate report just because delivery was delayed.
+  const transitionCounts = async (before, direction) => {
+    const deadline = Date.now() + 3000;
+    let counts = await countsOf(address);
+    while (counts && before && counts[direction] === before[direction] && Date.now() < deadline) {
+      await sleep(75);
+      counts = await countsOf(address);
+    }
+    return counts;
+  };
+  const afterTransition = await transitionCounts(beforeTransition, 'in');
   const reacquireSettled = await snapshotOf(address);
-  const afterTransition = await countsOf(address);
   check(
     'contentClickReacquiresFocusWithoutScrolling',
     !reacquireSettled.atBottom &&
@@ -489,7 +504,7 @@ async function checkViewportFocus(cdp) {
   })()`);
   await clickAt(await headerPoint(shellAddress));
   await active(shellAddress);
-  const afterShellHeader = await countsOf(address);
+  const afterShellHeader = await transitionCounts(redundant, 'out');
   const shellHeaderProbe = await focusProbe();
   check(
     'headerClickMovesFocusWithoutReportOrScroll',
@@ -501,8 +516,7 @@ async function checkViewportFocus(cdp) {
   );
   await clickAt(await headerPoint(address));
   await active(address);
-  await sleep(120);
-  const afterHeader = await countsOf(address);
+  const afterHeader = await transitionCounts(afterShellHeader, 'in');
   const headerState = await snapshotOf(address);
   const headerProbe = await focusProbe();
   check(
@@ -537,6 +551,13 @@ async function checkViewportFocus(cdp) {
   );
 
   await scrollTo(address, 0.4);
+  // Align to an exact cell boundary. That puts the first drag move inside
+  // Chromium's autoscroll zone even when the history length varies.
+  await cdp.evaluate(`(() => {
+    const s = window.__plug.kernel.manager.records.get(${addr}).surface;
+    const height = s.getCellSize()[1];
+    s.element.scrollTop = Math.round(s.element.scrollTop / height) * height;
+  })()`);
   const mouseHistory = await snapshotOf(address);
   const mouseHistoryRows = await visibleRowsOf(address);
   await clickAt(await rowPoint(address, 1));
@@ -555,6 +576,7 @@ async function checkViewportFocus(cdp) {
   // Shift bypasses child mouse reporting and keeps the reading position.
   const dragCounts = await countsOf(address);
   await dragRows(address, 1, 3, 8);
+  const selected = await cdp.evaluate(`window.__plug.kernel.manager.getSelectionState(${addr}).text`);
   const dragAfterCounts = await countsOf(address);
   const dragState = await snapshotOf(address);
   check(
@@ -562,14 +584,22 @@ async function checkViewportFocus(cdp) {
     dragAfterCounts !== null &&
       dragCounts !== null &&
       dragAfterCounts.mouse === dragCounts.mouse &&
+      selected.includes('FV') &&
       !dragState.atBottom &&
       dragState.top === mouseHistory.top,
-    { dragCounts, dragAfterCounts, dragState },
+    { mouseHistory, dragCounts, dragAfterCounts, dragState, selected },
   );
 
   // Host selection drag still selects on the live screen once the child does not own the mouse.
   await send(address, 'm');
   await waitText('MOUSE off');
+  await cdp.evaluate(`window.__plug.kernel.manager.clearSelection(${addr})`);
+  const inside = await rowPoint(address, 3);
+  const outside = await cdp.evaluate(`document.querySelector(${JSON.stringify(wrapSelector(address))}).getBoundingClientRect().top - 12`);
+  await dragBetween(inside, { x: inside.x, y: outside });
+  const beyond = await snapshotOf(address);
+  check('dragPastTopScrollsHistory', beyond.top < dragState.top, {dragState, beyond});
+  await cdp.evaluate(`window.__plug.kernel.manager.clearSelection(${addr})`);
   await scrollTo(address, 1);
   await sleep(120);
   const selectBefore = await snapshotOf(address);
@@ -620,9 +650,6 @@ async function checkViewportFocus(cdp) {
       typingAfterCounts.inputs - typingCounts.inputs === 1,
     { typingBefore, typingAfter, typingCounts, typingAfterCounts },
   );
-
-  await send(address, 'm');
-  await waitText('MOUSE off');
 
   // ---- Rapid away/back with a click right after return. ----
   await scrollTo(address, 0.35);
@@ -2296,6 +2323,8 @@ async function checkSplitDownDirection(cdp) {
 
 async function main() {
   const run = prepareRun({ prefix: 'plug-qa' });
+  const viewport = process.argv.includes('--terminal-viewport');
+  if (viewport) run.env.PLUG_BACKGROUND_TEST ??= '1';
   let iso = null;
   let host = null;
   try {
@@ -2307,7 +2336,7 @@ async function main() {
       JSON.stringify({ ...JSON.parse(fs.readFileSync(join(appDir, 'packages/default-bundle/themes/dark.json'), 'utf8')), name: 'QA Broken', background: 'not-a-color' }),
     );
     iso = await startIsolatedCore(run);
-    host = await launchApp(run, { testMode: true });
+    host = await launchApp(run, { testMode: true, windowState: viewport ? join(run.runDir, 'window-state.json') : undefined });
     const cdp = host.cdp;
 
     await cdp.waitFor(`!!document.querySelector('.plug-titlebar') && !!document.querySelector('.plug-shell')`, {
@@ -2315,7 +2344,7 @@ async function main() {
       label: 'default shell + titlebar',
     });
 
-    if (process.argv.includes('--terminal-viewport')) {
+    if (viewport) {
       await checkColdStart(cdp);
       await checkColdGateGesture(cdp);
       await checkPausedReplay(cdp);

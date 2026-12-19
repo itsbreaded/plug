@@ -179,13 +179,14 @@ async function waitClipboard(cdp, expected, label) {
 
 async function main() {
   const run = prepareRun({ prefix: 'plug-selection' });
+  run.env.PLUG_BACKGROUND_TEST ??= '1';
   let iso = null;
   let host = null;
   let clipboardSaved = false;
   const screenshots = [];
   try {
     iso = await startIsolatedCore(run);
-    host = await launchApp(run, { testMode: true });
+    host = await launchApp(run, { testMode: true, windowState: join(run.runDir, 'window-state.json') });
     const cdp = host.cdp;
     const keysOnly = process.argv.includes('--keys-only');
     if (!keysOnly) {

@@ -457,7 +457,6 @@ async function runHistoryStress(cdp) {
 }
 
 async function runReplayStress(cdp) {
-  const originalWindow = await cdp.evaluate('[innerWidth, innerHeight]');
   await setSize(cdp, 1200, 750);
   const term = await setupTerminal(cdp, 'replay', HISTORY_FIXTURE);
   await cdp.waitFor(`(${term.surface}?.state?.joinedText || '').includes('LINE_END')`);
@@ -505,8 +504,6 @@ async function runReplayStress(cdp) {
   await wait(250);
   check('returnToLiveCancelsReplay', await cdp.evaluate(`${panes}.every(r => r.surface.getScrollState().atBottom)`));
   await cdp.evaluate("window.__plug.dispatchAction('tab.close')");
-  await setSize(cdp, ...originalWindow);
-  await wait(250); // Allow the window-state debounce to persist the restored size.
 }
 
 async function runLiveStress(cdp) {
@@ -694,11 +691,12 @@ async function runTuiStress(cdp) {
 
 async function main() {
   const run = prepareRun({ prefix: 'plug-resize-stress' });
+  run.env.PLUG_BACKGROUND_TEST ??= '1';
   let core;
   let host;
   try {
     core = await startIsolatedCore(run);
-    host = await launchApp(run, { testMode: true });
+    host = await launchApp(run, { testMode: true, windowState: join(run.runDir, 'window-state.json') });
     const { cdp } = host;
     await cdp.waitFor(`!!window.__plug?.kernel?.manager && !!document.querySelector('.plug-shell')`, {
       timeoutMs: 20000,

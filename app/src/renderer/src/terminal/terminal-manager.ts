@@ -53,6 +53,7 @@ export interface CopySelectionResult {
 }
 
 interface SelectionGesture {
+  insideScrollSeq?: number;
   clickCount: number;
   startX: number;
   startY: number;
@@ -512,7 +513,10 @@ export class TerminalManager {
         });
       }),
     );
-    const onViewportScroll = () => this.captureViewport(record);
+    const onViewportScroll = () => {
+      if (record.gesture?.insideScrollSeq === surface.getScrollInputSeq() && surface.preventSelectionScroll()) return;
+      this.captureViewport(record);
+    };
     surface.element.addEventListener('scroll', onViewportScroll, true);
     record.cleanup.push(() => surface.element.removeEventListener('scroll', onViewportScroll, true));
     record.cleanup.push(
@@ -673,6 +677,7 @@ export class TerminalManager {
       mouseTracking,
     };
     record.gesture = gesture;
+    const element = record.surface.element;
     const onMove = (ev: MouseEvent) => {
       if (!record.gesture) return;
       if (ev.buttons === 0) {
@@ -681,6 +686,14 @@ export class TerminalManager {
       }
       if (Math.hypot(ev.clientX - gesture.startX, ev.clientY - gesture.startY) >= 4) {
         gesture.moved = true;
+      }
+      // Chromium starts scrolling a native selection while the pointer is
+      // still inside the first or last row. Allow it only past the edge.
+      // Alt rectangles have their own scrolling in WTerm.
+      if (!gesture.altKey) {
+        const bounds = element.getBoundingClientRect();
+        gesture.insideScrollSeq = ev.clientY >= bounds.top && ev.clientY < bounds.bottom
+          ? record.surface.getScrollInputSeq() : undefined;
       }
     };
     const onUp = (ev: MouseEvent) => {
