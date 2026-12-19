@@ -61,6 +61,26 @@ try {
     await sleep(350);
     await cdp.screenshot(join(run.screensDir, 'notes-' + width + '.png'));
   }
+  await cdp.evaluate(`{
+    const open = window.open.bind(window);
+    window.open = (...args) => window.notesChild = open(...args);
+  }`);
+  const child = expression => expression.replace('document.', 'window.notesChild?.document?.');
+  for (let i = 0; i < 2; i++) {
+    await click(select('workspace-detach'));
+    await wait(child(find('article > h1')) + "?.textContent === 'Example'");
+    await wait(child(find('.diagram svg')));
+    assert.equal(await cdp.evaluate("window.notesChild.getComputedStyle(" + child(find('article')) + ").paddingTop"), '12px');
+    await click(child(find('[data-note]')));
+    await wait(child(find('article > h1')) + "?.textContent === 'Linked note'");
+    await click(child(find('article > button')));
+    await wait(child(find('article > h1')) + "?.textContent === 'Example'");
+    if (i) await cdp.evaluate('window.notesChild.close()');
+    else await click(child(select('workspace-dock')));
+    await wait(find('article > h1') + "?.textContent === 'Example'");
+    await wait('window.notesChild.closed');
+  }
+  console.log('PASS: Markdown preview survives repeated detach, dock and native close');
   await click(find('[data-note]'));
   await wait(find('article > h1') + "?.textContent === 'Linked note'");
   await click(find('article > button'));

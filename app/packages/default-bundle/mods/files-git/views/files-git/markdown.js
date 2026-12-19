@@ -5,12 +5,13 @@ const MAX_IMAGES = 24;
 const MAX_NESTING = 5;
 const MAX_EMBEDS = 20;
 const MAX_TEXT = 800000;
-let previewSheet;
+// Constructed sheets belong to one document. Let closed windows release theirs.
+const previewSheets = new WeakMap();
 
 // Shiki and Mermaid output contains hidden styles and metadata. Only index prose
 // and rendered labels, with the same offsets we will use to reveal each match.
 function* visibleText(block) {
-  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  const walker = block.ownerDocument.createTreeWalker(block, NodeFilter.SHOW_TEXT);
   for (let node; (node = walker.nextNode());) {
     if (!node.parentElement.closest('style,script,defs,title,desc,[hidden]')) yield node;
   }
@@ -37,7 +38,7 @@ function highlightMatch(article, match) {
     const from = Math.max(match.start - offset, 0);
     const to = Math.min(match.end - offset, node.length);
     if (from < to) {
-      const range = document.createRange();
+      const range = article.ownerDocument.createRange();
       range.setStart(node, from);
       range.setEnd(node, to);
       ranges.push(range);
@@ -46,7 +47,7 @@ function highlightMatch(article, match) {
     if (offset >= match.end) break;
   }
   for (const range of ranges) {
-    const mark = document.createElement('mark');
+    const mark = article.ownerDocument.createElement('mark');
     mark.dataset.match = '';
     range.surroundContents(mark);
   }
@@ -251,15 +252,18 @@ export default function create(bindings) {
     React.useLayoutEffect(() => {
       const el = host.current;
       const root = el.shadowRoot ?? el.attachShadow({ mode: 'open' });
+      const doc = el.ownerDocument;
+      let previewSheet = previewSheets.get(doc);
       if (!previewSheet) {
-        previewSheet = new CSSStyleSheet();
+        previewSheet = new doc.defaultView.CSSStyleSheet();
         previewSheet.replaceSync(styles + page.css);
+        previewSheets.set(doc, previewSheet);
       }
       root.adoptedStyleSheets = [previewSheet];
-      const article = page.article.cloneNode(true);
+      const article = doc.importNode(page.article, true);
       root.replaceChildren(article);
       if (pages.length) {
-        const back = document.createElement('button');
+        const back = doc.createElement('button');
         back.textContent = '← Back';
         back.onclick = () => setPages((stack) => stack.slice(0, -1));
         article.prepend(back);
@@ -325,7 +329,7 @@ export default function create(bindings) {
     }, [page, scroll, pages.length]);
     React.useLayoutEffect(() => {
       const article = host.current.shadowRoot.querySelector('article');
-      const color = getComputedStyle(host.current).color.match(/\d+/g);
+      const color = host.current.ownerDocument.defaultView.getComputedStyle(host.current).color.match(/\d+/g);
       article.classList.toggle('light', Number(color[1]) < 128);
       if (!pages.length) highlightMatch(article, active);
     }, [page, active, pages.length, theme().foreground]);
