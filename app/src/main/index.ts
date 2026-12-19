@@ -365,6 +365,11 @@ async function bootstrap(): Promise<void> {
     if (method === 'window.focus') window.focus();
     else window.close();
     return { windowId: params.windowId };
+  }, () => {
+    // Deliver reports and expirations between core snapshots. A normal broadcast
+    // already includes any changes from reconciliation in the same turn.
+    if (!presentationPending) queueMicrotask(() => { if (presentationPending) broadcastSnapshot(); });
+    presentationPending = true;
   });
   const automation: AutomationServer = new AutomationServer(runtimeHome, app.getVersion(),
     path.join(appRoot, 'out', 'automation', 'pipe.cjs'), dispatcher.dispatch);
@@ -432,7 +437,11 @@ async function bootstrap(): Promise<void> {
     set: (id: string, value: unknown, key?: string) => storage.setPluginData(id, value, key),
   };
 
-  const broadcastSnapshot = (snapshot: unknown) => send('plug:world', snapshot);
+  let presentationPending = false;
+  const broadcastSnapshot = () => {
+    presentationPending = false;
+    send('plug:world', dispatcher.presentedWorld());
+  };
   world.on('snapshot', broadcastSnapshot);
   world.on('terminal-title', change => send('plug:terminal-title', change));
   world.on('stream-data', (event: { address: string; channel: number; data: Buffer }) => {
@@ -761,7 +770,7 @@ async function bootstrap(): Promise<void> {
     ipcMain.handle('plug:window:is-maximized', () => ({
       maximized: mainWindow?.isMaximized() ?? false,
     }));
-    ipcMain.handle('plug:world:get', () => world.getSnapshot());
+    ipcMain.handle('plug:world:get', () => dispatcher.presentedWorld());
     ipcMain.handle(
       'plug:diagnostics',
       (): DiagnosticsSnapshot => ({

@@ -60,7 +60,16 @@ export interface TerminalStatus {
   [key: string]: unknown;
 }
 
+/** Local presentation from automation. Never a process identity or native status. */
+export interface TerminalPresentation {
+  title?: string;
+  displayAgent?: string;
+  stateLabels?: Record<string, string>;
+  tokens?: Record<string, string>;
+}
+
 export interface TerminalInfo {
+  presentation?: TerminalPresentation;
   parent?: string | null;
   template?: string | null;
   address: string;

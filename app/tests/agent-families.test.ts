@@ -46,6 +46,21 @@ it('scopes agent IDs to the active machine and recomputes context without replac
   expect(view.apply([local, peer], { machine: null, spaceEntry: { key: peer.spaceKey } })).toEqual([]);
 });
 
+it('uses local token overrides per key without changing native agent and state filters', () => {
+  const terminal = {
+    status: { tokens: { team: 'base', mode: 'review' } },
+    presentation: { displayAgent: 'Reviewer', stateLabels: { working: 'Testing' }, tokens: { team: 'local' } },
+  };
+  const row = { agent: 'codex', status: 'working', terminal };
+  const match = (team: string) => compileAgentView({ source: 'test', filter: { op: 'all', filters: [
+    { op: 'eq', field: 'status', value: 'working' }, { op: 'eq', field: 'agent', value: 'codex' },
+    { op: 'eq', field: { token: 'team' }, value: team }, { op: 'eq', field: { token: 'mode' }, value: 'review' },
+  ] } }).apply([row], {});
+  expect(match('local')).toEqual([row]);
+  expect(match('base')).toEqual([]);
+  expect(terminal.status.tokens.team).toBe('base');
+});
+
 it('sorts families stably, puts absent tokens last in either direction and leaves the source unchanged', () => {
   const rows = ['a', undefined, 'b', 'a'].map((team, i) => ({
     terminal: { status: { tokens: { team } } }, attention: i === 3 ? 2 : 1, i,

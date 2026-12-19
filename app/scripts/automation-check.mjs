@@ -979,6 +979,9 @@ try {
   checks.agentWaitStateAndTimeout = true;
   const view = ['agent', 'view'];
   const clearView = (...args) => call([...view, 'clear', ...args]);
+  const reportAgent = (...args) => call(['pane', 'report-metadata', '--pane', inputFixture.paneId, '--source', 'qa', ...args]);
+  const rowTitle = "document.querySelector('.plug-agent-section .plug-agent-title')?.textContent.trim()";
+  const rowDetail = "document.querySelector('.plug-agent-section .plug-agent-detail')?.textContent.trim()";
   const working = [...view, 'set', '--source', 'qa', '--label', 'Working',
     '--filter', JSON.stringify({ op: 'all', filters: [
       { op: 'eq', field: 'status', value: 'working' }, { op: 'eq', field: 'pane_id', value: inputFixture.paneId },
@@ -987,6 +990,10 @@ try {
   assert.deepEqual(call(working), { active: true, source: 'qa', label: 'Working' });
   await wait(() => page.evaluate(`document.querySelector('.plug-view-clear')?.textContent.trim() === 'Working'
     && document.querySelectorAll('.plug-agent-section .plug-agent-row').length === 1`), 'filtered Agents panel');
+  const originalTitle = await page.evaluate(rowTitle);
+  reportAgent('--title', 'Review changes', '--display-agent', 'Review', '--state-labels', '{"working":"Testing"}', '--token', 'team=qa');
+  await wait(() => page.evaluate(rowTitle + " === 'Review changes' && " + rowDetail + "?.includes('Review') && " + rowDetail + "?.includes('Testing')"), 'live presentation');
+  assert.equal(call(['agent', 'get', '--pane', inputFixture.paneId]).state, 'working');
   for (const width of [1240, 730]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
     await sleep(200);
@@ -994,6 +1001,17 @@ try {
   }
   await page.send('Emulation.clearDeviceMetricsOverride');
   assert.equal(cli([...view, 'set', '--source', 'broken', '--filter', '{"op":"any","filters":[]}']).error.code, 'invalid_agent_view');
+  call([...view, 'set', '--source', 'qa', '--filter', JSON.stringify({ op: 'eq', field: { token: 'team' }, value: 'qa' })]);
+  await wait(() => page.evaluate(rowTitle + " === 'Review changes'"), 'local team token');
+  reportAgent('--clear-title', '--clear-display-agent', '--clear-state-labels');
+  await wait(async () => await page.evaluate(rowTitle) === originalTitle, 'native title restored');
+  reportAgent('--token', 'team=qa', '--ttl-ms', '400');
+  await wait(() => page.evaluate("!!document.querySelector('.plug-agents-empty')"), 'expired token hides row');
+  reportAgent('--token', 'team=qa');
+  await wait(async () => await page.evaluate(rowTitle) === originalTitle, 'reapplied token shows row');
+  reportAgent('--clear-token', 'team');
+  await wait(() => page.evaluate("!!document.querySelector('.plug-agents-empty')"), 'cleared token hides row');
+  checks.liveAgentPresentation = true;
   assert.equal(clearView('--source', 'other').source, 'qa');
   assert.equal(clearView('--source', 'qa').active, false);
   call([...view, 'set', '--source', 'qa', '--filter', JSON.stringify({ op: 'eq', field: 'agent', value: 'no-such-harness' })]);

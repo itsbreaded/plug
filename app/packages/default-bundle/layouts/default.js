@@ -624,8 +624,10 @@ export function compileAgentView({ source, label, filter, sort = [] }) {
     const token = field?.token;
     require(typeof token === 'string' && /^[a-zA-Z0-9_-]{1,32}$/.test(token), 'Invalid token');
     return row => {
-      const tokens = row.terminal.status?.tokens;
-      return tokens && Object.hasOwn(tokens, token) && typeof tokens[token] === 'string' ? tokens[token] : undefined;
+      for (const tokens of [row.terminal.presentation?.tokens, row.terminal.status?.tokens]) {
+        if (tokens && Object.hasOwn(tokens, token) && typeof tokens[token] === 'string') return tokens[token];
+      }
+      return undefined;
     };
   };
   let nodes = 0;
@@ -747,7 +749,7 @@ export function helperDestination(world, active, helper, H) {
 }
 
 function helperLabel(t) {
-  return t.name || t.template || t.status?.app || basename(t.argv?.[0]) || t.address;
+  return t.presentation?.title || t.name || t.presentation?.displayAgent || t.template || t.status?.app || basename(t.argv?.[0]) || t.address;
 }
 
 // Resolve display hints against the live terminal incarnation on every world change.
@@ -985,9 +987,9 @@ export default function createLayout(api) {
     return shortcut ? label + ' (' + shortcut + ')' : label;
   };
 
-  function AgentStatus({ tone }) {
+  function AgentStatus({ tone, stateLabel }) {
     const label = { working: 'Working', done: 'Done', blocked: 'Needs you', error: 'Error' }[tone] || 'Idle';
-    return html`<span className=${'plug-agent-status ' + tone} role="img" aria-label=${label}>
+    return html`<span className=${'plug-agent-status ' + tone} role="img" aria-label=${stateLabel ? label + ' / ' + stateLabel : label}>
       ${tone === 'working' ? html`<${WorkingIndicator} />`
         : tone === 'blocked' || tone === 'error' ? html`<span className="plug-status-alert" aria-hidden="true">!</span>`
         : html`<span className="plug-status-circle" aria-hidden="true" />`}
@@ -1025,7 +1027,7 @@ export default function createLayout(api) {
 
   function AgentText({ row }) {
     const title = api.useTerminalTitle?.(row.address) ?? row.terminal.title;
-    const { label, detail } = agentLabels({ ...row.terminal, title }, row.address, row.paneName);
+    const { label, detail } = agentLabels({ ...row.terminal, title }, row.address, row.paneName, row.status);
     return html`<${React.Fragment}>
       <span className="plug-agent-title">${label}</span>
       <span className="plug-agent-subtitle">
@@ -1334,10 +1336,12 @@ export default function createLayout(api) {
     </section>`;
   }
 
-  function agentLabels(terminal, address, paneName) {
+  function agentLabels(terminal, address, paneName, state) {
     const status = terminal.status || {};
-    const label = paneName || status.label || status.title || status.msg || terminal.title || terminal.name || terminal.id;
-    const detail = status.detail || status.msg || terminal.name || terminal.title || terminal.id;
+    const presentation = state && terminal.presentation;
+    const label = presentation?.title || paneName || status.label || status.title || status.msg || terminal.title || terminal.name || terminal.id;
+    const subtitle = [presentation?.displayAgent, presentation?.stateLabels?.[state]].filter(Boolean).join(' \u00b7 ');
+    const detail = subtitle || status.detail || status.msg || terminal.name || terminal.title || terminal.id;
     return {
       label: String(label || address),
       detail: detail && String(detail) !== String(label) ? String(detail) : '',
@@ -1792,7 +1796,7 @@ export default function createLayout(api) {
             activity: terminal.status_ms ?? terminal.created_ms ?? 0,
             pinned: Boolean(terminal.labels?.['herdr.pinned']),
             paneName: pane.title,
-            ...agentLabels(terminal, address, pane.title),
+            ...agentLabels(terminal, address, pane.title, status),
             spaceKey: entry.key,
             spaceName,
             cwd: terminal.cwd || entry.space.folder,
@@ -2303,7 +2307,7 @@ export default function createLayout(api) {
                         ${folded ? row.helpers.length : null}
                       </button>`}
                       <span className=${`plug-agent-mark ${row.state}`}>
-                        <${AgentStatus} tone=${row.state} />
+                        <${AgentStatus} tone=${row.state} stateLabel=${row.terminal.presentation?.stateLabels?.[row.status]} />
                         ${row.state === 'blocked' ? html`<span aria-hidden="true">Needs you</span>` : null}
                       </span>
                     </div>

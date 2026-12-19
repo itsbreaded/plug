@@ -108,6 +108,7 @@ function publicTree(node: LayoutNode): unknown {
 export class AutomationDispatcher {
   private readonly metadata = new AutomationMetadata((target, data) => {
     if (!target.terminal) return this.publish('space.metadata_updated', { ...target, ...data });
+    this.presentationChanged?.();
     for (const row of structure(this.world.getSnapshot()).panes) {
       if (row.machine === target.machine && row.terminal === target.terminal)
         this.publish('pane.metadata_updated', { ...row, ...data });
@@ -118,13 +119,17 @@ export class AutomationDispatcher {
   private previous: WorldSnapshot;
 
   constructor(private readonly world: WorldService, private readonly renderer: Renderer, private readonly instance: () => string,
-    private readonly host: (method: Method, params: Params) => unknown) {
+    private readonly host: (method: Method, params: Params) => unknown, private readonly presentationChanged?: () => void) {
     this.previous = world.getSnapshot();
     this.metadata.reconcile(this.previous);
     this.events.setMaxListeners(40);
     world.on('snapshot', (next: WorldSnapshot) => this.onWorld(next));
     world.on('stream-closed', ({ address }) => this.events.emit('output', address));
     world.on('stream-data', ({ address }) => this.events.emit('output', address));
+  }
+
+  presentedWorld() {
+    return this.metadata.presentedWorld(this.world.getSnapshot());
   }
 
   private publish(event: string, data: Params) {

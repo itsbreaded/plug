@@ -1,4 +1,4 @@
-import type { WorldSnapshot } from '@plug/sdk';
+import type { TerminalPresentation, WorldSnapshot } from '@plug/sdk';
 import { record, type Params, type Target } from '../shared/automation';
 import { AutomationError } from '../shared/automation-error';
 
@@ -53,7 +53,7 @@ interface Entry {
   timer?: NodeJS.Timeout;
 }
 
-const key = ({ machine, spaceId, terminal }: Target) =>
+const key = ({ machine, spaceId, terminal }: Partial<Target>) =>
   JSON.stringify([machine, terminal ? 'terminal' : 'space', terminal ?? spaceId]);
 const peerId = (world: WorldSnapshot, machine: string | null) => {
   const raw = world.machines.find(m => m.name === machine)?.raw;
@@ -74,8 +74,20 @@ export class AutomationMetadata {
     return entry ? { ...row, ...this.values(entry) } : row;
   }
 
+  presentedWorld(world: WorldSnapshot): WorldSnapshot {
+    if (!this.entries.size) return world;
+    const terminals = world.terminals.map(row => {
+      const entry = this.entries.get(key({ machine: row.machine, terminal: row.address }));
+      if (!entry || row.state !== 'live' || entry.core !== world.coreId || entry.created !== row.created_ms ||
+          entry.peer !== peerId(world, row.machine)) return row;
+      const presentation = this.values(entry);
+      return Object.keys(presentation).length ? { ...row, presentation } : row;
+    });
+    return { ...world, terminals };
+  }
+
   private values(entry: Entry) {
-    const result: Params = {};
+    const result: TerminalPresentation = {};
     if (entry.tokens.size) result.tokens = Object.fromEntries([...entry.tokens].map(([name, token]) => [name, token.value]));
     const newest = new Map<string, { value: string; order: number }>();
     for (const source of entry.presentation.values()) {
@@ -86,7 +98,7 @@ export class AutomationMetadata {
     const labels: Record<string, string> = {};
     for (const [name, field] of newest) {
       if (name.startsWith('stateLabels.')) labels[name.slice('stateLabels.'.length)] = field.value;
-      else result[name] = field.value;
+      else if (name === 'title' || name === 'displayAgent') result[name] = field.value;
     }
     if (Object.keys(labels).length) result.stateLabels = labels;
     return result;

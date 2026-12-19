@@ -103,6 +103,24 @@ describe('Pane presentation metadata', () => {
   const local = { machine: null, paneId: 'p' };
   const report = (params: object) => ({ ...local, source: 'ci', ...params });
 
+  it('projects local presentation without overwriting native status, title or replacement data', async () => {
+    const { dispatch, dispatcher, context, snapshot } = outputFixture();
+    const terminal = snapshot.terminals[0];
+    terminal.status = { app: 'codex', state: 'working', tokens: { team: 'base' } };
+    terminal.title = 'native';
+    const original = structuredClone(snapshot);
+    await dispatch('pane.report_metadata', report({ title: 'Local', displayAgent: 'Review',
+      stateLabels: { working: 'Checking' }, tokens: { team: 'custom' } }), context);
+    const view = dispatcher.presentedWorld();
+    expect(view.terminals[0]).toMatchObject({ ...terminal, presentation: {
+      title: 'Local', displayAgent: 'Review', stateLabels: { working: 'Checking' }, tokens: { team: 'custom' },
+    } });
+    expect(view.terminals[1]).toBe(snapshot.terminals[1]);
+    expect(snapshot).toEqual(original);
+    terminal.created_ms = 11;
+    expect(dispatcher.presentedWorld().terminals[0]).not.toHaveProperty('presentation');
+  });
+
   it('follows the terminal across placements, publishes expiry on the new pane and rejects replacement', async () => {
     vi.useFakeTimers();
     try {

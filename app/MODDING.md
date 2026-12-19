@@ -93,6 +93,8 @@ reparents existing emulators across layout remounts). Avoid recreating terminal 
 reloads; use `api.dispatchAction` / kernel actions for Space/tab/pane mutations and local view for
 focus/zoom/weights/swaps.
 
+Layouts and plugins can read optional `TerminalInfo.presentation` in world snapshots. It contains the current local `title`, `displayAgent`, `stateLabels` and `tokens` from [pane metadata](AUTOMATION.md#temporary-pane-metadata). Any field can disappear when a report expires or clears. Keep process identity, status and action targeting tied to the native terminal. A renderer snapshot includes local presentation separately from core data.
+
 Use `TerminalInfo.parent` as the core-provided parent address and `template` as an optional label.
 To support [per-pane right clicks](AUTOMATION.md#pane-right-clicks), provide a synchronous `Component.paneInput(target, rightClick)` on the returned Layout component. Return true if the setting was applied. Plug checks the placement and passes `plug`, `pane` or `default`. Check `api.terminalMouseTracking(address)` at press time. For a child gesture, leave mouse encoding and release to the terminal surface. For a Layout menu, stop the press during capture. Prevent the matching browser context menu even if the release lands elsewhere.
 
