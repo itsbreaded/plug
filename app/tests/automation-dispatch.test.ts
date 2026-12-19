@@ -347,6 +347,71 @@ describe('automation event streams', () => {
     await expect(stream).rejects.toMatchObject({ code: 'cancelled' });
   });
 
+  it.each(['offline', 'document error', 'replacement', 'core retry', 'new core'])('reconciles a pane transfer after %s', async reason => {
+    const { dispatch, service, snapshot, context } = fixture();
+    snapshot.machines[0]!.raw = { id: 'peer' };
+    snapshot.terminals = [{ machine: 'remote', address: 'remote/t1', id: 't1', labels: {}, state: 'live',
+      status: { app: 'codex', state: 'working' }, raw: { secret: 'private' } }];
+    const controller = new AbortController();
+    const stream = dispatch('events.subscribe', { machine: 'remote', paneId: 'p' },
+      { ...context, signal: controller.signal });
+    await vi.waitFor(() => expect(context.emit).toHaveBeenCalledTimes(1));
+    const missing = structuredClone(snapshot);
+    if (reason === 'document error') missing.docs[1] = { machine: 'remote', spaces: [], error: 'read failed' };
+    else {
+      missing.docs.pop();
+      missing.machines[0]!.connected = false;
+      missing.terminals = [];
+    }
+    service.emit('snapshot', missing);
+    service.emit('snapshot', structuredClone(missing));
+    expect(context.emit).toHaveBeenCalledTimes(1);
+    if (reason === 'core retry' || reason === 'new core') {
+      service.emit('snapshot', { ...missing, connected: false, coreId: null });
+    }
+    const next = structuredClone(snapshot);
+    if (reason === 'new core') next.coreId = 'fresh';
+    if (reason === 'replacement') next.machines[0]!.raw = { id: 'different' };
+    next.docs[1]!.spaces[0]!.tabs[0]!.id = 'destination';
+    service.emit('snapshot', next);
+    service.emit('snapshot', structuredClone(next));
+    const changes = context.emit.mock.calls.slice(1);
+    expect(changes.filter(([, , row]) => row.tabId === 'destination').map(([event]) => event))
+      .toEqual(['pane.created', 'terminal.state', 'agent.changed']);
+    const old = changes.filter(([, , row]) => row.tabId === 't');
+    expect(old.map(([event]) => event)).toEqual(reason === 'replacement' || reason === 'new core' ? [] :
+      ['pane.closed', 'terminal.state', 'agent.changed']);
+    for (const [, , row] of old.slice(1)) expect(row).toMatchObject({ removed: true, terminal: 'remote/t1' });
+    expect(JSON.stringify(changes)).not.toContain('private');
+    controller.abort();
+    await expect(stream).rejects.toMatchObject({ code: 'cancelled' });
+  });
+
+  it('does not confirm unqualified absence from a partial machine list', async () => {
+    const { dispatch, service, snapshot, context } = fixture();
+    snapshot.docs.pop();
+    snapshot.machines[0]!.connected = false;
+    let finished = false;
+    const result = dispatch('events.wait', { paneId: 'gone', present: false }, context)
+      .then(value => { finished = true; return value; });
+    await expect(dispatch('events.wait', { machine: null, paneId: 'gone', present: false }, context))
+      .resolves.toMatchObject({ present: false });
+    expect(finished).toBe(false);
+    snapshot.machines[0]!.connected = true;
+    snapshot.docs.push({ machine: 'remote', spaces: [] });
+    service.emit('snapshot', structuredClone(snapshot));
+    await expect(result).resolves.toMatchObject({ present: false });
+  });
+
+  it('waits for a readable document before resolving absence even without a structural event', async () => {
+    const { dispatch, service, snapshot, context } = fixture();
+    snapshot.docs[1] = { machine: 'remote', spaces: [], error: 'read failed' };
+    const result = dispatch('events.wait', { machine: 'remote', paneId: 'p', present: false }, context);
+    snapshot.docs[1] = { machine: 'remote', spaces: [] };
+    service.emit('snapshot', structuredClone(snapshot));
+    await expect(result).resolves.toMatchObject({ present: false });
+  });
+
   it('reports a remote disconnect to the selected machine without disclosing raw machine data', async () => {
     const { dispatch, service, snapshot, context } = fixture();
     const controller = new AbortController();

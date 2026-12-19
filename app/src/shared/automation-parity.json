@@ -467,11 +467,11 @@
   "events.subscribe": {
     "owner": "Event and wait broker",
     "status": "Partial · shared structure, reorder and sequence verified. Slow readers tested on Windows and Linux",
-    "check": "Pane focus, native agent changes and runtime provider reload, rollback, disable and reactivation verified, including settings-gated commands."
+    "check": "Verify both pane placements after peer reconnect, native agent changes, focus and provider reload, rollback, disable and reactivation."
   },
   "events.wait": {
     "owner": "Event and wait broker",
-    "status": "Verified for initial-state presence; future matching and cancellation unit-tested",
+    "status": "Verified for initial presence, scoped absence and read recovery. Future matching and cancellation unit-tested",
     "check": "test snapshot boundary, external edit, overflow, output registration race and cancellation"
   },
   "pane.wait_for_output": {

@@ -30,10 +30,15 @@ function machineRows(world: WorldSnapshot) {
     ({ machine: name, connected: world.connected && connected === true, state }))];
 }
 
+function readable(world: WorldSnapshot, doc: WorldSnapshot['docs'][number]) {
+  return world.connected && !doc.error &&
+    (doc.machine === null || world.machines.some(machine => machine.name === doc.machine && machine.connected));
+}
+
 function structure(world: WorldSnapshot, includeTree = false): Structure {
   const rows: Structure = { spaces: [], tabs: [], panes: [] };
   for (const doc of world.docs) {
-    const stale = !world.connected || Boolean(doc.error);
+    const stale = !readable(world, doc);
     for (const [index, space] of doc.spaces.entries()) {
       const parent = { machine: doc.machine, spaceId: space.id, stale };
       rows.spaces.push({ ...parent, index, name: space.name, cwd: space.folder });
@@ -136,11 +141,55 @@ export class AutomationDispatcher {
     this.events.emit('change', { event, seq: ++this.sequence, data } satisfies Change);
   }
 
+  // A failed read is not an empty document. Keep only public bindings for
+  // comparison on recovery, never for target resolution or the live snapshot.
+  private readonly interrupted = new Map<string | null, {
+    coreId: WorldSnapshot['coreId']; peerId: unknown; rows: Structure; terminals: ReturnType<typeof terminalRows>;
+  }>();
+
+  private recoverBindings(previous: WorldSnapshot, next: WorldSnapshot, rows: Structure,
+    terminals: ReturnType<typeof terminalRows>) {
+    const available = new Set(next.docs.filter(doc => readable(next, doc)).map(doc => doc.machine));
+    const peerId = (world: WorldSnapshot, machine: string | null) => {
+      const raw = world.machines.find(m => m.name === machine)?.raw;
+      return record(raw) ? raw.id : undefined;
+    };
+    for (const doc of previous.docs) {
+      const { machine } = doc;
+      if (available.has(machine) || !readable(previous, doc)) continue;
+      this.interrupted.set(machine, {
+        coreId: previous.coreId, peerId: peerId(previous, machine),
+        rows: {
+          spaces: rows.spaces.filter(r => r.machine === machine),
+          tabs: rows.tabs.filter(r => r.machine === machine),
+          panes: rows.panes.filter(r => r.machine === machine),
+        },
+        terminals: terminals.filter(t => t.machine === machine),
+      });
+    }
+    for (const [machine, prior] of this.interrupted) {
+      if (!next.connected) continue;
+      if (prior.coreId !== next.coreId || (machine !== null && !next.machines.some(m => m.name === machine))) {
+        this.interrupted.delete(machine);
+        continue;
+      }
+      if (!available.has(machine)) continue;
+      this.interrupted.delete(machine);
+      if (prior.peerId !== peerId(next, machine)) continue;
+      for (const scope of ['spaces', 'tabs', 'panes'] as const) {
+        for (const row of prior.rows[scope]) rows[scope].push({ ...row, stale: true });
+      }
+      for (const row of prior.terminals) terminals.push({ ...row, stale: true });
+    }
+  }
+
   private onWorld(next: WorldSnapshot) {
     const previous = this.previous;
     this.previous = next;
     this.metadata.reconcile(next);
-    const previousRows = structure(previous, true);
+    const previousRows = structure({ ...previous, docs: previous.docs.filter(doc => readable(previous, doc)) }, true);
+    const previousTerminals = terminalRows(previous, previousRows.panes).filter(row => !row.stale);
+    this.recoverBindings(previous, next, previousRows, previousTerminals);
     const currentRows = structure(next, true);
     for (const scope of ['spaces', 'tabs', 'panes'] as const) {
       const family = scope.slice(0, -1);
@@ -153,7 +202,8 @@ export class AutomationDispatcher {
       }
       for (const [id, row] of oldRows) {
         const doc = next.docs.find((item) => item.machine === row.machine);
-        if (!newRows.has(id) && next.connected && doc && !doc.error) this.publish(`${family}.closed`, row);
+        if (!newRows.has(id) && doc && readable(next, doc))
+          this.publish(`${family}.closed`, { ...row, stale: false });
       }
     }
     const machines = new Map(machineRows(previous).map(row => [row.machine, row]));
@@ -164,7 +214,7 @@ export class AutomationDispatcher {
     for (const machine of machines.keys()) this.publish('machine.connectivity', { machine, connected: false, removed: true });
     const binding = (row: ReturnType<typeof terminalRows>[number]) =>
       JSON.stringify([row.terminal, row.spaceId, row.tabId, row.paneId]);
-    const before = new Map(terminalRows(previous, previousRows.panes).map(row => [binding(row), row]));
+    const before = new Map(previousTerminals.map(row => [binding(row), row]));
     for (const row of terminalRows(next, currentRows.panes)) {
       const key = binding(row);
       const prior = before.get(key);
@@ -175,12 +225,12 @@ export class AutomationDispatcher {
     }
     for (const prior of before.values()) {
       const doc = next.docs.find(item => item.machine === prior.machine);
-      if (!next.connected || !doc || doc.error ||
-          (prior.machine !== null && !next.machines.some(item => item.name === prior.machine && item.connected))) continue;
+      if (!doc || !readable(next, doc)) continue;
       const removed = { ...prior, removed: true, state: null, status: null, harness: null, stale: false };
       this.publish('terminal.state', removed);
       if (prior.harness) this.publish('agent.changed', removed);
     }
+    this.events.emit('presence');
     this.events.emit('output', null);
   }
 
@@ -252,7 +302,7 @@ export class AutomationDispatcher {
     const snapshot = {
       instance: this.instance(), seq: this.sequence, connected: world.connected,
       machines: machineRows(world),
-      docs: world.docs.map((doc) => ({ machine: doc.machine, stale: !world.connected || Boolean(doc.error),
+      docs: world.docs.map((doc) => ({ machine: doc.machine, stale: !readable(world, doc),
         spaces: doc.spaces.map((space) => ({ id: space.id, name: space.name, cwd: space.folder,
           tabs: space.tabs.map((tab) => ({ id: tab.id, name: tab.name, root: publicTree(tab.root) })) })) })),
       ...rows, terminals: terminalRows(world, rows.panes),
@@ -369,6 +419,7 @@ export class AutomationDispatcher {
       const stop = () => {
         stopped = true;
         this.events.off('change', receive);
+        this.events.off('presence', evaluate);
         context.signal.removeEventListener('abort', cancel);
       };
       const cancel = () => { stop(); reject(new AutomationError('cancelled', 'Event observation cancelled')); };
@@ -376,6 +427,9 @@ export class AutomationDispatcher {
         const world = this.world.getSnapshot();
         const docs = world.docs.filter((doc) => !Object.hasOwn(params, 'machine') || doc.machine === params.machine);
         if (!world.connected || !docs.length || docs.some((doc) => doc.error)) return;
+        if (params.present === false && world.machines.some(m =>
+          (!Object.hasOwn(params, 'machine') || m.name === params.machine) &&
+          (!m.connected || !docs.some(doc => doc.machine === m.name)))) return;
         const rows = structure(world);
         const selected = params.paneId ? rows.panes : params.tabId ? rows.tabs : rows.spaces;
         const found = selected.filter((row) => !row.stale && matches(row, params));
@@ -386,7 +440,6 @@ export class AutomationDispatcher {
         }
       };
       const receive = (change: Change) => {
-        if (presence) { evaluate(); return; }
         if (typeof params.family === 'string' && change.event !== params.family && !change.event.startsWith(`${params.family}.`)) return;
         if (!matches(change.data as Target, params)) return;
         if (!subscribe) { stop(); resolve(change); return; }
@@ -398,7 +451,8 @@ export class AutomationDispatcher {
         } else seen.push(change);
       };
       context.signal.addEventListener('abort', cancel, { once: true });
-      this.events.on('change', receive);
+      if (presence) this.events.on('presence', evaluate);
+      else this.events.on('change', receive);
       if (context.signal.aborted) return cancel();
       if (presence) { evaluate(); return; }
       if (subscribe) void this.snapshot(context).then((snapshot) => {

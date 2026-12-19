@@ -68,6 +68,10 @@ Use `plug events subscribe --family tab --tab <id> --json` to watch a Tab across
 
 The snapshot's `local.root` uses the same effective pane tree as `layout export` for the selected Tab. It is null when the Layout cannot supply an arrangement. A `view.changed` event includes the selection at the time Plug saved the view, including machine, Space, Tab, pane, terminal and zoom. Use `--family view --pane <id>` to watch a specific selection. A save may also reflect resizing or other local changes.
 
+A transfer produces `pane.closed` for the old placement and `pane.created` for the new one. Match the full machine, Space, Tab and pane IDs. The same terminal can keep running. When a peer reconnects, Plug compares its first readable document with the last known placements. Only the final difference is observable. A replacement peer or core requires a fresh snapshot.
+
+`plug events wait --pane <id> --no-present` waits for a readable view of all configured machines before confirming absence. Supply `--machine local` or a peer name to limit the wait to one machine.
+
 The snapshot's `terminals` array has one entry per pane binding, or one without pane IDs for an unbound terminal. Use `--family agent --machine local --pane <id>` for changes to native reports. `agent.changed` and `terminal.state` identify the binding and carry terminal state, harness, report status, timestamp and turn when known. A cleared report has a null harness. `removed: true` means that binding disappeared. Check machine connectivity separately. These events omit screen estimates, command arguments, labels and raw report details.
 
 Use `plug events subscribe --family provider --json` to track plugin commands. After the initial snapshot, query `command list` for the current set. A `provider.changed` event with `source: "catalog"` records a scan. Activation can still fail. A `source: "runtime"` event gives the plugin `owner`, its sorted public command IDs in `commands` and whether any are `available`. Reload can withdraw commands and then restore them, including when the previous version resumes after a failed start. Query `command list --owner <id>` again for current schemas.
