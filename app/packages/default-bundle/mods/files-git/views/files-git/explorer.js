@@ -141,6 +141,20 @@ export default function create(plugBindings) {
       return changed;
     }
 
+    collapseAll(cx) {
+      this.autoScroll.stop(cx);
+      this.pendingReveal = null;
+      for (const path of this.state.expanded) {
+        this.entries.delete(path);
+        this.limitedFolders.delete(path);
+      }
+      this.state.expanded.clear();
+      this.state.cursor = this.state.cursor?.split('/')[0] ?? null;
+      this.scroll.scroll_to_item(0);
+      this.onExpanded(this.state.expanded);
+      cx.notify();
+    }
+
     toggle(path, cx) {
       if (this.state.expanded.has(path)) {
         for (const entry of this.state.expanded) {
@@ -325,6 +339,12 @@ export default function create(plugBindings) {
         this.state.listVisible = !listVisible;
         cx.notify();
       };
+      const rootPath = normalizePath(context.cwd);
+      const rootName = cleanLabel(rootPath.replace(/\/+$/, '').split('/').pop() || rootPath);
+      const tool = (id, icon, hint, click) => iconButton(
+        id, UI.h('div', { style: { width: 14, height: 14 } }, UI.icon('mods/' + icon + '.svg')),
+        palette, click, { hint },
+      );
       const tree = UI.decorate(
         UI.when(
           UI.h(
@@ -332,25 +352,29 @@ export default function create(plugBindings) {
             { style: { display: 'flex', flexDirection: 'column', flex: '1 1 0%', minWidth: 0, minHeight: 0 } },
             UI.h(
               'div',
-              { style: { display: 'flex', paddingInline: 7, paddingBlock: 5, gap: 4, alignItems: 'center' } },
-              button('explorer-open', 'Go to File…', palette, (event, cx) => this.openQuick(cx, event)),
-              button('explorer-new', '+', palette, (_event, cx) => actions(null, null, cx), false, 'New file'),
+              { style: { display: 'flex', paddingInline: 6, paddingBlock: 4, alignItems: 'center' } },
+              UI.h('div', {
+                'data-files-id': 'explorer-root',
+                title: cleanLabel(context.cwd),
+                style: { flex: 1, minWidth: 0, paddingInline: 3, fontWeight: 600, overflow: 'hidden',
+                  whiteSpace: 'nowrap', textOverflow: 'ellipsis' },
+                onContextMenu: (event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  UI.invoke((_, cx) => actions(null, { x: event.clientX, y: event.clientY }, cx));
+                },
+              }, rootName),
+              tool('explorer-open', 'workspace-chrome/search', 'Go to File…', (event, cx) => this.openQuick(cx, event)),
+              tool('explorer-refresh', 'files-git/refresh', 'Refresh Explorer', (_event, cx) => {
+                this.stale = true;
+                this.ensure(cx);
+              }),
+              tool('explorer-collapse-all', 'files-git/collapse-all', 'Collapse all folders', (_event, cx) => this.collapseAll(cx)),
+              expanded && listVisible
+                ? tool('explorer-list-toggle', 'workspace-chrome/chevron-left', 'Collapse file list', toggleList)
+                : null,
               this.menu && this.menu.context === context
                 ? UI.h(FileActions, { explorer: this, menu: this.menu, palette })
-                : null,
-              UI.h('div', { style: { flex: '1 1 0%' } }),
-              expanded && listVisible
-                ? iconButton(
-                    'explorer-list-toggle',
-                    UI.h(
-                      'div',
-                      { style: { flex: 'none', width: 14, height: 14 } },
-                      UI.icon('mods/workspace-chrome/chevron-left.svg'),
-                    ),
-                    palette,
-                    toggleList,
-                    { hint: 'Collapse file list' },
-                  )
                 : null,
             ),
             !!this.error || !rows.length

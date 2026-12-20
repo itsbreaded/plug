@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { raceSave } from './files-git-save-race.mjs';
@@ -374,6 +374,20 @@ try {
   await click('explorer-assets');
   await click('explorer-assets/icons');
   await wait(select('explorer-assets/icons/000.txt'));
+  assert.equal(await cdp.evaluate(select('explorer-root') + '.textContent'), basename(run.workDir));
+  const newEntry = join(run.workDir, 'assets', 'icons', '000-refresh.txt');
+  fs.writeFileSync(newEntry, 'fresh');
+  await click('explorer-refresh');
+  await wait(select('explorer-assets/icons/000-refresh.txt'));
+  fs.unlinkSync(newEntry);
+  await click('explorer-collapse-all');
+  await wait('!' + select('explorer-assets/icons'));
+  await click('explorer-assets');
+  await wait(select('explorer-assets/icons'));
+  assert.equal(await cdp.evaluate(select('explorer-assets/icons') + ".getAttribute('aria-expanded')"), 'false');
+  await click('explorer-assets/icons');
+  await wait(select('explorer-assets/icons/000.txt'));
+  console.log('PASS: Explorer root, nested refresh and collapse all');
   await cdp.evaluate(select('explorer-keyboard-tree') + '.focus()');
   await cdp.key('ArrowUp', 'ArrowUp', 38);
   await cdp.key('ArrowUp', 'ArrowUp', 38);
