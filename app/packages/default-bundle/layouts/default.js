@@ -496,7 +496,7 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-panel-head .plug-panel-count { font-size:10px; font-weight:500; letter-spacing:0; color:var(--plug-dim); }
 .plug-machine { display:flex; flex-direction:column; gap:1px; margin-bottom:4px; }
 .plug-machine .plug-space-list { gap:1px; }
-.plug-machine-head { display:flex; align-items:center; gap:6px; height:28px; padding:0 6px; border-radius:6px; color:var(--plug-dim); cursor:pointer; font-size:11px; user-select:none; min-width:0; }
+.plug-machine-head { display:flex; align-items:center; gap:6px; height:28px; padding:0 6px; border-radius:6px; color:var(--plug-dim); cursor:pointer; font-size:11px; min-width:0; }
 .plug-machine-head:hover { background:var(--plug-hover); color:var(--plug-muted); }
 .plug-machine-main { display:flex; align-items:center; gap:6px; min-width:0; flex:1; }
 .plug-machine-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -508,7 +508,7 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-machine-chevron { display:inline-flex; align-items:center; color:var(--plug-dim); flex:0 0 auto; }
 /* Extend selection to the sidebar edge while keeping content aligned with the headings. */
 .plug-space, .plug-agent-row { display:flex; align-items:center; min-height:30px; min-width:0; margin-left:-5px; padding:4px 7px 4px 10px; border:0; border-left:2px solid transparent; border-radius:0; cursor:pointer; }
-.plug-space { position:relative; padding-block:5px; gap:7px; user-select:none; }
+.plug-space { position:relative; padding-block:5px; gap:7px; }
 .plug-space[data-drop-position]::after { content:''; position:absolute; z-index:2; left:3px; right:3px; height:2px; border-radius:2px; background:var(--plug-accent); pointer-events:none; }
 .plug-space[data-drop-position="before"]::after { top:-3px; }
 .plug-space[data-drop-position="after"]::after { bottom:-3px; }
@@ -516,7 +516,7 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-space-mark { width:9px; height:9px; border-radius:3px; flex:0 0 auto; }
 .plug-space-mark.working { animation:plug-pulse 1.4s ease-in-out infinite; }
 .plug-space-count { flex:none; font-size:10px; font-weight:500; line-height:16px; color:var(--plug-muted); }
-.plug-agent-section-head { display:flex; align-items:center; gap:6px; height:26px; padding:0 6px; margin-top:2px; border-radius:6px; cursor:pointer; font-size:11.5px; color:var(--plug-dim); user-select:none; }
+.plug-agent-section-head { display:flex; align-items:center; gap:6px; height:26px; padding:0 6px; margin-top:2px; border-radius:6px; cursor:pointer; font-size:11.5px; color:var(--plug-dim); }
 .plug-agent-section-head:hover { background:var(--plug-hover); }
 .plug-space:focus-visible, .plug-agent-row:focus-visible { outline:1px solid var(--plug-accent); outline-offset:-1px; }
 .plug-agent-section-head:focus-visible,
