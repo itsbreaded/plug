@@ -180,7 +180,35 @@ func availableHarnesses() []string {
 	}
 	return harnesses
 }
+func (s Schedule) upcoming(now time.Time) ([]time.Time, error) {
+	first, err := s.nextForSave(now)
+	if err != nil {
+		return nil, err
+	}
+	next := []time.Time{}
+	for t := first; len(next) < 5 && !t.IsZero(); t = s.next(t) {
+		next = append(next, t)
+	}
+	return next, nil
+}
+
 func (s Store) dispatch(q Request, rpc bool) (M, error) {
+	// Draft schedules use the bundled calculator without an installation,
+	// SSH connection, executable lookup or access to job files.
+	if rpc && q.Command == "occurrences" {
+		var schedule Schedule
+		if err := json.Unmarshal([]byte(q.Text), &schedule); err != nil {
+			return nil, err
+		}
+		if err := schedule.parse(); err != nil {
+			return nil, err
+		}
+		next, err := schedule.upcoming(time.Now())
+		if err != nil {
+			return nil, err
+		}
+		return M{"next": next}, nil
+	}
 	if q.Command == "preview" || q.Command == "validate" {
 		j, e := decode(q.Text)
 		if e != nil {
@@ -196,13 +224,9 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 		if e != nil {
 			return nil, e
 		}
-		first, err := j.Schedule.nextForSave(time.Now())
+		next, err := j.Schedule.upcoming(time.Now())
 		if err != nil {
 			return nil, err
-		}
-		next := []time.Time{}
-		for t := first; len(next) < 5 && !t.IsZero(); t = j.Schedule.next(t) {
-			next = append(next, t)
 		}
 		return M{"next": next, "resolved": p + " in " + j.Cwd + " · " + j.Action.PromptFile}, nil
 	}

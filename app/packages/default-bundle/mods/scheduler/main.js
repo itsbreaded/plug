@@ -3,6 +3,7 @@ import { Dialog } from './dialog.js';
 import { Editor } from './editor.js';
 import { Fleet } from './fleet.js';
 import { request, defaultJob, scheduleText, actionText } from './client.js';
+import { nextLabel } from './schedule.js';
 import { style } from './style.js';
 
 const date = value => value ? new Date(value).toLocaleString() : '—';
@@ -171,9 +172,8 @@ function Panel({ ctx, dock }) {
   }
   function begin(item) {
     if (item && existing) return resume(existing);
-    const base = item?.text || '';
-    const original = base || JSON.stringify(defaultJob(data.home),null,2);
-    resume({ key:crypto.randomUUID(),machine,installation,base,original,text:original,
+    const original = item?.text || JSON.stringify(defaultJob(data.home),null,2);
+    resume({ key:crypto.randomUUID(),machine,installation,original,text:original,
       id:item?.id,revision:item?.revision || '-',mode:'Form',cache:{} });
   }
   function draftName(value) {
@@ -232,7 +232,7 @@ function Panel({ ctx, dock }) {
       <p>Check history for ${pending.id} before launching again.</p>
       <div className="sc-row"><${Button} disabled=${blocked} onClick=${() => submit('run',pending)}>Retry same request<//>
       <${Button} onClick=${() => setPending(null)}>Dismiss<//></div></div>`}
-    ${(message || data.error) && html`<div role="alert">${message || data.error}</div>`}
+    ${((!draft && message) || data.error) && html`<div role="alert">${message || data.error}</div>`}
     ${confirm && !hidden && confirm.machine === machine && confirm.params.installation === installation && html`
       <${Dialog} ctx=${ctx} title=${confirm.label + (['install','uninstall','stop'].includes(confirm.command) ? ' scheduler?' : '?')}
         cancel=${() => ask(null)} action=${html`<${Button} variant="primary" disabled=${blocked}
@@ -251,7 +251,7 @@ function Panel({ ctx, dock }) {
       draft ? html`
         ${changed && html`<div role="alert">The job or installation changed. Copy your JSON before discarding this draft and reopening the job.</div>`}
         <${Editor} ctx=${ctx} machine=${machine} draft=${draft} update=${edit} busy=${blocked || !!changed}
-          jobs=${jobs} namedJobs=${data.namedJobs} desktop=${data.desktop} hidden=${hidden} saving=${busy} harnesses=${data.harnesses}
+          message=${message} jobs=${jobs} namedJobs=${data.namedJobs} desktop=${data.desktop} hidden=${hidden} saving=${busy} harnesses=${data.harnesses}
           leave=${() => navigate(job?.id || '')} submit=${submit} close=${() => setDiscard(draft)} />` :
       service || data.state === 'absent' ? html`<div className="sc-scroll">
       <section className="sc-service sc-stack">
@@ -293,7 +293,7 @@ function Panel({ ctx, dock }) {
             <option value="">All states</option><option value="enabled">Enabled</option><option value="paused">Paused</option><option value="invalid">Invalid</option>
           <//>
         </div>
-        ${matching.map(j => row(j.id, scheduleText(j.job?.schedule) + ' · Next ' + date(j.next),
+        ${matching.map(j => row(j.id, scheduleText(j.job?.schedule) + (j.next ? ' · ' + nextLabel(j.next) : ''),
           j.error ? 'invalid' : !j.job.enabled ? 'paused' : j.last || 'ready', () => navigate(j.id), j.id, j.id === selected))}
         ${!matching.length && html`<div className="sc-block sc-muted">${jobs.length ? 'No matching jobs' : 'Create a job or add a JSON file to the jobs directory.'}</div>`}
       </nav>
@@ -318,7 +318,7 @@ function Panel({ ctx, dock }) {
           ${tab === 'Definition' ? html`<pre>${job.text}</pre>` : html`
             <h4>Schedule</h4><p>${scheduleText(job.job?.schedule)}</p>
             <div className="sc-grid">
-              <div><h4>Next run</h4><p>${job.job?.enabled ? date(job.next) : 'Paused'}</p></div>
+              <div><h4>Next run</h4><p>${job.job?.enabled ? nextLabel(job.next) : 'Paused'}</p></div>
               <div><h4>Last outcome</h4><span className="sc-status" data-state=${job.last}>${job.last || 'No runs'}</span></div>
             </div>
             <h4>Action${job.job?.action.type !== 'harness' && (job.job?.action.mode === 'desktop' ? ' · Desktop' : ' · Background')}</h4><pre className="sc-command">${actionText(job.job?.action)}</pre>

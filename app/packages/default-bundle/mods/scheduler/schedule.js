@@ -1,5 +1,5 @@
 import { forms } from './generated/bundled-ui.js';
-import { days, preset } from './client.js';
+import { days, preset, request } from './client.js';
 
 const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const zones = ['UTC', ...Intl.supportedValuesOf('timeZone')];
@@ -31,6 +31,73 @@ export function useOnceIssue(React, schedule) {
   if (!Number.isFinite(instant) || !/(Z|[+-]\d\d:\d\d)$/.test(at))
     return 'Choose a valid date and time for Once. Check for a daylight saving gap.';
   return instant <= Date.now() ? 'Once requires a future run time. Choose a later date and time.' : '';
+}
+
+const localTime = new Intl.DateTimeFormat(undefined,{
+  month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit', second:'2-digit', timeZoneName:'short',
+});
+const relative = new Intl.RelativeTimeFormat(undefined);
+function remaining(ms) {
+  if (ms <= 0) return 'Due now';
+  if (ms < 60000) return relative.format(Math.ceil(ms/1000),'second');
+  if (Math.round(ms/60000) < 60) return relative.format(Math.round(ms/60000),'minute');
+  if (Math.round(ms/3600000) < 24) return relative.format(Math.round(ms/3600000),'hour');
+  return relative.format(Math.round(ms/86400000),'day');
+}
+
+export function nextLabel(value) {
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? remaining(time-Date.now()) + ' · ' + localTime.format(time) : 'No upcoming run';
+}
+
+export function NextRuns({ ctx, schedule, enabled }) {
+  const { React, html } = ctx;
+  const [page,set] = React.useState({});
+  const [,refresh] = React.useReducer(n => n+1,0);
+  const now = Date.now();
+  const once = schedule.at != null;
+  const interval = !once && schedule.start != null;
+  const query = once || interval ? '' : JSON.stringify(schedule);
+  const current = page.query === query && (!page.times?.length || page.times[0] > now);
+  React.useEffect(() => {
+    if (!query || current) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const data = await request(ctx,'','occurrences',{ text:query },controller.signal);
+        if (!controller.signal.aborted) set({ query,times:data.next.map(Date.parse) });
+      } catch (e) {
+        if (!controller.signal.aborted) set({ query,error:e.message });
+      }
+    },250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  },[query,current]);
+  let times = current ? page.times : null;
+  if (once) times = [Date.parse(schedule.at)];
+  if (interval) {
+    const start = Date.parse(schedule.start);
+    const step = schedule.intervalSeconds * 1000;
+    const first = start + Math.max(0,Math.floor((now-start)/step)+1)*step;
+    times = Number.isInteger(schedule.intervalSeconds) && step > 0 && step <= 31536000000 && Number.isFinite(+new Date(first+4*step))
+      ? Array.from({length:5},(_,i) => first+i*step) : [];
+  }
+  const next = times?.[0];
+  React.useEffect(() => {
+    if (!Number.isFinite(next)) return;
+    const delay = Math.min(Math.max(next-now,1), next-now <= 60000 ? 1000 : 15000);
+    const timer = setTimeout(refresh,delay);
+    return () => clearTimeout(timer);
+  },[next,now]);
+  if (!times?.length) return html`<p className="sc-muted">${current && page.error || (times ? 'No upcoming runs. Check the schedule.' : 'Calculating next run…')}</p>`;
+  return html`<div className="sc-upcoming">
+    <div className="sc-row"><strong>${enabled ? 'Next run' : 'If enabled'}</strong>
+      <b>${remaining(next-now)}</b><time>${localTime.format(next)}</time></div>
+    ${!once && html`<details><summary>Upcoming runs · your local time</summary>
+      ${times.map(time => html`<div className="sc-times" key=${time}>
+        <time>${localTime.format(time)}</time><span>${remaining(time-now)}</span>
+      </div>`)}
+    </details>`}
+  </div>`;
 }
 
 export function Schedule({ ctx, job, change, edit, toggle }) {

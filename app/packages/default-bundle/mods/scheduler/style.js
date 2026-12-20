@@ -61,7 +61,7 @@ export const style = `
     .sc-option { gap:4px; font-size:11px; }
   }
   .sc-draft { overflow-wrap:anywhere; display:grid; gap:5px; }
-  .sc-schedule, .sc-preview { border-top:1px solid var(--plug-border); padding-top:12px; }
+  .sc-schedule, .sc-upcoming { border-top:1px solid var(--plug-border); padding-top:12px; }
   .sc-stack { display:grid; gap:12px; align-content:start; }
   .sc-action,.sc-remove,.sc-save { border-top:1px solid var(--plug-border); padding-top:16px; }
   .sc-action .plug-segments .plug-btn { height:36px; }
@@ -71,6 +71,10 @@ export const style = `
   .sc-editor details[open] summary { margin-bottom:8px; }
   .sc-save .plug-btn:first-child { margin-right:auto; }
   .sc-save .plug-btn { height:32px; }
+  .sc-upcoming { max-height:32%; overflow:auto; padding-inline:4px; }
+  .sc-upcoming b { color:var(--plug-accent); }
+  .sc-upcoming summary { margin-top:5px; font-size:11px; }
+  .sc-upcoming time { overflow-wrap:anywhere; }
   .sc-times { display:flex; flex-wrap:wrap; justify-content:space-between; padding:5px 0; }
   .sc-times span,dt,.sc-remove p,.sc-empty p { color:var(--plug-muted); }
   dl { display:grid; grid-template-columns:auto 1fr; gap:14px 20px; margin:6px 0; }

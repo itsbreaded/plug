@@ -172,8 +172,7 @@ try {
       } finally { detached.close(); }
       await click('Dock');
       await wait("btn('Detach') && btn('Desktop')?.ariaPressed==='true'");
-      await click('Preview');
-      await wait("panel().querySelector('.sc-preview')");
+      await wait("!btn('Preview') && panel().querySelector('.sc-upcoming time')");
       await click('Command');
       const installed = cli('status').harnesses;
       if (installed.length) {
@@ -215,11 +214,10 @@ try {
       await ev("icon('Scheduler').click()");
       await wait("icon('Scheduler').ariaPressed === 'true' && btn('Dock')");
       await click('Dock');
-      await wait("guest.closed && btn('Detach') && btn('Preview')");
-      await click('Preview');
-      await wait("panel().querySelector('.sc-preview')");
-      await cdp.screenshot(join(run.screensDir,'review-'+width+'.png'));
-      assert(await ev("panel().innerText.includes('Morning review')"));
+      await wait("guest.closed && btn('Detach') && panel().querySelector('.sc-upcoming summary')");
+      await ev("panel().querySelector('.sc-upcoming summary').click()");
+      await wait("panel().querySelectorAll('.sc-upcoming details[open] .sc-times').length===5");
+      await cdp.screenshot(join(run.screensDir,'upcoming-'+width+'.png'));
       await click('Detach');
       await wait("btn('Dock') && btn('Create job')");
       await click('Dock');
@@ -229,7 +227,7 @@ try {
       await click('New job');
       await click('Cancel');
       await click('Resume draft');
-      await wait("panel().querySelector('.sc-preview')");
+      await wait("panel().querySelector('.sc-upcoming time')");
       await click('Discard');
       await click('Cancel');
       await click('Discard');
@@ -252,7 +250,7 @@ try {
     }`);
     await wait("panel().querySelector('input[type=datetime-local]')");
     await ev("onceTime(-60000)");
-    await wait("btn('Create job').disabled && btn('Preview').disabled && panel().innerText.includes('future run time')");
+    await wait("btn('Create job').disabled && !btn('Preview') && panel().innerText.includes('future run time')");
     for (const width of [1280,680]) {
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
       await ev("panel().querySelector('input[type=datetime-local]').scrollIntoView({block:'nearest'})");
@@ -268,14 +266,23 @@ try {
     await wait("!btn('Create job').disabled");
     await wait("btn('Create job').disabled && panel().innerText.includes('future run time')");
     assert.equal(cli('list').jobs.length,0);
+    await ev("onceTime(31*86400000)");
+    await wait("panel().querySelector('.sc-upcoming b')?.textContent==='in 31 days' && !panel().querySelector('.sc-upcoming details')");
+    await cdp.screenshot(join(run.screensDir,'once-relative.png'));
     await ev("onceTime(3600000)");
-    await click('Preview');
-    await wait("panel().querySelector('.sc-preview')");
+    await wait("panel().querySelector('.sc-upcoming b')?.textContent==='in 1 hour'");
+    await wait("panel().querySelector('.sc-upcoming time')");
     await ev(`{
       const el=panel().querySelector('select[aria-label=Frequency]');
       el.value='Weekly'; el.dispatchEvent(new Event('change',{bubbles:true}));
     }`);
     await wait("panel().querySelector('select[aria-label=Day]')");
+    await wait("panel().querySelectorAll('.sc-times').length===5");
+    await ev("fill('Program','missing-plug-scheduler-test-program')");
+    await click('Create job');
+    await wait("panel().querySelector('.sc-editor [role=alert]')");
+    assert.equal(cli('list').jobs.length,0);
+    await ev(`fill('Program',${JSON.stringify(process.execPath)})`);
     await click('Create job');
     await wait("btn('Edit')");
     for (const width of [1280,680]) {
@@ -430,9 +437,16 @@ try {
         action:{type:'script',mode:'desktop',interpreter:process.execPath,file:script,args}}));
       cli('apply',def,'--if-absent');
       cli('run','desktop','--request-id','desktop-check');
-      for (let i=0;i<100 && !(cli('history','desktop').runs[0]?.end && fs.existsSync(proof));i++)
+      // Wait for the script before querying history. Starting a controller
+      // every 200 ms competes with the Windows interactive launch helper.
+      const deadline=Date.now()+30000;
+      while (!fs.existsSync(proof) && Date.now()<deadline)
         await new Promise(resolve=>setTimeout(resolve,200));
-      const launch=cli('history','desktop').runs[0];
+      let launch=cli('history','desktop').runs[0];
+      while (!launch.end && Date.now()<deadline) {
+        await new Promise(resolve=>setTimeout(resolve,1000));
+        launch=cli('history','desktop').runs[0];
+      }
       assert.equal(launch.state,'launched',launch.reason);
       assert.equal(launch.code,undefined);
       assert.deepEqual(JSON.parse(fs.readFileSync(proof)),args);

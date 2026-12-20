@@ -340,3 +340,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-334 | 2026-12-20 | Scheduler has no shipped legacy job format. Use one [display name](README.md#authoring-and-schedule-semantics) without a separate name field or migration. | Owner |
 | D-335 | 2026-12-20 | Keep one [log file per Scheduler job](README.md#runs-and-herdr) across executions. Preserve run-specific output in history. | Owner |
 | D-336 | 2026-12-20 | Reject [Once schedules](README.md#authoring-and-schedule-semantics) without a valid future run time, including drafts that expire before saving. | Owner |
+| D-337 | 2026-12-20 | Show [Scheduler](README.md#managing-jobs-in-plug) run times relative to now alongside the local date. Replace manual Preview with automatic times and validation on save. | Owner |

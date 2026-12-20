@@ -1,33 +1,31 @@
 import { forms } from './generated/bundled-ui.js';
-import { request, scheduleText, actionText } from './client.js';
+import { scheduleText } from './client.js';
 import { PathPicker } from './dialog.js';
-import { Schedule, useOnceIssue } from './schedule.js';
+import { Schedule, NextRuns, useOnceIssue } from './schedule.js';
 
 const choices = { command:'Command', script:'Script', harness:'AI session' };
 const programs = { codex:'Codex', claude:'Claude Code' };
 const modes = ['Form','JSON'].map(value => ({ value,label:value }));
 
-export function Editor({ jobs, namedJobs, desktop, ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
+export function Editor({ message, jobs, namedJobs, desktop, ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
   const { React, html } = ctx;
   const { Button, Field, Select, SegmentedControl, SettingsRow } = forms(React);
-  const { mode, check, cache } = draft;
+  const { mode, cache } = draft;
   const dirty = draft.text !== draft.original;
   const [picking, setPicking] = React.useState(false);
   const [picker, browse] = React.useState(false);
-  const [pending, waiting] = React.useState(false);
   const [issue, warn] = React.useState('');
-  const { text, base, id, revision, installation } = draft;
+  const { text, id, revision, installation } = draft;
   const active = React.useRef();
   const body = React.useRef();
   const cancel = () => active.current?.abort();
   React.useEffect(() => cancel, [text, machine, hidden]);
   React.useEffect(() => {
-    if (hidden) { browse(false); waiting(false); }
+    if (hidden) { browse(false); }
   }, [hidden]);
   React.useLayoutEffect(() => {
-    if (check) body.current.querySelector('.sc-preview')?.scrollIntoView({block:'nearest'});
-    else body.current.scrollTop = 0;
-  }, [mode,!!check]);
+    body.current.scrollTop = 0;
+  }, [mode]);
   let job, error;
   try {
     job = JSON.parse(text);
@@ -42,7 +40,7 @@ export function Editor({ jobs, namedJobs, desktop, ctx, machine, draft, update, 
   const onceIssue = useOnceIssue(React,job?.schedule);
   const problem = onceIssue || (clash ? 'A job with this name already exists on this machine. Choose another name.' :
     !namedJobs && (!id || id !== job?.id) ? 'Start or update Scheduler in Service to use display names as job IDs.' : '');
-  const write = value => { cancel(); waiting(false); warn(''); update({ ...draft,text:value,check:null }); };
+  const write = value => { cancel(); warn(''); update({ ...draft,text:value }); };
   const change = patch => write(JSON.stringify({ ...job,...patch },null,2));
   const edit = (label,value,onChange,options,type='text',placeholder) => {
     const input = { 'aria-label':label, value:value ?? '', placeholder,
@@ -166,23 +164,12 @@ export function Editor({ jobs, namedJobs, desktop, ctx, machine, draft, update, 
         </details>`}
     </div>
   </div>`;
-  async function preview() {
-    if (!validate()) return;
-    cancel();
-    const controller = active.current = new AbortController();
-    try {
-      waiting(true); warn('');
-      const result = await request(ctx,machine,'preview',{ installation,text },controller.signal);
-      if (!controller.signal.aborted) update({ ...draft,check:result });
-    } catch (e) { if (!controller.signal.aborted) warn(e.message); }
-    finally { if (!controller.signal.aborted) waiting(false); }
-  }
-  const disabled = !!problem || !!error || busy || pending || (!raw && missing) || (a?.mode === 'desktop' && !desktop);
+  const disabled = !!problem || !!error || busy || (!raw && missing) || (a?.mode === 'desktop' && !desktop);
   return html`<div className="sc-editor">
     <div className="sc-row sc-heading">
       <h3>${id ? 'Edit job' : 'New job'}</h3>
       <${SegmentedControl} label="Editor" value=${mode} onChange=${mode => {
-        cancel(); warn(''); waiting(false); update({ ...draft,mode,check:null });
+        cancel(); warn(''); update({ ...draft,mode });
       }} options=${modes} />
     </div>
     <div className="sc-scroll" ref=${body} tabIndex="-1">
@@ -196,25 +183,16 @@ export function Editor({ jobs, namedJobs, desktop, ctx, machine, draft, update, 
           </details>
           ${toggle('Enable this job',job.enabled,enabled => change({ enabled }))}
         `}
-        ${check && !onceIssue && html`<section className="sc-stack sc-preview">
-          <div><h3>${job.id}</h3><p>${scheduleText(job.schedule)}</p>
-            <pre>${actionText(a)}</pre><p>${job.cwd}</p></div>
-          <div><h4>${job.enabled ? 'Next runs' : 'If enabled'} · your local time</h4>
-          ${check.next?.length ? check.next.map(t => html`<div className="sc-times" title=${t} key=${t}>${new Date(t).toLocaleDateString(undefined,{ weekday:"short",month:"short",day:"numeric",year:"numeric" })}<span>${new Date(t).toLocaleTimeString(undefined,{ hour:"numeric",minute:"2-digit",timeZoneName:"short" })}</span></div>`) : 'No future occurrences'}</div>
-          <details><summary>Definition and executable</summary><p>${check.resolved}</p>
-            ${base && html`<h4>Before</h4><pre>${base}</pre><h4>After</h4>`}<pre>${text}</pre>
-          </details>
-        </section>`}
       </fieldset>
       ${picker && !hidden && !busy && html`<${PathPicker} ctx=${ctx} draft=${draft} kind=${picker} initial=${job.cwd}
         file=${picker === 'script' ? a.file : picker === 'prompt' ? a.promptFile ?? cache.file : undefined}
         cancel=${() => browse(false)} choose=${choosePath} />`}
     </div>
-    ${(error || problem || issue) && html`<div role="alert">${error || problem || issue}</div>`}
+    ${!hidden && !error && !onceIssue && html`<${NextRuns} ctx=${ctx} schedule=${job.schedule} enabled=${job.enabled} />`}
+    ${(error || problem || issue || message) && html`<div role="alert">${error || problem || issue || message}</div>`}
     <footer className="sc-row sc-save">
       <${Button} variant="ghost" disabled=${saving} onClick=${dirty ? close : leave}>${dirty ? 'Discard' : 'Cancel'}<//>
       ${dirty && html`<${Button} disabled=${saving} onClick=${leave}>Keep draft<//>`}
-      <${Button} disabled=${disabled} pending=${pending} onClick=${preview}>Preview<//>
       <${Button} variant="primary" disabled=${disabled || (!!id && !dirty)} pending=${saving}
         onClick=${() => validate() && submit('apply',{text,revision,from:id})}>${id ? 'Save changes' : 'Create job'}<//>
     </footer>
