@@ -9,7 +9,7 @@ export async function request(ctx, machine, command, params = {}, signal) {
   signal?.throwIfAborted();
   const child = await ctx.host.spawn(file, ['rpc']);
   const cancel = () => child.cancel().catch(() => {});
-  const timer = setTimeout(cancel, command === 'install' ? 120000 : 30000);
+  const timer = setTimeout(cancel, ['install','uninstall','start','stop'].includes(command) ? 120000 : 30000);
   signal?.addEventListener('abort', cancel, { once: true });
   const drain = (async () => {
     const output = { stdout: '', stderr: '' };

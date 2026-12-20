@@ -42,6 +42,7 @@ func handle(args []string) (any, error) {
 		os.Setenv("PATH", os.Getenv("PATH")+":"+filepath.Join(home, ".local", "bin")+":"+filepath.Join(home, "bin"))
 	}
 	root := os.Getenv("PLUG_SCHEDULER_HOME")
+	localPanel := len(args) > 0 && args[0] == "rpc" && root == ""
 	if len(args) > 0 && args[0] == "rpc-peer" {
 		dir, err := os.Getwd()
 		if err != nil {
@@ -67,6 +68,9 @@ func handle(args []string) (any, error) {
 	s := Store{root}
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
 		return M{"version": version, "commands": []string{"install | start | stop | uninstall | status | serve", "schema | validate FILE | preview FILE | list | show ID", "apply FILE --if-absent | apply FILE --revision HASH", "pause | resume | remove ID --revision HASH", "run ID --request-id KEY [--revision HASH]", "history [JOB] [--limit N] | logs RUN [--offset N] | cancel RUN"}, "root": root, "output": "JSON. Use - to read a definition from stdin."}, nil
+	}
+	if args[0] == "local-service" {
+		return localService(s, args[1:])
 	}
 	if args[0] == "serve" {
 		ctx, done := signal.NotifyContext(context.Background(), os.Interrupt, signalStop())
@@ -130,6 +134,9 @@ func handle(args []string) (any, error) {
 			q.ID = ""
 		}
 	}
+	if localPanel && serviceCommand(q.Command) {
+		return panelService(s, q)
+	}
 	return s.dispatch(q, rpc)
 }
 
@@ -165,7 +172,7 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 		}
 		return M{"next": next, "resolved": p + " in " + j.Cwd + " · " + j.Action.PromptFile}, nil
 	}
-	if q.Command == "install" || q.Command == "uninstall" || q.Command == "start" || q.Command == "stop" {
+	if serviceCommand(q.Command) {
 		return (supervisor{s, tool}).service(q, rpc)
 	}
 	out := s.info()

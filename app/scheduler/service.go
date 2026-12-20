@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -14,7 +15,16 @@ import (
 	"runtime"
 	"strings"
 	"time"
+	"unicode/utf16"
 )
+
+func serviceCommand(command string) bool {
+	switch command {
+	case "install", "uninstall", "start", "stop":
+		return true
+	}
+	return false
+}
 
 type supervisor struct {
 	Store
@@ -42,14 +52,21 @@ func (s supervisor) manage(op string) error {
 		args := map[string][]string{"start": {"/Run", "/TN", name}, "stop": {"/End", "/TN", name}, "remove": {"/Delete", "/TN", name, "/F"}}[op]
 		if op == "register" {
 			path := s.path("startup.xml")
-			data := `<?xml version="1.0" encoding="UTF-8"?>
+			data := `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>
 <Principals><Principal id="user"><UserId>` + xmlText(account.Uid) + `</UserId><LogonType>S4U</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
 <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><RestartOnFailure><Interval>PT1M</Interval><Count>10</Count></RestartOnFailure></Settings>
 <Actions Context="user"><Exec><Command>` + xmlText(s.path("bin", "scheduler.exe")) + `</Command><Arguments>serve</Arguments></Exec></Actions>
 </Task>`
-			if e := atomic(path, []byte(data)); e != nil {
+			// schtasks imports the file as wide text. Keep the BOM, declaration
+			// and payload consistent, including non-ASCII profile paths.
+			units := utf16.Encode([]rune("\ufeff" + data))
+			payload := make([]byte, 2*len(units))
+			for i, unit := range units {
+				binary.LittleEndian.PutUint16(payload[2*i:], unit)
+			}
+			if e := atomic(path, payload); e != nil {
 				return e
 			}
 			defer os.Remove(path)
@@ -57,7 +74,7 @@ func (s supervisor) manage(op string) error {
 		}
 		_, e = s.tool("schtasks.exe", args...)
 		if e != nil {
-			return fmt.Errorf("Windows boot task requires an administrator and batch logon rights for %s: %w", account.Username, e)
+			return fmt.Errorf("Windows boot task %s failed for %s: %w", op, account.Username, e)
 		}
 		return nil
 	}

@@ -16,5 +16,7 @@ func runProcess(cmd *exec.Cmd) error {
 	}
 	return cmd.Run()
 }
-func signalStop() os.Signal { return syscall.SIGTERM }
-func retireStage(string)    {}
+func signalStop() os.Signal                      { return syscall.SIGTERM }
+func retireStage(string)                         {}
+func panelService(s Store, q Request) (M, error) { return s.dispatch(q, true) }
+func localService(Store, []string) (M, error)    { return nil, syscall.ENOSYS }
