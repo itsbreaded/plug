@@ -82,6 +82,14 @@ jobs:
         with:
           name: plug-windows-x64
           path: release
+      - name: Generate expected bundled files
+        working-directory: app
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/build-files-git.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/build-detection.mjs
       - name: Install and exercise the public update feed
         env:
           PLUG_PREVIOUS_TAG: ${{ needs.publish.outputs.previous }}

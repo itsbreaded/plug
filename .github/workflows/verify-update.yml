@@ -19,6 +19,14 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 26
+      - name: Generate expected bundled files
+        working-directory: app
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/build-files-git.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/build-detection.mjs
       - name: Exercise the public feed from a clean Windows profile
         env:
           PLUG_PREVIOUS_TAG: ${{ inputs.previous }}

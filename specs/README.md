@@ -787,7 +787,7 @@ The [Browse test](../app/scripts/directory-history.mjs) verified per-purpose Ele
 
 #### Packaging and installed upgrades
 
-Plug v0.1.10 is in local release preparation. The isolated Windows portable gallery loaded the shared bundled controls and captured the local and peer workspace tour. The next checkpoint is hosted main-branch validation, followed by the tagged desktop builds and the Windows public-feed upgrade from v0.1.9.
+Plug v0.1.10 is in local release preparation. The isolated Windows portable gallery loaded the shared bundled controls and captured the local and peer workspace tour. [v0.1.10](https://github.com/itsbreaded/plug/releases/tag/v0.1.10) shipped from `72da8bfb6778e7c5501bfead7f66fb8eb4f5ebaa`. All five asset digests passed and the installer matched latest.yml. The [tagged workflow](https://github.com/itsbreaded/plug/actions/runs/50558484560) installed from v0.1.9 and stopped at the bundle comparison because the verifier checkout lacked generated files. Both verification workflows now generate the expected files before comparison.
 
 [Windows and Unix evidence](distribution.md#desktop-v019) covers specific release paths. The portable builder now checks the exact Electron version in Node mode so the runtime probe cannot open the default desktop profile. [Ubuntu public upgrade](research/plug-app-verification.md#linux-public-update-and-authorization) mxuhll8v-gpdsv verified interactive PolicyKit text authorization, installed 0.1.8 to 0.1.9, profile retention and CLI reconnection after adding the missing libatomic1 dependency.
 
