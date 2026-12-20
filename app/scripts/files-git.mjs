@@ -352,13 +352,14 @@ try {
   await wait(divider);
   const edge = await cdp.evaluate(divider + '.getBoundingClientRect().toJSON()');
   const drag = (type, delta, buttons) => cdp.send('Input.dispatchMouseEvent', {
-    type, x: edge.x + delta, y: edge.y + 28, button: 'left', buttons, clickCount: 1,
+    type, x: edge.x + edge.width / 2 + delta, y: edge.y + 28, button: 'left', buttons, clickCount: 1,
   });
   await cdp.evaluate(divider + '.focus()');
   await cdp.key('ArrowRight', 'ArrowRight', 39);
   await wait(divider + '.getBoundingClientRect().x > ' + edge.x);
   await cdp.key('ArrowLeft', 'ArrowLeft', 37);
   await wait('Math.abs(' + divider + '.getBoundingClientRect().x - ' + edge.x + ') < 2');
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: edge.x + edge.width / 2, y: edge.y + 28 });
   await drag('mousePressed', 0, 1);
   await drag('mouseMoved', 44, 1);
   await drag('mouseReleased', 44, 0);

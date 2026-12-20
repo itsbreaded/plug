@@ -77,7 +77,8 @@ export function viewport(React, { Group, Panel, Separator, useVirtualizer }, inv
 
   function Split({ id, width, min, max, list, detail }) {
     const panelRef = useRef(null);
-    const initial = sizes?.listWidth(id, width) ?? width;
+    // A new default during a drag makes the group recompute its constraints.
+    const [initial] = React.useState(() => sizes?.listWidth(id, width) ?? width);
     function onLayoutChanged(_, { isUserInteraction }) {
       if (isUserInteraction && panelRef.current) sizes?.resizeList(id, Math.round(panelRef.current.getSize().inPixels));
     }
