@@ -281,3 +281,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-275 | 2026-12-19 | Use [Keybindings for terminal shortcuts](README.md#terminal-shortcuts) without hidden overrides. Ctrl+C reaches the terminal by default, including with a selection. | Owner |
 | D-276 | 2026-12-19 | Keep successful [clipboard copies](README.md#notification-routing) silent throughout Plug. | Owner |
 | D-277 | 2026-12-19 | Ship ten wallpapers across space, nature, sci-fi and other styles. Show them under [Image](experience.md#themes-and-look) alongside the custom file picker. | Owner |
+| D-278 | 2026-12-19 | Bind [Copy when selected](README.md#terminal-shortcuts) to Ctrl+C by default. Pass the key through without a terminal selection. Supersedes the Ctrl+C default in D-275. | Owner |

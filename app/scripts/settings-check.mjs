@@ -389,6 +389,10 @@ try {
     await ev("keyRow('"+id+"').querySelector('"+button+"').click()");
     await wait("!!$('.plug-record') && document.activeElement === $('.plug-record')");
   };
+  await start('terminal.copy_when_selected');
+  await ev("$('.plug-key-edit .danger').click()");
+  await wait("!api.getState().keys.terminal['ctrl-c'] && !$('.plug-record')");
+  assert.equal((await ev("api.bridge.getKeys()")).terminal['ctrl-c'], undefined);
   await start('terminal.clear_selection');
   await ev("$('.plug-key-edit .danger').click()");
   await wait("!api.getState().keys.terminal.esc && !$('.plug-record')");
@@ -440,6 +444,7 @@ try {
   await wait("!!$('.plug-shortcuts .primary')");
   await ev("$('.plug-shortcuts .primary').click()");
   await wait("api.getState().keys.global['ctrl-shift-p']==='app.palette'");
+  assert.equal(await ev("api.getState().keys.terminal['ctrl-c']"), 'terminal.copy_when_selected');
   assert.deepEqual(await ev("api.bridge.getKeys()"),await ev("api.bridge.getKeys(true)"));
   await ev("clickTab('Plugins')");
   await wait("Boolean($('[data-plugin-id=session-restoration]'))");

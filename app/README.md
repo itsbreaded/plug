@@ -132,7 +132,9 @@ that remote session afterwards. The remote default core is never touched.
 - **Terminal selection and copy (Phase 1)**: pane activation is separate from terminal input focus;
   WTerm click-to-focus runs after word/line gestures, and late init/attach/store focus work cannot
   steal focus during a pointer selection. Keys route by selection owner even when a native selection
-  blurred the textarea. By default Ctrl+C reaches the terminal even with a selection.
+  blurred the textarea. By default Ctrl+C silently copies a terminal selection and otherwise
+  reaches the running program. Change **Copy when selected** in Settings > Key Bindings
+  to reassign this behavior or remove it to always pass Ctrl+C through.
   Explicit Copy (`Ctrl+Shift+C`, `Ctrl+Insert`, `terminal.copy`) uses WTerm's
   terminal-aware extraction, writes once and only shows a toast if copying fails.
   Select All (`Ctrl+Shift+A`, Cmd+A on macOS, palette command) includes retained

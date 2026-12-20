@@ -286,6 +286,11 @@ function useGlobalKeys(kernel: Kernel): void {
       const chord = chordFromEvent(event);
       // Contextual actions leave the chord available when they have no target.
       const applicable = (action?: string) => {
+        if (action === 'terminal.copy_when_selected') {
+          if (!selectionOwner) return;
+          const pane = targetElement?.closest<HTMLElement>('[data-plug-terminal-address]');
+          if (target !== document.body && pane?.dataset.plugTerminalAddress !== selectionOwner) return;
+        }
         if (action === 'terminal.clear_selection' && !selectionOwner) return;
         if (action === 'terminal.dismiss_transient' && !transient) return;
         return action;

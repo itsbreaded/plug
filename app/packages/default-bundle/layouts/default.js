@@ -1015,6 +1015,7 @@ export default function createLayout(api) {
     'app.zoom_reset': 'Reset zoom',
     'terminal.scroll_top': 'Scroll to top',
     'terminal.copy': 'Copy selection',
+    'terminal.copy_when_selected': 'Copy when selected',
     'terminal.clear_selection': 'Clear terminal selection',
     'terminal.dismiss_transient': 'Return from temporary helper',
     'terminal.select_all': 'Select all terminal text',
@@ -3017,7 +3018,7 @@ export default function createLayout(api) {
     list('Application', ['app.palette','app.settings','app.help','sidebar.toggle','app.zoom_in','app.zoom_out','app.zoom_reset']);
     list('Panes', ['pane.split:right','pane.split:down','pane.close','pane.zoom',
       ...['go','swap'].flatMap(op => ['left','right','up','down'].map(dir => 'pane.' + op + ':' + dir))]);
-    list('Terminal', ['terminal.copy','terminal.clear_selection','terminal.dismiss_transient','terminal.paste','terminal.paste_image','terminal.select_all','terminal.scroll_top','terminal.reattach']);
+    list('Terminal', ['terminal.copy','terminal.copy_when_selected','terminal.clear_selection','terminal.dismiss_transient','terminal.paste','terminal.paste_image','terminal.select_all','terminal.scroll_top','terminal.reattach']);
     for (const [type, group] of [['tab','Tabs'],['space','Spaces']]) {
       list(group, ['new','close','next','prev', ...Array.from({length:9}, (_,i) => 'select:' + (i+1))].map(op => type + '.' + op));
     }

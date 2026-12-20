@@ -54,6 +54,7 @@
   "terminal": {
     "esc": "terminal.clear_selection",
     "shift-esc": "terminal.dismiss_transient",
+    "ctrl-c": "terminal.copy_when_selected",
     "ctrl-shift-c": "terminal.copy",
     "ctrl-insert": "terminal.copy",
     "ctrl-home": "terminal.scroll_top",

@@ -345,13 +345,25 @@ async function main() {
         await sleep(250);
         assert.equal(await inputCount(cdp, hex), before + 1, 'Expected one INPUT ' + hex + ' for ' + key.code);
       };
+      const bind = terminal => cdp.evaluate(`window.__plug.kernel.setKeys({terminal:${JSON.stringify(terminal)}})`);
+      const copyOnly = async (key, hex) => {
+        await select();
+        const before = await inputCount(cdp, hex);
+        const debug = await clipboardDebug(cdp);
+        await keyEvent(cdp, key, MOD.ctrl);
+        await cdp.waitFor(`window.__plug.kernel.manager.getClipboardDebug().successes === ${debug.successes + 1}`);
+        await sleep(250);
+        assert.equal(await inputCount(cdp, hex), before);
+        assert.ok(!(await toastTitles(cdp)).includes('Copied to clipboard'));
+      };
       await receive(KEY.c, MOD.ctrl, '03');
-      await select();
+      await copyOnly(KEY.c, '03');
+      await bind({ 'ctrl-c': '', 'ctrl-x': 'terminal.copy_when_selected' });
       const copies = (await clipboardDebug(cdp)).attempts;
       await receive(KEY.c, MOD.ctrl, '03');
       assert.equal((await clipboardDebug(cdp)).attempts, copies);
-      assert.ok(!(await toastTitles(cdp)).includes('Copied to clipboard'));
-      const bind = terminal => cdp.evaluate(`window.__plug.kernel.setKeys({terminal:${JSON.stringify(terminal)}})`);
+      await receive(KEY.x, MOD.ctrl, '18');
+      await copyOnly(KEY.x, '18');
       await bind({ 'ctrl-c': 'terminal.copy' });
       await select();
       const beforeCopy = await clipboardDebug(cdp);

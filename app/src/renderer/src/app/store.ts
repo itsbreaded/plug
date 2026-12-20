@@ -3017,6 +3017,7 @@ export class Kernel {
           this.manager.focus(owner);
           break;
         }
+        case 'terminal.copy_when_selected':
         case 'terminal.copy': {
           const owner = this.manager.getSelectionOwner();
           const target = transient ?? owner ?? activeAddress;
