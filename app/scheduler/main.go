@@ -243,6 +243,7 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 		}
 		return nil, errors.New("scheduler absent. Install it or start scheduler serve")
 	}
+	var placement *Record
 	e := s.transaction(func(st *State) (bool, error) {
 		if q.Command != "status" && q.Command != "list" && rpc && (q.Installation == "" || q.Installation != st.Installation) {
 			return false, errors.New("installation changed. Refresh and verify the Machine")
@@ -263,6 +264,12 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			out["state"] = "stopped"
 		}
 		switch q.Command {
+		case "place":
+			placement = st.find(q.ID)
+			if !rpc || placement == nil || placement.Mode != "interactive" || placement.Terminal == "" {
+				return false, errors.New("Select a live interactive run")
+			}
+			return false, nil
 		case "directories":
 			return false, nil
 		case "apply", "pause", "resume", "remove":
@@ -372,6 +379,9 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 	// Check installation inside the transaction, then release the lock before disk IO.
 	if e == nil && q.Command == "status" && q.CheckBuild && out["installation"] != nil {
 		out["buildStatus"] = buildStatus(runtime.GOOS, fileHash(s.installedBinary()))
+	}
+	if e == nil && placement != nil {
+		return out, placeInteractive(*placement, q.Installation)
 	}
 	if e == nil && q.Command == "directories" {
 		dir := q.Directory

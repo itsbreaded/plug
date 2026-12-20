@@ -186,7 +186,6 @@ These choices concern the next release. See the [delivery register](README.md#de
 
 | Choice | Proposed default | What changes for the user |
 |---|---|---|
-| Interactive terminal placement | Open a separate tab for each interactive run in a dedicated Scheduler Space without switching focus. | Should the destination be fixed, chosen per job, or confined to Scheduler run history? Automatic placement changes the shared desktop tree (D-217). |
 | Schedule types | Include one-time, fixed interval and cron schedules. | Are all three required at launch, or would a smaller set cover the intended jobs? |
 | Run retention | Use the [proposed limits](README.md#runs-and-herdr) with per-Machine overrides. | Should any jobs keep only outcome metadata because their logs or AI replies contain sensitive information? |
 | Existing job files | Start with the versioned schema. | If existing dz-jobs files must run unchanged or migrate, verify representative definitions and scheduling semantics before freezing the format. |

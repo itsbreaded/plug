@@ -135,6 +135,7 @@ export function Editor({ message, jobs, namedJobs, desktop, ctx, machine, draft,
             <//>
           </label>
         </div>
+        ${a.mode === 'interactive' && html`<small className="sc-muted">Each run opens a new tab in the Scheduler Space without switching your active pane.</small>`}
         ${a.promptFile != null ? fileField('prompt','Prompt file',a.promptFile,promptFile => action({ promptFile })) :
           edit('Prompt',a.prompt,prompt => action({ prompt }),null,'long','What should the assistant do?')}
         <${Button} variant="ghost" className="sc-link" onClick=${() => {

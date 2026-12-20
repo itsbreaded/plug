@@ -212,6 +212,34 @@ func terminalOutput(r Record, installation string) []byte {
 	return out
 }
 
+// Herdr adopts a live terminal into its own tab when only the Space is
+// specified. Never use the job name as a tab ID: repeated runs would split.
+func workspaceLabels(r Record, installation string) []string {
+	title := r.Job
+	if r.Start != nil {
+		title += " · " + r.Start.Local().Format("15:04:05")
+	}
+	return []string{"herdr.space=plug-scheduler-" + installation, "plug.space-name=Scheduler", "plug.tab-name=" + title}
+}
+
+// Older interactive runs can opt in from history without resending a prompt.
+func placeInteractive(r Record, installation string) error {
+	term, ok := verifiedTerminal(r, installation)
+	if !ok || term.State != "live" || term.Labels["herdr.space"] != "" || term.Labels["herdr.tab"] != "" {
+		return fmt.Errorf("Session changed or already placed. Refresh and check the terminal")
+	}
+	var result any
+	args := append([]string{"label", "--json", r.Terminal}, workspaceLabels(r, installation)...)
+	if err := hcJSON(&result, args...); err != nil {
+		return err
+	}
+	updated, ok := verifiedTerminal(r, installation)
+	if !ok || updated.Labels["herdr.space"] != "plug-scheduler-"+installation {
+		return fmt.Errorf("Could not verify placement. Refresh before retrying")
+	}
+	return nil
+}
+
 func (s Store) interactive(t task, r Record, program, prompt string, log io.Writer) Record {
 	var installation string
 	e := s.transaction(func(st *State) (bool, error) { installation = st.Installation; return false, nil })
@@ -221,8 +249,12 @@ func (s Store) interactive(t task, r Record, program, prompt string, log io.Writ
 		return r
 	}
 	var launch struct{ Address string }
-	e = hcJSON(&launch, "run", "--json", "--bg", "--no-parent", "--no-notify", "--cwd", t.job.Cwd,
-		"--label", "scheduler.run="+r.ID, "--label", "scheduler.installation="+installation, "--label", "scheduler.job="+r.Job, "--", program, "--", prompt)
+	args := []string{"run", "--json", "--bg", "--no-parent", "--no-notify", "--cwd", t.job.Cwd,
+		"--label", "scheduler.run=" + r.ID, "--label", "scheduler.installation=" + installation, "--label", "scheduler.job=" + r.Job}
+	for _, label := range workspaceLabels(r, installation) {
+		args = append(args, "--label", label)
+	}
+	e = hcJSON(&launch, append(args, "--", program, "--", prompt)...)
 	if e != nil || launch.Address == "" {
 		r.finish("unknown", "No launch confirmation. Inspect Herdr before retrying.")
 		return r

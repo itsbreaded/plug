@@ -664,7 +664,7 @@ export class WorldService extends EventEmitter {
       let changed = false;
       for (const t of await verify()) {
         const space = t.labels?.['herdr.space'];
-        if (space && adoptTerminal(latest, localTerminalId(t.address), space, t.labels?.['herdr.tab'], terminalFolder(t) ?? ''))
+        if (space && adoptTerminal(latest, localTerminalId(t.address), space, t.labels?.['herdr.tab'], terminalFolder(t) ?? '', t.labels))
           changed = true;
       }
       return { changed, result: changed };

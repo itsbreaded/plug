@@ -1,6 +1,7 @@
 import type { PaneBlock, SplitNode } from '@plug/sdk';
 import { describe, expect, it } from 'vitest';
 import {
+  adoptTerminal,
   findPaneByTerminal,
   findPaneInDoc,
   listPanes,
@@ -124,4 +125,21 @@ describe('terminal addresses', () => {
     expect(qualifyAddress(null, 't7')).toBe('t7');
     expect(localTerminalId('test-remote/t7')).toBe('t7');
   });
+});
+
+it('uses external names only on creation and gives each ungrouped terminal a separate tab', () => {
+  const doc = normalizeDoc(null);
+  const labels = { 'plug.space-name':'Review', 'plug.tab-name':'First' };
+  expect(adoptTerminal(doc, 't1', 'review', undefined, '/one', labels)).toBe(true);
+  const space = doc.spaces[0]!;
+  expect(space.name).toBe('Review');
+  expect(space.tabs[0]!.name).toBe('First');
+  space.name = 'Renamed';
+  space.tabs[0]!.name = 'My tab';
+  expect(adoptTerminal(doc, 't1', 'review', undefined, '/one', labels)).toBe(false);
+  expect(adoptTerminal(doc, 't2', 'review', undefined, '/two', labels)).toBe(true);
+  expect(space.name).toBe('Renamed');
+  expect(space.folder).toBe('/one');
+  expect(space.tabs.map(tab => tab.name)).toEqual(['My tab', 'First']);
+  expect(space.tabs.map(tab => listPanes(tab.root).map(p => p.content.terminal))).toEqual([['t1'], ['t2']]);
 });

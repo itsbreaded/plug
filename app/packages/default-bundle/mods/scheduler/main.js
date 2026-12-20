@@ -14,7 +14,7 @@ function duration(run) {
 const labels = ['Overview','Definition','Runs'].map(value => ({ label:value, value }));
 const drafts = new WeakMap();
 
-function Logs({ ctx, machine, installation, run, name }) {
+function Logs({ ctx, machine, installation, run, name, place, busy }) {
   const { React, html } = ctx;
   const { Button, Field } = forms(React);
   const [page, setPage] = React.useState({});
@@ -26,6 +26,10 @@ function Logs({ ctx, machine, installation, run, name }) {
   const core = machine ? world.machines.find(m => m.name === machine)?.raw?.id : world.coreId;
   const terminal = core === run.core && world.terminals.find(t => t.state === "live" && t.address === address && t.labels?.['scheduler.run'] === run.id &&
     t.labels?.['scheduler.installation'] === installation);
+  const doc = world.docs.find(d => d.machine === (machine || null));
+  const contains = node => node.type === 'block' ? node.content.terminal === terminal.id : node.children.some(contains);
+  const unplaced = terminal && !terminal.labels['herdr.space'] && !terminal.labels['herdr.tab'] &&
+    doc && !doc.error && !doc.spaces.some(s => s.tabs.some(t => contains(t.root)));
   React.useEffect(() => {
     const controller = new AbortController();
     let timer;
@@ -49,7 +53,10 @@ function Logs({ ctx, machine, installation, run, name }) {
       <pre>${['Run  '+run.id,'Revision  '+run.revision,run.promptDigest && 'Prompt  '+run.promptDigest,
         run.terminal && 'Terminal  '+address,run.requestId && 'Request  '+run.requestId].filter(Boolean).join('\n')}</pre>
     </details>
-    ${terminal && html`<${Button} onClick=${() => open(true)}>Open in Herdr terminal<//>`}
+    ${terminal && html`<div className="sc-row">
+      <${Button} onClick=${() => open(true)}>Open in Herdr terminal<//>
+      ${unplaced && html`<${Button} disabled=${busy} onClick=${place}>Add to Scheduler Space<//>`}
+    </div>`}
     ${show && terminal && html`<div className="sc-terminal">
       <${Button} onClick=${() => open(false)}>Back to run<//>
       <div style=${{flex:1, position:'relative'}}><${ctx.api.TerminalPreview} address=${address} /></div></div>`}
@@ -310,7 +317,7 @@ function Panel({ ctx, dock }) {
           ${runs.filter(r => !selected || r.job === selected).map(r => html`<div key=${r.id}>
             ${row(r.job, date(r.start || r.due) + ' · ' + r.trigger, r.state, () => inspect(current === r.id ? '' : r.id), r.id, current === r.id)}
             ${!r.end && button('Cancel run','cancel',{ id:r.id },'Interrupt this run of ' + r.job + '?')}
-            ${current === r.id && !stale && !hidden && html`<${Logs} ctx=${ctx} machine=${machine} installation=${installation} run=${r} name=${r.job} />`}
+            ${current === r.id && !stale && !hidden && html`<${Logs} ctx=${ctx} machine=${machine} installation=${installation} run=${r} name=${r.job} busy=${busy} place=${() => submit('place',{ id:r.id })} />`}
           </div>`)}
           ${!runs.some(r => !selected || r.job === selected) && html`<div className="sc-block sc-muted">${runs.length >= limit ? 'No matching runs on this page.' : 'No runs recorded.'}</div>`}
           ${runs.length >= limit && html`<${Button} onClick=${() => more(limit+30)}>Load more<//>`}` :

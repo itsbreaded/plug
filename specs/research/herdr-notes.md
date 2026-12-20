@@ -409,6 +409,8 @@ The Windows npm package `@anthropic-ai/claude-code` 2.1.30 declares `cli.js` as 
 
 ## Desktop terminal visibility
 
+2026-12-20. `hc run --help`, `hc label --help` and `hc schema` on 0.1.23 confirm repeatable key/value labels and removing a label with an empty value. `plug.space-name` and `plug.tab-name` are Plug hints for new placements. Other clients can adopt `herdr.space` first and choose their own names. The [visibility check](../../app/scripts/terminal-visibility.mjs) verified separate local and peer placement without a focus change.
+
 On 2026-12-19 Herdr TUI fc0f99a5 emits PaneExited in src/app/api.rs and removes the pane in src/app/actions.rs handle_pane_died. That code owns a separate workspace tree. The installed desktop's --skill describes the label contract. Windows runs plug-visibility-mxu3te4q-7zt7y and plug-visibility-mxu3uc6n-7hxfa used temporary HERDR_APP_HOME directories and isolated core sessions. Compared herdr-app ls, hc get, hc ls --all and the herdr-app shared document before and after termination.
 
 Unlabeled workers, a kept terminal without labels and a Tab-only label stayed out of the layout. A Space label created adopt:tb:<id> with adopt:p:<id>. A matching Tab label added a sibling in that Tab. Missing named Spaces and Tabs were created. Adopted terminals had keep enabled. Killed terminals remained in hc ls --all as finished and disappeared from the desktop layout. Plug preserves D-141 by projecting away unavailable terminals without persisting that filtered view.

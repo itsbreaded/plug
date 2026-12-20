@@ -59,7 +59,8 @@ export function listPanes(node: LayoutNode): PaneBlock[] {
 
 /** Herdr desktop opts an unbound terminal into a Space via its labels.
  * IDs are deterministic so a second client can recognize the same placement. */
-export function adoptTerminal(doc: SpaceDocValue, terminal: string, spaceId: string, tabLabel: string | undefined, folder: string) {
+export function adoptTerminal(doc: SpaceDocValue, terminal: string, spaceId: string, tabLabel: string | undefined, folder: string,
+  labels: Record<string, string> = {}) {
   const paneId = 'adopt:p:' + terminal;
   const tabId = tabLabel || 'adopt:tb:' + terminal;
   let space = doc.spaces.find(s => s.id === spaceId);
@@ -67,13 +68,14 @@ export function adoptTerminal(doc: SpaceDocValue, terminal: string, spaceId: str
     (t.id === tabId && s !== space) ||
     listPanes(t.root).some(p => p.content.terminal === terminal || p.id === paneId)))) return false;
   if (!space) {
-    space = { id: spaceId, name: '', folder, tabs: [] };
+    // Optional display names apply only at creation. Preserve user renames.
+    space = { id: spaceId, name: labels['plug.space-name']?.trim() || '', folder, tabs: [] };
     doc.spaces.push(space);
   }
   const pane: PaneBlock = { type: 'block', id: paneId, content: { terminal } };
   const tab = space.tabs.find(t => t.id === tabId);
   if (!tab) {
-    space.tabs.push({ id: tabId, name: '', root: { type: 'row', id: tabId, children: [pane] } });
+    space.tabs.push({ id: tabId, name: labels['plug.tab-name']?.trim() || '', root: { type: 'row', id: tabId, children: [pane] } });
   } else {
     const root = tab.root;
     if (isBlock(root)) {
