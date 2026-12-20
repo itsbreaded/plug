@@ -127,7 +127,7 @@ try {
   await ev("$('.plug-settings-search-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))");
   await wait("!!$('.plug-machines') && !$('.plug-settings-search-input').value");
   for (const name of ['Appearance','Plugins','Key Bindings','About']) await search(name,name);
-  await search('theme image','Follow terminal background');
+  await search('theme image','Match background');
   await search('follow theme','Follow theme');
   await search('  maCHine  ','Machines');
   await search('  CONFIG   ssh ', 'From SSH config');

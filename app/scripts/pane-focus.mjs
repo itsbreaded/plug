@@ -92,8 +92,8 @@ try {
   await ev('watchPreview.disconnect()');
   assert.equal(await ev('clickToggle().closest("label").textContent.trim()'), 'Hide direct pane clicks');
   assert.equal(await ev('clickToggle().checked'), false);
-  assert.deepEqual(await ev("[...document.querySelectorAll('.plug-appearance h3')].map(h=>h.textContent)"), ['Layout and theme','Terminal background','Terminal font','Pane focus','General']);
-  const themeSelect = "document.querySelectorAll('.plug-appearance select')[1]";
+  assert.deepEqual(await ev("[...document.querySelectorAll('.plug-appearance h3')].map(h=>h.textContent)"), ['Theme & background','Terminal font','Workspace','Pane focus','General']);
+  const themeSelect = "document.querySelector('#plug-userThemes')";
   if (await ev("[..." + themeSelect + ".options].some(o=>o.value==='cyberpunk')")) {
     await ev(themeSelect + ".value='cyberpunk';" + themeSelect + ".dispatchEvent(new Event('change',{bubbles:true}))");
     await wait("k.getState().themeId==='cyberpunk'");

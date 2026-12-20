@@ -118,6 +118,7 @@ try {
   await cdp.send('DOM.setFileInputFiles', {nodeId, files:[invalid]});
   await cdp.waitFor("!!document.querySelector('.plug-background-preview [role=alert]')");
   assert(await cdp.evaluate("api.getState().settings.terminalBackgrounds.all.kind==='gradient'"));
+  assert(await cdp.evaluate(preview + "?.style.backgroundImage.includes('gradient')"), 'invalid replacement keeps the active preview');
   await cdp.send('DOM.setFileInputFiles', {nodeId, files:[file]});
   await cdp.waitFor(preview + "?.style.backgroundImage.includes('blob:')");
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
@@ -172,11 +173,16 @@ try {
       const row = input.closest('.plug-appearance-row');
       const label = row.firstElementChild;
       const center = el => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
-      return [label.textContent, input.checked, !!row.querySelector('#plug-userThemes'),
+      const state = api.getState();
+      const target = document.querySelector('.plug-theme-target').textContent.trim();
+      const info = row.querySelector('.plug-match-info')?.textContent;
+      return [target.startsWith(input.checked ? 'Background colors' : state.theme.name),
+        !input.checked || (info.includes('Using '+state.backgroundSource+' colors') && info.includes('Turn off for '+state.theme.name)),
+        label.textContent, input.checked, !!row.querySelector('#plug-userThemes'),
         !!row.querySelector('[aria-label="Open themes folder"]'),
         Math.abs(center(label) - center(input)) < 2, row.scrollWidth <= row.clientWidth];
     })()`);
-    assert.deepEqual(row, ['Theme', enabled, !enabled, !enabled, true, true]);
+    assert.deepEqual(row, [true, true, 'Theme', enabled, !enabled, !enabled, true, true]);
   };
   for (const width of [1280,650]) {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:760,deviceScaleFactor:1,mobile:false});

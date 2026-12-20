@@ -205,7 +205,30 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-background-types label:has(:checked) { color:var(--plug-foreground); background:var(--plug-selected); box-shadow:inset 0 0 0 1px var(--plug-accent); }
 .plug-background-types label:has(:focus-visible) { outline:2px solid var(--plug-accent); outline-offset:1px; }
 @container (max-width:310px) { .plug-background-types:has(label:nth-child(4)) { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); } }
-.plug-background-preview { position:relative; overflow:hidden; }
+.plug-art-options { padding:12px 14px; gap:10px; border-block:1px solid var(--plug-border); }
+.plug-art-source, .plug-theme-adjustments summary { display:flex; align-items:center; gap:10px; font-size:12px; }
+.plug-art-source { justify-content:space-between; }
+.plug-art-source .plug-background-types { width:65%; max-width:390px; }
+.plug-art-fields { display:grid; grid-template-columns:1fr 1fr 2.1fr; gap:14px; align-items:center; }
+.plug-art-fields:has(.plug-background-file) { grid-template-columns:minmax(0,1.5fr) 1fr 1.4fr; }
+.plug-art-fields label, .plug-art-fields input { min-width:0; width:100%; }
+.plug-art-options .plug-background-preview { position:relative; overflow:hidden; border:1px solid var(--plug-border); padding:11px 14px; line-height:1.5; }
+.plug-background-preview [role=alert] { display:block; position:relative; margin-bottom:6px; }
+.plug-theme-adjustments summary { padding:12px 14px; cursor:pointer; }
+.plug-theme-adjustments summary:hover { background:var(--plug-hover); }
+.plug-theme-adjustments summary:focus-visible { outline:2px solid var(--plug-accent); outline-offset:-2px; }
+.plug-theme-adjustments[open] summary svg { transform:rotate(180deg); }
+.plug-theme-target { margin-left:auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.plug-theme-target::before { content:''; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--plug-accent); margin-right:6px; }
+.plug-match-info { text-align:right; line-height:1.35; overflow-wrap:anywhere; }
+.plug-match-info small { display:block; }
+@container (max-width:500px) {
+  .plug-art-source { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; }
+  .plug-art-source .plug-background-types { width:100%; max-width:none; }
+  .plug-art-fields { gap:9px; grid-template-columns:1fr 1fr 1.8fr; }
+  .plug-art-fields:has(.plug-background-file) { grid-template-columns:minmax(0,1fr) 1fr; }
+  .plug-art-fields:has(.plug-background-file) > :last-child { grid-column:1/-1; }
+}
 .plug-background-file { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; height:32px; }
 .plug-field input[type=color] { height:32px; padding:3px; cursor:pointer; }
 .plug-field input[type=range] { accent-color:var(--plug-accent); }
@@ -230,7 +253,7 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
   .plug-modal .plug-settings-nav { flex-basis:140px; width:140px; }
 }
 .plug-appearance-group { border:1px solid var(--plug-border); border-radius:9px; background:var(--plug-raised); }
-.plug-theme-hue-row { justify-content:flex-start; }
+.plug-theme-hue-row { border-top:1px solid var(--plug-border); justify-content:flex-start; }
 .plug-theme-hue-row > label { white-space:nowrap; }
 .plug-hue-mode { flex:none; grid-auto-columns:auto; padding:2px; }
 .plug-hue-mode label { padding:4px 8px; }
@@ -1285,26 +1308,29 @@ export default function createLayout(api) {
     }
   }
 
-  function AppearancePicker({ label, items, selected, folder, onChange, followBackground, source }) {
+  function AppearancePicker({ label, items, selected, folder, onChange, followBackground, source, themeName }) {
     const title = 'Open ' + label.toLowerCase() + 's folder';
     const id = 'plug-' + folder;
     return html`<div className="plug-appearance-row">
       <label htmlFor=${followBackground ? 'plug-follow-background' : id}>${label}</label>
       ${followBackground !== undefined && html`<label className="plug-follow-background"
         title=${followHints[source] || 'Use colors from the terminal background. Turn off to return to the selected theme.'}>
-        <input id="plug-follow-background" type="checkbox" aria-label="Follow terminal background"
+        <input id="plug-follow-background" type="checkbox" aria-label="Match background"
           aria-disabled=${!!followHints[source]} aria-description=${followHints[source]} checked=${followBackground}
           onChange=${e => followHints[source] ? showBackgroundChoices() : void api.setSettings({ followTerminalBackground: e.currentTarget.checked })} />
         ${followHints[source] ? html`<${Icon} name="lock" size=${10} className="plug-follow-lock" />`
           : html`<${Icon} name="sparkles" size=${16} className="plug-sparkles" />`}
-        Follow background
+        Match background
       </label>`}
-      ${followBackground && html`<span className="plug-hint">${source === 'image' ? 'Using image colors' : 'Using gradient colors'}</span>`}
+      ${followBackground && html`<span className="plug-match-info">
+        ${source === 'image' ? 'Using image colors' : 'Using gradient colors'}
+        <small className="plug-hint">Turn off for ${themeName}</small>
+      </span>`}
       ${!followBackground && html`<div className="plug-appearance-picker">
         <${Button} icon variant="ghost" className="plug-icon-btn" title=${title} aria-label=${title}
           onClick=${() => void api.openFolder(folder)}><${Icon} name="folder" size=${16} /><//>
         <${Select} id=${id} value=${selected} onChange=${e => onChange(e.currentTarget.value)}>
-          ${items.map(item => html`<option key=${item.id} value=${item.id}>${item.title} (${item.source})</option>`)}
+          ${items.map(item => html`<option key=${item.id} value=${item.id}>${themeName && item.id === selected ? themeName : item.title + ' (' + item.source + ')'}</option>`)}
         <//>
       </div>`}
     </div>`;
@@ -1318,7 +1344,7 @@ export default function createLayout(api) {
     const advanced = !!adjustments?.advanced;
     return html`<${React.Fragment}>
       <div className="plug-appearance-row plug-theme-hue-row">
-        <label htmlFor=${advanced ? 'plug-theme-advanced' : 'plug-theme-hue'}>Theme adjustments</label>
+        <label htmlFor=${advanced ? 'plug-theme-advanced' : 'plug-theme-simple'}>Mode</label>
         <div className="plug-background-types plug-hue-mode" role="radiogroup" aria-label="Theme adjustments mode">
           ${['Simple', 'Advanced'].map(mode => html`<label key=${mode}>
             <input id=${'plug-theme-' + mode.toLowerCase()} type="radio" name="theme-hue-mode"
@@ -3355,21 +3381,15 @@ export default function createLayout(api) {
       setDraft({ kind: 'plain' });
     }
     const preview = draft || inherited;
-    const hints = {
-      inherit: hasArtwork && 'Use the ' + inherited.kind + ' provided by the ' + types.inherit.toLowerCase() + '.',
-      plain: hasArtwork ? 'Use the theme color without the ' + types.inherit.toLowerCase() + ' artwork.' : 'Use the selected theme color.',
-      gradient: 'Blend from the top left to the bottom right.',
-      image: 'Choose a local PNG or JPEG up to 32 MB.',
-    };
     const pendingImage = kind === 'image' && (!draft.path || draft.path !== readyPath) &&
       (saved?.kind !== 'image' || draft.path !== saved.path);
-    const active = state.backgroundSource;
-    const hint = pendingImage ? 'The current background stays in use until a valid image loads.'
-      : active === 'unavailable' ? 'This image cannot supply colors. Using the selected theme.'
-      : kind === 'plain' ? 'Choose a gradient or image to enable Follow background.' : '';
-    return html`<section>
-      <h3>Terminal background</h3>
-      <div className="plug-appearance-group plug-settings-pad">
+    const previous = pendingImage && (saved ?? inherited);
+    const hint = pendingImage ? 'Choose a PNG or JPEG up to 32 MB. The current background stays in use until a valid image loads.'
+      : state.backgroundSource === 'unavailable' ? 'This image cannot supply colors. Using the selected theme.'
+      : kind === 'inherit' ? 'Using the ' + inherited.kind + ' provided by the ' + types.inherit.toLowerCase() + '.' : '';
+    return html`<div className="plug-settings-pad plug-art-options">
+      <div className="plug-art-source">
+        <span>Terminal background</span>
         <div id="plug-background-kind" className="plug-background-types" role="radiogroup" aria-label="Background type">
           ${Object.entries(types).map(([id, title]) => html`<label key=${id}>
             <input type="radio" name="background-kind" value=${id} checked=${kind === id}
@@ -3377,8 +3397,10 @@ export default function createLayout(api) {
             ${(id === 'gradient' || id === 'image') && html`<${Icon} name="sparkles" size=${16} className="plug-sparkles" />`}
           </label>`)}
         </div>
-        <div className="plug-hint">${hints[kind]} ${hint}</div>
-        ${kind === 'image' && html`<div className="plug-form-grid">
+      </div>
+      ${hint && html`<div className="plug-hint">${hint}</div>`}
+      ${(kind === 'image' || kind === 'gradient') && html`<div className="plug-art-fields">
+        ${kind === 'image' ? html`<${React.Fragment}>
           <div className="plug-field"><span className="plug-label">Local image</span>
             <input hidden type="file" accept=".png,.jpg,.jpeg" id="plug-background-file" onChange=${e => {
               const file = e.target.files[0];
@@ -3403,25 +3425,25 @@ export default function createLayout(api) {
               <option value="stretch">Stretch</option><option value="tile">Tile</option>
             <//>
           </label>
-        </div>`}
-        ${kind === 'gradient' && html`<div className="plug-form-grid">
+        <//>` : html`<${React.Fragment}>
           ${['from', 'to'].map(field => html`<label key=${field} className="plug-field">
             <span className="plug-label">${field === 'from' ? 'From' : 'To'}</span>
             <${Field} type="color" title=${draft[field]} value=${draft[field]} onInput=${e => update({ [field]: e.target.value })} />
           </label>`)}
-        </div>`}
-        ${(kind === 'image' || kind === 'gradient') && html`<label className="plug-field">
+        <//>`}
+        <label className="plug-field">
           <span className="plug-label">Opacity · ${Math.round(draft.opacity * 100)}%</span>
           <input type="range" min="0" max="100" value=${Math.round(draft.opacity * 100)}
             onInput=${e => update({ opacity: Number(e.target.value) / 100 })} />
-        </label>`}
-        <div className="plug-background-preview" aria-label="Background preview"
-          style=${previewFont}>
-          ${preview && html`<${api.TerminalBackdrop} key=${kind} value=${preview} onImageReady=${imageReady} />`}
-          <div style=${{position:'relative'}}><span style=${{color:'var(--plug-accent)'}}>~/project › </span>git status<br />On branch main</div>
-        </div>
+        </label>
+      </div>`}
+      <div className="plug-background-preview" aria-label="Background preview" style=${previewFont}>
+        ${previous && html`<${api.TerminalBackdrop} key="previous" value=${previous} />`}
+        ${preview && html`<${api.TerminalBackdrop} key=${kind} value=${preview} onImageReady=${imageReady} />`}
+        <div style=${{position:'relative'}}><span style=${{color:'var(--plug-accent)'}}>~/project › </span>git status<br />
+          <span style=${{color:'var(--plug-muted)'}}>On branch main</span><br />Working tree clean</div>
       </div>
-    </section>`;
+    </div>`;
   }
 
   function SearchOverlays({ revealWorkspace }) {
@@ -3495,6 +3517,10 @@ export default function createLayout(api) {
     if (!settingsOpen && overlay !== 'palette') return null;
     const layouts = api.getEnabledLayouts();
     const themes = api.getEnabledThemes();
+    const themeId = state.themeId || settings.theme;
+    const themeName = state.theme.name || themes.find(item => item.id === themeId)?.title || themeId;
+    const adjustments = state.themeAdjustments;
+    const customColors = !!(state.themeHue % 360 || (adjustments?.advanced && advancedFields.some(field => adjustments[field])));
     const errors = api.getDiagnosticsSummary();
     const notificationEvents = [
       ...builtInNotificationEvents,
@@ -3540,15 +3566,15 @@ export default function createLayout(api) {
         page:true,
       })),
       setting('updates', 'Check for updates', 'See the current version and update status', 'release download install version'),
-      setting('appearance', 'Follow terminal background', 'Match theme colors to a gradient or background image', 'wallpaper palette',
+      setting('appearance', 'Match background', 'Match theme colors to a gradient or background image', 'follow terminal background wallpaper palette',
         '#plug-follow-background'),
       setting('appearance', 'Theme adjustments', 'Shift or reset background and accent colors', 'theme hue accent color spectrum tint reset', state.themeAdjustments?.advanced ? '#plug-backgroundHue' : '#plug-theme-hue'),
-      setting('appearance', 'Advanced theme colors', 'Switch between Simple and Advanced on the Theme adjustments row',
+      setting('appearance', 'Advanced theme colors', 'Switch between Simple and Advanced in Theme adjustments',
         'background brightness background hue accent hue accent brightness background saturation accent saturation', '#plug-theme-advanced'),
-      setting('appearance', 'Helpers', 'Show or fold subagents', 'agents helpers children', '#plug-helpers'),
+      setting('appearance', 'Helpers', 'Show or fold subagents', 'workspace agents helpers children', '#plug-helpers'),
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations', '#plug-focus-choice'),
       setting('appearance', 'Hide direct pane clicks', 'Control focus animation on pointer clicks', 'mouse', '#plug-focus-clicks'),
-      setting('appearance', 'Layout', 'Switch the shell layout', 'shell default minimal terminals appearance', '#plug-userLayouts'),
+      setting('appearance', 'Layout', 'Switch the shell layout', 'workspace shell default minimal terminals appearance', '#plug-userLayouts'),
       ...notificationSearch(setting),
       setting('notifications', 'Notification sounds', 'Turn notification sounds on or off', 'audio alerts mute', '#plug-notification-sounds'),
       ...notificationEvents.map(([event, label, keywords]) => setting('notifications', label, 'Choose in-app and desktop alerts and preview sound',
@@ -3749,24 +3775,24 @@ export default function createLayout(api) {
             </div>` : null}
             ${!normalizedQuery && tab === 'appearance' ? html`<div className="plug-appearance">
               <section>
-                <h3>Layout and theme</h3>
+                <h3>Theme & background</h3>
                 <div className="plug-appearance-group">
-                  <${AppearancePicker} label="Layout" items=${layouts} selected=${state.layout?.id || settings.layout}
-                    folder="userLayouts" onChange=${layout => void api.setSettings({ layout }).then(() => api.openOverlay(null))} />
-                  <${SettingsRow}>
-                    <span>Helpers<span className="plug-hint" style=${{display:'block'}}>Default for new agent families. Helpers that need you always expand.</span></span>
-                    <${Select} id="plug-helpers" value=${readLocal('plug.agents.helpers', 'shown')}
-                      onChange=${e => writeLocal('plug.agents.helpers', e.currentTarget.value)}>
-                      <option value="shown">Shown</option><option value="folded">Folded</option>
-                    <//>
-                  <//>
-                  <${AppearancePicker} label="Theme" items=${themes} selected=${state.themeId || settings.theme}
+                  <${AppearancePicker} label="Theme" items=${themes} selected=${themeId} themeName=${themeName}
                     folder="userThemes" source=${state.backgroundSource} followBackground=${state.followingBackground}
                     onChange=${theme => void api.setSettings({ theme })} />
-                  <${ThemeHue} adjustments=${state.themeAdjustments} value=${state.themeHue ?? 0} disabled=${state.themeId === 'kernel-fallback'} />
+                  <${BackgroundSettings} state=${state} previewFont=${previewFont} />
+                  <details className="plug-theme-adjustments">
+                    <summary>
+                      Theme adjustments
+                      <span className="plug-hint plug-theme-target">
+                        ${state.followingBackground ? 'Background colors' : themeName}${customColors && ' · Custom'}
+                      </span>
+                      <${Icon} name="chevron-down" size=${14} />
+                    </summary>
+                    <${ThemeHue} adjustments=${adjustments} value=${state.themeHue ?? 0} disabled=${themeId === 'kernel-fallback'} />
+                  </details>
                 </div>
               </section>
-              <${BackgroundSettings} state=${state} previewFont=${previewFont} />
               <section>
                 <h3>Terminal font</h3>
                 <div className="plug-appearance-group plug-settings-pad">
@@ -3789,6 +3815,20 @@ export default function createLayout(api) {
                     <span style=${{ color:'var(--plug-accent)' }}>~/project › </span>git status<br />
                     On branch main<br />Aa Bb Zz · 0O 1Il · {} [] () =>
                   </div>
+                </div>
+              </section>
+              <section>
+                <h3>Workspace</h3>
+                <div className="plug-appearance-group">
+                  <${AppearancePicker} label="Layout" items=${layouts} selected=${state.layout?.id || settings.layout}
+                    folder="userLayouts" onChange=${layout => void api.setSettings({ layout }).then(() => api.openOverlay(null))} />
+                  <${SettingsRow}>
+                    <span>Helpers<span className="plug-hint" style=${{display:'block'}}>Default for new agent families. Helpers that need you always expand.</span></span>
+                    <${Select} id="plug-helpers" value=${readLocal('plug.agents.helpers', 'shown')}
+                      onChange=${e => writeLocal('plug.agents.helpers', e.currentTarget.value)}>
+                      <option value="shown">Shown</option><option value="folded">Folded</option>
+                    <//>
+                  <//>
                 </div>
               </section>
               <${FocusChoice} value=${settings.paneFocusAnimation} onClicks=${settings.animatePaneClicks} />

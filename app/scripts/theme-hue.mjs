@@ -18,6 +18,8 @@ try {
     await wait('!!document.querySelector(".plug-settings-tab")', 'settings');
     await ev('[...document.querySelectorAll(".plug-settings-tab")].find(el=>el.textContent.trim()==="Appearance").click()');
     await wait('!!document.querySelector("#plug-theme-advanced")', 'hue slider');
+    assert.equal(await ev('document.querySelector(".plug-theme-adjustments").open'), false);
+    await ev('document.querySelector(".plug-theme-adjustments summary").click()');
   };
   const shift = value => ev(`(() => {
     const input=document.querySelector('#plug-theme-hue');
@@ -76,7 +78,7 @@ try {
           .every(el => Math.abs(center(el) - center(modes[0])) < 2)];
     })()`);
     assert.equal(await ev('!!document.querySelector(".plug-theme-hue-row .plug-hue-reset-all")'), advanced);
-    assert.deepEqual(layout, ['Theme adjustments', ['Simple', 'Advanced'], advanced ? 1 : 0, advanced ? 6 : 1, true]);
+    assert.deepEqual(layout, ['Mode', ['Simple', 'Advanced'], advanced ? 1 : 0, advanced ? 6 : 1, true]);
   };
   await checkMode(false);
   const dark = await sample();
@@ -92,6 +94,7 @@ try {
   await cdp.key('ArrowRight', 'ArrowRight', 39);
   await wait('k.getState().themeHue===1', 'keyboard adjustment');
   assert.equal(await shift(120), 120, 'input previews synchronously');
+  await wait('document.querySelector(".plug-theme-target").textContent.includes("Custom")', 'custom palette badge');
   const tinted = await sample();
   assert.notEqual(tinted.css, dark.css);
   assert.notEqual(tinted.background, dark.background);
