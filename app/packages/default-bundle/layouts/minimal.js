@@ -14,9 +14,7 @@ ${paletteCss}
 .plug-minimal-bar::-webkit-scrollbar { display:none; }
  .plug-minimal-title { display:inline-flex; align-items:center; font-size:12px; font-weight:600; margin-right:6px; white-space:nowrap; }
  .plug-minimal-logo { width:16px; height:16px; border-radius:4px; margin-right:6px; display:block; object-fit:cover; }
-.plug-minimal-tab { border:1px solid transparent; background:transparent; color:var(--plug-muted); border-radius:5px; padding:4px 9px; font-size:11px; cursor:pointer; white-space:nowrap; }
-.plug-minimal-tab:hover { background:var(--plug-hover); color:var(--plug-foreground); }
-.plug-minimal-tab.active { background:var(--plug-selected); border-color:var(--plug-accent); color:var(--plug-foreground); }
+.plug-minimal-tab { white-space:nowrap; flex-shrink:0; }
 .plug-minimal-body { flex:1; min-height:0; display:flex; padding:4px; }
 .plug-minimal-body > * { flex:1; min-width:0; }
 .plug-minimal-foot { display:flex; align-items:center; gap:10px; min-height:24px; padding:0 9px; font-size:10px; color:var(--plug-dim); background:var(--plug-chrome); border-top:1px solid var(--plug-border); overflow:hidden; white-space:nowrap; }
@@ -53,15 +51,15 @@ export default function createLayout(api) {
     return html`<div className="plug-minimal">
       <div className="plug-minimal-bar">
         <span className="plug-minimal-title"><img className="plug-minimal-logo" src="./icon.png" alt="" />Plug terminals</span>
-        ${tabs.map((tab, idx) => html`<button
+        ${tabs.map((tab, idx) => html`<${Button} variant="ghost small"
           key=${tab.tab.id}
-          type="button"
+          aria-pressed=${tabEntry?.tab.id === tab.tab.id}
           className=${`plug-minimal-tab ${tabEntry?.tab.id === tab.tab.id ? 'active' : ''}`}
           onClick=${() => api.selectTab(spaceEntry.key, tab.tab.id)}
-        >${tab.tab.name || `tab ${idx + 1}`}</button>`)}
-        ${spaceEntry ? html`<button type="button" className="plug-minimal-tab" title="New tab" onClick=${() => void api.tabNew(spaceEntry.key, spaceEntry.machine)}>＋</button>` : null}
+        >${tab.tab.name || `tab ${idx + 1}`}<//>`)}
+        ${spaceEntry ? html`<${Button} variant="ghost small" className="plug-minimal-tab" title="New tab" onClick=${() => void api.tabNew(spaceEntry.key, spaceEntry.machine)}>＋<//>` : null}
         <div className="plug-minimal-drag" aria-hidden="true" />
-        <button type="button" className="plug-minimal-tab" title="Switch to the full default shell" onClick=${() => void api.setSettings({ layout: 'default' })}>Default shell</button>
+        <${Button} variant="ghost small" className="plug-minimal-tab" title="Switch to the full default shell" onClick=${() => void api.setSettings({ layout: 'default' })}>Default shell<//>
       </div>
       <div className="plug-minimal-body">
         ${address
@@ -91,7 +89,7 @@ export default function createLayout(api) {
         <span>${spaceName}</span>
         <span>${pane ? `pane ${pane.id.slice(0, 8)}` : ''}</span>
         <span style=${{ marginLeft: 'auto', flex: '0 0 auto' }}>
-          <button type="button" onClick=${() => void api.setSettings({ layout: 'default' })}>Open default shell</button>
+          <${Button} variant="ghost small" onClick=${() => void api.setSettings({ layout: 'default' })}>Open default shell<//>
         </span>
       </div>
       ${overlay === 'palette' ? html`<${CommandPalette} className="plug-minimal-palette" items=${api.getPaletteItems()}

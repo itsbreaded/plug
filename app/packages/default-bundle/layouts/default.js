@@ -14,7 +14,8 @@ ${layerCss}
 ${paletteCss}
 ${notificationCss}
 .plug-shell { display:flex; flex:1; min-height:0; min-width:0; background:var(--plug-background); color:var(--plug-foreground); }
-.plug-sidebar { position:relative; display:flex; flex-direction:column; flex:0 0 auto; min-height:0; background:var(--plug-chrome); }
+.plug-sidebar { user-select:none; position:relative; display:flex; flex-direction:column; flex:0 0 auto; min-height:0; background:var(--plug-chrome); }
+.plug-sidebar :is(input,textarea,[contenteditable=true]) { user-select:text; }
 .plug-sidebar { transition:width 180ms ease-out; }
 .plug-sidebar.resizing { transition:none; }
 .plug-sidebar-content { display:flex; flex-direction:column; flex:1; min-height:0; overflow:clip; }
@@ -51,7 +52,7 @@ ${notificationCss}
 .plug-topbar .plug-tabs, .plug-topbar button { -webkit-app-region:no-drag; }
 .plug-topbar-drag { flex:1; min-width:8px; align-self:stretch; -webkit-app-region:drag; }
 /* Frameless window drag regions otherwise intercept clicks above HTML menus. */
-.plug-shell:has(.plug-context-menu, .plug-agent-sort-menu:popover-open) .plug-topbar-drag { -webkit-app-region:no-drag; }
+.plug-shell:has(.plug-context-menu, .plug-menu:popover-open) .plug-topbar-drag { -webkit-app-region:no-drag; }
 .plug-tabs { display:flex; align-items:stretch; gap:2px; min-width:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
 .plug-tabs::-webkit-scrollbar { display:none; }
 .plug-tab { display:flex; align-items:center; gap:6px; padding:0 8px 0 10px; min-width:120px; max-width:220px; border:none; border-top:2px solid transparent; border-bottom:2px solid transparent; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:12px; white-space:nowrap; user-select:none; }
@@ -69,12 +70,11 @@ ${notificationCss}
 .plug-tools { align-items:center; flex:none; gap:4px; }
 .plug-tools:empty { display:none; }
 .plug-tools[data-has-selection=true] > .plug-tab-add { color:var(--plug-accent); background:var(--plug-selected); }
-.plug-tools .plug-overflow .plug-btn { display:grid; min-width:170px; }
+.plug-tools .plug-menu { min-width:min(170px,90vw); }
 .plug-tools > .plug-btn { width:108px; }
 .plug-tools .plug-btn span, .plug-dock-bar strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.plug-sidebar .plug-icon-btn[aria-pressed=true], .plug-tools [aria-pressed=true], .plug-overflow [aria-pressed=true] { background:var(--plug-selected); color:var(--plug-foreground); }
-.plug-overflow { max-height:70vh; max-width:min(380px,90vw); overflow:auto; -webkit-app-region:no-drag; }
-.plug-overflow > button { overflow-wrap:anywhere; }
+.plug-sidebar .plug-icon-btn[aria-pressed=true], .plug-tools > [aria-pressed=true] { background:var(--plug-selected); color:var(--plug-foreground); }
+.plug-menu.plug-overflow { max-height:70vh; max-width:min(380px,90vw); }
 .plug-work-row { position:relative; flex:1; min-height:0; display:flex; container:work / inline-size; }
 .plug-dock { position:relative; display:flex; flex-direction:column; flex:none; background:var(--plug-background); max-width:calc(100% - 260px); }
 /* Keep measured rows and editor viewports sized while a retained dock is hidden. */
@@ -102,7 +102,6 @@ ${notificationCss}
 .plug-plugin-modal-body { padding:12px; overflow:auto; }
 .plug-plugin-decoration { position:absolute; inset:0; z-index:2; pointer-events:none; overflow:hidden; }
 .plug-overlay.plug-context-menu { background:transparent; -webkit-app-region:no-drag; }
-.plug-plugin-menu { position:fixed; display:grid; grid-auto-rows:max-content; min-width:min(152px, 90vw); max-width:min(280px, 90vw); max-height:50vh; overflow:auto; padding:3px; border:1px solid var(--plug-border); border-radius:6px; background:var(--plug-chrome); box-shadow:0 5px 16px var(--plug-shadow); }
 .plug-menu-chevron { margin-inline-start:auto; display:inline-flex; color:var(--plug-muted); }
 .plug-plugin-menu.swatches { width:36px; min-width:0; padding:2px; }
 .plug-plugin-menu.swatches .plug-menu-item { justify-content:center; min-height:24px; padding:3px; }
@@ -476,7 +475,7 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 @keyframes plug-pulse { 0%,100% { opacity:.55; } 50% { opacity:1; } }
 .plug-sidebar-top { display:flex; height:38px; min-height:38px; -webkit-app-region:no-drag; }
 .plug-sidebar-top button { -webkit-app-region:no-drag; }
-.plug-search-bar { display:flex; align-items:center; flex:1; min-width:0; box-sizing:border-box; padding-right:8px; border-left:2px solid transparent; background:color-mix(in srgb,var(--plug-background) 65%,transparent); }
+.plug-search-bar { display:flex; align-items:center; flex:1; min-width:0; box-sizing:border-box; padding-right:8px; border-left:2px solid transparent; background:transparent; }
 .plug-search-bar .plug-icon-btn { flex:none; }
 .plug-icon-btn.plug-app-update { color:var(--plug-accent); }
 .plug-search-trigger { flex:1; min-width:0; display:flex; align-items:center; gap:7px; height:100%; padding:0 10px; border-radius:0; border:0; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:12px; text-align:left; }
@@ -579,10 +578,6 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-agent-sort { margin-left:auto; }
 .plug-agent-sort:focus-visible { outline:2px solid var(--plug-accent); outline-offset:1px; }
 .plug-agent-sort[aria-expanded="true"] { background:var(--plug-selected); color:var(--plug-foreground); }
-.plug-agent-sort-menu { inset:auto; margin:0; padding:4px; min-width:132px; border:1px solid var(--plug-border); border-radius:6px; background:var(--plug-chrome); color:var(--plug-foreground); }
-.plug-agent-sort-menu:popover-open { display:grid; gap:2px; }
-.plug-agent-sort-menu > button { justify-content:flex-start; text-align:left; }
-.plug-agent-sort-menu > [aria-checked="true"] { background:var(--plug-selected); color:var(--plug-foreground); }
 .plug-agent-mark { flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:14px; gap:4px; }
 .plug-agent-mark:is(.blocked,.error) { padding:1px 4px; border-radius:4px; background:color-mix(in srgb, currentColor 16%, transparent); font-size:9px; font-weight:600; white-space:nowrap; }
 .plug-agent-status { width:14px; height:14px; display:inline-grid; place-items:center; flex:none; color:var(--plug-dim); }
@@ -894,7 +889,7 @@ export function assignSpaceColors(saved, spaces, random = Math.random) {
 export default function createLayout(api) {
   const { React, html, TerminalPane } = api;
   const { Button, Field, Select, SettingsRow } = forms(React);
-  const { Dialog, MenuItem } = layers(React);
+  const { Dialog, Menu, MenuItem, Dropdown } = layers(React);
   const DragContext = React.createContext(null);
   const DROP_ZONE_LABELS = { up: 'Split up', down: 'Split down', left: 'Split left', right: 'Split right', center: 'Swap panes' };
   function computeDropZone(rect, clientX, clientY) {
@@ -1991,57 +1986,15 @@ export default function createLayout(api) {
   const agentSortChoices = [['recent', 'Recent activity'], ['space', 'By Space']];
 
   function AgentSort({ grouping, onChange }) {
-    const popup = useRef(null);
-    const trigger = useRef(null);
-    const [open, setOpen] = useState(false);
-    const id = React.useId();
-    useEffect(() => {
-      if (!open) return;
-      const dismiss = () => {
-        if (popup.current?.matches(':popover-open')) popup.current.hidePopover();
-      };
-      window.addEventListener('blur', dismiss);
-      return () => window.removeEventListener('blur', dismiss);
-    }, [open]);
     const label = agentSortChoices.find(([value]) => value === grouping)?.[1] ?? 'Recent activity';
-    const close = () => {
-      popup.current.hidePopover();
-      trigger.current.focus();
-    };
-    const toggle = () => {
-      const menu = popup.current;
-      if (menu.matches(':popover-open')) {
-        close();
-        return;
-      }
-      const anchor = trigger.current.getBoundingClientRect();
-      menu.showPopover({ source: trigger.current });
-      const { width, height } = menu.getBoundingClientRect();
-      menu.style.left = `${Math.max(4, Math.min(anchor.right - width, window.innerWidth - width - 4))}px`;
-      menu.style.top = `${anchor.bottom + height + 4 <= window.innerHeight ? anchor.bottom + 4 : Math.max(4, anchor.top - height - 4)}px`;
-      menu.querySelector('[aria-checked="true"]')?.focus();
-    };
-    const navigate = (event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-        return;
-      }
-      menuKey(event);
-    };
-    return html`<${React.Fragment}><button ref=${trigger} type="button" className="plug-mini-btn plug-agent-sort"
-      title=${`Sort agents · ${label}`} aria-label=${`Sort agents, ${label}`}
-      aria-haspopup="menu" aria-expanded=${open} aria-controls=${id} onClick=${toggle}>
-      <${Icon} name="sort" size=${13} />
-    </button>
-    <div ref=${popup} id=${id} className="plug-agent-sort-menu" role="menu" popover="auto" aria-label="Sort agents"
-      onToggle=${event => setOpen(event.newState === 'open')} onKeyDown=${navigate}>
-      ${agentSortChoices.map(([value, title]) => html`<${Button} key=${value} variant="small"
-        role="menuitemradio" tabIndex=${-1} aria-checked=${grouping === value} onClick=${() => { onChange(value); close(); }}>
+    return html`<${Dropdown} triggerClass="plug-mini-btn plug-agent-sort" label="Sort agents"
+      title=${'Sort agents · ' + label} triggerLabel=${'Sort agents, ' + label}
+      icon=${html`<${Icon} name="sort" size=${13} />`}>
+      ${agentSortChoices.map(([value, title]) => html`<${MenuItem} key=${value} type="button"
+        role="menuitemradio" tabIndex=${-1} aria-checked=${grouping === value} onClick=${() => onChange(value)}>
         ${title}
       <//>`)}
-    </div><//>`;
+    <//>`;
   }
 
   function UpdateButton({ status }) {
@@ -2570,7 +2523,7 @@ export default function createLayout(api) {
       event.stopPropagation();
     };
     return html`<${React.Fragment}>
-      <div className=${`plug-plugin-menu${items.every((item) => item.hue) ? ' swatches' : ''}`}
+      <${Menu} className=${`plug-plugin-menu${items.every((item) => item.hue) ? ' swatches' : ''}`}
         ref=${popup} role="menu" aria-label=${label}
         onKeyDown=${keyDown} onScroll=${closeBranch} onPointerEnter=${onEnter}
         onContextMenu=${(event) => event.preventDefault()}>
@@ -2602,7 +2555,7 @@ export default function createLayout(api) {
             ${nested ? html`<span className="plug-menu-chevron" aria-hidden="true"><${Icon} name="chevron-right" size=${12} /></span>` : null}
           <//>`;
         })}
-      </div>
+      <//>
       ${branch ? html`<${ContextMenuLevel} key=${branch.key} anchor=${open.anchor} items=${branch.items}
         label=${branch.title} focusOnOpen=${open.focus} closeAll=${closeAll} onEnter=${cancelHover}
         closeLevel=${() => { open.anchor.button.focus({ preventScroll: true }); closeBranch(); }} />` : null}
@@ -2610,26 +2563,8 @@ export default function createLayout(api) {
   }
 
   function Overflow({ label, icon, children }) {
-    const popup = useRef(null);
-    const trigger = useRef(null);
-    function toggle(event) {
-      const menu = popup.current;
-      if (menu.matches(':popover-open')) return menu.hidePopover();
-      const rect = event.currentTarget.getBoundingClientRect();
-      menu.style.top = rect.bottom + 3 + 'px';
-      menu.style.right = Math.max(6, window.innerWidth - rect.right) + 'px';
-      menu.showPopover();
-      const item = menu.querySelector('button[aria-pressed=true]:enabled') || menu.querySelector('button:enabled');
-      item?.focus();
-    }
-    return html`<button type="button" className="plug-tab-add" ref=${trigger} aria-label=${label} title=${label}
-      onClick=${toggle}>${icon}</button>
-      <div popover="auto" className="plug-agent-sort-menu plug-overflow" ref=${popup}
-        onClick=${event => { if (event.target.closest('button')) popup.current?.hidePopover(); }}
-        onKeyDown=${event => {
-          if (event.key === 'Escape') { event.stopPropagation(); popup.current.hidePopover(); trigger.current?.focus(); }
-          menuKey(event);
-        }}>${children}</div>`;
+    return html`<${Dropdown} triggerClass="plug-tab-add" className="plug-overflow"
+      label=${label} icon=${icon}>${children}<//>`;
   }
 
   function WorkspaceTools({ views, selected, open, detached }) {
@@ -2651,14 +2586,15 @@ export default function createLayout(api) {
     }, []);
     // Reserve 108px plus the gap per tool and 34px for the overflow button.
     const count = views.length * 112 <= budget ? views.length : Math.max(0, Math.floor((budget - 34) / 112));
-    const button = view => html`<${Button} variant="small"
+    const button = (view, inMenu = false) => html`<${inMenu ? MenuItem : Button} type="button"
+      ...${inMenu ? { role:'menuitem', tabIndex:-1 } : { variant:'small' }}
       key=${JSON.stringify([view.pluginId, view.contributionId, view.itemId])}
       title=${view.detail ? view.title + ' · ' + view.detail : view.title} aria-pressed=${sameView(view, selected) || detached.some(entry => sameView(entry.view, view) && entry.launcher?.visible)}
       onClick=${() => open(view)}><span>${view.title}</span><//>`;
     return html`<div className="plug-tools" ref=${bar} data-has-selection=${views.slice(count).some(view => sameView(view, selected))}>
-      ${views.slice(0, count).map(button)}
+      ${views.slice(0, count).map(view => button(view))}
       ${count < views.length && html`<${Overflow} label="More tools" icon="•••">
-        ${views.slice(count).map(button)}
+        ${views.slice(count).map(view => button(view, true))}
       </${Overflow}>`}
     </div>`;
   }
@@ -2777,8 +2713,8 @@ export default function createLayout(api) {
       })}
       </div>
       ${overflow && html`<${Overflow} label="All tabs" icon="⌄">
-        ${tabs.map((tab, idx) => html`<${Button} variant="small" key=${tab.tab.id}
-          aria-pressed=${tab.tab.id === tabEntry?.tab.id}
+        ${tabs.map((tab, idx) => html`<${MenuItem} type="button" role="menuitemradio" tabIndex=${-1} key=${tab.tab.id}
+          aria-checked=${tab.tab.id === tabEntry?.tab.id}
           onClick=${() => { revealTab(); api.selectTab(spaceEntry.key, tab.tab.id); }}>
           ${idx+1}. ${tabTitle(tab.tab,idx)}<//>`)}
       </${Overflow}>`}
@@ -4295,9 +4231,9 @@ export default function createLayout(api) {
             ${!pending && (canShow || canSplit) && html`<${Overflow} label="More helper placements"
               icon=${html`<${Icon} name="chevron-down" size=${12} />`}>
               ${canSplit && [['right', 'Split right'], ['down', 'Split down']].map(([id, label]) =>
-                html`<${Button} variant="small" key=${id}
+                html`<${MenuItem} type="button" role="menuitem" tabIndex=${-1} key=${id}
                   data-helper-place=${id} onClick=${() => place(id)}>${label}<//>`)}
-              ${canShow && html`<${Button} variant="small"
+              ${canShow && html`<${MenuItem} type="button" role="menuitem" tabIndex=${-1}
                 data-helper-place="show" onClick=${() => place('show')}>Show in current pane<//>`}
             <//>`}
           </span>`}

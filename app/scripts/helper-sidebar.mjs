@@ -161,7 +161,7 @@ try {
   await wait("!!q('.plug-helper-peek')");
   await click('.plug-helper-peek [data-helper-close]');
   await click('.plug-agent-sort');
-  await click('.plug-agent-sort-menu button:last-child');
+  await click('.plug-agent-sort + .plug-menu button:last-child');
   await wait("q('.plug-agent-section-label').innerText==='Development' && !!q('[data-helper]')");
   await click('.plug-agent-pin');
   await wait("!!q('.plug-agent-section-head.pinned') && !!q('[data-helper]')");

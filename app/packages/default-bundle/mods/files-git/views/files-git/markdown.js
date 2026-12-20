@@ -1,3 +1,4 @@
+import { formCss } from '../../generated/bundled-ui.js';
 import { lightSurface } from '../../content-theme.js';
 import { styles } from './markdown-styles.js';
 
@@ -263,7 +264,7 @@ export default function create(bindings) {
       let previewSheet = previewSheets.get(doc);
       if (!previewSheet) {
         previewSheet = new doc.defaultView.CSSStyleSheet();
-        previewSheet.replaceSync(styles + page.css);
+        previewSheet.replaceSync(styles + page.css + formCss);
         previewSheets.set(doc, previewSheet);
       }
       root.adoptedStyleSheets = [previewSheet];
@@ -273,7 +274,8 @@ export default function create(bindings) {
       if (headings.length > 1) {
         const outline = doc.createElement('select');
         outline.setAttribute('aria-label', 'Jump to heading');
-        outline.style.cssText = 'display:block;position:sticky;top:0;z-index:2;max-width:100%;width:100%;padding:4px 8px;font:inherit;font-size:12px;color:inherit;background:var(--plug-background);border:0;border-bottom:1px solid var(--plug-border)';
+        outline.className = 'plug-select';
+        outline.style.cssText = 'display:block;position:sticky;top:0;z-index:2;max-width:100%';
         for (const heading of [null, ...headings]) {
           const option = doc.createElement('option');
           option.textContent = heading ? '\u00a0'.repeat(2 * (Number(heading.tagName[1]) - 1)) + heading.textContent : 'Headings';
@@ -285,6 +287,7 @@ export default function create(bindings) {
       }
       if (pages.length) {
         const back = doc.createElement('button');
+        back.className = 'plug-btn small';
         back.textContent = '← Back';
         back.onclick = () => setPages((stack) => stack.slice(0, -1));
         article.prepend(back);

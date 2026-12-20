@@ -165,6 +165,8 @@ try {
     k.focusTerminalAddress(${agent}); true`);
   await wait(`ctx().address===${agent} && !document.querySelector('.plug-tab.active[title="'+window.newTabTitle+'"]')`, 'selected fixture Tab');
   await wait('!!document.querySelector(".plug-agent-row.active")', 'selected agent');
+  assert.ok(await ev(`['.plug-space-name','.plug-agent-title','.plug-panel-count','.plug-panel-head','.plug-machine-name','.plug-agents-empty']
+    .every(selector => getComputedStyle(document.querySelector(selector)).userSelect==='none')`));
   for (const width of [1140, 940]) {
     await ev(`window.plugTest.setWindowSize(${width},720)`);
     await wait(`innerWidth===${width}`, 'sidebar selection width');
@@ -392,20 +394,21 @@ try {
   await wait('!!document.querySelector(".plug-agent-section-head.pinned")', 'agent pinned');
   assert.equal(await ev('ctx().address'), previous);
   await ev(`document.querySelector('.plug-agent-sort').click(); true`);
-  await wait(`document.querySelector('.plug-agent-sort-menu:popover-open [aria-checked="true"]').textContent.trim()==='Recent activity'`, 'sort menu selected choice');
+  await wait(`document.querySelector('.plug-agent-sort + .plug-menu:popover-open [aria-checked="true"]').textContent.trim()==='Recent activity'`, 'sort menu selected choice');
+  assert.equal(await ev("document.querySelectorAll('.plug-agent-sort + .plug-menu > .plug-menu-item').length"), 2);
   await clickTitlebar();
-  await wait('!document.querySelector(".plug-agent-sort-menu:popover-open")', 'title bar dismisses the Agents sort menu');
+  await wait('!document.querySelector(".plug-agent-sort + .plug-menu:popover-open")', 'title bar dismisses the Agents sort menu');
   assert.equal(await dragRegion(), 'drag');
   await ev('document.querySelector(".plug-agent-sort").click(); true');
-  await wait('!!document.querySelector(".plug-agent-sort-menu:popover-open")', 'reopened Agents sort menu');
+  await wait('!!document.querySelector(".plug-agent-sort + .plug-menu:popover-open")', 'reopened Agents sort menu');
   await ev('window.dispatchEvent(new Event("blur")); true');
-  await wait('!document.querySelector(".plug-agent-sort-menu:popover-open")', 'window blur dismisses the Agents sort menu');
+  await wait('!document.querySelector(".plug-agent-sort + .plug-menu:popover-open")', 'window blur dismisses the Agents sort menu');
   await ev('document.querySelector(".plug-agent-sort").click(); true');
-  await wait('!!document.querySelector(".plug-agent-sort-menu:popover-open")', 'Agents sort menu for keyboard navigation');
+  await wait('!!document.querySelector(".plug-agent-sort + .plug-menu:popover-open")', 'Agents sort menu for keyboard navigation');
   await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key:'ArrowDown', bubbles:true, cancelable:true })); true`);
   assert.equal(await ev('document.activeElement.textContent.trim()'), 'By Space');
   await ev('document.activeElement.click(); true');
-  await wait('document.activeElement?.classList.contains("plug-agent-sort") && !document.querySelector(".plug-agent-sort-menu:popover-open")', 'sort menu restores focus');
+  await wait('document.activeElement?.classList.contains("plug-agent-sort") && !document.querySelector(".plug-agent-sort + .plug-menu:popover-open")', 'sort menu restores focus');
   assert.equal(await ev('document.querySelector(".plug-agent-section-head").classList.contains("pinned")'), true);
   await ev('document.querySelector(".plug-agent-pin").click(); true');
   await wait('!document.querySelector(".plug-agent-section-head.pinned") && !!document.querySelector(".plug-agent-row")', 'agent unpinned');
@@ -419,7 +422,7 @@ try {
     await ev(`document.querySelector('.plug-agent-sort').click(); true`);
     await wait(`document.querySelector('.plug-agent-sort')?.getAttribute('aria-expanded') === 'true'`, 'themed sort menu');
     assert.equal(await ev(`(() => {
-      const menu = document.querySelector('.plug-agent-sort-menu');
+      const menu = document.querySelector('.plug-agent-sort + .plug-menu');
       const swatch = document.createElement('span');
       swatch.style.background = 'var(--plug-selected)';
       menu.append(swatch);
@@ -432,13 +435,13 @@ try {
       // Reopen at the new anchor after the viewport changes.
       await ev(`document.querySelector('.plug-agent-sort').click(); document.querySelector('.plug-agent-sort').click(); true`);
       assert.equal(await ev(`(() => {
-        const rect = document.querySelector('.plug-agent-sort-menu:popover-open').getBoundingClientRect();
+        const rect = document.querySelector('.plug-agent-sort + .plug-menu:popover-open').getBoundingClientRect();
         return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
       })()`), true);
       await host.cdp.screenshot(join(run.screensDir, `agents-sort-${theme}-${width}.png`));
     }
     await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key:'Escape', bubbles:true, cancelable:true })); true`);
-    await wait('!document.querySelector(".plug-agent-sort-menu:popover-open")', 'escape closes sort menu');
+    await wait('!document.querySelector(".plug-agent-sort + .plug-menu:popover-open")', 'escape closes sort menu');
     await ev('openSpaceMenu("Renamed",120,innerWidth-12); true');
     await wait('!!findButton("Color")', 'themed Space menu');
     await ev('findButton("Color").click(); true');
@@ -487,7 +490,7 @@ try {
   await wait(`ctx().address===${agent} && !document.querySelector(".plug-toast-action")`, 'notification focuses pane and dismisses');
   await wait('document.activeElement?.closest("[data-plug-pane-id]")?.dataset.plugPaneId===ctx().pane?.id', 'terminal receives keyboard focus');
   await ev(`document.querySelector('.plug-agent-sort').click();
-    [...document.querySelectorAll('.plug-agent-sort-menu [role="menuitemradio"]')]
+    [...document.querySelectorAll('.plug-agent-sort + .plug-menu [role="menuitemradio"]')]
       .find(button => button.textContent.trim() === 'Recent activity').click(); true`);
   await ev('k.focusActiveTerminal(); true');
   await wait('document.activeElement?.closest("[data-plug-pane-id]")?.dataset.plugPaneId===ctx().pane?.id',

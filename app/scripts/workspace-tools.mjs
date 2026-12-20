@@ -37,7 +37,7 @@ try {
   await ev("__plug.kernel.getApi().toggleMod('plugin','files-git')");
   await ev(`window.api=__plug.kernel.getApi();
     window.q=s=>document.querySelector(s);
-    window.tools=()=>[...document.querySelectorAll('.plug-tools .plug-btn')];
+    window.tools=()=>[...document.querySelectorAll('.plug-tools > .plug-btn, .plug-tools .plug-menu-item')];
     window.plug.action('space.new',{name:'Tools'})`);
   await wait("tools().length===14 && !!q('.plug-tools .plug-tab-add')");
   for (const width of [1280, 680]) {
@@ -199,7 +199,17 @@ try {
       assert.notEqual(shot.data.subarray(edge - 4, edge - 1).toString('hex'), '694487');
     }
   }
-  console.log('Dock resize and toolbar overflow passed');
+  const allTabs = 'button[aria-label="All tabs"]';
+  for (let i = 0; i < 8 && !await ev(`!!q('${allTabs}')`); i++) {
+    await ev("api.tabNew(__plug.kernel.getActiveContext().spaceEntry.key)");
+  }
+  await wait(`!!q('${allTabs}')`);
+  await ev(`q('${allTabs}').click()`);
+  await wait("document.activeElement.matches('.plug-menu:popover-open [aria-checked=true]')");
+  await cdp.key('Home', 'Home', 36);
+  await ev('document.activeElement.click()');
+  await wait("!q('.plug-menu:popover-open') && q('.plug-tab').matches('.active')");
+  console.log('Dock resize, tab and toolbar overflow passed');
 } catch (error) {
   console.error(
     await host?.cdp.evaluate(

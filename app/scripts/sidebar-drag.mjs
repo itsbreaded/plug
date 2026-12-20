@@ -33,7 +33,7 @@ try {
     const bar = getComputedStyle(sb.querySelector('.plug-search-bar'));
     const bounds = sb.querySelector('.plug-search-bar').getBoundingClientRect();
     return bounds.width === sb.clientWidth && bar.borderRadius === '0px' && bar.borderTopWidth === '0px' &&
-      bar.borderLeftColor === 'rgba(0, 0, 0, 0)' && bar.opacity === '1' && bar.backgroundColor.includes('0.65');
+      bar.borderLeftColor === 'rgba(0, 0, 0, 0)' && bar.opacity === '1' && bar.backgroundColor === 'rgba(0, 0, 0, 0)';
   })()`));
   await drag(95);
   await cdp.waitFor('sb.classList.contains("collapsed") && sb.getBoundingClientRect().width===44');

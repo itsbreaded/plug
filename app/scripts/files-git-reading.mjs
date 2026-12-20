@@ -163,7 +163,7 @@ try {
   if (await ev('!!'+select('explorer-list-back'))) await click('explorer-list-back');
   await click('explorer-story.md');
   await click('markdown-Preview');
-  const headings = "document.querySelector('[data-markdown]')?.shadowRoot?.querySelector('select')";
+  const headings = "document.querySelector('[data-markdown]')?.shadowRoot?.querySelector('select.plug-select')";
   await wait(headings);
   await ev("const menu = " + headings + ";menu.selectedIndex = 2;menu.onchange()");
   await wait("document.querySelector('[data-markdown]').scrollTop > 100");
