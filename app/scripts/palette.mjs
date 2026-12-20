@@ -77,6 +77,9 @@ try {
     await cdp.screenshot(join(run.screensDir, 'jump-' + width + '.png'));
     await jump('theme adjustments', 'Theme adjustments', "document.activeElement.id==='plug-theme-hue'");
     await jump('advanced theme colors', 'Advanced theme colors', "document.activeElement.id==='plug-theme-advanced' && document.querySelector('.plug-theme-adjustments').open");
+    await jump('follow terminal background', 'Match background', "document.activeElement.id==='plug-follow-background'");
+    await jump('terminal background', 'Background', "document.activeElement.name==='background-kind'");
+    await jump('span app', 'Image placement', "document.activeElement.name==='background-kind' && document.activeElement.value==='image'");
     await jump('theme hue', 'Theme adjustments', "document.activeElement.id==='plug-theme-hue'");
     await jump('command palette', 'Command palette', "document.activeElement.dataset.action==='app.palette'");
     await jump('diagnostics', 'Diagnostics', "document.activeElement.id==='plug-diagnostics'");

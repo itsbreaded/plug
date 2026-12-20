@@ -41,11 +41,13 @@ Already using herdr-app desktop? Plug connects to the same live terminals and sh
 
 *This tour shows the [source build](app/README.md). The combined Appearance panel, advanced color controls and pane header backgrounds arrived after v0.1.10.*
 
-Open **Settings → Appearance → Theme & background**. Start with a theme, then choose **Follow theme** for a solid terminal background, **Gradient** for a two-color blend, or **Image** for a local PNG or JPEG.
+Open **Settings → Appearance → Theme & background**. Choose **Follow theme** for a solid background, **Gradient** for a two-color blend in each pane, or **Image** for a bundled wallpaper or your own PNG or JPEG.
+
+**Span app** covers the sidebar, top bar and terminal panes by default. **Span panes** keeps one continuous image across the terminals. Choose **Each pane** to set how the image fits inside each terminal.
 
 ![Plug showing a request trace over a moonlit mountain landscape that extends behind the pane header](docs/screenshots/moonlight.png)
 
-To try this look, save the [generated moonrise wallpaper](docs/screenshots/moonrise.png), choose **Image**, set **Fit** to **Cover** and **Opacity** to **46%**, then turn on **Match background**. Plug picks colors from the artwork. Turn matching off to bring back your previous theme while keeping the image.
+To try this look, save the [generated moonrise wallpaper](docs/screenshots/moonrise.png), choose **Image → Each pane**, set **Fit** to **Cover** and **Opacity** to **46%**, then turn on **Match background**. Plug picks colors from the artwork. Turn matching off to bring back your previous theme while keeping the image.
 
 ### Tune the background and accent separately
 

@@ -212,16 +212,42 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-background-types label:has(:checked) { color:var(--plug-foreground); background:var(--plug-selected); box-shadow:inset 0 0 0 1px var(--plug-accent); }
 .plug-background-types label:has(:focus-visible) { outline:2px solid var(--plug-accent); outline-offset:1px; }
 @container (max-width:310px) { .plug-background-types:has(label:nth-child(4)) { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); } }
-.plug-art-options { padding:12px 14px; gap:10px; border-block:1px solid var(--plug-border); }
-.plug-art-source, .plug-theme-adjustments summary { display:flex; align-items:center; gap:10px; font-size:12px; }
-.plug-art-source { justify-content:space-between; }
+.plug-art-options { padding:10px 14px; gap:8px; margin-top:10px; }
+.plug-art-source, .plug-theme-adjustments summary, .plug-image-choice { display:flex; align-items:center; gap:10px; font-size:12px; }
+.plug-art-source, .plug-image-choice { justify-content:space-between; }
 .plug-art-source .plug-background-types { width:65%; max-width:390px; }
+.plug-image-choice .plug-label { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.plug-image-choice .plug-background-file { flex:none; height:28px; padding:4px 9px; }
 .plug-art-fields { display:grid; grid-template-columns:1fr 1fr 2.1fr; gap:14px; align-items:center; }
-.plug-art-fields:has(.plug-background-file) { grid-template-columns:minmax(0,1.5fr) 1fr 1.4fr; }
+.plug-art-fields.image { grid-template-columns:minmax(0,1fr); }
+.plug-art-fields.image:has(select) { grid-template-columns:1fr 2fr; }
 .plug-art-fields label, .plug-art-fields input { min-width:0; width:100%; }
-.plug-art-options .plug-background-preview { position:relative; overflow:hidden; border:1px solid var(--plug-border); padding:11px 14px; line-height:1.5; }
-.plug-background-preview [role=alert] { display:block; position:relative; margin-bottom:6px; }
-.plug-theme-adjustments summary { padding:12px 14px; cursor:pointer; }
+.plug-art-options .plug-background-preview { position:relative; overflow:hidden; border:1px solid var(--plug-border); padding:0; height:calc(44px + 3em); --rail:22%; --bar:24px; user-select:none; }
+.plug-preview-art { position:absolute; inset:0; overflow:hidden; }
+.plug-preview-art.span { inset:var(--bar) 0 0 var(--rail); }
+.plug-preview-art.left { inset:var(--bar) calc((100% - var(--rail))/2) 0 var(--rail); }
+.plug-preview-art.right { inset:var(--bar) 0 0 calc((100% + var(--rail))/2); }
+.plug-preview-art:has([role=alert]) { inset:auto 0 0; z-index:1; }
+.plug-background-preview [role=alert] { display:block; padding:5px 8px; background:var(--plug-background); color:var(--plug-danger); font:12px system-ui; }
+.plug-preview-chrome { position:absolute; inset:0; display:grid; grid-template-columns:var(--rail) 1fr 1fr; grid-template-rows:var(--bar) 1fr; }
+.plug-preview-nav, .plug-preview-tabs { font:11px system-ui; color:var(--plug-muted); background:var(--plug-chrome); }
+.plug-preview-chrome.app :is(.plug-preview-nav,.plug-preview-tabs) { background:color-mix(in srgb,var(--plug-chrome) 24%,transparent); }
+.plug-preview-nav { grid-row:span 2; border-right:1px solid var(--plug-border); padding:7px; display:flex; gap:7px; flex-direction:column; }
+.plug-preview-nav i { height:4px; border-radius:4px; background:currentColor; opacity:.35; width:65%; }
+.plug-preview-nav i:first-child { background:var(--plug-accent); opacity:.85; width:90%; margin:6px 0; }
+.plug-preview-nav i:last-child { width:48%; }
+.plug-preview-tabs { grid-column:span 2; display:flex; align-items:stretch; gap:12px; line-height:23px; border-bottom:1px solid var(--plug-border); }
+.plug-preview-tabs span { padding:0 10px; color:var(--plug-foreground); border-bottom:2px solid var(--plug-accent); }
+.plug-preview-pane { padding:7px 10px; overflow:hidden; min-width:0; white-space:nowrap; }
+.plug-preview-pane + .plug-preview-pane { border-left:1px solid var(--plug-border); }
+.plug-preview-pane b { color:var(--plug-accent); }
+.plug-preview-pane small { color:var(--plug-muted); }
+.plug-art-fields.image:not(:has(select)) label { flex-direction:row; align-items:center; gap:14px; }
+.plug-art-fields.image:not(:has(select)) .plug-label { white-space:nowrap; min-width:86px; font-variant-numeric:tabular-nums; }
+.plug-art-fields.image:not(:has(select)) input { margin:0; }
+.plug-art-source .plug-background-types label { display:grid; place-items:center; }
+.plug-theme-adjustments { border-top:1px solid var(--plug-border); }
+.plug-theme-adjustments summary { padding:10px 14px; cursor:pointer; }
 .plug-theme-adjustments summary:hover { background:var(--plug-hover); }
 .plug-theme-adjustments summary:focus-visible { outline:2px solid var(--plug-accent); outline-offset:-2px; }
 .plug-theme-adjustments[open] summary svg { transform:rotate(180deg); }
@@ -233,11 +259,25 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
   .plug-art-source { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; }
   .plug-art-source .plug-background-types { width:100%; max-width:none; }
   .plug-art-fields { gap:9px; grid-template-columns:1fr 1fr 1.8fr; }
-  .plug-art-fields:has(.plug-background-file) { grid-template-columns:minmax(0,1fr) 1fr; }
-  .plug-art-fields:has(.plug-background-file) > :last-child { grid-column:1/-1; }
+  .plug-art-fields.image:has(select) { grid-template-columns:1fr 1.4fr; }
+  .plug-preview-pane span { display:none; }
+  .plug-art-options .plug-background-preview { --rail:20%; }
+}
+@container (max-width:310px) {
+  .plug-art-fields, .plug-art-fields.image:has(select) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .plug-art-fields > :last-child { grid-column:1/-1; }
+  .plug-art-options .plug-background-preview { --rail:16%; }
+  .plug-preview-pane { padding:6px 3px; }
+  .plug-art-fields.image:not(:has(select)) label { gap:4px; }
+  .plug-preview-nav { padding:4px; }
+  .plug-image-choice { gap:5px; }
+  .plug-theme-adjustments summary { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px; }
+  .plug-theme-target { grid-row:2; margin:0; }
+  .plug-theme-adjustments summary svg { grid-column:2; grid-row:1/3; }
+  .plug-art-options #plug-image-placement label { font-size:11px; }
 }
 .plug-wallpapers { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:7px; }
-.plug-wallpaper { position:relative; aspect-ratio:16/9; min-width:0; overflow:hidden; padding:0; cursor:pointer;
+.plug-wallpaper { position:relative; aspect-ratio:2/1; min-width:0; overflow:hidden; padding:0; cursor:pointer;
   background:var(--plug-background); border:0; border-radius:6px; box-shadow:0 0 0 1px var(--plug-border); }
 .plug-wallpaper:hover, .plug-wallpaper:focus-visible { outline:2px solid var(--plug-foreground); outline-offset:1px; }
 .plug-wallpaper[aria-pressed=true] { box-shadow:0 0 0 2px var(--plug-accent); }
@@ -1323,7 +1363,7 @@ export default function createLayout(api) {
   const Notifications = notificationPage(api, { Button, Select, SettingsRow });
 
   const followHints = {
-    plain: 'Choose a gradient or image in Terminal background first.',
+    plain: 'Choose Gradient or Image in Background first.',
     loading: 'Loading the background image...',
     unavailable: 'Choose a readable image with visible colors to follow its palette.',
   };
@@ -1354,7 +1394,7 @@ export default function createLayout(api) {
     return html`<div className="plug-appearance-row">
       <label htmlFor=${followBackground ? 'plug-follow-background' : id}>${label}</label>
       ${followBackground !== undefined && html`<label className="plug-follow-background"
-        title=${followHints[source] || 'Use colors from the terminal background. Turn off to return to the selected theme.'}>
+        title=${followHints[source] || 'Use colors from the background. Turn off to return to the selected theme.'}>
         <input id="plug-follow-background" type="checkbox" aria-label="Match background"
           aria-disabled=${!!followHints[source]} aria-description=${followHints[source]} checked=${followBackground}
           onChange=${e => followHints[source] ? showBackgroundChoices() : void api.setSettings({ followTerminalBackground: e.currentTarget.checked })} />
@@ -3365,10 +3405,41 @@ export default function createLayout(api) {
   ].map(([id, name]) => ({ name, path:'bundled:' + id + '.jpg',
     thumbnail:{ kind:'image', path:'bundled:thumbs/' + id + '.jpg', fit:'cover', opacity:1 } }));
 
+  // Shared placements use their own fit value. Other fits apply within each pane.
+  function placementFor(art) {
+    return art?.kind === 'image' && (art.fit === 'app' || art.fit === 'span') ? art.fit : 'each';
+  }
+
+  function BackgroundPreview({ value, previous, imageReady, previewFont }) {
+    // Only the first copy validates the file. A failed replacement leaves the old art visible.
+    const layers = (art, ready) => {
+      if (!art || art.kind === 'plain') return null;
+      const placement = placementFor(art);
+      const each = placement === 'each';
+      return html`<${React.Fragment} key=${ready ? 'current' : 'previous'}>
+        <div className=${'plug-preview-art ' + (each ? 'left' : placement)}>
+          <${api.TerminalBackdrop} value=${art} onImageReady=${ready} />
+        </div>
+        ${each && html`<div className="plug-preview-art right"><${api.TerminalBackdrop} value=${art} /></div>`}
+      <//>`;
+    };
+    return html`<div className="plug-background-preview" role="group" aria-label="Appearance preview" style=${previewFont}>
+      ${layers(previous)}
+      ${layers(value, imageReady)}
+      <div className=${'plug-preview-chrome ' + placementFor(previous || value)} aria-hidden="true">
+        <div className="plug-preview-nav"><i></i><i></i><i></i><i></i></div>
+        <div className="plug-preview-tabs"><span>Terminal</span>+</div>
+        <div className="plug-preview-pane"><b>›</b> git<span> status</span><br /><small>main</small></div>
+        <div className="plug-preview-pane"><b>›</b> npm<span> test</span><br /><small>Passed</small></div>
+      </div>
+    </div>`;
+  }
+
   function BackgroundSettings({ state, previewFont }) {
     const saved = state.settings.terminalBackgrounds?.all;
     const inherited = state.layoutBackground ?? state.theme.terminalBackground;
     const drafts = useRef({});
+    const lastPaneFit = useRef('cover');
     const hasArtwork = inherited && inherited.kind !== 'plain';
     const types = {
       ...(hasArtwork && { inherit: state.layoutBackground ? 'Layout' : 'Theme' }),
@@ -3436,6 +3507,11 @@ export default function createLayout(api) {
       if (next === 'gradient') return setDraft({ kind: next, from: '#7256db', to: '#157a88', opacity: 0.05 });
       setDraft({ kind: 'plain' });
     }
+    const placement = placementFor(draft);
+    const changePlacement = next => {
+      if (placement === 'each') lastPaneFit.current = draft.fit;
+      update({ fit: next === 'each' ? lastPaneFit.current : next });
+    };
     const wallpaper = kind === 'image' && wallpapers.find(item => item.path === draft.path);
     function chooseImage(path) {
       if (path !== draft.path) {
@@ -3448,12 +3524,13 @@ export default function createLayout(api) {
     const pendingImage = kind === 'image' && (!draft.path || draft.path !== readyPath) &&
       (saved?.kind !== 'image' || draft.path !== saved.path);
     const previous = pendingImage && (saved ?? inherited);
-    const hint = pendingImage ? 'Pick a wallpaper or choose a PNG or JPEG up to 32 MB. The current background stays until the image loads.'
+    const hint = pendingImage ? 'Choose a wallpaper or a PNG or JPEG up to 32 MB.'
       : state.backgroundSource === 'unavailable' ? 'This image cannot supply colors. Using the selected theme.'
+      : kind === 'gradient' ? 'Each pane shows its own gradient.'
       : kind === 'inherit' ? 'Using the ' + inherited.kind + ' provided by the ' + types.inherit.toLowerCase() + '.' : '';
-    return html`<div className="plug-settings-pad plug-art-options">
+    return html`<div className="plug-appearance-group plug-settings-pad plug-art-options">
       <div className="plug-art-source">
-        <span>Terminal background</span>
+        <span>Background</span>
         <div id="plug-background-kind" className="plug-background-types" role="radiogroup" aria-label="Background type">
           ${Object.entries(types).map(([id, title]) => html`<label key=${id}>
             <input type="radio" name="background-kind" value=${id} checked=${kind === id}
@@ -3463,6 +3540,18 @@ export default function createLayout(api) {
         </div>
       </div>
       ${hint && html`<div className="plug-hint">${hint}</div>`}
+      ${kind === 'image' && html`<div className="plug-image-choice">
+        <span className="plug-label">${wallpaper?.name || (draft.path ? draft.path.split(/[\\/]/).pop() : 'Wallpapers')}</span>
+        <input hidden type="file" accept=".png,.jpg,.jpeg" id="plug-background-file" onChange=${e => {
+          const file = e.target.files[0];
+          if (file) chooseImage(api.bridge.localFilePath(file));
+          e.target.value = '';
+        }} />
+        <${Button} className="plug-background-file" title=${wallpaper || !draft.path ? 'Choose a custom PNG or JPEG' : draft.path}
+          onClick=${() => document.getElementById('plug-background-file').click()}>
+          Choose file…
+        <//>
+      </div>`}
       ${kind === 'image' && html`<div className="plug-wallpapers" role="group" aria-label="Bundled wallpapers">
         ${wallpapers.map(item => html`<button type="button" className="plug-wallpaper" key=${item.path}
           title=${item.name} aria-label=${item.name} aria-pressed=${item === wallpaper}
@@ -3470,27 +3559,23 @@ export default function createLayout(api) {
           <${api.TerminalBackdrop} value=${item.thumbnail} />
         </button>`)}
       </div>`}
-      ${(kind === 'image' || kind === 'gradient') && html`<div className="plug-art-fields">
-        ${kind === 'image' ? html`<${React.Fragment}>
-          <div className="plug-field"><span className="plug-label">${wallpaper?.name || 'Custom image'}</span>
-            <input hidden type="file" accept=".png,.jpg,.jpeg" id="plug-background-file" onChange=${e => {
-              const file = e.target.files[0];
-              if (file) chooseImage(api.bridge.localFilePath(file));
-              e.target.value = '';
-            }} />
-            <${Button} className="plug-background-file" title=${wallpaper || !draft.path ? 'Choose a custom PNG or JPEG' : draft.path}
-              onClick=${() => document.getElementById('plug-background-file').click()}>
-              ${!wallpaper && draft.path ? draft.path.split(/[\\/]/).pop() : 'Choose file…'}
-            <//>
-          </div>
+      ${kind === 'image' && html`<div className="plug-art-source">
+        <span>Placement</span>
+        <div id="plug-image-placement" className="plug-background-types" role="radiogroup" aria-label="Image placement">
+          ${[['app','Span app'],['span','Span panes'],['each','Each pane']].map(([id,title]) => html`<label key=${id}>
+            <input type="radio" name="image-placement" value=${id} checked=${placement === id}
+              onChange=${() => changePlacement(id)} />${title}
+          </label>`)}
+        </div>
+      </div>`}
+      ${(kind === 'image' || kind === 'gradient') && html`<div className=${'plug-art-fields ' + kind}>
+        ${kind === 'image' ? placement === 'each' && html`
           <label className="plug-field"><span className="plug-label">Fit</span>
-            <${Select} value=${draft.fit} onChange=${e => update({ fit: e.target.value })}>
-              <option value="app">Span app</option><option value="span">Span panes</option>
+            <${Select} id="plug-pane-fit" value=${draft.fit} onChange=${e => update({ fit: e.target.value })}>
               <option value="cover">Cover</option><option value="contain">Contain</option>
               <option value="stretch">Stretch</option><option value="tile">Tile</option>
             <//>
-          </label>
-        <//>` : html`<${React.Fragment}>
+          </label>` : html`<${React.Fragment}>
           ${['from', 'to'].map(field => html`<label key=${field} className="plug-field">
             <span className="plug-label">${field === 'from' ? 'From' : 'To'}</span>
             <${Field} type="color" title=${draft[field]} value=${draft[field]} onInput=${e => update({ [field]: e.target.value })} />
@@ -3502,12 +3587,7 @@ export default function createLayout(api) {
             onInput=${e => update({ opacity: Number(e.target.value) / 100 })} />
         </label>
       </div>`}
-      <div className="plug-background-preview" aria-label="Background preview" style=${previewFont}>
-        ${previous && html`<${api.TerminalBackdrop} key="previous" value=${previous} />`}
-        ${preview && html`<${api.TerminalBackdrop} key=${kind} value=${preview} onImageReady=${imageReady} />`}
-        <div style=${{position:'relative'}}><span style=${{color:'var(--plug-accent)'}}>~/project › </span>git status<br />
-          <span style=${{color:'var(--plug-muted)'}}>On branch main</span><br />Working tree clean</div>
-      </div>
+      <${BackgroundPreview} value=${preview} previous=${previous} imageReady=${imageReady} previewFont=${previewFont} />
     </div>`;
   }
 
@@ -3645,8 +3725,9 @@ export default function createLayout(api) {
       ...notificationEvents.map(([event, label, keywords]) => setting('notifications', label, 'Choose in-app and desktop alerts and preview sound',
         [keywords, 'sound tone preview', ...api.notificationSounds].join(' '), '#plug-sound-' + CSS.escape(event))),
       setting('appearance', 'Zoom', 'Change interface zoom', 'scale interface size appearance', '.plug-appearance-zoom'),
-      setting('appearance', 'Follow theme', 'Use the selected theme color for the terminal background', 'plain', '#plug-background-kind input[value=plain]'),
-      setting('appearance', 'Terminal background', 'Set one background for all terminals', 'default plain wallpaper image gradient opacity tile fit', '#plug-background-kind input:checked'),
+      setting('appearance', 'Follow theme', 'Use the selected theme without artwork', 'plain', '#plug-background-kind input[value=plain]'),
+      setting('appearance', 'Background', 'Choose a gradient or image for the app or terminal panes', 'terminal background default plain wallpaper opacity', '#plug-background-kind input:checked'),
+      setting('appearance', 'Image placement', 'Choose Image to span the app, span panes or fill each pane', 'span app span panes each pane cover contain stretch tile fit wallpaper', '#plug-image-placement input:checked, #plug-background-kind input[value=image]:not(:checked)'),
       setting('appearance', 'Terminal font family', 'Font used by terminal surfaces', 'font fonts mono monospace typography terminal', '.plug-font-trigger'),
       setting('appearance', 'Terminal font size', 'Font size for terminals', 'font px typography terminal', '#plug-font-size'),
       ...layouts.map((m) => setting('appearance', `Layout: ${m.title}`, m.id, `${m.description || ''} layout`, '#plug-userLayouts')),
@@ -3845,18 +3926,18 @@ export default function createLayout(api) {
                   <${AppearancePicker} label="Theme" items=${themes} selected=${themeId} themeName=${themeName}
                     folder="userThemes" source=${state.backgroundSource} followBackground=${state.followingBackground}
                     onChange=${theme => void api.setSettings({ theme })} />
-                  <${BackgroundSettings} state=${state} previewFont=${previewFont} />
                   <details className="plug-theme-adjustments">
                     <summary>
                       Theme adjustments
                       <span className="plug-hint plug-theme-target">
-                        ${state.followingBackground ? 'Background colors' : themeName}${customColors && ' · Custom'}
+                        ${state.followingBackground ? (state.backgroundSource === 'image' ? 'Image colors' : 'Gradient colors') : themeName}${customColors && ' · Custom'}
                       </span>
                       <${Icon} name="chevron-down" size=${14} />
                     </summary>
                     <${ThemeHue} adjustments=${adjustments} value=${state.themeHue ?? 0} disabled=${themeId === 'kernel-fallback'} />
                   </details>
                 </div>
+                <${BackgroundSettings} state=${state} previewFont=${previewFont} />
               </section>
               <section>
                 <h3>Terminal font</h3>

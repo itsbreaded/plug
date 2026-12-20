@@ -125,14 +125,23 @@ try {
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
   await capture('image');
   assert(await cdp.evaluate(layer + ".parentElement.matches('.plug-shell')"));
+  assert.equal(await cdp.evaluate("!!document.querySelector('#plug-pane-fit')"),false);
+  await cdp.evaluate("document.querySelector('#plug-image-placement input[value=each]').click()");
+  await cdp.waitFor("document.querySelector('#plug-pane-fit')?.value==='cover'");
+  await cdp.waitFor("document.querySelectorAll('.plug-background-preview .plug-terminal-backdrop').length===2");
   for (const [fit, size] of [['cover','cover'], ['contain', 'contain'], ['stretch', '100% 100%'], ['tile', 'auto']]) {
     await cdp.evaluate(`(() => {
-      const select = document.querySelector('#plug-background-file').parentElement.parentElement.querySelector('select');
+      const select = document.querySelector('#plug-pane-fit');
       select.value = '${fit}';
       select.dispatchEvent(new Event('change', {bubbles:true}));
     })()`);
     await cdp.waitFor(layer + "?.style.backgroundSize === '" + size + "'");
   }
+  await cdp.evaluate("document.querySelector('#plug-image-placement input[value=span]').click()");
+  await cdp.waitFor("!!document.querySelector('.plug-preview-art.span .plug-terminal-backdrop')");
+  await cdp.evaluate("document.querySelector('#plug-image-placement input[value=each]').click()");
+  await cdp.waitFor("document.querySelector('#plug-pane-fit')?.value==='tile'");
+  await cdp.waitFor(layer + "?.style.backgroundSize==='auto'");
   assert.equal(await cdp.evaluate(layer + '.style.opacity'),'0.05');
   await choose('plain');
   await choose('image');
@@ -178,7 +187,7 @@ try {
       const state = api.getState();
       const target = document.querySelector('.plug-theme-target').textContent.trim();
       const info = row.querySelector('.plug-match-info')?.textContent;
-      return [target.startsWith(input.checked ? 'Background colors' : state.theme.name),
+      return [target.startsWith(input.checked ? (state.backgroundSource==='image'?'Image colors':'Gradient colors') : state.theme.name),
         !input.checked || (info.includes('Using '+state.backgroundSource+' colors') && info.includes('Turn off for '+state.theme.name)),
         label.textContent, input.checked, !!row.querySelector('#plug-userThemes'),
         !!row.querySelector('[aria-label="Open themes folder"]'),
@@ -307,7 +316,7 @@ try {
   await cdp.waitFor("api.getState().backgroundSource==='unavailable'");
   await checkThemeRow(false);
   assert(await cdp.evaluate(locked));
-  await cdp.waitFor("document.querySelector('.plug-background-file')?.textContent.trim()==='Transparent.png'");
+  await cdp.waitFor("document.querySelector('.plug-image-choice .plug-label')?.textContent.trim()==='Transparent.png'");
   await setImage(invalid);
   await cdp.waitFor("!!document.querySelector('.plug-background-preview [role=alert]')");
   await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(fallback));
@@ -316,7 +325,7 @@ try {
   await setImage(path);
   await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(accent));
   await checkThemeRow(true);
-  await cdp.waitFor("document.querySelector('.plug-background-file')?.textContent.trim()==='Harbor.png'");
+  await cdp.waitFor("document.querySelector('.plug-image-choice .plug-label')?.textContent.trim()==='Harbor.png'");
   await cdp.evaluate("api.dispatchAction('theme.select:modern-dark')");
   await cdp.waitFor("api.getState().themeId==='modern-dark' && !!"+picker);
   await checkThemeRow(false);
@@ -362,13 +371,9 @@ try {
   await host.cdp.evaluate("__plug.kernel.getApi().openOverlay('settings:appearance')");
   await host.cdp.waitFor("document.querySelector('.plug-wallpaper[aria-pressed=true]')?.title==='Abyss'");
   const split = host.cdp;
-  const changeFit = fit => split.evaluate(`(() => {
-    const select = document.querySelector('#plug-background-file').parentElement.parentElement.querySelector('select');
-    select.value = '${fit}';
-    select.dispatchEvent(new Event('change',{bubbles:true}));
-  })()`);
+  const changePlacement = placement => split.evaluate(`document.querySelector('#plug-image-placement input[value=${placement}]').click()`);
   assert.equal(last.fit,'app');
-  await changeFit('span');
+  await changePlacement('span');
   await split.waitFor("!!document.querySelector('.plug-workspace > .plug-terminal-backdrop')");
   await split.evaluate(`(() => {
     const opacity = document.querySelector('.plug-settings-pad input[type=range]');
@@ -376,6 +381,14 @@ try {
     opacity.dispatchEvent(new Event('input',{bubbles:true}));
   })()`);
   await split.waitFor(layer + "?.style.opacity==='0.65'");
+  for (const mode of ['app','each','span']) {
+    await changePlacement(mode);
+    const scope = mode === 'each' ? 'left' : mode;
+    await split.waitFor("!!document.querySelector('.plug-preview-art."+scope+" .plug-terminal-backdrop')");
+    await split.evaluate("document.querySelector('.plug-background-preview').scrollIntoView({block:'end'})");
+    await sleep(150);
+    await split.screenshot(join(run.screensDir,'preview-'+mode+'.png'));
+  }
   await split.evaluate("__plug.kernel.getApi().openOverlay(null)");
   for (const direction of ['right','down']) {
     await split.evaluate("__plug.dispatchAction('pane.split:" + direction + "')");
@@ -399,9 +412,9 @@ try {
   await split.waitFor("!!document.querySelector('#plug-background-file')");
   const instances = "[...document.querySelectorAll('.plug-workspace .terminal-surface')].map(el=>el.dataset.instanceId)";
   const mounted = await split.evaluate(instances);
-  await changeFit('cover');
+  await changePlacement('each');
   await split.waitFor("document.querySelectorAll('.plug-terminal-wrap > .plug-terminal-backdrop').length===3");
-  await changeFit('app');
+  await changePlacement('app');
   await split.waitFor("!!document.querySelector('.plug-shell > .plug-terminal-backdrop')");
   assert.deepEqual(await split.evaluate(instances),mounted);
   await split.evaluate("__plug.kernel.getApi().openOverlay(null)");
