@@ -20,9 +20,9 @@ These choices concern the next release. See the [delivery register](README.md#de
 
 ### OQ-045 — Conversation recovery
 
-**Status:** Open. D-061 and D-096 govern recovery.
+**Status:** Resolved for v0.1.10 by D-252. D-061 and D-096 govern recovery.
 
-**Evidence:** [Native Windows restoration](research/windows-session-recovery.md#codex-and-claude-code-evidence) is limited by missing resume reports from both assistants. Selecting a conversation manually works. The release decision and Hibernate/Wake scope remain open.
+**Evidence:** [Native Windows restoration](research/windows-session-recovery.md#codex-and-claude-code-evidence) is limited by missing resume reports from both assistants. Selecting a conversation manually works.
 
 **Question:** Can the next release use manual Codex chat selection after a restart, or must it restore the exact chat automatically? Must Hibernate and Wake ship with it?
 
@@ -30,9 +30,9 @@ These choices concern the next release. See the [delivery register](README.md#de
 
 ### OQ-046 — Agent automation
 
-**Status:** Open. D-064, D-067 and D-068 govern exceptions and delivery.
+**Status:** Resolved for v0.1.10 by D-252. D-064, D-067 and D-068 govern exceptions and delivery.
 
-**Evidence:** The owner considers automation important. The [remaining operations](README.md#10-external-automation) include two guarded agent input commands beyond the seven explicit capability gaps. Release priority remains open.
+**Evidence:** The [remaining operations](README.md#10-external-automation) include two guarded agent input commands beyond the seven explicit capability gaps.
 
 **Question:** Should missing automation operations block the release, especially starting an agent in an existing shell and delivering a prompt to a specific conversation?
 
