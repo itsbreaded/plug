@@ -76,7 +76,7 @@ try {
           .every(el => Math.abs(center(el) - center(modes[0])) < 2)];
     })()`);
     assert.equal(await ev('!!document.querySelector(".plug-theme-hue-row .plug-hue-reset-all")'), advanced);
-    assert.deepEqual(layout, ['Theme adjustments', ['Simple', 'Advanced'], advanced ? 1 : 0, advanced ? 4 : 1, true]);
+    assert.deepEqual(layout, ['Theme adjustments', ['Simple', 'Advanced'], advanced ? 1 : 0, advanced ? 6 : 1, true]);
   };
   await checkMode(false);
   const dark = await sample();
@@ -160,9 +160,14 @@ try {
   assert.equal(rotated.accent, base.accent);
   const accent = await adjust('accentHue', 130);
   assert.notEqual(accent.accent, base.accent);
+  const vivid = await adjust('backgroundSaturation', 80);
+  assert.notEqual(vivid.background, rotated.background);
+  assert.equal(vivid.accent, accent.accent);
+  const muted = await adjust('accentSaturation', -45);
+  assert.notEqual(muted.accent, vivid.accent);
   const custom = await adjust('accentBrightness', 12);
-  assert.notEqual(custom.accent, accent.accent);
-  assert.equal(custom.background, rotated.background);
+  assert.notEqual(custom.accent, muted.accent);
+  assert.equal(custom.background, vivid.background);
   assert.deepEqual(custom.ansi, base.ansi);
   assert.equal(custom.danger, base.danger);
   await wait(`getComputedStyle(document.querySelector('.wterm')).getPropertyValue('--term-bg').trim()===${JSON.stringify(custom.background)}`, 'advanced terminal background');
@@ -179,7 +184,7 @@ try {
   cdp = host.cdp;
   await openAppearance();
   assert.deepEqual(await ev('k.getState().theme'), custom);
-  for (const width of [1400, 720]) {
+  for (const width of [1400, 650, 720]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height:800, deviceScaleFactor:1, mobile:false });
     await wait(`innerWidth===${width}`, 'advanced window width');
     await ev('document.querySelector("#plug-backgroundHue").scrollIntoView({block:"center"})');
@@ -187,15 +192,17 @@ try {
     await checkMode(true);
     await cdp.screenshot(join(resultsDir, `theme-advanced-${width}.png`));
   }
-  await ev('document.querySelector(".plug-hue-reset").click()');
-  await wait('k.getState().themeAdjustments.backgroundBrightness===0', 'individual reset');
+  await ev('document.querySelector("#plug-backgroundSaturation").parentElement.querySelector("button").click()');
+  await wait('k.getState().themeAdjustments.backgroundSaturation===0', 'individual reset');
   assert.equal(await ev('k.getState().themeAdjustments.accentBrightness'), 12);
-  await adjust('backgroundBrightness', -18);
+  assert.equal(await ev('k.getState().themeAdjustments.accentSaturation'), -45);
+  await adjust('backgroundSaturation', 80);
   await ev('document.querySelector(".plug-hue-reset-all").click()');
   await wait('document.querySelector(".plug-hue-reset-all")?.disabled', 'reset all disabled at defaults');
   await wait('k.getState().settings.themeAdjustments.light.accentBrightness===0', 'advanced reset');
   assert.deepEqual(await ev('k.getState().settings.themeAdjustments.light'), {
-    advanced:true, backgroundHue:0, backgroundBrightness:0, accentHue:0, accentBrightness:0,
+    advanced:true, backgroundHue:0, backgroundSaturation:0, backgroundBrightness:0,
+    accentHue:0, accentSaturation:0, accentBrightness:0,
   });
   await checkMode(true);
   assert.deepEqual(await ev('k.getState().theme'), base);

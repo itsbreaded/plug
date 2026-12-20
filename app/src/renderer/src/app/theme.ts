@@ -142,8 +142,8 @@ export function validateTheme(raw: unknown): ThemeTokens {
   return theme;
 }
 
-function adjustColor(color: string, degrees: number, brightness = 0, tint = false): string {
-  if (degrees % 360 === 0 && !brightness) return color;
+function adjustColor(color: string, degrees: number, brightness = 0, saturation = 0, tint = false): string {
+  if (degrees % 360 === 0 && !brightness && !saturation) return color;
   const text = color.trim();
   const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}(?:[0-9a-f]{2})?)$/i.exec(text)?.[1];
   const rgb = /^rgba?\(([^)]+)\)$/i.exec(text)?.[1];
@@ -174,7 +174,7 @@ function adjustColor(color: string, degrees: number, brightness = 0, tint = fals
   // both ends so a full turn always restores the original gray.
   const tintRange = tint ? Math.min(18, low * 0.6, (255 - high) * 0.6) * Math.sin(degrees * Math.PI / 360) : 0;
   const chroma = Math.max(range, tintRange);
-  if (!chroma && !brightness) return color;
+  if (!chroma && !brightness && saturation <= 0) return color;
   const original = !range ? 0 : high === r ? (g - b) / range : high === g ? 2 + (b - r) / range : 4 + (r - g) / range;
   function rotate(start: number, amount: number) {
     const sector = ((start + degrees / 60) % 6 + 6) % 6;
@@ -186,8 +186,19 @@ function adjustColor(color: string, degrees: number, brightness = 0, tint = fals
   // same tint to all of them so panels and the background stay together.
   const extra = chroma - range;
   const tintChannels = extra ? rotate(0, extra) : undefined;
-  const result = rotate(original, range).map((channel, index) => {
-    const value = channel + low + (tintChannels?.[index] ?? 0) - extra / 2;
+  const channelsAfterHue = rotate(original, range).map((channel, index) =>
+    channel + low + (tintChannels?.[index] ?? 0) - extra / 2);
+  // Interpolate toward gray or full saturation at constant HSL lightness.
+  // A neutral starting color takes its hue from the slider.
+  const min = Math.min(...channelsAfterHue);
+  const max = Math.max(...channelsAfterHue);
+  const center = (max + min) / 2;
+  const limit = Math.min(center, 255 - center);
+  const neutralHue = max === min ? rotate(0, 1) : undefined;
+  const result = channelsAfterHue.map((channel, index) => {
+    const fraction = neutralHue ? neutralHue[index]! : (channel - min) / (max - min);
+    const target = saturation > 0 ? center + (2 * fraction - 1) * limit : center;
+    const value = channel + (target - channel) * Math.abs(saturation) / 100;
     const endpoint = brightness > 0 ? 255 : 0;
     return Math.round(value + (endpoint - value) * Math.abs(brightness) / 100);
   });
@@ -206,13 +217,13 @@ export function shiftThemeHue(theme: ThemeTokens, degrees: number, adjustments?:
     const color = theme[key];
     if (!color) continue;
     const base = adjustColor(color, degrees);
-    shifted[key] = advanced ? adjustColor(base, advanced.backgroundHue, advanced.backgroundBrightness, true) : base;
+    shifted[key] = advanced ? adjustColor(base, advanced.backgroundHue, advanced.backgroundBrightness, advanced.backgroundSaturation, true) : base;
   }
   for (const key of ['accent', 'selected', 'selectionBg', 'resizeHover'] as const) {
     const color = theme[key];
     if (!color) continue;
     const base = adjustColor(color, degrees);
-    shifted[key] = advanced ? adjustColor(base, advanced.accentHue, advanced.accentBrightness, true) : base;
+    shifted[key] = advanced ? adjustColor(base, advanced.accentHue, advanced.accentBrightness, advanced.accentSaturation, true) : base;
   }
   return shifted;
 }

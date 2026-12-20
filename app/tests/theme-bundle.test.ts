@@ -83,12 +83,24 @@ describe('theme tokens', () => {
 
   it('bounds saved adjustments and keeps selection opacity when changing accents', () => {
     const options = themeAdjustments({ advanced: true, backgroundHue: NaN, accentHue: 410, accentBrightness: -50 });
-    expect(options).toEqual({ advanced: true, backgroundHue: 0, backgroundBrightness: 0, accentHue: 360, accentBrightness: -40 });
+    expect(options).toEqual({ advanced: true, backgroundHue: 0, backgroundBrightness: 0, backgroundSaturation: 0,
+      accentHue: 360, accentBrightness: -40, accentSaturation: 0 });
     const theme = { ...FALLBACK_THEME, selectionBg: 'rgba(100, 200, 50, 0.2)' };
     const result = shiftThemeHue(theme, 0, options);
     expect(result.selectionBg).toBe('rgba(60, 120, 30, 0.2)');
     expect(result.background).toBe(theme.background);
     expect(result.foreground).toBe(theme.foreground);
+  });
+
+  it('adjusts saturation around the original lightness and retains alpha', () => {
+    const base = { ...FALLBACK_THEME, background: '#804040', accent: '#408040', selectionBg: '#40804080' };
+    const options = themeAdjustments({ advanced: true, backgroundSaturation: -150, accentSaturation: 150 });
+    const adjusted = shiftThemeHue(base, 0, options);
+    expect(adjusted.background).toBe('#606060');
+    expect(adjusted.accent).toBe('#00c000');
+    expect(adjusted.selectionBg).toBe('rgba(0, 192, 0, 0.5019607843137255)');
+    expect(shiftThemeHue({ ...base, accent: '#808080' }, 0, { ...options, accentHue: 120 }).accent).toBe('#01ff01');
+    expect(shiftThemeHue(base, 0, themeAdjustments({ advanced:true }))).toEqual(base);
   });
 
   it('only shifts backgrounds and accents, even when status and accent start identical', () => {

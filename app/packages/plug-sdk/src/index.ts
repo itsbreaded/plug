@@ -199,7 +199,9 @@ export interface ThemeAdjustments {
   advanced: boolean;
   backgroundBrightness: number;
   backgroundHue: number;
+  backgroundSaturation: number;
   accentHue: number;
+  accentSaturation: number;
   accentBrightness: number;
 }
 

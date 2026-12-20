@@ -246,6 +246,23 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-hue-slider.brightness::-webkit-slider-runnable-track { background:linear-gradient(to right,#222,#eee); box-shadow:0 0 0 1px var(--plug-border); }
 .plug-hue-value { min-width:5ch; color:var(--plug-muted); font-variant-numeric:tabular-nums; text-align:right; }
 .plug-hue-controls .plug-hue-reset { flex:none; border:1px solid var(--plug-border); border-radius:4px; }
+.plug-color-grid { display:grid; grid-template-columns:auto repeat(2,minmax(0,1fr)); column-gap:18px; padding:8px 13px 10px; border-top:1px solid var(--plug-border); font-size:12px; }
+.plug-color-labels, .plug-color-group { display:grid; grid-template-rows:20px repeat(3,30px); align-items:center; min-width:0; }
+.plug-color-group strong { font-weight:600; }
+.plug-color-group .plug-hue-controls { width:100%; }
+.plug-color-group .plug-hue-value { min-width:6ch; }
+.plug-hue-slider.saturation::-webkit-slider-runnable-track { background:linear-gradient(to right,#888,#478aff); }
+@container (max-width:520px) {
+  .plug-color-grid { column-gap:10px; padding-inline:9px; }
+  .plug-color-group .plug-hue-controls { gap:5px; }
+  .plug-color-group .plug-hue-reset { width:22px; height:22px; }
+}
+@container (max-width:370px) {
+  .plug-color-grid { grid-template-columns:minmax(0,1fr); row-gap:6px; }
+  .plug-color-labels { display:none; }
+  .plug-color-group .plug-hue-controls { display:grid; grid-template-columns:64px minmax(0,1fr) auto auto; }
+  .plug-color-group .plug-hue-controls::before { content:attr(data-axis); }
+}
 .plug-hue-reset:disabled { opacity:.5; cursor:default; }
 .plug-appearance-zoom { display:flex; align-items:center; gap:4px; font-variant-numeric:tabular-nums; }
 .plug-appearance-zoom .plug-btn { background:var(--plug-background); min-width:28px; height:27px; padding:0 7px; }
@@ -1258,12 +1275,9 @@ export default function createLayout(api) {
     </div>`;
   }
 
-  const advancedSliders = [
-    ['backgroundBrightness', 'Background brightness'],
-    ['backgroundHue', 'Background hue'],
-    ['accentHue', 'Accent hue'],
-    ['accentBrightness', 'Accent brightness'],
-  ];
+  const colorGroups = ['Background', 'Accent'];
+  const colorAxes = ['Hue', 'Saturation', 'Brightness'];
+  const advancedFields = colorGroups.flatMap(group => colorAxes.map(axis => group.toLowerCase() + axis));
 
   function ThemeHue({ value, adjustments, disabled }) {
     const advanced = !!adjustments?.advanced;
@@ -1278,26 +1292,36 @@ export default function createLayout(api) {
           </label>`)}
         </div>
         ${advanced ? html`<${Button} variant="small" className="plug-hue-reset-all"
-          disabled=${disabled || advancedSliders.every(([field]) => adjustments[field] === 0)}
-          onClick=${() => api.previewThemeHue(Object.fromEntries(advancedSliders.map(([field]) => [field, 0])))}>
+          disabled=${disabled || advancedFields.every(field => adjustments[field] === 0)}
+          onClick=${() => api.previewThemeHue(Object.fromEntries(advancedFields.map(field => [field, 0])))}>
           Reset all<//>` : html`<${ColorSlider} id="plug-theme-hue" label="Hue" value=${value}
           disabled=${disabled} onChange=${api.previewThemeHue} />`}
       </div>
-      ${advanced && advancedSliders.map(([field, label]) => html`<div key=${field} className="plug-appearance-row">
-        <label htmlFor=${'plug-' + field}>${label}</label>
-        <${ColorSlider} id=${'plug-' + field} label=${label} value=${adjustments[field]}
-          brightness=${field.endsWith('Brightness')} disabled=${disabled}
-          onChange=${next => api.previewThemeHue({ [field]: next })} />
-      </div>`)}
+      ${advanced && html`<div className="plug-color-grid">
+        <div className="plug-color-labels" aria-hidden="true">
+          <span></span>
+          ${colorAxes.map(axis => html`<span key=${axis}>${axis}</span>`)}
+        </div>
+        ${colorGroups.map(group => html`<div key=${group} role="group" aria-label=${group} className="plug-color-group">
+          <strong>${group}</strong>
+          ${colorAxes.map(axis => {
+            const field = group.toLowerCase() + axis;
+            return html`<${ColorSlider} key=${field} id=${'plug-' + field}
+              label=${group + ' ' + axis.toLowerCase()} axis=${axis} value=${adjustments[field]}
+              disabled=${disabled} onChange=${next => api.previewThemeHue({ [field]: next })} />`;
+          })}
+        </div>`)}
+      </div>`}
     <//>`;
   }
 
-  function ColorSlider({ id, label, value, brightness, disabled, onChange }) {
+  function ColorSlider({ id, label, value, axis = 'Hue', disabled, onChange }) {
+    const limit = axis === 'Saturation' ? 100 : axis === 'Brightness' ? 40 : 0;
     const reset = 'Reset ' + label.toLowerCase();
-    const display = brightness ? (value > 0 ? '+' : '') + value + '%' : value + '\u00b0';
-    return html`<div className="plug-hue-controls">
-      <input className=${brightness ? 'plug-hue-slider brightness' : 'plug-hue-slider'} id=${id}
-        type="range" min=${brightness ? -40 : 0} max=${brightness ? 40 : 360} step="1"
+    const display = limit ? (value > 0 ? '+' : '') + value + '%' : value + '\u00b0';
+    return html`<div className="plug-hue-controls" data-axis=${axis}>
+      <input className=${'plug-hue-slider ' + axis.toLowerCase()} id=${id} aria-label=${label}
+        type="range" min=${-limit} max=${limit || 360} step="1"
         value=${value} disabled=${disabled} aria-valuetext=${display}
         onInput=${event => onChange(event.currentTarget.valueAsNumber)} />
       <span className="plug-hue-value" aria-hidden="true">${display}</span>
@@ -3457,7 +3481,7 @@ export default function createLayout(api) {
         followHints[state.backgroundSource] ? '#plug-background-kind input:checked' : '#plug-follow-background'),
       setting('appearance', 'Theme adjustments', 'Shift or reset background and accent colors', 'theme hue accent color spectrum tint reset', state.themeAdjustments?.advanced ? '#plug-backgroundHue' : '#plug-theme-hue'),
       setting('appearance', 'Advanced theme colors', 'Switch between Simple and Advanced on the Theme adjustments row',
-        'background brightness background hue accent hue accent brightness', '#plug-theme-advanced'),
+        'background brightness background hue accent hue accent brightness background saturation accent saturation', '#plug-theme-advanced'),
       setting('appearance', 'Helpers', 'Show or fold subagents', 'agents helpers children', '#plug-helpers'),
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations', '#plug-focus-choice'),
       setting('appearance', 'Hide direct pane clicks', 'Control focus animation on pointer clicks', 'mouse', '#plug-focus-clicks'),
