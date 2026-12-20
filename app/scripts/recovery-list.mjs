@@ -6,19 +6,14 @@ import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCo
 
 const run = prepareRun({ prefix: 'plug-recovery-list' });
 run.env.PLUG_BACKGROUND_TEST = '1';
-const kit = process.env.PLUG_TEST_RESUME_KIT;
-if (kit) {
-  const fixture = join(run.env.USERPROFILE, '.config/herdr-app/mods/multiagent-session-resume/kit');
-  cpSync(kit, fixture, { recursive: true });
-  // Windows Known Folders can resolve outside USERPROFILE. Redirect the test profiles too.
-  const manifest = join(fixture, 'manifest.json');
-  const data = JSON.parse(readFileSync(manifest, 'utf8'));
-  for (const unit of data.shell.units) unit.root = 'home';
-  writeFileSync(manifest, JSON.stringify(data));
+const windows = process.platform === 'win32';
+if (windows) {
   for (const name of Object.keys(run.env)) if (/^(CODEX_HOME|CLAUDE_CONFIG_DIR|HERMES_HOME)$/i.test(name)) delete run.env[name];
   run.env.CODEX_HOME = join(run.env.USERPROFILE, '.codex');
   run.env.CLAUDE_CONFIG_DIR = join(run.env.USERPROFILE, '.claude');
   run.env.HERMES_HOME = join(run.env.USERPROFILE, '.hermes');
+  run.env.PLUG_RECOVERY_DOCUMENTS = join(run.env.USERPROFILE, 'Documents');
+  if (process.argv.includes('--portable')) run.versions = { electronPath:join(appDir,'dist','Plug-win32-x64','Plug.exe') };
 }
 const dir = join(run.appHome, 'mods', 'long-list');
 const source = join(appDir, 'packages/default-bundle/mods/session-restoration');
@@ -147,14 +142,17 @@ try {
     await cdp.waitFor(codex + '.checked === ' + enabled);
     assert.equal(await ev("$('[data-setting-key=claude] input').checked"), true);
     if (process.platform === 'win32') assert.ok(await ev("!!$('[data-recovery-kit] summary')"), await ev("document.body.innerText.slice(-650)"));
-    if (kit && enabled) {
+    for (const agent of ['codex','claude','hermes']) {
+      assert.ok(await ev(`$('[data-setting-key="${agent}"]').innerText.includes('select the conversation manually')`));
+    }
+    if (windows && enabled) {
       await ev("$('[data-recovery-kit] summary').click()");
       const click = async label => {
         const btn = `[...document.querySelectorAll('[data-recovery-kit] button')].find(b=>b.textContent===${JSON.stringify(label)})`;
         await cdp.waitFor('!!' + btn);
         await ev(btn + '.click()');
       };
-      await click('Check Herdr kit');
+      await click('Check integrations');
       await cdp.waitFor("!!$('[data-recovery-unit=codex]') || !!$('[data-recovery-kit] [role=status]')?.textContent.includes('failed')");
       assert.equal(await ev("!!$('[data-recovery-unit=codex]')"), true, await ev("$('[data-recovery-kit]').innerText"));
       assert.equal(await ev("!!$('[data-recovery-unit^=pi],[data-recovery-unit^=omp]')"), false);
@@ -164,7 +162,7 @@ try {
         await sleep(150);
         await cdp.screenshot(join(run.screensDir,'hooks-'+width+'.png'));
       }
-      for (const id of ['codex','claude','shell:ps5']) {
+      for (const id of ['codex','claude','shell:ps5','shell:ps7']) {
         const row = `$('[data-recovery-unit="${id}"]')`;
         for (const action of ['Install','Remove']) {
           await cdp.waitFor(row + "?.querySelector('button')?.textContent === '" + action + "'");
@@ -172,7 +170,7 @@ try {
           await cdp.waitFor(row + ".innerText.includes('Confirm')");
           const review = await ev(row + '.innerText');
           assert.ok(review.includes(run.env.USERPROFILE), review);
-          if (action === 'Install') assert.ok(review.includes(run.env.LOCALAPPDATA), review);
+          if (action === 'Install') assert.ok(review.includes('plug.exe recovery'), review);
           await click('Confirm ' + action.toLowerCase());
           await cdp.waitFor("$('[data-recovery-kit] [role=status]')?.innerText.startsWith('Verified')", {timeoutMs:30000});
         }

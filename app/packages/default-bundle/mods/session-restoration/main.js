@@ -1,5 +1,5 @@
 import { formCss } from './generated/bundled-ui.js';
-import { HerdrKit } from './herdr-kit.mjs';
+import { Integrations } from './integrations.mjs';
 import { RecoveryList } from './recovery-list.mjs';
 
 // Only remember where an agent reported. These observations never authorize a
@@ -272,16 +272,22 @@ function RecoverySettings({ ctx }) {
   return ctx.html`<div data-recovery-panel="">
     <style>${styles}</style>
     <div className="plug-settings-pad plug-hint">
-      Turn off an agent to clear its recovery hints and let another plugin handle it.
-      This does not change automatic recovery by herdr-core.
-      ${navigator.platform.startsWith('Win') && ctx.html`<${HerdrKit} ctx=${ctx} />`}
+      <strong style=${{color:'var(--plug-foreground)'}}>A restored terminal may open at a shell prompt.</strong>
+      <p>Plug cannot verify full conversation recovery on remote machines.</p>
+      <p>These switches control recovery hints. Turning one off clears its hints. Native recovery and installed hooks remain active.</p>
+      ${navigator.platform.startsWith('Win') && ctx.html`<${Integrations} ctx=${ctx} />`}
     </div>
   </div>`;
 }
 
 export default {
   start,
-  settings: [...agents].map(([key, label]) => ({ key, label, type: 'boolean', default: true })),
+  settings: [...agents].map(([key, label]) => ({
+    key, label, type: 'boolean', default: true,
+    description: key === 'pi' || key === 'omp' ? 'Registered conversations can resume through herdr-core.'
+      : key === 'other' ? 'Automatic resume depends on the agent.'
+      : 'You may need to select the conversation manually.',
+  })),
   panels: {
     guidance: {
       slot: 'settings.plugin',

@@ -411,7 +411,7 @@ export default {
 - `await ctx.host.request({url, headers: {Authorization: 'Bearer ' + token}})` returns
   `{status, headers, body}`. Check the status before parsing JSON. Optional `method` and string
   `body` support updates. Set `redirect: 'error'` to reject redirects. HTTP(S) runs outside browser CORS rules with a 60-second timeout.
-- `await ctx.host.run('git', ['diff'], folder)` returns `{code, stdout, stderr}` at exit.
+- `await ctx.host.run('git', ['diff'], folder)` returns `{code, stdout, stderr}` at exit. Use `@plug/cli` as the executable name to run the CLI bundled with this desktop.
   An optional fourth argument is a positive integer timeout in milliseconds. Expiry
   terminates the direct child and rejects the call. Omit it for no deadline.
   Arguments are literal. No shell or interactive stdin. Launch errors reject. File reads,

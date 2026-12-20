@@ -774,7 +774,10 @@ async function bootstrap(): Promise<void> {
       pending.set(id, controller);
       try {
         const owner = operation.kind === 'pickDirectory' ? windowForFrame(operation.frame) : mainWindow;
-        return await invokeHost(operation, controller.signal, owner ?? undefined, storage);
+        // Resolve the bundled CLI without depending on the desktop process's PATH.
+        const request = operation.kind === 'run' && operation.file === '@plug/cli'
+          ? { ...operation, file: cli } : operation;
+        return await invokeHost(request, controller.signal, owner ?? undefined, storage);
       } finally {
         if (pending.get(id) === controller) pending.delete(id);
       }

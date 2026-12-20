@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { actions, applyKit } from '../packages/default-bundle/mods/session-restoration/herdr-kit.mjs';
+import { createRequire } from 'node:module';
+import { actions, update } from '../packages/default-bundle/mods/session-restoration/integrations.mjs';
 import plugin, { checkPane, observe, recoveryStatus } from '../packages/default-bundle/mods/session-restoration/main.js';
 
 it('separates terminal keep from agent reports and avoids stale remote status', () => {
@@ -34,35 +35,50 @@ it('uses each connected core version and separates a stale layout from a disconn
   expect(recoveryStatus(local)[0]).toMatchObject({ connected: false, coreVersion: null });
 });
 
-it('limits experimental recovery to supported gaps and leaves conflicting installations alone', () => {
-  const runtime = { state: 'installed', files: [], stale: false };
-  const unit = { id: 'codex', target: 'hooks.json', current: true, state: 'missing' };
-  for (const id of ['codex', 'claude', 'hermes:default', 'shell:ps7', 'shell:ps5']) {
-    expect(actions({ ...unit, id }, runtime, true)).toEqual(['Install']);
-  }
-  for (const id of ['pi:default', 'omp:default', 'hermes:test,all', 'all', 'unknown']) {
-    expect(actions({ ...unit, id }, runtime, true)).toEqual([]);
-  }
-  expect(actions(unit, runtime, false)).toEqual([]);
-  expect(actions({ ...unit, current: false }, runtime, true)).toEqual([]);
-  expect(actions(unit, { ...runtime, stale: true }, true)).toEqual([]);
-  expect(actions({ ...unit, state: 'partial' }, runtime, true)).toEqual(['Repair', 'Remove']);
-  expect(actions({ ...unit, state: 'installed' }, runtime, false)).toEqual(['Remove']);
-  expect(actions({ ...unit, state: 'unreadable' }, runtime, true)).toEqual([]);
+it('offers changes only to reviewed configurations and allows removal after opt-out', async () => {
+  const unit = { id:'codex', target:'hooks.json', revision:'reviewed', state:'missing' };
+  expect(actions(unit, true)).toEqual(['Install']);
+  expect(actions(unit, false)).toEqual([]);
+  for (const state of ['unreadable','conflict']) expect(actions({ ...unit, state }, true)).toEqual([]);
+  expect(actions({ ...unit, state:'partial' }, true)).toEqual(['Repair','Remove']);
+  expect(actions({ ...unit, state:'installed' }, false)).toEqual(['Remove']);
+  const run = vi.fn(async () => ({ code:1 }));
+  const ctx = { signal:new AbortController().signal, getSetting:()=>true, host:{run} };
+  await expect(update(ctx, { unit, action:'Install' })).rejects.toThrow(/Refresh/);
+  expect(run).toHaveBeenCalledWith('@plug/cli', ['recovery','install','codex','reviewed'], undefined, 60000);
 });
 
-it('rechecks the selected hook before handing a change to the external kit', async () => {
-  const runtime = { state: 'installed', files: [] };
-  const unit = { id: 'codex', target: 'hooks.json', current: true, state: 'missing' };
-  const run = vi.fn(async () => ({ code: 0, stdout: JSON.stringify({
-    product: 'HerdrSessionResume', schema: 1, platform: 'windows', runtime,
-    harnesses: [{ ...unit, target: 'another-profile/hooks.json' }],
-  }) }));
-  const ctx = { signal: new AbortController().signal, host: { run,
-    readTextIfExists: async () => JSON.stringify({ product: 'HerdrSessionResume' }) } };
-  await expect(applyKit(ctx, { source: 'kit', runtime }, unit, 'Install')).rejects.toThrow(/changed/);
-  expect(run).toHaveBeenCalledOnce();
-  expect(run).toHaveBeenCalledWith('powershell.exe', expect.arrayContaining(['-StatusJson']), undefined, 120000);
+const load = createRequire(import.meta.url);
+const { resumeArgs } = load('../packages/default-bundle/mods/session-restoration/cli.cjs');
+const { agentEdit, shellEdit } = load('../packages/default-bundle/mods/session-restoration/integrations.cjs');
+
+it('limits resume to known agents, validated profiles and exact session IDs', () => {
+  const session = 'session-1234';
+  expect(resumeArgs({id:'hermes:work', session})).toEqual(['hermes','-p','work','--resume',session]);
+  expect(resumeArgs({id:'hermes:default', session})).toEqual(['hermes','--resume',session]);
+  for (const id of ['pi','omp','other','hermes:--help','hermes:bad path']) {
+    expect(resumeArgs({id,session})).toBeUndefined();
+  }
+  for (const invalid of ['--help', 'bad;command', '../path', null]) {
+    expect(resumeArgs({id:'codex',session:invalid})).toBeUndefined();
+  }
+});
+
+it('preserves unrelated hook groups, ignores old paths on repair and refuses malformed settings', () => {
+  const other = {command:'keep',type:'command'};
+  const old = {command:'"C:/old/bin/plug.exe" recovery capture claude',type:'command'};
+  const data = {hooks:{SessionStart:[{hooks:[old,other]}]},theme:'dark'};
+  const edit = agentEdit('claude',data);
+  expect(edit.state).toBe('partial');
+  expect(edit.remove).toEqual({hooks:{SessionStart:[{hooks:[other]}]},theme:'dark'});
+  expect(edit.add.hooks.SessionStart).toHaveLength(2);
+  expect(edit.add.hooks.SessionEnd).toHaveLength(1);
+  expect(agentEdit('hermes:work',{on_session_start:[other]}).add.on_session_start).toHaveLength(2);
+  expect(()=>agentEdit('codex',{hooks:{SessionStart:{}}})).toThrow();
+  const profile = shellEdit('echo existing\r\n').add;
+  expect(shellEdit(profile).state).toBe('installed');
+  expect(shellEdit(profile).remove.trim()).toBe('echo existing');
+  expect(()=>shellEdit(profile + profile)).toThrow();
 });
 
 function fixture() {

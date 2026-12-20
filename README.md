@@ -129,15 +129,23 @@ Plug recognizes coding agents and displays their activity. To teach an agent how
 
 ### Session Restoration
 
-Check which terminals have recovery enabled before you restart. The information panel lists each pane by Space and terminal address, so you can tell a local terminal from `build-box/t1` or `staging/t1`. Whether a conversation resumes depends on the agent.
+**Enabled means Plug can reopen the terminal.** The conversation may still need to be selected again. Open **Settings → Plugins → Session Restoration** to check each pane.
 
-## Bring a Herdr customization to Plug
+- **Pi and OMP** can resume conversations they registered with herdr-core.
+- **Codex and Claude Code** can return to a shell on Windows. Choose **Check pane** when available, then use `codex --no-daemon resume` or `claude --resume` to pick the conversation.
+- **Hermes and other agents** may also need manual recovery. Local hooks do not configure SSH hosts.
 
-Ask your coding agent to use [import-herdr-mod](app/skills/import-herdr-mod/SKILL.md) with a Herdr desktop plugin, layout or theme. The skill guides the agent through dependency discovery, native Plug implementation and isolated testing. It keeps the source intact and checks for existing user files before installation. In a Windows installation, point the agent at `resources/app/skills/import-herdr-mod/SKILL.md` beside Plug.exe.
+The [source build](app/README.md) includes **Experimental automatic resume** for Codex, Claude Code and available Hermes profiles in local Windows PowerShell terminals. Install the agent hook and your PowerShell profile integration in Session Restoration settings. The [bundled CLI](app/AUTOMATION.md#experimental-session-recovery) saves the conversation ID and working directory. If you switched chats or exited, the ID may be stale. Press **Esc** during the three-second countdown to skip it.
 
 ## Change the workspace while it’s running
 
 Layouts control the shell, plugins add behavior, and themes set the colors. Edit a mod and Plug reloads it while your terminals stay connected. Mods run as trusted code, so review what you install.
+
+### Bring a Herdr customization to Plug
+
+Ask your coding agent to use [import-herdr-mod](app/skills/import-herdr-mod/SKILL.md) with a Herdr desktop plugin, layout or theme. The skill guides the agent through dependency discovery, native Plug implementation and isolated testing. It keeps the source intact and checks for existing user files before installation. In a Windows installation, point the agent at `resources/app/skills/import-herdr-mod/SKILL.md` beside Plug.exe.
+
+### Create a plugin
 
 Start with the [plugin template](app/packages/mod-template/) and [authoring guide](app/MODDING.md), or use the [automation CLI](app/AUTOMATION.md) to create Spaces and split panes from scripts.
 
