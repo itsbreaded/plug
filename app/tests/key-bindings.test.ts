@@ -5,7 +5,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AppStorage } from '../src/main/storage';
 import { chordFromEvent } from '../src/renderer/src/app/shortcut';
-import { terminalInput } from '../scripts/wterm-input';
+import { loadWtermScript, terminalInput } from '../scripts/wterm-input';
+
+it('serves WTerm JS without dangling map references and leaves other modules alone', async () => {
+  for (const entry of ['dom/dist/input', 'core/dist/index']) {
+    const path = fileURLToPath(new URL('../node_modules/@wterm/' + entry + '.js', import.meta.url));
+    const code = await loadWtermScript(path + '?v=1234');
+    expect(code).toBe(readFileSync(path, 'utf8').split('//# sourceMappingURL=')[0]);
+  }
+  expect(await loadWtermScript('/src/index.js')).toBeUndefined();
+});
 
 it('leaves browser shortcuts out of the installed WTerm encoder in dev and production', () => {
   const path = fileURLToPath(new URL('../node_modules/@wterm/dom/dist/input.js', import.meta.url));
