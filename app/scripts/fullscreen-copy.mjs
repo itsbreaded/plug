@@ -9,6 +9,7 @@ const fixture = String.raw`
   let reports = '';
   process.stdin.on('data', bytes => {
     reports += bytes.toString();
+    if (bytes[0] === 3) process.stdout.write('\x1b]52;c;VGVzdA==\x07GOT03');
     if (reports.includes('\x1b[<0;11;1m')) {
       process.stdout.write('\x1b]52;c;Q2hpbGQ=\x07');
       reports = '';
@@ -29,10 +30,15 @@ try {
     k.manager.writeClipboard=async text=>{copies.push(text);return true};
     window.addr=(await window.plug.action('space.new',{name:'Copy',folder:${JSON.stringify(run.workDir)},argv:${JSON.stringify(['node','-e',fixture])}})).terminal.address;})()`);
   await cdp.waitFor('k.manager.records.get(addr)?.attached && document.body.textContent.includes("copy ready")');
-  await ev("k.manager.focus(addr);window.plug.sendInput(addr,[112])");
+  await ev("k.manager.focus(addr);window.r=k.manager.records.get(addr); window.s=r.surface; true");
+  assert.equal(await ev('s.core.usingAltScreen()'), false);
+  assert.equal(await ev('s.getMouseTracking()'), 0);
+  for (const type of ['rawKeyDown','keyUp']) await cdp.send('Input.dispatchKeyEvent',{type,key:'c',code:'KeyC',windowsVirtualKeyCode:67,modifiers:2});
+  await cdp.waitFor('document.body.textContent.includes("GOT03")');
+  assert.deepEqual(await ev('copies'), []);
+  await ev("window.plug.sendInput(addr,[112])");
   await cdp.waitFor('document.body.textContent.includes("Fullscreen copy")');
   await sleep(350);
-  await ev('window.r=k.manager.records.get(addr); window.s=r.surface; true');
   const emit = () => ev('window.plug.sendInput(addr,[119])');
   await emit();
   await cdp.waitFor('document.body.textContent.includes("DONE")');
@@ -50,7 +56,7 @@ try {
     }
   };
   const copy = async () => {
-    for (const type of ['rawKeyDown','keyUp']) await cdp.send('Input.dispatchKeyEvent',{type,key:'c',code:'KeyC',windowsVirtualKeyCode:67,modifiers:2});
+    for (const type of ['rawKeyDown','keyUp']) await cdp.send('Input.dispatchKeyEvent',{type,key:'C',code:'KeyC',windowsVirtualKeyCode:67,modifiers:10});
     await sleep(100);
   };
   await ev(`window.inputs=[];s.onHumanInput(bytes=>inputs.push(String.fromCharCode(...bytes)));true`);
