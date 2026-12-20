@@ -469,6 +469,39 @@ const panes = `[...document.querySelectorAll('.plug-terminal-wrap')]
   .filter(w => w.clientHeight && w.querySelector('.wterm'))
   .map(w => window.__plug.kernel.manager.records.get(w.dataset.plugTerminalAddress))`;
 
+async function checkMaximize(cdp, name) {
+  const target = `${panes}.at(-1).surface`;
+  const read = () => cdp.evaluate(`(() => {
+    const s = ${target}, el = s.element;
+    const top = el.getBoundingClientRect().top;
+    const visible = [...el.querySelectorAll('.term-row')].filter(r =>
+      r.getBoundingClientRect().bottom > top + 1 && r.getBoundingClientRect().top < top + el.clientHeight);
+    const markers = visible.map(r => r.textContent.match(/(?:LINE|Message) [0-9]{4}/)?.[0]).filter(Boolean);
+    return {markers, top:el.scrollTop, gap:el.scrollHeight-el.clientHeight-el.scrollTop,
+      cols:s.cols, rows:s.rows, offset:visible[0]?.getBoundingClientRect().top-top};
+  })()`);
+  for (const distance of [1, 2.5, 3, 7.5, 15, 212.5, 940, 0]) {
+    await cdp.evaluate(`${target}.setScrollFromBottom(${distance})`);
+    await wait(150);
+    const before = await read();
+    const growWindow = distance === 3;
+    if (growWindow) await setSize(cdp, 1580, 1050);
+    else await cdp.evaluate("window.__plug.dispatchAction('pane.zoom')");
+    if (!growWindow) await cdp.waitFor(`${panes}.length === 1`);
+    await wait(800);
+    const zoom = await read();
+    if (growWindow) await setSize(cdp, 1200, name === 'codex' ? 850 : 750);
+    else await cdp.evaluate("window.__plug.dispatchAction('pane.zoom')");
+    await cdp.waitFor(`${panes}.length === 2`);
+    await wait(800);
+    const after = await read();
+    const marker = before.markers[0];
+    check(name+(growWindow ? 'WindowGrowth' : 'Zoom')+distance, zoom.cols > before.cols && after.cols === before.cols &&
+      (distance ? before.gap > 5 && zoom.markers.includes(marker) && after.markers[0] === marker &&
+        Math.abs(after.offset-before.offset)<=1 : zoom.gap<5 && after.gap<5), {before,zoom,after});
+  }
+}
+
 async function runReplayStress(cdp) {
   await setSize(cdp, 1200, 750);
   const term = await setupTerminal(cdp, 'replay', ['node', '-e', HISTORY_FIXTURE]);
@@ -479,6 +512,7 @@ async function runReplayStress(cdp) {
 
   await cdp.waitFor(`${panes}.filter(r => r.surface.getScrollbackCount() > 800).length === 2`);
   await wait(500);
+  await checkMaximize(cdp, 'terminal');
   const read = () => cdp.evaluate(`${panes}.map(({surface:s}) => {
     const top = s.element.getBoundingClientRect().top;
     const row = [...s.element.querySelectorAll('.term-row')].find(r => r.getBoundingClientRect().bottom > top + 1);
@@ -784,7 +818,7 @@ supports_websockets = false
   return [exe, '--no-daemon', '--no-alt-screen', '-C', run.workDir, 'test'];
 }
 
-async function runCodexStress(cdp, argv, horizontalOnly) {
+async function runCodexStress(cdp, argv, mode) {
   await setSize(cdp, 1200, 780);
   const term = await setupTerminal(cdp, 'codex', argv);
   await cdp.waitFor(`${term.surface}.state.scrollbackCount > 1500`, { timeoutMs: 30000 });
@@ -799,12 +833,14 @@ async function runCodexStress(cdp, argv, horizontalOnly) {
     return n > 800 && n < 1200 && !r.surface.core.synchronizedOutput();
   }).length === 2`);
   await wait(500);
+  if (mode !== 'horizontal') await checkMaximize(cdp, 'codex');
+  if (mode === 'zoom') return;
   await stressDrag(cdp, 'horizontal', 850);
   // Keep a numbered paragraph in the suffix Codex replays at every width.
   await cdp.evaluate(`${panes}[0].surface.setScrollFromBottom(252.5)`);
   await wait(200);
   await stressDrag(cdp, 'horizontalReading', 850);
-  if (horizontalOnly) return;
+  if (mode === 'horizontal') return;
   await cdp.evaluate(`${panes}[0].surface.scrollToBottom()`);
   await wait(200);
   await stressDrag(cdp, 'live', 980);
@@ -901,7 +937,7 @@ async function main() {
   const run = prepareRun({ prefix: 'plug-resize-stress' });
   run.env.PLUG_BACKGROUND_TEST ??= '1';
   const only = process.argv.slice(2);
-  const model = only.includes('--codex') || only.includes('--horizontal') ? http.createServer() : null;
+  const model = only.includes('--codex') || only.includes('--horizontal') || only.includes('--zoom') ? http.createServer() : null;
   let core;
   let host;
   try {
@@ -914,14 +950,14 @@ async function main() {
       label: 'Plug stress shell',
     });
 
-    if (only.some((arg) => !['--history', '--live', '--tui', '--replay', '--codex', '--horizontal'].includes(arg))) {
-      throw new Error('Expected --history, --live, --tui, --replay, --codex or --horizontal');
+    if (only.some((arg) => !['--history', '--live', '--tui', '--replay', '--codex', '--horizontal', '--zoom'].includes(arg))) {
+      throw new Error('Expected --history, --live, --tui, --replay, --codex, --zoom or --horizontal');
     }
     if (!only.length || only.includes('--history')) await runHistoryStress(cdp);
     if (!only.length || only.includes('--live')) await runLiveStress(cdp);
     if (!only.length || only.includes('--tui')) await runTuiStress(cdp);
     if (!only.length || only.includes('--replay')) await runReplayStress(cdp);
-    if (argv) await runCodexStress(cdp, argv, !only.includes('--codex'));
+    if (argv) await runCodexStress(cdp, argv, only.includes('--codex') ? 'all' : only.includes('--horizontal') ? 'horizontal' : 'zoom');
     const pass = Object.values(checks).every((value) => value === true);
     const report = {
       checkedAt: new Date().toISOString(),

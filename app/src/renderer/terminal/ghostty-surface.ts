@@ -88,7 +88,7 @@ type ReadingAnchor = SurfaceScrollAnchor & { replayLines?: string[] };
 function captureReplayContext(core: GhosttyCore, anchor: ReadingAnchor) {
   const row = anchor.resolve()?.row;
   const history = core.getScrollbackCount();
-  if (!row || row >= history || core.usingAltScreen()) return;
+  if (!row || core.usingAltScreen()) return;
   // Include enough following text to distinguish repeated continuation rows.
   const lines = anchor.replayLines ?? readTerminalRows(core, history, 0, history + core.getRows(), {
     start: row, count: 12,
@@ -115,10 +115,12 @@ function beforePossibleReplay(core: GhosttyCore, anchor: ReadingAnchor, data: Ui
 // index, then the closest matching context. Never relocate on blanks alone.
 function findReplayedRow(core: GhosttyCore, row: number, lines: string[]): number | undefined {
   const history = core.getScrollbackCount();
-  const last = history - 1;
+  // Widening a pane can unwrap enough lines to move the reader's
+  // paragraph out of scrollback and into the visible terminal grid.
+  const total = history + core.getRows();
+  const last = total - 1;
   const leading = lines.slice(0, 3);
   if (last < 0 || !leading.some(line => line.trim())) return undefined;
-  const total = history + core.getRows();
   const cache: string[] = [];
   const lineAt = (index: number) => {
     cache[index] ??= readTerminalRows(core, history, 0, total, { start: index, count: 1 }).rows[0]!.text;
@@ -151,7 +153,7 @@ function findReplayedRow(core: GhosttyCore, row: number, lines: string[]): numbe
     let candidate = 0;
     for (let pos = text.indexOf(needle); pos >= 0; pos = text.indexOf(needle, pos + 1)) {
       while (ends[candidate]! <= pos) candidate++;
-      if (candidate >= history) break;
+      if (candidate >= total) break;
       if (best === undefined || Math.abs(candidate - row) < Math.abs(best - row)) best = candidate;
     }
     return best;
@@ -821,7 +823,19 @@ export class GhosttySurface {
       const replayRow = pending.replay && this.core
         ? findReplayedRow(this.core, pending.replay.row, pending.replay.lines)
         : undefined;
-      if (pending.replay && replayRow === undefined) pending.replay = undefined;
+      if (pending.replay && replayRow !== undefined && this.readingAnchor && this.core) {
+        // The old tracker points at row zero after CSI 3 J. Rebind even
+        // when the new row is too low to put at the top until unzoom.
+        const tracked = this.core.trackPosition({ row: replayRow, col: 0 });
+        if (tracked) {
+          this.readingAnchor.dispose();
+          this.readingAnchor = {
+            index: replayRow, offset: this.readingAnchor.offset, replayLines: pending.replay.lines,
+            resolve: () => tracked.resolve(), dispose: () => tracked.dispose(),
+          };
+        }
+      }
+      pending.replay = undefined;
       pending.trackedTop = this.readingAnchor
         ? (this.anchorScrollTop(this.readingAnchor, frame.rowHeight, internal.element, replayRow) ?? 0)
         : null;
@@ -898,7 +912,6 @@ export class GhosttySurface {
           return;
         }
         this.updateReadingPosition(internal, maxScrollTop);
-        if (pending?.replay && this.readingAnchor) this.readingAnchor.replayLines = pending.replay.lines;
         // Under continuous output the next RAF can already see newer core rows.
         // Check readiness at the commit boundary while both layers still agree.
         if (this.coldState === 'gated' && performance.now() - this.firstPaintStartedAt >= 250) {
@@ -1598,7 +1611,7 @@ export class GhosttySurface {
   }
 
   /** Give the manager an independent position while the viewport is clamped. */
-  copyPendingAnchor(): SurfaceScrollAnchor | null {
+  copyPendingAnchor(): ReadingAnchor | null {
     const anchor = this.readingAnchor;
     if (!this.resizeRestore || !anchor || !this.core) return null;
     const position = anchor.resolve();
@@ -1607,6 +1620,7 @@ export class GhosttySurface {
     return {
       index: position.row,
       offset: anchor.offset,
+      replayLines: anchor.replayLines,
       resolve: () => tracked.resolve(),
       dispose: () => tracked.dispose(),
     };
@@ -1617,18 +1631,24 @@ export class GhosttySurface {
    * and eviction, so repeated or blank rows keep their identity and a narrowed wrap does not
    * invalidate the anchor. Returns null at the live end (follow output) or without tracking.
    */
-  createScrollAnchor(): SurfaceScrollAnchor | null {
+  createScrollAnchor(): ReadingAnchor | null {
     if (this.disposed || !this.wt) return null;
     const internal = internalWTerm(this.wt);
     const el = internal.element;
     if (el.scrollHeight - el.clientHeight - el.scrollTop < 5) return null;
-    return this.trackViewportRow(internal);
+    const anchor = this.trackViewportRow(internal);
+    // Zoom remounts the split tree. Keep the original continuation text
+    // even when it now starts in the middle of a wider row.
+    if (anchor && this.readingAnchor?.resolve()?.row === anchor.index) {
+      anchor.replayLines = this.readingAnchor.replayLines;
+    }
+    return anchor;
   }
 
   private trackViewportRow(
     internal: WTermInternal,
     reuse: SurfaceScrollAnchor | null = null,
-  ): SurfaceScrollAnchor | null {
+  ): ReadingAnchor | null {
     const core = this.core;
     const { element, _rowHeight: rowHeight } = internal;
     if (!core || !rowHeight) return null;
@@ -1665,7 +1685,7 @@ export class GhosttySurface {
   restoreViewport(viewport: {
     scrollTop: number;
     scrollback: number;
-    anchor?: SurfaceScrollAnchor | null;
+    anchor?: ReadingAnchor | null;
   }): void {
     if (this.disposed || !this.wt) return;
     const internal = internalWTerm(this.wt);
@@ -1686,6 +1706,7 @@ export class GhosttySurface {
       anchor.dispose();
       // The core reports null when the tracked row was pruned or its screen was replaced.
       this.setScrollTop(top ?? 0);
+      if (top !== null && this.readingAnchor) this.readingAnchor.replayLines = anchor.replayLines;
       return;
     }
     // Core without position tracking: compensate retained rows evicted from the oldest end.
