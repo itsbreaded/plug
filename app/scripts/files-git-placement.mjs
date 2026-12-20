@@ -49,7 +49,9 @@ async function connectPopup() {
 
 async function launch({ enabled = true } = {}) {
   if (host) {
-    await evaluate('void plug.windowClose()');
+    // Let the CDP evaluation return before closing its own target. The quit
+    // marker below verifies that the request actually completed.
+    await evaluate('void setTimeout(() => plug.windowClose(), 50)');
     host.cdp.close();
     const deadline = Date.now() + 10000;
     while (!fs.existsSync(quit) && Date.now() < deadline) await sleep(50);

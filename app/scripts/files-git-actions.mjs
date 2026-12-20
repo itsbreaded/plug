@@ -59,7 +59,7 @@ try {
   await wait("Array.from(" + dialog + ".querySelectorAll('button')).at(-1)===document.activeElement");
   await cdp.key('Escape', 'Escape', 27);
   await wait('!' + dialog);
-  await click('new');
+  await menu('root');
   await typeName('../escape.txt');
   await click('confirm');
   await error('single valid');

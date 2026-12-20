@@ -40,9 +40,15 @@ try {
   await click('quick-open-symbols');
   const input = id => select(id) + "?.querySelector('input')";
   const enter = async (id, text) => {
-    await ev(input(id) + '.focus()');
-    await ev(input(id) + '.select()');
-    await cdp.send('Input.insertText',{text});
+    // A pending focus request from the filter toggle can redirect a later
+    // CDP insert. Target the named input and fire its normal change event.
+    await ev(`{
+      const field = ${input(id)};
+      field.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(text)});
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }`);
+    await wait(input(id) + '?.value === ' + JSON.stringify(text));
   };
   await enter('quick-open-query','inspect');
   await wait(select('quick-file-one.ts:1'));
@@ -169,7 +175,7 @@ try {
   await wait("document.querySelector('[data-markdown]').scrollTop > 100");
   console.log('PASS: Markdown heading navigation');
 } catch(error) {
-  console.error(await host?.cdp.evaluate("document.querySelector('[data-files-git]')?.innerText.slice(-500)"));
+  console.error(await host?.cdp.evaluate("[document.body.innerText.slice(-700), ...Array.from(document.querySelectorAll('input'), el => el.value)]"));
   console.error(host?.getOutput().err.slice(-580));
   throw error;
 } finally {
