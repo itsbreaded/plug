@@ -1,4 +1,7 @@
 export const layerCss = `
+/* Native drag regions swallow the outside press before it reaches the page. */
+.plug-window-drag { -webkit-app-region:drag; }
+body:has(.plug-overlay, :popover-open:not([role=tooltip]), dialog[open], [data-plug-outside-dismiss]) .plug-window-drag { -webkit-app-region:no-drag; }
 .plug-overlay { position:fixed; inset:0; z-index:900; display:flex; align-items:flex-start; justify-content:center; background:var(--plug-scrim); padding:8vh 16px 16px; }
 .plug-overlay.center { align-items:center; padding-top:16px; }
 .plug-modal { width:min(780px, 100%); max-height:84vh; display:flex; flex-direction:column; border-radius:10px; border:1px solid var(--plug-border); background:var(--plug-surface); color:var(--plug-foreground); box-shadow:0 24px 60px var(--plug-shadow); overflow:hidden; }

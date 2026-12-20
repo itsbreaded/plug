@@ -7,7 +7,7 @@ body {
 
 /* A native drag region swallows outside presses. Pass the state through
    the shadow host so detached plugins keep their own dismissal behavior. */
-body:has(:popover-open, [role="menu"], [data-plug-outside-dismiss]) {
+body:has(:popover-open:not([role=tooltip]), [role="menu"]:not([hidden], [popover]), dialog[open], [data-plug-outside-dismiss]) {
   --plug-caption-region: no-drag;
 }
 

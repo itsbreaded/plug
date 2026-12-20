@@ -50,9 +50,7 @@ ${notificationCss}
 .plug-work { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; }
 .plug-topbar { display:flex; align-items:stretch; gap:8px; height:38px; min-height:38px; background:var(--plug-chrome); padding:0 136px 0 8px; -webkit-app-region:no-drag; }
 .plug-topbar .plug-tabs, .plug-topbar button { -webkit-app-region:no-drag; }
-.plug-topbar-drag { flex:1; min-width:8px; align-self:stretch; -webkit-app-region:drag; }
-/* Frameless window drag regions otherwise intercept clicks above HTML menus. */
-.plug-shell:has(.plug-context-menu, .plug-menu:popover-open) .plug-topbar-drag { -webkit-app-region:no-drag; }
+.plug-topbar-drag { flex:1; min-width:8px; align-self:stretch; }
 .plug-tabs { display:flex; align-items:stretch; gap:2px; min-width:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
 .plug-tabs::-webkit-scrollbar { display:none; }
 .plug-tab { display:flex; align-items:center; gap:6px; padding:0 8px 0 10px; min-width:120px; max-width:220px; border:none; border-top:2px solid transparent; border-bottom:2px solid transparent; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:12px; white-space:nowrap; user-select:none; }
@@ -4714,7 +4712,7 @@ export default function createLayout(api) {
           <${TabBar} active=${active} onRenameTab=${openRenameTab}
             selectedPlugin=${selectedPlugin}
             revealTab=${() => { setSelectedView(null); if (expanded || narrow) closeDock(); }} />
-          <div className="plug-topbar-drag" aria-hidden="true" />
+          <div className="plug-topbar-drag plug-window-drag" aria-hidden="true" />
           <${WorkspaceTools} detached=${detached} views=${[...tools.filter(view => view !== searchTool), ...pluginTabs]} selected=${dock || selectedPlugin}
             open=${openTool} />
           <div className="plug-status-right">${api.renderPluginPanels('status.right')}</div>

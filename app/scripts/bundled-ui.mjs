@@ -69,6 +69,25 @@ try {
     await wait("api.getState().themeId === '" + name + "'");
     await sleep(120);
   };
+  const clickTitle = async () => {
+    const region = "q('.plug-window-drag')";
+    const drag = "getComputedStyle(" + region + ").getPropertyValue('-webkit-app-region')";
+    await wait(drag + "==='no-drag'");
+    const {x,y} = await ev("(()=>{const r=" + region + ".getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+    for (const type of ['mousePressed','mouseReleased']) {
+      await cdp.send('Input.dispatchMouseEvent', { type, x, y, button:'left', clickCount:1 });
+    }
+    await wait(drag + "==='drag'");
+  };
+  const checkOverlays = async () => {
+    for (const name of ['settings','palette']) {
+      await ev("api.openOverlay('" + name + "')");
+      await wait("q('.plug-overlay')");
+      await clickTitle();
+      await wait("!q('.plug-overlay')");
+    }
+  };
+  await checkOverlays();
   const references = {};
   const themes = ['light','dark','plum'];
   const widths = [1280,680];
@@ -138,6 +157,10 @@ try {
   await wait("f('panel-settings')?.contains(document.activeElement)");
   await cdp.key('Escape','Escape',27);
   await wait("f('workspace-settings')===document.activeElement && !f('panel-settings')");
+  await click('workspace-settings');
+  await wait("f('panel-settings')");
+  await clickTitle();
+  await wait("!f('panel-settings')");
   await click('branch-toggle');
   await wait("f('branch-search')?.contains(document.activeElement)");
   await cdp.send('Input.insertText', { text:'-invalid' });
@@ -171,7 +194,7 @@ try {
     }
     await wait(captionRegion + "==='drag'");
   };
-  for (const [button, menu] of [['bookmark-list','bookmark-menu'], ['branch-toggle','branch-menu']]) {
+  for (const [button, menu] of [['workspace-settings','panel-settings'], ['bookmark-list','bookmark-menu'], ['branch-toggle','branch-menu']]) {
     await wait("f('" + button + "', guest.document)");
     await ev("f('" + button + "', guest.document).click()");
     await wait("f('" + menu + "', guest.document)");
@@ -296,8 +319,11 @@ try {
     assert.equal(await ev("getComputedStyle(q('[data-recovery-kit] button')).padding"), '3px 8px');
   }
   await capture(cdp,'bare',1280);
+  await wait("q('#jira-prefix:enabled')");
   await ev("window.jiraInput=q('#jira-prefix'); jiraInput.focus(); true");
+  await wait("document.activeElement===jiraInput");
   await cdp.send('Input.insertText',{text:'TEST'});
+  await wait("jiraInput.value==='TEST'");
   await ev("api.reloadPlugin('files-git')");
   await wait("f('workspace-explorer')");
   await ev("api.toggleMod('plugin','files-git')");
@@ -332,6 +358,7 @@ try {
   }
   await ev("drag('pointerdown'); api.setSettings({layout:'minimal'})");
   await wait("q('.plug-minimal')");
+  await checkOverlays();
   await ev("window.dispatchEvent(new PointerEvent('pointerup',{pointerId:7})); api.openOverlay('palette')");
   await wait("q('.plug-minimal-palette input')===document.activeElement");
   for (const key of ['ArrowDown', 'Enter', 'Escape']) {

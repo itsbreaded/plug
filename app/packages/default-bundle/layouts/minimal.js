@@ -10,7 +10,7 @@ ${paletteCss}
 .plug-minimal { display:flex; flex-direction:column; flex:1; min-height:0; background:var(--plug-background); color:var(--plug-foreground); }
 .plug-minimal-bar { display:flex; align-items:center; gap:6px; height:38px; min-height:38px; padding:0 136px 0 8px; background:var(--plug-chrome); overflow-x:auto; overflow-y:hidden; scrollbar-width:none; -webkit-app-region:no-drag; }
 .plug-minimal-bar button { -webkit-app-region:no-drag; }
-.plug-minimal-drag { flex:1; min-width:8px; align-self:stretch; -webkit-app-region:drag; }
+.plug-minimal-drag { flex:1; min-width:8px; align-self:stretch; }
 .plug-minimal-bar::-webkit-scrollbar { display:none; }
  .plug-minimal-title { display:inline-flex; align-items:center; font-size:12px; font-weight:600; margin-right:6px; white-space:nowrap; }
  .plug-minimal-logo { width:16px; height:16px; border-radius:4px; margin-right:6px; display:block; object-fit:cover; }
@@ -58,7 +58,7 @@ export default function createLayout(api) {
           onClick=${() => api.selectTab(spaceEntry.key, tab.tab.id)}
         >${tab.tab.name || `tab ${idx + 1}`}<//>`)}
         ${spaceEntry ? html`<${Button} variant="ghost small" className="plug-minimal-tab" title="New tab" onClick=${() => void api.tabNew(spaceEntry.key, spaceEntry.machine)}>＋<//>` : null}
-        <div className="plug-minimal-drag" aria-hidden="true" />
+        <div className="plug-minimal-drag plug-window-drag" aria-hidden="true" />
         <${Button} variant="ghost small" className="plug-minimal-tab" title="Switch to the full default shell" onClick=${() => void api.setSettings({ layout: 'default' })}>Default shell<//>
       </div>
       <div className="plug-minimal-body">
