@@ -17,26 +17,10 @@ const popupManagerMethods = {
   popupPlacement(kind) {
     const zoom = settings()?.zoom || 1;
     const panelWidth = (this.size?.width ?? 0) / zoom;
-    // The compact "..." menu is 210 wide; placing it as a 360 card pushed its
-    // keyboard-open position off the control it belongs to.
-    const width = kind === "more" ? 210
-      : kind === "repo-menu" ? 240
-      : panelWidth ? Math.min(360, Math.max(220, panelWidth - 16)) : 360;
-    if (kind === "repo-menu") {
-      const width = Math.min(168, Math.max(120, panelWidth - 16));
-      const anchor = this.repoMenuAnchor;
-      if (!anchor) {
-        // Keyboard open (Shift+F10): just below the 28 px strip.
-        return { left: 8, top: 34 + 28 + 4, width };
-      }
-      const panelHeight = (this.size?.height ?? 0) / (settings().zoom || 1);
-      const left = Math.min(Math.max(8, anchor.left + 2), Math.max(8, panelWidth - width - 8));
-      const top = Math.max(8, Math.min(anchor.top + 2, Math.max(8, panelHeight - 84)));
-      return { left, top, width };
-    }
+    const width = panelWidth ? Math.min(360, Math.max(220, panelWidth - 16)) : 360;
     if (kind === "directory") {
       if (this.directoryAnchor === "add") {
-        // Adding from the strip or the Repositories list is not the path
+        // Adding from the strip is not the path
         // chip's dropdown: give it the panel's width, below the strip.
         return { left: Math.max(8, panelWidth - width - 8), top: 68, width };
       }

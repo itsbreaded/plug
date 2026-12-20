@@ -32,6 +32,38 @@ export function layers(React) {
   const Menu = element('div', 'plug-menu');
   const MenuItem = element('button', 'plug-menu-item');
 
+  // The caller owns the open state so an action can hand off to a second popup.
+  function ActionMenu({ label, anchor, place, onDismiss, children, ...props }) {
+    const ref = React.useRef(null);
+    const dismiss = React.useRef(onDismiss);
+    dismiss.current = onDismiss;
+    React.useLayoutEffect(() => {
+      const menu = ref.current;
+      const win = menu.ownerDocument.defaultView;
+      menu.showPopover();
+      const stop = place(menu, anchor);
+      (menu.querySelector('button:enabled') || menu).focus({ preventScroll:true });
+      const close = () => dismiss.current();
+      win.addEventListener('blur', close);
+      return () => {
+        win.removeEventListener('blur', close);
+        stop();
+        if (menu.matches(':popover-open')) menu.hidePopover();
+      };
+    }, [anchor, place]);
+    return React.createElement(Menu, {
+      ref, role:'menu', 'aria-label':label, tabIndex:-1, popover:'manual',
+      onMouseDown:event => event.stopPropagation(), onWheel:event => event.stopPropagation(),
+      onKeyDown:event => {
+        if (event.key !== 'Escape' && event.key !== 'Tab') return menuKey(event);
+        event.preventDefault();
+        event.stopPropagation();
+        onDismiss();
+      }, ...props,
+    }, React.Children.map(children, item =>
+      item?.type === MenuItem ? React.cloneElement(item, { role:'menuitem', type:'button' }) : item));
+  }
+
   function Dropdown({ label, title = label, triggerLabel = label, triggerClass, className, icon, children }) {
     const id = React.useId();
     const trigger = React.useRef(null);
@@ -95,7 +127,7 @@ export function layers(React) {
         },
       }, children));
   }
-  const ui = { Dialog: element('dialog', 'plug-dialog'), Menu, MenuItem, Dropdown };
+  const ui = { ActionMenu, Dialog: element('dialog', 'plug-dialog'), Menu, MenuItem, Dropdown };
   instances.set(React, ui);
   return ui;
 }

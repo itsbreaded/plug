@@ -1,4 +1,4 @@
-import { treeKey } from '../../generated/bundled-ui.js';
+import { treeKey, treeFocus } from '../../generated/bundled-ui.js';
 import { directoryListing } from './directory-list.js';
 import { fileActions } from './explorer-actions.js';
 
@@ -302,6 +302,7 @@ export default function create(plugBindings) {
       this.hoverRows = hoverOn !== false;
       const rows = this.rows();
       const open = this.state.selected;
+      const focus = treeFocus('fg-explorer', this.state.cursor);
       const context = this.context;
       const actions = (row, position, cx) => {
         if (!context?.cwd || this.context !== context) return;
@@ -382,7 +383,7 @@ export default function create(plugBindings) {
                       {
                         'data-files-id': 'explorer-keyboard-tree',
                         tabIndex: 0,
-                        'aria-label': 'Explorer files',
+                        'aria-label': 'Explorer files', ...focus.container,
                         onKeyDown: UI.bind((event, cx) => this.key(event, cx)),
                         ref: UI.attach(this.listFocus),
                         style: { width: '100%', height: '100%' },
@@ -401,6 +402,7 @@ export default function create(plugBindings) {
                             const child = UI.when(
                               UI.h('div', {
                                 'data-files-id': `explorer-${row.path}`,
+                                ...focus.item(row.path, row.depth, row.dir ? this.state.expanded.has(row.path) : undefined),
                                 onContextMenu: (event) => {
                                   event.preventDefault();
                                   event.stopPropagation();

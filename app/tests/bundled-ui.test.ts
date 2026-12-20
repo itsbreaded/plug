@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import * as React from 'react';
 import { forms } from '../bundled-ui/forms.js';
 import { layers, menuKey } from '../bundled-ui/layers.js';
-import { pickerStyle, searchPicker, treeKey } from '../bundled-ui/navigation.js';
+import { moveIndex, pickerInput, pickerStyle, searchPicker, treeFocus, treeKey } from '../bundled-ui/navigation.js';
 import { attach, target } from '../bundled-ui/viewport.js';
 
 it('keeps inputs and native dialogs mounted when a consumer rerenders', () => {
@@ -17,6 +17,19 @@ it('keeps inputs and native dialogs mounted when a consumer rerenders', () => {
   expect(event.preventDefault).not.toHaveBeenCalled();
   button.props.onKeyDown({ ...event, repeat: true });
   expect(event.preventDefault).toHaveBeenCalledOnce();
+});
+
+it('keeps a single active picker option and skips non-selectable group headings', () => {
+  const entry = (i: number) => i === 1 || i === 3;
+  expect(moveIndex(-1, 'down', 4, entry)).toBe(1);
+  expect(moveIndex(1, 'up', 4, entry)).toBe(3);
+  expect(moveIndex(1, 'down', 4, () => false)).toBe(-1);
+  expect(pickerInput('branches', 3, 4)['aria-activedescendant']).toBe('branches-3');
+  expect(pickerInput('branches', 3, 0)['aria-activedescendant']).toBeUndefined();
+  const tree = treeFocus('files', 'dir name');
+  expect(tree.item('dir name', 0, false)).toMatchObject({
+    id: tree.container['aria-activedescendant'], 'aria-selected': true, 'aria-expanded': false, 'aria-level': 1,
+  });
 });
 
 it('uses the owning document and skips disabled menu commands', () => {

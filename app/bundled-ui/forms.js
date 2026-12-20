@@ -21,7 +21,16 @@ export function forms(React) {
       className: ['plug-btn', variant, icon && 'plug-square', className].filter(Boolean).join(' '),
     });
   }
-  const ui = { Field, Select, SettingsRow, Button };
+  function SegmentedControl({ label, options, value, onChange, compact, ...props }) {
+    return React.createElement('div', { role:'group', 'aria-label':label,
+      className:'plug-segments' + (compact ? ' compact' : ''), ...props },
+      options.map(({ value: id, label: text, ...attributes }) => React.createElement(Button, {
+        key:String(id), 'aria-pressed':id === value, onClick:() => {
+          if (id !== value) onChange(id);
+        }, ...attributes,
+      }, text)));
+  }
+  const ui = { Field, Select, SettingsRow, Button, SegmentedControl };
   instances.set(React, ui);
   return ui;
 }
@@ -68,5 +77,14 @@ export const formCss = `
 :is(.plug-btn.plug-square,.plug-icon-btn) { width:26px; height:26px; padding:0; }
 .plug-btn.danger:enabled:hover { background:color-mix(in srgb,var(--plug-danger) 13%,transparent); color:var(--plug-danger); }
 .plug-btn.ghost.danger { border-color:transparent; }
+.plug-btn.bare { padding:0; gap:0; border:0; font:inherit; text-align:inherit; justify-content:flex-start; background:transparent; color:inherit; }
+.plug-segments { display:flex; min-width:0; }
+.plug-segments .plug-btn { flex:1; padding-inline:4px; border-radius:0; }
+.plug-segments .plug-btn:first-child { border-radius:6px 0 0 6px; }
+.plug-segments .plug-btn:last-child { border-radius:0 6px 6px 0; }
+.plug-segments.compact { flex:1; padding:2px; gap:2px; border-radius:7px; background:var(--plug-surface); }
+.plug-segments.compact .plug-btn { display:block; height:24px; overflow:hidden; text-overflow:ellipsis; border:0; border-radius:5px; font-size:10.5px; padding:0 3px; }
+.plug-segments.compact .plug-btn:not([aria-pressed=true]):not(:hover) { background:transparent; color:var(--plug-muted); }
+.plug-segments.compact .plug-btn[aria-pressed=true] { font-weight:600; }
 .plug-input.compact { height:27px; padding:0 6px; }
 `;

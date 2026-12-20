@@ -75,6 +75,23 @@ export function viewport(React, { Group, Panel, Separator, useVirtualizer }, inv
       spacer(virtual.getTotalSize() - (items.at(-1)?.end ?? 0)));
   }
 
+  // Keep keyboard focus in the search field. Only the active option is selected.
+  function PickerList({ id, label, items, selected, choose, render, rowKey, selectable, ...props }) {
+    return h(VirtualList, { ...props, id, role:'listbox', 'aria-label':label, count:items.length,
+      rowKey:i => rowKey(items[i], i),
+      build:({ start, end }) => items.slice(start, end).map((item, offset) => {
+        const i = start + offset;
+        const row = render(item, i);
+        if (selectable && !selectable(item)) return cloneElement(row, { role:'presentation' });
+        return cloneElement(row, {
+          id:id + '-' + i, role:'option', 'aria-selected':selected === i,
+          onMouseDown:event => event.preventDefault(),
+          onClick:event => invoke(choose, item, event),
+        });
+      }),
+    });
+  }
+
   function Split({ id, width, list, detail }) {
     const panelRef = useRef(null);
     // A new default during a drag makes the group recompute its constraints.
@@ -92,7 +109,7 @@ export function viewport(React, { Group, Panel, Separator, useVirtualizer }, inv
     return h(Split, { key: id, id, width, list, detail });
   }
 
-  return { VirtualList, split };
+  return { VirtualList, PickerList, split };
 }
 
 export const dividerCss = `

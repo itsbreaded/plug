@@ -20,22 +20,17 @@ export const styles = `
   color:var(--plug-foreground); box-shadow:0 8px 26px var(--plug-shadow); font-size:13px;
 }
 @scope ([data-files-git]) {
-.fg-settings :is(header, footer, .fg-row, .fg-actions, .fg-choice) { display:flex; align-items:center; gap:6px; }
+.fg-settings :is(header, .fg-row, .fg-actions) { display:flex; align-items:center; gap:6px; }
 .fg-settings :is(header, .fg-row) { justify-content:space-between; }
-.fg-settings :is(header, footer, section) { padding:11px 14px; }
-.fg-settings :is(footer, section) { border-top:1px solid var(--plug-border); }
+.fg-settings :is(header, section) { padding:11px 14px; }
+.fg-settings section { border-top:1px solid var(--plug-border); }
 .fg-settings section { display:grid; gap:9px; }
-.fg-settings footer { flex-wrap:wrap; gap:10px; }
 .fg-settings small { font-size:11px; line-height:1.5; color:var(--plug-muted); overflow-wrap:anywhere; user-select:text; }
-.fg-settings :is(select, .fg-choice) { width:140px; max-width:100%; }
+.fg-settings :is(select, .plug-segments) { width:140px; max-width:100%; }
 .fg-settings .plug-appearance-row { padding:0; min-height:0; border:0; }
-.fg-settings .fg-choice { gap:0; }
-.fg-settings .fg-choice button { flex:1; padding-inline:4px; }
-.fg-settings .fg-choice button:first-child { border-radius:6px 0 0 6px; }
-.fg-settings .fg-choice button:last-child { border-radius:0 6px 6px 0; }
 @container (max-width:320px) {
   .fg-settings .fg-row { flex-direction:column; align-items:stretch; }
-  .fg-settings :is(select, .fg-choice) { width:100%; }
+  .fg-settings :is(select, .plug-segments) { width:100%; }
 }
 }
 @keyframes files-spin { to { transform: rotate(360deg); } }

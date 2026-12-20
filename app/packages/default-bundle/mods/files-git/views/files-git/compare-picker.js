@@ -105,24 +105,22 @@ export default function create(plugBindings) {
     options(palette, picker) {
       const { matches } = picker;
       return UI.h('div', {
-        'data-files-id': 'compare-ref-options', role: 'listbox', id: this.listId(), 'aria-label': 'Git refs',
+        'data-files-id': 'compare-ref-options',
         onMouseDown: event => event.preventDefault(),
         onWheel: event => event.stopPropagation(),
         style: { ...pickerStyle(palette, { left: 46, top: 'calc(100% + 4px)' }, 'min(240px, 35vh)'),
           right: 0, zIndex: 1, padding: 4 },
-      }, UI.h(UI.VirtualList, {
-        count: matches.length, ref: UI.attach(this.scroll), height: 25,
+      }, UI.h(UI.PickerList, {
+        id: this.listId(), label: 'Git refs', items: matches, selected: this.selected, choose: picker.choose, ref: UI.attach(this.scroll), height: 25,
         style: { height: matches.length * 25, flexShrink: 1, minHeight: 0 },
-        rowKey: i => matches[i].value,
-        build: ({ start, end }) => matches.slice(start, end).map((ref, i) =>
-          UI.h('div', {
-            ...picker.option(start + i), id: this.listId() + '-' + (start + i),
+        rowKey: ref => ref.value,
+        render: (ref, index) => UI.h('div', {
             'data-files-id': 'ref-' + ref.value, title: ref.value,
             style: { lineHeight: '25px', paddingInline: 8, borderRadius: 4, whiteSpace: 'nowrap',
               textOverflow: 'ellipsis', overflow: 'hidden', cursor: 'pointer',
-              background: start + i === this.selected ? palette.selected : 'transparent',
+              background: index === this.selected ? palette.selected : 'transparent',
               '--fg-hover-background': palette.hover },
-          }, ref.name)),
+          }, ref.name),
       }));
     }
 
@@ -169,12 +167,8 @@ export default function create(plugBindings) {
             },
             UI.h('div', { style: { width: 42, color: palette.dim } }, label),
             field('compare-' + name, this[name], palette, {
-              'aria-label': label, role: 'combobox',
-              'aria-expanded': this.endpoint === name && !!matches.length,
-              ...(this.endpoint === name && matches.length && {
-                'aria-controls': this.listId(),
-                'aria-activedescendant': this.selected < 0 ? undefined : this.listId() + '-' + this.selected,
-              }),
+              'aria-label': label,
+              ...plugBindings.widgets.pickerInput(this.listId(), this.selected, this.endpoint === name ? matches.length : 0),
               onClick: UI.bind((_e, cx) => this.open(name, cx)),
             }),
             this.ref(name) === 'HEAD' && state.snapshot?.branch &&

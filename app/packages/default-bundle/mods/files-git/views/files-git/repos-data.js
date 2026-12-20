@@ -109,17 +109,6 @@ function forgetReason(root, { activeRoot, paneCwds, pinnedCwds, draftPaths } = {
   return null;
 }
 
-// Strip segments that fit, always keeping the active one on screen.
-function visibleRoots(roots, activeRoot, max) {
-  const list = roots ?? [];
-  if (list.length <= max) return [...list];
-  const activeId = activeRoot ? rootId(activeRoot) : null;
-  const head = list.slice(0, Math.max(0, max));
-  if (!activeId || head.some(root => rootId(root) === activeId)) return head;
-  const active = list.find(root => rootId(root) === activeId);
-  return active ? [active, ...head.slice(0, Math.max(0, max - 1))] : head;
-}
-
 function changeCounts(source) {
   const staged = source?.staged?.length ?? 0;
   const changes = source?.changes?.length ?? 0;
@@ -127,5 +116,5 @@ function changeCounts(source) {
   return { staged, changes, conflicts, changed: staged + changes + conflicts };
 }
 
-return { ROOTS_LIMIT: ROOTS_LIMIT, rootsKey: rootsKey, rootId: rootId, rootElementId: rootElementId, mergeRoots: mergeRoots, removeRoot: removeRoot, containingRoot: containingRoot, rootLabels: rootLabels, followRoot: followRoot, forgetReason: forgetReason, visibleRoots: visibleRoots, changeCounts: changeCounts };
+return { ROOTS_LIMIT: ROOTS_LIMIT, rootsKey: rootsKey, rootId: rootId, rootElementId: rootElementId, mergeRoots: mergeRoots, removeRoot: removeRoot, containingRoot: containingRoot, rootLabels: rootLabels, followRoot: followRoot, forgetReason: forgetReason, changeCounts: changeCounts };
 }

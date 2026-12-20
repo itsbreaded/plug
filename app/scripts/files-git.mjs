@@ -44,6 +44,7 @@ try {
   const entry = join(run.runDir, 'files-picker.cjs');
   const picked = join(run.workDir, 'cards-' + 'long-'.repeat(16));
   const plain = join(run.runDir, 'plain-folder');
+  const extraFolders = Array.from({length:4}, (_, i) => 'long-directory-for-scrolling-' + i);
   run.env.GIT_CEILING_DIRECTORIES = run.runDir;
   const pickerOwners = join(run.runDir, 'picker-owners');
   const owners = () => fs.existsSync(pickerOwners) ? fs.readFileSync(pickerOwners, 'utf8').trim().split('\n') : [];
@@ -59,10 +60,12 @@ try {
             require('node:fs').appendFileSync(${JSON.stringify(visibility)}, child.id + ':' + event + '\\n'));
         });
       });
+      const extra = ${JSON.stringify(extraFolders.map(name => join(run.runDir, name)))};
       let first = true;
       require('electron').dialog.showOpenDialog = async owner => {
         require('node:fs').appendFileSync(${JSON.stringify(pickerOwners)}, (frames.get(owner) ?? 'main') + '\\n');
         if (first) { first = false; return { canceled: false, filePaths: [${JSON.stringify(picked)}] }; }
+        if (extra.length && require('node:fs').existsSync(extra[0])) return { canceled:false, filePaths:[extra.shift()] };
         if (require('node:fs').existsSync(${JSON.stringify(plain)})) return { canceled: false, filePaths: [${JSON.stringify(plain)}] };
         return { canceled: true, filePaths: [] };
       };
@@ -331,7 +334,9 @@ try {
   await wait('window.filesChild.closed');
   await wait("document.querySelector('.wterm')?.textContent.includes('files-ready')");
   await click('source-list-back');
-  await click('mode-History');
+  await cdp.evaluate(select('mode-History') + '.focus()');
+  await cdp.key('Enter','Enter',13,{ text:'\r' });
+  await wait(select('mode-History') + "?.getAttribute('aria-pressed')==='true'");
   await wait(tree + "?.textContent.includes('Icons')");
   await click('mode-Working Tree');
   await wait(select('source-unpushed'));
@@ -344,15 +349,18 @@ try {
   await wait(folderIcon);
   const pickerRect = () => cdp.evaluate(row + '.getBoundingClientRect().toJSON()');
   const initialRow = await pickerRect();
-  for (const [trigger, menu] of [['repo-strip-more', 'panel-repositories'], ['more-bookmarks', 'bookmark-menu']]) {
-    if (trigger === 'more-bookmarks') await click('workspace-more');
-    await click(trigger);
-    await wait(select(menu));
-    assert.deepEqual(await pickerRect(), initialRow);
-    await cdp.evaluate(select('panel-popup-backdrop') + "?.dispatchEvent(new MouseEvent('mousedown', {bubbles:true}))");
-    await wait('!' + select(menu));
-  }
-  console.log('PASS: Directories and Bookmarks overlay Explorer without shifting rows');
+  await click('workspace-more');
+  await wait(select('panel-more') + "?.matches('.plug-menu:popover-open')");
+  await cdp.key('End', 'End', 35);
+  await wait(select('more-settings') + '===document.activeElement');
+  await cdp.key('Home', 'Home', 36);
+  await wait(select('more-bookmarks') + '===document.activeElement');
+  await cdp.key('Enter','Enter',13,{ text:'\r' });
+  await wait(select('bookmark-menu'));
+  assert.deepEqual(await pickerRect(), initialRow);
+  await cdp.evaluate(select('panel-popup-backdrop') + "?.dispatchEvent(new MouseEvent('mousedown', {bubbles:true}))");
+  await wait('!' + select('bookmark-menu'));
+  console.log('PASS: shared More menu and Bookmarks overlay Explorer without shifting rows');
   await click('explorer-assets');
   await click('explorer-assets/icons');
   await wait(select('explorer-assets/icons/000.txt'));
@@ -735,8 +743,7 @@ try {
         return [x,y,width,height];
       });
     };
-    window.folderChip=label=>[...document.querySelectorAll('[data-files-id="repo-strip"] [role=button]')].find(el=>el.textContent===label);
-    window.switchFolder=label=>folderChip(label).click();
+    window.folderChip=label=>[...document.querySelectorAll('[data-files-id="repo-strip"] button')].find(el=>el.textContent===label);
     true`);
     const before = await cdp.evaluate('headerPositions()');
     assert.equal(before[1][0] - (before[0][0] + before[0][2]), 4);
@@ -752,21 +759,50 @@ try {
     };
     const menu = select('panel-repo-menu');
     await rightClick("folderChip('plain-folder')");
-    await wait(menu + '===document.activeElement');
+    await wait(select('repo-menu-close') + '===document.activeElement');
+    assert.ok(await cdp.evaluate(menu + ".matches('.plug-menu:popover-open')"));
     assert.equal(await cdp.evaluate(menu + '.textContent'), 'Close directory');
     await cdp.screenshot(join(run.screensDir,'directory-menu.png'));
     await cdp.key('Escape','Escape',27);
     await wait('!' + menu);
     await rightClick(select('workspace-directory'));
     assert.equal(await cdp.evaluate('!!' + menu),false);
-    await cdp.evaluate("switchFolder('work')");
+    await cdp.evaluate("folderChip('work').focus()");
+    await cdp.key('F10','F10',121,{modifiers:8,shiftKey:true});
+    await wait(menu);
+    await cdp.key('Escape','Escape',27);
+    await wait("document.activeElement===folderChip('work')");
+    await cdp.key('Enter','Enter',13,{ text:'\r' });
     await wait(select('branch-toggle') + "?.textContent.includes('work')");
     assert.deepEqual(await cdp.evaluate('headerPositions()'),before);
     await cdp.screenshot(join(run.screensDir,'with-git.png'));
-    await cdp.evaluate("switchFolder('plain-folder')");
+    await cdp.evaluate("folderChip('work').focus()");
+    await cdp.key('ArrowRight','ArrowRight',39);
+    await wait("document.activeElement===folderChip('plain-folder')");
+    await cdp.key(' ','Space',32);
     await wait(status + "?.textContent==='No Git'");
     assert.deepEqual(await cdp.evaluate('headerPositions()'),before);
-    await cdp.evaluate("switchFolder('work')");
+    await rightClick("folderChip('plain-folder')");
+    await wait(select('repo-menu-close') + '===document.activeElement');
+    await cdp.key('Enter','Enter',13,{ text:'\r' });
+    await wait("!folderChip('plain-folder')");
+    assert.ok(fs.existsSync(plain));
+    await wait(select('branch-toggle'));
+    await rightClick("folderChip('work')");
+    await wait(select('repo-menu-close') + '?.disabled');
+    await cdp.key('Escape','Escape',27);
+    await wait('!' + menu);
+    for (const folder of extraFolders) {
+      fs.mkdirSync(join(run.runDir, folder));
+      await click('repo-strip-add');
+      await wait("folderChip('" + folder + "')?.getAttribute('aria-current')==='true'");
+    }
+    const strip = select('repo-strip') + ".querySelector('.plug-scroll-strip')";
+    await wait(strip + '.scrollWidth > ' + strip + '.clientWidth && ' + strip + '.scrollLeft > 0');
+    await cdp.evaluate(strip + ".querySelector('[aria-current=true]').focus()");
+    await cdp.key('Home','Home',36);
+    await wait("document.activeElement===folderChip('work') && " + strip + '.scrollLeft===0');
+    await cdp.key('Enter','Enter',13,{ text:'\r' });
     await wait(select('branch-toggle'));
     await click('workspace-expand');
     console.log('PASS: stable toolbar when switching Git and plain directories');

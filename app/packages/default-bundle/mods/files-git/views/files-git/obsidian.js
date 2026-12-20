@@ -760,6 +760,7 @@ export default function create(plugBindings) {
         UI.when(
           UI.h('div', {
             'data-files-id': `obsidian-${card.path}`,
+            role: 'option', id: 'fg-card-' + index, 'aria-selected': card.path === this.selected,
             style: {
               display: 'flex',
               height: ROW_HEIGHT,
@@ -945,7 +946,8 @@ export default function create(plugBindings) {
               {
                 'data-files-id': 'obsidian-list',
                 tabIndex: 0,
-                'aria-label': 'Markdown cards',
+                'aria-label': 'Markdown cards', role: 'listbox',
+                'aria-activedescendant': rows[this.cursor] ? 'fg-card-' + this.cursor : undefined,
                 onKeyDown: UI.bind((event, task) => this.key(event, task)),
                 ref: UI.attach(this.listFocus),
                 style: { width: '100%', height: '100%', minHeight: 0 },

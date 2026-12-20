@@ -1,9 +1,16 @@
 import { forms } from './forms.js';
 
-export function moveIndex(index, key, length) {
-  if (!length) return -1;
-  if (key === 'down') return index < 0 ? 0 : (index + 1) % length;
-  return index < 0 ? length - 1 : (index + length - 1) % length;
+export function moveIndex(index, key, length, selectable) {
+  for (let checked = 0; checked < length; checked++) {
+    index = key === 'down' ? (index + 1) % length : index < 0 ? length - 1 : (index + length - 1) % length;
+    if (!selectable || selectable(index)) return index;
+  }
+  return -1;
+}
+
+export function pickerInput(id, index, count) {
+  return { role:'combobox', 'aria-expanded':count > 0, 'aria-controls':count ? id : undefined,
+    'aria-activedescendant':index >= 0 && index < count ? id + '-' + index : undefined };
 }
 
 // Headless so a virtual viewport and a short native list share keyboard and pointer behavior.
@@ -21,7 +28,7 @@ export function searchPicker({ items, query = '', text, index, move, choose, clo
     return true;
   }
   return {
-    matches, key,
+    matches, key, choose,
     onKeyDown(event) {
       if (event.nativeEvent?.isComposing || !key(event.key.toLowerCase().replace(/^arrow/, ''))) return;
       event.preventDefault();
@@ -45,8 +52,17 @@ export function pickerStyle(palette, { left, top, width, position = 'absolute' }
 }
 
 
-// Rows are flattened by the consumer. Keep scroll offsets in the original list,
-// including loading, error and separator rows that cannot receive the cursor.
+// The tree owns focus, including when a virtualized row is recycled.
+export function treeFocus(prefix, cursor) {
+  const id = key => key == null ? undefined : prefix + '-' + encodeURIComponent(key);
+  return {
+    container: { role:'tree', 'aria-activedescendant':id(cursor) },
+    item: (key, depth, expanded) => ({ role:'treeitem', id:id(key), 'aria-selected':key === cursor,
+      'aria-level':depth + 1, 'aria-expanded':expanded }),
+  };
+}
+
+// Preserve the original scroll indices of the flattened tree when skipping separators.
 export function treeKey(key, { rows, cursor, id, parent, expanded, open, move, selectable }) {
   const items = rows.filter(selectable);
   const index = items.findIndex(row => id(row) === cursor);
@@ -77,9 +93,35 @@ export function navigation(React) {
     return h(Button, { variant: 'ghost', className: 'plug-breadcrumb', ...props },
       path.length ? path.join('  /  ') : fallback);
   }
-  return { Toolbar, Breadcrumb };
+  function ScrollStrip({ children, active, label, ...props }) {
+    const ref = React.useRef(null);
+    React.useLayoutEffect(() => {
+      const strip = ref.current;
+      const reveal = () => strip.querySelector('[aria-current=true]')?.scrollIntoView({ block:'nearest', inline:'nearest' });
+      const observer = new strip.ownerDocument.defaultView.ResizeObserver(reveal);
+      observer.observe(strip);
+      reveal();
+      return () => observer.disconnect();
+    }, [active]);
+    return h('div', { ref, role:'group', 'aria-label':label, className:'plug-scroll-strip', ...props,
+      onWheel: event => {
+        if (!event.deltaX && !event.ctrlKey) ref.current.scrollLeft += event.deltaY;
+      },
+      onKeyDown: event => {
+        const buttons = [...ref.current.querySelectorAll('button:enabled')];
+        const index = buttons.indexOf(event.target);
+        const next = { ArrowLeft:index-1, ArrowRight:index+1, Home:0, End:buttons.length-1 }[event.key];
+        if (next === undefined || index < 0) return;
+        event.stopPropagation();
+        event.preventDefault();
+        buttons[Math.max(0, Math.min(next, buttons.length-1))]?.focus();
+      },
+    }, children);
+  }
+  return { Toolbar, Breadcrumb, ScrollStrip };
 }
 
 export const navigationCss = `
+.plug-scroll-strip { display:flex; min-width:0; gap:4px; align-items:center; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; }
 .plug-btn.plug-breadcrumb { display:block; overflow:hidden; text-overflow:ellipsis; text-align:left; font-size:11px; padding:2px 9px; }
 `;

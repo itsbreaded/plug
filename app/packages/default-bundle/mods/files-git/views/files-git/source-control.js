@@ -1,4 +1,4 @@
-import { treeKey } from '../../generated/bundled-ui.js';
+import { treeKey, treeFocus } from '../../generated/bundled-ui.js';
 export default function create(plugBindings) {
   const UI = plugBindings.ui;
 
@@ -496,9 +496,11 @@ export default function create(plugBindings) {
 
     row(item, palette) {
       const { state } = this;
+      const position = treeFocus('fg-source', this.cursor).item(item.id, item.depth ?? 0,
+        item.header || item.folder ? !state.closed.has(item.id) : undefined);
       const highlighted = this.cursor === item.id;
       const row = UI.h('div', {
-        'data-files-id': `source-${item.id}`,
+        ...position, 'data-files-id': `source-${item.id}`,
         style: {
           display: 'flex',
           height: ROW_HEIGHT,
@@ -518,7 +520,7 @@ export default function create(plugBindings) {
         return UI.decorate(
           UI.when(
             UI.h('div', {
-              'data-files-id': `source-${item.id}`,
+              ...position, 'data-files-id': `source-${item.id}`,
               style: {
                 display: 'flex',
                 flexDirection: 'column',
@@ -857,19 +859,8 @@ export default function create(plugBindings) {
       const titleLeaf = title.split('/').pop();
       const titleDir = title.slice(0, title.length - titleLeaf.length);
       const toolbar = UI.h(
-        'div',
-        {
-          'data-files-id': 'file-toolbar',
-          style: {
-            display: 'flex',
-            minHeight: 30,
-            paddingInline: 8,
-            gap: 4,
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            flex: 'none',
-          },
-        },
+        UI.Toolbar,
+        { label: 'File actions', 'data-files-id': 'file-toolbar', style: { paddingInline: 8, gap: 4 } },
         !expanded || this.state.listVisible === false
           ? button(
               'source-list-back',
@@ -1118,88 +1109,22 @@ export default function create(plugBindings) {
       }
       const tree = ctx.getSetting('sourceTree') === true;
       const rows = this.rows(tree);
-      const modeButton = (mode, label = mode) => {
-        const selected = state.mode === mode;
-        return tip(
-          UI.decorate(
-            UI.when(
-              UI.h('div', {
-                'data-files-id': `mode-${mode}`,
-                style: {
-                  flex: '1 1 0%',
-                  minWidth: 0,
-                  height: 24,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: 5,
-                  fontSize: 10.5,
-                  cursor: 'pointer',
-                  background: selected ? palette.raised : palette.surface,
-                  color: selected ? palette.foreground : palette.muted,
-                },
-              }),
-              selected,
-              (node) => UI.decorate(node, { style: { fontWeight: 600 } }),
-            ),
-            {
-              onClick: UI.bind((_e, cx) => {
-                if (this.state.mode === mode) return;
-                this.setMode(mode, cx);
-                // The list, diff or editor that had the keyboard is replaced; hand
-                // it to whatever the new mode renders.
-                this.focusReader(cx);
-              }),
-              style: {
-                ...(this.hoverRows
-                  ? {
-                      '--fg-hover-background': palette.hover,
-                      '--fg-hover-color': palette.foreground,
-                    }
-                  : {}),
-              },
-            },
-            UI.h(
-              'div',
-              { style: { minWidth: 0, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' } },
-              label,
-            ),
-          ),
-          mode,
-        );
-      };
       const list = UI.h(
         'div',
         { style: { display: 'flex', flexDirection: 'column', flex: '1 1 0%', minWidth: 0, minHeight: 0 } },
         UI.h(
-          'div',
-          {
-            style: {
-              display: 'flex',
-              paddingInline: 5,
-              paddingBlock: 4,
-              gap: 3,
-              alignItems: 'center',
-              flex: 'none',
-            },
-          },
-          UI.h(
-            'div',
-            {
-              style: {
-                display: 'flex',
-                flex: '1 1 0%',
-                minWidth: 0,
-                padding: 2,
-                gap: 2,
-                borderRadius: 7,
-                background: palette.surface,
-              },
-            },
-            modeButton('Working Tree', 'Working'),
-            modeButton('Compare'),
-            modeButton('History'),
-          ),
+          UI.Toolbar,
+          { label: 'Source Control', style: { paddingInline: 5, paddingBlock: 4, flexWrap: 'nowrap' } },
+          UI.h(UI.SegmentedControl, {
+            label: 'Source view', compact: true, value: state.mode,
+            options: ['Working Tree', 'Compare', 'History'].map(mode => ({
+              value: mode, label: mode === 'Working Tree' ? 'Working' : mode, 'data-files-id': 'mode-' + mode,
+            })),
+            onChange: mode => UI.invoke((_event, cx) => {
+              this.setMode(mode, cx);
+              this.focusReader(cx);
+            }),
+          }),
           iconButton(
             'source-tree-toggle',
             UI.h(
@@ -1236,21 +1161,21 @@ export default function create(plugBindings) {
               UI.h(
                 'div',
                 { style: { display: 'flex', paddingInline: 6, paddingBottom: 4, gap: 3, flexWrap: 'wrap' } },
-                button('checkpoint-save', state.capturing ? 'Capturing...' : state.checkpoint ? 'Replace checkpoint' : 'Set checkpoint',
-                  palette, (_, cx) => this.captureCheckpoint(cx), false, 'Snapshot saved files including non-ignored untracked files in Git for this session'),
+                UI.decorate(button('checkpoint-save', state.capturing ? 'Capturing...' : state.checkpoint ? 'Replace checkpoint' : 'Set checkpoint',
+                  palette, (_, cx) => this.captureCheckpoint(cx), false, 'Snapshot saved files including non-ignored untracked files in Git for this session'), { pending: state.capturing }),
                 state.checkpoint && button('checkpoint-review', 'Since ' + state.checkpointTime, palette, (_, cx) => {
                   this.picker.setRef('base', state.checkpoint);
                   this.picker.setRef('target', plugBindings.git.WORKING_TREE);
                   this.compare(cx);
                 }),
-                button(
+                UI.decorate(button(
                   'compare-fetch',
                   this.fetching ? 'Fetching…' : this.fetchLabel(),
                   palette,
                   (_e, cx) => this.fetchRemote(cx),
                   false,
                   'Fetch remote refs used by this comparison and prune stale refs',
-                ),
+                ), { pending: this.fetching }),
               ),
               !!state.comparison
                 ? UI.h(
@@ -1348,18 +1273,8 @@ export default function create(plugBindings) {
         state.mode === 'History' && !!state.history.error ? message(state.history.error, palette) : null,
         state.mode === 'Working Tree'
           ? UI.h(
-              'div',
-              {
-                style: {
-                  display: 'flex',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  paddingInline: 7,
-                  paddingBlock: 4,
-                  gap: 4,
-                  flex: 'none',
-                },
-              },
+              UI.Toolbar,
+              { label: 'Commit changes', style: { paddingBlock: 4, gap: 4 } },
               UI.decorate(field('source-commit-message', this.commitInput, palette), { style: { flex: '1 1 156px' } }),
               UI.h(
                 'div',
@@ -1403,7 +1318,7 @@ export default function create(plugBindings) {
                 },
                 UI.decorate(this.changeList(rows, palette), {
                   tabIndex: 0,
-                  'aria-label': 'Source Control changes',
+                  'aria-label': 'Source Control changes', ...treeFocus('fg-source', this.cursor).container,
                   onKeyDown: UI.bind((event, cx) => this.key(event, cx)),
                   ref: UI.attach(this.listScroll, this.listFocus),
                   style: { position: 'absolute', inset: 0, paddingBottom: 8 },

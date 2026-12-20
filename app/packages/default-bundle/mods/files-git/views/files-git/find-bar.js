@@ -119,20 +119,9 @@ export default function create(plugBindings) {
           ? `${this.index + 1} / ${count}${this.limited ? '+' : ''}`
           : 'No matches';
       return UI.h(
-        'div',
-        {
-          'data-files-id': `${this.id}-bar`,
-          style: {
-            display: 'flex',
-            paddingInline: 7,
-            paddingBlock: 4,
-            gap: 4,
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            flex: 'none',
-            background: palette.raised,
-          },
-        },
+        UI.Toolbar,
+        { label: 'Find', 'data-files-id': `${this.id}-bar`,
+          style: { paddingBlock: 4, gap: 4, background: palette.raised } },
         UI.decorate(field(`${this.id}-input`, this.input, palette), { style: { minWidth: 100 } }),
         !!status
           ? UI.h(

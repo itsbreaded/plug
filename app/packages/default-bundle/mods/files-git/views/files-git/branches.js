@@ -103,6 +103,7 @@ export function branchMenu(bindings, panel, cx) {
   }
 
   const h = UI.h;
+  const selectable = item => !item.heading;
   const list = UI.target();
   const icon = path => h('span', { style: { display: 'flex', flex: 'none', width: 13, height: 13 } },
     UI.icon('mods/' + path + '.svg'));
@@ -166,31 +167,33 @@ export function branchMenu(bindings, panel, cx) {
       else if (rows.length === 2 && rows[1].name === input.value().trim()) switchTo(rows[1], task);
     } else if (rows.length && ['up', 'down'].includes(event.key)) {
       task.stop_propagation();
-      do { cursor = bindings.widgets.moveIndex(cursor, event.key, rows.length); } while (rows[cursor].heading);
+      cursor = bindings.widgets.moveIndex(cursor, event.key, rows.length, i => selectable(rows[i]));
       list.scroll_to_item(cursor);
       task.notify();
     }
   }
 
   function branchList(palette) {
-    return h(UI.VirtualList, {
-      'data-files-id': 'branch-list', ref: UI.attach(list), count: rows.length, height: 25,
+    return h(UI.PickerList, {
+      id: 'fg-branches', label: 'Branches', selected: cursor, items: rows, selectable,
+      choose: (item, task) => switchTo(item, task),
+      'data-files-id': 'branch-list', ref: UI.attach(list), height: 25,
       style: { minHeight: 25, maxHeight: 275, height: rows.length * 25, flexShrink: 1 },
-      rowKey: i => rows[i].ref || rows[i].heading,
-      build: ({ start, end }) => rows.slice(start, end).map((item, offset) => {
+      rowKey: item => item.ref || item.heading,
+      render: (item, index) => {
         if (item.heading) return h('div', { style: { display: 'flex', alignItems: 'center',
           gap: 6, color: palette.muted, fontSize: 11, paddingInline: 7 } },
           h('strong', {}, item.heading), item.count);
-        const active = cursor === start + offset;
+        const active = cursor === index;
         const label = (item.local ? 'Switch to ' : 'Track ') + item.name;
-        return bindings.widgets.activate(h('div', {
+        return h('div', { 'aria-label': label,
           'data-files-id': 'branch-switch-' + item.ref, title: label,
           style: { display: 'flex', alignItems: 'center', paddingInline: 8, gap: 7, borderRadius: 4,
             cursor: 'pointer', background: active ? palette.selected : 'transparent',
             '--fg-hover-background': palette.hover },
         }, icon(item.local ? 'workspace-chrome/git-branch' : 'workspace-chrome/server'),
-        h('span', { style: clip }, item.name)), label, (_e, task) => switchTo(item, task));
-      }),
+        h('span', { style: clip }, item.name));
+      },
     });
   }
 
@@ -232,7 +235,7 @@ export function branchMenu(bindings, panel, cx) {
       error && h('div', { role: 'alert', style: { color: palette.danger, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
         maxHeight: 100, overflowY: 'auto' } }, error),
       (head || branches.length > 0) && h('div', { style: { ...row, marginTop: 2 } },
-        field('branch-search', input, palette),
+        field('branch-search', input, palette, bindings.widgets.pickerInput('fg-branches', cursor, rows.length)),
         head && (!query || exists) && !creating && UI.decorate(button('branch-new', '+ New', palette,
           (_e, task) => newMode(task, true), false, 'New branch from HEAD'), { style: flat }),
         head && query && !exists && button('branch-create', 'Create', palette,

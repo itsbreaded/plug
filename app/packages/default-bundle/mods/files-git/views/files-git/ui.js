@@ -1,4 +1,4 @@
-import { moveIndex, pickerStyle } from '../../generated/bundled-ui.js';
+import { moveIndex, pickerStyle, pickerInput } from '../../generated/bundled-ui.js';
 
 export default function create(plugBindings) {
   const UI = plugBindings.ui;
@@ -27,17 +27,7 @@ export default function create(plugBindings) {
   }
 
   function activate(element, label, onClick) {
-    return UI.decorate(element, {
-      role: 'button',
-      tabIndex: 0,
-      'aria-label': label,
-      onKeyDown: UI.bind((event, cx) => {
-        if (event.is_held || !['enter', 'space', ' '].includes(event.key)) return;
-        cx.stop_propagation();
-        onClick(event, cx);
-      }),
-      onClick: UI.bind(onClick),
-    });
+    return UI.h(UI.Button, { variant: 'bare', ...element.props, 'aria-label': label, onClick: UI.bind(onClick) });
   }
 
   function action(id, content, onClick, selected, hint, icon, danger) {
@@ -78,7 +68,8 @@ export default function create(plugBindings) {
     setContentTooltips: setContentTooltips,
     tooltipsAllowed: tooltipsAllowed,
     tip: tip,
-    fileSplit: fileSplit,
+    fileSplit,
+    pickerInput,
     activate: activate,
     button: button,
     iconButton: iconButton,

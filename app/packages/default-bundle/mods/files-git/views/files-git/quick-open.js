@@ -7,7 +7,6 @@ export default function create(plugBindings) {
 
   const findFolderFiles = plugBindings.fileAccess.findFolderFiles;
 
-  const activate = plugBindings.widgets.activate;
   const button = plugBindings.widgets.button;
   const field = plugBindings.widgets.field;
   const message = plugBindings.widgets.message;
@@ -311,7 +310,7 @@ export default function create(plugBindings) {
         UI.h(
           'div',
           { style: { display: 'flex', gap: 4, alignItems: 'center' } },
-          field('quick-open-query', this.input, palette),
+          field('quick-open-query', this.input, palette, plugBindings.widgets.pickerInput('fg-files', this.selected, matches.length)),
           this.context.repo && button('quick-open-mode', this.content ? 'Files' : 'Text', palette,
             (_event, task) => this.switchMode(!this.content, task), false,
             this.content ? 'Find a file' : 'Search repository text (Ctrl+Shift+F)'),
@@ -362,24 +361,25 @@ export default function create(plugBindings) {
             )
           : null,
         !!matches.length
-          ? UI.h(UI.VirtualList, {
-              'data-files-id': 'quick-open-list', ref: UI.attach(this.scroll), count: matches.length, height: 25,
+          ? UI.h(UI.PickerList, {
+              id: 'fg-files', label: 'File matches', items: matches, selected: this.selected,
+              choose: (match, task) => this.choose(match, task),
+              'data-files-id': 'quick-open-list', ref: UI.attach(this.scroll), height: 25,
               style: { height: matches.length * 25, maxHeight: 240, minHeight: 25, flexShrink: 1 },
-              rowKey: index => this.content ? JSON.stringify([matches[index].path, matches[index].lineNumber, matches[index].column]) : matches[index],
-              build: ({ start, end }) => matches.slice(start, end).map((match, index) => {
+              rowKey: match => this.content ? JSON.stringify([match.path, match.lineNumber, match.column]) : match,
+              render: (match, index) => {
                 const path = this.content ? match.path + ':' + match.lineNumber : match;
                 const slash = this.content ? -1 : path.lastIndexOf('/');
                 const clip = { minWidth: 0, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' };
-                return activate(UI.h('div', {
+                return UI.h('div', {
                   'data-files-id': 'quick-file-' + path, title: path,
                   style: { display: 'flex', paddingInline: 8, gap: 6, alignItems: 'center', borderRadius: 4,
-                    cursor: 'pointer', background: this.selected === start + index ? palette.selected : 'transparent',
+                    cursor: 'pointer', background: this.selected === index ? palette.selected : 'transparent',
                     '--fg-hover-background': palette.hover },
                 }, UI.h('span', { style: clip }, path.slice(slash + 1)),
                 this.content && UI.h('span', { style: { ...clip, flex: '1 1 0%', color: palette.dim } }, match.snippet),
-                slash >= 0 && UI.h('span', { style: { ...clip, flex: '1 1 0%', color: palette.dim } }, path.slice(0, slash))),
-                path, (_event, cx) => this.choose(match, cx));
-              }),
+                slash >= 0 && UI.h('span', { style: { ...clip, flex: '1 1 0%', color: palette.dim } }, path.slice(0, slash)));
+              },
             })
           : null,
       );

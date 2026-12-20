@@ -1,26 +1,16 @@
 import { sourceEditor } from './source-editor.js';
 import { panelPlacement } from './panel-placement.js';
-import { attach, forms, navigation, target, viewport } from './generated/bundled-ui.js';
+import { attach, forms, layers, navigation, target, viewport } from './generated/bundled-ui.js';
 
 export function controls(ctx, cx, icon, libraries, getDocument) {
   const { React } = ctx;
   const { createElement: h, cloneElement, useLayoutEffect, useRef } = React;
   const { useMeasure } = libraries;
-  const { Toolbar, Breadcrumb } = navigation(React);
-  const { VirtualList, split } = viewport(React, libraries, cx.invoke, panelPlacement(ctx));
-  const { Field: Input, Button, Select, SettingsRow } = forms(React);
+  const { ActionMenu, MenuItem } = layers(React);
+  const { Toolbar, Breadcrumb, ScrollStrip } = navigation(React);
+  const { VirtualList, PickerList, split } = viewport(React, libraries, cx.invoke, panelPlacement(ctx));
+  const { Field: Input, Button, Select, SettingsRow, SegmentedControl } = forms(React);
   cx.focus_handle = target;
-  function cycle(delta) {
-    const active = getDocument().activeElement;
-    const panel = active?.closest('[data-files-git]');
-    if (!panel) return;
-    const items = [...panel.querySelectorAll('input,textarea,select,button,[tabindex]')]
-      .filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length);
-    items[(items.indexOf(active) + delta + items.length) % items.length]?.focus();
-  }
-  cx.focus_next = () => cycle(1);
-  cx.focus_prev = () => cycle(-1);
-
   function fieldState(options = {}) {
     const events = {};
     return {
@@ -131,7 +121,7 @@ export function controls(ctx, cx, icon, libraries, getDocument) {
     return cloneElement(element, props, element.props.children, ...children);
   }
   return {
-    h, Button, Select, SettingsRow, Toolbar, bind, attach, target, fieldState, Field, Measured, outside, VirtualList, split,
+    h, ActionMenu, MenuItem, Button, Select, SettingsRow, SegmentedControl, Toolbar, ScrollStrip, bind, attach, target, fieldState, Field, Measured, outside, VirtualList, PickerList, split,
     icon, decorate, invoke: cx.invoke,
     placeMenu(element, point) {
       const { computePosition, flip, shift, autoUpdate } = libraries;

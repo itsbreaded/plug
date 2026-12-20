@@ -60,7 +60,6 @@ export default function create(plugBindings) {
   const popupManagerMethods = plugBindings.popupManager.popupManagerMethods;
 
   const activate = plugBindings.widgets.activate;
-  const button = plugBindings.widgets.button;
   const cleanLabel = plugBindings.widgets.cleanLabel;
   const iconButton = plugBindings.widgets.iconButton;
   const message = plugBindings.widgets.message;
@@ -78,11 +77,6 @@ export default function create(plugBindings) {
       this.focusRequestAt = 0;
       this.panelState = new PanelState(checking() ? null : localStorage);
       this.repos = new Repositories(checking() ? null : localStorage);
-      this.repoFocus = cx.focus_handle();
-      this.repoMenuFocus = cx.focus_handle();
-      this.stripFocus = cx.focus_handle();
-      this.repoScroll = UI.target();
-      this.repoCursor = 0;
       this.directoryAddMode = false;
       this.tab = this.panelState.lastMode ?? 'Source Control';
       this.views = new Map();
@@ -169,7 +163,6 @@ export default function create(plugBindings) {
             if (command === 'find') this.openFind(task);
             if (command === 'stage-all' || command === 'unstage-all' || command === 'commit')
               this.source.command(command, task);
-            if (command === 'repositories') this.repositoriesCommand(task);
             if (command === 'next-repo') this.cycleRepo(1, task);
             if (command === 'prev-repo') this.cycleRepo(-1, task);
             if (command === 'browser-close') {
@@ -204,14 +197,6 @@ export default function create(plugBindings) {
       if (request.at <= (this.modeRequestAt ?? 0)) return;
       this.modeRequestAt = request.at;
       if (Date.now() - request.at > 5000) return;
-      if (request.action === 'repositories') {
-        // Revealing the panel runs its first visit, which closes popups; open the
-        // list after that visit has settled.
-        cx.timer.after(600, (task) => {
-          if (!findLayoutNode(layout(), PANEL)?.hidden) this.openRepositories(null, task, true);
-        });
-        return;
-      }
       if (request.action === 'next-repo') {
         this.cycleRepo(1, cx);
         return;
@@ -555,7 +540,6 @@ export default function create(plugBindings) {
     }
 
     selectTab(tab, cx) {
-      if (this.popup?.kind === 'repositories') this.closePopup(cx);
       if (this.tab === tab) {
         this.setViewTab(tab);
         this.focusPanel();
@@ -864,86 +848,36 @@ export default function create(plugBindings) {
     }
 
     // Keep the star beside the path. The full bookmark list lives in More on narrow panels.
-    renderMore(palette, placement) {
+    renderMore() {
       const context = this.workspace.current || this.explorer.context;
       const run = (action) => (_event, task) => {
         this.popup = null;
         action(task);
         task.notify();
       };
-      const rows = [];
-      if (this.tab === 'Obsidian') {
-        rows.push(
-          button('more-vault', 'Choose Markdown folder…', palette, (event, task) => {
-            this.popup = null;
-            this.chooseVault(task, event);
-            task.notify();
-          }),
-        );
-        rows.push(
-          button(
-            'more-cards-refresh',
-            'Reload cards',
-            palette,
-            run((task) => this.requestRefresh(task)),
-          ),
-        );
-      } else {
-        rows.push(
-          button('more-bookmarks', 'Bookmarks', palette, (event, task) => {
-            this.popup = null;
-            if (this.togglePopup('bookmarks', event, task, (cx) => this.bookmarks.closeMenu(cx))) {
-              this.bookmarks.openMenu(task);
-            }
-          }),
-        );
-        if (context.pinned)
-          rows.push(
-            button(
-              'more-follow',
-              'Follow the active pane',
-              palette,
-              run((task) => this.workspace.follow(task)),
-              false,
-              'Unpin this tab and follow the active pane',
-            ),
-          );
-        rows.push(
-          button('more-repositories', 'Directories…', palette, (event, task) => {
-            this.popup = null;
-            this.openRepositories(event, task, true);
-            task.notify();
-          }),
-        );
-        rows.push(
-          button(
-            'more-refresh',
-            'Refresh',
-            palette,
-            run((task) => this.requestRefresh(task)),
-          ),
-        );
-      }
-      rows.push(
-        button('more-settings', 'Panel settings', palette, (event, task) => {
-          this.popup = null;
-          this.showSettings(event, task);
-        }),
-      );
-      return UI.h(
-        'div',
-        {
-          'data-files-id': 'panel-more',
-          onMouseDown: UI.bind((event, cx) => {
-            // The next popup (vault picker, bookmarks) opens at this row's press.
-            this.trackPress(event);
-            cx.stop_propagation();
-          }, 'left'),
-          onWheel: e => e.stopPropagation(),
-          style: plugBindings.widgets.pickerStyle(palette, placement),
-        },
-        rows,
-      );
+      const item = (id, label, fn) => UI.h(UI.MenuItem, { 'data-files-id': id, onClick: UI.bind(fn) }, label);
+      const next = action => (event, task) => {
+        this.popup = null;
+        action({ ...event, trigger: more }, task);
+        task.notify();
+      };
+      const more = this.popup.trigger;
+      const cards = this.tab === 'Obsidian';
+      return UI.h(UI.ActionMenu, {
+        'data-files-id': 'panel-more', label: 'More panel actions', anchor: more,
+        place: UI.placeMenu, onDismiss: () => UI.invoke((_e, task) => this.dismissPopup(task)),
+        onMouseDown: UI.bind((event, task) => {
+          this.trackPress(event);
+          task.stop_propagation();
+        }, 'left'),
+      },
+      cards ? item('more-vault', 'Choose Markdown folder…', next((event, task) => this.chooseVault(task, event)))
+        : item('more-bookmarks', 'Bookmarks', next((event, task) => {
+          if (this.togglePopup('bookmarks', event, task, cx => this.bookmarks.closeMenu(cx))) this.bookmarks.openMenu(task);
+        })),
+      !cards && context.pinned && item('more-follow', 'Follow the active pane', run(task => this.workspace.follow(task))),
+      item(cards ? 'more-cards-refresh' : 'more-refresh', cards ? 'Reload cards' : 'Refresh', run(task => this.requestRefresh(task))),
+      item('more-settings', 'Panel settings', next((event, task) => this.showSettings(event, task))));
     }
 
     showSettings(event, cx) {
@@ -1020,14 +954,11 @@ export default function create(plugBindings) {
         h('section', null,
           ...panelFields.filter(item => item.type === 'select').map(field),
           h('div', { className: 'fg-row' }, 'Default diff',
-            h('div', { className: 'fg-choice', role: 'group', 'aria-label': 'Default diff' },
-              [false, true].map(full => h(UI.Button, {
-                key: String(full), type: 'button', 'aria-pressed': full === s.defaultFull,
-                'data-files-id': 'setting-defaultFull-' + full, onClick: () => change('defaultFull', full),
-              }, full ? 'Full file' : 'Hunks'))))),
-        this.tab !== 'Obsidian' && h('footer', null,
-          action('settings-repositories', 'Directories\u2026', (event, cx) => this.openRepositories(event, cx, true)),
-          h('small', null, 'Applies to this Space')),
+            h(UI.SegmentedControl, {
+              label: 'Default diff', value: s.defaultFull, onChange: full => change('defaultFull', full),
+              options: [false, true].map(full => ({ value: full, label: full ? 'Full file' : 'Hunks',
+                'data-files-id': 'setting-defaultFull-' + full })),
+            }))),
       );
     }
 
@@ -1098,7 +1029,7 @@ export default function create(plugBindings) {
             UI.h('div', {
               'data-files-id': `workspace-${mode}`,
               title: label,
-              'aria-label': label,
+              'aria-pressed': selected,
               style: {
                 flex: 'none',
                 width: 26,
@@ -1213,10 +1144,7 @@ export default function create(plugBindings) {
           {
             'data-files-id': 'files-git',
             tabIndex: -1,
-            onMouseDown: UI.both(
-              UI.bind((event, cx) => this.popupPress(event, cx), 'left'),
-              UI.bind((event, cx) => this.repoMenuPress(event, cx), 'right'),
-            ),
+            onMouseDown: UI.bind((event, cx) => this.popupPress(event, cx), 'left'),
             // Capture before Monaco handles the chord so a diff searches both sides.
             onKeyDownCapture: UI.bind((event, cx) => this.findKey(event, cx)),
             onKeyDown: UI.bind((event, cx) => this.key(event, cx)),
@@ -1323,9 +1251,9 @@ export default function create(plugBindings) {
                       },
                     },
                     UI.h(
-                      'div',
+                      UI.Button,
                       {
-                        'data-files-id': 'workspace-directory',
+                        variant: 'bare', 'data-files-id': 'workspace-directory',
                         title: directory ? `${directory} — choose folder` : 'Choose folder',
                         onClick: UI.bind((event, task) => this.chooseDirectory(task, event)),
                         onMouseDown: UI.bind((event, _cx) => {
@@ -1435,9 +1363,9 @@ export default function create(plugBindings) {
                 : null,
               this.tab !== 'Obsidian' && !narrow && context.pinned
                 ? UI.h(
-                    'div',
+                    UI.Button,
                     {
-                      'data-files-id': 'workspace-follow',
+                      variant: 'bare', 'data-files-id': 'workspace-follow',
                       title: 'Unpin and follow the active pane',
                       onClick: UI.bind((_e, task) => this.workspace.follow(task)),
                       style: {
@@ -1667,18 +1595,15 @@ export default function create(plugBindings) {
           !!this.bookmarks.dialog
             ? this.bookmarks.renderDialog(palette, this.popupPlacement('bookmark-dialog'))
             : null,
-          this.popup?.kind === 'repositories'
-            ? this.renderRepositories(palette, this.popupPlacement('repositories'))
-            : null,
           this.popup?.kind === 'repo-menu'
-            ? this.renderRepoMenu(palette, this.popupPlacement('repo-menu'))
+            ? this.renderRepoMenu()
             : null,
           !!this.directoryTarget && this.popup?.kind === 'directory'
             ? this.renderDirectoryPicker(palette, this.popupPlacement('directory'))
             : null,
           this.popup?.kind === 'settings' ? this.renderSettings() : null,
           this.popup?.kind === 'branches' ? this.popup.menu.render(palette, this.popupPlacement('branches')) : null,
-          this.popup?.kind === 'more' ? this.renderMore(palette, this.popupPlacement('more')) : null,
+          this.popup?.kind === 'more' ? this.renderMore() : null,
         ),
       );
     }

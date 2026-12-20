@@ -164,12 +164,13 @@ export default function create({ ctx, ui: UI, tableData: { parseTable }, widgets
               {
                 key: header.id,
                 role: 'columnheader',
+                'aria-sort': order === 'asc' ? 'ascending' : order === 'desc' ? 'descending' : 'none',
                 style: { ...cell, position: 'relative', width: header.getSize() },
               },
               h(
-                'button',
+                forms(R).Button,
                 {
-                  type: 'button',
+                  variant: 'bare',
                   onClick: column.getToggleSortingHandler(),
                   style: {
                     color: 'inherit',
