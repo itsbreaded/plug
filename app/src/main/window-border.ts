@@ -4,7 +4,10 @@ import { release } from 'node:os';
 
 const windows11 = process.platform === 'win32' && Number(release().split('.')[2]) >= 22000;
 // Without an explicit material, a dark strip shows through the suppressed border.
-export const borderOptions = windows11 ? { backgroundMaterial: 'none' as const } : {};
+export const borderOptions = {
+  ...(process.platform === 'win32' && { accentColor: false }),
+  ...(windows11 && { backgroundMaterial: 'none' as const }),
+};
 
 const DWMWA_BORDER_COLOR = 34;
 const DWMWA_COLOR_NONE = 0xfffffffe;
@@ -26,25 +29,15 @@ function suppressOutline(win: BrowserWindow) {
   }
 }
 
-export function trackWindowBorder(win: BrowserWindow) {
+export function suppressWindowBorder(win: BrowserWindow) {
   if (!windows11) return;
-  // Chromium rewrites the non-client border during activation. Wait until the
-  // native event finishes and check the latest preference before overriding it.
-  const refresh = () => setImmediate(() => {
-    if (!win.isDestroyed() && win.getAccentColor() === false) suppressOutline(win);
-  });
+  suppressOutline(win);
+  // Chromium rewrites the non-client border during activation.
+  // Reapply after the native event completes.
+  const refresh = () => setImmediate(() => suppressOutline(win));
   win.on('focus', refresh);
   win.on('blur', refresh);
   win.on('show', refresh);
   win.on('unmaximize', refresh);
-}
-
-export function applyWindowBorder(win: BrowserWindow, accent: string | false) {
-  if (process.platform !== 'win32' || win.isDestroyed()) return;
-  try {
-    win.setAccentColor(accent);
-    if (windows11 && accent === false) suppressOutline(win);
-  } catch (error) {
-    console.warn('Could not apply window border', error);
-  }
+  win.on('leave-full-screen', refresh);
 }

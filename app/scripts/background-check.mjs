@@ -363,13 +363,6 @@ try {
     assert.ok(await gallery.evaluate("document.querySelector('.plug-wallpapers').scrollWidth<=document.querySelector('.plug-wallpapers').clientWidth"));
     await gallery.screenshot(join(run.screensDir,'gallery-'+width+'.png'));
   }
-  const border = "document.querySelector('#plug-window-border')";
-  if (process.platform === 'win32') {
-    assert.equal(await gallery.evaluate(border + '.checked'), true);
-    await gallery.waitFor("plugTest.windowAccents().then(([color]) => color === api.getState().theme.accent.toUpperCase())");
-    await gallery.evaluate(border + '.click()');
-    await gallery.waitFor("plugTest.windowAccents().then(([color]) => color === false)");
-  }
   const last = await gallery.evaluate('api.getState().settings.terminalBackgrounds.all');
   await host.close();
   host = await launchApp(run, options);
@@ -378,12 +371,8 @@ try {
   await host.cdp.evaluate("__plug.kernel.getApi().openOverlay('settings:appearance')");
   await host.cdp.waitFor("document.querySelector('.plug-wallpaper[aria-pressed=true]')?.title==='Abyss'");
   const split = host.cdp;
-  if (process.platform === 'win32') {
-    assert.equal(await split.evaluate(border + '.checked'), false);
-    assert.deepEqual(await split.evaluate('plugTest.windowAccents()'), [false]);
-    await split.evaluate(border + '.click()');
-    await split.waitFor("plugTest.windowAccents().then(([color]) => color === __plug.kernel.getState().theme.accent.toUpperCase())");
-  }
+  assert.equal(await split.evaluate("document.querySelector('#plug-window-border')"), null);
+  if (process.platform === 'win32') assert.deepEqual(await split.evaluate('plugTest.windowAccents()'), [false]);
   const changePlacement = placement => split.evaluate(`document.querySelector('#plug-image-placement input[value=${placement}]').click()`);
   assert.equal(last.fit,'app');
   await changePlacement('span');

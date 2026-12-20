@@ -2,7 +2,6 @@
   "layout": "default",
   "theme": "dark",
   "paneFocusAnimation": "trace",
-  "themeWindowBorder": true,
   "animatePaneClicks": true,
   "terminalFontSize": 14,
   "terminalFontFamily": "\"Cascadia Mono\", \"Consolas\", \"Courier New\", monospace",

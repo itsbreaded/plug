@@ -1,5 +1,5 @@
 import { installAuthoring, modGuide } from './authoring';
-import { applyWindowBorder, borderOptions, trackWindowBorder } from './window-border';
+import { borderOptions, suppressWindowBorder } from './window-border';
 import { desktopSuppressed } from './notification-state';
 import { allowsNotification, popupBounds } from '../shared/notification-preferences';
 import { unixCoreSocket } from './unix-core';
@@ -342,7 +342,6 @@ async function bootstrap(): Promise<void> {
   world.setLogSink((entry) => storage.log(entry));
 
   let mainWindow: BrowserWindow | null = null;
-  let windowAccent: string | false = false;
   const ownedWindows = new Map<string, BrowserWindow>();
   function showOwnedWindow(child: BrowserWindow) {
     if (child.isMinimized()) child.restore();
@@ -597,7 +596,7 @@ async function bootstrap(): Promise<void> {
         persistWindowState();
       }, 150);
     };
-    trackWindowBorder(mainWindow);
+    suppressWindowBorder(mainWindow);
     mainWindow.once('ready-to-show', () => {
       windowStateReady = true;
       if (placement.maximized) mainWindow?.maximize();
@@ -636,8 +635,7 @@ async function bootstrap(): Promise<void> {
         child.once('closed', () => { if (popup === child) popup = null; });
         return;
       }
-      trackWindowBorder(child);
-      applyWindowBorder(child, windowAccent);
+      suppressWindowBorder(child);
       ownedWindows.set(frameName, child);
       child.once('closed', () => ownedWindows.delete(frameName));
       const visibility = (visible: boolean) => send('plug:window:visible:' + frameName, visible);
@@ -837,13 +835,6 @@ async function bootstrap(): Promise<void> {
       mainWindow.show();
       mainWindow.focus();
       return true;
-    });
-    ipcMain.on('plug:window:accent', (event, color: unknown) => {
-      if (process.platform !== 'win32' || !mainWindow || mainWindow.isDestroyed() ||
-          event.sender !== mainWindow.webContents || (color !== false && typeof color !== 'string')) return;
-      windowAccent = color;
-      applyWindowBorder(mainWindow, color);
-      for (const child of ownedWindows.values()) applyWindowBorder(child, color);
     });
     ipcMain.handle('plug:window:set-visible', (event, frame: string, visible: boolean) => {
       const child = ownedWindows.get(frame);

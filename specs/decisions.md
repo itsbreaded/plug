@@ -294,3 +294,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-288 | 2026-12-19 | Prefill [rename dialogs](experience.md#default-shell) with the existing displayed name, including automatically generated titles. | Owner |
 | D-289 | 2026-12-19 | On Windows, use the active theme accent for the [window border](experience.md#themes-and-look) by default. Allow disabling accent highlighting in Appearance. | Owner |
 | D-290 | 2026-12-19 | With [Window border](experience.md#themes-and-look) off, suppress the outline itself through focus changes on Windows 11. Disabling accent color alone leaves a neutral border. | Owner |
+| D-292 | 2026-12-19 | Keep the app border disabled on main and detached windows. Remove the Appearance switch and theme-driven border color. Supersedes D-289 and makes D-290 unconditional. | Owner |

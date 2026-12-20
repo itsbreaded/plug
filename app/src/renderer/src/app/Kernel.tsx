@@ -360,10 +360,6 @@ export function KernelRoot({ kernel }: { kernel: Kernel }): React.ReactElement {
     const palette = image.decoded && sampleArtwork(image.decoded);
     kernel.setBackgroundPalette(palette ? 'image' : 'unavailable', palette);
   }, [kernel, path, image, from, to]);
-  const windowAccent = state.settings.themeWindowBorder === false ? false : state.theme.accent;
-  useEffect(() => {
-    if (state.info?.platform === 'win32') window.plug.setWindowAccent(windowAccent);
-  }, [state.info?.platform, windowAccent]);
   const rootThemeStyle = useMemo(() => themeCssVariables(state.theme), [state.theme]);
   useGlobalKeys(kernel);
   useEffect(() => installWindowInteractions(window), []);

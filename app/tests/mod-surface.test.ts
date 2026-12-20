@@ -21,6 +21,18 @@ afterEach(() => {
   for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true });
 });
 
+it('retires the window border preference without dropping custom settings', () => {
+  const home = temporaryHome();
+  const file = path.join(home, 'settings.json');
+  fs.writeFileSync(file, JSON.stringify({ themeWindowBorder: true, customKey: 42 }));
+  const storage = new AppStorage({ appHome: home, bundledDir: path.join(home, 'bundle') });
+  expect(storage.getSettings()).not.toHaveProperty('themeWindowBorder');
+  storage.setSettings({ themeWindowBorder: true });
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  expect(saved).not.toHaveProperty('themeWindowBorder');
+  expect(saved.customKey).toBe(42);
+});
+
 it('links editable user plugins, confines assets and unlinks only the registration', async () => {
   const home = temporaryHome(), folder = temporaryHome(), outside = temporaryHome();
   const manifest = path.join(folder, 'mod.json');

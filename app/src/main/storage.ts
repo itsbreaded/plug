@@ -185,6 +185,7 @@ export class AppStorage {
         }
       }
     }
+    delete merged.themeWindowBorder;
     // The original live palette was selected as a bundled theme.
     if (merged.theme === 'terminal-background') {
       merged.theme = DEFAULT_SETTINGS.theme;
@@ -228,6 +229,7 @@ export class AppStorage {
     }
     const saved: Record<string, unknown> = { ...next };
     delete saved.appearanceOverrides;
+    delete saved.themeWindowBorder;
     for (const key of ['theme', 'terminalFontFamily', 'terminalFontSize']) {
       if (!current.appearanceOverrides?.includes(key) && !Object.hasOwn(patch, key)) delete saved[key];
     }

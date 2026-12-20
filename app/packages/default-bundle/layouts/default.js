@@ -3653,9 +3653,6 @@ export default function createLayout(api) {
       setting('updates', 'Check for updates', 'See the current version and update status', 'release download install version'),
       setting('appearance', 'Match background', 'Match theme colors to a gradient or background image', 'follow terminal background wallpaper palette',
         '#plug-follow-background'),
-      ...(info?.platform === 'win32' ? [
-        setting('appearance', 'Window border', 'Use the theme accent on the active window', 'frame highlight color', '#plug-window-border'),
-      ] : []),
       setting('appearance', 'Theme adjustments', 'Shift or reset background and accent colors', 'theme hue accent color spectrum tint reset', state.themeAdjustments?.advanced ? '#plug-backgroundHue' : '#plug-theme-hue'),
       setting('appearance', 'Advanced theme colors', 'Switch between Simple and Advanced in Theme adjustments',
         'background brightness background hue accent hue accent brightness background saturation accent saturation', '#plug-theme-advanced'),
@@ -3880,11 +3877,6 @@ export default function createLayout(api) {
                     </summary>
                     <${ThemeHue} adjustments=${adjustments} value=${state.themeHue ?? 0} disabled=${themeId === 'kernel-fallback'} />
                   </details>
-                  ${info?.platform === 'win32' && html`<${SettingsRow}>
-                    <span>Window border<span className="plug-hint" style=${{display:'block'}}>Use the theme accent on the active window.</span></span>
-                    <input id="plug-window-border" type="checkbox" checked=${settings.themeWindowBorder !== false}
-                      onChange=${e => void api.setSettings({ themeWindowBorder: e.currentTarget.checked })} />
-                  <//>`}
                 </div>
                 <${BackgroundSettings} state=${state} previewFont=${previewFont} />
               </section>
