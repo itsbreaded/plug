@@ -32,6 +32,11 @@ function remove(address) {
 }
 const focus = pane => `k.focusPane('${pane.spaceId}','${pane.tabId}','${pane.paneId}')`;
 const active = pane => wait(`ctx().address === '${pane.terminal.address}' && !!q('.plug-pane.active .wterm')`);
+async function mark(space) {
+  const selector = `[data-space-id="${space.spaceId}"] .plug-space-mark`;
+  await wait(`!!q('${selector}')`);
+  return ev(`getComputedStyle(q('${selector}')).backgroundColor`);
+}
 const core = await startIsolatedCore(run);
 let remote;
 try {
@@ -58,6 +63,8 @@ try {
   const right = await action('pane.split', { spaceId, tabId, paneId });
   const last = await action('tab.new', { spaceId });
   const other = await action('space.new', { name: 'Other' });
+  const color = await mark(other);
+  assert.notEqual(await mark(first), color);
   await wait('document.querySelectorAll(".plug-machine-head").length === 2');
   await ev(focus(other));
   await ev(focus(last));
@@ -130,6 +137,19 @@ try {
   await open();
   await active(other);
   assert.equal(await ev('k.getState().world.docs[0].spaces.length'), 1);
+  await ev("q('.plug-machine-head').click()");
+  assert.equal(await mark(other), color);
+  let previous = color;
+  for (let i = 0; i < 6; i++) {
+    const next = await mark(await action('space.new', { name: 'Color ' + i }));
+    assert.notEqual(next, previous);
+    previous = next;
+  }
+  for (const width of [1280, 680]) {
+    await host.cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 840, deviceScaleFactor: 1, mobile: false });
+    await wait(`window.innerWidth === ${width}`);
+    await host.cdp.screenshot(join(run.screensDir, 'space-colors-' + width + '.png'));
+  }
   console.log('PASS workspace restart, sidebar, split, zoom and missing terminals', run.screensDir);
 } finally {
   await host?.close();

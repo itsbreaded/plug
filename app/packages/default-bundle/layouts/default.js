@@ -811,6 +811,32 @@ function terminalProgram(terminal, observed) {
   return { icon, tint: !colored.has(icon), agent: Boolean(harness || reported), reported };
 }
 
+const SPACE_MARKS = [6, 3, 4, 5, 2, 1];
+
+export function assignSpaceColors(saved, spaces, random = Math.random) {
+  const migrating = !saved.bySpace;
+  let bySpace = saved.bySpace ?? { ...saved };
+  let last = saved.last;
+  let above;
+  for (const { key, machine } of spaces) {
+    if (migrating) {
+      // Before automatic colors were saved, unedited marks came from the ID.
+      let hash = 0;
+      for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+      bySpace[key] ??= SPACE_MARKS[hash % SPACE_MARKS.length];
+      last = key;
+    } else if (!Object.hasOwn(bySpace, key)) {
+      if (bySpace === saved.bySpace) bySpace = { ...bySpace };
+      const choices = SPACE_MARKS.filter(hue => hue !== bySpace[last] &&
+        (!above || above.machine !== machine || hue !== bySpace[above.key]));
+      bySpace[key] = choices[Math.floor(random() * choices.length)];
+      last = key;
+    }
+    above = { key, machine };
+  }
+  return bySpace === saved.bySpace ? saved : { bySpace, last };
+}
+
 export default function createLayout(api) {
   const { React, html, TerminalPane } = api;
   const { Button, Field, Select, SettingsRow } = forms(React);
@@ -886,7 +912,6 @@ export default function createLayout(api) {
       : html`<img className="plug-program-icon" data-program-icon=${program.icon} src=${src}
           width=${size} height=${size} alt="" />`;
   }
-  const SPACE_MARKS = ['--plug-ansi-6', '--plug-ansi-3', '--plug-ansi-4', '--plug-ansi-5', '--plug-ansi-2', '--plug-ansi-1'];
 
   function readLocal(key, fallback) {
     const state = api.getState();
@@ -933,11 +958,6 @@ export default function createLayout(api) {
         agents.removeEventListener('scrollend', save);
       };
     }, [ready]);
-  }
-  function spaceMarkColor(key) {
-    let hash = 0;
-    for (const ch of String(key)) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-    return `var(${SPACE_MARKS[hash % SPACE_MARKS.length]})`;
   }
   function agentAge(stamp) {
     if (typeof stamp !== 'number' || !Number.isFinite(stamp)) return '';
@@ -2033,7 +2053,13 @@ export default function createLayout(api) {
     const [folds, setFolds] = useSavedState('plug.agents.helperFolds', {});
     const defaultFolded = readLocal('plug.agents.helpers', 'shown') === 'folded';
     const [grouping, setGrouping] = useSavedState('plug.agents.grouping', 'recent');
-    const [spaceColors, setSpaceColors] = useSavedState('plug.spaces.colors', {});
+    const [marks, setSpaceColors] = useSavedState('plug.spaces.colors', {});
+    const spaceColors = marks.bySpace ?? marks;
+    React.useLayoutEffect(() => {
+      if (!world.connected || !world.docs.length) return;
+      const next = assignSpaceColors(marks, spaces);
+      if (next !== marks) setSpaceColors(next);
+    }, [world.docs, world.connected, marks]);
     const pinWrites = useRef(new Map());
     const pinFocus = useRef(null);
     React.useLayoutEffect(() => {
@@ -2307,7 +2333,7 @@ export default function createLayout(api) {
                     onClick=${() => api.selectSpace(entry.key)}
                     onDblClick=${() => onRenameSpace(entry)}
                   >
-                    <span className=${`plug-space-mark ${working ? 'working' : ''}`} style=${{ background: spaceColors[entry.key] ? `var(--plug-ansi-${spaceColors[entry.key]})` : spaceMarkColor(entry.key) }} />
+                    <span className=${`plug-space-mark ${working ? 'working' : ''}`} style=${{ background: `var(--plug-ansi-${spaceColors[entry.key] ?? SPACE_MARKS[0]})` }} />
                     <span className="plug-space-label">
                       <span className="plug-space-name">${spaceTitle(entry.space)}</span>
                       ${agentCountForSpace > 0 ? html`<span className="plug-space-count">${agentCountForSpace}</span>` : null}
@@ -4412,11 +4438,11 @@ export default function createLayout(api) {
     const spaceMenuItems = () => {
       const { entry, setSpaceColors, color } = menu.placement;
       if (!currentSpace(entry.key)) return [];
-      const colors = [6, 3, 4, 5, 2, 1].map((hue, index) => ({
+      const colors = SPACE_MARKS.map((hue, index) => ({
           key: hue, title: `Color swatch ${index + 1}`, hue, checked: color === hue,
           run: () => {
             if (!currentSpace(entry.key)) return;
-            setSpaceColors((previous) => ({ ...previous, [entry.key]: hue }));
+            setSpaceColors(previous => ({ ...previous, bySpace: { ...previous.bySpace, [entry.key]: hue } }));
           },
         }));
       return [

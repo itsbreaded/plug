@@ -275,3 +275,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-269 | 2026-12-19 | Sparkle when [Follow background](experience.md#settings) is available. Keep the locked switch clickable to point out Gradient and Image. | Owner |
 | D-270 | 2026-12-19 | Automatically replay the [pane focus preview](experience.md#pane-focus-animation) every two seconds. Restart the interval on a click so replays do not overlap. | Owner |
 | D-271 | 2026-12-19 | Group Theme, Match background, Terminal background, live preview and collapsible Theme adjustments in [Appearance](experience.md#themes-and-look). Show the return theme while matching. Move Layout and Helpers to Workspace. Supersedes the grouping and labels in D-087, D-264 and D-265. | Owner |
+| D-272 | 2026-12-19 | Pick a random [Space color](README.md#12-space-creation) for each new Space, excluding the previous Space's color. | Owner |
