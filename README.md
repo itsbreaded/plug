@@ -6,6 +6,16 @@ Run coding agents, shells and SSH sessions side by side. Jump to the agent that 
 
 ![Plug with the After Hours background, a coding agent fixing route search, 42 passing tests and a live development server](docs/screenshots/workspace.png)
 
+## A reliable default you can customize
+
+Plug comes with a workspace for terminals, coding agents, and Git review. Start with the bundled setup and change what gets in your way as your workflow evolves. herdr-core owns the terminal sessions, and Plug's terminal subsystem stays available even if a customization fails.
+
+- **Layouts** decide how panes, sidebars, and controls are arranged. Use the bundled Default or Terminals layout, or derive your own from either one.
+- **Plugins** add tools to the workspace. Files & Git ships as a plugin, and you can add a panel for your own tools or turn off features you rarely use.
+- **Themes** control the workspace's colors and appearance. Adjust a theme in Settings or add your own theme file.
+
+Bundled and user mods use the same format. Edit the files yourself or ask a coding agent running in a Plug terminal to edit them, then see the changes load live as you work. The [modding guide](app/MODDING.md) shows where to start.
+
 ## Get started
 
 1. Install [herdr-core](https://github.com/herdrdev/herdr-core#install) and run `hc server start`.
