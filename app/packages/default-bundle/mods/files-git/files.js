@@ -64,7 +64,17 @@ function saveFile(fs, execFileSync, path, expectedSize, expectedHash, draftHash)
           held.mode !== info.mode || held.size !== info.size || hash(fs.readFileSync(original)) !== expectedHash)
         throw Error(conflict);
     }
-    fs.renameSync(path, original);
+    // Windows readers can temporarily deny a rename. Retry only the claim,
+    // before publication, and still verify the exact entry we obtained.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        fs.renameSync(path, original);
+        break;
+      } catch (error) {
+        if (process.platform !== 'win32' || attempt >= 4 || !['EPERM', 'EBUSY'].includes(error.code)) throw error;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25 * 2 ** attempt);
+      }
+    }
     try {
       verifyOriginal();
       publish(draft, path);

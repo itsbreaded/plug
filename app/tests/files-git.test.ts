@@ -118,6 +118,22 @@ it('restores a replacement and rolls back failed publication without discarding 
   } finally { clean(); }
 });
 
+it.runIf(process.platform === 'win32')('retries a transient sharing failure and verifies the delayed claim', async () => {
+  const { draft, read, save, clean } = saveFixture();
+  const busy = (edit = '') => interceptClaim(`
+    io.renameSync = rename;
+    ${edit}
+    throw Object.assign(Error('busy'), { code: 'EPERM' });
+  `);
+  try {
+    await save(busy());
+    expect(read()).toBe(draft);
+    await expect(save(busy("io.writeFileSync(file, 'late');"), draft))
+      .rejects.toThrow('changed on disk');
+    expect(read()).toBe('late');
+  } finally { clean(); }
+});
+
 it('never overwrites a new occupant, even during rollback', async () => {
   const { path, read, save, clean, draft } = saveFixture();
   try {
