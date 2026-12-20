@@ -158,10 +158,10 @@ func TestAuthoring(t *testing.T) {
 	if _, e := s.dispatch(Request{Command: "remove", ID: j.ID, Revision: rev}, false); e == nil {
 		t.Fatal("stale revision deleted")
 	}
-	j.Name = "Changed"
+	j.Timeout = 42
 	check(t, atomic(path, []byte(asJSON(t, j))))
 	d := s.read(j.ID)
-	if d.Job == nil || d.Job.Name != "Changed" {
+	if d.Job == nil || d.Job.Timeout != 42 {
 		t.Fatal(d)
 	}
 	rev = request(t, s, Request{Command: "pause", ID: j.ID, Revision: d.Revision})["revision"].(string)

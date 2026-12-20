@@ -182,7 +182,7 @@ func availableHarnesses() []string {
 }
 func (s Store) dispatch(q Request, rpc bool) (M, error) {
 	if q.Command == "preview" || q.Command == "validate" {
-		j, e := submittedJob(q.Text)
+		j, e := decode(q.Text)
 		if e != nil {
 			return nil, e
 		}
@@ -282,26 +282,9 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			out = M{"id": r.ID, "state": "cancel requested"}
 			return true, nil
 		case "logs":
-			if st.find(q.ID) == nil || q.Offset < 0 {
-				return false, errors.New("unknown run or invalid offset")
-			}
-			f, err := os.Open(s.path("logs", q.ID+".log"))
-			if os.IsNotExist(err) {
-				out = M{"expired": st.find(q.ID).End != nil}
-				return false, nil
-			}
-			if err != nil {
-				return false, err
-			}
-			defer f.Close()
-			buf := make([]byte, 32769)
-			n, err := f.ReadAt(buf, q.Offset)
-			if err != nil && err != io.EOF {
-				return false, err
-			}
-			result, _ := os.ReadFile(s.path("logs", q.ID+".result"))
-			out = M{"text": string(buf[:min(n, 32768)]), "more": n > 32768, "result": string(result)}
-			return false, nil
+			var err error
+			out, err = s.readLog(st.find(q.ID), q.Offset)
+			return false, err
 		case "status", "list", "show", "history":
 			limit := q.Limit
 			if limit <= 0 {

@@ -8,18 +8,18 @@ import (
 	"strings"
 )
 
-// Check both namespaces while holding state.lock. Older definitions may have
-// a display name unrelated to their filename.
+// Check filenames under state.lock, including malformed job files.
 func (s Store) checkName(id, source string) error {
-	defs, err := s.list()
+	entries, err := os.ReadDir(s.path("jobs"))
 	if err != nil {
 		return err
 	}
-	for _, d := range defs {
-		if d.ID == source {
+	for _, entry := range entries {
+		other, ok := strings.CutSuffix(entry.Name(), ".json")
+		if !ok || other == source {
 			continue
 		}
-		if strings.EqualFold(id, d.ID) || (d.Job != nil && strings.EqualFold(id, strings.TrimSpace(d.Job.Name))) {
+		if strings.EqualFold(id, other) {
 			return fmt.Errorf("a job named %q already exists on this machine. Choose another name", id)
 		}
 	}
@@ -40,13 +40,23 @@ func (s Store) createJob(id string, data []byte) error {
 // the new cursor and history have committed. Recover under the same lock.
 type renameIntent struct {
 	From, To, Commit, After string
+	HasLog                  bool
 }
 
 func (s Store) renameJob(st *State, old Definition, id string, data []byte) error {
 	if st.active(old.ID) || st.active(id) {
 		return errors.New("wait for the active run to finish before renaming")
 	}
-	intent := renameIntent{old.ID, id, token(), digest(data)}
+	source, err := os.Stat(s.logPath(old.ID))
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if dest, e := os.Stat(s.logPath(id)); e == nil && (source == nil || !os.SameFile(source, dest)) {
+		return errors.New("another job has retained logs under this name. Choose another name")
+	} else if e != nil && !os.IsNotExist(e) {
+		return e
+	}
+	intent := renameIntent{old.ID, id, token(), digest(data), source != nil}
 	b, err := json.Marshal(intent)
 	if err != nil {
 		return err
@@ -63,6 +73,11 @@ func (s Store) renameJob(st *State, old Definition, id string, data []byte) erro
 	}
 	if err = s.createJob(id, data); err != nil {
 		return err
+	}
+	if intent.HasLog {
+		if err = os.Rename(s.logPath(old.ID), s.logPath(id)); err != nil {
+			return err
+		}
 	}
 	st.LastRename = intent.Commit
 	delete(st.Cursors, old.ID)
@@ -95,6 +110,15 @@ func (s Store) recoverRename(st *State) error {
 		return err
 	}
 	if st.LastRename != op.Commit {
+		if op.HasLog {
+			if _, e := os.Stat(s.logPath(op.To)); e == nil {
+				if err = os.Rename(s.logPath(op.To), s.logPath(op.From)); err != nil {
+					return err
+				}
+			} else if !os.IsNotExist(e) {
+				return e
+			}
+		}
 		// Only remove our own uncommitted output. Preserve external edits.
 		if s.read(op.To).Revision == op.After {
 			if err = os.Remove(s.path("jobs", op.To+".json")); err != nil {

@@ -337,3 +337,5 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-331 | 2026-12-20 | Simplify [job creation and drafts](README.md#managing-jobs-in-plug). Let users edit existing jobs directly without repeating the creation wizard. | Owner |
 | D-332 | 2026-12-20 | Count only enabled jobs in the [Scheduler header](README.md#managing-jobs-in-plug). Keep paused jobs available in the list. | Owner |
 | D-333 | 2026-12-20 | Use the display name as the [Scheduler job ID](README.md#authoring-and-schedule-semantics) and detect clashes. Do not generate GUIDs for job names. | Owner |
+| D-334 | 2026-12-20 | Scheduler has no shipped legacy job format. Use one [display name](README.md#authoring-and-schedule-semantics) without a separate name field or migration. | Owner |
+| D-335 | 2026-12-20 | Keep one [log file per Scheduler job](README.md#runs-and-herdr) across executions. Preserve run-specific output in history. | Owner |

@@ -70,9 +70,9 @@ func TestHarness(t *testing.T) {
 		if r.State != "succeeded" || r.PromptDigest != digest([]byte(prompt)) {
 			t.Fatalf("%+v", r)
 		}
-		b, e := os.ReadFile(s.path("logs", r.ID+".result"))
+		page, e := s.readLog(&r, 0)
 		check(t, e)
-		if string(b) != prompt {
+		if page["result"] != prompt {
 			t.Fatal("changed prompt")
 		}
 		// Only the isolated app runner provides an endpoint and confirmed ID.
@@ -87,7 +87,7 @@ func TestHarness(t *testing.T) {
 			if r.State != "succeeded" || r.Terminal == "" || r.Core != id {
 				t.Fatalf("%+v", r)
 			}
-			b, e = os.ReadFile(s.path("interactive.txt"))
+			b, e := os.ReadFile(s.path("interactive.txt"))
 			check(t, e)
 			if string(b) != prompt {
 				t.Fatalf("changed prompt %q", b)

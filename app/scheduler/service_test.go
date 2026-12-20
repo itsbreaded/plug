@@ -89,16 +89,28 @@ func TestRetention(t *testing.T) {
 	st := State{}
 	for _, days := range []int{1, 8, 31} {
 		end := now.AddDate(0, 0, -days)
-		r := &Record{ID: token(), End: &end}
+		r := &Record{ID: token(), Job: "Daily report", Start: &end, End: &end}
 		st.Runs = append(st.Runs, r)
-		check(t, os.WriteFile(s.path("logs", r.ID+".log"), []byte("output"), 0600))
+		log, e := s.openLog(r.Job, r.ID)
+		check(t, e)
+		_, e = log.Write([]byte(r.ID))
+		check(t, e)
+		check(t, log.file.Close())
+		r.LogBytes = log.size
 	}
 	if !s.prune(&st, now) || len(st.Runs) != 2 {
 		t.Fatal("metadata retention")
 	}
 	entries, e := os.ReadDir(s.path("logs"))
 	check(t, e)
-	if len(entries) != 1 || entries[0].Name() != st.Runs[0].ID+".log" {
+	if len(entries) != 1 || entries[0].Name() != "Daily report.log" {
 		t.Fatal("log retention")
+	}
+	for i, r := range st.Runs {
+		page, e := s.readLog(r, 0)
+		check(t, e)
+		if page["expired"] != (i == 1) || (i == 0 && page["text"] != r.ID) {
+			t.Fatal(page)
+		}
 	}
 }

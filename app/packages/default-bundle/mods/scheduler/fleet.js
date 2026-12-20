@@ -14,7 +14,7 @@ function Machine({ ctx, name, connected, open, query, tick }) {
     return () => controller.abort();
   }, [name,connected,tick]);
   const title = name || 'This computer';
-  const jobs = (data.jobs || []).filter(j => [title,j.id,j.job?.name,j.last,j.error].join(' ').toLowerCase().includes(query));
+  const jobs = (data.jobs || []).filter(j => [title,j.id,j.last,j.error].join(' ').toLowerCase().includes(query));
   if (query && !jobs.length && !title.toLowerCase().includes(query)) return null;
   return html`<section>
     <div className="sc-block">
@@ -23,7 +23,7 @@ function Machine({ ctx, name, connected, open, query, tick }) {
       <div className="sc-muted">${!connected ? 'Disconnected · stale' : data.error || data.state || 'Checking…'}</div>
     </div>
     ${jobs.map(j => html`<${Button} key=${j.id} className="sc-job" variant="ghost" onClick=${() => open(name,j.id)}>
-      <span className="sc-row"><b>${j.job?.name || j.id}</b>
+      <span className="sc-row"><b>${j.id}</b>
         <span data-state=${j.last}>${j.error ? 'Invalid' : !j.job?.enabled ? 'Paused' : j.last || 'Ready'}</span></span>
       <small>${scheduleText(j.job?.schedule)} · ${j.next ? new Date(j.next).toLocaleString() : 'No next run'}</small>
     <//>`)}

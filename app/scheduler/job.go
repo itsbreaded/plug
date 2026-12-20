@@ -16,9 +16,9 @@ import (
 )
 
 type Job struct {
-	Version  int      `json:"version"`
-	ID       string   `json:"id"`
-	Name     string   `json:"name,omitempty"`
+	Version int    `json:"version"`
+	ID      string `json:"id"`
+
 	Enabled  bool     `json:"enabled"`
 	Cwd      string   `json:"cwd"`
 	Schedule Schedule `json:"schedule"`
@@ -60,16 +60,6 @@ func validID(id string) bool {
 }
 
 func digest(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
-
-// Existing files may carry a separate legacy display name. New submissions
-// use one name everywhere, including JSON, CLI arguments and the file stem.
-func submittedJob(text string) (Job, error) {
-	j, err := decode(text)
-	if err == nil && j.Name != "" && j.Name != j.ID {
-		return j, errors.New("use the display name as id and remove the separate name field")
-	}
-	return j, err
-}
 
 func decode(text string) (Job, error) {
 	var j Job

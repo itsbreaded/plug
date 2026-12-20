@@ -172,30 +172,25 @@ function Panel({ ctx, dock }) {
   function begin(item) {
     if (item && existing) return resume(existing);
     const base = item?.text || '';
-    let original = base || JSON.stringify(defaultJob(data.home),null,2);
-    if (item?.job?.name) {
-      const {name,...definition} = JSON.parse(base);
-      original = JSON.stringify({...definition,id:name},null,2);
-    }
+    const original = base || JSON.stringify(defaultJob(data.home),null,2);
     resume({ key:crypto.randomUUID(),machine,installation,base,original,text:original,
       id:item?.id,revision:item?.revision || '-',mode:'Form',cache:{} });
   }
   function draftName(value) {
     try {
       const job = JSON.parse(value.text);
-      const name = job?.name || job?.id;
+      const name = job?.id;
       if (typeof name === 'string' && name.trim()) return name;
     } catch {}
-    return value.id ? nameOf(value.id) : 'Untitled job';
+    return value.id || 'Untitled job';
   }
   const change = name => { select(name); navigate(''); more(30); };
   const button = (label, command, params = {}, warning, disabled = false) => html`
     <${Button} disabled=${blocked || disabled} onClick=${() => warning ? ask({ machine,label, command, params:{ installation, ...params }, warning }) : submit(command,params)}>${label}<//>`;
   const actions = { id:selected, revision:job?.revision };
   const matching = jobs.filter(j => (!state || state === (j.error ? 'invalid' : j.job?.enabled ? 'enabled' : 'paused')) &&
-    (j.id + ' ' + j.job?.name).toLowerCase().includes(filter.toLowerCase()));
+    j.id.toLowerCase().includes(filter.toLowerCase()));
   const changed = draft && (installation !== draft.installation || (draft.id && job?.revision !== draft.revision));
-  const nameOf = id => jobs.find(j => j.id === id)?.job?.name || id;
   React.useEffect(() => { ask(null); }, [machine,installation,hidden,service,tab,stale]);
   const detail = !!selected || tab !== 'Overview' || service;
   const row = (title, sub, badge, click, key, pressed) => html`
@@ -234,7 +229,7 @@ function Panel({ ctx, dock }) {
       </div>`}
     </header>
     ${pending?.machine === machine && !busy && pending.installation === installation && html`<div className="sc-block">
-      <p>Check history for ${nameOf(pending.id)} before launching again.</p>
+      <p>Check history for ${pending.id} before launching again.</p>
       <div className="sc-row"><${Button} disabled=${blocked} onClick=${() => submit('run',pending)}>Retry same request<//>
       <${Button} onClick=${() => setPending(null)}>Dismiss<//></div></div>`}
     ${(message || data.error) && html`<div role="alert">${message || data.error}</div>`}
@@ -298,7 +293,7 @@ function Panel({ ctx, dock }) {
             <option value="">All states</option><option value="enabled">Enabled</option><option value="paused">Paused</option><option value="invalid">Invalid</option>
           <//>
         </div>
-        ${matching.map(j => row(j.job?.name || j.id, scheduleText(j.job?.schedule) + ' · Next ' + date(j.next),
+        ${matching.map(j => row(j.id, scheduleText(j.job?.schedule) + ' · Next ' + date(j.next),
           j.error ? 'invalid' : !j.job.enabled ? 'paused' : j.last || 'ready', () => navigate(j.id), j.id, j.id === selected))}
         ${!matching.length && html`<div className="sc-block sc-muted">${jobs.length ? 'No matching jobs' : 'Create a job or add a JSON file to the jobs directory.'}</div>`}
       </nav>
@@ -306,15 +301,15 @@ function Panel({ ctx, dock }) {
         <div className="sc-block">
           <div className="sc-row">
             <${Button} className="sc-back" onClick=${() => navigate('')}>‹ Jobs<//>
-            <h3>${job?.job?.name || selected || (tab === 'Runs' ? 'Run history' : 'Select a job')}</h3>
+            <h3>${selected || (tab === 'Runs' ? 'Run history' : 'Select a job')}</h3>
           </div>
           ${job && html`<${SegmentedControl} label="Job details" options=${labels} value=${tab} onChange=${setTab} />`}
         </div>
         ${tab === 'Runs' ? html`
           ${runs.filter(r => !selected || r.job === selected).map(r => html`<div key=${r.id}>
-            ${row(nameOf(r.job), date(r.start || r.due) + ' · ' + r.trigger, r.state, () => inspect(current === r.id ? '' : r.id), r.id, current === r.id)}
-            ${!r.end && button('Cancel run','cancel',{ id:r.id },'Interrupt this run of ' + nameOf(r.job) + '?')}
-            ${current === r.id && !stale && !hidden && html`<${Logs} ctx=${ctx} machine=${machine} installation=${installation} run=${r} name=${nameOf(r.job)} />`}
+            ${row(r.job, date(r.start || r.due) + ' · ' + r.trigger, r.state, () => inspect(current === r.id ? '' : r.id), r.id, current === r.id)}
+            ${!r.end && button('Cancel run','cancel',{ id:r.id },'Interrupt this run of ' + r.job + '?')}
+            ${current === r.id && !stale && !hidden && html`<${Logs} ctx=${ctx} machine=${machine} installation=${installation} run=${r} name=${r.job} />`}
           </div>`)}
           ${!runs.some(r => !selected || r.job === selected) && html`<div className="sc-block sc-muted">${runs.length >= limit ? 'No matching runs on this page.' : 'No runs recorded.'}</div>`}
           ${runs.length >= limit && html`<${Button} onClick=${() => more(limit+30)}>Load more<//>`}` :
@@ -332,7 +327,7 @@ function Panel({ ctx, dock }) {
             <${Button} disabled=${blocked} onClick=${() => begin(job)}>${existing ? "Resume edit" : "Edit"}<//>
             ${!job.error && button('Run now','run',{ ...actions, requestId:crypto.randomUUID() },null,data.state !== 'running' || pending?.machine === machine)}
             ${!job.error && (job.job.enabled ? button('Pause','pause',actions) : button('Resume','resume',actions))}
-            ${button('Remove','remove',actions,'Remove ' + nameOf(selected) + '? Active runs continue. History is retained.')}
+            ${button('Remove','remove',actions,'Remove ' + selected + '? Active runs continue. History is retained.')}
           </div>
         </section>`}
       </article>

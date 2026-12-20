@@ -9,7 +9,6 @@ import (
 	"github.com/gofrs/flock"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 )
@@ -33,6 +32,7 @@ type Request struct {
 	Offset       int64  `json:"offset,omitempty"`
 }
 type Record struct {
+	LogBytes     int64      `json:"logBytes,omitempty"`
 	ID           string     `json:"id"`
 	Job          string     `json:"job"`
 	Revision     string     `json:"revision"`
@@ -223,7 +223,7 @@ func (s Store) apply(st *State, q Request) (M, error) {
 	var j Job
 	var e error
 	if q.Command == "apply" {
-		j, e = submittedJob(q.Text)
+		j, e = decode(q.Text)
 		if e != nil {
 			return nil, e
 		}
@@ -318,47 +318,4 @@ func (r *Record) finish(state, reason string) {
 	r.State = state
 	r.End = &now
 	r.Reason = reason
-}
-func (s Store) prune(st *State, now time.Time) bool {
-	kept := st.Runs[:0]
-	type output struct {
-		path string
-		size int64
-		end  time.Time
-	}
-	var files []output
-	var total int64
-	for _, r := range st.Runs {
-		if r.End == nil {
-			kept = append(kept, r)
-			continue
-		}
-		age := now.Sub(*r.End)
-		for _, ext := range []string{".log", ".result"} {
-			p := s.path("logs", r.ID+ext)
-			if age >= 7*24*time.Hour {
-				os.Remove(p)
-				continue
-			}
-			if info, e := os.Stat(p); e == nil {
-				total += info.Size()
-				files = append(files, output{p, info.Size(), *r.End})
-			}
-		}
-		if age < 30*24*time.Hour {
-			kept = append(kept, r)
-		}
-	}
-	sort.Slice(files, func(i, j int) bool { return files[i].end.Before(files[j].end) })
-	for _, f := range files {
-		if total <= 100<<20 {
-			break
-		}
-		if os.Remove(f.path) == nil {
-			total -= f.size
-		}
-	}
-	changed := len(kept) != len(st.Runs)
-	st.Runs = kept
-	return changed
 }

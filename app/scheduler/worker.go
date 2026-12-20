@@ -126,6 +126,7 @@ func (w *worker) tick(ctx context.Context, now time.Time, result *Record) (time.
 					t.cancel()
 				}
 			} else if r.State != "queued" {
+				w.recoverLog(r)
 				r.finish("unknown", "Worker restarted. Inspect the previous process before retrying.")
 				dirty = true
 			} else if r.Cancel {

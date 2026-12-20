@@ -31,14 +31,14 @@ export function Editor({ jobs, namedJobs, desktop, ctx, machine, draft, update, 
   let job, error;
   try {
     job = JSON.parse(text);
-    if ((job?.name != null && typeof job.name !== 'string') || !Object.hasOwn(choices,job?.action?.type) || typeof job?.schedule !== 'object' || !job.schedule || !Array.isArray(job.action.args ?? []))
+    if (!Object.hasOwn(choices,job?.action?.type) || typeof job?.schedule !== 'object' || !job.schedule || !Array.isArray(job.action.args ?? []))
       throw Error('Check the action, arguments and schedule in JSON.');
     if (typeof job.id !== 'string') throw Error('Use the display name as the job id.');
-    if (job.name != null && job.name !== job.id) throw Error('Use the display name as id and remove the separate name field.');
+    if (Object.hasOwn(job,'name')) throw Error('Use the display name as id and remove the separate name field.');
   } catch (e) { error = e.message; }
   const key = value => value?.trim().toLowerCase();
   const clash = !error && key(job.id) && jobs.some(other => other.id !== id &&
-    (key(other.id) === key(job.id) || key(other.job?.name) === key(job.id)));
+    key(other.id) === key(job.id));
   const problem = clash ? 'A job with this name already exists on this machine. Choose another name.' :
     !namedJobs && (!id || id !== job?.id) ? 'Start or update Scheduler in Service to use display names as job IDs.' : '';
   const write = value => { cancel(); waiting(false); warn(''); update({ ...draft,text:value,check:null }); };
@@ -111,7 +111,7 @@ export function Editor({ jobs, namedJobs, desktop, ctx, machine, draft, update, 
     </span>`,
   });
   const what = () => html`<div className="sc-stack">
-    ${edit('Display name',job.id,id => change({ id,name:undefined }),null,'text','Morning review')}
+    ${edit('Display name',job.id,id => change({ id }),null,'text','Morning review')}
     ${id && id !== job.id && html`<p className="sc-muted">Saving also renames the job file and CLI ID from “${id}”. Run history follows the new name.</p>`}
     <div className="sc-field">Working directory
       <div className="sc-row"><${Field} aria-label="Working directory" value=${job.cwd || ''} onChange=${e => change({ cwd:e.target.value })} />
@@ -196,7 +196,7 @@ export function Editor({ jobs, namedJobs, desktop, ctx, machine, draft, update, 
           ${toggle('Enable this job',job.enabled,enabled => change({ enabled }))}
         `}
         ${check && html`<section className="sc-stack sc-preview">
-          <div><h3>${job.name || job.id}</h3><p>${scheduleText(job.schedule)}</p>
+          <div><h3>${job.id}</h3><p>${scheduleText(job.schedule)}</p>
             <pre>${actionText(a)}</pre><p>${job.cwd}</p></div>
           <div><h4>${job.enabled ? 'Next runs' : 'If enabled'} · your local time</h4>
           ${check.next?.length ? check.next.map(t => html`<div className="sc-times" title=${t} key=${t}>${new Date(t).toLocaleDateString(undefined,{ weekday:"short",month:"short",day:"numeric",year:"numeric" })}<span>${new Date(t).toLocaleTimeString(undefined,{ hour:"numeric",minute:"2-digit",timeZoneName:"short" })}</span></div>`) : 'No future occurrences'}</div>

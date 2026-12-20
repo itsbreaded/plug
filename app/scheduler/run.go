@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -35,11 +36,27 @@ func (b *bounded) Write(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
-func (s Store) execute(t task) Record {
-	r := t.run
+func (s Store) execute(t task) (r Record) {
+	r = t.run
+	r.Job = t.job.ID
 	j := t.job
 	a := j.Action
 	fail := func(e error) Record { r.finish("failed", e.Error()); return r }
+	log, e := s.openLog(j.ID, r.ID)
+	if e != nil {
+		return fail(e)
+	}
+	defer func() {
+		err := log.append(logEntry{State: r.State, Reason: r.Reason})
+		if e := log.file.Close(); err == nil {
+			err = e
+		}
+		r.LogBytes = log.size
+		if err != nil {
+			r.Truncated = true
+			r.Reason += " Log write failed: " + err.Error()
+		}
+	}()
 	program, prompt, e := j.prepare(s.root)
 	if e != nil {
 		return fail(e)
@@ -47,21 +64,23 @@ func (s Store) execute(t task) Record {
 	if prompt != "" {
 		r.PromptDigest = digest([]byte(prompt))
 	}
-	log, e := os.OpenFile(s.path("logs", r.ID+".log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if e != nil {
-		return fail(e)
-	}
-	defer log.Close()
 	if a.Mode == "interactive" {
 		return s.interactive(t, r, program, prompt, log)
 	}
 	args := a.Args
-	final := s.path("logs", r.ID+".result")
+	var final string
 	switch a.Type {
 	case "script":
 		args = append([]string{resolve(s.root, a.File)}, args...)
 	case "harness":
 		if a.Program == "codex" {
+			// Codex requires an output path. Use one reusable scratch path per
+			// job outside logs and remove it as soon as the reply is captured.
+			final = s.path(".reply-" + j.ID)
+			if e = os.Remove(final); e != nil && !os.IsNotExist(e) {
+				return fail(e)
+			}
+			defer os.Remove(final)
 			args = []string{"exec", "--output-last-message", final, "-"}
 		} else {
 			args = []string{"-p", "--output-format", "text"}
@@ -80,24 +99,31 @@ func (s Store) execute(t task) Record {
 	output := &bounded{f: log}
 	cmd.Stdout = output
 	cmd.Stderr = output
-	var reply *os.File
+	var reply bytes.Buffer
 	if a.Program == "claude" && a.Type == "harness" {
-		reply, e = os.OpenFile(final, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if e != nil {
-			return fail(e)
-		}
-		output.f = io.MultiWriter(log, reply)
-		cmd.Stdout = output
+		output.f = io.MultiWriter(log, &reply)
 		cmd.Stderr = &bounded{f: log}
 	}
 	e = runProcess(cmd)
-	if reply != nil {
-		closeErr := reply.Close()
-		if e == nil {
-			e = closeErr
+	r.Truncated = output.truncated
+	if final != "" {
+		if f, err := os.Open(final); err == nil {
+			_, err = io.Copy(&reply, io.LimitReader(f, (4<<20)+1))
+			f.Close()
+			if err != nil {
+				return fail(err)
+			}
+			if reply.Len() > 4<<20 {
+				r.Truncated = true
+				reply.Truncate(4 << 20)
+			}
 		}
 	}
-	r.Truncated = output.truncated
+	if reply.Len() > 0 {
+		if err := log.append(logEntry{Result: reply.String()}); err != nil {
+			return fail(err)
+		}
+	}
 	if cmd.ProcessState != nil {
 		code := cmd.ProcessState.ExitCode()
 		r.Code = &code
@@ -111,7 +137,7 @@ func (s Store) execute(t task) Record {
 	} else if e != nil {
 		return fail(e)
 	} else if a.Type == "harness" {
-		if info, e := os.Stat(final); e != nil || info.Size() == 0 {
+		if reply.Len() == 0 {
 			r.finish("unknown", "No final reply from harness")
 		} else {
 			r.finish("succeeded", "")
@@ -139,7 +165,7 @@ func coreID() string {
 	}
 	return status.Core.ID
 }
-func (s Store) interactive(t task, r Record, program, prompt string, log *os.File) Record {
+func (s Store) interactive(t task, r Record, program, prompt string, log io.Writer) Record {
 	var installation string
 	e := s.transaction(func(st *State) (bool, error) { installation = st.Installation; return false, nil })
 	r.Core = coreID()

@@ -41,6 +41,10 @@ func TestJobNames(t *testing.T) {
 	if s.read(j.ID).Job == nil || s.read(old).Job != nil || history(t, s)[0].Job != j.ID {
 		t.Fatal("rename lost history or left stale definition")
 	}
+	page := request(t, s, Request{Command: "logs", ID: history(t, s)[0].ID})
+	if !strings.Contains(page["text"].(string), "verified") {
+		t.Fatal(page)
+	}
 	if len(request(t, s, Request{Command: "list"})["jobs"].([]Definition)) != 1 {
 		t.Fatal("duplicate files")
 	}
@@ -51,14 +55,12 @@ func TestInterruptedRename(t *testing.T) {
 	stop := start(t, s)
 	stop()
 	j := testJob(t, s.root)
-	j.Name = "Old display"
 	check(t, atomic(s.path("jobs", j.ID+".json"), []byte(asJSON(t, j))))
 	old := s.read(j.ID)
-	j.ID = j.Name
-	j.Name = ""
+	j.ID = "New display"
 	text := asJSON(t, j)
-	if _, err := s.dispatch(Request{Command: "apply", Revision: "-", Text: text}, false); err == nil {
-		t.Fatal("legacy name not reserved")
+	if _, err := decode(strings.Replace(text, "{", `{"name":"extra",`, 1)); err == nil {
+		t.Fatal("accepted separate display name")
 	}
 	// Simulate a process exit between publishing the file and saving state.
 	st := State{}
