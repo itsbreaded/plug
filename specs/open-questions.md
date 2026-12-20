@@ -180,6 +180,12 @@ These choices concern the next release. See the [delivery register](README.md#de
 
 ## Mods and experience
 
+### OQ-047 — HTML preview on selection
+
+**Open.** Should selecting HTML open the rendered page automatically, or keep the current view until Preview is selected? Should an unsaved editor preview show the draft or require a save?
+
+**Proposed default.** [Use Preview first in Explorer and Markdown](README.md#html-rendering-in-files--git), including labeled drafts, and keep Diff first in Source Control so selecting a change preserves review context. D-313 establishes coverage across modes.
+
 ### OQ-042 — Git information in Spaces
 
 **Status:** Resolved by D-150. The [display rules](experience.md#git-information-in-spaces-and-panes) apply to both surfaces.
