@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { join } from 'node:path';
-import { appDir, launchApp, prepareRun, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
+import { appDir, Cdp, launchApp, prepareRun, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-scheduler' });
 const binary = join(appDir,'packages/default-bundle/mods/scheduler/generated',process.platform === 'win32' ? 'scheduler-windows.exe' : 'scheduler-linux');
@@ -20,9 +20,6 @@ try {
     cwd:appDir, env:{ ...process.env, HC_SESSION:run.session, HC_SOCKET:run.socketPath, PLUG_SCHEDULER_TEST_CORE:core.manifest.coreId },
     windowsHide:true,stdio:'inherit',
   });
-  if (!layoutOnly) {
-    worker = spawn(binary, ['serve'], { env:run.env, windowsHide:true, stdio:'inherit' });
-  }
   const entry = join(run.runDir,'picker.cjs');
   fs.writeFileSync(entry, `
     let used = false;
@@ -42,7 +39,13 @@ try {
   await wait('__plug.kernel.getActiveContext().address');
   await ev(`{
     window.icon = name => document.querySelector('.plug-search-bar button[aria-label="' + name + '"]');
-    window.panel = () => document.querySelector('[data-scheduler]');
+    const openWindow=window.open.bind(window);
+    window.open=(...args)=>window.guest=openWindow(...args);
+    window.panel = () => (window.guest && !guest.closed ? guest.document : document).querySelector('[data-scheduler]');
+    window.centered = () => {
+      const p=panel().getBoundingClientRect(), d=panel().querySelector('dialog:modal')?.getBoundingClientRect();
+      return !!d && d.width<=p.width && Math.abs(p.left+p.width/2-d.left-d.width/2)<2 && Math.abs(p.top+p.height/2-d.top-d.height/2)<2;
+    };
     window.btn = label => [...panel().querySelectorAll('button')].find(b=>b.textContent.trim()===label && b.offsetWidth);
     window.toggleScheduler = () => __plug.kernel.getApi().toggleMod('plugin','scheduler');
   }`);
@@ -53,6 +56,31 @@ try {
   await cdp.key('Enter','Enter',13,{ text:'\r' });
   await wait("panel() && icon('Scheduler').ariaPressed === 'true'");
   if (!layoutOnly) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:840,deviceScaleFactor:1,mobile:false});
+    await wait("btn('Install')");
+    await ev("btn('Install').click()");
+    await wait("centered() && btn('Confirm Install')");
+    await cdp.screenshot(join(run.screensDir,'install.png'));
+    await ev("btn('Cancel').click()");
+    await wait("btn('Detach') && !panel().querySelector('dialog')");
+    await ev("btn('Detach').click()");
+    await wait("btn('Dock') && btn('Install')");
+    // Background Electron guests can start with an empty viewport.
+    const pages = await (await fetch('http://127.0.0.1:'+host.cdpPort+'/json/list')).json();
+    const child = new Cdp(pages.find(p => p.type==='page' && p.url==='about:blank').webSocketDebuggerUrl);
+    await child.connect();
+    try {
+      await child.send('Emulation.setDeviceMetricsOverride',{width:680,height:820,deviceScaleFactor:1,mobile:false});
+      await ev("btn('Install').click()");
+      await wait("centered() && btn('Confirm Install')");
+      await child.screenshot(join(run.screensDir,'install-detached.png'));
+      await ev("btn('Cancel').click()");
+    } finally { child.close(); }
+    await ev("guest.close()");
+    await wait("guest.closed && icon('Scheduler').ariaPressed === 'false'");
+    await ev("icon('Scheduler').click()");
+    await wait("btn('Detach') && btn('Install') && !panel().querySelector('dialog')");
+    worker = spawn(binary, ['serve'], { env:run.env, windowsHide:true, stdio:'inherit' });
     await wait("panel().querySelector('.sc-status')?.textContent === 'running'");
     await ev("__plug.kernel.getApi().setSettings({terminalBackgrounds:{all:{kind:'image',path:'bundled:orbital-dawn.jpg',fit:'app',opacity:.35}}})");
     await wait("document.querySelector('.plug-shell > .plug-terminal-backdrop') && getComputedStyle(panel().closest('.plug-dock')).backgroundColor === 'rgba(0, 0, 0, 0)'");
@@ -68,7 +96,7 @@ try {
     };
     for (const width of [1280,680]) {
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
-      if (width === 1280) await ev("document.querySelector('[aria-label=\"Toggle expanded tool\"]').click()");
+      assert.equal(await ev("!!panel().closest('.plug-dock').querySelector('[aria-label=\"Toggle expanded tool\"]')"),false);
       await click('Service');
       await wait("btn('Update')");
       const y = await ev("btn('Update').getBoundingClientRect().y");
@@ -76,6 +104,7 @@ try {
       await wait("panel().querySelector('dialog:modal') && document.activeElement===btn('Cancel')");
       assert.equal(await ev("btn('Update').getBoundingClientRect().y"),y);
       await cdp.screenshot(join(run.screensDir,'service-'+width+'.png'));
+      assert(await ev("centered()"),'confirmation must be centered in Scheduler');
       await cdp.key('Escape','Escape',27);
       await wait("!panel().querySelector('dialog')");
       await click('Update');
@@ -110,9 +139,23 @@ try {
       await click('Continue');
       await wait("panel().querySelector('input[type=time]')");
       await cdp.screenshot(join(run.screensDir,'when-'+width+'.png'));
+      await click('Detach');
+      await wait("btn('Dock') && panel().querySelector('input[type=time]')");
+      assert.equal(await ev(`panel().querySelector('[aria-label="Display name"]')===null && panel().getBoundingClientRect().top>0`),true);
+      await ev("icon('Scheduler').click()");
+      await wait("icon('Scheduler').ariaPressed === 'false'");
+      await ev("icon('Scheduler').click()");
+      await wait("icon('Scheduler').ariaPressed === 'true' && btn('Dock')");
+      await click('Dock');
+      await wait("guest.closed && btn('Detach') && btn('Review changes')");
       await click('Review changes');
       await wait("btn('Save job')");
       await cdp.screenshot(join(run.screensDir,'review-'+width+'.png'));
+      assert(await ev("panel().innerText.includes('Morning review')"));
+      await click('Detach');
+      await wait("btn('Dock') && btn('Save job')");
+      await click('Dock');
+      await wait("btn('Detach') && btn('Save job')");
       await click('Discard');
     }
     await ev("__plug.kernel.getApi().setSettings({terminalBackgrounds:{}})");

@@ -7,21 +7,22 @@ const choices = { command:'Command', script:'Script', harness:'AI session' };
 const programs = { codex:'Codex', claude:'Claude Code' };
 const modes = ['Form','JSON'].map(value => ({ value,label:value }));
 
-export function Editor({ ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
+export function Editor({ editor, ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
   const { React, html } = ctx;
   const { Button, Field, Select, SegmentedControl, SettingsRow } = forms(React);
-  const [mode, setMode] = React.useState('Form');
-  const [when, step] = React.useState(false);
+  const [mode, setMode] = editor.mode;
+  const [when, step] = editor.when;
   const [picking, setPicking] = React.useState(false);
   const [folders, browse] = React.useState(false);
-  const [check, checked] = React.useState(null);
+  const [check, checked] = editor.check;
   const { text, base, id, revision, installation } = draft;
   const active = React.useRef();
   const body = React.useRef();
   const cancel = () => active.current?.abort();
   React.useEffect(() => cancel, [text, machine, hidden]);
   React.useEffect(() => {
-    if (hidden) { browse(false); checked(c => c?.loading ? null : c); }
+    if (hidden) browse(false);
+    checked(c => c?.loading ? null : c);
   }, [hidden]);
   const reviewing = !!check?.next;
   React.useLayoutEffect(() => {

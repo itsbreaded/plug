@@ -64,7 +64,7 @@ function Logs({ ctx, machine, installation, run, name }) {
   </section>`;
 }
 
-function Panel({ ctx, hidden }) {
+function Panel({ ctx, dock }) {
   const { React, html } = ctx;
   const { Button, Field, Select, SegmentedControl } = forms(React);
   const world = ctx.api.useWorld();
@@ -78,6 +78,31 @@ function Panel({ ctx, hidden }) {
   const [filter, search] = React.useState('');
   const [state, status] = React.useState('');
   const [message, report] = React.useState('');
+  const { child,visible,open,close,setVisible } = ctx.useDetachedWindow({
+    title:'Scheduler', width:680, height:820,
+    onNativeClose:() => dock?.setDetached?.(null,false),
+  });
+  const hidden = child ? !visible : dock?.hidden;
+  const host = React.useRef();
+  host.current = dock;
+  React.useLayoutEffect(() => {
+    if (!child) return;
+    host.current?.setDetached?.(() => open(),true,{ visible,toggle:() => setVisible(!visible) });
+  },[child,visible]);
+  React.useLayoutEffect(() => () => {
+    if (child && !child.closed) host.current?.setDetached?.(null,false);
+  },[child]);
+  function movePanel() {
+    if (child) {
+      dock.setDetached(null);
+      close();
+    } else {
+      try { open(); } catch (e) { report(e.message); }
+    }
+  }
+  const editor = {
+    mode:React.useState('Form'), when:React.useState(false), check:React.useState(null),
+  };
   const [draft, setDraft] = React.useState(drafts.get(ctx));
   const [busy, working] = React.useState(false);
   const [confirm, ask] = React.useState(null);
@@ -129,6 +154,7 @@ function Panel({ ctx, hidden }) {
     finally { working(false); }
   }
   function begin(item) {
+    editor.mode[1]('Form'); editor.when[1](false); editor.check[1](null);
     const base = item?.text || '';
     edit({ machine, installation, base, text:base || JSON.stringify(defaultJob(data.home),null,2),
       id:item?.id, revision:item?.revision || '-' });
@@ -149,8 +175,13 @@ function Panel({ ctx, hidden }) {
       <span className="sc-row"><b>${title}</b><span className="sc-status" data-state=${badge}>${badge}</span></span>
       <small>${sub}</small>
     <//>`;
-  return html`<div data-scheduler="" data-plug-backdrop="">
+  const panel = html`<div data-scheduler="" data-plug-backdrop="" data-floating=${!!child}>
     <style>${style}</style>
+    ${!child && html`<div className="sc-row sc-title">
+      <strong>Scheduler</strong>
+      ${dock?.setDetached && html`<${Button} variant="small" onClick=${movePanel}>Detach<//>`}
+      ${dock && html`<${Button} variant="small" aria-label="Close tool" title="Close tool" onClick=${dock.close}>×<//>`}
+    </div>`}
     <header>
       <div className="sc-row">
         <${Select} aria-label="Machine" disabled=${busy} value=${machine} onChange=${e => change(e.target.value)}>
@@ -164,6 +195,7 @@ function Panel({ ctx, hidden }) {
           <span className="sc-status" data-state=${stale ? 'unknown' : data.state}>${stale ? 'Offline · stale' : data.state || 'Connecting…'}</span>
           ${stale && data.time ? date(data.time) : ' · ' + jobs.length + (jobs.length === 1 ? ' job' : ' jobs')}
         </span>`}
+        ${child && html`<${Button} onClick=${movePanel}>Dock<//>`}
       </div>
       ${!fleet && !activeDraft && data.state !== 'absent' && html`<div className="sc-row sc-nav">
         <${Button} variant="ghost" aria-pressed=${!service && (!!selected || tab !== 'Runs')} onClick=${() => navigate('')}>Jobs<//>
@@ -189,7 +221,7 @@ function Panel({ ctx, hidden }) {
       activeDraft ? html`
         ${installation !== draft.installation && html`<div role="alert">The installation changed. This draft cannot be saved here.</div>`}
         <${Editor} ctx=${ctx} machine=${machine} draft=${draft} update=${edit} busy=${blocked || installation !== draft.installation}
-          hidden=${hidden} saving=${busy} harnesses=${data.harnesses} leave=${() => navigate(selected)}
+          editor=${editor} hidden=${hidden} saving=${busy} harnesses=${data.harnesses} leave=${() => navigate(selected)}
           submit=${submit} close=${() => { edit(null); navigate(selected); }} />` :
       service || data.state === 'absent' ? html`<div className="sc-scroll">
       <section className="sc-service sc-stack">
@@ -200,7 +232,7 @@ function Panel({ ctx, hidden }) {
         <p>Jobs run under this account even when Plug is closed.</p>
         <dl>
           <dt>Account</dt><dd>${data.account}</dd>
-          <dt>Platform</dt><dd>${data.platform} · Protocol ${data.version}</dd>
+          <dt>Platform</dt><dd>${data.platform}${data.version && ' · Protocol '+data.version}</dd>
           <dt>Folder</dt><dd>${data.root}</dd>
           <dt>Startup</dt><dd>${data.startup}</dd>
         </dl>
@@ -260,13 +292,14 @@ function Panel({ ctx, hidden }) {
       </article>
     </div>`}
   </div>`;
+  return child ? ctx.createPortal(panel,child.document.body) : panel;
 }
 
 export default {
   panels: {
     scheduler: {
-      slot:'workspace.right', title:'Scheduler', searchIcon:'clock', keepMounted:true,
-      render(ctx, placement) { return ctx.React.createElement(Panel, { ctx, hidden:placement.dock?.hidden }); },
+      slot:'workspace.right', title:'Scheduler', searchIcon:'clock', keepMounted:true, unframed:true,
+      render(ctx, placement) { return ctx.React.createElement(Panel, { ctx, dock:placement.dock }); },
     },
   },
 };

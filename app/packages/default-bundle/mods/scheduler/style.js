@@ -6,6 +6,10 @@ export const style = `
   ${layerCss}
   :scope { position:absolute; inset:0; display:flex; flex-direction:column; color:var(--plug-foreground);
     font:12px/1.5 var(--plug-font-ui); container-type:inline-size; background:var(--plug-panel-chrome,var(--plug-detached-chrome,var(--plug-chrome))); }
+  :scope { anchor-name:--scheduler-panel; }
+  :scope[data-floating=true] { position:relative; height:100%; }
+  .sc-title { padding:5px 8px 5px 12px; border-bottom:1px solid var(--plug-border); }
+  .sc-title strong { flex:1; }
   * { box-sizing:border-box; min-width:0; }
   header, .sc-block { display:grid; gap:10px; padding:12px; align-content:start; }
   header, .sc-block { border-bottom:1px solid var(--plug-border); }
@@ -67,7 +71,9 @@ export const style = `
   dd { margin:0; user-select:text; overflow-wrap:anywhere; }
   .sc-remove p { flex:1; }
   .sc-remove button { color:var(--plug-danger); }
-  .sc-dialog[open] { display:grid; gap:14px; width:min(420px,90vw); padding:18px; overflow-wrap:anywhere; }
+  .sc-dialog[open] { display:grid; gap:14px; position:fixed; position-anchor:--scheduler-panel; inset:auto; margin:0;
+    top:anchor(center); left:anchor(center); translate:-50% -50%; width:min(420px,anchor-size(width) - 24px);
+    max-height:calc(anchor-size(height) - 24px); overflow:auto; padding:18px; overflow-wrap:anywhere; }
   .sc-dialog footer { justify-content:flex-end; }
   .sc-folders { height:min(42vh,360px); overflow:auto; }
   .sc-status[data-state=running] { color:var(--plug-success,var(--plug-accent)); }
