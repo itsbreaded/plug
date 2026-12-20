@@ -115,6 +115,16 @@ body:has(.terminal-surface.plug-selecting) :not(.plug-selecting, .plug-selecting
   overflow-x: hidden;
 }
 
+/* Chromium needs the hover change on the scroller to repaint the thumb
+   when the pointer enters terminal content away from the scrollbar. */
+.terminal-surface:hover {
+  --terminal-hover-thumb: var(--plug-scrollbar);
+}
+
+:where(.terminal-surface)::-webkit-scrollbar-thumb {
+  background-color: var(--terminal-hover-thumb, transparent);
+}
+
 /* WTerm isolates layout per row. At fractional scale Chromium then rounds
    adjacent backgrounds independently, leaving occasional one-pixel seams.
    Keep style containment and let the grid share row boundaries. */

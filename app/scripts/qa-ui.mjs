@@ -213,6 +213,7 @@ process.stdin.on('data', (bytes) => {
   if (text === 'm') { mouseOn = !mouseOn; out('\x1b[?' + (mouseOn ? '1000h' : '1000l') + '\x1b[?' + (mouseOn ? '1006h' : '1006l') + 'MOUSE ' + (mouseOn ? 'on' : 'off') + '\r\n'); return; }
   if (text === 'f') { focusOn = !focusOn; out('\x1b[?' + (focusOn ? '1004h' : '1004l') + 'FOCUS ' + (focusOn ? 'on' : 'off') + '\r\n'); return; }
   if (text === 'e') { out(print('EV', 2200) + 'EVICT_END\r\n'); return; }
+  if (text === 'b') { out(print('BACKGROUND', 8)); return; }
   if (text === '~') { out('\x1b[H\x1b[2J\x1b[3J' + 'CLEAR_MARK\r\n'); return; }
   if (text === ';') { let block = ''; for (let i = 0; i < 260; i += 1) block += 'WRAP ' + String(i).padStart(4, '0') + ' ' + 'x'.repeat(90) + '\r\n'; out(block + 'WRAP_END\r\n'); return; }
   mouse += (text.match(/\x1b\[(?:M[\s\S]{3}|<\d+;\d+;\d+[Mm])/g) || []).length;
@@ -429,6 +430,39 @@ async function checkViewportFocus(cdp) {
   await cdp.waitFor(`document.querySelectorAll('.plug-workspace .plug-terminal-wrap').length >= 2`, { label: 'viewport split pane' });
   const shellAddress = await cdp.evaluate(`${ctx}.address`);
   check('splitFocusMovesToNewPane', shellAddress !== address, { shellAddress });
+
+  // The other pane follows output, but only interaction should reveal its scrollbar.
+  const mouseOver = async target => cdp.send('Input.dispatchMouseEvent', {
+    type: 'mouseMoved', ...await panePoint(target), buttons: 0,
+  });
+  const thumb = `(() => {
+    const el = document.querySelector(${JSON.stringify(wrapSelector(address) + ' .wterm')});
+    return { top: el.scrollTop, focused: el.matches(':focus-within'), hovered: el.matches(':hover'),
+      scrolling: el.classList.contains('plug-scrolling'),
+      color: getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor };
+  })()`;
+  await mouseOver(shellAddress);
+  await scrollTo(address, 1);
+  await snapshotOf(address);
+  await cdp.waitFor(`!${thumb}.scrolling && !${thumb}.hovered && !${thumb}.focused`, { label: 'inactive pane idle' });
+  const idle = await cdp.evaluate(thumb);
+  await send(address, 'b');
+  await cdp.waitFor(`${thumb}.top > ${idle.top}`, { label: 'background output moved viewport' });
+  const background = await cdp.evaluate(thumb);
+  await mouseOver(address);
+  await cdp.waitFor(`${thumb}.hovered && ${thumb}.color !== ${JSON.stringify(idle.color)}`, { label: 'inactive pane hover' });
+  const hovered = await cdp.evaluate(thumb);
+  await send(address, 'b');
+  await cdp.waitFor(`${thumb}.top > ${hovered.top}`, { label: 'output while hovering inactive pane' });
+  await mouseOver(shellAddress);
+  await cdp.waitFor(`!${thumb}.hovered`, { label: 'pointer left inactive pane' });
+  await sleep(220);
+  const left = await cdp.evaluate(thumb);
+  evidence.backgroundScrollbar = { idle, background, hovered, left };
+  check('backgroundOutputKeepsScrollbarHidden', !background.focused && !background.hovered &&
+    !background.scrolling && background.color === idle.color && !hovered.focused &&
+    hovered.color !== idle.color && !left.scrolling && left.color === idle.color,
+    evidence.backgroundScrollbar);
 
   await scrollTo(address, 0.45);
   const splitHistory = await snapshotOf(address);
