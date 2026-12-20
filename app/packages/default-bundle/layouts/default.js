@@ -3228,7 +3228,7 @@ export default function createLayout(api) {
     const hasArtwork = inherited && inherited.kind !== 'plain';
     const types = {
       ...(hasArtwork && { inherit: state.layoutBackground ? 'Layout' : 'Theme' }),
-      plain: 'Plain', gradient: 'Gradient', image: 'Image',
+      plain: 'Follow theme', gradient: 'Gradient', image: 'Image',
     };
     const [draft, setDraft] = useState(saved);
     const pending = useRef(null);
@@ -3295,7 +3295,7 @@ export default function createLayout(api) {
     const preview = draft || inherited;
     const hints = {
       inherit: hasArtwork && 'Use the ' + inherited.kind + ' provided by the ' + types.inherit.toLowerCase() + '.',
-      plain: hasArtwork ? 'Hide the ' + types.inherit.toLowerCase() + ' background.' : 'Use the theme background color.',
+      plain: hasArtwork ? 'Use the theme color without the ' + types.inherit.toLowerCase() + ' artwork.' : 'Use the selected theme color.',
       gradient: 'Blend from the top left to the bottom right.',
       image: 'Choose a local PNG or JPEG up to 32 MB.',
     };
@@ -3491,6 +3491,7 @@ export default function createLayout(api) {
       ...notificationEvents.map(([event, label, keywords]) => setting('notifications', label, 'Choose in-app and desktop alerts and preview sound',
         [keywords, 'sound tone preview', ...api.notificationSounds].join(' '), '#plug-sound-' + CSS.escape(event))),
       setting('appearance', 'Zoom', 'Change interface zoom', 'scale interface size appearance', '.plug-appearance-zoom'),
+      setting('appearance', 'Follow theme', 'Use the selected theme color for the terminal background', 'plain', '#plug-background-kind input[value=plain]'),
       setting('appearance', 'Terminal background', 'Set one background for all terminals', 'default plain wallpaper image gradient opacity tile fit', '#plug-background-kind input:checked'),
       setting('appearance', 'Terminal font family', 'Font used by terminal surfaces', 'font fonts mono monospace typography terminal', '.plug-font-trigger'),
       setting('appearance', 'Terminal font size', 'Font size for terminals', 'font px typography terminal', '#plug-font-size'),

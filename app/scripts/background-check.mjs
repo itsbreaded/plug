@@ -45,10 +45,13 @@ try {
       await cdp.evaluate("document.querySelector('#plug-background-kind').closest('section').scrollIntoView({block:'center'})");
       await sleep(180);
       assert(await cdp.evaluate("Array.from(document.querySelectorAll('.plug-settings-content, .plug-settings-pad')).every(e => e.scrollWidth <= e.clientWidth)"));
+      assert(await cdp.evaluate("Array.from(document.querySelectorAll('#plug-background-kind label')).every(e => e.scrollWidth <= e.clientWidth)"));
       await cdp.screenshot(join(run.screensDir,name+width+'.png'));
     }
   };
   await cdp.waitFor("!!document.querySelector('#plug-background-kind')");
+  assert.deepEqual(await cdp.evaluate("Array.from(document.querySelectorAll('#plug-background-kind label'), el => el.textContent.trim())"),
+    ['Follow theme', 'Gradient', 'Image']);
   const follow = "document.querySelector('#plug-follow-background')";
   const toggle = () => cdp.evaluate(follow+'.click()');
   const picker = "document.querySelector('#plug-userThemes')";
@@ -64,7 +67,7 @@ try {
   await selectTheme('modern-dark');
   await toggle();
   await sleep(150);
-  assert(await cdp.evaluate(follow+'.disabled && !'+follow+'.checked && !!'+picker), 'Plain keeps the selected theme available');
+  assert(await cdp.evaluate(follow+'.disabled && !'+follow+'.checked && !!'+picker), 'Follow theme keeps the selected theme available');
   await selectTheme('dark');
   await cdp.evaluate("window.restore=__plug.kernel.suggestAppearance({terminalBackground:{kind:'gradient',from:'#111111',to:'#555555',opacity:0.12}});true");
   await cdp.waitFor(layer + "?.style.opacity==='0.12'");
