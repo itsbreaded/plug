@@ -183,6 +183,44 @@ export async function pipeText(child, text, check = () => {}, timeout = 30000) {
   }
 }
 
+// Workspace watches stream F (files) or G (Git only). A vault watch still
+// completes on its first file change. Bound output even during a large checkout.
+const folderWatcher = String.raw`
+  const fs = require('node:fs'), path = require('node:path');
+  const [, root, mode] = process.argv;
+  let pending;
+  function signal(kind) {
+    if (mode === 'once') {
+      if (kind === 'F') process.exit(0);
+      return;
+    }
+    if (!pending) setTimeout(() => {
+      process.stdout.write(pending);
+      pending = null;
+    }, 100);
+    if (!pending || kind === 'F') pending = kind;
+  }
+  function metadata(name) {
+    if (!name || /^(HEAD|index|packed-refs|config|refs(?:\/.*)?)$/.test(name)) signal('G');
+  }
+  const normalize = name => name?.split(path.sep).join('/');
+  fs.watch(root, {recursive:true}, (_, name) => {
+    const file = normalize(name);
+    if (file?.startsWith('.git/')) metadata(file.slice(5));
+    else signal('F');
+  });
+  // A linked worktree keeps its index and HEAD outside the checkout,
+  // and shares branch refs with the main repository.
+  if (mode === 'workspace' && fs.statSync(path.join(root, '.git'), {throwIfNoEntry:false})?.isFile()) {
+    const git = require('node:child_process').execFileSync('git',
+      ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'],
+      {cwd:root, encoding:'utf8', windowsHide:true, timeout:5000});
+    for (const dir of new Set(git.trimEnd().split(/\r?\n/))) {
+      fs.watch(dir, {recursive:true}, (_, name) => metadata(normalize(name)));
+    }
+  }
+`;
+
 // The guest owns cache naming and pruning. Keep its files outside herdr-app.
 export async function imageCache(ctx, cx) {
   let result;
@@ -196,7 +234,7 @@ export async function imageCache(ctx, cx) {
   const home = result.stdout.replaceAll('\\', '/') + '/plug-files-git-' + crypto.randomUUID();
   const urls = new Map();
   const watchers = new Set();
-  function watchFolder(folder) {
+  function watchFolder(folder, onChange) {
     cx.check();
     let cancelled = false,
       child;
@@ -207,19 +245,10 @@ export async function imageCache(ctx, cx) {
     watchers.add(cancel);
     const pending = (async () => {
       try {
-        child = await ctx.host.spawn('node', [
-          '-e',
-          `
-          const watcher=require('node:fs').watch(process.argv[1],{recursive:true},(_,name)=>{
-            if(name && name.replaceAll(String.fromCharCode(92),'/').split('/').includes('.git'))return;
-            watcher.close();
-          });
-        `,
-          folder,
-        ]);
+        child = await ctx.host.spawn('node', ['-e', folderWatcher, folder, onChange ? 'workspace' : 'once']);
         if (cancelled) cancel();
-        for await (const _ of child.output) {
-          /* drain diagnostics before exit */
+        for await (const { stream, bytes } of child.output) {
+          if (!cancelled && onChange && stream === 'stdout') onChange(bytes.includes('F'.charCodeAt(0)));
         }
         const { code } = await child.completed;
         if (code !== 0 || cancelled) throw Error('Folder watcher stopped');

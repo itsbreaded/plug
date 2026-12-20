@@ -250,6 +250,12 @@ export default function create(bindings) {
     const [pages, setPages] = React.useState([]);
     const request = React.useRef(0);
     const page = pages.at(-1) ?? model;
+    // A background refresh can republish the same note while a link loads.
+    // Invalidate navigation only when leaving its source or changing its text.
+    const { path, root: folder, on, revision } = page.source;
+    React.useLayoutEffect(() => () => {
+      request.current++;
+    }, [path, folder, on, revision, page.input, pages.length]);
     React.useLayoutEffect(() => {
       const el = host.current;
       const root = el.shadowRoot ?? el.attachShadow({ mode: 'open' });
@@ -337,7 +343,6 @@ export default function create(bindings) {
         if (event.key === 'Enter' && event.target.matches('img[data-asset]')) click(event);
       });
       return () => {
-        request.current++;
         page.top = el.scrollTop;
         if (scroll?.element === article) scroll.element = null;
       };

@@ -9,7 +9,7 @@ function choice(key, label, fallback, values, unit = '') {
 }
 
 export const panelFields = [
-  choice('refreshSeconds', 'Refresh interval', 8, [5, 8, 15, 30], ' s'),
+  choice('refreshSeconds', 'Remote idle refresh', 15, [5, 8, 10, 15, 30], ' s'),
   choice('listLimit', 'File list limit', 2000, [500, 2000, 5000]),
   choice('folderLimit', 'Folder list limit', 5000, [1000, 5000, 10000]),
   choice('fileListMax', 'Maximum file list width', 320, [240, 320, 400, 480, 640], ' px'),

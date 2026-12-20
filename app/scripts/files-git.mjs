@@ -114,6 +114,8 @@ try {
   const settings = select('panel-settings');
   await wait(settings + '?.contains(document.activeElement)');
   const interval = select('setting-refreshSeconds');
+  assert.equal(await cdp.evaluate(interval + '.value'), '15');
+  assert.ok(await cdp.evaluate(settings + ".textContent.includes('Remote idle refresh')"));
   await cdp.evaluate(`${interval}.value = '15'; ${interval}.dispatchEvent(new Event('change', { bubbles: true }))`);
   if (!process.argv[2]) {
     const choose = select('setting-vault') + '.click()';
@@ -153,6 +155,17 @@ try {
   const tree = select('source-tree');
   await wait(select('source-unpushed'));
   console.log('Source ready (ms)', Date.now() - started);
+  await wait(select('stage-changes-other.js'));
+  await sleep(800);
+  fs.writeFileSync(join(run.workDir, 'watch.js'), 'external change');
+  await wait(select('stage-changes-watch.js'));
+  git('add', 'watch.js');
+  await wait(select('stage-staged-watch.js'));
+  git('reset', '-q', 'HEAD', '--', 'watch.js');
+  await wait(select('stage-changes-watch.js'));
+  fs.unlinkSync(join(run.workDir, 'watch.js'));
+  await wait('!' + select('stage-changes-watch.js'));
+  console.log('PASS local external create, stage, unstage and delete');
   await cdp.evaluate(select('source-tree-toggle') + '.click()');
   await wait(select('source-unpushed:folder:assets'));
   await wait(api + ".getPluginSetting('files-git','sourceTree') === true");

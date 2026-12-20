@@ -72,9 +72,39 @@ try {
   await wait(selection + ' > 0');
   const localSelection = await ev(selection);
   console.log('PASS local draft');
-  await ev('k.getApi().spaceNew(' + JSON.stringify({ machine: 'peer', name: 'Secondary', folder: run.workDir }) + ')');
-  await wait('ctx().spaceEntry?.space.name==="Secondary"');
-  await open();
+  const fixture = join(run.runDir, 'reporter.cjs');
+  writeFileSync(fixture, String.raw`
+    const report = state => process.stdout.write('\x1b]7501;state=' + state + ':app=codex\x07');
+    report('working');
+    process.stdin.setRawMode(true);
+    process.stdin.on('data', () => report('done'));
+  `);
+  await ev("window.plug.action('space.new'," + JSON.stringify({
+    machine: 'peer', name: 'Secondary', folder: run.workDir, argv: [process.execPath, fixture],
+  }) + ')');
+  await switchTo('Secondary');
+  await wait(panel);
+  await ev(panel + '.click()');
+  await wait(select('explorer-same.js'));
+  const address = await ev('ctx().address');
+  assert.ok(address.startsWith('peer/'));
+  const report = async state => {
+    if (state === 'done') await ev(`window.plug.sendInput(${JSON.stringify(address)},new TextEncoder().encode('done'))`);
+    await wait(`k.getState().world.terminals.some(t=>t.address===${JSON.stringify(address)} && t.status?.state==='${state}')`);
+  };
+  await report('working');
+  await sleep(600);
+  for (const state of ['working', 'done']) {
+    const name = state + '.js';
+    writeFileSync(join(run.workDir, name), '// ' + state);
+    const start = Date.now();
+    if (state === 'done') await report(state);
+    const row = select('explorer-' + name);
+    await cdp.waitFor('!!' + row, { label: row, timeoutMs: 6500 });
+    console.log('PASS peer refresh', state, Date.now() - start, 'ms');
+  }
+  await ev(select('explorer-same.js') + '.click()');
+  await wait(contains('base'));
   assert.equal(await ev(contains('xconst')), false);
   await edit('y');
   for (let i = 0; i < 4; i++) await cdp.key('ArrowRight', 'ArrowRight', 39, { modifiers: 8, shiftKey: true });

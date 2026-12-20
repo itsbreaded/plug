@@ -266,3 +266,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-261 | 2026-12-19 | Place the Simple and Advanced selector on the [Theme hue row](experience.md#themes-and-look) and switch the visible sliders in place. | Owner |
 | D-262 | 2026-12-19 | Supersede D-115. Limit [Simple theme hue](experience.md#themes-and-look) to backgrounds and accents. Keep status and other unrelated colors unchanged. | Owner |
 | D-263 | 2026-12-19 | Show Reset all on the [Theme hue row](experience.md#themes-and-look) in Advanced mode to reset all four advanced sliders. | Owner |
+| D-260 | 2026-12-19 | [Files & Git refresh](README.md#files--git-refresh) watches local changes automatically and adapts remote polling to agent activity. Keep the interval setting for remote use and avoid remote watcher infrastructure. | Owner |

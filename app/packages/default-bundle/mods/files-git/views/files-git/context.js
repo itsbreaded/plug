@@ -30,10 +30,9 @@ function directoryKey(location) {
   return JSON.stringify([location.on ?? null, location.cwd?.replace(/\/+$/, "") ?? null]);
 }
 
-// Git metadata is covered by the regular snapshot poll, not by file reloads.
-function isGitMetadata(path) {
-  return /(^|\/)\.git(\/|$)/.test(path);
-}
+const LOCAL_SAFETY = 60_000;
+const WATCH_RETRY = 8_000;
+const REMOTE_WORKING = 2_500;
 
 // A remote scan can hang on a slow network share. Past this, let the next tick
 // start a fresh scan instead of the panel never refreshing again.
@@ -71,7 +70,10 @@ class WorkspaceContext {
     const tab = space?.tabs.find(item => item.active)?.id;
     const owner = { tab, tabMachine: space?.machine ?? null, space: space?.id ?? null };
     const focus = focused();
-    const tabPanes = tab ? panes().filter(item => item.tab === tab && item.terminal && item.cwd) : [];
+    const all = panes();
+    const tabPanes = tab ? all.filter(item => item.tab === tab && item.terminal && item.cwd) : [];
+    const working = new Set(all.filter(item => item.space === space?.id && item.status?.state === "working")
+      .map(item => item.terminal));
     const focusInside = !!(tab && focus?.tab === tab && focus.terminal && focus.cwd);
     if (focusInside) {
       const address = focus.shown ?? focus.terminal;
@@ -95,7 +97,7 @@ class WorkspaceContext {
     // scratch shell in a temp folder) instead of blanking the panel.
     const override = !pin && this.followOverride ? this.followOverride(owner, base.cwd, base.on) : null;
     const location = override || base;
-    return { ...owner, pane: paneAddress, pinned: !!pin,
+    return { ...owner, working, pane: paneAddress, pinned: !!pin,
       cwd: location.cwd ? normalizePath(location.cwd) : null, on: location.on };
   }
 
@@ -124,17 +126,17 @@ class WorkspaceContext {
 
   tick(cx, force = false) {
     const panel = findLayoutNode(layout(), PANEL);
-    if (panel?.hidden) {
+    const state = window();
+    if (panel?.hidden || state?.visible === false) {
       this.wasHidden = true;
-      if (force && this.current) this.current.refreshRequested = true;
-      return;
-    }
-    if (window()?.visible === false) {
+      this.stopWatch();
       if (force && this.current) this.current.refreshRequested = true;
       return;
     }
     const revealed = this.wasHidden;
     this.wasHidden = false;
+    const refocused = this.inactive && state?.active !== false;
+    this.inactive = state?.active === false;
     const location = this.locate();
     const dirKey = directoryKey(location);
     const visiting = this.current?.dirKey !== dirKey;
@@ -143,13 +145,7 @@ class WorkspaceContext {
     const paneChanged = !!this.current && this.current.pane !== location.pane;
     const pinChanged = !!this.current && this.current.pinned !== location.pinned;
     if (visiting) {
-      const previous = this.current;
-      if (previous?.watch) {
-        const watch = previous.watch;
-        previous.watch = null;
-        previous.pollFiles = true;
-        watch.pending?.cancel();
-      }
+      this.stopWatch();
       if (!this.directories.has(dirKey)) {
         this.directories.set(dirKey, { ...location, dirKey, loaded: false, loading: false,
           refreshedAt: -Infinity, filesAt: 0, fileRevision: 0, refreshRequested: false });
@@ -167,25 +163,24 @@ class WorkspaceContext {
     }
     const current = this.current;
     if (!current.cwd) return;
-    // The local watcher ignores Git metadata. Check status once after a hide,
-    // but don't treat the reveal itself as a working-file change.
-    if (force || revealed) current.refreshRequested = true;
-    if (revealed && !current.watch) current.filesAt ??= 0;
-    if (visiting && current.loaded) {
-      this.watch(current, current.root || current.cwd, cx);
-      if (!force) return;
-    }
+    const finished = [...current.working].some(id => !location.working.has(id));
+    current.working = location.working;
+    if (force) current.refreshRequested = true;
+    if (revealed || refocused || finished || visiting) current.filesAt = 0;
     if (current.loading && Date.now() - (current.loadingSince ?? 0) > SCAN_TIMEOUT) {
       current.loading = false;
       current.refreshRequested = true;
     }
-    if (current.loading || (!force && current.loaded && window()?.active === false)) return;
+    if (current.loading || (!force && current.loaded && this.inactive)) return;
     const now = Date.now();
-    const regular = now >= current.refreshedAt + panelSettings().refreshSeconds * 1000;
+    const interval = current.on
+      ? (current.working.size ? REMOTE_WORKING : panelSettings().refreshSeconds * 1000)
+      : (current.watch ? LOCAL_SAFETY : WATCH_RETRY);
+    const regular = now >= (current.watch ? current.filesCheckedAt : current.refreshedAt) + interval;
     const filesDue = current.filesAt !== null && now >= current.filesAt;
     if (!current.refreshRequested && !regular && !filesDue) return;
     // Consume only the work this scan takes. Events while it awaits belong to the next scan.
-    let filesChanged = filesDue || (regular && (!current.watch || current.pollFiles));
+    let filesChanged = filesDue || regular || !!current.pollFiles;
     if (filesChanged) current.pollFiles = false;
     if (filesDue) current.filesAt = null;
     current.refreshRequested = false;
@@ -221,6 +216,7 @@ class WorkspaceContext {
                 ? "A redirected Git worktree (core.worktree) is not supported here."
                 : "The repository worktree is outside the opened folder.";
             } else if (root) {
+              if (current.scan === scan) this.watch(current, root);
               repo = new GitRepository(exec, root, current.on);
               snapshot = await repo.snapshot();
             }
@@ -239,9 +235,9 @@ class WorkspaceContext {
         if (sameSnapshot(before.snapshot, snapshot)) snapshot = before.snapshot;
         const changed = before.root !== root || before.snapshot !== snapshot || before.error !== error;
         Object.assign(current, { repo, root, snapshot, error });
-        if (current.watch && current.watch.root !== (root || current.cwd)) filesChanged = true;
+        if (before.root !== root) filesChanged = true;
         if (filesChanged) current.fileRevision++;
-        this.watch(current, root || current.cwd, task);
+        if (!root) this.watch(current, current.cwd);
         const first = !current.loaded;
         current.loaded = true;
         const refresh = this.onRefresh(current, task, filesChanged);
@@ -252,7 +248,11 @@ class WorkspaceContext {
         // not clear a newer one's loading flag or push the next poll's deadline.
         if (current.scan === scan) {
           current.loading = false;
-          current.refreshedAt = Date.now();
+          const completed = Date.now();
+          // Include transport time in the remote cadence, with breathing room
+          // between scans when a slow peer takes longer than the interval.
+          current.refreshedAt = current.on ? Math.max(now, completed - interval + 400) : completed;
+          if (filesChanged) current.filesCheckedAt = completed;
         }
       }
     });
@@ -268,32 +268,30 @@ class WorkspaceContext {
     }
   }
 
-  watch(current, root, cx) {
+  stopWatch() {
+    const watch = this.current?.watch;
+    if (!watch) return;
+    this.current.watch = null;
+    watch.pending.cancel();
+  }
+
+  watch(current, root) {
     if (current.on || current.watch?.root === root) return;
-    // Only the active directory is watched; a completed background scan must
-    // not leave a token whose loop exited immediately. Visiting restarts it.
-    if (this.current !== current) return;
-    current.watch?.pending?.cancel();
+    // Background scans can finish after a switch or hide.
+    if (this.current !== current || this.wasHidden) return;
+    this.stopWatch();
     const watch = { root };
     current.watch = watch;
-    cx.spawn(async () => {
-      try {
-        while (this.current === current && current.watch === watch) {
-          watch.pending = watchFolder(root);
-          const paths = await watch.pending;
-          if (this.current !== current || current.watch !== watch) return;
-          if (paths.some(path => {
-            const normalized = normalizePath(path);
-            return normalized === root || !isGitMetadata(normalized);
-          })) {
-            // The first pending event sets the deadline; bursts cannot postpone it indefinitely.
-            current.filesAt ??= Date.now() + 300;
-          }
-        }
-      } catch {
-        if (current.watch === watch) current.watch = null;
-      }
+    watch.pending = watchFolder(root, files => {
+      if (current.watch !== watch) return;
+      if (files) current.filesAt = 0;
+      else current.refreshRequested = true;
     });
+    // A failed watcher falls back to periodic reads until it can restart.
+    const stopped = () => {
+      if (current.watch === watch) current.watch = null;
+    };
+    watch.pending.then(stopped, stopped);
   }
 }
 
