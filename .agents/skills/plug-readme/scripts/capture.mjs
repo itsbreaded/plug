@@ -10,7 +10,11 @@ run.env.PLUG_BACKGROUND_TEST = '1';
 run.env.GIT_CEILING_DIRECTORIES = run.runDir;
 const program = fileURLToPath(new URL('./terminal.cjs', import.meta.url));
 writeFileSync(join(run.appHome, 'settings.json'), JSON.stringify({
-  theme: 'dark', sidebarWidth: 302, terminalFontSize: 15, sounds: { enabled: false },
+  theme: 'dark', sidebarWidth: 288, terminalFontSize: 15, sounds: { enabled: false },
+  terminalBackgrounds: { all: { kind: 'image', path: 'bundled:after-hours.jpg', fit: 'app', opacity: .12 } },
+  followTerminalBackground: true, spanDetachedWindows: true,
+  themeAdjustments: { 'terminal-background': { advanced: true, backgroundHue: 0, backgroundSaturation: 18,
+    backgroundBrightness: -28, accentHue: 0, accentSaturation: 53, accentBrightness: -4 } },
 }));
 function repository(name, branch) {
   const folder = join(run.workDir, name);
@@ -31,6 +35,10 @@ export async function search(query: string) {
   if (name === 'atlas') {
     mkdirSync(join(folder, 'src', 'search'), { recursive:true });
     writeFileSync(routes, original);
+    writeFileSync(join(folder, 'src', 'map.ts'), 'export const showRoutes = routes => console.table(routes);\n');
+    writeFileSync(join(folder, 'src', 'search', 'fixtures.ts'), '// Test data for simulated route searches\n');
+    writeFileSync(join(folder, 'package.json'), JSON.stringify({name:'atlas', private:true, scripts:{dev:'vite', test:'vitest'}}, null, 2));
+    writeFileSync(join(folder, 'tsconfig.json'), JSON.stringify({include:['src']}, null, 2));
     writeFileSync(join(folder, 'README.md'), `# Atlas · Route search
 
 Find a route as you type. Only the latest search should update the map.
@@ -53,7 +61,7 @@ npm run dev
 > [!TIP]
 > Enable network throttling to reproduce a slow response.
 `);
-    git('add', 'README.md', 'src');
+    git('add', 'README.md', 'src', 'package.json', 'tsconfig.json');
   }
   git('commit', '-qm', 'Initial', '--allow-empty');
   git('switch', '-qc', branch);
@@ -185,35 +193,17 @@ try {
     module.start(ctx);
   })()`);
   await wait("document.querySelectorAll('.plug-space-badge').length===3 && document.querySelectorAll('.plug-machine-head').length===3");
+  await wait("api.getState().followingBackground && api.getState().themeAdjustments.backgroundBrightness === -28 && q('.plug-shell > .plug-terminal-backdrop')?.style.backgroundImage.includes('blob:')");
   await shot('workspace');
   await ev("[...document.querySelectorAll('.plug-agent-row')].find(el=>el.textContent.includes('Trace slow requests')).click()");
   await wait("api.getActiveContext().address?.startsWith('staging/') && q('.plug-pane-context')?.textContent.includes('tracing')");
   await wait("q('.wterm')?.textContent.includes('Route lookup')");
   await resize(972, 742);
   await shot('machines');
-  await shot('tickets', '.plug-sidebar-panel.spaces');
-  // Show the same remote pane with artwork and a palette sampled from it.
-  await resize(1400, 740);
-  const path = fileURLToPath(new URL('../../../../docs/screenshots/moonrise.png', import.meta.url));
-  await ev('api.setSettings(' + JSON.stringify({
-    terminalBackgrounds: { all: { kind: 'image', path, fit: 'cover', opacity: 0.46 } },
-    followTerminalBackground: true,
-  }) + ')');
-  await wait("api.getState().followingBackground && !!q('.plug-terminal-backdrop')");
-  await shot('moonlight');
-  await ev("api.setSettings({terminalBackgrounds:{},followTerminalBackground:false})");
-  await wait("!api.getState().followingBackground && !q('.plug-terminal-backdrop')");
-
   await resize(1290, 768);
   await focus();
   await wait("document.querySelectorAll('.plug-pane-header').length===3");
-  await ev("api.openOverlay('palette')");
-  await wait("!!q('.plug-palette-input')");
-  await ev("const input=q('.plug-palette-input');input.value='search';input.dispatchEvent(new Event('input',{bubbles:true}));true");
-  await wait("!!q('.plug-palette-item')");
-  await shot('palette', '.plug-palette');
-  await ev("api.openOverlay(null)");
-  await resize(1360, 620);
+  await resize(1390, 506);
   await ev(`window.fileControl=id=>q('[data-files-id="'+id+'"]'); q('button[aria-label="Files & Git"]').click()`);
   async function clickFileControl(id) {
     const selector = 'fileControl(' + JSON.stringify(id) + ')';
@@ -221,10 +211,12 @@ try {
     await ev(selector + '.click()');
   }
   await clickFileControl('workspace-expand');
+  await clickFileControl('source-tree-toggle');
+  await wait("!!fileControl('source-changes:folder:src')");
   await clickFileControl('source-changes-src/search/routes.ts');
   await wait("fileControl('git-diff-rows')?.shadowRoot?.textContent.includes('AbortController')");
   await shot('git', '[data-files-git]');
-  await resize(1250, 760);
+  await resize(1330, 708);
   await clickFileControl('workspace-explorer');
   await clickFileControl('explorer-src');
   await clickFileControl('explorer-src/search');
@@ -237,11 +229,14 @@ try {
   await resize(1290, 1080);
   await ev("api.openOverlay('settings:appearance')");
   await wait("!!q('.plug-theme-adjustments summary')");
-  await ev("q('.plug-theme-adjustments summary').click(); q('#plug-theme-advanced').click()");
+  await ev("q('.plug-theme-adjustments summary').click()");
   await wait("!!q('#plug-backgroundHue')");
+  await ev("q('.plug-theme-adjustments').closest('.plug-appearance-group').scrollIntoView({block:'start'})");
   await sleep(500);
   const clip = await ev(`(() => {
-    const {x,y,width,height,bottom}=q('.plug-appearance .plug-appearance-group').getBoundingClientRect();
+    const {x,y,width}=q('.plug-appearance .plug-appearance-group').getBoundingClientRect();
+    const {bottom}=q('.plug-art-options').getBoundingClientRect();
+    const height=bottom-y;
     if (bottom > q('.plug-settings-content').getBoundingClientRect().bottom) throw Error('Clipped theme controls');
     return {x,y,width,height,scale:0.5};
   })()`);
@@ -251,13 +246,14 @@ try {
     const { data } = await cdp.send('Page.captureScreenshot', { format:'png', fromSurface:true, clip });
     while (count--) writeFileSync(join(run.screensDir, 'frame-' + index++ + '.png'), Buffer.from(data, 'base64'));
   }
-  await frame(9);
+  await frame(24);
   for (const [axis, end, steps] of [
-    ['backgroundHue', 74, 12], ['backgroundSaturation', 38, 7], ['backgroundBrightness', 14, 6],
-    ['accentHue', 184, 20], ['accentSaturation', -22, 5], ['accentBrightness', 10, 5],
+    ['backgroundHue', 264, 22], ['backgroundSaturation', 50, 7], ['backgroundBrightness', -14, 6],
+    ['accentHue', 184, 20], ['accentSaturation', 85, 5], ['accentBrightness', 6, 5],
   ]) {
+    const start = await ev('api.getState().themeAdjustments.' + axis);
     for (let i = 1; i <= steps; i++) {
-      const value = Math.round(end * i / steps);
+      const value = Math.round(start + (end - start) * i / steps);
       await ev(`(() => {
         const slider=q('#plug-${axis}');
         slider.value=${value};

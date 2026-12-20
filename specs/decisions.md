@@ -313,3 +313,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-307 | 2026-12-20 | Let the [Files & Git theme background](README.md#shared-bundled-ui-and-files--git) show through Monaco source editors, diff views and gutters. | Owner |
 | D-308 | 2026-12-20 | Default From to Working Tree in [Files & Git Compare](README.md#branch-operations). This supersedes D-232 for the initial source. Keep HEAD available for committed branch comparisons. | Owner |
 | D-309 | 2026-12-20 | Use file terminology throughout the Files & Git Markdown viewer. The empty picker reads “Choose a file”. | Owner |
+| D-310 | 2026-12-20 | Shorten the GitHub README and replace the whole gallery with fresh workspace, Files & Git and advanced theme captures using the After Hours preset. | Owner |
