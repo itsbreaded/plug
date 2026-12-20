@@ -158,8 +158,9 @@ try {
   assert.equal(await evaluate("!!document.querySelector('.plug-dock')"), false);
   assert.equal((await terminal()).instanceId, original);
   await evaluate("document.querySelector('.plug-pane-header').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:300,clientY:280}))");
-  await wait("!!document.querySelector('[role=menuitem]')");
-  await evaluate("document.querySelector('[role=menuitem]').click()");
+  const review = "[...document.querySelectorAll('[role=menuitem]')].find(el => el.getClientRects().length && el.textContent.includes('Review pane'))";
+  await wait('!!' + review);
+  await evaluate(review + '.click()');
   await wait("!!document.querySelector('#plugin-overlay-input')");
   assert.equal(await evaluate('window.reviewPlacement.address'), address);
   for (const width of [1280, 940]) {

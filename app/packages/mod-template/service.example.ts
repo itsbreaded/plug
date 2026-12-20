@@ -16,11 +16,14 @@ export default {
         const address = placement.address ?? ctx.api.getActiveAddress();
         ctx.React.useEffect(() => {
           if (!address) return;
-          const timer = setInterval(refresh, 1000);
-          return () => clearInterval(timer);
+          const stop = ctx.terminal.onOutput(address, () => refresh());
+          refresh(); // Cover any output between render and subscription.
+          return stop;
         }, [address]);
-        const snapshot = address ? ctx.terminal.read(address, { count: 10 }) : undefined;
-        const text = snapshot?.status === 'ready' ? snapshot.rows.map(row => row.text).join('\n')
+        const snapshot = address ? ctx.terminal.read(address, { area: 'screen' }) : undefined;
+        // A new shell can have many unused screen rows below its prompt.
+        const text = snapshot?.status === 'ready'
+          ? snapshot.rows.map(row => row.text).join('\n').trimEnd().split('\n').slice(-10).join('\n')
           : snapshot?.reason ?? 'No selected terminal';
         return ctx.html`<pre>${text}</pre>`;
       },

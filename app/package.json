@@ -28,7 +28,7 @@
     "test:unit": "vitest run",
     "check:specs": "vitest run tests/spec-lifecycle.test.ts",
     "test:ui": "node scripts/mods-live.mjs live",
-    "test:plugins": "node scripts/plugin-host.mjs",
+    "test:plugins": "node scripts/plugin-host.mjs && node scripts/plugin-updates.mjs",
     "test:authoring": "node scripts/authoring-check.mjs",
     "test:mod-audit": "node scripts/mod-audit.mjs && node scripts/mod-surfaces.mjs",
     "test:contract": "node runner.mjs contract",

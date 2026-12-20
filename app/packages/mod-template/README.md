@@ -1,7 +1,7 @@
 # Plugin mod template
 
 Copy `mod.json`, `main.js` and `greeting.js` into a new `mods/hello-plugin/` under the selected profile. Use `plug mod guide --json` to find it. Give copies a unique manifest ID and update command references in both files. Keep the helper beside the entry. The optional typed service example needs compilation into browser ESM before loading.
-For a separate typed example, use a new directory with its own `{"id":"terminal-summary","title":"Terminal summary"}` manifest. With esbuild available, run `esbuild service.example.ts --bundle --platform=browser --format=esm --outfile=main.js` there before adding the manifest. Its panel uses workspace.bottom. The JavaScript greeting needs no build tools.
+For a separate typed example, use a new directory with its own `{"id":"terminal-summary","title":"Terminal summary"}` manifest. With esbuild available, run `esbuild service.example.ts --bundle --platform=browser --format=esm --outfile=main.js` there before adding the manifest. Its workspace.bottom panel shows up to ten screen rows ending at the last nonblank row on mount and uses `ctx.terminal.onOutput` to refresh after output. The JavaScript greeting needs no build tools.
 
 No kernel edits are needed: the watcher discovers the folder, the renderer loads `main.js` through
 the broker API, and the plugin's command, panel and settings appear automatically.
@@ -12,7 +12,7 @@ the broker API, and the plugin's command, panel and settings appear automaticall
 Plug offers optional persistent storage
 scoped to your plugin ID. Keep that ID stable across updates.
 
-- Use `ctx.getSetting(key, fallback)` and `await ctx.setSetting(key, value)` for preferences.
+- Use `ctx.getSetting(key, fallback)` and `await ctx.setSetting(key, value)` for preferences. `ctx.onSettingsChange` reports changed keys. The profile service example also refreshes its tool list with `ctx.views.refreshItems()`.
 - Use `await ctx.storage.get()` and `await ctx.storage.set(value)` for one JSON document. Use `get(key)` and `set(value, key)` on that storage for independent entries.
 - Use `await ctx.secrets.set(name, value)` and `await ctx.secrets.get(name)` for
   OS-encrypted tokens and passwords. Keep credentials out of settings, JSON and logs.

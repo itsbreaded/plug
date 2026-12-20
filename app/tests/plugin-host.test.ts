@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +9,30 @@ import { invokeHost } from '../src/main/plugin-host';
 
 vi.mock('node:fs/promises', { spy: true });
 vi.mock('electron', () => ({ dialog: { showOpenDialog: vi.fn() } }));
+
+test('HTTP deadlines cover headers and the entire body and reject invalid timeouts', async ({ onTestFinished }) => {
+  const server = createServer((req, res) => {
+    if (req.url === '/body') res.write('partial');
+    if (req.url === '/ok') res.end('ready');
+  });
+  onTestFinished(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('Missing HTTP fixture');
+  const signal = new AbortController().signal;
+  const request = (path: string, timeoutMs?: number) => invokeHost({
+    kind: 'request', options: { url: 'http://127.0.0.1:' + address.port + path, timeoutMs },
+  }, signal);
+  for (const value of [0, -1, 1.5, NaN, 2147483648]) {
+    await expect(request('/ok', value)).rejects.toThrow(/Invalid HTTP timeoutMs/);
+  }
+  await expect(request('/headers', 100)).rejects.toThrow(/timed out/);
+  await expect(request('/body', 100)).rejects.toThrow(/timed out/);
+  await expect(request('/ok')).resolves.toMatchObject({ status: 200, body: 'ready' });
+});
 
 test('optional text reads distinguish absent files from empty and invalid sources', async ({ onTestFinished }) => {
   const root = mkdtempSync(join(tmpdir(), 'plug-read-'));

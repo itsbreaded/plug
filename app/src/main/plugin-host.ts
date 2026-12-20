@@ -217,20 +217,22 @@ export async function invokeHost(
         throw new TypeError('Expected path and text');
       return writeFile(op.path, op.text, { signal });
     case 'request': {
-      const { url, method, headers, body } = op.options;
+      const { url, method, headers, body, timeoutMs = 60000 } = op.options;
+      if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647)
+        throw new TypeError('Invalid HTTP timeoutMs');
       if (!['http:', 'https:'].includes(new URL(url).protocol)) throw new Error('Expected HTTP or HTTPS');
-      const response = await fetch(url, {
-        method,
-        headers,
-        body,
-        redirect: op.options.redirect,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
-      });
-      return {
-        status: response.status,
-        headers: Object.fromEntries(response.headers),
-        body: response.body ? await textFrom(response.body) : '',
-      };
+      const deadline = AbortSignal.timeout(timeoutMs);
+      const active = AbortSignal.any([signal, deadline]);
+      try {
+        const response = await fetch(url, { method, headers, body, redirect: op.options.redirect, signal: active });
+        const text = response.body ? await textFrom(response.body) : '';
+        active.throwIfAborted();
+        return { status: response.status, headers: Object.fromEntries(response.headers), body: text };
+      } catch (error) {
+        signal.throwIfAborted();
+        if (deadline.aborted) throw new Error('Plugin HTTP request timed out');
+        throw error;
+      }
     }
     case 'run':
       if (

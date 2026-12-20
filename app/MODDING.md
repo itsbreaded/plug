@@ -258,7 +258,7 @@ Use the [detached view helpers](#detached-views) for native windows with Plug's 
 A plugin command can call `ctx.views.openWorkspace(contributionId, itemId?)` to reveal its own right panel. It returns false if the Layout lacks the slot or workspace provider, an overlay is open, the item is missing, or the caller is inactive. The default Layout provides `placement.dock.setDetached`. Pass a focus callback to retain the mounted panel while its UI renders in a child window. To let the launcher toggle a detached window, pass `setDetached(focus, true, { visible, toggle })` whenever visibility changes. Pass null to dock again, or null and false when disposing the detached view. The plugin decides when to restore the dock.
 
 A `workspace.right` panel can supply a pure synchronous `items(ctx)` function returning
-`{id, title, detail?}` entries for separate buttons. Use stable IDs unique within the panel. The host reads this list during Layout renders. A storage write alone does not trigger a render. For rapidly changing lists consider a selector within the panel.
+`{id, title, detail?}` entries for separate buttons. Use stable IDs unique within the panel. Keep the list in memory. After an asynchronous change, call `ctx.views.refreshItems()` to invalidate the Layout's view list. Calls queued together for this Plugin are batched. The Layout reads the latest items on render. Avoid side effects and refresh calls inside `items` or render. A storage write alone does not trigger a render. Default preserves the selected item through renames and reordering and releases removed items. Layout authors can subscribe with `api.useKernelState()` and re-read views when `pluginRevision` changes.
 During render, `placement.itemId` identifies the selected entry. Omit `items` for a single tool.
 The default Layout supplies `placement.dock` with `expanded`, `expand(boolean)` and `close()`.
 Set `keepMounted: true` on a `workspace.right` contribution to retain its session in the default Layout after first use. Check `placement.dock.hidden` to pause background work while the dock is hidden. A detached window may still be visible. Release resources on unmount.
@@ -412,7 +412,12 @@ export default {
   paths. Writes create or replace file contents. A remote Space does not change the host.
 - `await ctx.host.request({url, headers: {Authorization: 'Bearer ' + token}})` returns
   `{status, headers, body}`. Check the status before parsing JSON. Optional `method` and string
-  `body` support updates. Set `redirect: 'error'` to reject redirects. HTTP(S) runs outside browser CORS rules with a 60-second timeout.
+  `body` support updates. Set `redirect: 'error'` to reject redirects. HTTP(S) runs outside browser CORS rules.
+  Optional `timeoutMs` covers the response through the final body read (1 to 2147483647 ms, default 60000).
+  Pass `signal: ctx.signal` from a command or a dedicated AbortController's signal from a panel.
+  Aborting rejects the request with the signal's reason and stops the host fetch. A pre-aborted signal skips the request.
+  A timeout rejects with a timed-out error. Other requests continue. Plugin retirement cancels them all.
+  Cancellation cannot undo writes already accepted by a server.
 - `await ctx.host.run('git', ['diff'], folder)` returns `{code, stdout, stderr}` at exit. Use `@plug/cli` as the executable name to run the CLI bundled with this desktop.
   An optional fourth argument is a positive integer timeout in milliseconds. Expiry
   terminates the direct child and rejects the call. Omit it for no deadline.
@@ -449,6 +454,22 @@ truncation. Rows are physical and carry `wrapsToNext`. History can be evicted be
 alternate screens have no history of their own. A missing surface or unavailable viewport
 returns `status: 'unavailable'` with a reason.
 
+For output-driven UI, subscribe before reading the initial snapshot.
+
+```js
+const stop = ctx.terminal.onOutput(address, event => {
+  const snapshot = ctx.terminal.read(event.address, { count: 10 });
+  if (snapshot.status === 'ready' && snapshot.instanceId === event.instanceId) show(snapshot.rows);
+});
+ctx.onCleanup(stop);
+```
+
+This follows one address without attaching a new stream. Output is coalesced over short windows after
+successful writes, including replay. Events carry only the address and surface instance ID. Recheck
+identity when the same address gets a new surface. Scrolling and selection alone do not trigger events.
+To follow focus, unsubscribe when the address changes and subscribe to the next one.
+Use a React effect cleanup for mounted consumers. Plugin retirement stops subscriptions automatically.
+
 ### Plugin data and credentials
 
 Plugins may manage their own storage or use Plug's built-in services. Keep the plugin ID
@@ -461,7 +482,14 @@ const state = await ctx.storage.get();
 await ctx.storage.set({ ...state, lastCheck: Date.now() });
 ```
 
-Setting writes update one field. Storage writes replace the entire JSON document.
+Setting writes update one field. `ctx.onSettingsChange(keys => { … })` returns an unsubscribe function.
+It reports changed stored keys for this Plugin after successful writes from the Layout or Plugin, including
+removals. Read initial values and resolve defaults with `ctx.getSetting`. Ignore keys that do not affect your work.
+There is no initial event. Repeating an unchanged value, writing storage or saving a secret does not count.
+As with terminal output, callbacks run asynchronously. Stopping a subscription suppresses queued delivery.
+Check for cancellation after awaits in callbacks that already started.
+
+A storage write without a key replaces the entire JSON document.
 Both are readable on disk. Keep passwords, API tokens and other credentials out of
 these stores, logs and archives. If encryption is unavailable, report the error
 and avoid saving a plaintext fallback.

@@ -34,6 +34,7 @@ import type {
   ThemeAdjustments,
   ThemeTokens,
   TerminalInfo,
+  TerminalOutputEvent,
   ToastMessage,
   WorldSnapshot,
 } from '@plug/sdk';
@@ -197,6 +198,13 @@ const DEFAULT_MODS: ModSnapshot = {
 };
 
 const DEFAULT_KEYS: KeyMap = { global: {}, terminal: {} };
+
+function pluginFields(settings: Settings, id: string): Record<string, unknown> {
+  const all = settings.pluginSettings;
+  const fields = all && typeof all === 'object' && !Array.isArray(all) && Object.hasOwn(all, id)
+    ? (all as Record<string, unknown>)[id] : undefined;
+  return fields && typeof fields === 'object' && !Array.isArray(fields) ? fields as Record<string, unknown> : {};
+}
 
 function clone<T>(value: T): T {
   return structuredClone(value);
@@ -407,6 +415,7 @@ export class Kernel {
   }
   private api: LayoutApi | null = null;
   private readonly loading = new Map<string, { url: string; controller: AbortController; completion?: Promise<void> }>();
+  private readonly settingListeners = new Map<string, Set<(keys: readonly string[]) => void>>();
   private readonly noteListeners = new Set<(note: DeliveredNotification) => void>();
   private readonly plugins = new Map<string, LoadedPlugin>();
   private readonly pluginHistory = new PluginHistory();
@@ -1041,20 +1050,27 @@ export class Kernel {
   ): PluginContext {
     const pluginId = meta.id;
     const instance = crypto.randomUUID();
+    let refreshQueued = false;
     const api = this.api!;
     const call = async <K extends HostOperation['kind']>(
       operation: HostOperation & { kind: K },
+      requestSignal?: AbortSignal,
     ): Promise<Awaited<ReturnType<PluginHost[K]>>> => {
-      signal.throwIfAborted();
+      const active = requestSignal ? AbortSignal.any([signal, requestSignal]) : signal;
+      active.throwIfAborted();
       const id = crypto.randomUUID();
       const cancel = () => this.bridge.hostCancel(id);
-      signal.addEventListener('abort', cancel, { once: true });
+      active.addEventListener('abort', cancel, { once: true });
       try {
         const result = await this.bridge.hostCall(id, operation);
-        signal.throwIfAborted();
+        active.throwIfAborted();
         return result as Awaited<ReturnType<PluginHost[K]>>;
+      } catch (error) {
+        // IPC serializes remote errors. Preserve the caller's local abort reason.
+        active.throwIfAborted();
+        throw error;
       } finally {
-        signal.removeEventListener('abort', cancel);
+        active.removeEventListener('abort', cancel);
       }
     };
     const secret = async (request: SecretRequest) => {
@@ -1170,7 +1186,7 @@ export class Kernel {
         readText: (path) => call({ kind: 'readText', path }),
         readTextIfExists: (path) => call({ kind: 'readTextIfExists', path }),
         writeText: (path, text) => call({ kind: 'writeText', path, text }),
-        request: (options) => {
+        request: ({ signal: requestSignal, ...options }) => {
           for (const [name, value] of Object.entries(options.headers ?? {})) {
             if (/authorization|cookie|token|key/i.test(name) && value) {
               sensitive.add(value);
@@ -1178,13 +1194,15 @@ export class Kernel {
               if (token) sensitive.add(token);
             }
           }
-          return call({ kind: 'request', options });
+          return call({ kind: 'request', options }, requestSignal);
         },
         run: (file, args = [], cwd, timeoutMs) => call({ kind: 'run', file, args, cwd, timeoutMs }),
         spawn: (file, args = [], options = {}) =>
           openPluginProcess(this.bridge.pluginProcess, signal, lifetime, instance, file, args, options.cwd),
       },
       terminal: {
+        onOutput: (address, callback) => subscribe<TerminalOutputEvent>(
+          listener => this.manager.onOutput(address, listener), callback),
         selection: (address) => { signal.throwIfAborted(); return this.manager.readSelection(address); },
         read: (address, options) => { signal.throwIfAborted(); return this.manager.readText(address, options); },
       },
@@ -1200,6 +1218,17 @@ export class Kernel {
       },
       views: {
         slots: () => [...(this.state.layout?.pluginSlots ?? [])],
+        refreshItems: () => {
+          signal.throwIfAborted();
+          if (refreshQueued) return;
+          refreshQueued = true;
+          queueMicrotask(() => {
+            refreshQueued = false;
+            if (!signal.aborted && this.plugins.get(pluginId)?.ctx.signal === signal) {
+              this.patch({ pluginRevision: this.state.pluginRevision + 1 });
+            }
+          });
+        },
         previewLayout: (create, tokens) => {
           signal.throwIfAborted();
           if (this.plugins.get(pluginId)?.ctx.signal !== signal) throw Error('Plugin is not active');
@@ -1247,6 +1276,15 @@ export class Kernel {
         },
         set: async (value, key) => { signal.throwIfAborted(); return this.bridge.setPluginData(pluginId, value, key); },
       },
+      onSettingsChange: callback => subscribe<readonly string[]>(listener => {
+        const listeners = this.settingListeners.get(pluginId) ?? new Set();
+        this.settingListeners.set(pluginId, listeners);
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+          if (!listeners.size) this.settingListeners.delete(pluginId);
+        };
+      }, callback),
       getSetting: (key, fallback) => {
         signal.throwIfAborted();
         return this.getPluginSetting(pluginId, key, fallback, module.settings ?? []);
@@ -1841,13 +1879,8 @@ export class Kernel {
     fallback?: unknown,
     fields = this.plugins.get(pluginId)?.module.settings,
   ): unknown {
-    const raw = this.state.settings.pluginSettings;
-    if (raw && typeof raw === 'object' && !Array.isArray(raw) && Object.hasOwn(raw, pluginId)) {
-      const values = (raw as Record<string, unknown>)[pluginId];
-      if (values && typeof values === 'object' && !Array.isArray(values) && Object.hasOwn(values, key)) {
-        return (values as Record<string, unknown>)[key];
-      }
-    }
+    const values = pluginFields(this.state.settings, pluginId);
+    if (Object.hasOwn(values, key)) return values[key];
     return fallback === undefined ? fields?.find((field) => field.key === key)?.default : fallback;
   }
 
@@ -1865,6 +1898,17 @@ export class Kernel {
     this.settingsRevision = revision;
     const previous = this.state.settings;
     this.patch({ settings });
+    for (const [id, listeners] of this.settingListeners) {
+      const before = pluginFields(previous, id);
+      const after = pluginFields(settings, id);
+      const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+      const changed = [...keys].filter(key => Object.hasOwn(before, key) !== Object.hasOwn(after, key) ||
+        JSON.stringify(before[key]) !== JSON.stringify(after[key]));
+      if (changed.length) {
+        Object.freeze(changed);
+        for (const listener of listeners) listener(changed);
+      }
+    }
     this.applyThemeAppearance();
     if (previous.terminalFontFamily !== settings.terminalFontFamily ||
         previous.terminalFontSize !== settings.terminalFontSize ||

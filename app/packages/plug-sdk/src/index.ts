@@ -299,6 +299,10 @@ export interface PluginSettingsField {
 }
 
 export interface PluginHttpRequest {
+  /** Abort this request without stopping other work. */
+  signal?: AbortSignal;
+  /** Deadline through response body consumption, 1..2147483647 ms. Defaults to 60000. */
+  timeoutMs?: number;
   redirect?: 'error';
   url: string;
   method?: string;
@@ -385,7 +389,14 @@ export type TerminalText = TerminalReadUnavailable | {
   rows: Array<{ text: string; wrapsToNext: boolean }>;
 };
 
+export interface TerminalOutputEvent {
+  address: string;
+  instanceId: string;
+}
+
 export interface PluginTerminalReader {
+  /** Coalesced after output reaches the surface. Read a snapshot for text. Returns unsubscribe. */
+  onOutput(address: string, listener: (event: TerminalOutputEvent) => void | Promise<void>): () => void;
   selection(address: string): TerminalSelection;
   read(address: string, options?: TerminalReadOptions): TerminalText;
 }
@@ -408,6 +419,8 @@ export interface PluginContext {
   log(message: string): void;
   views: {
     slots(): readonly string[];
+    /** Ask the Layout to re-read dynamic workspace.right items after a cache change. */
+    refreshItems(): void;
     /** Temporarily replace the window's Layout until close, unload or a layout change. */
     previewLayout(
       create: (api: LayoutApi, close: () => void) => import('react').ComponentType,
@@ -460,6 +473,8 @@ export interface PluginContext {
   };
   storage: { get(key?: string): Promise<unknown>; set(value: unknown, key?: string): Promise<unknown> };
   getSetting(key: string, fallback?: unknown): unknown;
+  /** Stored keys changed for this Plugin. No initial event. Returns unsubscribe. */
+  onSettingsChange(listener: (keys: readonly string[]) => void | Promise<void>): () => void;
   setSetting(key: string, value: unknown): Promise<void>;
   notifications: {
     /** Report a screen observation for notification deduplication only. Never changes terminal status. */

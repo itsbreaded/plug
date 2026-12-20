@@ -11,13 +11,24 @@ const token = await ctx.secrets.get('account');
 if (!token || ctx.signal.aborted) return;
 const response = await ctx.host.request({
   url: 'https://example.invalid/items', redirect: 'error',
+  signal: ctx.signal, timeoutMs: 8000,
   headers: { Authorization: 'Bearer ' + token },
 });
 if (ctx.signal.aborted || response.status !== 200) return;
 const items = JSON.parse(response.body);
 ```
 
-Replace the example origin with an authorized service. Validate response shape. The host request has a 60-second timeout. Plugin retirement cancels it. There is no per-request AbortSignal or settings subscription. Recheck a request generation and the account after awaits. Read settings when work starts or refresh from your custom form after saving. A panel can unmount while the Plugin remains active. Ignore superseded requests and pause unnecessary work when hidden.
+Replace the example origin with an authorized service. Validate response shape. The default HTTP timeout is 60 seconds including the body. A command can pass its own `ctx.signal`. For a component, create an `AbortController` inside the effect, pass `controller.signal` and return `() => controller.abort()`. Handle rejection, discard stale results and pause work when hidden. Retirement also cancels requests.
+
+## Changing preferences and tools
+
+The service example reads the account on startup. Its `ctx.onSettingsChange` listener invalidates the previous result when the account changes. Switching accounts while a request runs makes the old completion stale. With automatic refresh enabled, the next account loads immediately.
+
+After a successful refresh, try opening **Sample report** in Default. The dashboard and report share a snapshot. The example calls `ctx.views.refreshItems()` after updating that snapshot. Its pure `items(ctx)` supplies a stable ID and the current label as detail. Saving data alone does not refresh a tool list. Keep the list in memory and use stable per-resource IDs for multiple reports.
+
+## Terminal summaries
+
+See `.plug/templates/plugin/service.example.ts`. Subscribe to the selected address in a React effect and return the unsubscribe function. Refresh once on mount and when the address changes. Output events carry only address and instance ID. Use `ctx.terminal.read(address, { area: 'screen' })` and trim unused rows before taking the last ten lines. A short read from the bottom of a new terminal can return only blank rows. A burst may cause one update and replay may produce another. A line can span updates. Avoid treating this as a log of commands or forwarding terminal text to another service without authorization.
 
 ## Persistent data and panels
 

@@ -18,6 +18,8 @@ Advertise supported names in the exported `pluginSlots` array and host them. `ap
 | `terminal.decoration`, `agent.activity` | Passive overlay or lifecycle-managed activity publisher |
 | `menu.space`, `menu.tab`, `menu.pane` | Query static and dynamic menu actions with the corresponding target and placement |
 
+For dynamic right-panel tools, subscribe with `api.useKernelState()` and query `api.getPluginViews('workspace.right')` on render. `ctx.views.refreshItems()` changes `pluginRevision`. Match by Plugin, contribution and item IDs so a label change or reorder preserves the draft. Release selections and retained panels whose IDs disappear.
+
 Default honors the first eligible right-panel restore request before a tool has been chosen. A supporting Layout decides how to honor that metadata. Both CLI pane controls and Plugin calls to `ctx.views.openWorkspace` require the synchronous `WorkspacePane` provider on the mounted component. Advertising and rendering alone only displays content. See the starter and `Component.workspacePane` in `.plug/MODDING.md`.
 
 ## UI conventions

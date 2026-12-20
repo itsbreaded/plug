@@ -65,6 +65,12 @@ try {
   assert.equal(greet(), 'Edited greeting');
   await ev(button('Refresh sample') + '.click()');
   await wait("document.body.innerText.includes('Sample data for demo')");
+  const report = `document.querySelector('.plug-tools [title^="Sample report"]')`;
+  await wait(report);
+  await ev("api.setPluginSetting('sample-service', 'account', 'second')");
+  await wait("!" + report + " && document.body.innerText.includes('No sample yet')");
+  await ev(button('Refresh sample') + '.click()');
+  await wait(report + "?.title.includes('Sample data for second')");
   call('ui', 'theme', 'set', '--name', 'midnight');
   await wait("__plug.getState().themeId === 'midnight'");
   call('ui', 'layout', 'set', '--name', 'starter');

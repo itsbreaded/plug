@@ -1,6 +1,6 @@
 import { terminalPeerId } from '../../../shared/terminal-identity';
 import type { CopyRequest } from '../../../shared/automation';
-import type { TerminalReadOptions, TerminalSelection, TerminalText, WorldSnapshot } from '@plug/sdk';
+import type { TerminalOutputEvent, TerminalReadOptions, TerminalSelection, TerminalText, WorldSnapshot } from '@plug/sdk';
 import type { StreamAttachResult, StreamGrid } from '@shared/bridge';
 import {
   GhosttySurface,
@@ -1259,6 +1259,41 @@ export class TerminalManager {
     requestAnimationFrame(sample);
   }
 
+  private readonly outputWatchers = new Map<string, {
+    listeners: Set<(event: TerminalOutputEvent) => void>;
+    timer?: number;
+    pending?: SurfaceRecord;
+  }>();
+
+  onOutput(address: string, listener: (event: TerminalOutputEvent) => void): () => void {
+    if (!address || typeof address !== 'string') throw new TypeError('Expected a terminal address');
+    const watch = this.outputWatchers.get(address) ?? { listeners: new Set(), timer: undefined };
+    this.outputWatchers.set(address, watch);
+    watch.listeners.add(listener);
+    return () => {
+      if (watch.listeners.delete(listener) && !watch.listeners.size) {
+        window.clearTimeout(watch.timer);
+        this.outputWatchers.delete(address);
+      }
+    };
+  }
+
+  private outputWritten(record: SurfaceRecord): void {
+    const { address } = record;
+    const watch = this.outputWatchers.get(address);
+    if (!watch) return;
+    watch.pending = record;
+    if (watch.timer !== undefined) return;
+    // Use a fixed window so a continuously writing process cannot starve its observers.
+    watch.timer = window.setTimeout(() => {
+      watch.timer = undefined;
+      const latest = watch.pending;
+      watch.pending = undefined;
+      if (!latest || latest.disposed || this.records.get(address) !== latest) return;
+      for (const listener of watch.listeners) listener({ address, instanceId: latest.surface.instanceId });
+    }, 32);
+  }
+
   private queueWrite(record: SurfaceRecord, data: Uint8Array, live = false, grid?: StreamGrid): void {
     const stream = record.streamMeta;
     if (!stream) return;
@@ -1304,6 +1339,7 @@ export class TerminalManager {
         }
         if (record.disposed || record.streamMeta !== stream) return;
         record.paintedStream = stream;
+        this.outputWritten(record);
         this.scheduleScrollRestore(record);
         try {
           await window.plug.creditStream(record.address, stream.channel, data.byteLength);
@@ -1619,6 +1655,8 @@ export class TerminalManager {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    for (const watch of this.outputWatchers.values()) window.clearTimeout(watch.timer);
+    this.outputWatchers.clear();
     this.focusOwner = null;
     document.removeEventListener('focusin', this.onDocumentFocusIn);
     document.removeEventListener('pointerdown', this.onDocumentPointerDown, true);

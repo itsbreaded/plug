@@ -8,10 +8,13 @@ Read [.plug/docs/authoring.md](.plug/docs/authoring.md) for quick starts, versio
 
 | Need | Available in this build |
 | --- | --- |
-| Preferences and settings UI | `ctx.getSetting`, `ctx.setSetting`, declarative `settings` or a `settings.plugin` panel |
+| Preferences and settings UI | `ctx.getSetting`, `ctx.setSetting`, `ctx.onSettingsChange`, declarative `settings` or a `settings.plugin` panel |
 | Separate caches or documents | `await ctx.storage.get(key)` and `await ctx.storage.set(value, key)` |
 | Credentials | `ctx.secrets` for OS-backed storage. Keep plaintext out of settings and logs. |
 | Local files, folder picker, HTTP or a process | `ctx.host` including `request`, `run` and `spawn` |
+| Stop a slow HTTP request | Pass `signal` and `timeoutMs` to `ctx.host.request` |
+| Update a tool list | Change the cache behind `items(ctx)`, then call `ctx.views.refreshItems()` |
+| Follow terminal output | Subscribe with `ctx.terminal.onOutput(address, listener)` and read a bounded snapshot |
 | Timers and subscriptions | Prepare in `activate`, start exclusive jobs in `start`, release with `ctx.onCleanup` and observe `ctx.signal` |
 | Command, shortcut, automation | `commands`, `palette`, `enabledBySetting` and optional `automation` descriptors |
 | Sidebar, dock, dialog or tab | Check `ctx.views.slots()`. Try `sidebar.extra`, `workspace.right`, `workspace.overlay` or `workspace.tab` |

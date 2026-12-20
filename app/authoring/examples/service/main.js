@@ -36,10 +36,15 @@ export default {
     function show(text) {
       label = text;
       listeners.forEach(fn => fn());
+      ctx.views.refreshItems();
     }
     services.set(ctx.storage, {
       subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
       snapshot: () => label,
+      invalidate() {
+        generation++;
+        show('No sample yet');
+      },
       async refresh(signal) {
         const request = ++generation;
         const account = ctx.getSetting('account');
@@ -57,6 +62,13 @@ export default {
     });
   },
   start(ctx) {
+    const dashboard = service(ctx);
+    ctx.onSettingsChange(keys => {
+      if (keys.includes('account')) {
+        dashboard.invalidate();
+        if (ctx.getSetting('automatic')) return dashboard.refresh(ctx.signal);
+      }
+    });
     const timer = setInterval(() => {
       if (ctx.getSetting('automatic')) void service(ctx).refresh(ctx.signal);
     }, 60000);
@@ -68,6 +80,14 @@ export default {
   palette: [{ title: 'Refresh sample', command: 'refresh' }],
   panels: {
     'sidebar.extra': { render: ctx => ctx.React.createElement(Dashboard, { ctx }) },
+    reports: {
+      slot: 'workspace.right',
+      items(ctx) {
+        const label = service(ctx).snapshot();
+        return label === 'No sample yet' ? [] : [{ id: 'latest', title: 'Sample report', detail: label }];
+      },
+      render: ctx => ctx.React.createElement(Dashboard, { ctx }),
+    },
     'settings.plugin': {
       render: ctx => ctx.React.createElement('button', { onClick: () => checkCredential(ctx) }, 'Test synthetic credential'),
     },
