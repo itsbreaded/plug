@@ -186,9 +186,9 @@ These choices concern the next release. See the [delivery register](README.md#de
 
 ### OQ-048 — Interactive HTML in plugins
 
-**Open.** Should Plug offer a shared renderer to plugins, and should selecting an arbitrary file run its scripts automatically? Should interactive pages be able to load remote dependencies?
+**Resolved in part (D-315).** [Shared previews and automatic JavaScript](README.md#html-rendering-in-files--git) are accepted. Should Files & Git previews also load remote dependencies such as chart libraries from a CDN?
 
-**Proposed default.** Prove the [shared renderer](README.md#html-rendering-in-files--git) with two consumers before publishing it. Allow plugin-supplied display logic independently of document scripts. Start Files & Git in static mode with an explicit Run scripts action for the current document. Support snapshot-local dependencies first. Keep external requests off.
+**Proposed default.** Allow snapshot-local dependencies and keep external requests off in Files & Git. Pages relying on remote libraries would need local copies. Trusted plugins retain their own HTTP access.
 
 ### OQ-042 — Git information in Spaces
 
