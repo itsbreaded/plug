@@ -54,6 +54,7 @@
   "terminal": {
     "ctrl-shift-c": "terminal.copy",
     "ctrl-insert": "terminal.copy",
+    "ctrl-home": "terminal.scroll_top",
     "ctrl-shift-a": "terminal.select_all",
     "ctrl-shift-v": "terminal.paste",
     "ctrl-v": "terminal.paste_image",

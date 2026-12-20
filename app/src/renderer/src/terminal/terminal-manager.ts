@@ -1440,6 +1440,12 @@ export class TerminalManager {
     return record.surface.viewportLink(row, col);
   }
 
+  scrollToTop(address: string): void {
+    const record = this.records.get(address);
+    if (!record?.initialized || !record.container?.isConnected || record.disposed) return;
+    record.surface.scrollToTop();
+  }
+
   scrollRows(address: string, rows: number): number | null {
     const record = this.records.get(address);
     if (!record?.initialized || !record.container?.isConnected || record.disposed) return null;

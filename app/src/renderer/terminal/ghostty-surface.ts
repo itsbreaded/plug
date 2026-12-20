@@ -508,22 +508,22 @@ export class GhosttySurface {
   }
 
   private readonly onUserWheel = (event: WheelEvent): void => {
-    if (this.isHorizontalPan(event)) return;
+    if (!this.isHorizontalPan(event)) this.beginUserScroll();
+  };
+
+  private beginUserScroll(): void {
     this.scrollInputSeq += 1;
     this.expectedScrollTop = null;
     this.clearResizeAnchor();
     this.cancelColdGate();
-  };
+  }
 
   private readonly onUserPointerDown = (event: PointerEvent): void => {
     if (event.button !== 0 || !this.wt) return;
     const element = internalWTerm(this.wt).element;
     // A press past the content box is a scrollbar drag, which also owns the viewport.
     if (event.target === element && event.offsetX > element.clientWidth) {
-      this.scrollInputSeq += 1;
-      this.expectedScrollTop = null;
-      this.clearResizeAnchor();
-      this.cancelColdGate();
+      this.beginUserScroll();
     }
   };
 
@@ -1703,6 +1703,11 @@ export class GhosttySurface {
     const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
     const distance = Number.isFinite(rowsFromBottom) ? Math.max(0, rowsFromBottom) : 0;
     this.applyScrollTop(internal, Math.max(0, maxScrollTop - distance * rowHeight), maxScrollTop);
+  }
+
+  scrollToTop(): void {
+    this.beginUserScroll();
+    this.setScrollTop(0);
   }
 
   scrollToBottom(): void {

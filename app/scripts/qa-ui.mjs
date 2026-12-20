@@ -425,6 +425,14 @@ async function checkViewportFocus(cdp) {
   await send(address, 'f');
   await waitText('FOCUS on');
 
+  await cdp.key('Home', 'Home', 36, { modifiers: 2 });
+  const oldest = await snapshotOf(address);
+  await send(address, 'b');
+  await cdp.waitFor(`${surfaceOf(address)}.state.scrollbackCount > ${oldest.rows}`, { label: 'output after Ctrl+Home' });
+  const afterOutput = await snapshotOf(address);
+  check('ctrlHomeHoldsOldestRow', offSettled.top > 0 && oldest.top === 0 &&
+    afterOutput.top === 0 && afterOutput.rows > oldest.rows, { offSettled, oldest, afterOutput });
+
   // ---- Split pane: inactive content and header clicks keep every viewport. ----
   await action('pane.split:right');
   await cdp.waitFor(`document.querySelectorAll('.plug-workspace .plug-terminal-wrap').length >= 2`, { label: 'viewport split pane' });

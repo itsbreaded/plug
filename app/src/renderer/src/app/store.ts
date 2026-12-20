@@ -2999,6 +2999,10 @@ export class Kernel {
           }
           break;
         }
+        case 'terminal.scroll_top': {
+          if (activeAddress) this.manager.scrollToTop(activeAddress);
+          break;
+        }
         case 'terminal.select_all': {
           const owner = this.manager.getSelectionOwner();
           const target = transient ?? owner ?? activeAddress;
