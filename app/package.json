@@ -12,7 +12,7 @@
     "test:bundled-ui": "node scripts/bundled-ui.mjs",
     "build:ui": "node scripts/build-bundled-ui.mjs",
     "build:scheduler": "node scripts/build-scheduler.mjs",
-    "test:scheduler": "go -C scheduler test ./... && node scripts/scheduler.mjs",
+    "test:scheduler": "go -C scheduler test -count=1 ./... && node scripts/scheduler.mjs",
     "pretest": "node scripts/build-files-git.mjs && node scripts/build-authoring.mjs",
     "pretest:unit": "node scripts/build-files-git.mjs && node scripts/build-authoring.mjs",
     "predev": "node scripts/build-scheduler.mjs && node scripts/build-files-git.mjs && node scripts/build-detection.mjs && node scripts/build-automation-pipe.mjs",

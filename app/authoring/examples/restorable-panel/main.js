@@ -40,7 +40,8 @@ function Panel({ ctx, dock }) {
     dock?.setDetached?.(null);
     close();
   }
-  const content = h('section', { style: { padding: 12 } },
+  const content = h('section', { 'data-plug-backdrop': '', style: {
+    background: 'var(--plug-panel-chrome, var(--plug-detached-chrome, var(--plug-chrome)))', padding: 12 } },
     h('button', { disabled: !dock?.setDetached, onClick: child ? attach : detach }, child ? 'Dock sample' : 'Detach sample'),
     h('textarea', { 'data-plug-pane-focus': '', 'aria-label': 'Session draft', value: draft, onChange: e => setDraft(e.target.value) }));
   return child ? ctx.createPortal(content, child.document.body) : content;

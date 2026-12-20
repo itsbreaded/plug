@@ -17,6 +17,7 @@ import (
 type M = map[string]any
 type Request struct {
 	PeerID       string `json:"peerId,omitempty"`
+	Directory    string `json:"directory,omitempty"`
 	CoreID       string `json:"coreId,omitempty"`
 	Command      string `json:"command"`
 	Machine      string `json:"machine,omitempty"`

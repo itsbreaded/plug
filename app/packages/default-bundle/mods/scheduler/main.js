@@ -1,7 +1,8 @@
 import { forms } from './generated/bundled-ui.js';
+import { Dialog } from './dialog.js';
 import { Editor } from './editor.js';
 import { Fleet } from './fleet.js';
-import { request, defaultJob, scheduleText } from './client.js';
+import { request, defaultJob, scheduleText, actionText } from './client.js';
 import { style } from './style.js';
 
 const date = value => value ? new Date(value).toLocaleString() : '—';
@@ -12,7 +13,7 @@ function duration(run) {
 const labels = ['Overview','Definition','Runs'].map(value => ({ label:value, value }));
 const drafts = new WeakMap();
 
-function Logs({ ctx, machine, installation, run }) {
+function Logs({ ctx, machine, installation, run, name }) {
   const { React, html } = ctx;
   const { Button, Field } = forms(React);
   const [page, setPage] = React.useState({});
@@ -38,7 +39,7 @@ function Logs({ ctx, machine, installation, run }) {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [machine, installation, run.id, run.end, offset]);
   return html`<section className="sc-block">
-    <h3>${run.job} · ${run.state}</h3>
+    <h3>${name} · ${run.state}</h3>
     <div className="sc-muted">${run.trigger} · due ${date(run.due)}<br />${date(run.start)} → ${date(run.end)}
       ${run.end && run.start && ' · ' + duration(run)}
       ${run.code != null && ' · exit ' + run.code}</div>
@@ -135,18 +136,20 @@ function Panel({ ctx, hidden }) {
   }
   const change = name => { select(name); navigate(''); more(30); };
   const button = (label, command, params = {}, warning, disabled = false) => html`
-    <${Button} disabled=${blocked || disabled} onClick=${() => warning ? ask({ label, command, params:{ installation, ...params }, warning }) : submit(command,params)}>${label}<//>`;
+    <${Button} disabled=${blocked || disabled} onClick=${() => warning ? ask({ machine,label, command, params:{ installation, ...params }, warning }) : submit(command,params)}>${label}<//>`;
   const actions = { id:selected, revision:job?.revision };
   const matching = jobs.filter(j => (!state || state === (j.error ? 'invalid' : j.job?.enabled ? 'enabled' : 'paused')) &&
     (j.id + ' ' + j.job?.name).toLowerCase().includes(filter.toLowerCase()));
-  const activeDraft = draft?.machine === machine && draft.id === (selected || undefined) && tab === 'Definition';
+  const activeDraft = !service && draft?.machine === machine && draft.id === (selected || undefined) && tab === 'Definition';
+  const nameOf = id => jobs.find(j => j.id === id)?.job?.name || id;
+  React.useEffect(() => { ask(null); }, [machine,installation,hidden,service,tab,stale]);
   const detail = !!selected || tab !== 'Overview' || service;
   const row = (title, sub, badge, click, key, pressed) => html`
     <${Button} key=${key} className="sc-job" variant="ghost" aria-pressed=${pressed} onClick=${click}>
       <span className="sc-row"><b>${title}</b><span className="sc-status" data-state=${badge}>${badge}</span></span>
       <small>${sub}</small>
     <//>`;
-  return html`<div data-scheduler="">
+  return html`<div data-scheduler="" data-plug-backdrop="">
     <style>${style}</style>
     <header>
       <div className="sc-row">
@@ -157,42 +160,58 @@ function Panel({ ctx, hidden }) {
             html`<option key=${name} value=${name}>${name}</option>`)}
         <//>
         <${Button} onClick=${() => refresh()} disabled=${busy}>Refresh<//>
-        <${Button} disabled=${fleet} onClick=${() => manage(!service)} aria-pressed=${service}>Service<//>
+        ${!fleet && html`<span className="sc-muted" title=${data.time ? 'Checked ' + date(data.time) : ''}>
+          <span className="sc-status" data-state=${stale ? 'unknown' : data.state}>${stale ? 'Offline · stale' : data.state || 'Connecting…'}</span>
+          ${stale && data.time ? date(data.time) : ' · ' + jobs.length + (jobs.length === 1 ? ' job' : ' jobs')}
+        </span>`}
       </div>
-      ${!fleet && html`<div style=${{display:"grid",gap:7}}><div className="sc-row sc-muted">
-        <span className="sc-status">${stale ? 'Offline · stale' : data.state || 'Connecting…'}</span>
-        ${data.time && new Date(data.time).toLocaleTimeString()} · ${jobs.length} ${jobs.length === 1 ? "job" : "jobs"}
-      </div>
-      <div className="sc-row">
-        <${Button} variant="primary" disabled=${blocked || !installation || !!draft} onClick=${() => begin()}>New job<//>
-        <${Button} onClick=${() => navigate('','Runs')}>All runs<//>
-        ${draft && html`<${Button} disabled=${busy} onClick=${() => { change(draft.machine); navigate(draft.id || '','Definition'); }}>Resume draft<//>`}
-      </div>
+      ${!fleet && !activeDraft && data.state !== 'absent' && html`<div className="sc-row sc-nav">
+        <${Button} variant="ghost" aria-pressed=${!service && (!!selected || tab !== 'Runs')} onClick=${() => navigate('')}>Jobs<//>
+        <${Button} variant="ghost" aria-pressed=${!service && !selected && tab === 'Runs'} onClick=${() => navigate('','Runs')}>All runs<//>
+        <${Button} variant="ghost" onClick=${() => { navigate(''); manage(true); }} aria-pressed=${service}>Service<//>
+        ${draft ? html`<${Button} variant="primary" disabled=${busy} onClick=${() => { change(draft.machine); navigate(draft.id || '','Definition'); }}>Resume draft<//>` :
+          html`<${Button} variant="primary" disabled=${blocked || !installation} onClick=${() => begin()}>New job<//>`}
       </div>`}
     </header>
     ${pending?.machine === machine && !busy && pending.installation === installation && html`<div className="sc-block">
-      <p>Check history for ${pending.id} before launching again.</p>
+      <p>Check history for ${nameOf(pending.id)} before launching again.</p>
       <div className="sc-row"><${Button} disabled=${blocked} onClick=${() => submit('run',pending)}>Retry same request<//>
       <${Button} onClick=${() => setPending(null)}>Dismiss<//></div></div>`}
     ${(message || data.error) && html`<div role="alert">${message || data.error}</div>`}
-    ${confirm && html`<div className="sc-block">
-      <p>${machine || 'This computer'} · ${confirm.warning}</p>
-      <div className="sc-row"><${Button} onClick=${() => ask(null)}>Back<//>
-      <${Button} disabled=${blocked} onClick=${() => submit(confirm.command,confirm.params)}>Confirm ${confirm.label}<//></div>
-    </div>`}
-    ${fleet ? (!hidden && html`<${Fleet} ctx=${ctx} machines=${world.machines} tick=${tick} open=${(name,id) => { change(name); navigate(id); }} />`) : service || data.state === 'absent' ? html`<div className="sc-scroll">
-      <section className="sc-block">
-        <h3>${machine || 'This computer'}</h3>
-        <p>${[data.platform,data.account,data.version && 'Protocol '+data.version].filter(Boolean).join(' · ')}</p>
-        <pre>${data.root}</pre>
-        <p>${data.startup}</p>
-        <p>Jobs run as this account even when Plug is closed. Uninstall keeps definitions and history.</p>
-        <div className="sc-row">
-          ${button(installation ? 'Update' : 'Install','install',{},'Install and start the scheduler for ' + data.account + ' at ' + data.root + '?')}
+    ${confirm && !hidden && confirm.machine === machine && confirm.params.installation === installation && html`
+      <${Dialog} ctx=${ctx} title=${confirm.label + (['install','uninstall','stop'].includes(confirm.command) ? ' scheduler?' : '?')}
+        cancel=${() => ask(null)} action=${html`<${Button} variant="primary" disabled=${blocked}
+          onClick=${() => submit(confirm.command,confirm.params)}>Confirm ${confirm.label}<//>`}>
+        <b>${machine || 'This computer'} · ${data.account}</b>
+        <p>${confirm.warning}</p>
+      <//>`}
+    ${fleet ? (!hidden && html`<${Fleet} ctx=${ctx} machines=${world.machines} tick=${tick} open=${(name,id) => { change(name); navigate(id); }} />`) :
+      activeDraft ? html`
+        ${installation !== draft.installation && html`<div role="alert">The installation changed. This draft cannot be saved here.</div>`}
+        <${Editor} ctx=${ctx} machine=${machine} draft=${draft} update=${edit} busy=${blocked || installation !== draft.installation}
+          hidden=${hidden} saving=${busy} harnesses=${data.harnesses} leave=${() => navigate(selected)}
+          submit=${submit} close=${() => { edit(null); navigate(selected); }} />` :
+      service || data.state === 'absent' ? html`<div className="sc-scroll">
+      <section className="sc-service sc-stack">
+        <div className="sc-row"><h3>Scheduler service</h3>
+          ${button(installation ? 'Update' : 'Install','install',{},(installation ? 'Replace the worker and restart scheduling' : 'Install and start scheduling') + ' at ' + data.root + '?')}
           ${installation && (data.state === 'running' ? button('Stop','stop',{},'Stop scheduling new work?') : button('Start','start'))}
-          ${installation && button('Uninstall','uninstall',{},'Remove the worker and keep its data?')}
         </div>
-      </section></div>` : html`
+        <p>Jobs run under this account even when Plug is closed.</p>
+        <dl>
+          <dt>Account</dt><dd>${data.account}</dd>
+          <dt>Platform</dt><dd>${data.platform} · Protocol ${data.version}</dd>
+          <dt>Folder</dt><dd>${data.root}</dd>
+          <dt>Startup</dt><dd>${data.startup}</dd>
+        </dl>
+        ${installation && html`<div className="sc-row sc-remove">
+          <p>Uninstalling keeps job definitions and history.</p>
+          ${button('Uninstall','uninstall',{},'Remove the worker and stop scheduling? Job definitions and history will stay on this machine.')}
+        </div>`}
+      </section></div>` : !jobs.length && tab !== 'Runs' ? html`<div className="sc-empty">
+        <h3>${data.state ? 'Create a job' : 'Connecting…'}</h3>
+        <p>Schedule a command, a script or an AI session.</p>
+      </div>` : html`
     <div className="sc-body" data-detail=${String(detail)}>
       <nav aria-label="Scheduled jobs">
         <div className="sc-block">
@@ -208,20 +227,18 @@ function Panel({ ctx, hidden }) {
       <article>
         <div className="sc-block">
           <div className="sc-row">
-            <${Button} className=${job ? "sc-back" : ""} onClick=${() => navigate('')}>‹ Jobs<//>
+            <${Button} className="sc-back" onClick=${() => navigate('')}>‹ Jobs<//>
             <h3>${job?.job?.name || selected || (tab === 'Runs' ? 'Run history' : 'Select a job')}</h3>
           </div>
           ${job && html`<${SegmentedControl} label="Job details" options=${labels} value=${tab} onChange=${setTab} />`}
         </div>
-        ${activeDraft ? html`<${Editor} ctx=${ctx} machine=${machine} draft=${draft} update=${edit} busy=${blocked || installation !== draft.installation}
-          submit=${submit} close=${() => { edit(null); navigate(selected); }} />` :
-        tab === 'Runs' ? html`
+        ${tab === 'Runs' ? html`
           ${runs.filter(r => !selected || r.job === selected).map(r => html`<div key=${r.id}>
-            ${row(r.job, date(r.start || r.due) + ' · ' + r.trigger, r.state, () => inspect(current === r.id ? '' : r.id), r.id, current === r.id)}
-            ${!r.end && button('Cancel run','cancel',{ id:r.id },'Interrupt this run of ' + r.job + '?')}
-            ${current === r.id && !stale && !hidden && html`<${Logs} ctx=${ctx} machine=${machine} installation=${installation} run=${r} />`}
+            ${row(nameOf(r.job), date(r.start || r.due) + ' · ' + r.trigger, r.state, () => inspect(current === r.id ? '' : r.id), r.id, current === r.id)}
+            ${!r.end && button('Cancel run','cancel',{ id:r.id },'Interrupt this run of ' + nameOf(r.job) + '?')}
+            ${current === r.id && !stale && !hidden && html`<${Logs} ctx=${ctx} machine=${machine} installation=${installation} run=${r} name=${nameOf(r.job)} />`}
           </div>`)}
-          ${!runs.length && html`<div className="sc-block sc-muted">No runs recorded.</div>`}
+          ${!runs.some(r => !selected || r.job === selected) && html`<div className="sc-block sc-muted">No runs recorded.</div>`}
           ${runs.length >= limit && html`<${Button} onClick=${() => more(limit+30)}>Load more<//>`}` :
         job && html`<section className="sc-block">
           ${job.error && html`<div role="alert">${job.error}</div>`}
@@ -231,13 +248,13 @@ function Panel({ ctx, hidden }) {
               <div><h4>Next run</h4><p>${job.job?.enabled ? date(job.next) : 'Paused'}</p></div>
               <div><h4>Last outcome</h4><span className="sc-status" data-state=${job.last}>${job.last || 'No runs'}</span></div>
             </div>
-            <h4>Action</h4><pre>${JSON.stringify(job.job?.action,null,2)}</pre>
+            <h4>Action</h4><pre>${actionText(job.job?.action)}</pre>
             <p>${job.job?.cwd}</p>`}
           <div className="sc-row">
             <${Button} disabled=${blocked || !!draft} onClick=${() => begin(job)}>Edit<//>
             ${!job.error && button('Run now','run',{ ...actions, requestId:crypto.randomUUID() },null,data.state !== 'running' || pending?.machine === machine)}
             ${!job.error && (job.job.enabled ? button('Pause','pause',actions) : button('Resume','resume',actions))}
-            ${button('Remove','remove',actions,'Remove ' + selected + '? Active runs continue. History is retained.')}
+            ${button('Remove','remove',actions,'Remove ' + nameOf(selected) + '? Active runs continue. History is retained.')}
           </div>
         </section>`}
       </article>

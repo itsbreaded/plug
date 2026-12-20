@@ -153,6 +153,16 @@ func (s Store) info() M {
 	}
 	return M{"root": s.root, "account": name, "home": home, "platform": runtime.GOOS + "/" + runtime.GOARCH, "startup": startup, "state": "absent", "version": version}
 }
+
+func availableHarnesses() []string {
+	harnesses := []string{}
+	for _, name := range []string{"codex", "claude"} {
+		if _, err := executable(name); err == nil {
+			harnesses = append(harnesses, name)
+		}
+	}
+	return harnesses
+}
 func (s Store) dispatch(q Request, rpc bool) (M, error) {
 	if q.Command == "preview" || q.Command == "validate" {
 		j, e := decode(q.Text)
@@ -176,6 +186,9 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 		return (supervisor{s, tool}).service(q, rpc)
 	}
 	out := s.info()
+	if q.Command == "status" {
+		out["harnesses"] = availableHarnesses()
+	}
 	if _, e := os.Stat(s.path("state.json")); os.IsNotExist(e) {
 		if q.Command == "status" || q.Command == "list" {
 			return out, nil
@@ -197,6 +210,8 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			out["state"] = "stopped"
 		}
 		switch q.Command {
+		case "directories":
+			return false, nil
 		case "apply", "pause", "resume", "remove":
 			var err error
 			out, err = s.apply(st, q)
@@ -315,6 +330,28 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			return false, errors.New("unknown command. See scheduler help")
 		}
 	})
+	// Check installation inside the transaction, then release the lock before disk IO.
+	if e == nil && q.Command == "directories" {
+		dir := q.Directory
+		if dir == "" {
+			dir, _ = os.UserHomeDir()
+		}
+		if !filepath.IsAbs(dir) {
+			return nil, errors.New("Enter an absolute folder path")
+		}
+		dir = filepath.Clean(dir)
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return nil, err
+		}
+		items := []string{}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				items = append(items, entry.Name())
+			}
+		}
+		return M{"directory": dir, "parent": filepath.Dir(dir), "items": items}, nil
+	}
 	if e == nil && (q.Command == "apply" || q.Command == "run" || q.Command == "cancel" || q.Command == "remove" || q.Command == "pause" || q.Command == "resume") {
 		s.notify()
 	}

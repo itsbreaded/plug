@@ -42,6 +42,11 @@ try {
   assert.equal(manifest.cli, cli);
   assert.equal(manifest.apiRevision, live.apiRevision);
   for (const file of Object.keys(manifest.files)) assert.ok(fs.existsSync(join(home, file)), file);
+  for (const path of ['docs/plugin-api.md','skills/plug-plugin/SKILL.md','skills/plug-layout/SKILL.md']) {
+    const guide = fs.readFileSync(join(kit,path),'utf8');
+    assert.match(guide,/data-plug-backdrop/);
+    assert.match(guide,/--plug-panel-chrome/);
+  }
   await ev("window.api = __plug.kernel.getApi(); api.openOverlay('settings:plugins')");
   await wait("document.querySelector('#plug-authoring')");
   for (const width of [1280, 680]) {

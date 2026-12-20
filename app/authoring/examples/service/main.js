@@ -6,7 +6,8 @@ const service = ctx => services.get(ctx.storage);
 function Dashboard({ ctx }) {
   const { subscribe, snapshot, refresh } = service(ctx);
   const label = ctx.React.useSyncExternalStore(subscribe, snapshot);
-  return ctx.React.createElement('section', { style: { padding: 8 } },
+  return ctx.React.createElement('section', { 'data-plug-backdrop': '', style: {
+    background: 'var(--plug-panel-chrome, var(--plug-detached-chrome, var(--plug-chrome)))', padding: 8 } },
     ctx.React.createElement('div', { role: 'status' }, label),
     ctx.React.createElement('button', { onClick: () => refresh(ctx.signal) }, 'Refresh sample'));
 }

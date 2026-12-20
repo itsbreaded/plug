@@ -673,7 +673,7 @@ Missing assets identify the requested package file when the module loader can at
 
 ### Detached views
 
-In the default Layout, add `data-plug-backdrop` to a panel inside the right dock or workspace tab to let **Span app** artwork show through. Use `var(--plug-panel-chrome, var(--plug-chrome))` for the panel background.
+Support **Span app** in every new right dock and workspace tab. Put `data-plug-backdrop=""` on the panel root and use `var(--plug-panel-chrome, var(--plug-detached-chrome, var(--plug-chrome)))` for its background. Keep large inner surfaces transparent so the Layout’s single image shows through. Keep forms, menus and dialogs legible. Test plain and image backgrounds while docked, expanded and narrow.
 
 With **Span app → Include detached windows** on, Plug paints the image behind the title bar and your view. For a translucent outer panel, use `background: var(--plug-detached-chrome, var(--plug-chrome))`. Keep any content that needs a solid surface opaque.
 

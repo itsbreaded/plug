@@ -1,5 +1,7 @@
 # Plugin mod template
 
+Support **Span app** in every new right dock and workspace tab. Put `data-plug-backdrop=""` on the panel root and use `var(--plug-panel-chrome, var(--plug-detached-chrome, var(--plug-chrome)))` for its background. Keep large inner surfaces transparent so the Layout’s single image shows through. Keep forms, menus and dialogs legible. Test plain and image backgrounds while docked, expanded and narrow.
+
 Copy `mod.json`, `main.js` and `greeting.js` into a new `mods/hello-plugin/` under the selected profile. Use `plug mod guide --json` to find it. Give copies a unique manifest ID and update command references in both files. Keep the helper beside the entry. The optional typed service example needs compilation into browser ESM before loading.
 For a separate typed example, use a new directory with its own `{"id":"terminal-summary","title":"Terminal summary"}` manifest. With esbuild available, run `esbuild service.example.ts --bundle --platform=browser --format=esm --outfile=main.js` there before adding the manifest. Its workspace.bottom panel shows up to ten screen rows ending at the last nonblank row on mount and uses `ctx.terminal.onOutput` to refresh after output. The JavaScript greeting needs no build tools.
 

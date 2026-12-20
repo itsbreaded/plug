@@ -217,6 +217,8 @@ The renderer identifies navigation and pointer requests separately from stored v
 
 Follow the [bundled UI rule](README.md#shared-bundled-ui-and-files--git) when adding or changing controls. See the [authoring guide](../app/MODDING.md#shared-bundled-ui) for components and packaging.
 
+**Accepted (D-323).** Follow the [hosted view background contract](../app/MODDING.md#hosted-views) for every new dock and workspace tab. Test plain and **Span app** artwork at narrow and expanded sizes.
+
 ### Choosing values
 
 **Accepted (D-172, D-173).** Across Plug, when the user is choosing an existing value, present the choices Plug can determine. Use a folder picker for local directories, searchable lists for discovered items and switches for independent options. Build a suitable control when one is missing. Keep choices scoped to the selected machine or repository. When discovery is incomplete, provide a way to enter an unlisted value. Keep typing for search, original content, names and credentials.

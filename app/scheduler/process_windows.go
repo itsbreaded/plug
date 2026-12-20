@@ -19,9 +19,12 @@ func executable(p string) (string, error) {
 	}
 	if strings.EqualFold(filepath.Ext(file), ".cmd") || strings.EqualFold(filepath.Ext(file), ".bat") {
 		if p == "codex" {
-			matches, _ := filepath.Glob(filepath.Join(filepath.Dir(file), "node_modules", "@openai", "codex", "node_modules", "@openai", "codex-win32-x64", "vendor", "*", "codex", "codex.exe"))
-			if len(matches) == 1 {
-				return matches[0], nil
+			vendor := filepath.Join(filepath.Dir(file), "node_modules", "@openai", "codex", "node_modules", "@openai", "codex-win32-x64", "vendor")
+			for _, folder := range []string{"bin", "codex"} {
+				path := filepath.Join(vendor, "x86_64-pc-windows-msvc", folder, "codex.exe")
+				if info, err := os.Stat(path); err == nil && !info.IsDir() {
+					return path, nil
+				}
 			}
 		}
 		return "", fmt.Errorf("use an executable or an explicit interpreter for %s", file)

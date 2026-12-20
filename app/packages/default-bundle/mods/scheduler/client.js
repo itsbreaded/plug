@@ -48,15 +48,35 @@ export async function request(ctx, machine, command, params = {}, signal) {
 
 export function defaultJob(home) {
   return {
-    version: 1, id: '', name: '', enabled: true, cwd: home,
+    version: 1, id: 'job-' + crypto.randomUUID(), name: '', enabled: true, cwd: home,
     schedule: { cron: '0 9 * * 1-5', zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
     missed: 'skip', timeoutSeconds: 1800,
     action: { type: 'command', program: '', args: [] },
   };
 }
 
+
+export const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+export function preset(s) {
+  if (s?.cron == null) return { kind:s?.at != null ? 'Once' : 'Interval' };
+  const match = /^([0-9]|[1-5]\d) ([0-9]|1\d|2[0-3]) \* \* (\*|1-5|[0-6])$/.exec(s.cron);
+  if (!match) return { kind:'Custom' };
+  const [,minute,hour,day] = match;
+  return { kind:day === '*' ? 'Daily' : day === '1-5' ? 'Weekdays' : 'Weekly',
+    time:hour.padStart(2,'0') + ':' + minute.padStart(2,'0'), day };
+}
 export function scheduleText(s) {
+  const { kind,time,day } = preset(s);
+  if (time) return (kind === 'Weekly' ? days[day] : kind) + ' at ' + time + ' · ' + s.zone;
   if (s?.cron) return s.cron + ' · ' + s.zone;
   if (s?.intervalSeconds) return 'Every ' + s.intervalSeconds + 's';
   return s?.at ? 'Once · ' + new Date(s.at).toLocaleString() : 'Invalid schedule';
+}
+
+export function actionText(a) {
+  if (!a) return '';
+  if (a.type !== 'harness') return [a.program || a.interpreter,a.file,...(a.args || [])].filter(Boolean).join(' ');
+  const program = a.program === 'codex' ? 'Codex' : 'Claude Code';
+  const mode = a.mode === 'interactive' ? 'Herdr terminal' : 'Unattended';
+  return program + ' · ' + mode + '\n' + (a.prompt || 'Prompt file · ' + a.promptFile);
 }

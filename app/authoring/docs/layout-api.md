@@ -1,5 +1,7 @@
 # Layout API and slots
 
+Keep **Span app** artwork visible through hosted panels. When the shared image is active, make the dock or tab containing `[data-plug-backdrop]` transparent and provide translucent `--plug-panel-chrome`. Keep covered terminals hidden during expansion. See [panel backgrounds](plugin-api.md#common-entry-points).
+
 `layouts/<id>.js` exports a default factory receiving `LayoutApi` and returning a React component. Use `api.TerminalPane` for existing terminals. `api.useWorld()` and `api.useView()` subscribe to changes, `api.getActiveContext()` resolves active placement. `api.setLayoutState(key, value)` saves local JSON preferences under the active Layout ID. The terminal engine owns emulator lifetime. Use a transient preview only for an unplaced terminal and release it on unmount.
 
 Keep helpers and assets under `layouts/<id>/`. Rename both entry and directory when deriving another Layout and update every import prefix. Include generated modules. For assets, use `api.assetUrl(new URL('./starter/badge.svg', import.meta.url), signal)` and abort on unmount. The starter shows a relative module and an asset. Use `api.useLayoutCommand` for scoped shortcuts. Provide an exit to Default.

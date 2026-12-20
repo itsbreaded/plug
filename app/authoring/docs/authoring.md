@@ -6,6 +6,8 @@ Read `.plug/manifest.json` for this kit's appVersion, SDK fingerprint (apiRevisi
 
 ## Quick starts
 
+When adding UI, follow the [panel background instructions](plugin-api.md#common-entry-points). Test with **Span app** artwork enabled and disabled.
+
 1. [Plugin](plugin-api.md) starter — copy `.plug/templates/plugin/{main.js,greeting.js,mod.json}` into a fresh `mods/hello-plugin/`. Copy the manifest last. In Default look for the greeting in the sidebar and run “Hello Plugin: greet” from the palette.
 2. [Theme](theme-api.md) — copy `.plug/templates/theme/midnight.json` as `themes/my-colors.json`, change `name` and `accent`, then select it in Appearance.
 3. [Layout](layout-api.md) — copy `.plug/templates/layout/starter.js` and its sibling `starter/` into `layouts/`. Select Starter in Appearance → Workspace. Its Default button returns to the full shell.

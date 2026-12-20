@@ -7,6 +7,7 @@ import (
 	"github.com/gofrs/flock"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -78,6 +79,47 @@ func request(t *testing.T, s Store, q Request) M {
 func history(t *testing.T, s Store) []*Record {
 	return request(t, s, Request{Command: "history"})["runs"].([]*Record)
 }
+func TestEditorDiscovery(t *testing.T) {
+	s := Store{t.TempDir()}
+	stop := start(t, s)
+	defer stop()
+	info := request(t, s, Request{Command: "status"})
+	dir := t.TempDir()
+	check(t, os.Mkdir(filepath.Join(dir, "a folder"), 0700))
+	check(t, os.WriteFile(filepath.Join(dir, "hidden.txt"), nil, 0600))
+	q := Request{Command: "directories", Directory: dir, Installation: "wrong"}
+	if _, err := s.dispatch(q, true); err == nil {
+		t.Fatal("stale installation accepted")
+	}
+	q.Installation = info["installation"].(string)
+	page, err := s.dispatch(q, true)
+	check(t, err)
+	if page["parent"] != filepath.Dir(dir) || asJSON(t, page["items"]) != `["a folder"]` {
+		t.Fatal(page)
+	}
+	t.Setenv("PATH", dir)
+	if len(availableHarnesses()) != 0 {
+		t.Fatal("reported a missing harness")
+	}
+	path := filepath.Join(dir, "codex")
+	if runtime.GOOS == "windows" {
+		check(t, os.WriteFile(path+".cmd", nil, 0600))
+		path = filepath.Join(dir, "node_modules", "@openai", "codex", "node_modules", "@openai", "codex-win32-x64", "vendor", "x86_64-pc-windows-msvc", "bin", "codex.exe")
+		check(t, os.MkdirAll(filepath.Dir(path), 0700))
+	}
+	check(t, os.WriteFile(path, nil, 0700))
+	if asJSON(t, availableHarnesses()) != `["codex"]` {
+		t.Fatal("did not discover Codex")
+	}
+	j := testJob(t, dir)
+	j.Action = Action{Type: "harness", Program: "codex", Mode: "batch", Prompt: "test"}
+	got, _, err := j.prepare(dir)
+	check(t, err)
+	if got != path {
+		t.Fatal(got)
+	}
+}
+
 func TestAuthoring(t *testing.T) {
 	s := Store{t.TempDir()}
 	stop := start(t, s)

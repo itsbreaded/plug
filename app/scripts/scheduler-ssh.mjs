@@ -114,6 +114,19 @@ try{
     await cdp.evaluate("sc().querySelector('article .sc-job').click()");
     await wait("sc().querySelector('article section > pre')?.textContent.trim()==='success'");
     await cdp.screenshot(join(run.screensDir,'remote-log.png'));
+    await cdp.evaluate(`window.btn=name=>[...sc().querySelectorAll('button')].find(b=>b.textContent===name); btn('New job').click()`);
+    await wait("btn('Browse…')");
+    await cdp.evaluate(`{
+      const field=sc().querySelector('input[aria-label="Working directory"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,${JSON.stringify(home)});
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+    }`);
+    await cdp.evaluate("btn('Browse…').click()");
+    await wait("btn('.plug-scheduler')");
+    await cdp.evaluate("btn('.plug-scheduler').click()");
+    await wait("btn('bin') && !btn('Use folder').disabled");
+    await cdp.evaluate("btn('Use folder').click()");
+    await wait(`sc().querySelector('input[aria-label="Working directory"]').value===${JSON.stringify(root)}`);
   }catch(e){
     console.log(await host.cdp.evaluate('document.body.innerText.slice(-700)'));
     throw e;
