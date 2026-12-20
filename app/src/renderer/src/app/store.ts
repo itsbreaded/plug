@@ -1140,7 +1140,11 @@ export class Kernel {
       createPortal,
       ...pluginWindows(pluginId, signal, () => this.state.theme, this.subscribe),
       host: {
-        pickDirectory: (purpose = 'default') => call({ kind: 'pickDirectory', pluginId, purpose }),
+        pickDirectory: async (purpose = 'default', owner) => {
+          if (owner?.closed) return null;
+          const frame = owner && owner !== window ? owner.name : undefined;
+          return call({ kind: 'pickDirectory', pluginId, purpose, frame });
+        },
         openExternal: (url) => call({ kind: 'openExternal', url }),
         realpath: (path) => call({ kind: 'realpath', path }),
         readText: (path) => call({ kind: 'readText', path }),

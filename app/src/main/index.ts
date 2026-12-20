@@ -773,7 +773,8 @@ async function bootstrap(): Promise<void> {
       const controller = new AbortController();
       pending.set(id, controller);
       try {
-        return await invokeHost(operation, controller.signal, mainWindow, storage);
+        const owner = operation.kind === 'pickDirectory' ? windowForFrame(operation.frame) : mainWindow;
+        return await invokeHost(operation, controller.signal, owner ?? undefined, storage);
       } finally {
         if (pending.get(id) === controller) pending.delete(id);
       }

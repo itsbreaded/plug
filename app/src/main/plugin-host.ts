@@ -170,12 +170,13 @@ export async function invokeHost(
       const key = JSON.stringify([op.pluginId, op.purpose]);
       const defaultPath = await pickerStart(storage?.pickerDirectory(key));
       signal.throwIfAborted();
-      if (!owner || owner.isDestroyed()) throw Error('The Plug window is unavailable');
+      if (!owner || owner.isDestroyed()) return null;
       const result = await dialog.showOpenDialog(owner, {
         properties: ['openDirectory'],
         defaultPath,
       });
       signal.throwIfAborted();
+      if (owner.isDestroyed()) return null;
       const selected = result.canceled ? null : result.filePaths[0] ?? null;
       if (selected) {
         try {

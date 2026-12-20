@@ -293,8 +293,8 @@ export interface PluginHttpRequest {
   body?: string;
 }
 export interface PluginHost {
-  /** Choose one folder on the Plug host. Cancellation returns null. */
-  pickDirectory(purpose?: string): Promise<string | null>;
+  /** Pass the detached window when opening from a child. Cancellation returns null. */
+  pickDirectory(purpose?: string, owner?: Window): Promise<string | null>;
   openExternal(url: string): Promise<void>;
   realpath(path: string): Promise<string>;
   readText(path: string): Promise<string>;

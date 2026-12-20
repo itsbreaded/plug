@@ -43,21 +43,24 @@ try {
   // Substitute only the OS modal. Exercise the picker IPC and persisted panel preferences.
   const entry = join(run.runDir, 'files-picker.cjs');
   const picked = join(run.workDir, 'cards-' + 'long-'.repeat(16));
-  const cancelled = join(run.runDir, 'picker-cancelled');
+  const pickerOwners = join(run.runDir, 'picker-owners');
+  const owners = () => fs.existsSync(pickerOwners) ? fs.readFileSync(pickerOwners, 'utf8').trim().split('\n') : [];
   const visibility = join(run.runDir, 'detached-visibility');
   if (!process.argv[2]) {
     fs.mkdirSync(picked);
     fs.writeFileSync(entry, `
+      const frames = new WeakMap();
       require('electron').app.on('browser-window-created', (_, win) => {
-        win.webContents.on('did-create-window', child => {
+        win.webContents.on('did-create-window', (child, { frameName }) => {
+          frames.set(child, frameName);
           for (const event of ['show', 'hide']) child.on(event, () =>
             require('node:fs').appendFileSync(${JSON.stringify(visibility)}, child.id + ':' + event + '\\n'));
         });
       });
       let first = true;
-      require('electron').dialog.showOpenDialog = async () => {
+      require('electron').dialog.showOpenDialog = async owner => {
+        require('node:fs').appendFileSync(${JSON.stringify(pickerOwners)}, (frames.get(owner) ?? 'main') + '\\n');
         if (first) { first = false; return { canceled: false, filePaths: [${JSON.stringify(picked)}] }; }
-        require('node:fs').writeFileSync(${JSON.stringify(cancelled)}, 'cancel');
         return { canceled: true, filePaths: [] };
       };
       require(${JSON.stringify(join(appDir, 'out/main/index.js'))});
@@ -117,8 +120,8 @@ try {
     await cdp.evaluate(choose);
     await wait(settings + ".textContent.includes('cards-long-')");
     await cdp.evaluate(choose);
-    for (let i = 0; i < 50 && !fs.existsSync(cancelled); i++) await sleep(100);
-    assert.ok(fs.existsSync(cancelled));
+    for (let i = 0; i < 50 && owners().length < 2; i++) await sleep(100);
+    assert.deepEqual(owners(), ['main', 'main']);
   }
   for (const [width, theme] of [[1280, 'light'], [680, 'dark']]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
@@ -267,6 +270,15 @@ try {
   await wait(external(select('workspace-settings')));
   await cdp.evaluate(external(select('workspace-settings')) + '.click()');
   await wait(external(settings));
+  const checkPicker = async id => {
+    if (process.argv[2]) return;
+    const previous = owners();
+    await wait(external(select(id)));
+    await cdp.evaluate(external(select(id)) + '.click()');
+    for (let i = 0; i < 50 && owners().length === previous.length; i++) await sleep(100);
+    assert.deepEqual(owners(), [...previous, await cdp.evaluate('filesChild.name')], id);
+  };
+  await checkPicker('setting-vault');
   const background = 'window.filesChild.getComputedStyle(' + external(settings) + ').backgroundColor';
   const titleBar = "window.filesChild.document.body.shadowRoot.querySelector('.plug-titlebar')";
   const barColor = 'window.filesChild.getComputedStyle(' + titleBar + ').backgroundColor';
@@ -282,6 +294,8 @@ try {
   await wait(background + ' === ' + JSON.stringify(dark));
   await wait(barColor + ' === ' + JSON.stringify(darkBar));
   await cdp.evaluate(external(select('settings-close')) + '.click()');
+  await checkPicker('workspace-directory');
+  await checkPicker('repo-strip-add');
   reviewWindow.close();
   await palette('Dock Window');
   await wait(diff);

@@ -40,6 +40,26 @@ test('the directory picker is window-owned and ignores results after unload', as
   await expect(pick()).rejects.toThrow(/abort/i);
 });
 
+test('closing the picker owner cancels the result without changing folder history', async ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'plug-owner-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const storage = new AppStorage({ appHome: root, bundledDir: root });
+  const show = vi.mocked((await import('electron')).dialog.showOpenDialog);
+  const request = { kind: 'pickDirectory' as const, pluginId: 'demo', purpose: 'folder', frame: 'child' };
+  const signal = new AbortController().signal;
+  let closed = false;
+  const owner = { isDestroyed: () => closed } as Electron.BrowserWindow;
+  show.mockClear().mockImplementationOnce(async () => {
+    closed = true;
+    return { canceled: false, filePaths: [root] };
+  });
+  expect(await invokeHost(request, signal, owner, storage)).toBeNull();
+  expect(storage.pickerDirectory(JSON.stringify(['demo', 'folder']))).toBeFalsy();
+  expect(await invokeHost(request, signal, owner, storage)).toBeNull();
+  expect(await invokeHost(request, signal, undefined, storage)).toBeNull();
+  expect(show).toHaveBeenCalledTimes(1);
+});
+
 test('directory history survives restart per plugin and control, skipping missing folders', async ({ onTestFinished }) => {
   const appHome = mkdtempSync(join(tmpdir(), 'plug-picker-'));
   onTestFinished(() => rmSync(appHome, { recursive: true, force: true }));
