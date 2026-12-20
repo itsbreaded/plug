@@ -402,6 +402,8 @@ export interface PluginTerminalReader {
 }
 
 export interface PluginWindowOptions {
+  /** Stable per-plugin key for normal bounds. useDetachedWindow defaults to "panel". Use false for transient windows. */
+  placementKey?: string | false;
   title?: string;
   width?: number;
   height?: number;

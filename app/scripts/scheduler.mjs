@@ -96,7 +96,9 @@ try {
     await ev("guest.close()");
     await wait("guest.closed && icon('Scheduler').ariaPressed === 'false'");
     await ev("icon('Scheduler').click()");
-    await wait("btn('Detach') && btn('Install') && !panel().querySelector('dialog')");
+    await wait("btn('Dock') && btn('Install') && !panel().querySelector('dialog')");
+    await ev("btn('Dock').click()");
+    await wait("btn('Detach') && btn('Install')");
     fs.mkdirSync(join(home,'bin'),{recursive:true});
     worker = spawn(binary, ['serve'], { env:run.env, windowsHide:true, stdio:'inherit' });
     await wait("panel().querySelector('.sc-status')?.textContent === 'running'");

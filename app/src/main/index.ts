@@ -34,6 +34,7 @@ import { AppStorage } from './storage';
 import {
   MIN_WINDOW_HEIGHT,
   MIN_WINDOW_WIDTH,
+  panelBounds,
   readWindowState,
   resolveWindowPlacement,
   writeWindowState,
@@ -603,6 +604,11 @@ async function bootstrap(): Promise<void> {
       if (placement.maximized) mainWindow?.maximize();
       if (!backgroundTest) mainWindow?.show();
     });
+    const pendingPlacements = new Set<() => void>();
+    function panelFile(frame: string) {
+      const key = frame.split(':')[1];
+      return key && path.join(viewHome, 'panel-windows', createHash('sha256').update(key).digest('hex') + '.json');
+    }
     mainWindow.webContents.setWindowOpenHandler(({ url, frameName }) => {
       if (!backgroundTest && url === 'about:blank' && /^plug-notes-[a-f0-9-]{36}$/.test(frameName)) {
         return { action: 'allow', overrideBrowserWindowOptions: {
@@ -611,11 +617,14 @@ async function bootstrap(): Promise<void> {
           webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true, webSecurity: true },
         } };
       }
-      if (url !== 'about:blank' || ownedWindows.has(frameName) || !/^plug-panel-[a-f0-9-]{36}$/.test(frameName)) return { action: 'deny' };
+      if (url !== 'about:blank' || ownedWindows.has(frameName) || !/^plug-panel-[a-f0-9-]{36}(?::[a-f0-9]+)?$/.test(frameName)) return { action: 'deny' };
       const background = backgroundTest;
+      const file = panelFile(frameName);
+      const bounds = file ? panelBounds(readWindowState(file), screen.getAllDisplays().map(d => d.workArea)) : undefined;
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
+          ...bounds,
           show: !background, autoHideMenuBar: true, frame: false,
           ...borderOptions,
           ...(background ? { opacity: 0, skipTaskbar: true, focusable: false } : {}),
@@ -638,6 +647,27 @@ async function bootstrap(): Promise<void> {
         return;
       }
       suppressWindowBorder(child);
+      const file = panelFile(frameName);
+      if (file) {
+        let pending: NodeJS.Timeout | undefined;
+        let normal = child.getNormalBounds();
+        const flush = () => {
+          clearTimeout(pending);
+          pending = undefined;
+          pendingPlacements.delete(flush);
+          writeWindowState(file, { ...normal, maximized: false });
+        };
+        const changed = () => {
+          if (child.isMinimized() || child.isMaximized() || child.isFullScreen()) return;
+          normal = child.getNormalBounds();
+          clearTimeout(pending);
+          pendingPlacements.add(flush);
+          pending = setTimeout(flush, 150);
+        };
+        child.on('move', changed);
+        child.on('resize', changed);
+        child.once('closed', () => { if (pending) flush(); });
+      }
       ownedWindows.set(frameName, child);
       child.once('closed', () => ownedWindows.delete(frameName));
       const visibility = (visible: boolean) => send('plug:window:visible:' + frameName, visible);
@@ -672,6 +702,7 @@ async function bootstrap(): Promise<void> {
       send('plug:window:maximized', false);
     });
     mainWindow.on('close', () => {
+      for (const flush of pendingPlacements) flush();
       clearTimeout(windowStateTimer ?? undefined);
       windowStateTimer = null;
       persistWindowState();

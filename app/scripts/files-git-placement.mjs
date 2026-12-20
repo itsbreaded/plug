@@ -6,6 +6,7 @@ import { appDir, Cdp, launchApp, prepareRun, sleep, startIsolatedCore, stopIsola
 
 const run = prepareRun({ prefix: 'plug-files-git-placement' });
 run.env.PLUG_BACKGROUND_TEST = '1';
+run.env.PLUG_SCHEDULER_HOME = join(run.runDir,'scheduler');
 let core, host;
 const evaluate = expression => host.cdp.evaluate(expression);
 const wait = expression => host.cdp.waitFor('!!(' + expression + ')');
@@ -23,8 +24,11 @@ fs.writeFileSync(entry, `
       const report = () => require('node:fs').writeFileSync(${JSON.stringify(bounds)}, JSON.stringify(child.getNormalBounds()));
       report();
       child.on('resize', report);
+      child.on('move', report);
       const resize = details => {
-        if (details.message === 'resize fixture') child.setSize(812, 584);
+        if (details.message === 'resize fixture') child.setBounds({ x: 64, y: 72, width: 812, height: 584 });
+        if (details.message === 'move scheduler') child.setBounds({ x: 112, y: 86, width: 650, height: 542 });
+        if (details.message === 'move only') child.setPosition(124, 96);
       };
       win.webContents.on('console-message', resize);
       child.once('closed', () => win.webContents.off('console-message', resize));
@@ -137,7 +141,7 @@ try {
   await host.cdp.waitFor("plug.getPluginData('files-git','panel-placement').then(p => p?.width === 812)");
   const resized = async () => {
     await wait('detached() && !docked()');
-    assert.deepEqual(size(), [812, 584]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(bounds,'utf8')), { x:64, y:72, width:812, height:584 });
   };
   await resized();
   assert.equal(await evaluate('plug.windowToggleMaximize(popup.name).then(r => r.maximized)'), true);
@@ -193,6 +197,45 @@ try {
   await launch({ enabled: false });
   assert.equal(await evaluate('!!launcher()'), false);
   assert.equal(await evaluate("plug.getPluginData('files-git', 'panel-placement').then(state => state.open)"), true);
+  const scheduler = "document.querySelector('button[aria-label=Scheduler]')";
+  const floating = "window.popup && !popup.closed && popup.document.querySelector('[data-scheduler] [aria-label=Dock]')";
+  const attached = "docked()?.querySelector('[data-scheduler] [aria-label=Detach]')";
+  await wait(scheduler);
+  await evaluate(scheduler+'.click()');
+  await wait(attached);
+  await evaluate(attached+'.click()');
+  await wait(floating);
+  assert.notDeepEqual(size(),[812,584]);
+  await evaluate("console.log('move scheduler')");
+  const moved = async (x,y) => {
+    const until=Date.now()+5000;
+    while (Date.now()<until) {
+      const actual = JSON.parse(fs.readFileSync(bounds,'utf8'));
+      if (actual.x===x && actual.y===y) break;
+      await sleep(50);
+    }
+    assert.deepEqual(JSON.parse(fs.readFileSync(bounds,'utf8')),{x,y,width:650,height:542});
+  };
+  await moved(112,86);
+  await evaluate("console.log('move only')");
+  await moved(124,96);
+  await launch({enabled:false});
+  await wait(scheduler+".ariaPressed === 'true' && !docked()");
+  (await connectPopup()).close();
+  await wait(floating);
+  await moved(124,96);
+  await evaluate(scheduler+'.click()');
+  await wait(scheduler+".ariaPressed === 'false'");
+  await launch({enabled:false});
+  await wait(scheduler);
+  assert.equal(await evaluate(scheduler+'.ariaPressed'),'false');
+  await evaluate(scheduler+'.click()');
+  await wait(floating);
+  await moved(124,96);
+  await evaluate("popup.document.querySelector('[data-scheduler] [aria-label=Dock]').click()");
+  await wait(attached);
+  await launch({enabled:false});
+  await wait(attached);
   console.log('PASS: open dock and window restore automatically, hidden and closed stay closed, sizes and preferred mode persist');
 } finally {
   await host?.close();

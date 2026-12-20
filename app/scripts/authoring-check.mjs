@@ -44,6 +44,7 @@ try {
   for (const file of Object.keys(manifest.files)) assert.ok(fs.existsSync(join(home, file)), file);
   for (const path of ['docs/plugin-api.md','skills/plug-plugin/SKILL.md','skills/plug-layout/SKILL.md']) {
     const guide = fs.readFileSync(join(kit,path),'utf8');
+    assert.match(guide,/restoreOnStartup.*useDetachedWindow.*position and size.*placementKey/s);
     assert.match(guide,/data-plug-backdrop/);
     assert.match(guide,/--plug-panel-chrome/);
     assert.match(guide,/Detach.*Dock.*Expand.*Restore.*PanelToolbar.*PanelButton.*panelControls/s);

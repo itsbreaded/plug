@@ -221,6 +221,8 @@ Follow the [bundled UI rule](README.md#shared-bundled-ui-and-files--git) when ad
 
 **Design recommendation (D-324, D-326).** Offer **Detach** and **Dock** for every side dock plugin when supported. Offer **Expand** and **Restore** only when extra workspace helps the task, such as comparing files side by side. Skip them for compact forms and lists. Use `PanelToolbar` and `PanelButton` from `panelControls(React)` for the complete Files & Git treatment. Keep the shared spacing, transparent backgrounds and interaction states. See [hosted views](../app/MODDING.md#hosted-views) for preserving state and handling unavailable windows.
 
+Remember where the user left each panel. Save visibility separately from docked or detached mode, load both in `activate` and use `restoreOnStartup`. Hidden or closed panels stay closed. `ctx.useDetachedWindow` restores normal position and size automatically. Use a stable `placementKey` per distinct window within a plugin. Test moving, resizing, docking, closing and restarting, including after removing a monitor.
+
 **Accepted (D-327).** For every new or changed bundled mod, start from the equivalent Files & Git surface. Reuse whole shared controls. Match layout, sizing, spacing, icon treatment, theme tokens, focus, hover, selection, disabled states and tooltips. Extract missing patterns once for both consumers. Follow the [bundled mod design baseline](../app/MODDING.md#shared-bundled-ui) and compare rendered controls at wide and narrow sizes. Check keyboard use and detached windows when supported.
 
 ### Choosing values

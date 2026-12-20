@@ -110,3 +110,20 @@ export function resolveWindowPlacement(
     maximized: saved.maximized,
   };
 }
+
+/** Keep the entire normal panel reachable, including on negative-coordinate displays. */
+export function panelBounds(saved: WindowState | null, areas: WindowRectangle[]): WindowRectangle | undefined {
+  if (!saved || !areas.length) return;
+  const area = areas.reduce((best, candidate) => {
+    const extra = overlapArea(saved, candidate) - overlapArea(saved, best);
+    return extra > 0 || (extra === 0 && distanceToCenter(saved, candidate) < distanceToCenter(saved, best))
+      ? candidate : best;
+  });
+  const width = Math.min(saved.width, area.width);
+  const height = Math.min(saved.height, area.height);
+  return {
+    x: Math.max(area.x, Math.min(saved.x, area.x + area.width - width)),
+    y: Math.max(area.y, Math.min(saved.y, area.y + area.height - height)),
+    width, height,
+  };
+}

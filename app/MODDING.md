@@ -263,6 +263,8 @@ During render, `placement.itemId` identifies the selected entry. Omit `items` fo
 The default Layout supplies `placement.dock` with `expanded`, `expand(boolean)` and `close()`.
 
 **Side dock design.** Offer **Detach** and **Dock** for every side dock plugin when supported. Offer **Expand** and **Restore** only when extra workspace helps the task, such as comparing files side by side. Skip them for compact forms and lists. Use `PanelToolbar` and `PanelButton` from `panelControls(React)` for the complete Files & Git treatment. Keep the shared spacing, transparent backgrounds and interaction states. The default header includes Expand at wide sizes. For a compact tool like Scheduler, set `unframed: true` and supply your own header with Detach and Close. Keep a way to dock the detached window. See [shared controls](#shared-bundled-ui).
+
+Remember where the user left each panel. Save visibility separately from docked or detached mode, load both in `activate` and use `restoreOnStartup`. Hidden or closed panels stay closed. `ctx.useDetachedWindow` restores normal position and size automatically. Use a stable `placementKey` per distinct window within a plugin. Test moving, resizing, docking, closing and restarting, including after removing a monitor.
 Set `keepMounted: true` on a `workspace.right` contribution to retain its session in the default Layout after first use. Check `placement.dock.hidden` to pause background work while the dock is hidden. A detached window may still be visible. Release resources on unmount.
 
 An unframed panel can call `placement.dock.header(extraControls)` to include the standard
@@ -698,7 +700,7 @@ With **Span app → Include detached windows** on, Plug paints the image behind 
 
 Use `ctx.useDetachedWindow({ title, width, height, onNativeClose })` in a React panel. It owns one window per hook. Calling `open()` again reveals and focuses the existing window. Use `setVisible(false)` to hide it and `setVisible(true)` to restore it. The hook reports `visible` as false while hidden or minimized. The hook clears `child` on close and closes the window on unmount. In `onNativeClose`, choose whether to reveal the dock or keep the panel hidden. Calling `close()` yourself skips that callback.
 
-Both window APIs accept `onResize({ width, height })`. Plug reports the normal window size in device-independent pixels, even while maximized. Supply saved dimensions on open and coalesce writes during a drag. Follow [Restoring view state across restarts](#restoring-view-state-across-restarts) to restore visibility, docking and dimensions.
+`ctx.useDetachedWindow` uses the key `panel` by default. Set `placementKey` to a stable string for each independent window, or `false` for a temporary one. `ctx.openWindow` opts in with a string key. Plug stores normal bounds per profile, plugin and key in device-independent pixels and fits them to an available display on restore. Supply first-use dimensions. Both APIs still accept `onResize({ width, height })` for content that responds to size changes. See [Restoring view state across restarts](#restoring-view-state-across-restarts) for visibility and docking.
 
 Keep state in the mounted panel and move the content through a portal.
 

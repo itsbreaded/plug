@@ -15,9 +15,14 @@ export function pluginWindows(
   subscribe: (sync: () => void) => () => void,
   dispatch: (action: string) => void,
 ): Pick<PluginContext, 'openWindow' | 'useDetachedWindow'> {
-  const openWindow: PluginContext['openWindow'] = ({ title = pluginId, width = 800, height = 600, onResize } = {}) => {
+  const openWindow: PluginContext['openWindow'] = ({ title = pluginId, width = 800, height = 600, placementKey, onResize } = {}) => {
     signal.throwIfAborted();
-    const frame = 'plug-panel-' + crypto.randomUUID();
+    // Keep the per-opening frame unique. Only the placement key survives a restart.
+    const placement = placementKey ? ':' + Array.from(
+      new TextEncoder().encode(JSON.stringify([pluginId, placementKey])),
+      byte => byte.toString(16).padStart(2, '0'),
+    ).join('') : '';
+    const frame = 'plug-panel-' + crypto.randomUUID() + placement;
     const child = window.open('about:blank', frame, 'popup,width=' + Math.round(width) + ',height=' + Math.round(height));
     if (!child) throw new Error('Could not open plugin window');
     const doc = child.document;
@@ -95,6 +100,7 @@ export function pluginWindows(
             return current.current;
           }
           const popup = openWindow({
+            placementKey: 'panel',
             ...options,
             onResize(size) {
               if (current.current === popup) notify.current.onResize?.(size);

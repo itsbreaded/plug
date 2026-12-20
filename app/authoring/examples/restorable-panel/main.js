@@ -7,9 +7,7 @@ function Panel({ ctx, dock }) {
   const [draft, setDraft] = useState('');
   const { child, visible, open, close, setVisible } = ctx.useDetachedWindow({
     title: 'Sample panel',
-    width: Math.min(session.state.width, screen.availWidth),
-    height: Math.min(session.state.height, screen.availHeight),
-    onResize(size) { session.resize(size); },
+    placementKey: 'sample', width: 700, height: 500,
     onNativeClose() {
       session.save({ open: false });
       dock?.setDetached?.(null, false);
@@ -50,28 +48,18 @@ function Panel({ ctx, dock }) {
 export default {
   async activate(ctx) {
     const saved = await ctx.storage.get(key);
-    const dimension = (n, fallback) => Number.isSafeInteger(n) && n > 0 ? n : fallback;
-    let timer;
     const session = {
       state: {
         open: saved?.open === true, detached: saved?.detached === true,
-        width: dimension(saved?.width, 700), height: dimension(saved?.height, 500),
       },
       save(patch) {
         if (ctx.signal.aborted) return;
-        clearTimeout(timer);
         session.state = { ...session.state, ...patch };
         void ctx.storage.set(session.state, key).catch(() => {
           if (!ctx.signal.aborted) ctx.notify('Could not save placement');
         });
       },
-      resize(size) {
-        session.state = { ...session.state, ...size };
-        clearTimeout(timer);
-        timer = setTimeout(() => session.save({}), 120);
-      },
     };
-    ctx.onCleanup(() => clearTimeout(timer));
     sessions.set(ctx.storage, session);
   },
   panels: {

@@ -94,6 +94,7 @@ it('type-checks a consumer outside the checkout against the installed SDK alone'
   fs.writeFileSync(join(project, 'consumer.ts'), [
     "import type { LayoutFactory, PluginContext, ThemeTokens } from '@plug/sdk';",
     "declare const ctx: PluginContext;",
+    "ctx.useDetachedWindow({ placementKey: 'review', width: 720, height: 500 });",
     "ctx.api.invokeCommand('hello-plugin.greet', null);",
     "ctx.host.request({ url: 'https://example.invalid/', signal: ctx.signal, timeoutMs: 1000 });",
     "ctx.onSettingsChange(keys => { if (keys.includes('account')) ctx.views.refreshItems(); })();",
