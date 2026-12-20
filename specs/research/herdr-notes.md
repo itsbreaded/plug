@@ -1,5 +1,11 @@
 # Research notes — verified facts about the references
 
+## Scheduler integration
+
+2026-12-20. Read-only inspection of `hc --version` (0.1.23), `hc --help`, `hc run --help` and `hc schema`. No scheduler method appears. `machine.exec` accepts argv, input and a target, but ends descendants on completion, timeout or caller loss. Use it for bounded requests to a separately supervised worker. [Plug's action](../../app/src/main/world-service.ts) checks the connected Machine by name, forwards argv and a 10 s timeout (60 s for writes), and decodes output as UTF-8. It does not forward input. [Files & Git](../../app/packages/default-bundle/mods/files-git/worktrees/git.js) already selects local host execution or this action. Binary deployment and private request bodies need a separate transfer path or an adapter change.
+
+`terminal.run` accepts cwd, argv, no_parent and labels at creation. Template names can change how argv is interpreted. Check the effective launch recipe. `terminal.get`, `terminal.read`, `terminal.wait` and `terminal.interrupt` are candidates for inspection and control. No scheduler process, peer, template or terminal was exercised for this investigation. See the [proposal](../README.md#scheduler-plugin).
+
 ## Desktop mod host translation
 
 **Historical evidence.** D-208 retired the importer and runtime loader. Paths in this section refer to the last implementation at `603b748`. See the [failure analysis](../mods.md#experimental-mod-compatibility).
