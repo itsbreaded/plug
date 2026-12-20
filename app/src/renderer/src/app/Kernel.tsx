@@ -301,6 +301,12 @@ function useGlobalKeys(kernel: Kernel): void {
         }
         if (action === 'terminal.clear_selection' && !selectionOwner) return;
         if (action === 'terminal.dismiss_transient' && !transient) return;
+        if (action === 'terminal.scroll_top') {
+          const pane = targetElement?.closest<HTMLElement>('[data-plug-terminal-address]');
+          const address = transient ?? pane?.dataset.plugTerminalAddress ?? restoreOwner ?? kernel.getActiveAddress();
+          // Fullscreen applications own their history and need the original key.
+          if (address && kernel.manager.usingAlternateScreen(address)) return;
+        }
         return action;
       };
       const action = chord && (

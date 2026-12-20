@@ -1406,6 +1406,10 @@ export class TerminalManager {
     return !!record?.attached && record.surface.getMouseTracking() !== 0;
   }
 
+  usingAlternateScreen(address: string): boolean {
+    return this.records.get(address)?.surface.usingAlternateScreen() ?? false;
+  }
+
   acceptsBracketedPaste(address: string): boolean {
     return this.records.get(address)?.surface.acceptsBracketedPaste() ?? false;
   }

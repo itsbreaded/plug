@@ -1731,6 +1731,10 @@ export class GhosttySurface {
     this.setScrollTop(0);
   }
 
+  usingAlternateScreen(): boolean {
+    return this.core?.usingAltScreen() ?? false;
+  }
+
   scrollToBottom(): void {
     this.setScrollFromBottom(0);
   }

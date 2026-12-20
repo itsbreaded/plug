@@ -51,6 +51,7 @@ const KEY = {
   A: { key: 'A', code: 'KeyA', vk: 65 },
   a: { key: 'a', code: 'KeyA', vk: 65 },
   Insert: { key: 'Insert', code: 'Insert', vk: 45 },
+  Home: { key: 'Home', code: 'Home', vk: 36 },
   Escape: { key: 'Escape', code: 'Escape', vk: 27 },
   x: { key: 'x', code: 'KeyX', vk: 88 },
   y: { key: 'y', code: 'KeyY', vk: 89 },
@@ -404,6 +405,9 @@ async function main() {
       const writes = await cdp.evaluate('escapeWrites');
       const expected = process.platform === 'win32' ? '\x1b[27;1;27;1;0;1_\x1b[27;1;27;0;0;1_' : '\x1b';
       if (writes.length !== 1 || writes[0] !== expected) throw new Error('Unexpected Escape ' + JSON.stringify(writes));
+      await keyEvent(cdp, KEY.Home, MOD.ctrl);
+      await cdp.waitFor(`${fixture}.getState().joinedText.includes('INPUT 1b5b313b3548')`,
+        { label: 'fullscreen Ctrl+Home reaches the child', timeoutMs: 2000 });
       console.log('PASS terminal first key and focus handoff');
       return;
     }
