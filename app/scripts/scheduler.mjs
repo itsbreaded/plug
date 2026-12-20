@@ -224,6 +224,19 @@ try {
     await click('Review changes');
     await click('Save job');
     await wait("btn('Edit')");
+    for (const width of [1280,680]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
+      await wait("panel().querySelector('.sc-command')?.offsetWidth");
+      const edges = await ev(`(() => {
+        const command = panel().querySelector('.sc-command');
+        const text = document.createRange();
+        text.selectNodeContents(command);
+        return [text.getBoundingClientRect().left, ...[command.previousElementSibling,
+          command.nextElementSibling,btn('Edit')].map(el => el.getBoundingClientRect().left)];
+      })()`);
+      assert.ok(Math.max(...edges)-Math.min(...edges)<1,'Action text must align with its heading, directory and Edit button');
+      await cdp.screenshot(join(run.screensDir,'overview-'+width+'.png'));
+    }
     const first=cli('list').jobs[0];
     assert.match(first.id,/^job-[a-z0-9-]+$/);
     assert.equal(first.job.name,'Weekly résumé');

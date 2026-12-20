@@ -41,6 +41,7 @@ export const style = `
   [role=alert] { padding:8px 12px; user-select:text; }
   pre, textarea.sc-code { font:12px/1.55 var(--plug-font-mono,monospace); }
   pre { padding:10px; margin:0; background:var(--plug-surface); border-radius:6px; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
+  pre.sc-command { padding:0; background:transparent; }
   textarea.plug-input { height:auto; resize:vertical; padding:8px; }
   .sc-nav .primary { margin-left:auto; }
   .sc-empty { text-align:center; padding:12% 16px; }

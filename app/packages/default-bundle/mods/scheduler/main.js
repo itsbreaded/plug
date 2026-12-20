@@ -282,7 +282,7 @@ function Panel({ ctx, dock }) {
               <div><h4>Next run</h4><p>${job.job?.enabled ? date(job.next) : 'Paused'}</p></div>
               <div><h4>Last outcome</h4><span className="sc-status" data-state=${job.last}>${job.last || 'No runs'}</span></div>
             </div>
-            <h4>Action</h4><pre>${actionText(job.job?.action)}</pre>
+            <h4>Action</h4><pre className="sc-command">${actionText(job.job?.action)}</pre>
             <p>${job.job?.cwd}</p>`}
           <div className="sc-row">
             <${Button} disabled=${blocked || !!draft} onClick=${() => begin(job)}>Edit<//>
