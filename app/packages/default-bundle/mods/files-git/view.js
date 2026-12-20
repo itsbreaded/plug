@@ -430,7 +430,6 @@ export function panelIcons(h, cx, asset) {
         'file.svg': '▯',
         'file-text.svg': '▤',
         'files.svg': '▤',
-        'x.svg': '×',
         'chevron-down.svg': '⌄',
         'chevron-right.svg': '›',
         'folder.svg': '▰',

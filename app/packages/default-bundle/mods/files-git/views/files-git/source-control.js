@@ -1201,17 +1201,7 @@ export default function create(plugBindings) {
                     : `${state.history.commits.length} commits` + (state.history.path ? ' / ' + state.history.path : ''),
                 ),
               ),
-              iconButton(
-                'history-refresh',
-                UI.h(
-                  'div',
-                  { style: { flex: 'none', width: 13, height: 13 } },
-                  UI.icon('mods/files-git/refresh.svg'),
-                ),
-                palette,
-                (_e, cx) => this.loadHistory(cx, true),
-                { hint: 'Reload history' },
-              ),
+              plugBindings.widgets.panelButton('history-refresh', 'refresh', (_e, cx) => this.loadHistory(cx, true), 'Reload history'),
             )
           : null,
         state.mode === 'History' && state.history.loading && !state.history.commits.length

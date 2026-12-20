@@ -1,5 +1,5 @@
 import { notificationCss, notificationPage, notificationSearch } from './default/notifications.js';
-import { panelIcon, forms, formCss, layers, layerCss, menuKey, searchPicker, commandPalette, paletteCss, trackResize, resizeKey, resizableSidebar, sidebarCss } from './default/generated/bundled-ui.js';
+import { panelControls, forms, formCss, layers, layerCss, menuKey, searchPicker, commandPalette, paletteCss, trackResize, resizeKey, resizableSidebar, sidebarCss } from './default/generated/bundled-ui.js';
 
 export const title = 'Default';
 export const description = 'Baseline Plug shell: Spaces sidebar, tabs, split panes, palette, settings, machines and recovery-friendly terminal panes.';
@@ -72,7 +72,6 @@ ${sidebarCss}
 .plug-dock[inert] { position:absolute; inset:0 0 0 auto; visibility:hidden; opacity:0; pointer-events:none; }
 .plug-dock-grip { position:absolute; left:-4px; width:8px; top:0; bottom:0; z-index:8; cursor:ew-resize; touch-action:none; }
 .plug-dock-grip:focus-visible { outline:none; }
-.plug-dock-bar { display:flex; align-items:center; gap:6px; padding:5px 8px 5px 12px; background:var(--plug-chrome); border-bottom:1px solid var(--plug-border); }
 .plug-dock-bar strong { flex:1; font-size:12px; }
 .plug-dock-body { flex:1; min-height:0; overflow:auto; position:relative; }
 .plug-dock.expanded { position:absolute; inset:0; width:100% !important; max-width:none; z-index:7; }
@@ -895,6 +894,7 @@ export default function createLayout(api) {
   const { React, html, TerminalPane } = api;
   const ResizableSidebar = resizableSidebar(React);
   const { Button, Field, Select, SettingsRow } = forms(React);
+  const { PanelButton, PanelToolbar } = panelControls(React);
   const { Dialog, Menu, MenuItem, Dropdown } = layers(React);
   const DragContext = React.createContext(null);
   const DROP_ZONE_LABELS = { up: 'Split up', down: 'Split down', left: 'Split left', right: 'Split right', center: 'Swap panes' };
@@ -2620,13 +2620,12 @@ export default function createLayout(api) {
       const parent = el.parentElement.parentElement;
       setPreview(clamp(Math.round(parent.getBoundingClientRect().right - event.clientX), parent));
     };
-    const header = extra => html`<div className="plug-dock-bar">
+    const header = extra => html`<${PanelToolbar} className="plug-dock-bar">
       <strong title=${view.detail}>${view.title}</strong>
       ${extra}
-      ${!narrow && html`<${Button} icon variant="small" aria-label="Toggle expanded tool" title=${expanded ? 'Restore panel' : 'Expand panel'}
-        onClick=${() => expand(!expanded)}>${panelIcon(React, expanded ? 'restore' : 'expand')}<//>`}
-      <${Button} variant="small" aria-label="Close tool" title="Close tool" onClick=${close}>×<//>
-    </div>`;
+      ${!narrow && html`<${PanelButton} action=${expanded ? 'restore' : 'expand'} aria-label="Toggle expanded tool" onClick=${() => expand(!expanded)} />`}
+      <${PanelButton} action="close" aria-label="Close tool" onClick=${close} />
+    <//>`;
     return html`<aside className=${'plug-dock' + (expanded ? ' expanded' : '')} aria-label=${view.title}
       inert=${hidden} style=${{ width: (preview ?? width) + 'px' }}>
       <div className="plug-dock-grip" role="separator" aria-orientation="vertical" aria-label="Resize tool" tabIndex="0"

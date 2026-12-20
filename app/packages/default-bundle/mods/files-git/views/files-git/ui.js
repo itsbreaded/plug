@@ -1,7 +1,13 @@
-import { moveIndex, pickerStyle, pickerInput } from '../../generated/bundled-ui.js';
+import { panelControls, moveIndex, pickerStyle, pickerInput } from '../../generated/bundled-ui.js';
 
 export default function create(plugBindings) {
   const UI = plugBindings.ui;
+  const { PanelToolbar, PanelButton } = panelControls(plugBindings.ctx.React);
+  function panelButton(id, action, onClick, label) {
+    return UI.h(PanelButton, {
+      'data-files-id':id, action, label, tooltip:contentTooltips, onClick:UI.bind(onClick),
+    });
+  }
 
   let contentTooltips = true;
 
@@ -77,6 +83,7 @@ export default function create(plugBindings) {
     activate: activate,
     button: button,
     iconButton: iconButton,
+    panelButton, PanelToolbar,
     moveIndex: moveIndex,
     field: field,
     pickerStyle,

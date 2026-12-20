@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkPanelToolbar } from './check-panel-toolbar.mjs';
 import fs from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -150,6 +151,7 @@ try {
   }
   await size(cdp, 1280);
   await wait("f('workspace-expand').querySelector('[data-panel-icon=expand]')");
+  await checkPanelToolbar(cdp,'[data-files-id="workspace-toolbar"]',['detach','expand','close']);
   await click('workspace-expand');
   await wait("f('workspace-expand').querySelector('[data-panel-icon=restore]')");
   await wait("q('.plug-dock.expanded')");

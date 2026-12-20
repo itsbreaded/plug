@@ -7,7 +7,7 @@ description: Create or derive Plug Layouts, arrange terminal panes or host Plugi
 
 Preserve the shared Span app image behind hosted panels. Keep the host transparent for panels marked data-plug-backdrop and supply translucent --plug-panel-chrome while the image is active. Check the fallback with artwork off.
 
-Recommend **Detach** and **Dock** for every side dock plugin when supported. Offer **Expand** and **Restore** only when extra workspace helps the task, such as comparing files side by side. Skip them for compact forms and lists. Use the shared Files & Git icons from `panelIcon(React, action)` with accessible button labels.
+Offer **Detach** and **Dock** for every side dock plugin when supported. Offer **Expand** and **Restore** only when extra workspace helps the task, such as comparing files side by side. Skip them for compact forms and lists. Use `PanelToolbar` and `PanelButton` from `panelControls(React)` for the complete Files & Git treatment. Keep the shared spacing, transparent backgrounds and interaction states.
 
 Work from the Plug profile root. Read .plug/docs/authoring.md for version and discovery. Read .plug/docs/layout-api.md and the LayoutApi type. Start from .plug/templates/layout or derive a copy of the selected bundled Layout. Rename the entry and helper directory and rewrite imports. Preserve kernel TerminalPane ownership. Check exit to Default, missing providers, reload and focus.
 

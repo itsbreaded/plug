@@ -219,7 +219,9 @@ Follow the [bundled UI rule](README.md#shared-bundled-ui-and-files--git) when ad
 
 **Accepted (D-323).** Follow the [hosted view background contract](../app/MODDING.md#hosted-views) for every new dock and workspace tab. Test plain and **Span app** artwork at narrow and expanded sizes.
 
-**Design recommendation (D-324, D-326).** Recommend **Detach** and **Dock** for every side dock plugin when supported. Offer **Expand** and **Restore** only when extra workspace helps the task, such as comparing files side by side. Skip them for compact forms and lists. Use the shared Files & Git icons from `panelIcon(React, action)` with accessible button labels. See [hosted views](../app/MODDING.md#hosted-views) for preserving state and handling unavailable windows.
+**Design recommendation (D-324, D-326).** Offer **Detach** and **Dock** for every side dock plugin when supported. Offer **Expand** and **Restore** only when extra workspace helps the task, such as comparing files side by side. Skip them for compact forms and lists. Use `PanelToolbar` and `PanelButton` from `panelControls(React)` for the complete Files & Git treatment. Keep the shared spacing, transparent backgrounds and interaction states. See [hosted views](../app/MODDING.md#hosted-views) for preserving state and handling unavailable windows.
+
+**Accepted (D-327).** For every new or changed bundled mod, start from the equivalent Files & Git surface. Reuse whole shared controls. Match layout, sizing, spacing, icon treatment, theme tokens, focus, hover, selection, disabled states and tooltips. Extract missing patterns once for both consumers. Follow the [bundled mod design baseline](../app/MODDING.md#shared-bundled-ui) and compare rendered controls at wide and narrow sizes. Check keyboard use and detached windows when supported.
 
 ### Choosing values
 

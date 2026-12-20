@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkPanelToolbar } from './check-panel-toolbar.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { join } from 'node:path';
@@ -64,6 +65,7 @@ try {
     await ev("btn('Cancel').click()");
     await wait("btn('Detach') && !panel().querySelector('dialog')");
     assert(await ev("btn('Detach').querySelector('[data-panel-icon=detach]') !== null"));
+    await checkPanelToolbar(cdp,'[data-scheduler] .plug-panel-toolbar',['refresh','detach','close']);
     await ev("btn('Detach').click()");
     await wait("btn('Dock') && btn('Install')");
     assert(await ev("btn('Dock').querySelector('[data-panel-icon=dock]') !== null"));

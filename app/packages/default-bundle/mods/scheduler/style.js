@@ -8,8 +8,7 @@ export const style = `
     font:12px/1.5 var(--plug-font-ui); container-type:inline-size; background:var(--plug-panel-chrome,var(--plug-detached-chrome,var(--plug-chrome))); }
   :scope { anchor-name:--scheduler-panel; }
   :scope[data-floating=true] { position:relative; height:100%; }
-  .sc-title { padding:5px 8px 5px 12px; border-bottom:1px solid var(--plug-border); }
-  .sc-title strong { flex:1; }
+  .sc-summary { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right; padding-right:4px; }
   * { box-sizing:border-box; min-width:0; }
   header, .sc-block { display:grid; gap:10px; padding:12px; align-content:start; }
   header, .sc-block { border-bottom:1px solid var(--plug-border); }

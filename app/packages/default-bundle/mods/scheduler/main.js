@@ -1,4 +1,4 @@
-import { forms, panelIcon } from './generated/bundled-ui.js';
+import { forms, panelControls } from './generated/bundled-ui.js';
 import { Dialog } from './dialog.js';
 import { Editor } from './editor.js';
 import { Fleet } from './fleet.js';
@@ -66,6 +66,7 @@ function Logs({ ctx, machine, installation, run, name }) {
 
 function Panel({ ctx, dock }) {
   const { React, html } = ctx;
+  const { PanelButton, PanelToolbar } = panelControls(React);
   const { Button, Field, Select, SegmentedControl } = forms(React);
   const world = ctx.api.useWorld();
   const [machine, select] = React.useState('');
@@ -177,11 +178,18 @@ function Panel({ ctx, dock }) {
     <//>`;
   const panel = html`<div data-scheduler="" data-plug-backdrop="" data-floating=${!!child}>
     <style>${style}</style>
-    ${!child && html`<div className="sc-row sc-title">
-      <strong>Scheduler</strong>
-      ${dock?.setDetached && html`<${Button} variant="small" icon aria-label="Detach" title="Detach Window" onClick=${movePanel}>${panelIcon(React,'detach')}<//>`}
-      ${dock && html`<${Button} variant="small" aria-label="Close tool" title="Close tool" onClick=${dock.close}>×<//>`}
-    </div>`}
+    <${PanelToolbar}>
+      ${!child && html`<strong>Scheduler</strong>`}
+      <div className="sc-summary">
+        ${!fleet && html`<span className="sc-muted" title=${data.time ? 'Checked ' + date(data.time) : ''}>
+          <span className="sc-status" data-state=${stale ? 'unknown' : data.state}>${stale ? 'Offline · stale' : data.state || 'Connecting…'}</span>
+          ${stale && data.time ? date(data.time) : ' · ' + jobs.length + (jobs.length === 1 ? ' job' : ' jobs')}
+        </span>`}
+      </div>
+      <${PanelButton} action="refresh" onClick=${() => refresh()} disabled=${busy} />
+      ${dock?.setDetached && html`<${PanelButton} action=${child ? 'dock' : 'detach'} aria-label=${child ? 'Dock' : 'Detach'} onClick=${movePanel} />`}
+      ${!child && dock && html`<${PanelButton} action="close" aria-label="Close tool" onClick=${dock.close} />`}
+    <//>
     <header>
       <div className="sc-row">
         <${Select} aria-label="Machine" disabled=${busy} value=${machine} onChange=${e => change(e.target.value)}>
@@ -190,12 +198,6 @@ function Panel({ ctx, dock }) {
           ${[...new Set([...world.machines.map(m => m.name),...Object.keys(snapshot).filter(Boolean)])].map(name =>
             html`<option key=${name} value=${name}>${name}</option>`)}
         <//>
-        <${Button} onClick=${() => refresh()} disabled=${busy}>Refresh<//>
-        ${!fleet && html`<span className="sc-muted" title=${data.time ? 'Checked ' + date(data.time) : ''}>
-          <span className="sc-status" data-state=${stale ? 'unknown' : data.state}>${stale ? 'Offline · stale' : data.state || 'Connecting…'}</span>
-          ${stale && data.time ? date(data.time) : ' · ' + jobs.length + (jobs.length === 1 ? ' job' : ' jobs')}
-        </span>`}
-        ${child && html`<${Button} icon aria-label="Dock" title="Dock Window" onClick=${movePanel}>${panelIcon(React,'dock')}<//>`}
       </div>
       ${!fleet && !activeDraft && data.state !== 'absent' && html`<div className="sc-row sc-nav">
         <${Button} variant="ghost" aria-pressed=${!service && (!!selected || tab !== 'Runs')} onClick=${() => navigate('')}>Jobs<//>

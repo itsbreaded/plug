@@ -1,4 +1,3 @@
-import { panelIcon } from '../../generated/bundled-ui.js';
 import { exploration } from './exploration.js';
 import { branchMenu } from './branches.js';
 export default function create(plugBindings) {
@@ -62,7 +61,7 @@ export default function create(plugBindings) {
 
   const activate = plugBindings.widgets.activate;
   const cleanLabel = plugBindings.widgets.cleanLabel;
-  const iconButton = plugBindings.widgets.iconButton;
+  const { iconButton, panelButton, PanelToolbar } = plugBindings.widgets;
   const message = plugBindings.widgets.message;
   const setContentTooltips = plugBindings.widgets.setContentTooltips;
 
@@ -1171,18 +1170,8 @@ export default function create(plugBindings) {
               },
             },
             UI.h(
-              'div',
-              {
-                'data-files-id': 'workspace-toolbar',
-                style: {
-                  display: 'flex',
-                  height: 34,
-                  paddingInline: 8,
-                  gap: 4,
-                  alignItems: 'center',
-                  flex: 'none',
-                },
-              },
+              PanelToolbar,
+              { 'data-files-id': 'workspace-toolbar' },
               tabButton('Explorer', 'mods/workspace-chrome/files.svg', 'explorer'),
               tabButton('Source Control', 'mods/workspace-chrome/git-compare.svg', 'source-control'),
               tabButton('Obsidian', 'mods/files-git/obsidian.svg', 'obsidian', 'Markdown'),
@@ -1440,17 +1429,7 @@ export default function create(plugBindings) {
                   )
                 : null,
               this.tab === 'Obsidian' && !this.obsidian.loading
-                ? iconButton(
-                    'obsidian-refresh',
-                    UI.h(
-                      'div',
-                      { style: { flex: 'none', width: 14, height: 14 } },
-                      UI.icon('mods/files-git/refresh.svg'),
-                    ),
-                    palette,
-                    (_e, task) => this.requestRefresh(task),
-                    { hint: 'Reload files' },
-                  )
+                ? panelButton('obsidian-refresh', 'refresh', (_e, task) => this.requestRefresh(task), 'Reload files')
                 : null,
               this.tab !== 'Obsidian' && !narrow && loading
                 ? UI.h(
@@ -1480,17 +1459,7 @@ export default function create(plugBindings) {
                   )
                 : null,
               this.tab !== 'Obsidian' && !narrow && !loading
-                ? iconButton(
-                    'workspace-refresh',
-                    UI.h(
-                      'div',
-                      { style: { flex: 'none', width: 14, height: 14 } },
-                      UI.icon('mods/files-git/refresh.svg'),
-                    ),
-                    palette,
-                    (_e, task) => this.requestRefresh(task),
-                    { hint: 'Refresh' },
-                  )
+                ? panelButton('workspace-refresh', 'refresh', (_e, task) => this.requestRefresh(task))
                 : null,
               !narrow
                 ? iconButton(
@@ -1517,31 +1486,14 @@ export default function create(plugBindings) {
                     { selected: this.popup?.kind === 'more', hint: 'More panel actions' },
                   )
                 : null,
-              panelWindow?.detachable && iconButton(
+              panelWindow?.detachable && panelButton(
                 panelWindow.child ? 'workspace-dock' : 'workspace-detach',
-                panelIcon(plugBindings.ctx.React, panelWindow.child ? 'dock' : 'detach'),
-                palette,
+                panelWindow.child ? 'dock' : 'detach',
                 () => panelWindow.command(panelWindow.child ? 'dock' : 'detach'),
-                { hint: panelWindow.child ? 'Dock Window' : 'Detach Window' },
               ),
-              !panelWindow?.child && iconButton(
-                'workspace-expand',
-                panelIcon(plugBindings.ctx.React, expanded ? 'restore' : 'expand'),
-                palette,
-                (_e, task) => this.toggleExpanded(task),
-                { selected: expanded, hint: expanded ? 'Restore panel · Esc' : 'Expand' },
-              ),
-              !panelWindow?.child && iconButton(
-                'workspace-close',
-                UI.h(
-                  'div',
-                  { style: { flex: 'none', width: 13, height: 13 } },
-                  UI.icon('mods/workspace-chrome/x.svg'),
-                ),
-                palette,
-                (_e, task) => this.close(task),
-                { danger: true, hint: 'Close' },
-              ),
+              !panelWindow?.child && panelButton('workspace-expand', expanded ? 'restore' : 'expand',
+                (_e, task) => this.toggleExpanded(task), expanded ? 'Restore panel · Esc' : 'Expand'),
+              !panelWindow?.child && panelButton('workspace-close', 'close', (_e, task) => this.close(task)),
             ),
           ),
           inline ? null : directories,

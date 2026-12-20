@@ -73,6 +73,7 @@ export const formCss = `
 .plug-btn.primary:focus-visible { outline-color:var(--plug-background); outline-offset:-4px; }
 .plug-btn[aria-busy=true] { cursor:progress; }
 .plug-btn:is(:enabled:active,[aria-pressed=true],[data-selected=true]) { background:var(--plug-selected); border-color:var(--plug-accent); color:var(--plug-foreground); }
+.plug-panel-toolbar { display:flex; align-items:center; flex:none; height:34px; padding-inline:8px; gap:4px; }
 .plug-btn.compact { flex:none; height:26px; padding:0 6px; }
 :is(.plug-btn.plug-square,.plug-icon-btn) { width:26px; height:26px; padding:0; }
 .plug-btn.danger:enabled:hover { background:color-mix(in srgb,var(--plug-danger) 13%,transparent); color:var(--plug-danger); }
