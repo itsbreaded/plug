@@ -49,18 +49,24 @@ export const style = `
   .sc-editor { flex:1; min-height:0; display:flex; flex-direction:column; gap:16px; }
   .sc-editor .sc-scroll { padding:3px 4px 14px; outline:none; }
   .sc-heading .plug-segments { width:110px; }
-  .sc-stack { display:grid; gap:16px; align-content:start; }
+  fieldset.sc-stack { padding:0; margin:0; border:0; }
+  .sc-execution.sc-stack { gap:4px; }
+  .sc-execution .sc-row { justify-content:space-between; }
+  .sc-execution .plug-segments { flex:0 1 252px; }
+  .sc-execution .plug-segments .plug-btn { height:32px; }
+  .sc-option { display:inline-flex; align-items:center; justify-content:center; gap:7px; }
+  .sc-option svg { flex:none; }
+  @container (max-width:340px) {
+    .sc-execution .plug-segments { flex:1 0 100%; }
+    .sc-option { gap:4px; font-size:11px; }
+  }
+  .sc-draft { overflow-wrap:anywhere; display:grid; gap:5px; }
+  .sc-schedule, .sc-preview { border-top:1px solid var(--plug-border); padding-top:12px; }
+  .sc-stack { display:grid; gap:12px; align-content:start; }
   .sc-action,.sc-remove,.sc-save { border-top:1px solid var(--plug-border); padding-top:16px; }
   .sc-action .plug-segments .plug-btn { height:36px; }
   .sc-editor .plug-appearance-row { padding-inline:0; }
   .sc-link { justify-self:start; }
-  .sc-steps { display:flex; padding:0; margin:0; list-style:none; }
-  .sc-steps li { display:flex; align-items:center; gap:7px; color:var(--plug-muted); }
-  .sc-steps li:not(:last-child) { flex:1; }
-  .sc-steps li:not(:last-child)::after { content:""; height:1px; background:var(--plug-border); flex:1; margin:0 9px 0 2px; }
-  .sc-steps b { display:grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--plug-raised); }
-  .sc-steps li[aria-current] { color:var(--plug-foreground); font-weight:600; }
-  .sc-steps li[aria-current] b { color:var(--plug-background); background:var(--plug-accent); }
   .sc-editor summary { color:var(--plug-foreground); }
   .sc-editor details[open] summary { margin-bottom:8px; }
   .sc-save .plug-btn:first-child { margin-right:auto; }
@@ -82,7 +88,6 @@ export const style = `
   .sc-status[data-state=running] { color:var(--plug-success,var(--plug-accent)); }
   @container (max-width:440px) {
     .sc-editor,.sc-service { padding:12px; gap:12px; }
-    .sc-steps li { gap:4px; font-size:11px; }
     .sc-nav { gap:2px; }
     .sc-nav .plug-btn { padding-inline:6px; }
   }

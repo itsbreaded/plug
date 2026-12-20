@@ -62,7 +62,7 @@ func (s Store) serve(ctx context.Context) error {
 			return e
 		}
 		if !ready {
-			if err := atomic(s.path("ready"), []byte(version)); err != nil {
+			if err := atomic(s.path("ready"), []byte(readyVersion)); err != nil {
 				return err
 			}
 			ready = true

@@ -42,6 +42,16 @@ func tool(name string, args ...string) (string, error) {
 	return out, nil
 }
 func xmlText(s string) string { var b bytes.Buffer; xml.EscapeText(&b, []byte(s)); return b.String() }
+func taskXML(data string) []byte {
+	// schtasks imports the file as wide text. Keep the BOM, declaration
+	// and payload consistent, including non-ASCII profile paths.
+	units := utf16.Encode([]rune("\ufeff" + data))
+	payload := make([]byte, 2*len(units))
+	for i, unit := range units {
+		binary.LittleEndian.PutUint16(payload[2*i:], unit)
+	}
+	return payload
+}
 func (s supervisor) manage(op string) error {
 	account, e := user.Current()
 	if e != nil {
@@ -59,14 +69,7 @@ func (s supervisor) manage(op string) error {
 <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><RestartOnFailure><Interval>PT1M</Interval><Count>10</Count></RestartOnFailure></Settings>
 <Actions Context="user"><Exec><Command>` + xmlText(s.path("bin", "scheduler.exe")) + `</Command><Arguments>serve</Arguments></Exec></Actions>
 </Task>`
-			// schtasks imports the file as wide text. Keep the BOM, declaration
-			// and payload consistent, including non-ASCII profile paths.
-			units := utf16.Encode([]rune("\ufeff" + data))
-			payload := make([]byte, 2*len(units))
-			for i, unit := range units {
-				binary.LittleEndian.PutUint16(payload[2*i:], unit)
-			}
-			if e := atomic(path, payload); e != nil {
+			if e := atomic(path, taskXML(data)); e != nil {
 				return e
 			}
 			defer os.Remove(path)
@@ -121,7 +124,7 @@ func (s Store) wait(running bool) error {
 	until := time.Now().Add(8 * time.Second)
 	for time.Now().Before(until) {
 		b, _ := os.ReadFile(s.path("ready"))
-		if (!running || string(b) == version) && s.running() == running {
+		if (!running || string(b) == readyVersion || string(b) == version) && s.running() == running {
 			return nil
 		}
 		time.Sleep(100 * time.Millisecond)

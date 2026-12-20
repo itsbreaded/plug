@@ -102,8 +102,8 @@ func decode(text string) (Job, error) {
 	default:
 		return j, errors.New("action.type must be command, script or harness")
 	}
-	if a.Type != "harness" && (a.Prompt != "" || a.PromptFile != "" || a.Mode != "") {
-		return j, errors.New("prompt and mode require a harness")
+	if a.Type != "harness" && (a.Prompt != "" || a.PromptFile != "" || (a.Mode != "" && a.Mode != "background" && a.Mode != "desktop")) {
+		return j, errors.New("commands and scripts support background or desktop mode and no prompt")
 	}
 	return j, j.Schedule.parse()
 }

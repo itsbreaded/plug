@@ -37,6 +37,7 @@ type Record struct {
 	Revision     string     `json:"revision"`
 	RequestID    string     `json:"requestId,omitempty"`
 	Trigger      string     `json:"trigger"`
+	Mode         string     `json:"mode,omitempty"`
 	Due          time.Time  `json:"due"`
 	Start        *time.Time `json:"start,omitempty"`
 	End          *time.Time `json:"end,omitempty"`
@@ -254,6 +255,12 @@ func (st *State) active(job string) bool {
 }
 func (st *State) add(d Definition, due time.Time, trigger, request string) *Record {
 	r := &Record{ID: token(), Job: d.ID, Revision: d.Revision, Due: due, Trigger: trigger, State: "queued", RequestID: request}
+	if d.Job != nil {
+		r.Mode = d.Job.Action.Mode
+		if r.Mode == "" && d.Job.Action.Type != "harness" {
+			r.Mode = "background"
+		}
+	}
 	st.Runs = append(st.Runs, r)
 	return r
 }

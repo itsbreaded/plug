@@ -134,6 +134,10 @@ Use `plug command list --json` to discover owner-qualified commands and their in
 
 ## Scheduler CLI
 
+For a Windows smoke test, open **Scheduler → This computer → New job**. Name it **Open Notepad**, choose **Command**, enter `notepad.exe` as Program and pick **Desktop**. Turn off **Enable this job** to prevent recurring launches. Choose **Create job → Run now** while signed in. If Desktop is disabled, start the service or use **Service → Update**.
+
+Commands and scripts default to `"mode":"background"` inside `action`. Use `"mode":"desktop"` to open an app in the worker account’s graphical session on the target machine. The run ends at launch. Check history for `launched`. Close the app yourself. Output and exit codes require Background. A missing desktop fails the launch. Harnesses retain their separate batch and interactive modes.
+
 Open the clock beside Search, select a Machine and open **Service**. Review the target and account before installing. On Windows, boot task registration requires administrator access and batch logon rights. For local service changes, approve the Windows prompt with the same account that runs Plug. Plug and scheduled jobs keep their normal privileges. Remote management uses the SSH account without an interactive prompt. For manual registration, run the bundled `mods/scheduler/generated/scheduler-windows.exe install` from an elevated console as the intended account. On Linux, enable lingering for the job account and check `systemctl --user` before installation. Use the same account and home for SSH and herdr-core. The worker runs without Plug. Stopping or replacing it requires active jobs to finish first.
 
 The installed CLI is `~/.plug-scheduler/bin/scheduler` on Linux and `$HOME\.plug-scheduler\bin\scheduler.exe` on Windows. Use the full path or add its directory to PATH. Run `scheduler help` and `scheduler schema` for JSON output. For a managed process without OS registration, set `PLUG_SCHEDULER_HOME` to an absolute private folder and run `scheduler serve` with your own supervisor. Use the same root for CLI calls.

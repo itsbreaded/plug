@@ -42,7 +42,6 @@ export function Schedule({ ctx, job, change, edit, toggle }) {
       <${Field} list="sc-zones" value=${s.zone || ''} onChange=${e => patch({ zone:e.target.value })} />
       <datalist id="sc-zones">${zones.map(zone => html`<option key=${zone} value=${zone} />`)}</datalist>
     </label>`}
-    ${toggle('Enable this job',job.enabled,enabled => change({ enabled }))}
     <details><summary>Run options · ${job.missed === 'latest' ? 'Catch up once' : 'Skip missed runs'} · ${(job.timeoutSeconds ?? 1800)/60} min</summary>
       ${toggle('Catch up once after downtime',job.missed === 'latest',v => change({ missed:v ? 'latest' : 'skip' }))}
       ${edit('Timeout (seconds)',job.timeoutSeconds ?? 1800,timeoutSeconds => change({ timeoutSeconds }),null,'number')}

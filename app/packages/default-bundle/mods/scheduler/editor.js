@@ -7,36 +7,35 @@ const choices = { command:'Command', script:'Script', harness:'AI session' };
 const programs = { codex:'Codex', claude:'Claude Code' };
 const modes = ['Form','JSON'].map(value => ({ value,label:value }));
 
-export function Editor({ editor, ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
+export function Editor({ desktop, ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
   const { React, html } = ctx;
   const { Button, Field, Select, SegmentedControl, SettingsRow } = forms(React);
-  const [mode, setMode] = editor.mode;
-  const [when, step] = editor.when;
+  const { mode, check, cache } = draft;
+  const dirty = draft.text !== draft.original;
   const [picking, setPicking] = React.useState(false);
   const [picker, browse] = React.useState(false);
-  const [check, checked] = editor.check;
+  const [pending, waiting] = React.useState(false);
+  const [issue, warn] = React.useState('');
   const { text, base, id, revision, installation } = draft;
   const active = React.useRef();
   const body = React.useRef();
   const cancel = () => active.current?.abort();
   React.useEffect(() => cancel, [text, machine, hidden]);
   React.useEffect(() => {
-    if (hidden) browse(false);
-    checked(c => c?.loading ? null : c);
+    if (hidden) { browse(false); waiting(false); }
   }, [hidden]);
-  const reviewing = !!check?.next;
   React.useLayoutEffect(() => {
-    body.current.scrollTop = 0;
-    body.current.focus({ preventScroll:true });
-  }, [mode,when,reviewing]);
+    if (check) body.current.querySelector('.sc-preview')?.scrollIntoView({block:'nearest'});
+    else body.current.scrollTop = 0;
+  }, [mode,!!check]);
   let job, error;
   try {
     job = JSON.parse(text);
-    if ((job?.name != null && typeof job.name !== 'string') || !Object.hasOwn(choices,job?.action?.type) || !job?.schedule || !Array.isArray(job.action.args ?? []))
+    if ((job?.name != null && typeof job.name !== 'string') || !Object.hasOwn(choices,job?.action?.type) || typeof job?.schedule !== 'object' || !job.schedule || !Array.isArray(job.action.args ?? []))
       throw Error('Check the action, arguments and schedule in JSON.');
     if (id && job.id !== id) throw Error('The job ID cannot change.');
   } catch (e) { error = e.message; }
-  const write = value => { cancel(); update({ ...draft, text:value }); checked(null); };
+  const write = value => { cancel(); waiting(false); warn(''); update({ ...draft,text:value,check:null }); };
   const change = patch => write(JSON.stringify({ ...job,...patch },null,2));
   const edit = (label,value,onChange,options,type='text',placeholder) => {
     const input = { 'aria-label':label, value:value ?? '', placeholder,
@@ -62,33 +61,32 @@ export function Editor({ editor, ctx, machine, draft, update, submit, busy, clos
     try {
       const cwd = await ctx.host.pickDirectory('scheduler-working-directory',event.currentTarget.ownerDocument.defaultView);
       if (cwd && !controller.signal.aborted) change({ cwd });
-    } catch (e) { if (!controller.signal.aborted) checked({ error:e.message }); }
+    } catch (e) { if (!controller.signal.aborted) warn(e.message); }
     finally { setPicking(false); }
   }
-  const cache = React.useRef({});
   function switchAction(type) {
-    cache.current[a.type] = a;
-    change({ action:cache.current[type] || (type === 'script' ? { type,interpreter:'',file:'',args:[] } :
+    cache[a.type] = a;
+    change({ action:cache[type] || (type === 'script' ? { type,interpreter:'',file:'',args:[] } :
       type === 'harness' ? { type,program:available[0],prompt:'',mode:'batch' } : { type,program:'',args:[] }) });
   }
-  function advance() {
+  function validate() {
+    if (raw) return true;
     const required = [['Display name',job.name ?? id],['Working directory',job.cwd],
       ...(a.type === 'script' ? [['Interpreter',a.interpreter],['Script path',a.file]] : [['Program',a.program]])];
     if (a.type === 'harness') required.push(a.promptFile != null ? ['Prompt file',a.promptFile] : ['Prompt',a.prompt]);
     const invalid = required.find(([,value]) => typeof value !== 'string' || !value.trim());
     if (invalid) {
-      checked({ error:invalid[0] + ' is required.' });
+      warn(invalid[0] + ' is required.');
       body.current.querySelector('[aria-label="' + invalid[0] + '"]')?.focus();
       return;
     }
-    checked(null);
-    step(true);
+    return true;
   }
   function choosePath(path) {
     browse(false);
     if (picker === 'folder') return change({ cwd:path });
     if (picker === 'script') return action({ file:path });
-    if (a.prompt != null) cache.current.prompt = a.prompt;
+    if (a.prompt != null) cache.prompt = a.prompt;
     action({ prompt:undefined, promptFile:path });
   }
   const fileField = (kind,label,value,onChange) => html`<div className="sc-field">${label}
@@ -97,6 +95,15 @@ export function Editor({ editor, ctx, machine, draft, update, submit, busy, clos
       <${Button} disabled=${busy} aria-label=${'Browse ' + kind + ' files'} onClick=${() => browse(kind)}>Browse…<//>
     </div>
   </div>`;
+  const execution = (value,label,path) => ({
+    value,disabled:value === 'desktop' && !desktop,
+    label:html`<span className="sc-option">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+        <path d=${path} />
+      </svg>${label}
+    </span>`,
+  });
   const what = () => html`<div className="sc-stack">
     ${edit('Display name',job.name || (job.name == null ? id : ''),name => change({ name }),null,'text','Morning review')}
     <div className="sc-field">Working directory
@@ -126,61 +133,82 @@ export function Editor({ editor, ctx, machine, draft, update, submit, busy, clos
           edit('Prompt',a.prompt,prompt => action({ prompt }),null,'long','What should the assistant do?')}
         <${Button} variant="ghost" className="sc-link" onClick=${() => {
           if (a.promptFile == null) return browse('prompt');
-          cache.current.file = a.promptFile;
-          action({ promptFile:undefined,prompt:cache.current.prompt || '' });
+          cache.file = a.promptFile;
+          action({ promptFile:undefined,prompt:cache.prompt || '' });
         }}>${a.promptFile != null ? 'Write prompt here' : 'Use a prompt file'}<//>` : html`
         ${a.type === 'script' ? html`<div className="sc-stack">
           ${edit('Interpreter',a.interpreter,interpreter => action({ interpreter }),null,'text','python')}
           ${fileField('script','Script path',a.file,file => action({ file }))}</div>` :
           edit('Program',a.program,program => action({ program }),null,'text','Executable name or path')}
+        <div className="sc-stack sc-execution">
+          <div className="sc-row"><b>Run in</b>
+            <${SegmentedControl} label="Execution mode" value=${a.mode || 'background'}
+              options=${[
+                execution('background','Background','M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5'),
+                execution('desktop','Desktop','M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM12 17v4M8 21h8'),
+              ]}
+              onChange=${mode => action({mode:mode === 'desktop' ? mode : undefined})} />
+          </div>
+          <p className="sc-muted">${!desktop ? 'Start or update the service to enable Desktop.' : a.mode === 'desktop'
+            ? 'Opens on the signed-in desktop of ' + (machine || 'this computer') + '. Only launch is tracked.'
+            : 'Runs without a window, even when signed out. Records output and exit status.'}</p>
+        </div>
         <details key=${a.type} open=${!!a.args?.length}><summary>Arguments${!a.args?.length && ' (optional)'}</summary>
           ${edit('One argument per line',(a.args || []).join('\n'),v => action({ args:v ? v.split('\n') : [] }),null,'long')}
         </details>`}
     </div>
   </div>`;
-  const review = async () => {
+  async function preview() {
+    if (!validate()) return;
     cancel();
     const controller = active.current = new AbortController();
     try {
-      checked({ loading:true });
+      waiting(true); warn('');
       const result = await request(ctx,machine,'preview',{ installation,text },controller.signal);
-      if (!controller.signal.aborted) checked(result);
-    } catch (e) { if (!controller.signal.aborted) checked({ error:e.message }); }
-  };
-  const old = base.split('\n'), lines = text.split('\n');
-  const index = reviewing ? 2 : when ? 1 : 0;
+      if (!controller.signal.aborted) update({ ...draft,check:result });
+    } catch (e) { if (!controller.signal.aborted) warn(e.message); }
+    finally { if (!controller.signal.aborted) waiting(false); }
+  }
+  const disabled = !!error || busy || pending || (!raw && missing) || (a?.mode === 'desktop' && !desktop);
   return html`<div className="sc-editor">
     <div className="sc-row sc-heading">
-      <${Button} disabled=${saving} onClick=${leave}>‹ Jobs<//>
       <h3>${id ? 'Edit job' : 'New job'}</h3>
-      ${!reviewing && html`<${SegmentedControl} label="Editor" value=${mode} onChange=${v => { cancel(); checked(null); setMode(v); }} options=${modes} />`}
+      <${SegmentedControl} label="Editor" value=${mode} onChange=${mode => {
+        cancel(); warn(''); waiting(false); update({ ...draft,mode,check:null });
+      }} options=${modes} />
     </div>
-    ${(!raw || reviewing) && html`<ol className="sc-steps">${['Action','Schedule','Review'].map((label,i) =>
-      html`<li key=${label} aria-current=${i === index ? 'step' : undefined}><b>${i+1}</b>${label}</li>`)}</ol>`}
     <div className="sc-scroll" ref=${body} tabIndex="-1">
-      ${reviewing ? html`<div className="sc-stack">
-        <div><h3>${job.name || job.id}</h3><p>${job.enabled ? scheduleText(job.schedule) : 'Paused · ' + scheduleText(job.schedule)}</p></div>
-        <div><h4>${choices[a.type]}</h4><pre>${actionText(a)}</pre><p>${job.cwd}</p></div>
-        <div><h4>${job.enabled ? 'Next runs' : 'If enabled'} · your local time</h4>
-        ${check.next.length ? check.next.map(t => html`<div className="sc-times" title=${t} key=${t}>${new Date(t).toLocaleDateString(undefined,{ weekday:"short",month:"short",day:"numeric",year:"numeric" })}<span>${new Date(t).toLocaleTimeString(undefined,{ hour:"numeric",minute:"2-digit",timeZoneName:"short" })}</span></div>`) : 'No future occurrences'}</div>
-        <details><summary>${base ? 'Definition changes' : 'Definition'} and executable</summary><p>${check.resolved}</p>
-        <pre>${base ? old.filter(l => l && !lines.includes(l)).map(l => '− ' + l + '\n').join('') +
-          lines.filter(l => !old.includes(l)).map(l => '+ ' + l + '\n').join('') : text}</pre></details>
-      </div>` : raw ? html`<textarea className="plug-input sc-code" aria-label="Definition JSON"
-        spellCheck=${false} rows="19" value=${text} onChange=${e => write(e.target.value)} />` :
-        when ? html`<${Schedule} ctx=${ctx} job=${job} change=${change} edit=${edit} toggle=${toggle} />` : what()}
+      <fieldset className="sc-stack" disabled=${saving}>
+        ${raw ? html`<textarea className="plug-input sc-code" aria-label="Definition JSON"
+          spellCheck=${false} rows="19" value=${text} onChange=${e => write(e.target.value)} />` : html`
+          ${what()}
+          <details className="sc-schedule" open=${!!draft.scheduleOpen}>
+            <summary onClick=${e => { e.preventDefault(); update({...draft,scheduleOpen:!draft.scheduleOpen}); }}><b>Schedule</b> · ${scheduleText(job.schedule)}</summary>
+            <${Schedule} ctx=${ctx} job=${job} change=${change} edit=${edit} toggle=${toggle} />
+          </details>
+          ${toggle('Enable this job',job.enabled,enabled => change({ enabled }))}
+        `}
+        ${check && html`<section className="sc-stack sc-preview">
+          <div><h3>${job.name || job.id}</h3><p>${scheduleText(job.schedule)}</p>
+            <pre>${actionText(a)}</pre><p>${job.cwd}</p></div>
+          <div><h4>${job.enabled ? 'Next runs' : 'If enabled'} · your local time</h4>
+          ${check.next?.length ? check.next.map(t => html`<div className="sc-times" title=${t} key=${t}>${new Date(t).toLocaleDateString(undefined,{ weekday:"short",month:"short",day:"numeric",year:"numeric" })}<span>${new Date(t).toLocaleTimeString(undefined,{ hour:"numeric",minute:"2-digit",timeZoneName:"short" })}</span></div>`) : 'No future occurrences'}</div>
+          <details><summary>Definition and executable</summary><p>${check.resolved}</p>
+            ${base && html`<h4>Before</h4><pre>${base}</pre><h4>After</h4>`}<pre>${text}</pre>
+          </details>
+        </section>`}
+      </fieldset>
       ${picker && !hidden && !busy && html`<${PathPicker} ctx=${ctx} draft=${draft} kind=${picker} initial=${job.cwd}
-        file=${picker === 'script' ? a.file : picker === 'prompt' ? a.promptFile ?? cache.current.file : undefined}
+        file=${picker === 'script' ? a.file : picker === 'prompt' ? a.promptFile ?? cache.file : undefined}
         cancel=${() => browse(false)} choose=${choosePath} />`}
     </div>
-    ${(error || check?.error) && html`<div role="alert">${error || check.error}</div>`}
+    ${(error || issue) && html`<div role="alert">${error || issue}</div>`}
     <footer className="sc-row sc-save">
-      <${Button} variant="ghost" disabled=${saving} onClick=${close}>Discard<//>
-      ${(reviewing || (when && !raw)) && html`<${Button} disabled=${saving} onClick=${() => { cancel(); checked(null); if (!reviewing) step(false); }}>Back<//>`}
-      ${reviewing ? html`<${Button} variant="primary" disabled=${busy} onClick=${() => submit('apply',{ text,revision })}>Save job<//>` :
-        when || raw ? html`<${Button} variant="primary" disabled=${!!error || busy} pending=${check?.loading} onClick=${review}>Review changes<//>` :
-        html`<${Button} variant="primary" disabled=${saving || missing}
-          onClick=${advance}>Continue<//>`}
+      <${Button} variant="ghost" disabled=${saving} onClick=${dirty ? close : leave}>${dirty ? 'Discard' : 'Cancel'}<//>
+      ${dirty && html`<${Button} disabled=${saving} onClick=${leave}>Keep draft<//>`}
+      <${Button} disabled=${disabled} pending=${pending} onClick=${preview}>Preview<//>
+      <${Button} variant="primary" disabled=${disabled || (!!id && !dirty)} pending=${saving}
+        onClick=${() => validate() && submit('apply',{text,revision})}>${id ? 'Save changes' : 'Create job'}<//>
     </footer>
   </div>`;
 }

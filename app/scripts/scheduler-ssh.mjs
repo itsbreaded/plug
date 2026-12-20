@@ -75,6 +75,7 @@ try{
   const info=rpc('status');
   assert.equal(info.root,root);
   assert.equal(info.state,'running');
+  assert.equal(info.desktop,true);
   const installation=info.installation;
   const script=root+'/scripts/record.js';
   const promptFile=root+'/Review notes.md';
@@ -95,6 +96,21 @@ try{
   await sleep(500);
   assert.equal(rpc('status').installation,installation);
   assert.equal(ssh('cat '+home+'/proof'),'ran');
+  const display=ssh('loginctl show-user $(id -u) -p Display --value');
+  if (!display || ssh('loginctl show-session $(loginctl show-user $(id -u) -p Display --value) -p Type --value')==='tty') {
+    const desktop={...job,id:'desktop',enabled:false,action:{type:'command',mode:'desktop',program:'/usr/bin/true'}};
+    const {revision}=rpc('apply',{installation,revision:'-',text:JSON.stringify(desktop)});
+    const launch=rpc('run',{installation,id:'desktop',revision,requestId:'headless'});
+    let check;
+    for (let i=0;i<30 && !check?.end;i++) {
+      await sleep(300);
+      check=rpc('history',{installation}).runs.find(r=>r.id===launch.id);
+    }
+    assert.equal(check.state,'failed');
+    assert.match(check.reason,/graphical login/);
+    console.log('Headless Desktop rejected',check.reason);
+    rpc('remove',{installation,id:'desktop',revision:check.revision});
+  }
   const host=await launchApp(run);
   try {
     const {cdp}=host;

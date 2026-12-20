@@ -21,6 +21,7 @@ import (
 var schema json.RawMessage
 
 const version = "1"
+const readyVersion = version + "+desktop"
 
 func main() {
 	result, err := handle(os.Args[1:])
@@ -33,6 +34,9 @@ func main() {
 	}
 }
 func handle(args []string) (any, error) {
+	if len(args) == 2 && args[0] == "desktop-launch" {
+		return nil, desktopLaunch(args[1])
+	}
 	home, e := os.UserHomeDir()
 	if e != nil {
 		return nil, e
@@ -213,6 +217,10 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			return false, nil
 		}
 		out["installation"] = st.Installation
+		if q.Command == "status" {
+			b, _ := os.ReadFile(s.path("ready"))
+			out["desktop"] = string(b) == readyVersion
+		}
 		running := s.running()
 		if running {
 			out["state"] = "running"

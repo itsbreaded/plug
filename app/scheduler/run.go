@@ -67,6 +67,11 @@ func (s Store) execute(t task) Record {
 			args = []string{"-p", "--output-format", "text"}
 		}
 	}
+	if a.Mode == "desktop" {
+		state, reason := s.desktop(t.ctx, program, args, j.Cwd)
+		r.finish(state, reason)
+		return r
+	}
 	cmd := exec.CommandContext(t.ctx, program, args...)
 	cmd.Dir = j.Cwd
 	if prompt != "" {

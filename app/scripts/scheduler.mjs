@@ -152,12 +152,28 @@ try {
       await click('Use file');
       await wait(`panel().querySelector('[aria-label="Script path"]').value===${JSON.stringify(join(scripts,'report.js'))}`);
       await ev(`fill('Interpreter',${JSON.stringify(process.execPath)})`);
-      await click('Continue');
-      await click('Review changes');
-      await wait("btn('Save job')");
-      await click('Back');
-      await wait("btn('Review changes')");
-      await click('Back');
+      await click('Desktop');
+      await wait("btn('Desktop').ariaPressed==='true'");
+      const checkModes = async () => assert(await ev(`['Desktop','Background'].every(name=>{
+        const b=btn(name), label=b.querySelector('.sc-option');
+        return label?.querySelector('svg') && b.clientWidth>=label.scrollWidth+16;
+      })`),'Mode labels need icons and space on both sides');
+      await checkModes();
+      await cdp.screenshot(join(run.screensDir,'modes-'+width+'.png'));
+      await click('Detach');
+      await wait("btn('Dock') && btn('Desktop')?.ariaPressed==='true'");
+      const guests = await (await fetch('http://127.0.0.1:'+host.cdpPort+'/json/list')).json();
+      const detached = new Cdp(guests.find(p => p.type==='page' && p.url==='about:blank').webSocketDebuggerUrl);
+      await detached.connect();
+      try {
+        await detached.send('Emulation.setDeviceMetricsOverride',{width:680,height:820,deviceScaleFactor:1,mobile:false});
+        await checkModes();
+        await detached.screenshot(join(run.screensDir,'modes-detached-'+width+'.png'));
+      } finally { detached.close(); }
+      await click('Dock');
+      await wait("btn('Detach') && btn('Desktop')?.ariaPressed==='true'");
+      await click('Preview');
+      await wait("panel().querySelector('.sc-preview')");
       await click('Command');
       const installed = cli('status').harnesses;
       if (installed.length) {
@@ -166,7 +182,7 @@ try {
         assert.deepEqual(await ev("Array.from(panel().querySelector('[aria-label=Harness]').options,o=>o.value)"),installed);
       } else assert(await ev("btn('AI session').disabled"));
       await cdp.screenshot(join(run.screensDir,'action-'+width+'.png'));
-      await click('Continue');
+      await click('Create job');
       await wait("panel().innerText.includes('is required')");
       if (installed.length) {
         await ev(`{
@@ -187,42 +203,51 @@ try {
         await wait("btn('Review notes.md')");
         await click('Cancel');
       } else await ev(`fill('Program',${JSON.stringify(process.execPath)})`);
-      await click('Continue');
+      await ev("panel().querySelector('.sc-schedule summary').click()");
+      await wait("panel().querySelector('.sc-schedule').open");
       await wait("panel().querySelector('input[type=time]')");
       await cdp.screenshot(join(run.screensDir,'when-'+width+'.png'));
       await click('Detach');
       await wait("btn('Dock') && panel().querySelector('input[type=time]')");
-      assert.equal(await ev(`panel().querySelector('[aria-label="Display name"]')===null && panel().getBoundingClientRect().top>0`),true);
+      assert.equal(await ev(`panel().querySelector('[aria-label="Display name"]')?.value==='Morning review' && panel().getBoundingClientRect().top>0`),true);
       await ev("icon('Scheduler').click()");
       await wait("icon('Scheduler').ariaPressed === 'false'");
       await ev("icon('Scheduler').click()");
       await wait("icon('Scheduler').ariaPressed === 'true' && btn('Dock')");
       await click('Dock');
-      await wait("guest.closed && btn('Detach') && btn('Review changes')");
-      await click('Review changes');
-      await wait("btn('Save job')");
+      await wait("guest.closed && btn('Detach') && btn('Preview')");
+      await click('Preview');
+      await wait("panel().querySelector('.sc-preview')");
       await cdp.screenshot(join(run.screensDir,'review-'+width+'.png'));
       assert(await ev("panel().innerText.includes('Morning review')"));
       await click('Detach');
-      await wait("btn('Dock') && btn('Save job')");
+      await wait("btn('Dock') && btn('Create job')");
       await click('Dock');
-      await wait("btn('Detach') && btn('Save job')");
+      await wait("btn('Detach') && btn('Create job')");
+      await click('Keep draft');
+      await wait("btn('Resume draft') && btn('New job')");
+      await click('New job');
+      await click('Cancel');
+      await click('Resume draft');
+      await wait("panel().querySelector('.sc-preview')");
       await click('Discard');
+      await click('Cancel');
+      await click('Discard');
+      await click('Discard draft');
     }
     await ev("__plug.kernel.getApi().setSettings({terminalBackgrounds:{}})");
     await click('New job');
-    await wait("btn('Continue')");
+    await wait("btn('Create job')");
     await ev("fill('Display name','Weekly résumé')");
     await ev(`fill('Program',${JSON.stringify(process.execPath)})`);
-    await click('Continue');
+    await ev("panel().querySelector('.sc-schedule summary').click()");
     await wait("panel().querySelector('select[aria-label=Frequency]')");
     await ev(`{
       const el=panel().querySelector('select[aria-label=Frequency]');
       el.value='Weekly'; el.dispatchEvent(new Event('change',{bubbles:true}));
     }`);
     await wait("panel().querySelector('select[aria-label=Day]')");
-    await click('Review changes');
-    await click('Save job');
+    await click('Create job');
     await wait("btn('Edit')");
     for (const width of [1280,680]) {
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
@@ -242,15 +267,22 @@ try {
     assert.equal(first.job.name,'Weekly résumé');
     assert.equal(first.job.schedule.cron,'0 9 * * 1');
     await click('Edit');
-    await wait("btn('Continue')");
+    await wait("btn('Save changes')?.disabled");
     await ev("fill('Display name','Renamed')");
-    await click('Continue');
-    await click('Review changes');
-    await click('Save job');
+    await click('Keep draft');
+    await click('New job');
+    await ev("fill('Display name','Separate draft')");
+    await click('Keep draft');
+    await wait("panel().querySelectorAll('.sc-draft').length===2");
+    await cdp.screenshot(join(run.screensDir,'drafts.png'));
+    await click('Resume draft');
+    await click('Save changes');
     await wait("btn('Remove') && panel().innerText.includes('Renamed')");
     assert.equal(cli('list').jobs[0].id,first.id);
     await click('Remove');
     await click('Confirm Remove');
+    await click('Discard');
+    await click('Discard draft');
     await wait("panel().innerText.includes('Create a job')");
     await wait("!document.querySelector('.plug-shell > .plug-terminal-backdrop')");
     const job = { version:1,id:'proof',name:'Daily review',cwd:run.workDir,enabled:true,
@@ -265,9 +297,8 @@ try {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,${JSON.stringify(JSON.stringify(job,null,2))});
       el.dispatchEvent(new Event('input',{bubbles:true}));
     }`);
-    await ev("btn('Review changes').click()");
-    await wait("btn('Save job')");
-    await ev("btn('Save job').click()");
+    await wait("!btn('Create job').disabled");
+    await ev("btn('Create job').click()");
     await wait("btn('Run now')");
     assert.equal(cli('list').jobs[0].id,'proof');
     await ev("btn('Run now').click()");
@@ -315,19 +346,18 @@ try {
     await ev("btn('Resume').click()");
     await wait("btn('Pause')");
     await ev("btn('Edit').click()");
-    await wait("btn('Continue')");
-    await ev("btn('Continue').click()");
-    await wait("btn('Review changes')");
-    await ev("btn('Review changes').click()");
-    await wait("btn('Save job')");
+    await wait("btn('Save changes')");
+    await ev("fill('Display name','My edit')");
     const file=join(home,'jobs','proof.json');
     const job=JSON.parse(fs.readFileSync(file));
     job.name='Edited outside Plug';
     fs.writeFileSync(file,JSON.stringify(job));
-    await ev("btn('Save job').click()");
+    await ev("btn('Save changes').click()");
     await wait("panel().innerText.includes('revision conflict')");
     assert.equal(cli('list').jobs[0].job.name,job.name);
     await ev("btn('Discard').click()");
+    await wait("btn('Discard draft')");
+    await ev("btn('Discard draft').click()");
     await wait("panel().innerText.includes('Edited outside Plug')");
     await ev("btn('Remove').click()");
     await wait("btn('Confirm Remove')");
@@ -335,6 +365,23 @@ try {
     await wait("panel().innerText.includes('Create a job')");
     assert.equal(cli('list').jobs.length,0);
     assert.equal(cli('history').runs[0].state,'succeeded');
+    if (!fast && process.platform==='win32') {
+      const script=join(run.workDir,'Desktop test.cjs');
+      const proof=join(run.workDir,'desktop.json');
+      fs.writeFileSync(script,"require('fs').writeFileSync('desktop.json',JSON.stringify(process.argv.slice(2)))");
+      const args=['literal & %PATH%','two words','"quoted"'];
+      const def=join(run.workDir,'desktop-job.json');
+      fs.writeFileSync(def,JSON.stringify({...job,id:'desktop',enabled:false,
+        action:{type:'script',mode:'desktop',interpreter:process.execPath,file:script,args}}));
+      cli('apply',def,'--if-absent');
+      cli('run','desktop','--request-id','desktop-check');
+      for (let i=0;i<100 && !(cli('history','desktop').runs[0]?.end && fs.existsSync(proof));i++)
+        await new Promise(resolve=>setTimeout(resolve,200));
+      const launch=cli('history','desktop').runs[0];
+      assert.equal(launch.state,'launched',launch.reason);
+      assert.equal(launch.code,undefined);
+      assert.deepEqual(JSON.parse(fs.readFileSync(proof)),args);
+    }
   }
 } catch (e) {
   if (host) console.log(await host.cdp.evaluate('document.body.innerText.slice(-1400)').catch(()=>null));
