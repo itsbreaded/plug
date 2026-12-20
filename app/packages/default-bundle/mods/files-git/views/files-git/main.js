@@ -834,7 +834,7 @@ export default function create(plugBindings) {
       }
       cx.spawn(async (task) => {
         try {
-          const folder = await pickFolder({ prompt: 'Choose the folder that holds the ticket cards' });
+          const folder = await pickFolder({ prompt: 'Choose a Markdown folder' });
           if (this.view !== view || !folder) return;
           if (!await setVaultFolder(null, folder)) {
             notify({ title: 'Unsupported folder', body: String(folder), level: 'warning' });
@@ -876,7 +876,7 @@ export default function create(plugBindings) {
           if (this.togglePopup('bookmarks', event, task, cx => this.bookmarks.closeMenu(cx))) this.bookmarks.openMenu(task);
         })),
       !cards && context.pinned && item('more-follow', 'Follow the active pane', run(task => this.workspace.follow(task))),
-      item(cards ? 'more-cards-refresh' : 'more-refresh', cards ? 'Reload cards' : 'Refresh', run(task => this.requestRefresh(task))),
+      item(cards ? 'more-cards-refresh' : 'more-refresh', cards ? 'Reload files' : 'Refresh', run(task => this.requestRefresh(task))),
       item('more-settings', 'Panel settings', next((event, task) => this.showSettings(event, task))));
     }
 
@@ -944,7 +944,7 @@ export default function create(plugBindings) {
         h('header', null, h('strong', null, 'Files & Git settings'),
           action('settings-close', 'Close', (_, cx) => this.dismissPopup(cx))),
         h('section', null,
-          h('div', { className: 'fg-row' }, 'Markdown cards folder',
+          h('div', { className: 'fg-row' }, 'Markdown folder',
             h('div', { className: 'fg-actions' },
               action('setting-vault', vault ? 'Change\u2026' : 'Choose\u2026', (event, cx) => this.chooseVault(cx, event)),
               vault && action('setting-vault-clear', 'Clear', (_, cx) => {
@@ -1200,8 +1200,8 @@ export default function create(plugBindings) {
                       {
                         'data-files-id': 'obsidian-card',
                         title: this.obsidian.selected
-                          ? `${this.obsidian.selected} — switch card`
-                          : 'Choose a card',
+                          ? `${this.obsidian.selected} — switch file`
+                          : 'Choose a file',
                         style: {
                           display: 'flex',
                           flex: '1 1 0%',
@@ -1231,7 +1231,7 @@ export default function create(plugBindings) {
                             color: this.obsidian.selected ? palette.foreground : palette.muted,
                           },
                         },
-                        this.obsidian.selected ? cleanLabel(leafName(this.obsidian.selected)) : 'Choose a card',
+                        this.obsidian.selected ? cleanLabel(leafName(this.obsidian.selected)) : 'Choose a file',
                       ),
                       UI.h(
                         'div',
@@ -1239,7 +1239,7 @@ export default function create(plugBindings) {
                         UI.icon('mods/workspace-chrome/chevron-down.svg'),
                       ),
                     ),
-                    'Switch card',
+                    this.obsidian.selected ? 'Switch file' : 'Choose a file',
                     (_e, task) => this.obsidian.toggleList(task),
                   )
                 : null,
@@ -1412,7 +1412,7 @@ export default function create(plugBindings) {
                     palette,
                     (event, task) => this.chooseVault(task, event),
                     {
-                      hint: `Markdown cards folder on ${context.on ?? 'this computer'}: ${vault || 'not chosen'}`,
+                      hint: `Markdown folder on ${context.on ?? 'this computer'}: ${vault || 'not chosen'}`,
                     },
                   )
                 : null,
@@ -1453,7 +1453,7 @@ export default function create(plugBindings) {
                     ),
                     palette,
                     (_e, task) => this.requestRefresh(task),
-                    { hint: 'Reload cards' },
+                    { hint: 'Reload files' },
                   )
                 : null,
               this.tab !== 'Obsidian' && !narrow && loading

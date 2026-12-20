@@ -92,7 +92,7 @@ function MarkdownFolders({ ctx }) {
   async function save(value) {
     setBusy(true);
     try {
-      if (value === undefined) value = await ctx.host.pickDirectory(JSON.stringify(['files-git', 'Choose the folder that holds the ticket cards']));
+      if (value === undefined) value = await ctx.host.pickDirectory(JSON.stringify(['files-git', 'Choose a Markdown folder']));
       if (value == null || ctx.signal.aborted) return;
       if (!await setVaultFolder(current, value)) throw Error('Invalid folder path');
     } catch (error) {
@@ -111,7 +111,7 @@ function MarkdownFolders({ ctx }) {
       <//>
     <//>`}
     <div className="plug-appearance-row" style=${{flexWrap:'wrap'}}>
-      <span style=${{flex:'1 1 140px',minWidth:0}}>Markdown cards folder
+      <span style=${{flex:'1 1 140px',minWidth:0}}>Markdown folder
         <span className="plug-hint" style=${{display:'block',overflowWrap:'anywhere',userSelect:'text'}}>
           ${folder || 'No folder selected'}
         </span>
@@ -124,6 +124,6 @@ function MarkdownFolders({ ctx }) {
 }
 
 export const markdownFolders = {
-  slot: 'settings.plugin', title: 'Markdown cards folder',
+  slot: 'settings.plugin', title: 'Markdown folder',
   render: ctx => ctx.React.createElement(MarkdownFolders, { ctx }),
 };

@@ -153,7 +153,7 @@ export function folderBrowser(plugBindings) {
           h('span', { title: machine, style: { flex: 1, minWidth: 0, paddingInline: 6, color: palette.muted,
             whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, machine),
           button('pin-directory', label, palette, (_e, task) => this.pinTyped(task), false,
-            vault ? 'Use this folder for Markdown cards' : this.directoryAddMode ? 'Add directory' : 'Pin this folder'),
+            vault ? 'Use this folder for Markdown files' : this.directoryAddMode ? 'Add directory' : 'Pin this folder'),
           button('remote-directory-cancel', 'Cancel', palette, (_e, task) => this.closeDirectory(task))),
         h('div', { onKeyDown: UI.bind((event, task) => this.directoryKey(event, task)) },
           field('remote-directory', this.directory, palette, { 'aria-label': 'Folder on ' + machine })),

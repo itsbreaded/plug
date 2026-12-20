@@ -183,7 +183,7 @@ export default function create(plugBindings) {
           if (this.directoryTarget !== location) return;
           if (saved) this.closeDirectory(task);
           else {
-            this.directoryError = 'That folder cannot be used for Markdown cards.';
+            this.directoryError = 'That folder cannot be used for Markdown files.';
             task.notify();
           }
         });

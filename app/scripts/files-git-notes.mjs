@@ -152,6 +152,14 @@ try {
   assert.equal(await cdp.evaluate(markdownTab + '.title'), 'Markdown');
   assert.equal(await cdp.evaluate(markdownTab + ".getAttribute('aria-label')"), 'Markdown');
   await click(markdownTab);
+  await cdp.evaluate("window.__plug.kernel.getApi().spaceNew({name:'Notes',folder:" + JSON.stringify(run.workDir) + "})");
+  await wait(space + ' !== ' + first);
+  const chooseFile = select('obsidian-card');
+  await wait(chooseFile + "?.innerText.trim() === 'Choose a file'");
+  assert.equal(await cdp.evaluate(chooseFile + '.title'), 'Choose a file');
+  assert.equal(await cdp.evaluate(chooseFile + ".getAttribute('aria-label')"), 'Choose a file');
+  await cdp.evaluate('window.__plug.kernel.selectSpace(' + first + ')');
+  await wait(space + ' === ' + first);
   const other = join(run.workDir, 'other');
   fs.mkdirSync(other);
   await cdp.evaluate("window.__plug.kernel.getApi().spaceNew({name:'TEST-456',folder:" + JSON.stringify(other) + "})");

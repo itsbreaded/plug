@@ -946,7 +946,7 @@ export default function create(plugBindings) {
               {
                 'data-files-id': 'obsidian-list',
                 tabIndex: 0,
-                'aria-label': 'Markdown cards', role: 'listbox',
+                'aria-label': 'Markdown files', role: 'listbox',
                 'aria-activedescendant': rows[this.cursor] ? 'fg-card-' + this.cursor : undefined,
                 onKeyDown: UI.bind((event, task) => this.key(event, task)),
                 ref: UI.attach(this.listFocus),
@@ -959,16 +959,16 @@ export default function create(plugBindings) {
         !rows.length
           ? message(
               this.loading
-                ? 'Loading cards…'
+                ? 'Loading files…'
                 : this.filter
-                  ? 'No matching cards'
+                  ? 'No matching files'
                   : this.error
                     ? ''
-                    : 'No markdown cards in this folder',
+                    : 'No Markdown files in this folder',
               palette,
             )
           : null,
-        this.limited ? message(`Showing the first ${MAX_CARDS} cards`, palette) : null,
+        this.limited ? message(`Showing the first ${MAX_CARDS} files`, palette) : null,
       );
     }
 
@@ -994,12 +994,12 @@ export default function create(plugBindings) {
             UI.h(
               'div',
               { style: { color: palette.foreground } },
-              'Choose the folder that holds the ticket cards',
+              'Choose a Markdown folder',
             ),
             UI.h(
               'div',
               { style: { fontSize: 11.5, color: palette.dim } },
-              `For example Documents/Projects/Cards. Markdown files named after their ticket (DZ-4382.md) open for the space on ${this.machine || 'this computer'}.`,
+              `For example Documents/Projects/Notes. Markdown files named after their ticket (DZ-4382.md) open for the space on ${this.machine || 'this computer'}.`,
             ),
             button('obsidian-choose-empty', 'Choose folder…', palette, (event, task) =>
               this.onChooseVault(task, event),
@@ -1029,7 +1029,7 @@ export default function create(plugBindings) {
               UI.h(
                 'div',
                 { style: { flex: '1 1 0%', minWidth: 0, fontSize: 11.5, color: palette.warning } },
-                'This card is no longer in the folder. Your draft is preserved.',
+                'This file is no longer in the folder. Your draft is preserved.',
               ),
               button('obsidian-locate', 'Choose another…', palette, (_e, task) => this.toggleList(task)),
             )
