@@ -120,6 +120,7 @@ function Panel({ ctx, dock }) {
   const job = jobs.find(j => j.id === selected);
   const stale = !connected || !!data.error;
   const blocked = busy || stale || !data.state;
+  const build = stale ? 'unknown' : data.buildStatus;
   const parked = [...saved.values()].filter(d => d.machine === machine);
   const existing = parked.find(d => d.id === selected && d.installation === installation);
   const edit = value => {
@@ -135,10 +136,24 @@ function Panel({ ctx, dock }) {
     if (hidden || fleet || !connected || busy) return;
     const controller = new AbortController();
     let timer;
+    // Hide a previous Update action while verifying a fresh Service view.
+    if (service) setSnapshot(all => all[machine]?.buildStatus
+      ? { ...all, [machine]:{ ...all[machine],buildStatus:undefined } } : all);
+    let checked = 0;
     async function load() {
       try {
-        const result = await request(ctx, machine, 'status', { limit }, controller.signal);
-        if (!controller.signal.aborted) setSnapshot(all => ({ ...all, [machine]:{ ...result, time:Date.now() } }));
+        // Check on opening Service, explicit refresh and after service changes.
+        // Ordinary status polls reuse the result for up to one minute.
+        const checkBuild = service && Date.now()-checked >= 60000;
+        const result = await request(ctx, machine, 'status', { limit,checkBuild }, controller.signal);
+        if (controller.signal.aborted) return;
+        if (checkBuild) checked = Date.now();
+        setSnapshot(all => {
+          const previous = all[machine];
+          const buildStatus = service && !checkBuild && previous?.installation === result.installation
+            ? previous.buildStatus : result.buildStatus;
+          return { ...all,[machine]:{ ...result,buildStatus,time:Date.now() } };
+        });
       } catch (e) {
         if (!controller.signal.aborted) setSnapshot(all => ({ ...all, [machine]:{ ...all[machine], error:e.message } }));
       }
@@ -146,7 +161,7 @@ function Panel({ ctx, dock }) {
     }
     load();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [machine, connected, hidden, busy, tick, limit]);
+  }, [machine, connected, hidden, busy, tick, limit, service]);
   React.useEffect(() => {
     if (pending && runs.some(r => r.requestId === pending.requestId)) setPending(null);
   }, [pending, runs]);
@@ -192,6 +207,9 @@ function Panel({ ctx, dock }) {
     j.id.toLowerCase().includes(filter.toLowerCase()));
   const changed = draft && (installation !== draft.installation || (draft.id && job?.revision !== draft.revision));
   React.useEffect(() => { ask(null); }, [machine,installation,hidden,service,tab,stale]);
+  React.useEffect(() => {
+    if (confirm?.label === 'Update' && build !== 'different') ask(null);
+  },[build,confirm]);
   const detail = !!selected || tab !== 'Overview' || service;
   const row = (title, sub, badge, click, key, pressed) => html`
     <${Button} key=${key} className="sc-job" variant="ghost" aria-pressed=${pressed} onClick=${click}>
@@ -256,7 +274,10 @@ function Panel({ ctx, dock }) {
       service || data.state === 'absent' ? html`<div className="sc-scroll">
       <section className="sc-service sc-stack">
         <div className="sc-row"><h3>Scheduler service</h3>
-          ${button(installation ? 'Update' : 'Install','install',{},(installation ? 'Replace the worker and restart scheduling' : 'Install and start scheduling') + ' at ' + data.root + '?')}
+          ${!installation ? button('Install','install',{},'Install and start scheduling at ' + data.root + '?') :
+            build === 'different' ? button('Update','install',{},'Replace the worker and restart scheduling at ' + data.root + '?') :
+            html`<span role="status" className="sc-build" data-build=${build}>${build === 'current' ? 'Up to date' :
+              build === 'unknown' ? 'Version unavailable' : 'Checking version…'}</span>`}
           ${installation && (data.state === 'running' ? button('Stop','stop',{},'Stop scheduling new work?') : button('Start','start'))}
         </div>
         <p>Background jobs run even when Plug is closed. Desktop launches require this account to be signed in.</p>

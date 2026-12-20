@@ -169,10 +169,7 @@ func (s supervisor) service(q Request, rpc bool) (M, error) {
 		s.transaction(func(st *State) (bool, error) { st.Draining = false; return true, nil })
 		s.notify()
 	}()
-	binary := s.path("bin", "scheduler")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
-	}
+	binary := s.installedBinary()
 	running := s.running()
 	if running && q.Command != "start" {
 		if e = s.manage("stop"); e != nil {

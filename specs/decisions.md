@@ -342,3 +342,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-336 | 2026-12-20 | Reject [Once schedules](README.md#authoring-and-schedule-semantics) without a valid future run time, including drafts that expire before saving. | Owner |
 | D-337 | 2026-12-20 | Show [Scheduler](README.md#managing-jobs-in-plug) run times relative to now alongside the local date. Replace manual Preview with automatic times and validation on save. | Owner |
 | D-338 | 2026-12-20 | A delayed [Scheduler](README.md#authoring-and-schedule-semantics) wake while the worker is running must still launch due work. Apply missed-run policy to downtime or suspension. | Owner |
+| D-339 | 2026-12-20 | Show **Up to date** in [Scheduler](README.md#scheduler-plugin) for a matching installation. Offer Update only when the installed worker differs from the bundled build. | Owner |

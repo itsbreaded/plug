@@ -370,6 +370,9 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 		}
 	})
 	// Check installation inside the transaction, then release the lock before disk IO.
+	if e == nil && q.Command == "status" && q.CheckBuild && out["installation"] != nil {
+		out["buildStatus"] = buildStatus(runtime.GOOS, fileHash(s.installedBinary()))
+	}
 	if e == nil && q.Command == "directories" {
 		dir := q.Directory
 		if q.IncludeFiles && q.InitialFile != "" {

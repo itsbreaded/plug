@@ -139,7 +139,10 @@ try{
     await cdp.evaluate("sc().querySelector('article .sc-job').click()");
     await wait("sc().querySelector('article section > pre')?.textContent.trim()==='success'");
     await cdp.screenshot(join(run.screensDir,'remote-log.png'));
-    await cdp.evaluate(`window.btn=name=>[...sc().querySelectorAll('button')].find(b=>b.textContent===name); btn('New job').click()`);
+    await cdp.evaluate(`window.btn=name=>[...sc().querySelectorAll('button')].find(b=>b.textContent===name); btn('Service').click()`);
+    await wait("sc().innerText.includes('Up to date') && !btn('Update') && btn('Stop')");
+    await cdp.screenshot(join(run.screensDir,'remote-current.png'));
+    await cdp.evaluate("btn('New job').click()");
     await wait("btn('Browse…')");
     await cdp.evaluate(`{
       const field=sc().querySelector('input[aria-label="Working directory"]');

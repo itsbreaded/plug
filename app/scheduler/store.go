@@ -15,6 +15,7 @@ import (
 
 type M = map[string]any
 type Request struct {
+	CheckBuild   bool   `json:"checkBuild,omitempty"`
 	From         string `json:"from,omitempty"`
 	PeerID       string `json:"peerId,omitempty"`
 	Directory    string `json:"directory,omitempty"`

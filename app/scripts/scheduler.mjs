@@ -68,6 +68,7 @@ try {
   await ev("icon('Scheduler').focus()");
   await cdp.key('Enter','Enter',13,{ text:'\r' });
   await wait("panel() && icon('Scheduler').ariaPressed === 'true'");
+  const installedPath = join(home,'bin', process.platform==='win32' ? 'scheduler.exe' : 'scheduler');
   if (!layoutOnly) {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:840,deviceScaleFactor:1,mobile:false});
     await wait("btn('Install')");
@@ -96,6 +97,7 @@ try {
     await wait("guest.closed && icon('Scheduler').ariaPressed === 'false'");
     await ev("icon('Scheduler').click()");
     await wait("btn('Detach') && btn('Install') && !panel().querySelector('dialog')");
+    fs.mkdirSync(join(home,'bin'),{recursive:true});
     worker = spawn(binary, ['serve'], { env:run.env, windowsHide:true, stdio:'inherit' });
     await wait("panel().querySelector('.sc-status')?.textContent === 'running'");
     await ev("__plug.kernel.getApi().setSettings({terminalBackgrounds:{all:{kind:'image',path:'bundled:orbital-dawn.jpg',fit:'app',opacity:.35}}})");
@@ -119,7 +121,16 @@ try {
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
       assert.equal(await ev("!!panel().closest('.plug-dock').querySelector('[aria-label=\"Toggle expanded tool\"]')"),false);
       await click('Service');
-      await wait("btn('Update')");
+      if (width===1280) {
+        await wait("panel().innerText.includes('Version unavailable') && !btn('Update')");
+      }
+      fs.copyFileSync(binary,installedPath);
+      await ev("panel().querySelector('[data-panel-icon=refresh]').closest('button').click()");
+      await wait("panel().innerText.includes('Up to date') && !btn('Update') && btn('Stop') && btn('Uninstall')");
+      await cdp.screenshot(join(run.screensDir,'current-'+width+'.png'));
+      fs.appendFileSync(installedPath,'different release');
+      await ev("panel().querySelector('[data-panel-icon=refresh]').closest('button').click()");
+      await wait("btn('Update') && !panel().innerText.includes('Up to date')");
       const y = await ev("btn('Update').getBoundingClientRect().y");
       await click('Update');
       await wait("panel().querySelector('dialog:modal') && document.activeElement===btn('Cancel')");
@@ -427,6 +438,7 @@ try {
     await wait("panel().innerText.includes('Create a job')");
     assert.equal(cli('list').jobs.length,0);
     assert.equal(cli('history').runs[0].state,'succeeded');
+    fs.copyFileSync(binary,installedPath);
     if (!fast && process.platform==='win32') {
       const script=join(run.workDir,'Desktop test.cjs');
       const proof=join(run.workDir,'desktop.json');
@@ -451,6 +463,10 @@ try {
       assert.equal(launch.code,undefined);
       assert.deepEqual(JSON.parse(fs.readFileSync(proof)),args);
     }
+    worker.kill();
+    await ev("btn('Service').click()");
+    await wait("btn('Start') && !btn('Update') && panel().innerText.includes('Up to date')");
+    await cdp.screenshot(join(run.screensDir,'current-stopped.png'));
   }
 } catch (e) {
   if (host) console.log(await host.cdp.evaluate('document.body.innerText.slice(-1400)').catch(()=>null));

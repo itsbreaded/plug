@@ -88,25 +88,35 @@ func remote(q Request) (any, error) {
 		}
 		binary = strings.TrimSpace(string(wd)) + "/.plug-scheduler/bin/scheduler"
 	}
+	remoteHash := func() string {
+		var b []byte
+		var err error
+		if platform == "linux" {
+			b, err = call(nil, "sha256sum", "--", binary)
+		} else {
+			b, err = call(nil, "certutil.exe", "-hashfile", binary, "SHA256")
+		}
+		if err != nil {
+			return ""
+		}
+		return checksum(b)
+	}
 	if q.Command == "install" || q.Command == "uninstall" {
 		exe, e := os.Executable()
 		if e != nil {
 			return nil, e
 		}
-		file := "scheduler-" + platform
+		file := releaseFile(platform)
 		ext := ""
 		if platform == "windows" {
 			ext = ".exe"
-			file += ext
 		}
 		artifact, e := os.ReadFile(filepath.Join(filepath.Dir(exe), file))
 		if e != nil {
 			return nil, e
 		}
 		hash := digest(artifact)
-		manifest, e := os.ReadFile(filepath.Join(filepath.Dir(exe), "artifacts.json"))
-		var sums map[string]string
-		if e != nil || json.Unmarshal(manifest, &sums) != nil || sums[file] != hash {
+		if releaseHash(filepath.Dir(exe), platform) != hash {
 			return nil, errors.New("scheduler release manifest mismatch")
 		}
 		stage := ".plug-scheduler/bin/stage-" + token() + ext
@@ -127,11 +137,8 @@ func remote(q Request) (any, error) {
 		}
 		if platform == "linux" {
 			defer call(nil, "rm", "-f", "--", binary)
-			b, e = call(nil, "sha256sum", "--", binary)
-		} else {
-			b, e = call(nil, "certutil.exe", "-hashfile", binary, "SHA256")
 		}
-		if e != nil || !strings.Contains(strings.ToLower(strings.ReplaceAll(string(b), " ", "")), hash) {
+		if remoteHash() != hash {
 			return nil, errors.New("remote checksum mismatch")
 		}
 		if platform == "linux" {
@@ -140,6 +147,9 @@ func remote(q Request) (any, error) {
 			}
 		}
 	}
+	// Compare on the Plug side, including for peers predating build checks.
+	checkBuild := q.CheckBuild && q.Command == "status"
+	q.CheckBuild = false
 	payload, _ := json.Marshal(q)
 	out, e := call(payload, binary, "rpc-peer")
 	if e != nil {
@@ -154,6 +164,13 @@ func remote(q Request) (any, error) {
 	}
 	if !json.Valid(out) {
 		return nil, errors.New("incomplete response. Refresh and check history before retrying")
+	}
+	if checkBuild {
+		var status map[string]json.RawMessage
+		if json.Unmarshal(out, &status) == nil && status["installation"] != nil {
+			status["buildStatus"], _ = json.Marshal(buildStatus(platform, remoteHash()))
+			return status, nil
+		}
 	}
 	return json.RawMessage(out), nil
 }

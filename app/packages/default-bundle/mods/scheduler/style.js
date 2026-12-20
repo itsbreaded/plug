@@ -33,7 +33,8 @@ export const style = `
   .sc-job small, .sc-muted { font-size:11px; color:var(--plug-muted); overflow-wrap:anywhere; }
   .sc-status { color:var(--plug-accent); font-size:11px; font-weight:600; }
   .sc-status::first-letter { text-transform:uppercase; }
-  .sc-status[data-state=succeeded] { color:var(--plug-success,var(--plug-accent)); }
+  .sc-build { color:var(--plug-muted); }
+  .sc-build[data-build=current], .sc-status[data-state=succeeded] { color:var(--plug-success,var(--plug-accent)); }
   .sc-status[data-state=paused], .sc-status[data-state=skipped] { color:var(--plug-muted); }
   summary { cursor:pointer; color:var(--plug-muted); }
   details[open] pre { margin-top:6px; }
