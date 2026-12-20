@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { cpSync, renameSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-recovery-list' });
@@ -63,7 +63,26 @@ if (unreadable) damageFixture();
 await startIsolatedCore(run);
 let host;
 try {
-  host = await launchApp(run);
+  const pathKey = Object.keys(run.env).find(key => key.toUpperCase() === 'PATH');
+  const command = agent => join(run.workDir, agent + (windows ? '.cmd' : ''));
+  const stub = agent => writeFileSync(command(agent), windows ? '@exit /b 1' : '#!/bin/sh\nexit 1', {mode:0o755});
+  stub('codex');
+  stub('pi');
+  const { installedAgents } = await import('../packages/default-bundle/mods/session-restoration/integrations.cjs');
+  const otherDirs = run.env[pathKey].split(delimiter).filter(dir => !installedAgents(dir).length);
+  if (windows) {
+    mkdirSync(run.env.CLAUDE_CONFIG_DIR, {recursive:true});
+    writeFileSync(join(run.env.CLAUDE_CONFIG_DIR,'settings.json'), '{"hooks":{}}');
+  }
+  if (windows) {
+    const folder = join(run.env.HERMES_HOME, 'profiles', 'work');
+    mkdirSync(folder, {recursive:true});
+    writeFileSync(join(folder, 'config.yaml'), [
+      '# unrelated settings', 'model: sample', 'hooks:', '  on_session_start:',
+      '    - command: echo keep', '    - command: \'"C:/old/plug.exe" recovery capture hermes:work\'',
+    ].join('\n'));
+  }
+  host = await launchApp({...run, env:{...run.env,[pathKey]:[run.workDir,...otherDirs].join(delimiter)}});
   const { cdp } = host;
   console.log(run.screensDir);
   const ev = code => cdp.evaluate(code);
@@ -134,15 +153,18 @@ try {
   const gear = "$('[data-plugin-id=session-restoration] .plug-plugin-gear')";
   const codex = "$('[data-setting-key=codex] input')";
   for (const enabled of [false, true]) {
+    if (enabled) stub('claude');
     await cdp.waitFor('!!' + gear);
     await ev(gear + '.click()');
     await cdp.waitFor('!!' + codex);
     assert.equal(await ev(codex + '.checked'), !enabled);
     await ev(codex + '.click()');
     await cdp.waitFor(codex + '.checked === ' + enabled);
-    assert.equal(await ev("$('[data-setting-key=claude] input').checked"), true);
+    assert.equal(await ev("!!$('[data-setting-key=claude] input')?.checked"), enabled);
+    assert.equal(await ev("!!$('[data-setting-key=hermes],[data-setting-key=omp]')"), false);
+    assert.equal(await ev("$('[data-setting-key=pi] input').checked"), true);
     if (process.platform === 'win32') assert.ok(await ev("!!$('[data-recovery-kit] summary')"), await ev("document.body.innerText.slice(-650)"));
-    for (const agent of ['codex','claude','hermes']) {
+    for (const agent of enabled ? ['codex','claude'] : ['codex']) {
       assert.ok(await ev(`$('[data-setting-key="${agent}"]').innerText.includes('select the conversation manually')`));
     }
     if (windows && enabled) {
@@ -162,9 +184,26 @@ try {
         await sleep(150);
         await cdp.screenshot(join(run.screensDir,'hooks-'+width+'.png'));
       }
+      const leftover = "$('[data-recovery-unit=\"hermes:work\"]')";
+      assert.equal(await ev(leftover + ".querySelector('button').textContent"), 'Remove');
+      assert.equal(await ev(leftover + ".querySelectorAll('button').length"), 1);
+      await ev(leftover + ".querySelector('button').click()");
+      await click('Confirm remove');
+      await cdp.waitFor('!' + leftover);
+      const cleaned = readFileSync(join(run.env.HERMES_HOME, 'profiles', 'work', 'config.yaml'), 'utf8');
+      assert.match(cleaned, /# unrelated settings/);
+      assert.match(cleaned, /model: sample/);
+      assert.match(cleaned, /echo keep/);
+      assert.doesNotMatch(cleaned, /plug\.exe/);
       for (const id of ['codex','claude','shell:ps5','shell:ps7']) {
         const row = `$('[data-recovery-unit="${id}"]')`;
         for (const action of ['Install','Remove']) {
+          if (id === 'claude' && action === 'Remove') {
+            renameSync(command('claude'), command('claude')+'.disabled');
+            await click('Refresh');
+            await cdp.waitFor(row + ".innerText.includes('Leftover hook') && !$('[data-setting-key=claude]')");
+            assert.equal(await ev(row + ".querySelectorAll('button').length"), 1);
+          }
           await cdp.waitFor(row + "?.querySelector('button')?.textContent === '" + action + "'");
           await ev(row + ".querySelector('button').click()");
           await cdp.waitFor(row + ".innerText.includes('Confirm')");
@@ -173,6 +212,7 @@ try {
           if (action === 'Install') assert.ok(review.includes('plug.exe recovery'), review);
           await click('Confirm ' + action.toLowerCase());
           await cdp.waitFor("$('[data-recovery-kit] [role=status]')?.innerText.startsWith('Verified')", {timeoutMs:30000});
+          if (id === 'claude' && action === 'Remove') assert.equal(await ev('!!' + row), false);
         }
       }
     }

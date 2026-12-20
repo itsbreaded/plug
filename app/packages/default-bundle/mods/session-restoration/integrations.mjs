@@ -2,6 +2,7 @@ import { forms } from './generated/bundled-ui.js';
 
 export function actions(unit, enabled) {
   if (!unit.revision || !unit.target) return [];
+  if (unit.removeOnly) enabled = false;
   if (unit.state === 'missing') return enabled ? ['Install'] : [];
   if (unit.state === 'installed') return ['Remove'];
   return unit.state === 'partial' ? (enabled ? ['Repair','Remove'] : ['Remove']) : [];
@@ -12,6 +13,10 @@ async function run(ctx, ...args) {
   const result = await ctx.host.run('@plug/cli', ['recovery', ...args], undefined, 60000);
   if (result.code !== 0) throw Error('Could not verify the configuration. Refresh and check the target file.');
   return result.stdout;
+}
+
+export async function discover(ctx) {
+  return JSON.parse(await run(ctx, 'agents'));
 }
 
 function enabledFor(ctx, id) {
@@ -28,7 +33,7 @@ export async function update(ctx, change) {
   return JSON.parse(await run(ctx, 'status'));
 }
 
-export function Integrations({ ctx }) {
+export function Integrations({ ctx, onAgents }) {
   const { html, React } = ctx;
   const { Button } = forms(React);
   const [status, setStatus] = React.useState(null);
@@ -41,7 +46,9 @@ export function Integrations({ ctx }) {
     setMessage('');
     setReview(null);
     try {
-      setStatus(await update(ctx, change));
+      const next = await update(ctx, change);
+      setStatus(next);
+      onAgents(next.agents);
       if (change) setMessage('Verified. Changes apply to new shells and sessions.');
     } catch (error) {
       setStatus(null);
@@ -58,8 +65,9 @@ export function Integrations({ ctx }) {
       Avoid running two recovery tools together.</p>
     <${Button} variant="small" disabled=${busy} onClick=${() => perform(null)}>${status ? 'Refresh' : 'Check integrations'}<//>
     ${(busy || message) && html`<p role="status">${busy ? 'Checking integrations…' : message}</p>`}
+    ${status?.units.length === 0 && html`<p>No supported agents or Plug hooks found.</p>`}
     ${status?.units.map(unit => html`<div data-recovery-unit=${unit.id} key=${unit.id} style=${{marginTop:12}}>
-      <div className="plug-form-row"><strong>${unit.label}</strong> ${unit.state}
+      <div className="plug-form-row"><strong>${unit.label}</strong> ${unit.removeOnly ? 'Leftover hook' : unit.state === 'missing' ? 'Integration not installed' : unit.state}
         ${actions(unit, enabledFor(ctx, unit.id)).map(action => html`
           <${Button} key=${action} variant="small" disabled=${busy}
             onClick=${() => setReview({ unit, action })}>${action}<//>`)}

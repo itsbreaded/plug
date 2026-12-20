@@ -42,6 +42,8 @@ it('offers changes only to reviewed configurations and allows removal after opt-
   for (const state of ['unreadable','conflict']) expect(actions({ ...unit, state }, true)).toEqual([]);
   expect(actions({ ...unit, state:'partial' }, true)).toEqual(['Repair','Remove']);
   expect(actions({ ...unit, state:'installed' }, false)).toEqual(['Remove']);
+  expect(actions({ ...unit, state:'partial', removeOnly:true }, true)).toEqual(['Remove']);
+  expect(actions({ ...unit, removeOnly:true }, true)).toEqual([]);
   const run = vi.fn(async () => ({ code:1 }));
   const ctx = { signal:new AbortController().signal, getSetting:()=>true, host:{run} };
   await expect(update(ctx, { unit, action:'Install' })).rejects.toThrow(/Refresh/);
@@ -101,7 +103,6 @@ it.each([
   ['hermes', 'hermes-agent'], ['omp', 'oh-my-pi'], ['other', 'private-name'],
 ])('allows independent recovery opt-out for %s', async (key, app) => {
   const { world, terminal, history, update } = fixture();
-  expect(plugin.settings).toContainEqual(expect.objectContaining({ key, default: true }));
   terminal.status = { app };
   update();
   const disabled = new Set([key]);

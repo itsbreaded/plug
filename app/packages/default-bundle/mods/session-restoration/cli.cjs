@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
-const { agentTargets, targets, inspect, configure, read, replace, profileName } = require('./integrations.cjs');
+const { installedAgents, availableTargets, agentTargets, targets, inspect, configure, read, replace, profileName } = require('./integrations.cjs');
 
 const env = process.env;
 const options = { encoding:'utf8', windowsHide:true, timeout:4000, stdio:['ignore','pipe','pipe'] };
@@ -75,7 +75,7 @@ async function resume() {
   const record = JSON.parse(text);
   if (record.key !== key || record.pid === pane.pid || !path.isAbsolute(record.cwd) || !fs.statSync(record.cwd).isDirectory()) return;
   const args = resumeArgs(record);
-  if (!args) return;
+  if (!args || !installedAgents().includes(args[0])) return;
   const target = (record.id.startsWith('hermes:') ? targets() : agentTargets()).find(([id]) => id === record.id);
   if (!target || inspect(target).unit.state !== 'installed') return;
   // Claim this shell before waiting so a second profile load cannot undo Esc.
@@ -96,6 +96,7 @@ async function resume() {
 
 async function main([action = 'status', id, revision]) {
   try {
+    if (action === 'agents') return console.log(JSON.stringify(installedAgents()));
     if (process.platform !== 'win32') throw Error('Experimental recovery currently requires Windows.');
     if (action === 'capture') {
       if (env.HC_TERMINAL_ID && !process.stdin.isTTY) capture(id, JSON.parse(fs.readFileSync(0,'utf8')), terminal());
@@ -103,9 +104,10 @@ async function main([action = 'status', id, revision]) {
       if (inspect(agentTargets()[0]).unit.state === 'installed' && terminal()?.pane.pid === process.ppid) console.log('enabled');
     } else if (action === 'resume') await resume();
     else if (action === 'status') {
-      console.log(JSON.stringify({ cli:process.execPath, units:targets().map(row => inspect(row).unit) }));
+      const agents = installedAgents();
+      console.log(JSON.stringify({ cli:process.execPath, agents, units:availableTargets(agents).map(target => target.unit) }));
     } else if (['install','repair','remove'].includes(action)) configure(action, id, revision);
-    else throw Error('Usage: plug recovery status | install|repair|remove <unit> <revision>');
+    else throw Error('Usage: plug recovery agents | status | install|repair|remove <unit> <revision>');
   } catch (error) {
     // A global hook must never block a harness or leak input on failure.
     if (action === 'capture' || action === 'pane-codex') return;

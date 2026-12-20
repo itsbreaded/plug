@@ -1,5 +1,5 @@
-import { formCss } from './generated/bundled-ui.js';
-import { Integrations } from './integrations.mjs';
+import { formCss, forms } from './generated/bundled-ui.js';
+import { discover, Integrations } from './integrations.mjs';
 import { RecoveryList } from './recovery-list.mjs';
 
 // Only remember where an agent reported. These observations never authorize a
@@ -266,28 +266,41 @@ function RecoveryPanel({ ctx, dismiss }) {
 }
 
 function RecoverySettings({ ctx }) {
+  const { SettingsRow } = forms(ctx.React);
+  const [installed, setInstalled] = ctx.React.useState(null);
+  ctx.React.useEffect(() => {
+    let active = true;
+    discover(ctx).then(ids => { if (active) setInstalled(ids); }, () => { if (active) setInstalled(false); });
+    return () => { active = false; };
+  }, [ctx]);
   const settings = [...disabledAgents(ctx)].join(',');
   // Apply changes even when no new terminal snapshot arrives.
   ctx.React.useEffect(() => observations.get(ctx)?.refresh(), [ctx, settings]);
   return ctx.html`<div data-recovery-panel="">
     <style>${styles}</style>
+    ${installed === null && ctx.html`<div className="plug-settings-pad plug-hint">Checking local agents…</div>`}
+    ${installed === false && ctx.html`<div role="status">Could not check local agents. Reopen settings to retry.</div>`}
+    ${[...agents].filter(([key]) => key === 'other' || (installed && installed.includes(key))).map(([key, label]) =>
+      ctx.html`<${SettingsRow} key=${key} data-setting-key=${key}>
+        <span>${label}<span className="plug-hint" style=${{display:'block'}}>
+          ${key === 'pi' || key === 'omp' ? 'Registered conversations can resume through herdr-core.'
+            : key === 'other' ? 'Automatic resume depends on the agent.'
+            : 'You may need to select the conversation manually.'}
+        </span></span>
+        <input type="checkbox" checked=${ctx.getSetting(key, true)}
+          onChange=${event => ctx.setSetting(key, event.currentTarget.checked)} />
+      <//>`)}
     <div className="plug-settings-pad plug-hint">
       <strong style=${{color:'var(--plug-foreground)'}}>A restored terminal may open at a shell prompt.</strong>
-      <p>Plug cannot verify full conversation recovery on remote machines.</p>
+      <p>Only local commands found on PATH have individual switches. Plug cannot verify full conversation recovery on remote machines.</p>
       <p>These switches control recovery hints. Turning one off clears its hints. Native recovery and installed hooks remain active.</p>
-      ${navigator.platform.startsWith('Win') && ctx.html`<${Integrations} ctx=${ctx} />`}
+      ${navigator.platform.startsWith('Win') && ctx.html`<${Integrations} ctx=${ctx} onAgents=${setInstalled} />`}
     </div>
   </div>`;
 }
 
 export default {
   start,
-  settings: [...agents].map(([key, label]) => ({
-    key, label, type: 'boolean', default: true,
-    description: key === 'pi' || key === 'omp' ? 'Registered conversations can resume through herdr-core.'
-      : key === 'other' ? 'Automatic resume depends on the agent.'
-      : 'You may need to select the conversation manually.',
-  })),
   panels: {
     guidance: {
       slot: 'settings.plugin',

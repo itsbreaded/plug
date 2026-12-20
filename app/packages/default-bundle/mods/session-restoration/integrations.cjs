@@ -58,6 +58,11 @@ function shellEdit(text) {
   return { state: !block ? 'missing' : block === loader() ? 'installed' : 'partial', add, remove:base };
 }
 
+function isPlugHook(item, id) {
+  return typeof item.command === 'string' && item.command.endsWith('" recovery capture ' + id) &&
+    /^".*[\\/]plug\.exe" recovery capture /i.test(item.command);
+}
+
 function agentEdit(id, data) {
   if (!plain(data)) throw Error('Invalid configuration');
   const hermes = id.startsWith('hermes:');
@@ -82,8 +87,7 @@ function agentEdit(id, data) {
       if (!Array.isArray(items)) throw Error('Invalid hook group');
       const others = items.filter(item => {
         if (!plain(item)) throw Error('Invalid hook');
-        if (typeof item.command !== 'string' || !item.command.endsWith('" recovery capture ' + id) ||
-            !/^".*[\\/]plug\.exe" recovery capture /i.test(item.command)) return true;
+        if (!isPlugHook(item, id)) return true;
         found = true;
         count++;
         if (group.matcher || Object.keys(entry).some(key => item[key] !== entry[key])) complete = false;
@@ -103,6 +107,21 @@ function hermes(profile, ...args) {
   return execFileSync('hermes.exe', [...(profile ? ['-p', profile] : []), 'config', ...args], options).trim();
 }
 
+// Inspect PATH without launching agents, loading a shell profile or trusting config folders.
+function installedAgents(search = env.PATH ?? '') {
+  const windows = process.platform === 'win32';
+  const dirs = search.split(path.delimiter).map(dir => dir.replace(/^"|"$/g, '')).filter(path.isAbsolute);
+  const extensions = windows ? ['.exe', '.cmd', '.bat', '.com'] : [''];
+  return ['codex','claude','pi','omp','hermes'].filter(name => dirs.some(dir => extensions.some(ext => {
+    const file = path.join(dir, name + ext);
+    try {
+      if (!fs.statSync(file, {throwIfNoEntry:false})?.isFile()) return false;
+      if (!windows) fs.accessSync(file, fs.constants.X_OK);
+      return true;
+    } catch { return false; }
+  })));
+}
+
 function agentTargets() {
   const home = env.USERPROFILE;
   return [
@@ -111,7 +130,7 @@ function agentTargets() {
   ];
 }
 
-function targets() {
+function targets(agents = installedAgents()) {
   const docs = env.PLUG_RECOVERY_DOCUMENTS || execFileSync('powershell.exe',
     ['-NoProfile','-NonInteractive','-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Environment]::GetFolderPath("MyDocuments")'], options).trim();
   if (!path.isAbsolute(docs)) throw Error('Cannot locate Documents');
@@ -120,13 +139,14 @@ function targets() {
     ['shell:ps5','Windows PowerShell',path.join(docs,'WindowsPowerShell','Microsoft.PowerShell_profile.ps1')],
     ['shell:ps7','PowerShell 7',path.join(docs,'PowerShell','Microsoft.PowerShell_profile.ps1')],
   ];
+  const offline = !agents.includes('hermes');
   try {
-    const config = hermes('', 'path');
-    units.push(['hermes:default','Hermes',config,'']);
+    const config = offline ? path.join(env.HERMES_HOME || path.join(env.USERPROFILE,'.hermes'), 'config.yaml') : hermes('', 'path');
+    units.push(['hermes:default','Hermes',config,offline ? null : '']);
     const root = path.join(path.dirname(config),'profiles');
     if (fs.existsSync(root)) for (const dir of fs.readdirSync(root, {withFileTypes:true})) {
       if (dir.isDirectory() && profileName.test(dir.name) && dir.name.toLowerCase() !== 'default')
-        units.push(['hermes:' + dir.name, 'Hermes · ' + dir.name, hermes(dir.name,'path'), dir.name]);
+        units.push(['hermes:' + dir.name, 'Hermes · ' + dir.name, offline ? path.join(root,dir.name,'config.yaml') : hermes(dir.name,'path'), offline ? null : dir.name]);
     }
   } catch { /* Hermes is optional. */ }
   return units;
@@ -141,31 +161,66 @@ function inspect([id,label,target,profile]) {
     if (text.includes('\uFFFD') || text.includes('\0')) throw Error();
     const shell = id.startsWith('shell:');
     const bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
-    const data = profile !== undefined ? JSON.parse(hermes(profile,'get','hooks','--json') || '{}') :
+    // Without Hermes, only remove known Plug registrations from existing profiles.
+    let document;
+    if (profile === null) {
+      if (!text.includes('recovery capture ' + id)) return { unit:{ ...unit, state:'missing' } };
+      document = require('./generated/yaml.cjs').parseDocument(text);
+      if (document.errors.length || document.warnings.length) throw Error('Invalid profile');
+    }
+    const data = document ? document.toJS({maxAliasCount:0}).hooks :
+      profile !== undefined ? JSON.parse(hermes(profile,'get','hooks','--json') || '{}') :
       !shell && raw !== null ? JSON.parse(text.slice(bom.length)) : {};
     const edit = shell ? shellEdit(text) : agentEdit(id, data);
-    unit.revision = digest(JSON.stringify([target, raw, data, cli]));
+    unit.revision = digest(JSON.stringify([target, raw, data, cli, profile]));
     unit.state = edit.state;
     if (/session[-_ ]?resume/i.test(text) && unit.state === 'missing') unit.state = 'conflict';
     return { unit, raw, write(action) {
       const next = action === 'remove' ? edit.remove : edit.add;
-      if (profile !== undefined) hermes(profile,'set','--force','hooks', JSON.stringify(next));
+      if (document) {
+        if (action !== 'remove') throw Error('Hermes is unavailable');
+        for (const event of ['on_session_start','on_session_end']) {
+          const hooks = data[event] ?? [];
+          for (let i = hooks.length - 1; i >= 0; i--) {
+            if (isPlugHook(hooks[i], id)) document.deleteIn(['hooks', event, i]);
+          }
+          if (hooks.length && !next[event]?.length) document.deleteIn(['hooks', event]);
+        }
+        replace(target, bom + document.toString());
+      } else if (profile !== undefined) hermes(profile,'set','--force','hooks', JSON.stringify(next));
       else replace(target, shell ? next : bom + JSON.stringify(next, null, 2) + '\n');
     }};
   } catch { return { unit:{ ...unit, state:'unreadable' } }; }
 }
 
+function availableTargets(agents, id) {
+  const rows = targets(agents);
+  return rows.filter(row => id === undefined || row[0] === id).map(row => {
+    const target = inspect(row);
+    const { unit } = target;
+    const available = unit.id.startsWith('shell:')
+      ? agents.some(agent => ['codex','claude','hermes'].includes(agent))
+      : agents.includes(unit.id.split(':')[0]);
+    if (!available) {
+      if (unit.state !== 'installed' && unit.state !== 'partial') return null;
+      unit.removeOnly = true;
+    }
+    return { row, ...target };
+  }).filter(Boolean);
+}
+
 function configure(action, id, revision) {
-  const row = targets().find(item => item[0] === id);
-  if (!row) throw Error('Unknown integration');
-  const { unit, raw, write } = inspect(row);
+  if (!id) throw Error('Missing integration');
+  const [target] = availableTargets(installedAgents(), id);
+  if (!target || (target.unit.removeOnly && action !== 'remove')) throw Error('Integration unavailable. Refresh before trying again.');
+  const { unit, raw, write } = target;
   const allowed = { missing:['install'], partial:['repair','remove'], installed:['remove'] };
   if (!allowed[unit.state]?.includes(action) || unit.revision !== revision || read(unit.target) !== raw)
     throw Error('Configuration changed. Refresh before trying again.');
   if (raw !== null) fs.writeFileSync(unit.target + '.plug-' + randomUUID() + '.bak', raw, {flag:'wx'});
   try {
     write(action);
-    if (inspect(row).unit.state !== (action === 'remove' ? 'missing' : 'installed')) throw Error('Verification failed');
+    if (inspect(target.row).unit.state !== (action === 'remove' ? 'missing' : 'installed')) throw Error('Verification failed');
   } catch (error) {
     if (raw === null) fs.rmSync(unit.target, {force:true});
     else if (read(unit.target) !== raw) replace(unit.target, raw);
@@ -173,4 +228,4 @@ function configure(action, id, revision) {
   }
 }
 
-module.exports = { agentTargets, targets, inspect, configure, read, replace, agentEdit, shellEdit, profileName };
+module.exports = { installedAgents, availableTargets, agentTargets, targets, inspect, configure, read, replace, agentEdit, shellEdit, profileName };

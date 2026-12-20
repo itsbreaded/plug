@@ -314,3 +314,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-308 | 2026-12-20 | Default From to Working Tree in [Files & Git Compare](README.md#branch-operations). This supersedes D-232 for the initial source. Keep HEAD available for committed branch comparisons. | Owner |
 | D-309 | 2026-12-20 | Use file terminology throughout the Files & Git Markdown viewer. The empty picker reads “Choose a file”. | Owner |
 | D-310 | 2026-12-20 | Shorten the GitHub README and replace the whole gallery with fresh workspace, Files & Git and advanced theme captures using the After Hours preset. | Owner |
+| D-311 | 2026-12-20 | Session Restoration shows only installed local harnesses. Keep leftover Plug recovery hooks accessible for removal after uninstall. | Owner |
