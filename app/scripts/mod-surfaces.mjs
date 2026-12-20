@@ -230,6 +230,14 @@ try {
     return {...await reading, ...await child.completed};
   })()`);
   assert.deepEqual(echo, { stdout: 600004, stderr: 'stderr', code: 0, signal: null });
+  const cancelled = await evaluate(`(async () => {
+    const child = await window.fixture.host.spawn(${JSON.stringify(process.execPath)}, ['-e', 'setInterval(()=>{},1000)']);
+    const pending = Promise.allSettled([child.output[Symbol.asyncIterator]().next(), child.completed]);
+    await child.cancel();
+    return (await pending).map(result => result.status === 'rejected' && result.reason.message);
+  })()`);
+  for (const message of cancelled) assert.match(message, /Plugin process cancelled/);
+  assert.deepEqual(await evaluate("window.plug.creditStream('peer/t-retired', 31, 3)"), { ok: true });
   const childPid = await evaluate(`(async () => {
     const child = await window.fixture.host.spawn(${JSON.stringify(process.execPath)}, ['-e', 'console.log(process.pid); setInterval(()=>{},1000)']);
     window.child = child;
@@ -258,6 +266,7 @@ try {
   assert.throws(() => process.kill(childPid, 0), { code: 'ESRCH' });
 
   await host.close();
+  assert.doesNotMatch(host.getOutput().err, /Error occurred in handler for 'plug:(plugin-process|terminal:credit)'/);
   if (process.platform === 'win32') {
     for (const file of fs.readdirSync(run.appHome, { recursive: true })) {
       if (!/^(logs|secrets-v1)[\\/]|^settings\.json$/.test(file)) continue;

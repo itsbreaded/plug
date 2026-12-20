@@ -1344,10 +1344,7 @@ export class TerminalManager {
         try {
           await window.plug.creditStream(record.address, stream.channel, data.byteLength);
         } catch (e) {
-          // Stream may have closed between write and credit; dropping credit is safe.
-          if (!/not attached|not connected/i.test(e instanceof Error ? e.message : String(e))) {
-            console.error('[plug] credit failed', e);
-          }
+          console.error('[plug] credit failed', e);
         }
       })
       .catch((e) => {

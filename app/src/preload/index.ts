@@ -81,7 +81,11 @@ const api: PlugBridge = {
   },
   hostCall: (id, operation) => ipcRenderer.invoke('plug:host', id, operation),
   hostCancel: (id) => ipcRenderer.send('plug:host:cancel', id),
-  pluginProcess: (instance, handle, request) => ipcRenderer.invoke('plug:plugin-process', instance, handle, request),
+  pluginProcess: async (instance, handle, request) => {
+    const result = await ipcRenderer.invoke('plug:plugin-process', instance, handle, request);
+    if (result?.cancelled) throw new Error('Plugin process cancelled');
+    return result;
+  },
   pluginSecret: (id, request) => ipcRenderer.invoke('plug:plugin-secret', id, request),
   providerChanged: (owner, commands) => ipcRenderer.send('plug:provider-changed', owner, commands),
   pluginDiagnostic: (record) => ipcRenderer.send('plug:plugin-diagnostic', record),

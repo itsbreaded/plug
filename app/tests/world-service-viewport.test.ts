@@ -326,12 +326,16 @@ describe('stream credit accounting', () => {
     expect(stream.pendingBytes).toBe(750);
     expect(client.credit).toHaveBeenCalledWith(21, 150);
     service.credit('m/t5', 99, 50);
+    client.isConnected = false;
+    service.credit('m/t5', 21, 50);
+    client.isConnected = true;
+    expect(client.credit).toHaveBeenCalledTimes(1);
     expect(stream.pendingBytes).toBe(750);
     expect(() => service.credit('m/t5', 21, 1000)).toThrow('exceeds pending consumed backlog');
   });
 
-  it('tags stream-data with its channel and emits the channel on close', () => {
-    const { internals, client } = createService();
+  it('tags data and close with the channel and ignores credit arriving after close', () => {
+    const { service, internals, client } = createService();
     internals.streams.set('m/t6', {
       address: 'm/t6',
       channel: 31,
@@ -354,6 +358,7 @@ describe('stream credit accounting', () => {
     expect(data[0]).toMatchObject({ address: 'm/t6', channel: 31 });
     expect(data[0]?.data).toEqual(Buffer.from('abc'));
     expect(closed[0]).toMatchObject({ address: 'm/t6', channel: 31, reason: 'closed' });
+    service.credit('m/t6', 31, 3);
     expect(client.credit).not.toHaveBeenCalled();
   });
 });

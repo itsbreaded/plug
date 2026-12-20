@@ -9,6 +9,8 @@ import type { HostOperation, ProcessRequest } from '../shared/bridge';
 const maxBytes = 8 * 1024 * 1024;
 const outputWatermark = 256 * 1024;
 
+export class PluginProcessCancelled extends Error {}
+
 export class PluginProcessHost {
   private readonly child;
   private readonly queue: PluginProcessChunk[] = [];
@@ -90,7 +92,7 @@ export class PluginProcessHost {
   }
 
   private ensureActive(): void {
-    if (this.cancelled) throw new Error('Plugin process cancelled');
+    if (this.cancelled) throw new PluginProcessCancelled('Plugin process cancelled');
     if (this.failure) throw this.failure;
   }
 
@@ -106,7 +108,8 @@ export class PluginProcessHost {
         const done = (error?: Error | null) => {
           stdin.off('close', closed);
           stdin.off('error', done);
-          if (error) reject(new Error('Plugin process stdin failed'));
+          if (this.cancelled) reject(new PluginProcessCancelled('Plugin process cancelled'));
+          else if (error) reject(new Error('Plugin process stdin failed'));
           else resolve();
         };
         const closed = () => done(new Error('Plugin process stdin closed'));

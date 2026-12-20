@@ -2398,12 +2398,9 @@ export class WorldService extends EventEmitter {
 
   credit(address: string, channel: number, bytes: number): void {
     const stream = this.streams.get(address);
-    if (!stream) throw new Error(`terminal is not attached: ${address}`);
-    // A late acknowledgement from an old channel must never consume the
-    // replacement stream's backlog or forward credit to its channel.
-    if (stream.channel !== channel) return;
     const client = this.client;
-    if (!client?.isConnected) throw new Error('core not connected');
+    // A frame can finish painting after its stream closed or was replaced.
+    if (!stream || stream.channel !== channel || !client?.isConnected) return;
     const n = Math.trunc(Number(bytes));
     if (!Number.isInteger(n) || n <= 0) throw new RangeError('credit bytes must be a positive integer');
     if (n > stream.pendingBytes) {

@@ -27,7 +27,7 @@ import type { DiagnosticsSnapshot, PluginDiagnostic, ProcessRequest, SecretReque
 import { createAppUpdates } from './app-updater';
 import type { RpcErrorPayload } from './core-client';
 import { getEnv, type IsolationManifest, verifyIsolation } from './isolation';
-import { invokeHost, PluginProcessHost } from './plugin-host';
+import { invokeHost, PluginProcessCancelled, PluginProcessHost } from './plugin-host';
 import { PluginSecretsStore, waitForWindowsCredentialKey } from './plugin-secrets';
 import { ModsService } from './mods-service';
 import { AppStorage } from './storage';
@@ -749,6 +749,10 @@ async function bootstrap(): Promise<void> {
             return;
           default: throw new Error('Unknown plugin process operation');
         }
+      } catch (error) {
+        // Electron logs rejected handlers before the caller can handle cancellation.
+        if (error instanceof PluginProcessCancelled) return { cancelled: true };
+        throw error;
       } finally {
         if (process.readFinished && process.completionRequested) processes.delete(handle);
       }
