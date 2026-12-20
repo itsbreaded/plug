@@ -91,3 +91,21 @@ func retireStage(root string) {
 		}
 	}
 }
+
+var (
+	interruptTime = windows.NewLazySystemDLL("kernelbase.dll").NewProc("QueryInterruptTimePrecise")
+	awakeTime     = windows.NewLazySystemDLL("kernelbase.dll").NewProc("QueryUnbiasedInterruptTimePrecise")
+)
+
+func uptime(includeSleep bool) (time.Duration, bool) {
+	proc := awakeTime
+	if includeSleep {
+		proc = interruptTime
+	}
+	if proc.Find() != nil {
+		return 0, false
+	}
+	var ticks uint64
+	proc.Call(uintptr(unsafe.Pointer(&ticks)))
+	return time.Duration(ticks) * 100 * time.Nanosecond, true
+}

@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func executable(p string) (string, error) { return exec.LookPath(p) }
@@ -20,3 +22,13 @@ func signalStop() os.Signal                      { return syscall.SIGTERM }
 func retireStage(string)                         {}
 func panelService(s Store, q Request) (M, error) { return s.dispatch(q, true) }
 func localService(Store, []string) (M, error)    { return nil, syscall.ENOSYS }
+
+func uptime(includeSleep bool) (time.Duration, bool) {
+	clock := int32(unix.CLOCK_MONOTONIC)
+	if includeSleep {
+		clock = unix.CLOCK_BOOTTIME
+	}
+	var ts unix.Timespec
+	err := unix.ClockGettime(clock, &ts)
+	return time.Duration(ts.Nano()), err == nil
+}

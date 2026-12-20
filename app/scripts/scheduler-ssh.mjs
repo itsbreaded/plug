@@ -81,16 +81,21 @@ try{
   const promptFile=root+'/Review notes.md';
   hc(['file','write','--on','peer',promptFile],'Review the report.');
   hc(['file','write','--on','peer',script],"require('fs').appendFileSync('proof','ran');console.log('success')");
-  const job={version:1,id:'ssh',enabled:true,cwd:home,schedule:{at:new Date(Date.now()+6000).toISOString()},
+  const job={version:1,id:'ssh',enabled:true,cwd:home,schedule:{at:new Date(Date.now()+10000).toISOString()},
     action:{type:'script',interpreter:'/usr/bin/node',file:'scripts/record.js'}};
   const result=rpc('apply',{installation,revision:'-',text:JSON.stringify(job)});
   assert.equal(result.id,job.id);
   hc(['machine','rm','peer']);
-  await sleep(7000);
-  assert.equal(ssh('cat '+home+'/proof'),'ran');
+  // Delay only the isolated worker past the old five-second cutoff.
+  ssh('flock -x '+root+'/state.lock sleep 17');
+  assert.equal(ssh('timeout 12 sh -c "until test -s '+home+'/proof; do sleep 0.2; done" && cat '+home+'/proof'),'ran');
   await connect();
   const record=rpc('history',{installation}).runs[0];
   assert.equal(record.state,'succeeded');
+  assert.equal(record.trigger,'schedule');
+  const lateness=Date.parse(record.start)-Date.parse(record.due);
+  assert.ok(lateness>5000,'expected a delayed start, got '+lateness+' ms');
+  console.log('Late start in milliseconds',lateness);
   assert.match(rpc('logs',{installation,id:record.id}).text,/success/);
   ssh('systemctl --user restart '+session+'.service');
   await sleep(500);

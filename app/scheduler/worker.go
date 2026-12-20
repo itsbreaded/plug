@@ -17,10 +17,11 @@ type task struct {
 }
 type worker struct {
 	Store
-	active  map[string]task
-	results chan Record
-	sweep   time.Time
-	started bool
+	active   map[string]task
+	results  chan Record
+	sweep    time.Time
+	previous time.Time
+	sleep    sleepSample
 }
 
 func (s Store) serve(ctx context.Context) error {
@@ -57,7 +58,7 @@ func (s Store) serve(ctx context.Context) error {
 	ready := false
 	var result *Record
 	for {
-		delay, e := w.tick(ctx, time.Now().UTC(), result)
+		deadline, e := w.tick(ctx, time.Now, result)
 		if e != nil {
 			return e
 		}
@@ -71,7 +72,9 @@ func (s Store) serve(ctx context.Context) error {
 		if ctx.Err() != nil && len(w.active) == 0 {
 			return nil
 		}
-		timer := time.NewTimer(delay)
+		// The delay is relative to the scan time. Lock contention and disk
+		// writes must not push the next deadline further into the future.
+		timer := time.NewTimer(time.Until(deadline))
 	wait:
 		for {
 			select {
@@ -98,10 +101,45 @@ func (s Store) serve(ctx context.Context) error {
 	}
 }
 
-func (w *worker) tick(ctx context.Context, now time.Time, result *Record) (time.Duration, error) {
+// Bracket the time spent asleep since boot. Subtracting two OS counters
+// avoids treating a busy host, a delayed timer or a wall-clock change as sleep.
+type sleepSample struct {
+	lower, upper time.Duration
+	valid        bool
+}
+
+func sampleSleep() sleepSample {
+	before, ok1 := uptime(false)
+	total, ok2 := uptime(true)
+	after, ok3 := uptime(false)
+	return sleepSample{total - after, total - before, ok1 && ok2 && ok3}
+}
+
+func (w *worker) missedReason(due, now time.Time, sleep sleepSample) string {
+	if !due.Before(now) {
+		return ""
+	}
+	if w.previous.IsZero() {
+		return "Missed while worker was stopped"
+	}
+	// Only apply the policy across an observed suspend. Allow for counter
+	// precision, and don't classify work already due before this scan gap.
+	if due.After(w.previous) && sleep.valid && w.sleep.valid && sleep.lower > w.sleep.upper+time.Millisecond {
+		return "Missed while the machine was suspended"
+	}
+	return ""
+}
+
+func (w *worker) tick(ctx context.Context, clock func() time.Time, result *Record) (time.Time, error) {
+	var now time.Time
+	var sleep sleepSample
 	delay := 30 * time.Second
 	var launch []task
 	err := w.transaction(func(st *State) (bool, error) {
+		// The controller may hold state.lock across the due time.
+		// Sample after acquiring it so start times include the wait.
+		now = clock().UTC()
+		sleep = sampleSleep()
 		dirty := !st.NamedJobs
 		st.NamedJobs = true
 		if st.Installation == "" {
@@ -173,7 +211,6 @@ func (w *worker) tick(ctx context.Context, now time.Time, result *Record) (time.
 			if !c.Next.IsZero() && !c.Next.After(now) {
 				due := c.Next
 				first := due
-				missed := !w.started || now.Sub(due) > 5*time.Second
 				// Bound recovery work even after years offline.
 				if j.Schedule.Interval > 0 {
 					step := time.Duration(j.Schedule.Interval) * time.Second
@@ -192,15 +229,17 @@ func (w *worker) tick(ctx context.Context, now time.Time, result *Record) (time.
 				if first.Before(due) {
 					st.add(d, first, "schedule", "").finish("skipped", "Missed earlier occurrences before "+due.Format(time.RFC3339))
 				}
+				// Classify the latest occurrence, not the oldest one in a backlog.
+				missed := w.missedReason(due, now, sleep)
 				overlap := st.active(d.ID)
 				r := st.add(d, due, "schedule", "")
 				if overlap {
 					r.finish("skipped", "Previous run still active")
-				} else if missed {
+				} else if missed != "" {
 					if j.Missed == "latest" {
 						r.Trigger = "catch-up"
 					} else {
-						r.finish("skipped", "Missed while worker unavailable")
+						r.finish("skipped", missed)
 					}
 				}
 				c.Next = j.Schedule.next(now)
@@ -238,13 +277,13 @@ func (w *worker) tick(ctx context.Context, now time.Time, result *Record) (time.
 		for _, t := range launch {
 			t.cancel()
 		}
-		return 0, err
+		return time.Time{}, err
 	}
-	w.started = true
+	w.previous, w.sleep = now, sleep
 	for _, t := range launch {
 		w.active[t.run.ID] = t
 		go func() { w.results <- w.execute(t) }()
 	}
-	return delay, nil
+	return now.Add(delay), nil
 }
 func (s Store) notify() { _ = os.WriteFile(s.path("notify"), []byte(token()), 0600) }
