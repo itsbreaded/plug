@@ -124,6 +124,25 @@ try {
   const before = themes();
   const follow = "document.querySelector('#plug-follow-background')";
   const toggle = () => cdp.evaluate(follow+'.click()');
+  const checkThemeRow = async enabled => {
+    const row = await cdp.evaluate(`(() => {
+      const input = ${follow};
+      const row = input.closest('.plug-appearance-row');
+      const label = row.firstElementChild;
+      const center = el => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
+      return [label.textContent, input.checked, !!row.querySelector('#plug-userThemes'),
+        !!row.querySelector('[aria-label="Open themes folder"]'),
+        Math.abs(center(label) - center(input)) < 2, row.scrollWidth <= row.clientWidth];
+    })()`);
+    assert.deepEqual(row, ['Theme', enabled, !enabled, !enabled, true, true]);
+  };
+  for (const width of [1280,650]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:760,deviceScaleFactor:1,mobile:false});
+    await cdp.evaluate("document.querySelector('.plug-settings-content').scrollTop=0");
+    await sleep(150);
+    await checkThemeRow(false);
+    await cdp.screenshot(join(run.screensDir,'theme'+width+'.png'));
+  }
   assert.equal(await cdp.evaluate(follow+'.checked'),false);
   assert.equal(await cdp.evaluate("!!document.querySelector('#plug-userThemes option[value=terminal-background]')"),false);
   const fallback = await cdp.evaluate('api.getState().theme.accent');
@@ -177,6 +196,7 @@ try {
     await cdp.screenshot(join(run.screensDir,'palette'+width+'.png'));
     await cdp.evaluate("document.querySelector('.plug-settings-content').scrollTop=0");
     await sleep(200);
+    await checkThemeRow(true);
     await cdp.screenshot(join(run.screensDir,'follow'+width+'.png'));
   }
   await cdp.waitFor("api.getState().settings.terminalBackgrounds.all.kind==='image'");
@@ -188,6 +208,7 @@ try {
   await toggle();
   await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(fallback));
   await cdp.waitFor("!!document.querySelector('#plug-userThemes')");
+  await checkThemeRow(false);
   assert(await cdp.evaluate("api.getPaletteItems().some(item=>item.group==='Themes')"));
   assert.equal(await cdp.evaluate('api.getState().themeId'),original);
   assert(await cdp.evaluate('!!'+layer));

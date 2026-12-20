@@ -268,3 +268,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-263 | 2026-12-19 | Show Reset all on the [Theme hue row](experience.md#themes-and-look) in Advanced mode to reset all four advanced sliders. | Owner |
 | D-260 | 2026-12-19 | [Files & Git refresh](README.md#files--git-refresh) watches local changes automatically and adapts remote polling to agent activity. Keep the interval setting for remote use and avoid remote watcher infrastructure. | Owner |
 | D-264 | 2026-12-19 | Rename Theme hue to [Theme adjustments](experience.md#themes-and-look) for both Simple and Advanced. | Owner |
+| D-265 | 2026-12-19 | Place the [Follow background switch](experience.md#themes-and-look) on the Theme row. | Owner |

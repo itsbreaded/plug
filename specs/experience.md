@@ -114,7 +114,7 @@ Search names, terminal titles and IDs, agent labels and parent context. Show mac
 
 ## Settings
 
-**Follow terminal background (D-199, D-201).** Turn on Follow to derive colors from an image or both gradient stops. Keep Theme adjustments available and hide the Theme picker, its folder button and theme selection results in Settings search and the command palette. Plain, missing, invalid or fully transparent artwork uses the selected theme colors. Switching off restores the theme controls and colors without removing the artwork.
+**Follow terminal background (D-199, D-201, D-265).** On the Theme row, turn on Follow background to derive colors from an image or both gradient stops. Keep Theme adjustments available and hide the Theme picker, its folder button and theme selection results in Settings search and the command palette. Plain, missing, invalid or fully transparent artwork uses the selected theme colors. Switching off restores the theme controls and colors without removing the artwork.
 
 **Background choices (D-201, D-205).** Show Plain, Gradient and Image together. When a layout or theme provides artwork, also show **Layout** or **Theme** to restore that source. Plain hides inherited artwork. Without inherited artwork, Plain clears the client override. Apply and persist valid choices automatically whether Follow is on or off. Remember each type while switching between them. Only apply an image once it loads successfully. Group rapid opacity and color changes and save the last value even if Settings closes immediately.
 

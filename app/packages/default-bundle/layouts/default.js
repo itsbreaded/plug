@@ -251,6 +251,15 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-appearance-zoom .plug-btn { background:var(--plug-background); min-width:28px; height:27px; padding:0 7px; }
 .plug-appearance-zoom .plug-btn:hover { background:var(--plug-hover); }
 .plug-appearance-zoom .plug-btn:nth-child(2) { min-width:58px; }
+.plug-follow-background { display:flex; align-items:center; min-height:32px; gap:7px; margin-right:auto; white-space:nowrap; color:var(--plug-muted); cursor:pointer; }
+@container (max-width:470px) {
+  .plug-appearance-row:has(.plug-follow-background) { gap:6px; }
+  .plug-follow-background + .plug-appearance-picker { gap:4px; }
+}
+@container (max-width:390px) {
+  .plug-appearance-row:has(.plug-follow-background) { flex-wrap:wrap; gap:8px; }
+  .plug-follow-background + .plug-appearance-picker { flex-basis:100%; }
+}
 .plug-appearance-picker { display:flex; align-items:center; justify-content:flex-end; gap:8px; min-width:0; flex:1; }
 .plug-appearance-picker .plug-icon-btn { flex:none; }
 .plug-appearance-picker .plug-select { width:100%; }
@@ -1219,18 +1228,24 @@ export default function createLayout(api) {
 
   const Notifications = notificationPage(api, { Button, Select, SettingsRow });
 
-  function AppearancePicker({ label, items, selected, folder, onChange }) {
+  function AppearancePicker({ label, items, selected, folder, onChange, followBackground }) {
     const title = 'Open ' + label.toLowerCase() + 's folder';
     const id = 'plug-' + folder;
     return html`<div className="plug-appearance-row">
-      <label htmlFor=${id}>${label}</label>
-      <div className="plug-appearance-picker">
+      <label htmlFor=${followBackground ? 'plug-follow-background' : id}>${label}</label>
+      ${followBackground !== undefined && html`<label className="plug-follow-background"
+        title="Use colors from a gradient or image. Plain uses the selected theme.">
+        <input id="plug-follow-background" type="checkbox" aria-label="Follow terminal background"
+          checked=${followBackground} onChange=${e => void api.setSettings({ followTerminalBackground: e.currentTarget.checked })} />
+        Follow background
+      </label>`}
+      ${!followBackground && html`<div className="plug-appearance-picker">
         <${Button} icon variant="ghost" className="plug-icon-btn" title=${title} aria-label=${title}
           onClick=${() => void api.openFolder(folder)}><${Icon} name="folder" size=${16} /><//>
         <${Select} id=${id} value=${selected} onChange=${e => onChange(e.currentTarget.value)}>
           ${items.map(item => html`<option key=${item.id} value=${item.id}>${item.title} (${item.source})</option>`)}
         <//>
-      </div>
+      </div>`}
     </div>`;
   }
 
@@ -3622,15 +3637,9 @@ export default function createLayout(api) {
                       <option value="shown">Shown</option><option value="folded">Folded</option>
                     <//>
                   <//>
-                  <${SettingsRow}>
-                    <span>Follow terminal background
-                      <span className="plug-hint" style=${{display:'block'}}>Use colors from a gradient or image. Plain uses the selected theme.</span>
-                    </span>
-                    <input id="plug-follow-background" type="checkbox" checked=${!!settings.followTerminalBackground}
-                      onChange=${e => void api.setSettings({ followTerminalBackground: e.currentTarget.checked })} />
-                  <//>
-                  ${!settings.followTerminalBackground && html`<${AppearancePicker} label="Theme" items=${themes} selected=${state.themeId || settings.theme}
-                    folder="userThemes" onChange=${theme => void api.setSettings({ theme })} />`}
+                  <${AppearancePicker} label="Theme" items=${themes} selected=${state.themeId || settings.theme}
+                    folder="userThemes" followBackground=${!!settings.followTerminalBackground}
+                    onChange=${theme => void api.setSettings({ theme })} />
                   <${ThemeHue} adjustments=${state.themeAdjustments} value=${state.themeHue ?? 0} disabled=${state.themeId === 'kernel-fallback'} />
                 </div>
               </section>
