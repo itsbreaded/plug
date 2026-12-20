@@ -23,9 +23,6 @@ ${notificationCss}
 }
 .plug-rail { display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 0; width:100%; }
 .plug-space-list { display:flex; flex-direction:column; gap:2px; }
-.plug-space { display:flex; align-items:center; gap:6px; padding:6px 6px 6px 8px; border-radius:6px; border:1px solid transparent; cursor:pointer; min-width:0; }
-.plug-space:hover { background:var(--plug-hover); }
-.plug-space.active { background:var(--plug-selected); border-color:color-mix(in srgb, var(--plug-accent) 45%, transparent); }
 .plug-space-name { font-size:12px; font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .plug-space-inline { display:contents; }
 .plug-space-badge { order:1; margin-left:auto; flex:none; font:inherit; font-size:9.5px; line-height:15px; min-width:0; max-width:min(112px, 50%); padding:2px 5px; border:none; border-radius:4px; background:var(--plug-raised); color:var(--badge-tone, var(--plug-accent)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -421,7 +418,6 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-settings-nav-label { padding:0 14px 9px; font-size:10px; font-weight:650; letter-spacing:.11em; text-transform:uppercase; color:var(--plug-dim); }
 .plug-settings-tab { width:100%; border:none; background:transparent; color:var(--plug-muted); padding:8px 14px; cursor:pointer; font-size:12px; text-align:left; border-left:2px solid transparent; white-space:nowrap; }
 .plug-settings-tab:hover { color:var(--plug-foreground); background:var(--plug-hover); }
-.plug-settings-tab.active { color:var(--plug-foreground); background:var(--plug-selected); border-left-color:var(--plug-accent); }
 .plug-settings-main { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; }
 .plug-settings-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 18px; flex:0 0 auto; }
 .plug-settings-head-title { font-size:13px; font-weight:600; color:var(--plug-foreground); }
@@ -478,14 +474,15 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-spin { animation:plug-spin .9s linear infinite; transform-origin:50% 50%; }
 @keyframes plug-spin { to { transform:rotate(360deg); } }
 @keyframes plug-pulse { 0%,100% { opacity:.55; } 50% { opacity:1; } }
-.plug-sidebar-top { display:flex; align-items:center; gap:4px; height:38px; min-height:38px; padding:4px 5px; -webkit-app-region:no-drag; }
+.plug-sidebar-top { display:flex; height:38px; min-height:38px; -webkit-app-region:no-drag; }
 .plug-sidebar-top button { -webkit-app-region:no-drag; }
-.plug-search-bar { display:flex; align-items:center; flex:1; min-width:0; box-sizing:border-box; height:30px; padding:1px 3px 1px 1px; border-radius:7px; background:color-mix(in srgb,var(--plug-background) 65%,transparent); }
+.plug-search-bar { display:flex; align-items:center; flex:1; min-width:0; box-sizing:border-box; padding-right:8px; border-left:2px solid transparent; background:color-mix(in srgb,var(--plug-background) 65%,transparent); }
 .plug-search-bar .plug-icon-btn { flex:none; }
 .plug-icon-btn.plug-app-update { color:var(--plug-accent); }
-.plug-search-trigger { flex:1; min-width:0; display:flex; align-items:center; gap:6px; height:100%; padding:0 8px; border-radius:7px; border:0; background:transparent; color:var(--plug-dim); cursor:pointer; font-size:11px; text-align:left; }
+.plug-search-trigger { flex:1; min-width:0; display:flex; align-items:center; gap:7px; height:100%; padding:0 10px; border-radius:0; border:0; background:transparent; color:var(--plug-muted); cursor:pointer; font-size:12px; text-align:left; }
 .plug-search-logo { width:16px; height:16px; border-radius:4px; display:block; object-fit:cover; flex:none; }
-.plug-search-trigger:hover { color:var(--plug-muted); }
+.plug-search-bar:has(.plug-search-trigger:hover) { background:var(--plug-hover); }
+.plug-search-trigger:is(:hover,[aria-expanded=true]) { color:var(--plug-foreground); }
 .plug-search-trigger span { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-sidebar-panels { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
 .plug-sidebar-panel { display:flex; flex-direction:column; min-width:0; overflow:auto; scrollbar-gutter:stable; padding-left:5px; }
@@ -510,7 +507,9 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-mini-btn:disabled { opacity:.35; cursor:default; }
 .plug-machine-head .plug-status-dot { width:6px; height:6px; }
 .plug-machine-chevron { display:inline-flex; align-items:center; color:var(--plug-dim); flex:0 0 auto; }
-.plug-space { position:relative; min-height:30px; padding:4px 6px; gap:7px; user-select:none; }
+/* Extend selection to the sidebar edge while keeping content aligned with the headings. */
+.plug-space, .plug-agent-row { display:flex; align-items:center; min-height:30px; min-width:0; margin-left:-5px; padding:4px 7px 4px 10px; border:0; border-left:2px solid transparent; border-radius:0; cursor:pointer; }
+.plug-space { position:relative; padding-block:5px; gap:7px; user-select:none; }
 .plug-space[data-drop-position]::after { content:''; position:absolute; z-index:2; left:3px; right:3px; height:2px; border-radius:2px; background:var(--plug-accent); pointer-events:none; }
 .plug-space[data-drop-position="before"]::after { top:-3px; }
 .plug-space[data-drop-position="after"]::after { bottom:-3px; }
@@ -520,7 +519,8 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-space-count { flex:none; font-size:10px; font-weight:500; line-height:16px; color:var(--plug-muted); }
 .plug-agent-section-head { display:flex; align-items:center; gap:6px; height:26px; padding:0 6px; margin-top:2px; border-radius:6px; cursor:pointer; font-size:11.5px; color:var(--plug-dim); user-select:none; }
 .plug-agent-section-head:hover { background:var(--plug-hover); }
-.plug-agent-section-head:focus-visible, .plug-agent-row:focus-visible,
+.plug-space:focus-visible, .plug-agent-row:focus-visible { outline:1px solid var(--plug-accent); outline-offset:-1px; }
+.plug-agent-section-head:focus-visible,
 .plug-agent-row button:focus-visible { outline:1px solid var(--plug-accent); outline-offset:1px; }
 .plug-agent-section-head.blocked { color:var(--plug-blocked); }
 .plug-agent-section-head.done { color:var(--plug-done); }
@@ -529,9 +529,8 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-agent-section-label { font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .plug-agent-section-count { color:var(--plug-dim); font-size:10.5px; }
 .plug-agent-section-chevron { margin-left:auto; display:inline-flex; align-items:center; color:var(--plug-dim); }
-.plug-agent-row { display:flex; align-items:center; gap:6px; min-height:30px; padding:3px 6px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--plug-foreground); cursor:pointer; width:100%; text-align:left; min-width:0; }
-.plug-helper { font-family:inherit; height:26px; min-height:26px; padding:0 7px 0 27px; gap:0; color:var(--plug-muted); font-size:11.5px; }
-.plug-helper.active { color:var(--plug-foreground); }
+.plug-agent-row { gap:6px; background:transparent; color:var(--plug-foreground); width:calc(100% + 5px); text-align:left; }
+.plug-helper { font-family:inherit; height:26px; min-height:26px; padding:0 8px 0 31px; gap:0; color:var(--plug-muted); font-size:11.5px; }
 .plug-helper-guide { flex:none; height:26px; width:13px; position:relative; }
 .plug-helper-guide.line::before, .plug-helper-guide.elbow::after { content:""; position:absolute; top:0; left:0; border-left:1px solid var(--plug-border); height:100%; }
 .plug-helper-guide.elbow::after { width:9px; height:13px; border-bottom:1px solid var(--plug-border); border-bottom-left-radius:6px; }
@@ -552,10 +551,10 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-helper-peek::backdrop { background:var(--plug-scrim); }
 .plug-helper-peek { padding:0; margin:auto; display:grid; grid-template-rows:auto minmax(0,1fr); width:min(1000px,94vw); height:80vh; background:var(--plug-background); border:1px solid var(--plug-border); border-radius:8px; overflow:hidden; color:var(--plug-foreground); }
 .plug-helper-peek header { display:flex; align-items:center; gap:8px; padding:6px 10px; background:var(--plug-chrome); border-bottom:1px solid var(--plug-border); }
-.plug-agent-row:hover { background:var(--plug-hover); }
+.plug-space:hover, .plug-agent-row:hover { background:var(--plug-hover); }
 .plug-agent-row:hover .plug-agent-pin { opacity:1; }
 .plug-agent-row:hover .plug-agent-age > span { visibility:hidden; }
-.plug-agent-row.active { background:var(--plug-selected); border-color:color-mix(in srgb, var(--plug-accent) 35%, transparent); }
+.plug-settings-tab.active, .plug-space.active, .plug-agent-row.active, .plug-search-bar:has(.plug-search-trigger[aria-expanded=true]) { color:var(--plug-foreground); background:var(--plug-selected); border-left-color:var(--plug-accent); }
 .plug-program-icon { display:block; flex:none; object-fit:contain; }
 .plug-agent-row .plug-program-icon, .plug-pane.active .plug-program-icon { color:var(--plug-foreground); }
 .plug-agent-content { flex:1; min-width:0; display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:6px; align-items:center; }
@@ -2088,6 +2087,7 @@ export default function createLayout(api) {
 
   function Sidebar({ searchButton, collapsed, active, appUpdate, onNewSpace, onRenameSpace, openHelper, shownHelper }) {
     const world = api.useWorld();
+    const paletteOpen = api.useOverlay() === 'palette';
     const showMenu = React.useContext(PluginMenu);
     const activity = React.useContext(AgentActivity);
     const spaces = H.listSpaces(world);
@@ -2306,7 +2306,7 @@ export default function createLayout(api) {
     return html`<div className="plug-sidebar-content">
       <div className="plug-sidebar-top">
         <div className="plug-search-bar">
-          <button type="button" className="plug-search-trigger" title=${shortcutHint('Search', 'app.palette')} onClick=${() => api.openOverlay('palette')}>
+          <button type="button" className="plug-search-trigger" aria-expanded=${paletteOpen} title=${shortcutHint('Search', 'app.palette')} onClick=${() => api.openOverlay('palette')}>
             <img className="plug-search-logo" src="./icon.png" alt="" />
             <span>Search</span>
           </button>

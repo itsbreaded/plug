@@ -164,6 +164,20 @@ try {
   await ev(`window.newTabTitle=document.querySelector('.plug-tab.active').title;
     k.focusTerminalAddress(${agent}); true`);
   await wait(`ctx().address===${agent} && !document.querySelector('.plug-tab.active[title="'+window.newTabTitle+'"]')`, 'selected fixture Tab');
+  await wait('!!document.querySelector(".plug-agent-row.active")', 'selected agent');
+  for (const width of [1140, 940]) {
+    await ev(`window.plugTest.setWindowSize(${width},720)`);
+    await wait(`innerWidth===${width}`, 'sidebar selection width');
+    assert.ok(await ev(`['.plug-space.active','.plug-agent-row.active'].every(selector => {
+      const row = document.querySelector(selector);
+      const style = getComputedStyle(row);
+      return row.getBoundingClientRect().left === row.closest('.plug-sidebar-panel').getBoundingClientRect().left &&
+        style.borderLeftWidth === '2px' && style.borderRadius === '0px' &&
+        [style.borderTopWidth,style.borderRightWidth,style.borderBottomWidth].every(w => w === '0px') &&
+        style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.borderLeftColor !== 'rgba(0, 0, 0, 0)';
+    })`));
+    await host.cdp.screenshot(join(run.screensDir, 'selection-' + width + '.png'));
+  }
   await ev('openTabMenu(window.newTabTitle); true');
   await wait(`!!document.querySelector('${tabMenu}') && ctx().address===${agent}`, 'close inactive Tab menu');
   await ev(`findButton('Close',document.querySelector('${tabMenu}')).click(); true`);
@@ -307,7 +321,7 @@ try {
     })`);
     assert.equal(panels.length, 2);
     assert.deepEqual(panels[0], panels[1]);
-    assert.equal(panels[0].left, 5);
+    assert.equal(panels[0].left, 0);
     assert.equal(panels[0].right, 5);
     assert.equal(await ev(`(() => {
       const spaces = document.querySelector('.plug-sidebar-panel.spaces');

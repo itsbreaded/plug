@@ -31,7 +31,9 @@ try {
   assert.deepEqual(await ev('[...document.querySelectorAll(".plug-search-bar button")].map(button => button.title.split(" (")[0])'), ['Search', 'Files & Git', 'Settings']);
   assert.ok(await ev(`(() => {
     const bar = getComputedStyle(sb.querySelector('.plug-search-bar'));
-    return bar.borderTopWidth === '0px' && bar.opacity === '1' && bar.backgroundColor.includes('0.65');
+    const bounds = sb.querySelector('.plug-search-bar').getBoundingClientRect();
+    return bounds.width === sb.clientWidth && bar.borderRadius === '0px' && bar.borderTopWidth === '0px' &&
+      bar.borderLeftColor === 'rgba(0, 0, 0, 0)' && bar.opacity === '1' && bar.backgroundColor.includes('0.65');
   })()`));
   await drag(95);
   await cdp.waitFor('sb.classList.contains("collapsed") && sb.getBoundingClientRect().width===44');
@@ -57,6 +59,14 @@ try {
  assert.ok(await ev("document.activeElement.matches('.plug-search-trigger:focus-visible') && getComputedStyle(document.activeElement).outlineStyle==='solid'"));
  await cdp.key('Enter','Enter',13,{text:'\r'});
  await cdp.waitFor("!!document.querySelector('.plug-palette-input')");
+ assert.ok(await ev(`(() => {
+   const bar = getComputedStyle(sb.querySelector('.plug-search-bar'));
+   const selected = getComputedStyle(sb.querySelector('.plug-space.active'));
+   return bar.backgroundColor === selected.backgroundColor && bar.borderLeftColor === selected.borderLeftColor;
+ })()`));
+ await cdp.screenshot(join(resultsDir,'sidebar-search-active.png'));
+ await cdp.key('Escape','Escape',27);
+ await cdp.waitFor("!!sb.querySelector('.plug-search-trigger[aria-expanded=false]') && !document.querySelector('.plug-palette-input')");
  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
  assert.equal(await ev('getComputedStyle(sb).transitionDuration'),'0s');
 } finally {
