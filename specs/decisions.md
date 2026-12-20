@@ -269,3 +269,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-260 | 2026-12-19 | [Files & Git refresh](README.md#files--git-refresh) watches local changes automatically and adapts remote polling to agent activity. Keep the interval setting for remote use and avoid remote watcher infrastructure. | Owner |
 | D-264 | 2026-12-19 | Rename Theme hue to [Theme adjustments](experience.md#themes-and-look) for both Simple and Advanced. | Owner |
 | D-265 | 2026-12-19 | Place the [Follow background switch](experience.md#themes-and-look) on the Theme row. | Owner |
+| D-266 | 2026-12-19 | Clarify [Follow background](experience.md#settings) across Plain, gradients, images and theme changes. Refine D-199 so theme selection stays available without usable artwork. | Owner |

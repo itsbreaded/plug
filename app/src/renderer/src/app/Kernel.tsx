@@ -1,7 +1,7 @@
 import { chordFromEvent, isModifierKey } from './shortcut';
 import type React from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { Component, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Component, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { KernelContext, useKernel } from './context';
 import type { Kernel } from './store';
 import { ToastHost } from './ToastHost';
@@ -355,12 +355,17 @@ function useGlobalKeys(kernel: Kernel): void {
 
 export function KernelRoot({ kernel }: { kernel: Kernel }): React.ReactElement {
   const state = useSyncExternalStore(kernel.subscribe, () => kernel.getState());
-  const background = state.settings.followTerminalBackground && resolveBackground(state);
-  const image = useBackgroundImage(background && background.kind === 'image' ? background.path : '');
-  const { from, to } = background && background.kind === 'gradient' ? background : {};
-  useEffect(() => {
-    kernel.setBackgroundPalette(from && to ? sampleGradient(from, to) : image?.decoded && sampleArtwork(image.decoded));
-  }, [kernel, image, from, to]);
+  const background = resolveBackground(state);
+  const path = background?.kind === 'image' ? background.path : '';
+  const image = useBackgroundImage(path);
+  const { from, to } = background?.kind === 'gradient' ? background : {};
+  useLayoutEffect(() => {
+    if (from && to) return kernel.setBackgroundPalette('gradient', sampleGradient(from, to));
+    if (!path) return kernel.setBackgroundPalette('plain');
+    if (!image) return kernel.setBackgroundPalette('loading');
+    const palette = image.decoded && sampleArtwork(image.decoded);
+    kernel.setBackgroundPalette(palette ? 'image' : 'unavailable', palette);
+  }, [kernel, path, image, from, to]);
   const rootThemeStyle = useMemo(() => themeCssVariables(state.theme), [state.theme]);
   useGlobalKeys(kernel);
   useEffect(() => installWindowInteractions(window), []);

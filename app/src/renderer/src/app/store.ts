@@ -121,6 +121,8 @@ export interface KernelState {
   layoutBackground?: ThemeTokens['terminalBackground'];
   theme: ThemeTokens;
   themeId: string;
+  backgroundSource: 'plain' | 'loading' | 'unavailable' | 'gradient' | 'image';
+  followingBackground: boolean;
   themeHue: number;
   themeAdjustments: ThemeAdjustments;
   layout: LayoutState | null;
@@ -444,6 +446,8 @@ export class Kernel {
       mods: clone(DEFAULT_MODS),
       theme: FALLBACK_THEME,
       themeId: 'kernel-fallback',
+      backgroundSource: 'plain',
+      followingBackground: false,
       themeHue: 0,
       themeAdjustments: themeAdjustments(null),
       layout: null,
@@ -894,32 +898,37 @@ export class Kernel {
     this.patch({ previewBackgrounds });
   }
 
-  setBackgroundPalette(colors?: ThemeTokens): void {
-    if (colors === this.backgroundPalette) return;
+  setBackgroundPalette(source: KernelState['backgroundSource'], colors?: ThemeTokens): void {
+    if (colors === this.backgroundPalette && source === this.state.backgroundSource) return;
     this.backgroundPalette = colors;
-    this.applyThemeAppearance(this.baseTheme, this.state.themeId, true);
+    this.applyThemeAppearance(this.baseTheme, this.state.themeId, source);
   }
 
-  private applyThemeAppearance(base = this.baseTheme, id = this.state.themeId, refresh = false): void {
+  private applyThemeAppearance(base = this.baseTheme, id = this.state.themeId, source?: KernelState['backgroundSource']): void {
+    const palette = this.state.settings.followTerminalBackground ? this.backgroundPalette : undefined;
+    const followingBackground = !!palette;
+    // The built-in artwork palette has its own adjustments. Keep the
+    // selected theme ID for inherited artwork and the return to manual colors.
+    const key = followingBackground ? 'terminal-background' : id;
     const saved = this.state.settings.themeHue ?? {};
-    const savedHue = Object.hasOwn(saved, id) ? saved[id] ?? 0 : 0;
-    const pending = this.pendingThemeHues.get(id);
+    const savedHue = Object.hasOwn(saved, key) ? saved[key] ?? 0 : 0;
+    const pending = this.pendingThemeHues.get(key);
     const fallback = id === 'kernel-fallback';
     const hue = fallback ? 0 : pending?.value ?? savedHue;
-    const adjustments = pending?.adjustments ?? themeAdjustments(fallback ? null : this.state.settings.themeAdjustments?.[id]);
-    if (!refresh && base === this.baseTheme && id === this.state.themeId && hue === this.state.themeHue &&
+    const adjustments = pending?.adjustments ?? themeAdjustments(fallback ? null : this.state.settings.themeAdjustments?.[key]);
+    if (!source && followingBackground === this.state.followingBackground && base === this.baseTheme && id === this.state.themeId && hue === this.state.themeHue &&
         JSON.stringify(adjustments) === JSON.stringify(this.state.themeAdjustments)) return;
     this.baseTheme = base;
-    const palette = this.backgroundPalette;
     const theme = shiftThemeHue(palette ? { ...palette, name: base.name,
       terminalBackground: base.terminalBackground } : base, hue, adjustments);
     applyTheme(theme);
     this.syncTerminalTheme(theme);
-    this.patch({ theme, themeId: id, themeHue: hue, themeAdjustments: adjustments });
+    this.patch({ theme, themeId: id, themeHue: hue, themeAdjustments: adjustments,
+      followingBackground, backgroundSource: source ?? this.state.backgroundSource });
   }
 
   previewThemeHue(value: number | Partial<ThemeAdjustments>): void {
-    const id = this.state.themeId;
+    const id = this.state.followingBackground ? 'terminal-background' : this.state.themeId;
     if (id === 'kernel-fallback') return;
     const degrees = typeof value === 'number' && Number.isFinite(value)
       ? Math.min(360, Math.max(0, Math.round(value))) : this.state.themeHue;
@@ -1965,6 +1974,10 @@ export class Kernel {
   async setSettings(patch: Record<string, unknown>): Promise<Settings> {
     try {
       const previous = this.state.settings;
+      // A direct theme choice (including an automation action) must be visible.
+      if ('theme' in patch && !('followTerminalBackground' in patch)) {
+        patch = { ...patch, followTerminalBackground: false };
+      }
       this.applySettingsWrite(await this.bridge.setSettings(patch));
       const next = this.state.settings;
       if ('notifications' in patch) {
@@ -2772,7 +2785,7 @@ export class Kernel {
         layout.id,
       );
     }
-    for (const theme of this.state.settings.followTerminalBackground ? [] : this.getEnabledThemes()) {
+    for (const theme of this.state.followingBackground ? [] : this.getEnabledThemes()) {
       add(
         'Themes',
         `Switch theme: ${theme.title}`,

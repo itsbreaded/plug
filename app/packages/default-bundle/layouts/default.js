@@ -251,6 +251,8 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-appearance-zoom .plug-btn { background:var(--plug-background); min-width:28px; height:27px; padding:0 7px; }
 .plug-appearance-zoom .plug-btn:hover { background:var(--plug-hover); }
 .plug-appearance-zoom .plug-btn:nth-child(2) { min-width:58px; }
+.plug-appearance-row:has(.plug-follow-background input:disabled) { opacity:1; }
+.plug-follow-background:has(input:disabled) { cursor:default; opacity:.65; }
 .plug-follow-background { display:flex; align-items:center; min-height:32px; gap:7px; margin-right:auto; white-space:nowrap; color:var(--plug-muted); cursor:pointer; }
 @container (max-width:470px) {
   .plug-appearance-row:has(.plug-follow-background) { gap:6px; }
@@ -1228,17 +1230,24 @@ export default function createLayout(api) {
 
   const Notifications = notificationPage(api, { Button, Select, SettingsRow });
 
-  function AppearancePicker({ label, items, selected, folder, onChange, followBackground }) {
+  const followHints = {
+    plain: 'Choose a gradient or image in Terminal background first.',
+    loading: 'Loading the background image...',
+    unavailable: 'Choose a readable image with visible colors to follow its palette.',
+  };
+
+  function AppearancePicker({ label, items, selected, folder, onChange, followBackground, source }) {
     const title = 'Open ' + label.toLowerCase() + 's folder';
     const id = 'plug-' + folder;
     return html`<div className="plug-appearance-row">
       <label htmlFor=${followBackground ? 'plug-follow-background' : id}>${label}</label>
       ${followBackground !== undefined && html`<label className="plug-follow-background"
-        title="Use colors from a gradient or image. Plain uses the selected theme.">
+        title=${followHints[source] || 'Use colors from the terminal background. Turn off to return to the selected theme.'}>
         <input id="plug-follow-background" type="checkbox" aria-label="Follow terminal background"
-          checked=${followBackground} onChange=${e => void api.setSettings({ followTerminalBackground: e.currentTarget.checked })} />
+          disabled=${!!followHints[source]} checked=${followBackground} onChange=${e => void api.setSettings({ followTerminalBackground: e.currentTarget.checked })} />
         Follow background
       </label>`}
+      ${followBackground && html`<span className="plug-hint">${source === 'image' ? 'Using image colors' : 'Using gradient colors'}</span>`}
       ${!followBackground && html`<div className="plug-appearance-picker">
         <${Button} icon variant="ghost" className="plug-icon-btn" title=${title} aria-label=${title}
           onClick=${() => void api.openFolder(folder)}><${Icon} name="folder" size=${16} /><//>
@@ -3202,17 +3211,34 @@ export default function createLayout(api) {
     const [readyPath, setReadyPath] = useState('');
     const imageReady = React.useCallback(path => setReadyPath(path), []);
     const submitted = useRef(saved);
+    const writes = useRef(0);
+    // Another settings writer can replace the artwork while this page is open.
+    // Ignore acknowledgements of our own writes and unrelated settings changes.
+    useEffect(() => {
+      if (writes.current || pending.current) return;
+      submitted.current = saved;
+      setDraft(saved);
+    }, [JSON.stringify(saved)]);
     function flushBackground() {
       if (!pending.current) return;
       const { timer, value } = pending.current;
       clearTimeout(timer);
       pending.current = null;
-      api.setSettings({ terminalBackgrounds: value ? { all: value } : {} })
+      writes.current++;
+      const current = api.getState();
+      const effective = value ?? current.layoutBackground ?? current.theme.terminalBackground;
+      const plain = !effective || effective.kind === 'plain';
+      api.setSettings({
+        terminalBackgrounds: value ? { all: value } : {},
+        // Plain is a manual theme choice. Do not revive a dormant Follow
+        // preference from an older Plain configuration on the next edit.
+        ...((plain || current.backgroundSource === 'plain') && { followTerminalBackground: false }),
+      })
         .catch(() => {
           if (submitted.current !== value) return;
           submitted.current = api.getState().settings.terminalBackgrounds?.all;
           setDraft(submitted.current);
-        });
+        }).finally(() => { writes.current--; });
     }
     useEffect(() => flushBackground, []);
     useEffect(() => {
@@ -3231,7 +3257,8 @@ export default function createLayout(api) {
     const kind = draft?.kind || (hasArtwork ? 'inherit' : 'plain');
     const update = patch => setDraft({ ...draft, ...patch });
     function changeKind(next) {
-      if (draft) drafts.current[kind] = draft;
+      if (draft && (kind !== 'image' || (draft.path && draft.path === readyPath))) drafts.current[kind] = draft;
+      setReadyPath('');
       if (next === 'inherit') return setDraft(undefined);
       if (next === 'plain' && !hasArtwork) return setDraft(saved?.kind === 'plain' ? saved : undefined);
       if (drafts.current[next]) return setDraft(drafts.current[next]);
@@ -3248,7 +3275,12 @@ export default function createLayout(api) {
       gradient: 'Blend from the top left to the bottom right.',
       image: 'Choose a local PNG or JPEG up to 32 MB.',
     };
-    const plain = !preview || preview.kind === 'plain';
+    const pendingImage = kind === 'image' && (!draft.path || draft.path !== readyPath) &&
+      (saved?.kind !== 'image' || draft.path !== saved.path);
+    const active = state.backgroundSource;
+    const hint = pendingImage ? 'The current background stays in use until a valid image loads.'
+      : active === 'unavailable' ? 'This image cannot supply colors. Using the selected theme.'
+      : kind === 'plain' ? 'Choose a gradient or image to enable Follow background.' : '';
     return html`<section>
       <h3>Terminal background</h3>
       <div className="plug-appearance-group plug-settings-pad">
@@ -3258,15 +3290,17 @@ export default function createLayout(api) {
               onChange=${() => changeKind(id)} />${title}
           </label>`)}
         </div>
-        <div className="plug-hint">${hints[kind]}${plain && state.settings.followTerminalBackground
-          ? ' Turn off Follow terminal background to pick a theme.' : ''}</div>
+        <div className="plug-hint">${hints[kind]} ${hint}</div>
         ${kind === 'image' && html`<div className="plug-form-grid">
           <div className="plug-field"><span className="plug-label">Local image</span>
             <input hidden type="file" accept=".png,.jpg,.jpeg" id="plug-background-file" onChange=${e => {
               const file = e.target.files[0];
               if (file) {
                 const path = api.bridge.localFilePath(file);
-                if (path !== draft.path) setReadyPath('');
+                if (path !== draft.path) {
+                  if (draft.path && draft.path === readyPath) drafts.current.image = draft;
+                  setReadyPath('');
+                }
                 update({ path });
               }
               e.target.value = '';
@@ -3296,7 +3330,7 @@ export default function createLayout(api) {
         </label>`}
         <div className="plug-background-preview" aria-label="Background preview"
           style=${previewFont}>
-          ${preview && html`<${api.TerminalBackdrop} value=${preview} onImageReady=${imageReady} />`}
+          ${preview && html`<${api.TerminalBackdrop} key=${kind} value=${preview} onImageReady=${imageReady} />`}
           <div style=${{position:'relative'}}><span style=${{color:'var(--plug-accent)'}}>~/project › </span>git status<br />On branch main</div>
         </div>
       </div>
@@ -3419,7 +3453,8 @@ export default function createLayout(api) {
         page:true,
       })),
       setting('updates', 'Check for updates', 'See the current version and update status', 'release download install version'),
-      setting('appearance', 'Follow terminal background', 'Match theme colors to a gradient or background image', 'wallpaper palette', '#plug-follow-background'),
+      setting('appearance', 'Follow terminal background', 'Match theme colors to a gradient or background image', 'wallpaper palette',
+        followHints[state.backgroundSource] ? '#plug-background-kind input:checked' : '#plug-follow-background'),
       setting('appearance', 'Theme adjustments', 'Shift or reset background and accent colors', 'theme hue accent color spectrum tint reset', state.themeAdjustments?.advanced ? '#plug-backgroundHue' : '#plug-theme-hue'),
       setting('appearance', 'Advanced theme colors', 'Switch between Simple and Advanced on the Theme adjustments row',
         'background brightness background hue accent hue accent brightness', '#plug-theme-advanced'),
@@ -3437,7 +3472,7 @@ export default function createLayout(api) {
       setting('appearance', 'Terminal font size', 'Font size for terminals', 'font px typography terminal', '#plug-font-size'),
       ...layouts.map((m) => setting('appearance', `Layout: ${m.title}`, m.id, `${m.description || ''} layout`, '#plug-userLayouts')),
       setting('appearance', 'Open user layouts', 'Open the user layouts folder', 'folder mods layouts', '[aria-label="Open layouts folder"]'),
-      ...settings.followTerminalBackground ? [] : [
+      ...state.followingBackground ? [] : [
         setting('appearance', 'Theme', 'Choose the active color theme', 'colors dark light appearance', '#plug-userThemes'),
         ...themes.map((m) => setting('appearance', `Theme: ${m.title}`, m.id, `${m.description || ''} theme`, '#plug-userThemes')),
         setting('appearance', 'Open user themes', 'Open the user themes folder', 'folder mods themes', '[aria-label="Open themes folder"]'),
@@ -3638,7 +3673,7 @@ export default function createLayout(api) {
                     <//>
                   <//>
                   <${AppearancePicker} label="Theme" items=${themes} selected=${state.themeId || settings.theme}
-                    folder="userThemes" followBackground=${!!settings.followTerminalBackground}
+                    folder="userThemes" source=${state.backgroundSource} followBackground=${state.followingBackground}
                     onChange=${theme => void api.setSettings({ theme })} />
                   <${ThemeHue} adjustments=${state.themeAdjustments} value=${state.themeHue ?? 0} disabled=${state.themeId === 'kernel-fallback'} />
                 </div>

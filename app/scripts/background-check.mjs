@@ -49,7 +49,24 @@ try {
     }
   };
   await cdp.waitFor("!!document.querySelector('#plug-background-kind')");
-  await cdp.evaluate("window.api=__plug.kernel.getApi();window.restore=__plug.kernel.suggestAppearance({terminalBackground:{kind:'gradient',from:'#111111',to:'#555555',opacity:0.12}});true");
+  const follow = "document.querySelector('#plug-follow-background')";
+  const toggle = () => cdp.evaluate(follow+'.click()');
+  const picker = "document.querySelector('#plug-userThemes')";
+  const selectTheme = async id => {
+    await cdp.evaluate(`(() => {
+      const select = ${picker};
+      select.value = ${JSON.stringify(id)};
+      select.dispatchEvent(new Event('change', { bubbles:true }));
+    })()`);
+    await cdp.waitFor('api.getState().themeId===' + JSON.stringify(id));
+  };
+  await cdp.evaluate('window.api=__plug.kernel.getApi();true');
+  await selectTheme('modern-dark');
+  await toggle();
+  await sleep(150);
+  assert(await cdp.evaluate(follow+'.disabled && !'+follow+'.checked && !!'+picker), 'Plain keeps the selected theme available');
+  await selectTheme('dark');
+  await cdp.evaluate("window.restore=__plug.kernel.suggestAppearance({terminalBackground:{kind:'gradient',from:'#111111',to:'#555555',opacity:0.12}});true");
   await cdp.waitFor(layer + "?.style.opacity==='0.12'");
   await choose('plain');
   await cdp.waitFor('!'+layer);
@@ -122,8 +139,6 @@ try {
   await cdp.evaluate("api.setSettings({terminalBackgrounds:{...api.getState().settings.terminalBackgrounds,'machine:other':{kind:'plain'},'space:other':{kind:'plain'}}})");
   const themes = () => readdirSync(join(run.appHome,'themes'));
   const before = themes();
-  const follow = "document.querySelector('#plug-follow-background')";
-  const toggle = () => cdp.evaluate(follow+'.click()');
   const checkThemeRow = async enabled => {
     const row = await cdp.evaluate(`(() => {
       const input = ${follow};
@@ -145,12 +160,20 @@ try {
   }
   assert.equal(await cdp.evaluate(follow+'.checked'),false);
   assert.equal(await cdp.evaluate("!!document.querySelector('#plug-userThemes option[value=terminal-background]')"),false);
+  await cdp.evaluate("api.previewThemeHue(45)");
   const fallback = await cdp.evaluate('api.getState().theme.accent');
   await toggle();
   await cdp.waitFor("api.getState().settings.followTerminalBackground===true && !document.querySelector('#plug-userThemes')");
   assert.equal(await cdp.evaluate("api.getPaletteItems().some(item=>item.group==='Themes')"),false);
   assert.equal(await cdp.evaluate("!!document.querySelector('[aria-label=\"Open themes folder\"]')"),false);
   await cdp.waitFor("api.getState().theme.accent!=="+JSON.stringify(fallback));
+  assert.equal(await cdp.evaluate('api.getState().themeHue'), 0);
+  await cdp.evaluate("api.previewThemeHue(75)");
+  await toggle();
+  await cdp.waitFor('api.getState().themeHue===45 && !!'+picker);
+  assert.equal(await cdp.evaluate('api.getState().theme.accent'),fallback);
+  await toggle();
+  await cdp.waitFor('api.getState().themeHue===75 && !'+picker);
   const gradient = await cdp.evaluate('api.getState().theme.accent');
   await cdp.evaluate("const stop=document.querySelector('.plug-settings-pad input[type=color]');stop.value='#ff3311';stop.dispatchEvent(new Event('input',{bubbles:true}))");
   await cdp.waitFor("api.getState().theme.accent!=="+JSON.stringify(gradient));
@@ -158,9 +181,15 @@ try {
   await choose('plain');
   await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(fallback));
   await cdp.waitFor('!'+layer);
+  await checkThemeRow(false);
+  assert(await cdp.evaluate(follow+'.disabled && !api.getState().settings.followTerminalBackground'));
+  assert(await cdp.evaluate("api.getPaletteItems().some(item=>item.group==='Themes')"));
   await capture('plain');
   await cdp.evaluate("window.restore=__plug.kernel.suggestAppearance({terminalBackground:{kind:'gradient',from:'#ffffff',to:'#eeeeee',opacity:0.12}});true");
   await cdp.waitFor(layer+"?.style.opacity==='0.12'");
+  await cdp.waitFor('!'+follow+'.disabled');
+  await checkThemeRow(false);
+  await toggle();
   await cdp.waitFor("api.getState().theme.colorScheme==='light'");
   await capture('default');
   await choose('plain');
@@ -172,6 +201,9 @@ try {
   await choose('gradient');
   assert.equal(await cdp.evaluate("document.querySelector('.plug-settings-pad input[type=color]').value"),'#ff3311');
   await cdp.waitFor("api.getState().settings.terminalBackgrounds.all?.from==='#ff3311'");
+  await checkThemeRow(false);
+  await toggle();
+  await cdp.waitFor('api.getState().followingBackground');
   await choose('image');
   await cdp.waitFor("!!document.querySelector('#plug-background-file')");
   const image = new PNG({width:64,height:64});
@@ -230,9 +262,31 @@ try {
   const setImage = path => cdp.evaluate('api.setSettings({terminalBackgrounds:{all:'+JSON.stringify({...saved,path})+'}})');
   await setImage(other);
   await cdp.waitFor("api.getState().theme.colorScheme==='light'");
+  await cdp.evaluate("api.openOverlay('settings:appearance')");
+  await cdp.waitFor('!!'+follow);
+  const transparent = join(run.runDir,'Transparent.png');
+  image.data.fill(0);
+  writeFileSync(transparent, PNG.sync.write(image));
+  await setImage(transparent);
+  await cdp.waitFor("api.getState().backgroundSource==='unavailable'");
+  await checkThemeRow(false);
+  assert(await cdp.evaluate(follow+'.disabled'));
+  await cdp.waitFor("document.querySelector('.plug-background-file')?.textContent.trim()==='Transparent.png'");
   await setImage(invalid);
+  await cdp.waitFor("!!document.querySelector('.plug-background-preview [role=alert]')");
   await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(fallback));
+  await cdp.waitFor("api.getState().backgroundSource==='unavailable'");
+  await checkThemeRow(false);
   await setImage(path);
+  await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(accent));
+  await checkThemeRow(true);
+  await cdp.waitFor("document.querySelector('.plug-background-file')?.textContent.trim()==='Harbor.png'");
+  await cdp.evaluate("api.dispatchAction('theme.select:modern-dark')");
+  await cdp.waitFor("api.getState().themeId==='modern-dark' && !!"+picker);
+  await checkThemeRow(false);
+  assert(await cdp.evaluate('!!'+layer));
+  await selectTheme('dark');
+  await toggle();
   await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(accent));
   assert.equal(await cdp.evaluate(surface + '.dataset.instanceId'),instance);
   await host.close();

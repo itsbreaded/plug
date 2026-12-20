@@ -114,7 +114,9 @@ Search names, terminal titles and IDs, agent labels and parent context. Show mac
 
 ## Settings
 
-**Follow terminal background (D-199, D-201, D-265).** On the Theme row, turn on Follow background to derive colors from an image or both gradient stops. Keep Theme adjustments available and hide the Theme picker, its folder button and theme selection results in Settings search and the command palette. Plain, missing, invalid or fully transparent artwork uses the selected theme colors. Switching off restores the theme controls and colors without removing the artwork.
+**Follow terminal background (D-199, D-201, D-265, D-266).** Follow background on the Theme row needs a gradient or an image with visible pixels, including inherited artwork. Plain uses the selected theme, keeps the picker available and disables the switch. Choosing Plain or explicitly selecting a theme turns Follow off. While following, show the color source and hide manual theme choices in Appearance, Settings search and the palette. Followed artwork has its own shared adjustments. Turning Follow off restores the theme and its adjustments without removing the artwork.
+
+Until a replacement image loads, keep the previous background and explain the pending choice. Missing, invalid and fully transparent saved images cannot supply colors. Show the selected theme and its controls while unavailable. A valid replacement can resume following unless the user selected a theme or Plain in the meantime. Keep opacity independent of palette sampling.
 
 **Background choices (D-201, D-205).** Show Plain, Gradient and Image together. When a layout or theme provides artwork, also show **Layout** or **Theme** to restore that source. Plain hides inherited artwork. Without inherited artwork, Plain clears the client override. Apply and persist valid choices automatically whether Follow is on or off. Remember each type while switching between them. Only apply an image once it loads successfully. Group rapid opacity and color changes and save the last value even if Settings closes immediately.
 
