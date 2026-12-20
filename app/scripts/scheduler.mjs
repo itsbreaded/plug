@@ -112,6 +112,10 @@ try {
       await wait(button+' && !'+button+'.disabled');
       await ev(button+'.click()');
     };
+    const checkSchedule = async () => {
+      assert(await ev(`!!panel().querySelector('section.sc-schedule select[aria-label=Frequency]')?.offsetWidth &&
+        !panel().querySelector('select[aria-label=Frequency]').closest('details')`),'Schedule must be visible without expanding anything');
+    };
     const scripts = join(run.workDir,'Example scripts');
     fs.mkdirSync(scripts);
     fs.writeFileSync(join(scripts,'report.js'),'console.log("scheduled")');
@@ -213,8 +217,7 @@ try {
         await wait("btn('Review notes.md')");
         await click('Cancel');
       } else await ev(`fill('Program',${JSON.stringify(process.execPath)})`);
-      await ev("panel().querySelector('.sc-schedule summary').click()");
-      await wait("panel().querySelector('.sc-schedule').open");
+      await checkSchedule();
       await wait("panel().querySelector('input[type=time]')");
       await cdp.screenshot(join(run.screensDir,'when-'+width+'.png'));
       await click('Detach');
@@ -249,7 +252,7 @@ try {
     await wait("btn('Create job')");
     await ev("fill('Display name','Weekly résumé')");
     await ev(`fill('Program',${JSON.stringify(process.execPath)})`);
-    await ev("panel().querySelector('.sc-schedule summary').click()");
+    await checkSchedule();
     await wait("panel().querySelector('select[aria-label=Frequency]')");
     await ev(`{
       const el=panel().querySelector('select[aria-label=Frequency]');
@@ -316,6 +319,12 @@ try {
     assert.equal(first.job.schedule.cron,'0 9 * * 1');
     await click('Edit');
     await wait("btn('Save changes')?.disabled");
+    for (const width of [1280,680]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
+      await checkSchedule();
+      await ev("panel().querySelector('.sc-schedule').scrollIntoView({block:'nearest'})");
+      await cdp.screenshot(join(run.screensDir,'edit-schedule-'+width+'.png'));
+    }
     await ev("fill('Display name','Renamed')");
     await click('Keep draft');
     await click('New job');

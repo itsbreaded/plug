@@ -62,6 +62,7 @@ export const style = `
     .sc-option { gap:4px; font-size:11px; }
   }
   .sc-draft { overflow-wrap:anywhere; display:grid; gap:5px; }
+  .sc-schedule h4 { margin:0; color:inherit; }
   .sc-schedule, .sc-upcoming { border-top:1px solid var(--plug-border); padding-top:12px; }
   .sc-stack { display:grid; gap:12px; align-content:start; }
   .sc-action,.sc-remove,.sc-save { border-top:1px solid var(--plug-border); padding-top:16px; }

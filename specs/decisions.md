@@ -343,3 +343,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-337 | 2026-12-20 | Show [Scheduler](README.md#managing-jobs-in-plug) run times relative to now alongside the local date. Replace manual Preview with automatic times and validation on save. | Owner |
 | D-338 | 2026-12-20 | A delayed [Scheduler](README.md#authoring-and-schedule-semantics) wake while the worker is running must still launch due work. Apply missed-run policy to downtime or suspension. | Owner |
 | D-339 | 2026-12-20 | Show **Up to date** in [Scheduler](README.md#scheduler-plugin) for a matching installation. Offer Update only when the installed worker differs from the bundled build. | Owner |
+| D-340 | 2026-12-20 | Keep the required [Schedule controls](README.md#managing-jobs-in-plug) visible in both New job and Edit job. | Owner |

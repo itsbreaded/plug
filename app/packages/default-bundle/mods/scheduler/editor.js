@@ -177,10 +177,10 @@ export function Editor({ message, jobs, namedJobs, desktop, ctx, machine, draft,
         ${raw ? html`<textarea className="plug-input sc-code" aria-label="Definition JSON"
           spellCheck=${false} rows="19" value=${text} onChange=${e => write(e.target.value)} />` : html`
           ${what()}
-          <details className="sc-schedule" open=${!!draft.scheduleOpen}>
-            <summary onClick=${e => { e.preventDefault(); update({...draft,scheduleOpen:!draft.scheduleOpen}); }}><b>Schedule</b> · ${scheduleText(job.schedule)}</summary>
+          <section className="sc-schedule sc-stack" aria-label="Schedule">
+            <div className="sc-row"><h4>Schedule</h4><span className="sc-muted">${scheduleText(job.schedule)}</span></div>
             <${Schedule} ctx=${ctx} job=${job} change=${change} edit=${edit} toggle=${toggle} />
-          </details>
+          </section>
           ${toggle('Enable this job',job.enabled,enabled => change({ enabled }))}
         `}
       </fieldset>
