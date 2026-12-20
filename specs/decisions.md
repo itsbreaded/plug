@@ -344,3 +344,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-338 | 2026-12-20 | A delayed [Scheduler](README.md#authoring-and-schedule-semantics) wake while the worker is running must still launch due work. Apply missed-run policy to downtime or suspension. | Owner |
 | D-339 | 2026-12-20 | Show **Up to date** in [Scheduler](README.md#scheduler-plugin) for a matching installation. Offer Update only when the installed worker differs from the bundled build. | Owner |
 | D-340 | 2026-12-20 | Keep the required [Schedule controls](README.md#managing-jobs-in-plug) visible in both New job and Edit job. | Owner |
+| D-341 | 2026-12-20 | Cover [scheduled AI sessions](README.md#runs-and-herdr) with live harness checks. A finished interactive reply must not leave the job running indefinitely. | Owner |

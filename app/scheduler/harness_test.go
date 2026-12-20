@@ -19,7 +19,7 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 	if len(os.Args) == 3 && os.Args[1] == "--" {
-		fmt.Print("\033]7501;status=blocked\007")
+		fmt.Print("\033]7501;state=blocked\007")
 		if err := os.WriteFile("interactive.txt", []byte(os.Args[2]), 0600); err != nil {
 			os.Exit(2)
 		}
@@ -94,5 +94,51 @@ func TestHarness(t *testing.T) {
 			}
 			check(t, os.Remove(s.path("interactive.txt")))
 		}
+	}
+}
+
+func TestInteractiveTurnOutcome(t *testing.T) {
+	for state, want := range map[string]string{
+		"done": "succeeded", "error": "failed", "working": "", "idle": "", "blocked": "", "": "",
+	} {
+		term := terminalInfo{State: "live", Turn: 1}
+		term.Status.State = state
+		if got, _ := term.turnOutcome(); got != want {
+			t.Errorf("%s: got %q want %q", state, got, want)
+		}
+		term.State = "finished"
+		if got, _ := term.turnOutcome(); got != "" {
+			t.Fatal("process exit must use exit status")
+		}
+	}
+}
+
+func TestCompletedTurnRecovery(t *testing.T) {
+	term := terminalInfo{State: "live", Turn: 1}
+	term.Status.State = "idle"
+	const log = "timestamp UTC map[app:codex state:done]\ntimestamp UTC map[app:codex state:idle]\n"
+	if !acknowledgedTurn(term, log) || acknowledgedTurn(term, strings.ReplaceAll(log, "done", "blocked")) {
+		t.Fatal("expected explicit completion before idle")
+	}
+	term.Turn++
+	if acknowledgedTurn(term, log) {
+		t.Fatal("follow-up turn accepted")
+	}
+	s := Store{t.TempDir()}
+	check(t, s.init())
+	r := Record{Job: "example", ID: token(), Mode: "interactive", Core: "core", Terminal: "t1", State: "running"}
+	check(t, s.transaction(func(st *State) (bool, error) { st.Installation = "test"; st.Runs = []*Record{&r}; return true, nil }))
+	r.finish("succeeded", "done")
+	turns := []completedTurn{{r, []byte("answer")}}
+	if s.recordTurns(turns, "replacement") == nil {
+		t.Fatal("wrong installation accepted")
+	}
+	check(t, s.recordTurns(turns, "test"))
+	check(t, s.recordTurns(turns, "test"))
+	saved := history(t, s)[0]
+	page, err := s.readLog(saved, 0)
+	check(t, err)
+	if saved.End == nil || saved.State != "succeeded" || page["text"] != "answer" {
+		t.Fatal("missing or duplicated outcome")
 	}
 }

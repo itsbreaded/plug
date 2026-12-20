@@ -165,6 +165,53 @@ func coreID() string {
 	}
 	return status.Core.ID
 }
+
+type terminalInfo struct {
+	Turn   uint64
+	State  string
+	Labels map[string]string
+	Code   *int `json:"exit_code"`
+	Status struct{ State string }
+}
+
+func verifiedTerminal(r Record, installation string) (terminalInfo, bool) {
+	var term terminalInfo
+	if r.Core == "" || r.Terminal == "" || installation == "" || r.ID == "" || coreID() != r.Core ||
+		hcJSON(&term, "get", "--json", r.Terminal) != nil || term.Labels["scheduler.run"] != r.ID || term.Labels["scheduler.installation"] != installation {
+		return terminalInfo{}, false
+	}
+	return term, true
+}
+
+// A completed turn and the interactive process have distinct lifetimes.
+func (term terminalInfo) turnOutcome() (string, string) {
+	if term.State == "live" {
+		switch term.Status.State {
+		case "done":
+			return "succeeded", "Harness reported the turn complete. The terminal was left open for follow-up."
+		case "error":
+			return "failed", "Harness reported an error. Check the terminal for details."
+		}
+	}
+	return "", ""
+}
+
+func terminalOutput(r Record, installation string) []byte {
+	if _, ok := verifiedTerminal(r, installation); !ok {
+		return nil
+	}
+	ctx, done := context.WithTimeout(context.Background(), 5*time.Second)
+	defer done()
+	out, err := exec.CommandContext(ctx, "hc", "read", "--lines", "100", r.Terminal).Output()
+	if err != nil {
+		return nil
+	}
+	if _, ok := verifiedTerminal(r, installation); !ok {
+		return nil
+	}
+	return out
+}
+
 func (s Store) interactive(t task, r Record, program, prompt string, log io.Writer) Record {
 	var installation string
 	e := s.transaction(func(st *State) (bool, error) { installation = st.Installation; return false, nil })
@@ -181,27 +228,24 @@ func (s Store) interactive(t task, r Record, program, prompt string, log io.Writ
 		return r
 	}
 	r.Terminal = launch.Address
-	last := ""
+	last := "unobserved"
 	stop := false
 	for {
-		var term struct {
-			State  string
-			Labels map[string]string
-			Code   *int `json:"exit_code"`
-			Status any
-		}
-		if coreID() != r.Core || hcJSON(&term, "get", "--json", r.Terminal) != nil || term.Labels["scheduler.run"] != r.ID || term.Labels["scheduler.installation"] != installation {
+		term, ok := verifiedTerminal(r, installation)
+		if !ok {
 			r.finish("unknown", "Lost verified terminal identity")
 			return r
 		}
-		if term.State == "finished" {
-			ctx, done := context.WithTimeout(context.Background(), 5*time.Second)
-			preview := exec.CommandContext(ctx, "hc", "read", "--lines", "100", r.Terminal)
-			out, err := preview.Output()
-			done()
-			if err == nil && coreID() == r.Core {
-				log.Write(out[:min(len(out), 4<<20)])
-				r.Truncated = len(out) > 4<<20
+		outcome, reason := term.turnOutcome()
+		if term.State == "finished" || (!stop && outcome != "") {
+			out := terminalOutput(r, installation)
+			if len(out) > 0 {
+				_, err := log.Write(out[:min(len(out), 4<<20)])
+				r.Truncated = err != nil || len(out) > 4<<20
+			}
+			if outcome != "" {
+				r.finish(outcome, reason)
+				return r
 			}
 			r.Code = term.Code
 			if stop {
@@ -219,12 +263,14 @@ func (s Store) interactive(t task, r Record, program, prompt string, log io.Writ
 			}
 			return r
 		}
-		state := fmt.Sprint(term.Status)
+		state := term.Status.State
 		if last != state {
-			fmt.Fprintln(log, time.Now().UTC(), state)
+			if state != "" {
+				fmt.Fprintln(log, time.Now().UTC(), state)
+			}
 			last = state
 			r.State = "running"
-			if strings.Contains(state, "blocked") || strings.Contains(state, "idle") {
+			if state == "blocked" || state == "idle" {
 				r.State = "waiting for input"
 			}
 			if e = s.transaction(func(st *State) (bool, error) {
@@ -248,10 +294,13 @@ func (s Store) interactive(t task, r Record, program, prompt string, log io.Writ
 		select {
 		case <-t.ctx.Done():
 			// Status can change between polls. Never interrupt a replacement.
-			term.Labels = nil
-			if coreID() != r.Core || hcJSON(&term, "get", "--json", r.Terminal) != nil || term.Labels["scheduler.run"] != r.ID || term.Labels["scheduler.installation"] != installation {
+			current, verified := verifiedTerminal(r, installation)
+			if !verified {
 				r.finish("unknown", "Terminal identity changed before cancel")
 				return r
+			}
+			if status, _ := current.turnOutcome(); status != "" || current.State == "finished" {
+				continue
 			}
 			stop = true
 			var result any

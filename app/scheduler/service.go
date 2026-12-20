@@ -148,6 +148,7 @@ func (s supervisor) service(q Request, rpc bool) (M, error) {
 	}
 	defer lock.Unlock()
 	var prior string
+	var pending []Record
 	e = s.transaction(func(st *State) (bool, error) {
 		prior = st.Installation
 		if rpc && q.Installation != prior {
@@ -156,8 +157,16 @@ func (s supervisor) service(q Request, rpc bool) (M, error) {
 		if prior == "" && q.Command != "install" {
 			return false, errors.New("install the worker first")
 		}
-		if q.Command != "start" && st.active("") {
-			return false, errors.New("wait for active runs to finish before changing the service")
+		if q.Command != "start" {
+			for _, r := range st.Runs {
+				if r.End != nil {
+					continue
+				}
+				if runtime.GOOS != "windows" || q.Command != "install" || r.Mode != "interactive" || r.Cancel || r.Terminal == "" {
+					return false, errActive
+				}
+				pending = append(pending, *r)
+			}
 		}
 		st.Draining = true
 		return true, nil
@@ -169,6 +178,16 @@ func (s supervisor) service(q Request, rpc bool) (M, error) {
 		s.transaction(func(st *State) (bool, error) { st.Draining = false; return true, nil })
 		s.notify()
 	}()
+	// Older Windows workers keep monitoring completed turns until the
+	// terminal exits. Only replace them after verifying every pending turn.
+	var turns []completedTurn
+	for _, r := range pending {
+		turn, ok := s.completedInteractive(r, prior)
+		if !ok {
+			return nil, errActive
+		}
+		turns = append(turns, turn)
+	}
 	binary := s.installedBinary()
 	running := s.running()
 	if running && q.Command != "start" {
@@ -176,6 +195,14 @@ func (s supervisor) service(q Request, rpc bool) (M, error) {
 			return nil, e
 		}
 		if e = s.wait(false); e != nil {
+			return nil, e
+		}
+	}
+	if len(turns) > 0 {
+		if e = s.recordTurns(turns, prior); e != nil {
+			if running {
+				_ = s.manage("start")
+			}
 			return nil, e
 		}
 	}
