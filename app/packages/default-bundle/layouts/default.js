@@ -1375,6 +1375,33 @@ export default function createLayout(api) {
     const effect = focusEffect(value);
     const [sample, setSample] = useState({ active: 1 });
     React.useLayoutEffect(() => playFocus(preview.current, effect), [effect, sample]);
+    const [canReplay, setCanReplay] = useState(false);
+    useEffect(() => {
+      const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      let inView = false;
+      const update = () => setCanReplay(inView && !document.hidden && !motion.matches);
+      const observer = new IntersectionObserver(([entry]) => {
+        inView = entry.isIntersecting;
+        update();
+      });
+      observer.observe(preview.current);
+      document.addEventListener('visibilitychange', update);
+      motion.addEventListener('change', update);
+      return () => {
+        observer.disconnect();
+        document.removeEventListener('visibilitychange', update);
+        motion.removeEventListener('change', update);
+      };
+    }, []);
+    // Each activation creates a new sample, even when clicking the same side.
+    // Restart the countdown from that activation and cancel the previous one.
+    useEffect(() => {
+      if (!canReplay || effect === 'none') return;
+      const timer = setTimeout(() => {
+        setSample(current => current === sample ? { active: 1 - current.active } : current);
+      }, 2000);
+      return () => clearTimeout(timer);
+    }, [canReplay, effect, sample]);
     return html`<section>
       <h3>Pane focus</h3>
       <div className="plug-appearance-group">

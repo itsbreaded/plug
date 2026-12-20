@@ -273,3 +273,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-267 | 2026-12-19 | Add saturation to both [advanced color groups](experience.md#themes-and-look) and condense Background and Accent controls. Extend D-263 to all six sliders. | Owner |
 | D-268 | 2026-12-19 | Rename the Plain [terminal background choice](experience.md#settings) to Follow theme. | Owner |
 | D-269 | 2026-12-19 | Sparkle when [Follow background](experience.md#settings) is available. Keep the locked switch clickable to point out Gradient and Image. | Owner |
+| D-270 | 2026-12-19 | Automatically replay the [pane focus preview](experience.md#pane-focus-animation) every two seconds. Restart the interval on a click so replays do not overlap. | Owner |

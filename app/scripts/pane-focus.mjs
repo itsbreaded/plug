@@ -64,6 +64,32 @@ try {
   await wait("previewEffects()[0]?.effect.target.closest('button')===previewButtons()[1]");
   assert.equal(await ev('active()'), await ev('second'));
 
+  // Click the same sample shortly before the scheduled automatic replay.
+  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+  await ev(`previewButtons()[1].scrollIntoView({block:'center'});
+    window.replays=[];
+    window.watchPreview=new MutationObserver(()=>replays.push([performance.now(),previewButtons()[0].classList.contains('active')]));
+    watchPreview.observe(previewButtons()[0],{attributes:true,attributeFilter:['aria-pressed']});
+    previewButtons()[1].click(); true`);
+  await sleep(1550);
+  await ev('window.lastClick=performance.now(); previewButtons()[1].click()');
+  await wait("previewEffects()[0]?.effect.target.closest('button')===previewButtons()[1]");
+  await wait('replays.length>=2');
+  const [left, right] = await ev('replays.map(([time,side])=>[time-lastClick,side])');
+  assert(left[1] && left[0]>=1950 && left[0]<2600, JSON.stringify(left));
+  assert(!right[1] && right[0]-left[0]>=1950 && right[0]-left[0]<2600, JSON.stringify(right));
+  assert.equal(await ev('active()'), await ev('second'));
+  await ev("document.querySelector('.plug-settings-content').scrollTop=0");
+  await sleep(2200);
+  assert.equal(await ev('replays.length'),2);
+  await ev("previewButtons()[0].scrollIntoView({block:'center'})");
+  await wait('replays.length===3');
+  await wait("previewEffects()[0]?.effect.target.closest('button')===previewButtons()[0]");
+  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await sleep(2200);
+  assert.equal(await ev('replays.length'),3);
+  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+  await ev('watchPreview.disconnect()');
   assert.equal(await ev('clickToggle().closest("label").textContent.trim()'), 'Hide direct pane clicks');
   assert.equal(await ev('clickToggle().checked'), false);
   assert.deepEqual(await ev("[...document.querySelectorAll('.plug-appearance h3')].map(h=>h.textContent)"), ['Layout and theme','Terminal background','Terminal font','Pane focus','General']);
@@ -75,6 +101,7 @@ try {
   for (const width of [1280, 680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', {width,height:800,deviceScaleFactor:1,mobile:false});
     await sleep(150);
+    await ev("choice().scrollIntoView({block:'center'})");
     assert(await ev("choice().getBoundingClientRect().width>80"));
     assert(await ev("document.querySelector('.plug-settings-content').scrollWidth <= document.querySelector('.plug-settings-content').clientWidth"));
     await cdp.screenshot(join(run.screensDir, 'appearance-' + width + '.png'));
@@ -94,6 +121,8 @@ try {
       await ev('previewButtons()[0].click()');
       await wait("previewButtons()[0].classList.contains('active') && previewButtons()[0].getAttribute('aria-pressed')==='true'");
       assert.deepEqual(await ev('previewEffects().map(animation=>animation.id)'), []);
+      await sleep(2200);
+      assert(await ev("previewButtons()[0].classList.contains('active')"));
       await ev('previewButtons()[1].click()');
       await wait("previewButtons()[1].classList.contains('active') && !previewButtons()[0].classList.contains('active')");
       assert.deepEqual(await ev('previewEffects().map(animation=>animation.id)'), []);
