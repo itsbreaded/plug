@@ -137,7 +137,7 @@ export interface ModSnapshot {
 export type TerminalBackground =
   | { kind: 'plain' }
   | { kind: 'gradient'; from: string; to: string; opacity: number }
-  | { kind: 'image'; path: string; fit: 'cover' | 'contain' | 'stretch' | 'tile'; opacity: number };
+  | { kind: 'image'; path: string; fit: 'span' | 'app' | 'cover' | 'contain' | 'stretch' | 'tile'; opacity: number };
 
 export interface ThemeTokens {
   terminalBackground?: TerminalBackground;

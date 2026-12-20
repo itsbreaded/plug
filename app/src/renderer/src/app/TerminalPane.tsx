@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { resolveBackground, TerminalBackdrop } from './TerminalBackdrop';
+import { useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { resolveBackground, SharedBackdrop, TerminalBackdrop } from './TerminalBackdrop';
 import { useKernel } from './context';
 
 export interface TerminalPaneProps {
@@ -42,7 +42,7 @@ export function TerminalPane({ address, active = false, transient = false, autoF
   }, [manager, address, autoFocus]);
 
   const terminal = state.world.terminals.find((t) => t.address === address);
-  const background = resolveBackground(state);
+  const background = useContext(SharedBackdrop) ? undefined : resolveBackground(state);
   const finished = terminal?.state === 'finished';
   const missing = state.world.connected && !terminal;
 

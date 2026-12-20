@@ -1,10 +1,25 @@
-﻿import { useEffect, useState } from 'react';
+﻿import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { useKernel } from './context';
 import type { TerminalBackground } from '@plug/sdk';
 import type { KernelState } from './store';
 
 export function resolveBackground(state: KernelState) {
   return (state.previewBackgrounds ?? state.settings.terminalBackgrounds)?.all
     ?? state.layoutBackground ?? state.theme.terminalBackground;
+}
+
+export const SharedBackdrop = createContext(false);
+
+/** Paint one image beneath a split tree without remounting terminals on fit changes. */
+export function TerminalBackgroundGroup({ scope = 'span', children }: { scope?: 'span' | 'app'; children: React.ReactNode }) {
+  const kernel = useKernel();
+  const background = useSyncExternalStore(kernel.subscribe, () => resolveBackground(kernel.getState()));
+  const inherited = useContext(SharedBackdrop);
+  const shared = !inherited && background?.kind === 'image' && background.fit === scope;
+  return <SharedBackdrop.Provider value={inherited || shared}>
+    {shared && <TerminalBackdrop value={background} />}
+    {children}
+  </SharedBackdrop.Provider>;
 }
 
 // Share a decoded local image across splits and the settings preview.
@@ -70,7 +85,7 @@ export function TerminalBackdrop({ value, onImageReady }: {
   return <div className="plug-terminal-backdrop" style={{ ...style,
     backgroundImage: 'url("' + image.decoded.src + '")',
     backgroundPosition: value.fit === 'tile' ? 'left top' : 'center',
-    backgroundSize: value.fit === 'stretch' ? '100% 100%' : value.fit === 'tile' ? 'auto' : value.fit,
+    backgroundSize: value.fit === 'stretch' ? '100% 100%' : value.fit === 'tile' ? 'auto' : value.fit === 'contain' ? 'contain' : 'cover',
     backgroundRepeat: value.fit === 'tile' ? 'repeat' : 'no-repeat',
   }} />;
 }

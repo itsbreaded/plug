@@ -18,7 +18,7 @@ import type {
 import htm from 'htm';
 import React, { Component, useSyncExternalStore } from 'react';
 import type { Kernel, KernelState, UiToast } from './store';
-import { TerminalBackdrop } from './TerminalBackdrop';
+import { TerminalBackdrop, TerminalBackgroundGroup } from './TerminalBackdrop';
 import { TerminalPane, type TerminalPaneProps } from './TerminalPane';
 import {
   type ActiveContext,
@@ -103,6 +103,7 @@ export interface LayoutApi extends LayoutPluginApi {
   html: (strings: TemplateStringsArray, ...values: unknown[]) => React.ReactElement;
   h: typeof React.createElement;
   TerminalBackdrop: typeof TerminalBackdrop;
+  TerminalBackgroundGroup: typeof TerminalBackgroundGroup;
   TerminalPane: React.ComponentType<TerminalPaneProps>;
   bridge: typeof window.plug;
   // Reactive hooks
@@ -224,6 +225,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     h: React.createElement,
     TerminalPane,
     TerminalBackdrop,
+    TerminalBackgroundGroup,
     notificationDisplays: () => kernel.bridge.notificationDisplays(),
     testNotification: () => {
       kernel.addToast({ title: 'Test notification', body: 'Your desktop notifications will appear here.',

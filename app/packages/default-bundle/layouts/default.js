@@ -112,7 +112,14 @@ ${notificationCss}
 .plug-menu-swatch { width:14px; height:14px; border-radius:3px; flex:none; }
 .plug-menu-item[aria-checked="true"] .plug-menu-swatch { outline:1px solid var(--plug-foreground); outline-offset:2px; }
 .plug-plugin-menu[aria-label="Space actions"] { width:min(192px, 90vw); }
-.plug-workspace { flex:1; min-height:0; min-width:0; display:flex; padding:0; gap:0; }
+.plug-workspace:has(> .plug-terminal-backdrop) { background:var(--plug-background); }
+.plug-shell:has(> .plug-terminal-backdrop) { position:relative; isolation:isolate; }
+.plug-shell > .plug-terminal-backdrop { z-index:-1; }
+.plug-shell:has(> .plug-terminal-backdrop) :is(.plug-sidebar,.plug-topbar) { background:color-mix(in srgb,var(--plug-chrome) 24%,transparent); }
+.plug-shell:has(> .plug-terminal-backdrop) .plug-work-body { background:transparent; }
+.plug-shell:has(> .plug-terminal-backdrop) .plug-workspace :is(.plug-pane,.terminal-surface),
+.plug-workspace:has(> .plug-terminal-backdrop) :is(.plug-pane,.terminal-surface) { background:transparent !important; }
+.plug-workspace { position:relative; flex:1; min-height:0; min-width:0; display:flex; padding:0; gap:0; }
 .plug-split { display:flex; flex:1; min-width:0; min-height:0; }
 .plug-split.row { flex-direction:row; }
 .plug-split.column { flex-direction:column; }
@@ -1868,11 +1875,13 @@ export default function createLayout(api) {
     const activePaneId = pane.id;
     return html`<${DragContext.Provider} value=${dragContext}>
       <div className="plug-workspace" data-plug-tab-key=${tabEntry.tabKey}>
+        <${api.TerminalBackgroundGroup}>
         ${zoomedPane
           ? html`<div className="plug-split-child" style=${{ flexGrow: 1 }}>
               <${Pane} node=${zoomedPane} machine=${spaceEntry.machine} spaceEntry=${spaceEntry} tabEntry=${tabEntry} activePaneId=${activePaneId} />
             </div>`
           : html`<${SplitView} node=${effectiveRoot} machine=${spaceEntry.machine} spaceEntry=${spaceEntry} tabEntry=${tabEntry} activePaneId=${activePaneId} />`}
+        </${api.TerminalBackgroundGroup}>
         ${drag
           ? html`<div className="plug-drag-ghost" style=${{ left: `${drag.x}px`, top: `${drag.y}px` }}>${drag.title}</div>`
           : null}
@@ -3423,7 +3432,7 @@ export default function createLayout(api) {
       if (drafts.current[next]) return setDraft(drafts.current[next]);
       if (saved?.kind === next) return setDraft(saved);
       if (inherited?.kind === next) return setDraft(inherited);
-      if (next === 'image') return setDraft({ kind: next, path: '', fit: 'cover', opacity: 0.05 });
+      if (next === 'image') return setDraft({ kind: next, path: '', fit: 'app', opacity: 0.05 });
       if (next === 'gradient') return setDraft({ kind: next, from: '#7256db', to: '#157a88', opacity: 0.05 });
       setDraft({ kind: 'plain' });
     }
@@ -3476,6 +3485,7 @@ export default function createLayout(api) {
           </div>
           <label className="plug-field"><span className="plug-label">Fit</span>
             <${Select} value=${draft.fit} onChange=${e => update({ fit: e.target.value })}>
+              <option value="app">Span app</option><option value="span">Span panes</option>
               <option value="cover">Cover</option><option value="contain">Contain</option>
               <option value="stretch">Stretch</option><option value="tile">Tile</option>
             <//>
@@ -4625,6 +4635,7 @@ export default function createLayout(api) {
         event.stopPropagation();
       }}>
       ${api.renderPluginPanels('agent.activity', { publishAgentActivity })}
+      <${api.TerminalBackgroundGroup} scope="app">
       <aside className=${`plug-sidebar${collapsed ? ' collapsed' : ''}${dragWidth !== null ? ' resizing' : ''}`}
         style=${{ width: `${width}px` }}>
         <${Sidebar}
@@ -4697,6 +4708,7 @@ export default function createLayout(api) {
           </details>` : null}
         </div>
       </div>
+      </${api.TerminalBackgroundGroup}>
       ${helper && !peek.inline && html`<${HelperPeek} key=${helper.address} terminal=${helper}
         close=${() => { if (!pending) setPeek(null); }} pending=${pending} error=${placementError}
         destination=${destination} canShow=${canShow} canSplit=${canSplit}

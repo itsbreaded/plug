@@ -9,7 +9,7 @@ export function isTerminalBackground(input: unknown): input is TerminalBackgroun
     return [value.from, value.to].every(color => typeof color === 'string' && /^#[a-f0-9]{6}$/i.test(color));
   }
   return value.kind === 'image' && typeof value.path === 'string' && !!value.path &&
-    ['cover', 'contain', 'stretch', 'tile'].includes(value.fit);
+    ['span', 'app', 'cover', 'contain', 'stretch', 'tile'].includes(value.fit);
 }
 
 export function readBackgrounds(input: unknown): { all?: TerminalBackground } {

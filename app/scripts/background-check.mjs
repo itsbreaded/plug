@@ -14,7 +14,7 @@ try {
   host = await launchApp(run, options);
   const { cdp } = host;
   const surface = "document.querySelector('.terminal-surface')";
-  const layer = "document.querySelector('.plug-terminal-wrap > .plug-terminal-backdrop')";
+  const layer = "document.querySelector('.plug-shell > .plug-terminal-backdrop, .plug-workspace > .plug-terminal-backdrop, .plug-terminal-wrap > .plug-terminal-backdrop')";
   const checkPane = async () => {
     assert(await cdp.evaluate(`(() => {
       const art = ${layer};
@@ -124,13 +124,14 @@ try {
   await cdp.waitFor(preview + "?.style.backgroundImage.includes('blob:')");
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
   await capture('image');
-  for (const [fit, size] of [['contain', 'contain'], ['stretch', '100% 100%'], ['tile', 'auto']]) {
+  assert(await cdp.evaluate(layer + ".parentElement.matches('.plug-shell')"));
+  for (const [fit, size] of [['cover','cover'], ['contain', 'contain'], ['stretch', '100% 100%'], ['tile', 'auto']]) {
     await cdp.evaluate(`(() => {
       const select = document.querySelector('#plug-background-file').parentElement.parentElement.querySelector('select');
       select.value = '${fit}';
       select.dispatchEvent(new Event('change', {bubbles:true}));
     })()`);
-    await cdp.waitFor(layer + ".style.backgroundSize === '" + size + "'");
+    await cdp.waitFor(layer + "?.style.backgroundSize === '" + size + "'");
   }
   assert.equal(await cdp.evaluate(layer + '.style.opacity'),'0.05');
   await choose('plain');
@@ -269,7 +270,7 @@ try {
   await cdp.waitFor("api.getState().settings.terminalBackgrounds.all.kind==='image'");
   await cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
   assert.deepEqual(await cdp.evaluate('api.getState().settings.terminalBackgrounds'), {
-    all:{kind:'image',path,opacity:0.05,fit:'cover'},
+    all:{kind:'image',path,opacity:0.05,fit:'app'},
   });
   assert.equal(await cdp.evaluate(surface + '.dataset.instanceId'),instance);
   await toggle();
@@ -291,7 +292,7 @@ try {
   assert.equal((await cdp.evaluate('api.bridge.getSettings()')).terminalBackgrounds.all.path,other);
   assert.equal(await cdp.evaluate('api.getState().theme.colorScheme'),'light');
   await sleep(200);
-  await checkPane();
+  assert(await cdp.evaluate(layer + ".parentElement.matches('.plug-shell')"));
   await cdp.screenshot(join(run.screensDir,'applied.png'));
   const saved = await cdp.evaluate("api.getState().settings.terminalBackgrounds.all");
   const setImage = path => cdp.evaluate('api.setSettings({terminalBackgrounds:{all:'+JSON.stringify({...saved,path})+'}})');
@@ -360,6 +361,68 @@ try {
   assert.deepEqual(await host.cdp.evaluate('__plug.kernel.getState().settings.terminalBackgrounds.all'),last);
   await host.cdp.evaluate("__plug.kernel.getApi().openOverlay('settings:appearance')");
   await host.cdp.waitFor("document.querySelector('.plug-wallpaper[aria-pressed=true]')?.title==='Abyss'");
+  const split = host.cdp;
+  const changeFit = fit => split.evaluate(`(() => {
+    const select = document.querySelector('#plug-background-file').parentElement.parentElement.querySelector('select');
+    select.value = '${fit}';
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+  })()`);
+  assert.equal(last.fit,'app');
+  await changeFit('span');
+  await split.waitFor("!!document.querySelector('.plug-workspace > .plug-terminal-backdrop')");
+  await split.evaluate(`(() => {
+    const opacity = document.querySelector('.plug-settings-pad input[type=range]');
+    opacity.value = 65;
+    opacity.dispatchEvent(new Event('input',{bubbles:true}));
+  })()`);
+  await split.waitFor(layer + "?.style.opacity==='0.65'");
+  await split.evaluate("__plug.kernel.getApi().openOverlay(null)");
+  for (const direction of ['right','down']) {
+    await split.evaluate("__plug.dispatchAction('pane.split:" + direction + "')");
+    await split.waitFor("document.querySelectorAll('.plug-workspace .terminal-surface').length===" + (direction==='right'?2:3));
+  }
+  for (const width of [1280,650]) {
+    await split.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+    await sleep(300);
+    assert(await split.evaluate(`(() => {
+      const workspace = document.querySelector('.plug-workspace');
+      const art = workspace.querySelector(':scope > .plug-terminal-backdrop');
+      const clear = el => getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)';
+      return art && art.offsetWidth===workspace.clientWidth && art.offsetHeight===workspace.clientHeight &&
+        art.style.backgroundSize==='cover' && art.style.backgroundRepeat==='no-repeat' &&
+        workspace.querySelectorAll('.plug-terminal-backdrop').length===1 &&
+        [...workspace.querySelectorAll('.plug-pane,.terminal-surface')].every(clear);
+    })()`));
+    await split.screenshot(join(run.screensDir,'span-'+width+'.png'));
+  }
+  await split.evaluate("__plug.kernel.getApi().openOverlay('settings:appearance')");
+  await split.waitFor("!!document.querySelector('#plug-background-file')");
+  const instances = "[...document.querySelectorAll('.plug-workspace .terminal-surface')].map(el=>el.dataset.instanceId)";
+  const mounted = await split.evaluate(instances);
+  await changeFit('cover');
+  await split.waitFor("document.querySelectorAll('.plug-terminal-wrap > .plug-terminal-backdrop').length===3");
+  await changeFit('app');
+  await split.waitFor("!!document.querySelector('.plug-shell > .plug-terminal-backdrop')");
+  assert.deepEqual(await split.evaluate(instances),mounted);
+  await split.evaluate("__plug.kernel.getApi().openOverlay(null)");
+  for (const width of [650,1280]) {
+    await split.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+    await sleep(250);
+    assert(await split.evaluate(`(() => {
+      const shell = document.querySelector('.plug-shell');
+      const art = shell.querySelector(':scope > .plug-terminal-backdrop');
+      return art && art.offsetWidth===shell.clientWidth && art.offsetHeight===shell.clientHeight &&
+        !shell.querySelector('.plug-workspace .plug-terminal-backdrop') &&
+        [...shell.querySelectorAll('.plug-pane,.terminal-surface,.plug-work-body')].every(el =>
+          getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)');
+    })()`));
+    await split.screenshot(join(run.screensDir,'span-app-'+width+'.png'));
+  }
+  await host.close();
+  host = await launchApp(run, options);
+  await host.cdp.waitFor("!!document.querySelector('.plug-shell > .plug-terminal-backdrop')");
+  await host.cdp.evaluate("__plug.kernel.getApi().openOverlay('settings:appearance')");
+  await host.cdp.waitFor("!!document.querySelector('#plug-background-file')");
   const pickerDoc = await host.cdp.send('DOM.getDocument');
   const fileInput = await host.cdp.send('DOM.querySelector',{nodeId:pickerDoc.root.nodeId,selector:'#plug-background-file'});
   await host.cdp.send('DOM.setFileInputFiles',{nodeId:fileInput.nodeId,files:[path]});
