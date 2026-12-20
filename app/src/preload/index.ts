@@ -91,6 +91,7 @@ const api: PlugBridge = {
   windowToggleMaximize: (frame) =>
     ipcRenderer.invoke('plug:window:toggle-maximize', frame) as Promise<{ ok: boolean; maximized: boolean }>,
   windowClose: (frame) => ipcRenderer.invoke('plug:window:close', frame) as Promise<{ ok: boolean }>,
+  setWindowAccent: (color) => ipcRenderer.send('plug:window:accent', color),
   isWindowMaximized: (frame) => ipcRenderer.invoke('plug:window:is-maximized', frame) as Promise<{ maximized: boolean }>,
   onWindowMaximized: (callback, frame) =>
     subscribe<boolean>(frame === undefined ? 'plug:window:maximized' : 'plug:window:maximized:' + frame, callback),
@@ -172,6 +173,7 @@ if (process.argv.includes('--plug-test-mode')) {
         text: string;
         hasImage: boolean;
       }>,
+    windowAccents: () => ipcRenderer.invoke('plug:test:window-accents'),
     setWindowSize: (width, height) =>
       ipcRenderer.invoke('plug:test:window-size', width, height) as Promise<{
         ok: boolean;

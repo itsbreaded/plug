@@ -144,14 +144,26 @@ try {
   await cdp.key('Escape','Escape',27);
   await wait("document.activeElement===f('branch-toggle')");
   await click('workspace-detach');
+  const checkAccents = async () => {
+    if (process.platform !== 'win32') return;
+    const accent = await ev(`(() => {
+      const canvas = document.createElement('canvas').getContext('2d');
+      canvas.fillStyle = api.getState().theme.accent;
+      return canvas.fillStyle.toUpperCase();
+    })()`);
+    const colors = await ev('plugTest.windowAccents()');
+    assert.deepEqual(colors, [accent, accent]);
+  };
   const guestFilter = "guest?.document.querySelector('[aria-label=\"Filter rows\"]')";
   await wait('window.guest && ' + guestFilter);
+  await checkAccents();
   const pages = await (await fetch('http://127.0.0.1:' + host.cdpPort + '/json/list')).json();
   child = new Cdp(pages.find(p => p.type === 'page' && p.url === 'about:blank').webSocketDebuggerUrl);
   await child.connect();
   await child.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   for (const name of themes) {
     await theme(name);
+    await checkAccents();
     await ev('guest.document.activeElement.blur()');
     assert.deepEqual(await ev('styleOf(' + guestFilter + ')'), references[name]);
     for (const width of widths) await capture(child, name + '-detached', width);
@@ -169,6 +181,14 @@ try {
   await wait("guest.getComputedStyle(" + grip + ", '::after').backgroundColor==='rgb(170, 102, 136)'");
   await ev('api.previewThemeHue(90)');
   await wait('styleOf(' + guestFilter + ").at(-1)!=='rgb(238, 170, 255)'");
+  await checkAccents();
+  if (process.platform === 'win32') {
+    await ev('api.setSettings({themeWindowBorder:false})');
+    await wait('plugTest.windowAccents().then(colors => colors.length===2 && colors.every(c=>c===false))');
+    await ev('api.setSettings({themeWindowBorder:true})');
+    await wait('plugTest.windowAccents().then(colors => colors.every(c=>typeof c==="string"))');
+    await checkAccents();
+  }
   console.log('PASS detached drag and live hue');
   child.close();
   child = null;

@@ -121,6 +121,7 @@ export interface PlugBridge {
   windowMinimize(frame?: string): Promise<{ ok: boolean }>;
   windowToggleMaximize(frame?: string): Promise<{ ok: boolean; maximized: boolean }>;
   windowClose(frame?: string): Promise<{ ok: boolean }>;
+  setWindowAccent(color: string | false): void;
   isWindowMaximized(frame?: string): Promise<{ maximized: boolean }>;
   onWindowMaximized(callback: (maximized: boolean) => void, frame?: string): () => void;
   getWorld(): Promise<WorldSnapshot>;
@@ -186,6 +187,7 @@ export interface PlugTestBridge {
   setClipboardText(text: string): Promise<{ ok: boolean }>;
   setClipboardImagePng(base64Png: string): Promise<{ ok: boolean }>;
   readClipboard(): Promise<{ hasText: boolean; text: string; hasImage: boolean }>;
+  windowAccents(): Promise<(string | boolean)[]>;
   setWindowSize(width: number, height: number): Promise<{ ok: boolean; width?: number; height?: number }>;
 }
 
