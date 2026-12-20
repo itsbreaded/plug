@@ -1,0 +1,23 @@
+# Working in a Plug profile
+
+This is the user's live Plug workspace. Start with the request and the relevant mod. New files in `mods/`, `layouts/` and `themes/` can take effect immediately. Use a unique ID for a new mod. Preserve unrelated customizations. Keep credentials, logs, terminal contents and private app data out of your context unless specifically needed and authorized.
+
+Read [.plug/docs/authoring.md](.plug/docs/authoring.md) for quick starts, version checks and example paths. The closest local skills are `plug-plugin`, `plug-layout` and `plug-theme`. Their text is also in `.plug/skills/<name>/SKILL.md`. No checkout or npm install is needed for the runnable starters.
+
+## Options worth checking first
+
+| Need | Available in this build |
+| --- | --- |
+| Preferences and settings UI | `ctx.getSetting`, `ctx.setSetting`, declarative `settings` or a `settings.plugin` panel |
+| Separate caches or documents | `await ctx.storage.get(key)` and `await ctx.storage.set(value, key)` |
+| Credentials | `ctx.secrets` for OS-backed storage. Keep plaintext out of settings and logs. |
+| Local files, folder picker, HTTP or a process | `ctx.host` including `request`, `run` and `spawn` |
+| Timers and subscriptions | Prepare in `activate`, start exclusive jobs in `start`, release with `ctx.onCleanup` and observe `ctx.signal` |
+| Command, shortcut, automation | `commands`, `palette`, `enabledBySetting` and optional `automation` descriptors |
+| Sidebar, dock, dialog or tab | Check `ctx.views.slots()`. Try `sidebar.extra`, `workspace.right`, `workspace.overlay` or `workspace.tab` |
+| Keep drafts on hide or detach | `keepMounted`, `placement.dock`, `ctx.useDetachedWindow` and `ctx.createPortal` |
+| Reopen a tool on restart | Save visibility separately from mode and size. Load in `activate` and request `restoreOnStartup` |
+| Notifications and terminal data | `ctx.notifications`, `ctx.notify`, `ctx.terminal` and `ctx.api.useWorld()` |
+| Consistent controls | Live CSS tokens and copyable `.plug/bundled-ui/` modules |
+
+These are suggestions. Choose what fits the user. See [common patterns](.plug/docs/common-patterns.md), [SDK](.plug/sdk/index.d.ts) and [testing and recovery](.plug/docs/testing-recovery.md). Build outside watched folders when staging. Plug manages `.plug/` and its own guidance. Put your work in user files. Never use a personal terminal as a test fixture.

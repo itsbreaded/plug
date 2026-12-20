@@ -90,6 +90,8 @@ jobs:
           node scripts/build-files-git.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/build-detection.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/build-authoring.mjs
       - name: Install and exercise the public update feed
         env:
           PLUG_PREVIOUS_TAG: ${{ needs.publish.outputs.previous }}

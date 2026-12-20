@@ -1,0 +1,5 @@
+{
+  "id": "sample-service",
+  "title": "Sample service",
+  "description": "An offline dashboard with manual and scheduled refresh. Try the synthetic credential check in Settings."
+}

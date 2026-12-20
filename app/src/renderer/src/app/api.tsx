@@ -1,28 +1,14 @@
 import { notificationChoice, notificationSounds, notificationTone } from '../../../shared/notification-sounds';
 import { playTone } from './notification-audio';
 import { chordFromEvent } from './shortcut';
-import type {
-  BootstrapInfo,
-  LayoutPluginApi,
-  LocalView,
-  NotificationKey,
-  ModMeta,
-  ModSnapshot,
-  PluginSettingsField,
-  Settings,
-  ThemeAdjustments,
-  ThemeTokens,
-  ToastMessage,
-  WorldSnapshot,
-} from '@plug/sdk';
+import type { LayoutApi as PublicLayoutApi } from '@plug/sdk';
+export type { LayoutAppearance, PaneDropDirection, PaletteEntry } from '@plug/sdk';
 import htm from 'htm';
 import React, { Component, useSyncExternalStore } from 'react';
-import type { Kernel, KernelState, UiToast } from './store';
+import type { Kernel, KernelState } from './store';
 import { TerminalBackdrop, TerminalBackgroundGroup } from './TerminalBackdrop';
-import { TerminalPane, type TerminalPaneProps } from './TerminalPane';
+import { TerminalPane } from './TerminalPane';
 import {
-  type ActiveContext,
-  type SpaceEntry,
   findPaneByAddress,
   listPanes as listPanesUtil,
   listSpaces as listSpacesUtil,
@@ -35,14 +21,6 @@ import {
   tabKeyOf,
   terminalForAddress,
 } from './world-utils';
-
-export interface PaletteEntry {
-  key?: string;
-  title: string;
-  words?: string;
-  group: string;
-  run(): void | Promise<void>;
-}
 
 interface PluginBoundaryProps {
   kernel: Kernel;
@@ -85,129 +63,10 @@ function PluginPanelHost({ render }: { render: () => unknown }): React.ReactElem
   return React.createElement(React.Fragment, null, node as React.ReactNode);
 }
 
-export type PaneDropDirection = 'up' | 'down' | 'left' | 'right' | 'center';
-
-export interface LayoutAppearance {
-  theme?: string;
-  fontFamily?: string;
-  fontSize?: number;
-  background?: string;
-  backgroundOpacity?: number;
-  terminalBackground?: ThemeTokens['terminalBackground'];
-  foreground?: string;
-  cursor?: string;
-}
-
-export interface LayoutApi extends LayoutPluginApi {
-  React: typeof React;
-  html: (strings: TemplateStringsArray, ...values: unknown[]) => React.ReactElement;
-  h: typeof React.createElement;
-  TerminalBackdrop: typeof TerminalBackdrop;
-  TerminalBackgroundGroup: typeof TerminalBackgroundGroup;
-  TerminalPane: React.ComponentType<TerminalPaneProps>;
+export interface LayoutApi extends PublicLayoutApi {
   bridge: typeof window.plug;
-  // Reactive hooks
-  notificationDisplays(): Promise<{ id: string; label: string }[]>;
-  testNotification(): void;
-  notificationSounds: string[];
-  notificationSound(event: NotificationKey): string;
-  previewNotificationSound(name: string): Promise<void>;
-  assetUrl(url: URL, signal: AbortSignal): Promise<string>;
-  useLayoutAppearance(options: LayoutAppearance): void;
-  useLayoutCommand(name: string, run: () => void, shortcut?: string): void;
   useKernelState(): KernelState;
-  useWorld(): WorldSnapshot;
-  useTerminalTitle(address: string): string | null;
-  useSettings(): Settings;
-  useView(): LocalView;
-  setLayoutState(key: string, value: unknown): void;
-  useTheme(): ThemeTokens;
-  useMods(): ModSnapshot;
-  useOverlay(): string | null;
-  useNotificationFocus(): number;
-  useToasts(): UiToast[];
-  // State/actions
   getState(): KernelState;
-  info(): BootstrapInfo | null;
-  action(name: string, args?: Record<string, unknown>): Promise<unknown>;
-  invokePluginCommand(owner: string, command: string, args: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
-  dispatchAction(actionString: string, args?: unknown): Promise<void>;
-  pickDirectory(purpose: string, signal?: AbortSignal): Promise<string | null>;
-  spaceNew(opts?: { name?: string; folder?: string; machine?: string | null; inherit?: boolean }): Promise<unknown>;
-  tabNew(
-    spaceKeyValue: string,
-    machine: string | null,
-    opts?: { name?: string; folder?: string; sourceTabId?: string },
-  ): Promise<unknown>;
-  renameSpace(machine: string | null, spaceId: string, name: string): Promise<void>;
-  spaceClose(entry: SpaceEntry): Promise<void>;
-  tabClose(spaceKeyValue: string, tabId: string): Promise<void>;
-  renameTab(machine: string | null, spaceId: string, tabId: string, name: string): Promise<void>;
-  addMachine(args: Record<string, unknown>): Promise<unknown>;
-  removeMachine(name: string): Promise<void>;
-  selectSpace(key: string): void;
-  selectTab(spaceKeyValue: string, tabId: string): void;
-  activatePane(spaceKeyValue: string, tabId: string, paneId: string): void;
-  focusPane(spaceKeyValue: string, tabId: string, paneId: string, source?: 'navigation' | 'pointer'): void;
-  toggleZoom(spaceKeyValue: string, tabId: string, paneId: string): void;
-  setWeights(tabKeyValue: string, weights: Record<string, number>): void;
-  setWeight(tabKeyValue: string, nodeId: string, weight: number): void;
-  movePane(
-    tabKeyValue: string,
-    sourcePaneId: string,
-    targetPaneId: string,
-    direction: PaneDropDirection,
-  ): void;
-  terminalMouseTracking(address: string): boolean;
-  focusTerminalAddress(address: string): void;
-  getActiveAddress(): string | null;
-  getActiveContext(): ActiveContext;
-  helpers: {
-    listSpaces: typeof listSpacesUtil;
-    listTabs: typeof listTabsUtil;
-    listPanes: typeof listPanesUtil;
-    paneAddress: typeof paneAddressUtil;
-    terminalForAddress: typeof terminalForAddress;
-    findPaneByAddress: typeof findPaneByAddress;
-    statusTone: typeof statusToneUtil;
-    shortPath(folder: string | null | undefined): string;
-  };
-  previewThemeHue(value: number | Partial<ThemeAdjustments>): void;
-  previewTerminalBackgrounds(value: Settings['terminalBackgrounds']): void;
-  setSettings(patch: Record<string, unknown>): Promise<Settings>;
-  setKeys(keys: unknown): Promise<void>;
-  chordFromEvent(event: KeyboardEvent): string | null;
-  getPluginCommands(): Array<{id: string; title: string; pluginId: string; action: string}>;
-  toggleMod(kind: 'plugin', id: string): Promise<void>;
-  refreshMods(): Promise<void>;
-  openOverlay(overlay: string | null): void;
-  notify(input: {
-    title: string;
-    body?: string;
-    tone?: ToastMessage['tone'];
-    terminalAddress?: string;
-    id?: string;
-  }): string;
-  dismissToast(id: string): void;
-  getPaletteItems(): PaletteEntry[];
-  getPluginPalette(): Array<{
-    title: string;
-    command: string;
-    args?: unknown;
-    words?: string;
-    pluginId: string;
-  }>;
-  getPluginNotifications(): ReturnType<Kernel['getPluginNotifications']>;
-  getPluginSettingsSchemas(): Array<{ pluginId: string; title: string; fields: PluginSettingsField[] }>;
-  getPluginSetting(pluginId: string, key: string, fallback?: unknown): unknown;
-  setPluginSetting(pluginId: string, key: string, value: unknown): Promise<void>;
-  getEnabledLayouts(): ModMeta[];
-  getEnabledThemes(): ModMeta[];
-  getDiagnosticsSummary(): Array<{ path: string; message: string }>;
-  openFolder(
-    kind: 'appHome' | 'userMods' | 'userLayouts' | 'userThemes' | 'logs' | 'bundled',
-  ): Promise<string>;
-  writeClipboardText(text: string): Promise<void>;
 }
 
 // Runtime mods are selected from the kernel's watcher snapshot, so this import

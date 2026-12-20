@@ -1,5 +1,7 @@
 # Mod authoring
 
+Start with the [profile workflow](authoring/docs/authoring.md). Run `plug mod guide --json` for versioned references, examples and writable paths. Use unique IDs and copy bundled sources before editing. Plug updates replace installed files.
+
 Plug has three mod kinds, loaded the same way from the bundled and user directories:
 
 | Kind | Location | Shape |
@@ -18,7 +20,7 @@ with chokidar (90 ms debounce).
   kernel's `TerminalManager` reparents the existing live Ghostty surfaces (emulator instance ids stay
   the same). Plugin modules are re-imported and their commands/panels/settings re-register.
 - **Broken saves keep the previous working version**. A theme JSON error keeps the previous theme
-  applied and shows a toast; a layout import or render error keeps the old layout running with an
+  applied and shows a toast; a layout import or factory error keeps the old layout running with an
   error banner when possible, and a layout runtime crash falls back to the kernel recovery shell with
   a working terminal. Plugin import, activation and manifest errors keep the previous instance
   when available. Panel crashes are caught by their error boundary. See [diagnostics](#diagnostics-and-reload).
@@ -27,7 +29,7 @@ with chokidar (90 ms debounce).
   renderer code with brokered access to local files, processes and network services. Install only
   code you trust. Keep tokens out of served mod assets and plaintext settings.
 
-Bundled Layouts and Plugins follow the [bundled UI style guide](../specs/experience.md#bundled-ui-style-guide). Use it when adding controls, menus, panels or settings.
+Bundled Layouts and Plugins follow the [UI conventions](authoring/docs/layout-api.md). Use it when adding controls, menus, panels or settings.
 
 ## Port a Herdr customization
 
@@ -100,15 +102,15 @@ To support [per-pane right clicks](AUTOMATION.md#pane-right-clicks), provide a s
 
 For a temporary preview of a live unplaced terminal, render `TerminalPane` with `transient` set to
 true. The kernel releases the viewer on unmount unless a placement takes over in the same render.
-Leave this flag off on normal panes. See [helper behavior](../specs/subagents.md).
+Leave this flag off on normal panes. Use the core identity and creation time to recheck delayed actions.
 
 ### Desktop Layouts
 
 Keep `layouts/desk.js` as the entry and put its helpers and assets in `layouts/desk/`. Import `./desk/lib/label.js` normally. A save anywhere in that tree versions the whole graph. Side effects belong in React effects with cleanup so failed imports leave the working Layout intact.
 
-- Await `api.assetUrl(new URL('./desk/icon.svg', import.meta.url), controller.signal)` for an image, font or sound. Abort the controller on cleanup to stop fetches and revoke object URLs. Pause audio and remove registered FontFace objects. See [Signal desk](scripts/fixtures/showcase.js).
+- Await `api.assetUrl(new URL('./desk/icon.svg', import.meta.url), controller.signal)` for an image, font or sound. Abort the controller on cleanup to stop fetches and revoke object URLs. Pause audio and remove registered FontFace objects. See the [Layout walkthrough](authoring/docs/layout-api.md).
 - Call `api.useLayoutAppearance({ theme: 'graphite-aqua', fontFamily: 'DeskMono', fontSize: 22.857, background: '#102237', foreground: '#bae9f5', cursor: '#ffba50', backgroundOpacity: 0 })` once in the root component. All fields are optional. Load and register custom fonts first. Opacity ranges from 0 to 1 and affects default cells. Explicit user theme and font settings win independently. Switching away releases the suggestion.
-- Set `terminalBackground` in a Theme or `api.useLayoutAppearance`. Use `{ kind: 'gradient', from: '#7256db', to: '#157a88', opacity: 0.05 }`, `{ kind: 'image', path: '/absolute/local/wallpaper.png', fit: 'cover', opacity: 0.05 }` or `{ kind: 'plain' }`. Fit accepts `app` (default for new images), `span`, `cover`, `contain`, `stretch` or `tile`. Wrap a positioned split tree in `api.TerminalBackgroundGroup` for one `span` image. Wrap the surrounding shell in another group with `scope="app"` for one app-wide image. Keep intermediate surfaces transparent when the shared backdrop is present. Ungrouped terminals use Cover for either shared mode. Artwork opacity ranges from 0 to 1. Images must be PNG or JPEG up to 32 MiB. [Appearance settings](../specs/experience.md#settings) override these defaults.
+- Set `terminalBackground` in a Theme or `api.useLayoutAppearance`. Use `{ kind: 'gradient', from: '#7256db', to: '#157a88', opacity: 0.05 }`, `{ kind: 'image', path: '/absolute/local/wallpaper.png', fit: 'cover', opacity: 0.05 }` or `{ kind: 'plain' }`. Fit accepts `app` (default for new images), `span`, `cover`, `contain`, `stretch` or `tile`. Wrap a positioned split tree in `api.TerminalBackgroundGroup` for one `span` image. Wrap the surrounding shell in another group with `scope="app"` for one app-wide image. Keep intermediate surfaces transparent when the shared backdrop is present. Ungrouped terminals use Cover for either shared mode. Artwork opacity ranges from 0 to 1. Images must be PNG or JPEG up to 32 MiB. [Appearance settings](authoring/docs/theme-api.md) override these defaults.
 - When `settings.followTerminalBackground` is enabled, the active image or gradient supplies colors and the selected Theme provides fallback colors. Layouts can call `api.previewTerminalBackgrounds(backgrounds)` with `{ all: background }` for the whole client and clear it with `undefined` on cleanup.
 - Register `api.useLayoutCommand('desktop', toggle, 'ctrl-shift-f9')`. Rebind with `{"layout:desk":{"ctrl-shift-f8":"desktop"}}` in keys.json. Set a chord to an empty string to suppress it. Terminal and global bindings take precedence. Editors and focused descendants of `data-plug-keys-local` keep their own keys.
 - Unmount hidden Panes and keep hidden IDs by `tabKey`. Observe `api.useKernelState().paneFocusRequest` for explicit navigation, including repeated selection. Use `api.focusTerminalAddress(address)` for attention. Pass `renderStatus({kind, message, exitCode})` to TerminalPane for error, missing or finished UI. Return null for the built-in presentation.
@@ -150,7 +152,7 @@ An invalid ID keeps an already running plugin under its previous identity and ap
   `ctx.placement`. To bind a key to a plugin command, use
   `plugin:<encoded-owner>:<encoded-command>` in `keys.json`. For example, `plugin:my%2Fplugin:refresh`
   targets `refresh` in `my/plugin`.
-- `palette`: palette entries (`title`, `command`, optional `args`, `words`) or the same entries in
+- `palette`: palette entries (`title`, `command`, optional `args`, `words`) or equivalent entries in
   `mod.json`.
 - `panels`: `{ contributionId: { slot, title, render(ctx, placement) } }`. The key doubles as
   the slot when `slot` is omitted. Use `ctx.React` and `ctx.html` for the host React instance.
@@ -165,7 +167,7 @@ An invalid ID keeps an already running plugin under its previous identity and ap
   `ctx.getSetting` and `ctx.setSetting` methods as declarative fields. Reads resolve the stored field, explicit fallback,
   or declaration default in that order. Defaults are available during activation.
 
-Plugin `ctx` provides: `{ pluginId, api, React, html, secrets, storage: { get(), set(value) }, getSetting(key,
+Plugin `ctx` provides: `{ pluginId, api, React, html, secrets, storage: { get(key?), set(value, key?) }, getSetting(key,
 fallback), setSetting(key, value), notifications, notify(title, body?, tone?) }`. See
 [the SDK](packages/plug-sdk/src/index.ts) for the typed interface.
 
@@ -245,24 +247,24 @@ turns off and retire the whole suite on unload. See [Jira](packages/default-bund
 | `terminal.decoration` | Pointer-transparent layer next to each terminal; placement carries the address and pane ID |
 | `agent.activity` | One display-only provider per contribution. Render a component that publishes observations in an effect and returns no UI. |
 
-Mark the preferred keyboard destination in a tab or dock with `data-plug-pane-focus`. The default Layout focuses the panel container when no destination is marked and preserves focus already inside the panel.
+CLI open and focus target `data-plug-pane-focus` in a mounted tab or dock, falling back to the panel container and preserving focus inside. Toolbar clicks and `ctx.views.openWorkspace` reveal a tool without this guarantee. Focus an editor explicitly on user request. Avoid stealing focus on passive restore.
 
-To support [plugin pane automation](AUTOMATION.md#plugin-panes), a Layout can expose `Component.workspacePane` while mounted. Provide synchronous `open(view, placement)` and `close()` methods and publish `current` after each render. An open panel supplies `{ view, paneId, placement, element }` with a unique ID per opening and a focusable container. Keep the ID when expanding a dock. Clear `current` on dismissal and remove the provider on unmount. Plug checks the declared slot and requested item before opening.
+To support both `ctx.views.openWorkspace` and [plugin pane automation](AUTOMATION.md#plugin-panes), a Layout can expose `Component.workspacePane` while mounted. Provide synchronous `open(view, placement)` and `close()` methods and publish `current` after each render. An open panel supplies `{ view, paneId, placement, element }` with a unique ID per opening and a focusable container. Keep the ID when expanding a dock. If offering detachable panels, implement `isDetached(view)` so main-window automation can refuse a detached target before changing visibility or focus. Clear `current` on dismissal and remove the provider on unmount. Plug checks the declared slot and requested item before opening.
 
 Set `searchIcon: "file"` on a `workspace.right` panel to request a file button beside Settings. The default Layout moves the first matching tool there and keeps other tools in the toolbar.
 
 Use the [detached view helpers](#detached-views) for native windows with Plug's live theme and title bar. Render into `child.document.body` as usual. Use the available body height for full-height panels and set `child.document.title` to update the caption.
 
-A plugin command can call `ctx.views.openWorkspace(contributionId, itemId?)` to reveal its own right panel. It returns false if the Layout cannot open it. The default Layout provides `placement.dock.setDetached`. Pass a focus callback to retain the mounted panel while its UI renders in a child window. To let the launcher toggle a detached window, pass `setDetached(focus, true, { visible, toggle })` whenever visibility changes. Pass null to dock again, or null and false when disposing the detached view. The plugin decides when to restore the dock.
+A plugin command can call `ctx.views.openWorkspace(contributionId, itemId?)` to reveal its own right panel. It returns false if the Layout lacks the slot or workspace provider, an overlay is open, the item is missing, or the caller is inactive. The default Layout provides `placement.dock.setDetached`. Pass a focus callback to retain the mounted panel while its UI renders in a child window. To let the launcher toggle a detached window, pass `setDetached(focus, true, { visible, toggle })` whenever visibility changes. Pass null to dock again, or null and false when disposing the detached view. The plugin decides when to restore the dock.
 
 A `workspace.right` panel can supply a pure synchronous `items(ctx)` function returning
-`{id, title, detail?}` entries for separate buttons. Use stable IDs unique within the panel.
+`{id, title, detail?}` entries for separate buttons. Use stable IDs unique within the panel. The host reads this list during Layout renders. A storage write alone does not trigger a render. For rapidly changing lists consider a selector within the panel.
 During render, `placement.itemId` identifies the selected entry. Omit `items` for a single tool.
 The default Layout supplies `placement.dock` with `expanded`, `expand(boolean)` and `close()`.
 Set `keepMounted: true` on a `workspace.right` contribution to retain its session in the default Layout after first use. Check `placement.dock.hidden` to pause background work while the dock is hidden. A detached window may still be visible. Release resources on unmount.
 
 An unframed panel can call `placement.dock.header(extraControls)` to include the standard
-header with its own controls. Switching tools or closing the dock unmounts the panel.
+header with its own controls. Switching tools or closing the dock unmounts ordinary panels. Default retains opted-in panels until removal, Layout change or reload.
 
 In `agent.activity`, call `placement.publishAgentActivity?.(rows)` with [AgentActivityObservation](packages/plug-sdk/src/index.ts) records. Call the returned cleanup before replacing the batch and on unmount. Stop sampling on abort. The default Layout matches each observation to a live core, peer, terminal, creation time and process. Set `foregroundPid` to the core-reported leader PID or `null` when absent to invalidate a hint when the foreground changes. The first matching observation supplies idle, working or blocked status until the terminal reports its own status. The Layout never writes these hints to the shared world or uses them for input or recovery.
 
@@ -469,7 +471,7 @@ and avoid saving a plaintext fallback.
 Without a key, `ctx.storage` stores JSON values in `data/plugins-v1/` by exact plugin ID. Earlier
 `data/<plugin>.json` files are preserved. Settings → About shows candidate owners if a
 legacy filename matches an installed plugin. After identifying the actual owner, close
-Plug and recover the file from `app/` with
+Plug. This legacy migration requires a matching source checkout. From its `app/` run
 `node scripts/recover-plugin-data.mjs "<absolute app home>" "<plugin ID>" "<legacy filename>"`.
 The recovery command keeps the original and refuses to replace different current data.
 
@@ -477,7 +479,7 @@ Use `await ctx.secrets.set(name, token)` for credentials and
 `await ctx.secrets.get(name)` when constructing an authenticated request. `has(name)`
 checks whether an entry exists, and `delete(name)` verifies and removes it. A missing
 credential returns undefined; provider and ciphertext errors reject. Plug uses Electron
-OS-backed encryption on Windows and macOS. The ciphertext directory `secrets-v1/` is
+OS-backed encryption on Windows and macOS. Linux requires a supported system keyring. Presence alone does not establish decryptability. The ciphertext directory `secrets-v1/` is
 app-local; carry only code and assets in package archives.
 
 ### Restoring view state across restarts
@@ -501,7 +503,7 @@ detach. Keep the saved mode when the user closes the panel so the next manual op
 Test real restarts with the view open in each supported mode, hidden, and explicitly
 closed. Also test an older profile, a failed pop-out, and a disabled plugin. The bundled
 [Files & Git placement code](packages/default-bundle/mods/files-git/panel-placement.js)
-and its [restart check](scripts/files-git-placement.mjs) show the storage and window lifecycle.
+and [window code](packages/default-bundle/mods/files-git/panel-window.js) show the storage and window lifecycle.
 
 ### Package dependencies
 
@@ -643,18 +645,14 @@ For services or multiple independent windows use `ctx.openWindow({ title, width,
 
 Both APIs supply the same title bar, tooltips, theme variables, native color scheme, scrollbars, typography and form defaults. Layout styles stay in the main document. Include plugin styles with your content. For a shadow root, create any constructed stylesheet with its own `ownerDocument.defaultView.CSSStyleSheet`. Chromium forbids sharing one across documents.
 
-To add a bundled plugin without touching the kernel, copy the template into
-`app/packages/default-bundle/mods/<id>/`, restart packaging/build or let the watcher pick it up in a
-running app; it appears in Settings → Plugins and can be disabled like any user plugin.
-
 ## Theme mods
 
 Optional `workingIndicator` selects `spinner` (default) or `pulse` for both tabs and Agents. Both use `working` for color. `shadow` and `scrim` are optional colors for drop shadows and modal backdrops. `colorScheme` optionally sets `light` or `dark` for native controls.
 
 `themes/<id>.json` must be a JSON object with these color strings: `background`, `foreground`,
 `muted`, `dim`, `border`, `chrome`, `surface`, `raised`, `hover`, `selected`, `accent`, `working`,
-`blocked`, `done`, `danger`, `warning`, `scrollbar`, `scrollbarHover`, `resize`, `resizeHover`, and
-`ansi` (array of at least 16 color strings). `scrollbar`/`scrollbarHover` are optional (derived from
+`blocked`, `done`, `danger`, `warning`, and
+`ansi` (first 16 color strings are used). Optional `selectionBg` colors terminal selections. See the [token reference](authoring/docs/theme-api.md). `scrollbar`/`scrollbarHover` are optional (derived from
 foreground when omitted) and drive the global overlay scrollbars. Terminal scrollbars derive their
 colors from the current terminal foreground. `resize`/`resizeHover` are optional (derived from border/accent) and drive the thin
 1px sidebar and pane resize indicators. Optional
@@ -663,15 +661,7 @@ replacing the currently applied theme. The kernel fallback theme is built in for
 
 ## Live edit workflow
 
-1. Run an isolated app (`node runner.mjs dev`, or `npm run test:live` for an automated pass).
-2. Edit a bundled or user theme/layout/plugin file in place. The watcher rescans and pushes a mod
-   snapshot to the renderer.
-3. Verify the visible UI/terminal updates with no restart; the live terminal keeps its emulator
-   instance id and content.
-4. Save a broken file to verify the previous working version stays up with an error toast/banner;
-   fix or delete the file to recover. `--safe-mode` disables all mods; Settings → Plugins controls individual plugins.
-
-Use the folder buttons in Settings → Appearance to add or remove layout JS and theme JSON files. The selectors update automatically.
+Follow the [testing and recovery workflow](authoring/docs/testing-recovery.md) in a disposable environment. Use Settings > Appearance to open the Theme and Layout folders. Settings > Plugins opens the user Plugin folder. Save a user copy and watch for live changes.
 
 ## Current limits
 

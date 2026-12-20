@@ -1,3 +1,4 @@
+import { installAuthoring, modGuide } from './authoring';
 import { capabilityGap, parity } from './automation-parity';
 import { samePath } from './isolation';
 import fs from 'node:fs';
@@ -160,9 +161,12 @@ async function main() {
   validate(methods[method].params, input);
   const home = path.resolve(explicitHome ?? process.env.PLUG_HOME ?? path.join(os.homedir(), '.config', 'plug'));
   const offline = () => {
-    const guide = path.resolve(__dirname, '../../MODDING.md');
-    if (method === 'mod.guide') return { live: false, authoring: guide, templates: path.resolve(__dirname, '../../packages/mod-template'),
-      layouts: path.join(home, 'layouts'), mods: path.join(home, 'mods'), themes: path.join(home, 'themes') };
+    const root = path.resolve(__dirname, '../..');
+    if (method === 'mod.guide') return { live: false, ...modGuide(root, home) };
+    if (method === 'mod.repair') {
+      fs.mkdirSync(home, { recursive: true });
+      return { live: false, ...installAuthoring(root, home, process.execPath) };
+    }
     if (method === 'capabilities') return { live: false, reason: 'instance_unavailable', methods, parity };
     if (method === 'doctor') return { live: false, connected: false, callerStatus: 'unverified', reason: 'instance_unavailable' };
     return undefined;
@@ -170,8 +174,9 @@ async function main() {
   let target: ReturnType<typeof connection>;
   try { target = connection(home); }
   catch (error) {
+    if (!(error instanceof AutomationError) || error.code !== 'instance_unavailable') throw error;
     const result = offline();
-    if (!result || !(error instanceof AutomationError) || error.code !== 'instance_unavailable') throw error;
+    if (!result) throw error;
     print({ v: protocol, id: '1', result });
     return;
   }

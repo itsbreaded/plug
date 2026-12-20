@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "background": {
+      "$ref": "#/$defs/color"
+    },
+    "foreground": {
+      "$ref": "#/$defs/color"
+    },
+    "muted": {
+      "$ref": "#/$defs/color"
+    },
+    "dim": {
+      "$ref": "#/$defs/color"
+    },
+    "border": {
+      "$ref": "#/$defs/color"
+    },
+    "chrome": {
+      "$ref": "#/$defs/color"
+    },
+    "surface": {
+      "$ref": "#/$defs/color"
+    },
+    "raised": {
+      "$ref": "#/$defs/color"
+    },
+    "hover": {
+      "$ref": "#/$defs/color"
+    },
+    "selected": {
+      "$ref": "#/$defs/color"
+    },
+    "accent": {
+      "$ref": "#/$defs/color"
+    },
+    "working": {
+      "$ref": "#/$defs/color"
+    },
+    "blocked": {
+      "$ref": "#/$defs/color"
+    },
+    "done": {
+      "$ref": "#/$defs/color"
+    },
+    "danger": {
+      "$ref": "#/$defs/color"
+    },
+    "warning": {
+      "$ref": "#/$defs/color"
+    },
+    "selectionBg": {
+      "$ref": "#/$defs/color"
+    },
+    "shadow": {
+      "$ref": "#/$defs/color"
+    },
+    "scrim": {
+      "$ref": "#/$defs/color"
+    },
+    "scrollbar": {
+      "$ref": "#/$defs/color"
+    },
+    "scrollbarHover": {
+      "$ref": "#/$defs/color"
+    },
+    "resize": {
+      "$ref": "#/$defs/color"
+    },
+    "resizeHover": {
+      "$ref": "#/$defs/color"
+    },
+    "name": {
+      "type": "string"
+    },
+    "workingIndicator": {
+      "enum": [
+        "pulse",
+        "spinner"
+      ]
+    },
+    "colorScheme": {
+      "enum": [
+        "light",
+        "dark"
+      ]
+    },
+    "ansi": {
+      "type": "array",
+      "minItems": 16,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        },
+        {
+          "$ref": "#/$defs/color"
+        }
+      ]
+    },
+    "terminalBackground": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "plain"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "gradient"
+            },
+            "from": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            "to": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "kind",
+            "from",
+            "to",
+            "opacity"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "image"
+            },
+            "fit": {
+              "enum": [
+                "app",
+                "span",
+                "tile",
+                "contain",
+                "stretch",
+                "cover"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "kind",
+            "fit",
+            "opacity",
+            "path"
+          ]
+        }
+      ]
+    }
+  },
+  "required": [
+    "background",
+    "foreground",
+    "muted",
+    "dim",
+    "border",
+    "chrome",
+    "surface",
+    "raised",
+    "hover",
+    "selected",
+    "accent",
+    "working",
+    "blocked",
+    "done",
+    "danger",
+    "warning",
+    "ansi"
+  ],
+  "$defs": {
+    "color": {
+      "type": "string",
+      "pattern": "^\\s*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[tT][rR][aA][nN][sS][pP][aA][rR][eE][nN][tT]|[rR][gG][bB][aA]?\\([^)]+\\))\\s*$"
+    }
+  }
+}

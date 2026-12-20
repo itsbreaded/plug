@@ -2,6 +2,6 @@
   "id": "hello-plugin",
   "title": "Hello Plugin",
   "version": "1.0.0",
-  "description": "Template plugin: copy this folder into appHome/mods or packages/default-bundle/mods.",
+  "description": "Template plugin: copy this folder into a fresh directory under mods in your profile.",
   "palette": [{ "title": "Hello Plugin: greet", "command": "hello-plugin.greet", "words": "hello example" }]
 }

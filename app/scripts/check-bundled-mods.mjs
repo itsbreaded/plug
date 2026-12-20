@@ -12,7 +12,10 @@ async function filesIn(root) {
 }
 
 export async function checkBundledMods(appPath) {
-  for (const directory of ['packages/default-bundle', 'bundled-ui', 'skills']) {
+  for (const file of ['MODDING.md', 'AUTOMATION.md']) {
+    assert.deepEqual(await readFile(join(appPath, file)), await readFile(join(app, file)), file);
+  }
+  for (const directory of ['packages/default-bundle', 'bundled-ui', 'skills', 'authoring', 'packages/mod-template', 'packages/plug-sdk', 'out/authoring']) {
     await compareTree(join(app, directory), join(appPath, directory));
   }
 }

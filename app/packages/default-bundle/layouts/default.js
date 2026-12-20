@@ -3755,6 +3755,7 @@ export default function createLayout(api) {
           [schema.pluginId, field.group, field.description].join(' '), '[data-setting-key="' + CSS.escape(field.key) + '"]'),
         pluginId: schema.pluginId,
       }))),
+      setting('plugins', 'Open authoring folder', 'Create Plugins, Layouts and Themes in this profile', 'agents skills sdk templates guide', '#plug-authoring'),
       setting('plugins', 'Open user mods', 'Open the user plugins folder', 'folder plugins mods', '#plug-user-mods'),
       setting('machines', 'From SSH config', 'Refresh suggestions from SSH hosts', 'discover auto detected configuration', '#plug-ssh-config'),
       setting('machines', 'This computer', 'Local connection and hc version', 'herdr core', '[data-local]'),
@@ -4029,6 +4030,7 @@ export default function createLayout(api) {
               </section>` : html`<section>
                 <h3>Installed plugins
                   <span className="plug-form-row">
+                    <${Button} variant="small" id="plug-authoring" onClick=${() => void api.openFolder('appHome')}>Open authoring folder<//>
                     <${Button} variant="small" id="plug-user-mods" onClick=${() => void api.openFolder('userMods')}>User folder<//>
                     <${Button} variant="small" onClick=${() => void api.openFolder('bundled')}>Bundled files<//>
                   </span>
@@ -4535,6 +4537,7 @@ export default function createLayout(api) {
     };
     React.useLayoutEffect(() => {
       DefaultLayout.workspacePane = {
+        isDetached: view => detached.some(entry => sameView(entry.view, view)),
         current: panel && panelRef.current ? {
           paneId, view: panel, element: panelRef.current,
           placement: dock ? (expanded ? 'zoomed' : 'right') : 'tab',

@@ -5,15 +5,23 @@ directories:
   output: dist/installer
 files:
   - out/**
+  - "!out/authoring/**"
   - "!out/automation/bin/**"
   - "!out/automation/launcher*"
   - resources/**
   - packages/default-bundle/**
   - packages/mod-template/**
+  - packages/plug-sdk/**
+  - authoring/**
   - bundled-ui/**
   - MODDING.md
   - AUTOMATION.md
   - skills/**
+
+# The application file collector discards .d.ts files. Copy the entire versioned kit intact.
+extraResources:
+  - from: out/authoring
+    to: app/out/authoring
 mac:
   target: dir
   identity: '-'

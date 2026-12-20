@@ -1,0 +1,5 @@
+{
+  "id": "sample-panel",
+  "title": "Sample panel",
+  "description": "A retained dock with a detachable window. Remembers placement, not draft text, across restart."
+}

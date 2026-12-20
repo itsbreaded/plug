@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "key": {
+        "type": "string"
+      },
+      "label": {
+        "type": "string"
+      },
+      "type": {
+        "enum": [
+          "boolean",
+          "string",
+          "number",
+          "textarea",
+          "select"
+        ]
+      },
+      "group": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "default": {},
+      "options": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "value"
+          ]
+        }
+      }
+    },
+    "required": [
+      "key",
+      "label",
+      "type"
+    ]
+  }
+}

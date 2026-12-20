@@ -1,19 +1,20 @@
 # Plugin mod template
 
-Copy this folder to `~/.config/plug/mods/hello-plugin/` (or
-`packages/default-bundle/mods/hello-plugin/` for a bundled plugin) and edit `mod.json`/`main.js`.
+Copy `mod.json`, `main.js` and `greeting.js` into a new `mods/hello-plugin/` under the selected profile. Use `plug mod guide --json` to find it. Give copies a unique manifest ID and update command references in both files. Keep the helper beside the entry. The optional typed service example needs compilation into browser ESM before loading.
+For a separate typed example, use a new directory with its own `{"id":"terminal-summary","title":"Terminal summary"}` manifest. With esbuild available, run `esbuild service.example.ts --bundle --platform=browser --format=esm --outfile=main.js` there before adding the manifest. Its panel uses workspace.bottom. The JavaScript greeting needs no build tools.
+
 No kernel edits are needed: the watcher discovers the folder, the renderer loads `main.js` through
 the broker API, and the plugin's command, panel and settings appear automatically.
 
 - `mod.json` — id, title, palette entries
 - `main.js` — default export with `commands`, `panels`, `settings`, optional `palette`
 
-Plug offers [optional persistent storage](../../MODDING.md#plugin-data-and-credentials)
+Plug offers optional persistent storage
 scoped to your plugin ID. Keep that ID stable across updates.
 
 - Use `ctx.getSetting(key, fallback)` and `await ctx.setSetting(key, value)` for preferences.
-- Use `await ctx.storage.get()` and `await ctx.storage.set(value)` for one JSON document.
+- Use `await ctx.storage.get()` and `await ctx.storage.set(value)` for one JSON document. Use `get(key)` and `set(value, key)` on that storage for independent entries.
 - Use `await ctx.secrets.set(name, value)` and `await ctx.secrets.get(name)` for
   OS-encrypted tokens and passwords. Keep credentials out of settings, JSON and logs.
 
-You can also supply your own storage. If your plugin hosts a persistent panel, follow [Restoring view state across restarts](../../MODDING.md#restoring-view-state-across-restarts) for visibility, docking and window size. See the [authoring guide](../../MODDING.md) for the full API.
+You can also supply your own storage. If your plugin hosts a persistent panel, follow Restoring view state across restarts for visibility, docking and window size. See the authoring guide in `.plug/MODDING.md` at the profile root for the full API.

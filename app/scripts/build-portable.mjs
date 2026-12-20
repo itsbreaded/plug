@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { checkBundledMods } from './check-bundled-mods.mjs';
 import { rcedit } from 'rcedit';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -57,7 +58,9 @@ fs.copyFileSync(path.join(nativeOutput, 'bin', 'plug.exe'), path.join(outDir, 'b
 for (const file of ['AUTOMATION.md', 'MODDING.md']) fs.copyFileSync(path.join(appDir, file), path.join(appRoot, file));
 fs.cpSync(path.join(appDir, 'bundled-ui'), path.join(appRoot, 'bundled-ui'), { recursive: true });
 fs.cpSync(path.join(appDir, 'skills'), path.join(appRoot, 'skills'), { recursive: true });
-fs.cpSync(path.join(appDir, 'packages', 'mod-template'), path.join(appRoot, 'packages', 'mod-template'), { recursive: true });
+for (const dir of ['packages/mod-template', 'packages/plug-sdk', 'authoring']) {
+  fs.cpSync(path.join(appDir, dir), path.join(appRoot, dir), { recursive: true });
+}
 fs.cpSync(path.join(appDir, 'resources'), path.join(appRoot, 'resources'), { recursive: true });
 fs.cpSync(path.join(appDir, 'packages', 'default-bundle'), path.join(appRoot, 'packages', 'default-bundle'), {
   recursive: true,
@@ -97,6 +100,7 @@ const verify = spawnSync(plugExe, ['-p', 'process.versions.electron'], {
 if (verify.error) throw verify.error;
 if (verify.status !== 0 || verify.stdout.trim() !== expected)
   throw Error(`Expected Electron ${expected}, received ${verify.stdout.trim()} (exit ${verify.status}): ${verify.stderr.slice(0, 200)}`);
+await checkBundledMods(appRoot);
 console.log(`Portable Plug built at ${plugExe}`);
 console.log(`  app payload: ${appRoot}`);
 console.log(`  launch: ${plugExe}`);

@@ -28,6 +28,8 @@ import type {
   PluginReloadResult,
   PluginSettingsField,
   PluginViewRef,
+  WorkspacePane,
+  WorkspacePlacement,
   Settings,
   ThemeAdjustments,
   ThemeTokens,
@@ -80,13 +82,8 @@ export interface LayoutState {
   pluginSlots?: string[];
 }
 
-type WorkspacePlacement = 'tab' | 'right' | 'zoomed';
 type LayoutAutomation = {
-  workspacePane?: {
-    current?: { view: PluginViewRef; paneId: string; placement: WorkspacePlacement; element: HTMLElement };
-    open(view: PluginView, placement: WorkspacePlacement): void;
-    close(): void;
-  };
+  workspacePane?: WorkspacePane;
   paneInput?: (target: Target, rightClick: string) => boolean;
   agentView?: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => unknown;
   effectiveArrangement?: (root: LayoutNode, tabKey: string, view: LocalView) => LayoutNode;
@@ -1715,9 +1712,13 @@ export class Kernel {
     const matches = (view: PluginViewRef) => view.pluginId === params.owner &&
       view.contributionId === params.contribution && view.itemId === params.itemId;
     if (opening) {
-      if (!this.openWorkspacePanel({
+      const ref = {
         pluginId: String(params.owner), contributionId: String(params.contribution), itemId: params.itemId as string | undefined,
-      }, params.placement as WorkspacePlacement)) {
+      };
+      if (component?.workspacePane?.isDetached?.(ref)) {
+        throw new AutomationError('unavailable', 'The tool is detached from this workspace');
+      }
+      if (!this.openWorkspacePanel(ref, params.placement as WorkspacePlacement)) {
         throw new AutomationError('unavailable', 'Workspace panel is unavailable');
       }
     }

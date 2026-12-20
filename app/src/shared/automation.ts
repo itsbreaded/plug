@@ -67,6 +67,7 @@ export const methods = {
   'context': method('Identify the calling Pane and separately report the selected Pane', 'read', null, object()),
   'capabilities': method('Summarize available automation and providers', 'read', null, object()),
   'doctor': method('Check local automation and harness discovery', 'read', null, object()),
+  'mod.repair': method('Refresh managed authoring files and preserve custom instructions and edits', 'local', null, object()),
   'mod.guide': method('Locate mod authoring resources for this Plug home', 'read', null, object()),
   'session.snapshot': method('Read shared structure and local selection', 'read', null, object()),
   'space.list': method('List Spaces in document order', 'read', 'space', object({ machine: selectors.machine }), 'kernel', resultList),

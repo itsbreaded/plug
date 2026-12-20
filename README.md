@@ -149,6 +149,8 @@ Ask your coding agent to use [import-herdr-mod](app/skills/import-herdr-mod/SKIL
 
 ### Create a plugin
 
+Open **Settings > Plugins > Open authoring folder** and use that directory as your coding agent workspace. Plug supplies profile-local instructions, skills for Plugins, Layouts and Themes, and an offline SDK. See the [profile guide](app/authoring/docs/authoring.md). Run `plug mod guide --json` to locate the kit.
+
 Start with the [plugin template](app/packages/mod-template/) and [authoring guide](app/MODDING.md), or use the [automation CLI](app/AUTOMATION.md) to create Spaces and split panes from scripts.
 
 [Development and testing](app/README.md) · [Product spec](specs/README.md) · [Contributor instructions](AGENTS.md)

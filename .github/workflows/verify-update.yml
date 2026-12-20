@@ -27,6 +27,8 @@ jobs:
           node scripts/build-files-git.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/build-detection.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/build-authoring.mjs
       - name: Exercise the public feed from a clean Windows profile
         env:
           PLUG_PREVIOUS_TAG: ${{ inputs.previous }}

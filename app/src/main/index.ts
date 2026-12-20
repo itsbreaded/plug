@@ -1,3 +1,4 @@
+import { installAuthoring, modGuide } from './authoring';
 import { desktopSuppressed } from './notification-state';
 import { allowsNotification, popupBounds } from '../shared/notification-preferences';
 import { unixCoreSocket } from './unix-core';
@@ -285,6 +286,12 @@ async function bootstrap(): Promise<void> {
   const cliDir = app.isPackaged ? path.join(path.dirname(process.execPath), 'bin') : path.join(appRoot, 'out', 'automation', 'bin');
   const cli = path.join(cliDir, process.platform === 'win32' ? 'plug.exe' : 'plug');
   const cliAvailable = fs.existsSync(cli);
+  try {
+    const result = installAuthoring(appRoot, appHome, cli);
+    if (result.preserved.length) console.warn('Preserved local authoring files', result.preserved);
+  } catch (error) {
+    console.warn('Plug authoring kit unavailable', error);
+  }
   const secrets = new PluginSecretsStore(path.join(profileHome, 'secrets-v1'), {
     available: async () => {
       // Linux async storage may silently fall back. Only use the OS keyring provider.
@@ -377,11 +384,8 @@ async function bootstrap(): Promise<void> {
     if (method === 'plugin.link')
       return mods.changeLink('link', String(params.path), params.disabled === true, storage.getSettings().enabledPlugins);
     if (method === 'plugin.unlink') return mods.changeLink('unlink', String(params.owner));
-    if (method === 'mod.guide') return {
-      layouts: path.join(appHome, 'layouts'), mods: path.join(appHome, 'mods'), themes: path.join(appHome, 'themes'),
-      authoring: path.join(appRoot, 'MODDING.md'), templates: path.join(appRoot, 'packages', 'mod-template'),
-      skill: path.join(appRoot, 'skills', 'plug', 'SKILL.md'),
-    };
+    if (method === 'mod.guide') return modGuide(appRoot, appHome);
+    if (method === 'mod.repair') return installAuthoring(appRoot, appHome, cli);
     if (method === 'window.list') return [...ownedWindows.values()].map((window) => ({ id: window.id, title: window.getTitle() }));
     if (method === 'notification.show') {
       // The renderer has already admitted the toast and notified subscribers.

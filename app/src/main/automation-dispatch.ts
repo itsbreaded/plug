@@ -622,7 +622,7 @@ export class AutomationDispatcher {
   dispatch: AutomationDispatch = async (method, params, context) => {
     const world = this.world.getSnapshot();
     const descriptor = methods[method];
-    if (method === 'plugin.link' || method === 'plugin.unlink' || method.startsWith('window.') || method.startsWith('client.window_title.')) {
+    if (method === 'mod.repair' || method === 'plugin.link' || method === 'plugin.unlink' || method.startsWith('window.') || method.startsWith('client.window_title.')) {
       if (descriptor.effect !== 'read') context.started();
       return this.host(method, params);
     }

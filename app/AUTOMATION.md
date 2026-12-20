@@ -1,6 +1,8 @@
 # Plug automation
 
-Build the portable distribution with `npm.cmd run build` and `npm.cmd run portable`. Launch `dist\Plug-win32-x64\Plug.exe` and run `dist\Plug-win32-x64\bin\plug.exe` from a separate console. Add the distribution's `bin` directory to the console's `PATH` to use the short command.
+Run `plug mod guide --json` for local SDK, examples and profile directories. Run `plug mod repair --json` to recreate missing managed files and list preserved conflicts. Use the installed `bin/plug` launcher or the CLI path recorded in `.plug/manifest.json`.
+
+In a source checkout, build the portable distribution with `npm.cmd run build` and `npm.cmd run portable`. Launch `dist\Plug-win32-x64\Plug.exe` and run `dist\Plug-win32-x64\bin\plug.exe` from a separate console. Add the distribution's `bin` directory to the console's `PATH` to use the short command.
 
 ```powershell
 $plug = '.\dist\Plug-win32-x64\bin\plug.exe'
@@ -124,7 +126,9 @@ The token rules above apply per terminal. Tokens and presentation fields share t
 
 ### Command discovery
 
-Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. Inspect `plug api schema --json` for the [Herdr operation inventory](src/shared/automation-parity.json) under `parity`. An entry with `unavailable` describes a missing operation or an infrastructure exception. Calling it returns exit 5 with `error.details.operation` and `error.details.reason`. For example, `pane clear` reports `terminal_clear_unavailable`. Herdr TUI's `client_shell.surface.set` requires an attached rendering client with its own input and sizing state. Plug returns `shell_surface_unavailable` and leaves window focus and terminal sizing alone. Unknown CLI operations return exit 2. Use `plug api schema --live --json` to check availability of callable methods in the running client.
+Pin a custom profile with `--app-home <absolute-path>` on every CLI call. For a command with a declared target, pass the explicit resource as JSON. For example, in a shell preserving single-quoted JSON, use `plug --app-home . command invoke --owner my-plugin --command inspect --target '{"paneId":"<pane ID>"}' --args null --json`. Use tabId or spaceId for the other target kinds. For PowerShell, pipe an object serialized by ConvertTo-Json to `plug --app-home . api call command.invoke --stdin --json`.
+
+Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. Inspect `plug api schema --json` for the [Herdr operation inventory](out/automation/parity.json) under `parity`. An entry with `unavailable` describes a missing operation or an infrastructure exception. Calling it returns exit 5 with `error.details.operation` and `error.details.reason`. For example, `pane clear` reports `terminal_clear_unavailable`. Herdr TUI's `client_shell.surface.set` requires an attached rendering client with its own input and sizing state. Plug returns `shell_surface_unavailable` and leaves window focus and terminal sizing alone. Unknown CLI operations return exit 2. Use `plug api schema --live --json` to check availability of callable methods in the running client.
 
 ## Harness coverage
 
@@ -176,6 +180,8 @@ Use `plug plugin pane open --owner <plugin> --contribution <id> --json` to open 
 | `tab` | `workspace.tab` | Local tool covering the current tab |
 | `right` | `workspace.right` | Resizable dock, full width on narrow windows |
 | `zoomed` | `workspace.right` | Dock expanded over the workspace |
+
+Default refuses a main-window pane open for an already detached tool with `unavailable`, leaving the window alone. A Plugin can reveal its own detached tool via `ctx.views.openWorkspace`.
 
 Specify `--item-id <id>` for a dynamic dock item. Switching between right and zoomed keeps the current item mounted. Opening a different tab tool or dock replaces the previous workspace tool. Dismiss an overlay before opening or focusing a tool behind it. The result includes a local `paneId`. Repeating open for the current panel returns the same ID.
 

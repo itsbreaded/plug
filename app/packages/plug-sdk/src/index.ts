@@ -1,3 +1,5 @@
+import type * as React from 'react';
+
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 export type MachineRef = string | null;
@@ -408,7 +410,7 @@ export interface PluginContext {
     slots(): readonly string[];
     /** Temporarily replace the window's Layout until close, unload or a layout change. */
     previewLayout(
-      create: (api: LayoutPluginApi, close: () => void) => import('react').ComponentType,
+      create: (api: LayoutApi, close: () => void) => import('react').ComponentType,
       theme?: ThemeTokens,
     ): void;
     /** Reveal this plugin's right panel in the active Layout. */
@@ -443,7 +445,7 @@ export interface PluginContext {
     listSpaces(): Array<{ key: string; machine: MachineRef; space: SpaceDoc; terminals: TerminalInfo[] }>;
     selectSpace(key: string): void;
     spaceNew(opts: { folder: string; machine: MachineRef }): Promise<unknown>;
-    invokeCommand(id: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>;
+    invokeCommand(id: string, args: Json, signal?: AbortSignal): Promise<unknown>;
     getPaletteItems(): Array<{ title: string; words?: string; group: string; run(): void | Promise<void> }>;
     useWorld(): WorldSnapshot;
     useTheme(): ThemeTokens;
@@ -618,3 +620,225 @@ export interface PluginModule {
 }
 
 export type PluginCleanup = () => void | Promise<void>;
+
+export interface PaletteEntry {
+  key?: string;
+  title: string;
+  words?: string;
+  group: string;
+  run(): void | Promise<void>;
+}
+
+export interface TerminalPaneProps {
+  address: string;
+  active?: boolean;
+  transient?: boolean;
+  autoFocus?: boolean;
+  className?: string;
+  renderStatus?: (status: { kind: 'error' | 'finished' | 'missing'; message: string; exitCode?: number }) => React.ReactNode;
+}
+
+export interface DocEntry {
+  machine: string | null;
+  spaces: SpaceDoc[];
+  error?: string | null;
+}
+
+export interface SpaceEntry {
+  machine: string | null;
+  key: string;
+  space: SpaceDoc;
+  doc: DocEntry;
+  index: number;
+}
+
+export interface TabEntry {
+  machine: string | null;
+  spaceKey: string;
+  tabKey: string;
+  space: SpaceDoc;
+  tab: TabDoc;
+  index: number;
+}
+
+export interface ActiveContext {
+  spaceEntry: SpaceEntry | null;
+  tabEntry: TabEntry | null;
+  pane: PaneBlock | null;
+  machine: string | null;
+  address: string | null;
+}
+
+export interface UiToast extends ToastMessage {
+  desktop?: boolean;
+  preview?: boolean;
+  delivered?: boolean;
+  category?: NotificationKey;
+  count?: number;
+  terminalEvent?: NotificationEvent;
+  id: string;
+  position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+}
+
+export interface LayoutStateSnapshot {
+  /** Transient request identity also distinguishes repeated jumps to the same pane. */
+  paneFocusRequest?: { source: 'navigation' | 'pointer' | 'cancel' };
+  ready: boolean;
+  notificationFocus: number;
+  notificationHelper?: TerminalInfo | null;
+  fatalError: string | null;
+  info: BootstrapInfo | null;
+  world: WorldSnapshot;
+  settings: Settings;
+  keys: KeyMap;
+  view: LocalView;
+  mods: ModSnapshot;
+  previewBackgrounds?: Settings['terminalBackgrounds'];
+  layoutBackground?: ThemeTokens['terminalBackground'];
+  theme: ThemeTokens;
+  themeId: string;
+  backgroundSource: 'plain' | 'loading' | 'unavailable' | 'gradient' | 'image';
+  followingBackground: boolean;
+  themeHue: number;
+  themeAdjustments: ThemeAdjustments;
+  layout: { id: string; pluginSlots?: string[]; error: string | null; loading: boolean } | null;
+  overlay: string | null;
+  pluginErrors: Record<string, string>;
+  pluginRevision: number;
+  toasts: UiToast[];
+}
+
+export type PaneDropDirection = 'up' | 'down' | 'left' | 'right' | 'center';
+
+export interface LayoutAppearance {
+  theme?: string;
+  fontFamily?: string;
+  fontSize?: number;
+  background?: string;
+  backgroundOpacity?: number;
+  terminalBackground?: ThemeTokens['terminalBackground'];
+  foreground?: string;
+  cursor?: string;
+}
+
+export interface LayoutApi extends LayoutPluginApi {
+  React: typeof React;
+  html: (strings: TemplateStringsArray, ...values: unknown[]) => React.ReactElement;
+  h: typeof React.createElement;
+  TerminalBackdrop: React.ComponentType<{ value: TerminalBackground; onImageReady?: (path: string, image?: HTMLImageElement) => void }>;
+  TerminalBackgroundGroup: React.ComponentType<{ scope?: 'span' | 'app'; children: React.ReactNode }>;
+  TerminalPane: React.ComponentType<TerminalPaneProps>;
+  // Reactive hooks
+  notificationDisplays(): Promise<{ id: string; label: string }[]>;
+  testNotification(): void;
+  notificationSounds: string[];
+  notificationSound(event: NotificationKey): string;
+  previewNotificationSound(name: string): Promise<void>;
+  assetUrl(url: URL, signal: AbortSignal): Promise<string>;
+  useLayoutAppearance(options: LayoutAppearance): void;
+  useLayoutCommand(name: string, run: () => void, shortcut?: string): void;
+  useKernelState(): LayoutStateSnapshot;
+  useWorld(): WorldSnapshot;
+  useTerminalTitle(address: string): string | null;
+  useSettings(): Settings;
+  useView(): LocalView;
+  setLayoutState(key: string, value: unknown): void;
+  useTheme(): ThemeTokens;
+  useMods(): ModSnapshot;
+  useOverlay(): string | null;
+  useNotificationFocus(): number;
+  useToasts(): UiToast[];
+  // State/actions
+  getState(): LayoutStateSnapshot;
+  info(): BootstrapInfo | null;
+  action(name: string, args?: Record<string, unknown>): Promise<unknown>;
+  invokePluginCommand(owner: string, command: string, args: Json, signal: AbortSignal): Promise<unknown>;
+  dispatchAction(actionString: string, args?: unknown): Promise<void>;
+  pickDirectory(purpose: string, signal?: AbortSignal): Promise<string | null>;
+  spaceNew(opts?: { name?: string; folder?: string; machine?: string | null; inherit?: boolean }): Promise<unknown>;
+  tabNew(
+    spaceKeyValue: string,
+    machine: string | null,
+    opts?: { name?: string; folder?: string; sourceTabId?: string },
+  ): Promise<unknown>;
+  renameSpace(machine: string | null, spaceId: string, name: string): Promise<void>;
+  spaceClose(entry: SpaceEntry): Promise<void>;
+  tabClose(spaceKeyValue: string, tabId: string): Promise<void>;
+  renameTab(machine: string | null, spaceId: string, tabId: string, name: string): Promise<void>;
+  addMachine(args: Record<string, unknown>): Promise<unknown>;
+  removeMachine(name: string): Promise<void>;
+  selectSpace(key: string): void;
+  selectTab(spaceKeyValue: string, tabId: string): void;
+  activatePane(spaceKeyValue: string, tabId: string, paneId: string): void;
+  focusPane(spaceKeyValue: string, tabId: string, paneId: string, source?: 'navigation' | 'pointer'): void;
+  toggleZoom(spaceKeyValue: string, tabId: string, paneId: string): void;
+  setWeights(tabKeyValue: string, weights: Record<string, number>): void;
+  setWeight(tabKeyValue: string, nodeId: string, weight: number): void;
+  movePane(
+    tabKeyValue: string,
+    sourcePaneId: string,
+    targetPaneId: string,
+    direction: PaneDropDirection,
+  ): void;
+  terminalMouseTracking(address: string): boolean;
+  focusTerminalAddress(address: string): void;
+  getActiveAddress(): string | null;
+  getActiveContext(): ActiveContext;
+  helpers: {
+    listSpaces: (world: WorldSnapshot) => SpaceEntry[];
+    listTabs: (entry: SpaceEntry) => TabEntry[];
+    listPanes: (node: LayoutNode) => PaneBlock[];
+    paneAddress: (machine: MachineRef, pane: PaneBlock | null) => string | null;
+    terminalForAddress: (world: WorldSnapshot, address: string | null) => TerminalInfo | null;
+    findPaneByAddress: (world: WorldSnapshot, address: string, active?: ActiveContext) => { machine: MachineRef; spaceId: string; tabId: string; paneId: string; spaceKey: string; tabKey: string } | null;
+    statusTone: (status: unknown) => 'working' | 'blocked' | 'done' | 'error' | 'idle';
+    shortPath(folder: string | null | undefined): string;
+  };
+  previewThemeHue(value: number | Partial<ThemeAdjustments>): void;
+  previewTerminalBackgrounds(value: Settings['terminalBackgrounds']): void;
+  setSettings(patch: Record<string, unknown>): Promise<Settings>;
+  setKeys(keys: unknown): Promise<void>;
+  chordFromEvent(event: KeyboardEvent): string | null;
+  getPluginCommands(): Array<{id: string; title: string; pluginId: string; action: string}>;
+  toggleMod(kind: 'plugin', id: string): Promise<void>;
+  refreshMods(): Promise<void>;
+  openOverlay(overlay: string | null): void;
+  notify(input: {
+    title: string;
+    body?: string;
+    tone?: ToastMessage['tone'];
+    terminalAddress?: string;
+    id?: string;
+  }): string;
+  dismissToast(id: string): void;
+  getPaletteItems(): PaletteEntry[];
+  getPluginPalette(): Array<{
+    title: string;
+    command: string;
+    args?: unknown;
+    words?: string;
+    pluginId: string;
+  }>;
+  getPluginNotifications(): Array<{ key: NotificationKey; label: string; pluginId: string; title: string }>;
+  getPluginSettingsSchemas(): Array<{ pluginId: string; title: string; fields: PluginSettingsField[] }>;
+  getPluginSetting(pluginId: string, key: string, fallback?: unknown): unknown;
+  setPluginSetting(pluginId: string, key: string, value: unknown): Promise<void>;
+  getEnabledLayouts(): ModMeta[];
+  getEnabledThemes(): ModMeta[];
+  getDiagnosticsSummary(): Array<{ path: string; message: string }>;
+  openFolder(
+    kind: 'appHome' | 'userMods' | 'userLayouts' | 'userThemes' | 'logs' | 'bundled',
+  ): Promise<string>;
+  writeClipboardText(text: string): Promise<void>;
+}
+
+export type WorkspacePlacement = 'tab' | 'right' | 'zoomed';
+export interface WorkspacePane {
+  /** Allows main-window automation to refuse a detached tool before changing focus. */
+  isDetached?(view: PluginViewRef): boolean;
+  current?: { view: PluginViewRef; paneId: string; placement: WorkspacePlacement; element: HTMLElement };
+  open(view: PluginView, placement: WorkspacePlacement): void;
+  close(): void;
+}
+export type LayoutComponent = React.ComponentType & { workspacePane?: WorkspacePane };
+export type LayoutFactory = (api: LayoutApi) => LayoutComponent;
