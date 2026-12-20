@@ -204,8 +204,12 @@ const folderWatcher = String.raw`
     if (!name || /^(HEAD|index|packed-refs|config|refs(?:\/.*)?)$/.test(name)) signal('G');
   }
   const normalize = name => name?.split(path.sep).join('/');
-  fs.watch(root, {recursive:true}, (_, name) => {
+  fs.watch(root, {recursive:true}, (event, name) => {
     const file = normalize(name);
+    // Windows also reports a directory change when Git creates index.lock.
+    // Keep directory creation/removal and linked worktree pointer edits.
+    if (file === '.git' && event === 'change' &&
+        fs.statSync(path.join(root, file), {throwIfNoEntry:false})?.isDirectory()) return;
     if (file?.startsWith('.git/')) metadata(file.slice(5));
     else signal('F');
   });

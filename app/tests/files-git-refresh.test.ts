@@ -13,7 +13,7 @@ it('streams linked worktree file, index, HEAD and shared ref changes from one pr
   const root = mkdtempSync(join(tmpdir(), 'plug-linked-'));
   const main = join(root, 'main'), linked = join(root, 'linked');
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, windowsHide: true });
-  const ready = Promise.withResolvers<void>();
+  let ready = Promise.withResolvers<void>();
   const host = {
     async run() { return { code: 0, stdout: root }; },
     async spawn(_program: string, args: string[]) {
@@ -35,6 +35,16 @@ it('streams linked worktree file, index, HEAD and shared ref changes from one pr
     git('-C', main, '-c', 'user.name=Test', '-c', 'user.email=test@example.org',
       'commit', '--no-gpg-sign', '--allow-empty', '-qm', 'Base');
     git('-C', main, 'worktree', 'add', '-q', '-b', 'linked', linked);
+    pending = cache.watchFolder(main, (files: boolean) => events.push(files));
+    await Promise.race([ready.promise, pending]);
+    const lock = join(main, '.git', 'index.lock');
+    writeFileSync(lock, '');
+    rmSync(lock);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect(events).toEqual([]);
+    pending.cancel();
+    await pending.catch(() => {});
+    ready = Promise.withResolvers<void>();
     pending = cache.watchFolder(linked, (files: boolean) => events.push(files));
     await Promise.race([ready.promise, pending]);
     const next = async (files: boolean) => {

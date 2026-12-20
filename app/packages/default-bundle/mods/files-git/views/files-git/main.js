@@ -275,6 +275,8 @@ export default function create(plugBindings) {
           if (!active()) return;
           view.editor.closeFind(task, false);
           this.setViewTab('Source Control');
+          // Explorer can open a diff before Source Control has ever been visible.
+          this.updateSource(view, task, false);
           view.source.fromExplorer(group, file, task);
         },
         (task, event) => {
