@@ -76,7 +76,7 @@ try {
           .every(el => Math.abs(center(el) - center(modes[0])) < 2)];
     })()`);
     assert.equal(await ev('!!document.querySelector(".plug-theme-hue-row .plug-hue-reset-all")'), advanced);
-    assert.deepEqual(layout, ['Theme hue', ['Simple', 'Advanced'], advanced ? 1 : 0, advanced ? 4 : 1, true]);
+    assert.deepEqual(layout, ['Theme adjustments', ['Simple', 'Advanced'], advanced ? 1 : 0, advanced ? 4 : 1, true]);
   };
   await checkMode(false);
   const dark = await sample();

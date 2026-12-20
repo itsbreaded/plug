@@ -1245,8 +1245,8 @@ export default function createLayout(api) {
     const advanced = !!adjustments?.advanced;
     return html`<${React.Fragment}>
       <div className="plug-appearance-row plug-theme-hue-row">
-        <label htmlFor=${advanced ? 'plug-theme-advanced' : 'plug-theme-hue'}>Theme hue</label>
-        <div className="plug-background-types plug-hue-mode" role="radiogroup" aria-label="Theme hue mode">
+        <label htmlFor=${advanced ? 'plug-theme-advanced' : 'plug-theme-hue'}>Theme adjustments</label>
+        <div className="plug-background-types plug-hue-mode" role="radiogroup" aria-label="Theme adjustments mode">
           ${['Simple', 'Advanced'].map(mode => html`<label key=${mode}>
             <input id=${'plug-theme-' + mode.toLowerCase()} type="radio" name="theme-hue-mode"
               checked=${advanced === (mode === 'Advanced')} disabled=${disabled}
@@ -1256,7 +1256,7 @@ export default function createLayout(api) {
         ${advanced ? html`<${Button} variant="small" className="plug-hue-reset-all"
           disabled=${disabled || advancedSliders.every(([field]) => adjustments[field] === 0)}
           onClick=${() => api.previewThemeHue(Object.fromEntries(advancedSliders.map(([field]) => [field, 0])))}>
-          Reset all<//>` : html`<${ColorSlider} id="plug-theme-hue" label="Theme hue" value=${value}
+          Reset all<//>` : html`<${ColorSlider} id="plug-theme-hue" label="Hue" value=${value}
           disabled=${disabled} onChange=${api.previewThemeHue} />`}
       </div>
       ${advanced && advancedSliders.map(([field, label]) => html`<div key=${field} className="plug-appearance-row">
@@ -3405,8 +3405,8 @@ export default function createLayout(api) {
       })),
       setting('updates', 'Check for updates', 'See the current version and update status', 'release download install version'),
       setting('appearance', 'Follow terminal background', 'Match theme colors to a gradient or background image', 'wallpaper palette', '#plug-follow-background'),
-      setting('appearance', 'Theme hue', 'Shift or reset background and accent colors', 'hue accent color spectrum tint reset', state.themeAdjustments?.advanced ? '#plug-backgroundHue' : '#plug-theme-hue'),
-      setting('appearance', 'Advanced theme colors', 'Switch between Simple and Advanced on the Theme hue row',
+      setting('appearance', 'Theme adjustments', 'Shift or reset background and accent colors', 'theme hue accent color spectrum tint reset', state.themeAdjustments?.advanced ? '#plug-backgroundHue' : '#plug-theme-hue'),
+      setting('appearance', 'Advanced theme colors', 'Switch between Simple and Advanced on the Theme adjustments row',
         'background brightness background hue accent hue accent brightness', '#plug-theme-advanced'),
       setting('appearance', 'Helpers', 'Show or fold subagents', 'agents helpers children', '#plug-helpers'),
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations', '#plug-focus-choice'),

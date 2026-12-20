@@ -75,7 +75,8 @@ try {
     assert.equal(await ev('document.activeElement.id'), 'plug-font-size');
     assert.equal(await ev('api.getState().settings.terminalFontSize'), before);
     await cdp.screenshot(join(run.screensDir, 'jump-' + width + '.png'));
-    await jump('theme hue', 'Theme hue', "document.activeElement.id==='plug-theme-hue'");
+    await jump('theme adjustments', 'Theme adjustments', "document.activeElement.id==='plug-theme-hue'");
+    await jump('theme hue', 'Theme adjustments', "document.activeElement.id==='plug-theme-hue'");
     await jump('command palette', 'Command palette', "document.activeElement.dataset.action==='app.palette'");
     await jump('diagnostics', 'Diagnostics', "document.activeElement.id==='plug-diagnostics'");
     await jump('worktrees', 'Worktrees', "document.activeElement.closest('[data-setting-key]')?.textContent.includes('Worktrees')");
