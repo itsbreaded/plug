@@ -82,6 +82,17 @@ try {
   await cdp.screenshot(join(run.screensDir,'turn-complete.png'));
   await wait("button('Add to Scheduler Space')");
   const active = await cdp.evaluate('__plug.kernel.getActiveAddress()');
+  const address = JSON.stringify(original.terminal);
+  const visibleReply = `(() => {
+    const el = __plug.kernel.manager.records.get(${address})?.surface.element;
+    return el?.getBoundingClientRect().width > 0 && el.textContent.includes('5891');
+  })()`;
+  await cdp.evaluate("button('Open in terminal').click()");
+  await wait("button('Back to run') && " + visibleReply);
+  await sleep(1000);
+  await cdp.screenshot(join(run.screensDir,'preview.png'));
+  await cdp.evaluate("button('Back to run').click()");
+  await wait("!button('Back to run')");
   await cdp.evaluate(`{
     window.schedulerSpace = () => __plug.getState().world.docs.find(d=>!d.machine)?.spaces.find(s=>s.name==='Scheduler');
     button('Add to Scheduler Space').click();
@@ -107,6 +118,14 @@ try {
   assert.notEqual(tabs[0][0],tabs[1][0]);
   assert.equal(await cdp.evaluate('__plug.kernel.getActiveAddress()'),active);
   await cdp.screenshot(join(run.screensDir,'scheduler-space.png'));
+  await cdp.evaluate("button('Open in terminal').click()");
+  await wait(`__plug.kernel.getActiveAddress() === ${address} && !button('Back to run') && ${visibleReply}`);
+  for (const width of [940,1280]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
+    await sleep(1500);
+    await wait(visibleReply);
+    await cdp.screenshot(join(run.screensDir,'open-in-terminal-'+width+'.png'));
+  }
   await host.close();
   host = await launchApp(run);
   const restored = "window.__plug?.getState().world?.docs.find(d=>!d.machine)?.spaces.find(s=>s.name==='Scheduler')?.tabs";

@@ -24,12 +24,20 @@ function Logs({ ctx, machine, installation, run, name, place, busy }) {
   const address = machine ? machine + '/' + run.terminal : run.terminal;
   const world = ctx.api.useWorld();
   const core = machine ? world.machines.find(m => m.name === machine)?.raw?.id : world.coreId;
-  const terminal = core === run.core && world.terminals.find(t => t.state === "live" && t.address === address && t.labels?.['scheduler.run'] === run.id &&
+  const terminal = world.connected && core === run.core && world.terminals.find(t => t.state === "live" && t.address === address && t.labels?.['scheduler.run'] === run.id &&
     t.labels?.['scheduler.installation'] === installation);
   const doc = world.docs.find(d => d.machine === (machine || null));
-  const contains = node => node.type === 'block' ? node.content.terminal === terminal.id : node.children.some(contains);
+  const pane = terminal && ctx.api.locatePane(address);
   const unplaced = terminal && !terminal.labels['herdr.space'] && !terminal.labels['herdr.tab'] &&
-    doc && !doc.error && !doc.spaces.some(s => s.tabs.some(t => contains(t.root)));
+    doc && !doc.error && !pane;
+  function openTerminal() {
+    const target = ctx.api.locatePane(address);
+    if (target) return ctx.api.focusPane(target.spaceKey, target.tabId, target.paneId);
+    open(true);
+  }
+  React.useEffect(() => {
+    if (!terminal || pane) open(false);
+  }, [!!terminal, !!pane]);
   React.useEffect(() => {
     const controller = new AbortController();
     let timer;
@@ -54,10 +62,10 @@ function Logs({ ctx, machine, installation, run, name, place, busy }) {
         run.terminal && 'Terminal  '+address,run.requestId && 'Request  '+run.requestId].filter(Boolean).join('\n')}</pre>
     </details>
     ${terminal && html`<div className="sc-row">
-      <${Button} onClick=${() => open(true)}>Open in terminal<//>
+      <${Button} onClick=${openTerminal}>Open in terminal<//>
       ${unplaced && html`<${Button} disabled=${busy} onClick=${place}>Add to Scheduler Space<//>`}
     </div>`}
-    ${show && terminal && html`<div className="sc-terminal">
+    ${show && terminal && !pane && html`<div className="sc-terminal">
       <${Button} onClick=${() => open(false)}>Back to run<//>
       <div style=${{flex:1, position:'relative'}}><${ctx.api.TerminalPreview} address=${address} /></div></div>`}
     ${page.error && html`<div role="alert">${page.error}</div>`}
