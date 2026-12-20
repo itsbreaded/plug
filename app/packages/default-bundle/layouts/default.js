@@ -1123,9 +1123,13 @@ export default function createLayout(api) {
     return terminal?.title || terminal?.name || address?.split('/').pop() || id;
   }
 
-  function LivePaneTitle({ terminal }) {
+  function usePaneTitle(terminal) {
     const title = api.useTerminalTitle?.(terminal.address) ?? terminal.title;
     return paneTitle({ ...terminal, title }, terminal.address, terminal.id);
+  }
+
+  function LivePaneTitle({ terminal }) {
+    return usePaneTitle(terminal);
   }
 
   function AgentText({ row }) {
@@ -2339,7 +2343,7 @@ export default function createLayout(api) {
                       }
                     }}
                     onClick=${() => api.selectSpace(entry.key)}
-                    onDblClick=${() => onRenameSpace(entry)}
+                    onDoubleClick=${() => onRenameSpace(entry)}
                   >
                     <span className=${`plug-space-mark ${working ? 'working' : ''}`} style=${{ background: `var(--plug-ansi-${spaceColors[entry.key] ?? SPACE_MARKS[0]})` }} />
                     <span className="plug-space-label">
@@ -2677,10 +2681,10 @@ export default function createLayout(api) {
           role="tab"
           aria-selected=${isActive}
           tabIndex=${isActive ? 0 : -1}
-          title=${tab.tab.name || `tab ${idx + 1}`}
+          title=${tabTitle(tab.tab, idx)}
           onClick=${() => { revealTab(); api.selectTab(spaceEntry.key, tab.tab.id); }}
           onContextMenu=${contextMenu}
-          onDblClick=${() => onRenameTab(spaceEntry, tab.tab)}
+          onDoubleClick=${() => onRenameTab(spaceEntry, tab.tab)}
           onKeyDown=${(e) => {
             if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
               contextMenu(e);
@@ -4132,8 +4136,15 @@ export default function createLayout(api) {
     </div>`;
   }
 
-  function RenameModal({ target, onClose }) {
-    const [value, setValue] = useState(target.name || '');
+  function PaneRename({ target, onClose }) {
+    const title = usePaneTitle(target.terminal);
+    return html`<${RenameModal} target=${target} initial=${target.name || title} onClose=${onClose} />`;
+  }
+
+  function RenameModal({ target, initial = target.name, onClose }) {
+    // Snapshot the displayed name. A live title update must not replace a draft.
+    const original = useRef(initial);
+    const [value, setValue] = useState(original.current);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     useEffect(() => {
@@ -4142,6 +4153,8 @@ export default function createLayout(api) {
       return () => window.removeEventListener('keydown', onKey);
     }, [onClose]);
     const submit = async () => {
+      // Saving an unchanged generated label must not pin it as a custom name.
+      if (value === original.current) return onClose();
       setBusy(true);
       setError('');
       try {
@@ -4167,8 +4180,8 @@ export default function createLayout(api) {
         </div>
         <div className="plug-modal-body">
           <div className="plug-field">
-            <label className="plug-label">Name</label>
-            <${Field} autoFocus value=${value} onInput=${(e) => setValue(e.currentTarget.value)} onKeyDown=${(e) => { if (e.key === 'Enter') void submit(); }} />
+            <label className="plug-label" htmlFor="plug-rename">Name</label>
+            <${Field} id="plug-rename" autoFocus onFocus=${e => e.currentTarget.select()} value=${value} onInput=${(e) => setValue(e.currentTarget.value)} onKeyDown=${(e) => { if (e.key === 'Enter') void submit(); }} />
           </div>
           ${error ? html`<div className="plug-error-line">${error}</div>` : null}
         </div>
@@ -4542,7 +4555,8 @@ export default function createLayout(api) {
       if (!pane || !address || H.paneAddress(entry.machine, pane) !== address) return [];
       const binding = { machine: entry.machine, spaceId: entry.space.id, tabId: tab.id, paneId, terminal: address };
       return [{ key: 'rename', title: 'Rename', run: () =>
-        setRenameTarget({ kind: 'pane', binding, name: pane.title || '' }) }];
+        setRenameTarget({ kind: 'pane', binding, name: pane.title,
+          terminal: H.terminalForAddress(world, address) ?? { address, id:pane.id } }) }];
     };
     const builtIn = menu?.target === 'space' ? spaceMenuItems() : menu?.target === 'tab' ? tabMenuItems() : [];
     const menuItems = menu && (menu.target === 'pane' || builtIn.length) ? [
@@ -4637,8 +4651,8 @@ export default function createLayout(api) {
         setDragWidth(null);
       }
     };
-    const openRenameSpace = (entry) => setRenameTarget({ kind: 'space', machine: entry.machine, id: entry.space.id, name: entry.space.name || '' });
-    const openRenameTab = (entry, tab) => setRenameTarget({ kind: 'tab', machine: entry.machine, spaceId: entry.space.id, id: tab.id, name: tab.name || '' });
+    const openRenameSpace = (entry) => setRenameTarget({ kind: 'space', machine: entry.machine, id: entry.space.id, name: spaceTitle(entry.space) });
+    const openRenameTab = (entry, tab) => setRenameTarget({ kind: 'tab', machine: entry.machine, spaceId: entry.space.id, id: tab.id, name: tabTitle(tab, H.listTabs(entry).findIndex(item => item.tab.id === tab.id)) });
     const openNewSpace = (machine) => {
       void api.spaceNew({ machine, inherit: true }).catch((error) =>
         api.notify({ title: 'Could not create Space', body: String(error), tone: 'error' }));
@@ -4763,7 +4777,7 @@ export default function createLayout(api) {
           label=${menu.target === 'space' ? 'Space actions' : menu.target === 'tab' ? 'Tab actions' : 'Plugin actions'} />
       </div>` : null}
       ${overlayName === 'space-folder' ? html`<${NewSpaceModal} initialMachine=${active.machine || ''} onClose=${() => api.openOverlay(null)} />` : null}
-      ${renameTarget ? html`<${RenameModal} target=${renameTarget} onClose=${() => setRenameTarget(null)} />` : null}
+      ${renameTarget ? html`<${renameTarget.kind === 'pane' ? PaneRename : RenameModal} target=${renameTarget} onClose=${() => setRenameTarget(null)} />` : null}
       ${closeTarget ? html`<${ConfirmSpaceClose} entry=${closeTarget} close=${() => setCloseTarget(null)} />` : null}
     </div></${PluginMenu.Provider}></${AgentActivity.Provider}></${HelperPlacement.Provider}>`;
   }

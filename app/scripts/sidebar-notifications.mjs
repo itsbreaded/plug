@@ -118,6 +118,37 @@ try {
   await wait(`k.getState().world.terminals.find(item=>item.address===${agent})
     ?.raw?.foreground?.cwd?.replaceAll('\\\\','/').toLowerCase()===${JSON.stringify(childFolder.replaceAll('\\', '/').toLowerCase())}`,
   'core reports the fixture live cwd');
+  const expectRename = async expected => {
+    await wait("document.activeElement?.id==='plug-rename'", 'rename field focused');
+    assert.deepEqual(await ev("[document.activeElement.value, document.activeElement.selectionStart, document.activeElement.selectionEnd]"),
+      [expected,0,expected.length]);
+  };
+  const openPaneRename = async () => {
+    const title = await ev("document.querySelector('.plug-pane.active .plug-pane-title').textContent");
+    await ev("document.querySelector('.plug-pane.active .plug-pane-header').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:400,clientY:60}))");
+    await wait("!!document.querySelector('[data-menu-key=rename]')", 'pane rename action');
+    await ev("document.querySelector('[data-menu-key=rename]').click()");
+    await expectRename(title);
+  };
+  await openPaneRename();
+  await ev("findButton('Save').click()");
+  await wait("!document.querySelector('#plug-rename') && !ctx().pane.title", 'automatic pane title retained');
+  await openPaneRename();
+  await host.cdp.send('Input.insertText', { text:'Named pane' });
+  await wait("document.querySelector('#plug-rename')?.value==='Named pane'", 'edited pane name');
+  await ev("findButton('Save').click()");
+  await wait("!document.querySelector('#plug-rename') || !!document.querySelector('.plug-error-line')", 'pane name submitted');
+  assert.equal(await ev("document.querySelector('.plug-error-line')?.textContent ?? ''"),'');
+  await wait("document.querySelector('.plug-pane-title')?.textContent==='Named pane'", 'renamed pane');
+  await openPaneRename();
+  await ev("findButton('Cancel').click()");
+  const autoTab = await ev("document.querySelector('.plug-tab.active .plug-tab-name').textContent");
+  await ev("document.querySelector('.plug-tab.active').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
+  await expectRename(autoTab);
+  await ev("findButton('Cancel').click()");
+  await ev("document.querySelector('.plug-space.active').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
+  await expectRename('Agent');
+  await ev("findButton('Cancel').click()");
   await ev(`window.openTabMenu = (title) => {
     const tab = [...document.querySelectorAll('.plug-tab[role="tab"]')].find(node => node.title === title);
     const rect = tab.getBoundingClientRect();
@@ -141,7 +172,7 @@ try {
   await ev('openTabMenu("Fixture"); true');
   await wait('!!findButton("Rename")', 'Tab menu for rename');
   await ev('findButton("Rename").click(); true');
-  await wait('!!document.querySelector(".plug-modal input")', 'inactive Tab rename dialog');
+  await expectRename('Fixture');
   await ev(`{ const input = document.querySelector('.plug-modal input');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Fixture tab');
     input.dispatchEvent(new Event('input',{bubbles:true})); findButton('Save').click(); } true`);
