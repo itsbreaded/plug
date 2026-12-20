@@ -25,8 +25,17 @@ async function waitFor(cdp, expression, label, timeoutMs = 10000) {
 async function runLiveEdit() {
   const run = prepareRun({ prefix: 'plug-mods-live' });
   const report = { kind: 'mods-live', runId: run.runId, checks: {}, steps: {} };
-  const themePath = join(appDir, 'packages', 'default-bundle', 'themes', 'dark.json');
-  const layoutPath = join(appDir, 'packages', 'default-bundle', 'layouts', 'default.js');
+  // Every development window watches the checkout. Exercise the packaged bundle
+  // lookup on a private copy so only this window reloads during a live edit.
+  const bundle = join(run.runDir, 'bundled');
+  fs.cpSync(join(appDir, 'packages', 'default-bundle'), bundle, { recursive: true });
+  const entry = join(run.runDir, 'live.cjs');
+  fs.writeFileSync(entry, `
+    Object.defineProperty(process, 'resourcesPath', { value: ${JSON.stringify(run.runDir)} });
+    require(${JSON.stringify(join(appDir, 'out/main/index.js'))});
+  `);
+  const themePath = join(bundle, 'themes', 'dark.json');
+  const layoutPath = join(bundle, 'layouts', 'default.js');
   const originalTheme = fs.readFileSync(themePath, 'utf8');
   const originalLayout = fs.readFileSync(layoutPath, 'utf8');
   const userLayout = join(run.appHome, 'layouts', 'live-break.js');
@@ -35,7 +44,7 @@ async function runLiveEdit() {
   let host = null;
   try {
     iso = await startIsolatedCore(run);
-    host = await launchApp(run, { testMode: true });
+    host = await launchApp(run, { testMode: true, entry });
     const cdp = host.cdp;
     const created = await cdp.evaluate(`window.plug.action('space.new', { name: 'LiveEdit' })`);
     report.space = { spaceId: created?.spaceId, terminal: created?.terminal?.address };
@@ -211,8 +220,6 @@ async function runLiveEdit() {
   } catch (e) {
     report.error = String(e && e.stack ? e.stack : e);
   } finally {
-    fs.writeFileSync(themePath, originalTheme);
-    fs.writeFileSync(layoutPath, originalLayout);
     fs.rmSync(userLayout, { force: true });
     fs.rmSync(badPluginDir, { recursive: true, force: true });
     if (host) await host.close();
