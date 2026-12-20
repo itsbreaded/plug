@@ -64,6 +64,20 @@ try {
         cursor:css.getPropertyValue('--term-cursor').trim(), palette:css.getPropertyValue('--term-color-1').trim() };
     }; true`);
   await openAppearance();
+  const checkMode = async advanced => {
+    const layout = await ev(`(() => {
+      const row = document.querySelector('.plug-theme-hue-row');
+      const modes = [...row.querySelectorAll('input[type=radio]')];
+      const slider = row.querySelector('#plug-theme-hue');
+      const center = el => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
+      return [row.firstElementChild.textContent, modes.map(m => m.parentElement.textContent.trim()),
+        modes.findIndex(m => m.checked), document.querySelectorAll('.plug-hue-slider').length,
+        row.scrollWidth <= row.clientWidth && [row.firstElementChild, slider].filter(Boolean)
+          .every(el => Math.abs(center(el) - center(modes[0])) < 2)];
+    })()`);
+    assert.deepEqual(layout, ['Theme hue', ['Simple', 'Advanced'], advanced ? 1 : 0, advanced ? 4 : 1, true]);
+  };
+  await checkMode(false);
   const dark = await sample();
   const terminalBefore = await ev('terminalHueColors()');
   assert.equal(dark.hue, 0);
@@ -122,7 +136,8 @@ try {
   await choose('light');
   assert.equal((await sample()).input, 210, 'reset did not affect another theme');
   const toggle = async advanced => {
-    await ev('document.querySelector("#plug-theme-advanced").click()');
+    const mode = advanced ? 'advanced' : 'simple';
+    await ev(`document.querySelector("#plug-theme-${mode}").click()`);
     await wait('!!document.querySelector("#plug-backgroundHue")===' + advanced, 'advanced mode');
   };
   const adjust = (field, value) => ev(`(() => {
@@ -166,12 +181,15 @@ try {
     await wait(`innerWidth===${width}`, 'advanced window width');
     await ev('document.querySelector("#plug-backgroundHue").scrollIntoView({block:"center"})');
     assert(await ev('[...document.querySelectorAll(".plug-hue-controls")].every(el=>el.scrollWidth<=el.clientWidth)'));
+    await checkMode(true);
     await cdp.screenshot(join(resultsDir, `theme-advanced-${width}.png`));
   }
   await ev('document.querySelectorAll(".plug-hue-reset").forEach(button=>button.click())');
   await wait('k.getState().settings.themeAdjustments.light.accentBrightness===0', 'advanced reset');
   assert.deepEqual(await ev('k.getState().theme'), base);
   await toggle(false);
+  await checkMode(false);
+  await cdp.screenshot(join(resultsDir, 'theme-simple-720.png'));
   assert.equal((await sample()).input, 210);
   console.log('Full-palette live preview, indexed terminal recoloring, per-theme saves, restart, and reset passed at both widths.');
 } finally {

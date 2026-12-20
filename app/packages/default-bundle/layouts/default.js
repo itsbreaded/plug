@@ -230,6 +230,15 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
   .plug-modal .plug-settings-nav { flex-basis:140px; width:140px; }
 }
 .plug-appearance-group { border:1px solid var(--plug-border); border-radius:9px; background:var(--plug-raised); }
+.plug-theme-hue-row { justify-content:flex-start; }
+.plug-theme-hue-row > label { white-space:nowrap; }
+.plug-hue-mode { flex:none; grid-auto-columns:auto; padding:2px; }
+.plug-hue-mode label { padding:4px 8px; }
+.plug-theme-hue-row .plug-hue-controls { margin-left:auto; }
+@container (max-width:425px) {
+  .plug-theme-hue-row { flex-wrap:wrap; gap:6px; }
+  .plug-theme-hue-row .plug-hue-controls { width:100%; }
+}
 .plug-hue-controls { display:flex; align-items:center; gap:8px; width:min(65%, 240px); min-width:0; }
 .plug-hue-slider { appearance:none; width:100%; min-width:0; margin:0; height:26px; background:transparent; cursor:pointer; }
 .plug-hue-slider::-webkit-slider-runnable-track { height:6px; border-radius:3px; background:linear-gradient(to right,#ff4545,#ffc738,#81dc36,#28d2cc,#4386ff,#c455f4,#ff4545); }
@@ -1235,39 +1244,43 @@ export default function createLayout(api) {
   function ThemeHue({ value, adjustments, disabled }) {
     const advanced = !!adjustments?.advanced;
     return html`<${React.Fragment}>
-      <${SettingsRow}>
-        <span>Advanced theme colors</span>
-        <input id="plug-theme-advanced" type="checkbox" checked=${advanced} disabled=${disabled}
-          onChange=${event => api.previewThemeHue({ advanced: event.currentTarget.checked })} />
-      <//>
-      ${advanced ? advancedSliders.map(([field, label]) => html`<${ColorSlider}
-        key=${field} id=${'plug-' + field} label=${label} value=${adjustments[field]}
-        brightness=${field.endsWith('Brightness')} disabled=${disabled}
-        onChange=${next => api.previewThemeHue({ [field]: next })} />`)
-        : html`<${ColorSlider} id="plug-theme-hue" label="Theme hue" value=${value}
-            disabled=${disabled} onChange=${api.previewThemeHue} />`}
+      <div className="plug-appearance-row plug-theme-hue-row">
+        <label htmlFor=${advanced ? 'plug-theme-advanced' : 'plug-theme-hue'}>Theme hue</label>
+        <div className="plug-background-types plug-hue-mode" role="radiogroup" aria-label="Theme hue mode">
+          ${['Simple', 'Advanced'].map(mode => html`<label key=${mode}>
+            <input id=${'plug-theme-' + mode.toLowerCase()} type="radio" name="theme-hue-mode"
+              checked=${advanced === (mode === 'Advanced')} disabled=${disabled}
+              onChange=${() => api.previewThemeHue({ advanced: mode === 'Advanced' })} />${mode}
+          </label>`)}
+        </div>
+        ${!advanced && html`<${ColorSlider} id="plug-theme-hue" label="Theme hue" value=${value}
+          disabled=${disabled} onChange=${api.previewThemeHue} />`}
+      </div>
+      ${advanced && advancedSliders.map(([field, label]) => html`<div key=${field} className="plug-appearance-row">
+        <label htmlFor=${'plug-' + field}>${label}</label>
+        <${ColorSlider} id=${'plug-' + field} label=${label} value=${adjustments[field]}
+          brightness=${field.endsWith('Brightness')} disabled=${disabled}
+          onChange=${next => api.previewThemeHue({ [field]: next })} />
+      </div>`)}
     <//>`;
   }
 
   function ColorSlider({ id, label, value, brightness, disabled, onChange }) {
     const reset = 'Reset ' + label.toLowerCase();
     const display = brightness ? (value > 0 ? '+' : '') + value + '%' : value + '\u00b0';
-    return html`<div className="plug-appearance-row">
-      <label htmlFor=${id}>${label}</label>
-      <div className="plug-hue-controls">
-        <input className=${brightness ? 'plug-hue-slider brightness' : 'plug-hue-slider'} id=${id}
-          type="range" min=${brightness ? -40 : 0} max=${brightness ? 40 : 360} step="1"
-          value=${value} disabled=${disabled} aria-valuetext=${display}
-          onInput=${event => onChange(event.currentTarget.valueAsNumber)} />
-        <span className="plug-hue-value" aria-hidden="true">${display}</span>
-        <${Button} icon variant="ghost" className="plug-icon-btn plug-hue-reset" title=${reset}
-          aria-label=${reset} disabled=${disabled || value === 0} onClick=${() => onChange(0)}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M4 11a8 8 0 1 1 2 6M4 5v6h6" />
-          </svg>
-        <//>
-      </div>
+    return html`<div className="plug-hue-controls">
+      <input className=${brightness ? 'plug-hue-slider brightness' : 'plug-hue-slider'} id=${id}
+        type="range" min=${brightness ? -40 : 0} max=${brightness ? 40 : 360} step="1"
+        value=${value} disabled=${disabled} aria-valuetext=${display}
+        onInput=${event => onChange(event.currentTarget.valueAsNumber)} />
+      <span className="plug-hue-value" aria-hidden="true">${display}</span>
+      <${Button} icon variant="ghost" className="plug-icon-btn plug-hue-reset" title=${reset}
+        aria-label=${reset} disabled=${disabled || value === 0} onClick=${() => onChange(0)}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 11a8 8 0 1 1 2 6M4 5v6h6" />
+        </svg>
+      <//>
     </div>`;
   }
 
@@ -3390,7 +3403,7 @@ export default function createLayout(api) {
       setting('updates', 'Check for updates', 'See the current version and update status', 'release download install version'),
       setting('appearance', 'Follow terminal background', 'Match theme colors to a gradient or background image', 'wallpaper palette', '#plug-follow-background'),
       setting('appearance', 'Theme hue', 'Shift or reset the active theme colors', 'hue accent color spectrum tint reset', state.themeAdjustments?.advanced ? '#plug-backgroundHue' : '#plug-theme-hue'),
-      setting('appearance', 'Advanced theme colors', 'Adjust background and accent hue and brightness separately',
+      setting('appearance', 'Advanced theme colors', 'Switch between Simple and Advanced on the Theme hue row',
         'background brightness background hue accent hue accent brightness', '#plug-theme-advanced'),
       setting('appearance', 'Helpers', 'Show or fold subagents', 'agents helpers children', '#plug-helpers'),
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations', '#plug-focus-choice'),

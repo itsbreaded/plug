@@ -263,3 +263,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-257 | 2026-12-19 | Bind Ctrl+Home in terminals to scroll to the oldest available history row. | Owner |
 | D-258 | 2026-12-19 | Darken the gray surfaces and dividers in Modern Dark while preserving the accent, text, status and ANSI colors. | Owner |
 | D-259 | 2026-12-19 | Add an advanced mode to [Theme hue](experience.md#themes-and-look) with separate brightness and hue sliders for backgrounds and accents. | Owner |
+| D-261 | 2026-12-19 | Place the Simple and Advanced selector on the [Theme hue row](experience.md#themes-and-look) and switch the visible sliders in place. | Owner |
