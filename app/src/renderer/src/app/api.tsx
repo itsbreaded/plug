@@ -10,6 +10,7 @@ import type {
   ModSnapshot,
   PluginSettingsField,
   Settings,
+  ThemeAdjustments,
   ThemeTokens,
   ToastMessage,
   WorldSnapshot,
@@ -170,7 +171,7 @@ export interface LayoutApi extends LayoutPluginApi {
     statusTone: typeof statusToneUtil;
     shortPath(folder: string | null | undefined): string;
   };
-  previewThemeHue(value: number): void;
+  previewThemeHue(value: number | Partial<ThemeAdjustments>): void;
   previewTerminalBackgrounds(value: Settings['terminalBackgrounds']): void;
   setSettings(patch: Record<string, unknown>): Promise<Settings>;
   setKeys(keys: unknown): Promise<void>;

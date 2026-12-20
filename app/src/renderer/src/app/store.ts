@@ -29,6 +29,7 @@ import type {
   PluginSettingsField,
   PluginViewRef,
   Settings,
+  ThemeAdjustments,
   ThemeTokens,
   TerminalInfo,
   ToastMessage,
@@ -46,6 +47,7 @@ import type { LayoutApi, LayoutAppearance } from './api';
 import { directions, neighbor, parseArrangement, type Direction, type PaneRect } from './automation-layout';
 import { PluginLifetime, waitForPluginRetirement } from './plugin-lifetime';
 import { openPluginProcess } from './plugin-process';
+import { themeAdjustments } from '../../../shared/theme-adjustments';
 import { applyTheme, FALLBACK_THEME, shiftThemeHue, validateTheme } from './theme';
 import { pluginWindows } from './plugin-windows';
 import {
@@ -120,6 +122,7 @@ export interface KernelState {
   theme: ThemeTokens;
   themeId: string;
   themeHue: number;
+  themeAdjustments: ThemeAdjustments;
   layout: LayoutState | null;
   layoutPreview?: { Component: ComponentType; close(): void; theme?: ThemeTokens; owner: string };
   overlay: string | null;
@@ -414,7 +417,7 @@ export class Kernel {
   private themeLoadedUrl = '';
   private baseTheme = FALLBACK_THEME;
   private backgroundPalette?: ThemeTokens;
-  private readonly pendingThemeHues = new Map<string, { value: number }>();
+  private readonly pendingThemeHues = new Map<string, { value: number; adjustments: ThemeAdjustments }>();
   private themeHueTimer: number | undefined;
   private savingThemeHue = false;
   private themeRequest = 0;
@@ -442,6 +445,7 @@ export class Kernel {
       theme: FALLBACK_THEME,
       themeId: 'kernel-fallback',
       themeHue: 0,
+      themeAdjustments: themeAdjustments(null),
       layout: null,
       overlay: null,
       pluginErrors: {},
@@ -899,23 +903,29 @@ export class Kernel {
   private applyThemeAppearance(base = this.baseTheme, id = this.state.themeId, refresh = false): void {
     const saved = this.state.settings.themeHue ?? {};
     const savedHue = Object.hasOwn(saved, id) ? saved[id] ?? 0 : 0;
-    const hue = id === 'kernel-fallback' ? 0 : this.pendingThemeHues.get(id)?.value ?? savedHue;
-    if (!refresh && base === this.baseTheme && id === this.state.themeId && hue === this.state.themeHue) return;
+    const pending = this.pendingThemeHues.get(id);
+    const fallback = id === 'kernel-fallback';
+    const hue = fallback ? 0 : pending?.value ?? savedHue;
+    const adjustments = pending?.adjustments ?? themeAdjustments(fallback ? null : this.state.settings.themeAdjustments?.[id]);
+    if (!refresh && base === this.baseTheme && id === this.state.themeId && hue === this.state.themeHue &&
+        JSON.stringify(adjustments) === JSON.stringify(this.state.themeAdjustments)) return;
     this.baseTheme = base;
     const palette = this.backgroundPalette;
     const theme = shiftThemeHue(palette ? { ...palette, name: base.name,
-      terminalBackground: base.terminalBackground } : base, hue);
+      terminalBackground: base.terminalBackground } : base, hue, adjustments);
     applyTheme(theme);
     this.syncTerminalTheme(theme);
-    this.patch({ theme, themeId: id, themeHue: hue });
+    this.patch({ theme, themeId: id, themeHue: hue, themeAdjustments: adjustments });
   }
 
-  previewThemeHue(value: number): void {
+  previewThemeHue(value: number | Partial<ThemeAdjustments>): void {
     const id = this.state.themeId;
-    if (id === 'kernel-fallback' || !Number.isFinite(value)) return;
-    const degrees = Math.min(360, Math.max(0, Math.round(value)));
-    if (degrees === this.state.themeHue) return;
-    this.pendingThemeHues.set(id, { value: degrees });
+    if (id === 'kernel-fallback') return;
+    const degrees = typeof value === 'number' && Number.isFinite(value)
+      ? Math.min(360, Math.max(0, Math.round(value))) : this.state.themeHue;
+    const adjustments = typeof value === 'number' ? this.state.themeAdjustments
+      : themeAdjustments({ ...this.state.themeAdjustments, ...value });
+    this.pendingThemeHues.set(id, { value: degrees, adjustments });
     this.applyThemeAppearance();
     window.clearTimeout(this.themeHueTimer);
     this.themeHueTimer = window.setTimeout(() => {
@@ -929,7 +939,10 @@ export class Kernel {
     this.savingThemeHue = true;
     const pending = new Map(this.pendingThemeHues);
     try {
-      await this.setSettings({ themeHue: Object.fromEntries([...pending].map(([id, draft]) => [id, draft.value])) });
+      await this.setSettings({
+        themeHue: Object.fromEntries([...pending].map(([id, draft]) => [id, draft.value])),
+        themeAdjustments: Object.fromEntries([...pending].map(([id, draft]) => [id, draft.adjustments])),
+      });
     } catch {
       // setSettings already reports write errors. Restore the saved hue.
     } finally {

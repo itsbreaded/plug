@@ -234,7 +234,8 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-hue-slider { appearance:none; width:100%; min-width:0; margin:0; height:26px; background:transparent; cursor:pointer; }
 .plug-hue-slider::-webkit-slider-runnable-track { height:6px; border-radius:3px; background:linear-gradient(to right,#ff4545,#ffc738,#81dc36,#28d2cc,#4386ff,#c455f4,#ff4545); }
 .plug-hue-slider::-webkit-slider-thumb { appearance:none; border:1px solid var(--plug-background); box-shadow:0 0 0 1px var(--plug-border); background:var(--plug-foreground); width:14px; height:14px; border-radius:50%; margin-top:-4px; }
-.plug-hue-value { min-width:3.3ch; color:var(--plug-muted); font-variant-numeric:tabular-nums; text-align:right; }
+.plug-hue-slider.brightness::-webkit-slider-runnable-track { background:linear-gradient(to right,#222,#eee); box-shadow:0 0 0 1px var(--plug-border); }
+.plug-hue-value { min-width:5ch; color:var(--plug-muted); font-variant-numeric:tabular-nums; text-align:right; }
 .plug-hue-controls .plug-hue-reset { flex:none; border:1px solid var(--plug-border); border-radius:4px; }
 .plug-hue-reset:disabled { opacity:.5; cursor:default; }
 .plug-appearance-zoom { display:flex; align-items:center; gap:4px; font-variant-numeric:tabular-nums; }
@@ -1224,16 +1225,43 @@ export default function createLayout(api) {
     </div>`;
   }
 
-  function ThemeHue({ value, disabled }) {
+  const advancedSliders = [
+    ['backgroundBrightness', 'Background brightness'],
+    ['backgroundHue', 'Background hue'],
+    ['accentHue', 'Accent hue'],
+    ['accentBrightness', 'Accent brightness'],
+  ];
+
+  function ThemeHue({ value, adjustments, disabled }) {
+    const advanced = !!adjustments?.advanced;
+    return html`<${React.Fragment}>
+      <${SettingsRow}>
+        <span>Advanced theme colors</span>
+        <input id="plug-theme-advanced" type="checkbox" checked=${advanced} disabled=${disabled}
+          onChange=${event => api.previewThemeHue({ advanced: event.currentTarget.checked })} />
+      <//>
+      ${advanced ? advancedSliders.map(([field, label]) => html`<${ColorSlider}
+        key=${field} id=${'plug-' + field} label=${label} value=${adjustments[field]}
+        brightness=${field.endsWith('Brightness')} disabled=${disabled}
+        onChange=${next => api.previewThemeHue({ [field]: next })} />`)
+        : html`<${ColorSlider} id="plug-theme-hue" label="Theme hue" value=${value}
+            disabled=${disabled} onChange=${api.previewThemeHue} />`}
+    <//>`;
+  }
+
+  function ColorSlider({ id, label, value, brightness, disabled, onChange }) {
+    const reset = 'Reset ' + label.toLowerCase();
+    const display = brightness ? (value > 0 ? '+' : '') + value + '%' : value + '\u00b0';
     return html`<div className="plug-appearance-row">
-      <label htmlFor="plug-theme-hue">Theme hue</label>
+      <label htmlFor=${id}>${label}</label>
       <div className="plug-hue-controls">
-        <input className="plug-hue-slider" id="plug-theme-hue" type="range" min="0" max="360" step="1"
-          value=${value} disabled=${disabled} aria-valuetext=${value + ' degrees'}
-          onInput=${event => api.previewThemeHue(event.currentTarget.valueAsNumber)} />
-        <span className="plug-hue-value" aria-hidden="true">${value}°</span>
-        <${Button} icon variant="ghost" className="plug-icon-btn plug-hue-reset" title="Reset theme hue"
-          aria-label="Reset theme hue" disabled=${disabled || value === 0} onClick=${() => api.previewThemeHue(0)}>
+        <input className=${brightness ? 'plug-hue-slider brightness' : 'plug-hue-slider'} id=${id}
+          type="range" min=${brightness ? -40 : 0} max=${brightness ? 40 : 360} step="1"
+          value=${value} disabled=${disabled} aria-valuetext=${display}
+          onInput=${event => onChange(event.currentTarget.valueAsNumber)} />
+        <span className="plug-hue-value" aria-hidden="true">${display}</span>
+        <${Button} icon variant="ghost" className="plug-icon-btn plug-hue-reset" title=${reset}
+          aria-label=${reset} disabled=${disabled || value === 0} onClick=${() => onChange(0)}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 11a8 8 0 1 1 2 6M4 5v6h6" />
@@ -3361,7 +3389,9 @@ export default function createLayout(api) {
       })),
       setting('updates', 'Check for updates', 'See the current version and update status', 'release download install version'),
       setting('appearance', 'Follow terminal background', 'Match theme colors to a gradient or background image', 'wallpaper palette', '#plug-follow-background'),
-      setting('appearance', 'Theme hue', 'Shift or reset the active theme colors', 'hue accent color spectrum tint reset', '#plug-theme-hue'),
+      setting('appearance', 'Theme hue', 'Shift or reset the active theme colors', 'hue accent color spectrum tint reset', state.themeAdjustments?.advanced ? '#plug-backgroundHue' : '#plug-theme-hue'),
+      setting('appearance', 'Advanced theme colors', 'Adjust background and accent hue and brightness separately',
+        'background brightness background hue accent hue accent brightness', '#plug-theme-advanced'),
       setting('appearance', 'Helpers', 'Show or fold subagents', 'agents helpers children', '#plug-helpers'),
       setting('appearance', 'Pane focus animation', 'Highlight the destination pane', 'navigation notification agents pulse glow flash trace spotlight hide direct pane clicks animations', '#plug-focus-choice'),
       setting('appearance', 'Hide direct pane clicks', 'Control focus animation on pointer clicks', 'mouse', '#plug-focus-clicks'),
@@ -3585,7 +3615,7 @@ export default function createLayout(api) {
                   <//>
                   ${!settings.followTerminalBackground && html`<${AppearancePicker} label="Theme" items=${themes} selected=${state.themeId || settings.theme}
                     folder="userThemes" onChange=${theme => void api.setSettings({ theme })} />`}
-                  <${ThemeHue} value=${state.themeHue ?? 0} disabled=${state.themeId === 'kernel-fallback'} />
+                  <${ThemeHue} adjustments=${state.themeAdjustments} value=${state.themeHue ?? 0} disabled=${state.themeId === 'kernel-fallback'} />
                 </div>
               </section>
               <${BackgroundSettings} state=${state} previewFont=${previewFont} />

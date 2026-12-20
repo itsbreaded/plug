@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { FALLBACK_THEME, shiftThemeHue, themeCssVariables, validateTheme } from '../src/renderer/src/app/theme';
+import { themeAdjustments } from '../src/shared/theme-adjustments';
 import { imagePalette, sampleGradient } from '../src/renderer/src/app/imagePalette';
 
 const bundle = (rel: string) => fileURLToPath(new URL(`../packages/default-bundle/${rel}`, import.meta.url));
@@ -66,6 +67,28 @@ describe('theme tokens', () => {
     expect(() => validateTheme({ ...FALLBACK_THEME, workingIndicator: 'unknown' })).toThrow(/workingIndicator/);
     expect(() => validateTheme({ ...FALLBACK_THEME, colorScheme: 'unknown' })).toThrow(/colorScheme/);
     expect(() => validateTheme({ ...FALLBACK_THEME, shadow: 'not a color' })).toThrow(/shadow/);
+  });
+
+  it('tints neutral surfaces independently and restores the basic palette at a full turn', () => {
+    const theme = validateTheme(JSON.parse(fs.readFileSync(bundle('themes/modern-dark.json'), 'utf8')));
+    const base = shiftThemeHue(theme, 90);
+    const options = themeAdjustments({ advanced: true, backgroundHue: 180 });
+    const tinted = shiftThemeHue(theme, 90, options);
+    expect(tinted.background).not.toBe(base.background);
+    expect(tinted.accent).toBe(base.accent);
+    expect(tinted.ansi).toEqual(base.ansi);
+    expect(shiftThemeHue(theme, 90, { ...options, backgroundHue: 360 })).toEqual(base);
+    expect(shiftThemeHue(theme, 90, { ...options, advanced: false })).toEqual(base);
+  });
+
+  it('bounds saved adjustments and keeps selection opacity when changing accents', () => {
+    const options = themeAdjustments({ advanced: true, backgroundHue: NaN, accentHue: 410, accentBrightness: -50 });
+    expect(options).toEqual({ advanced: true, backgroundHue: 0, backgroundBrightness: 0, accentHue: 360, accentBrightness: -40 });
+    const theme = { ...FALLBACK_THEME, selectionBg: 'rgba(100, 200, 50, 0.2)' };
+    const result = shiftThemeHue(theme, 0, options);
+    expect(result.selectionBg).toBe('rgba(60, 120, 30, 0.2)');
+    expect(result.background).toBe(theme.background);
+    expect(result.foreground).toBe(theme.foreground);
   });
 
   it('rotates palette colors while preserving alpha, grays and the original theme', () => {

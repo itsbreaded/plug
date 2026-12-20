@@ -1,4 +1,5 @@
 import { notificationDefaults, notificationPreferences } from '../shared/notification-preferences';
+import { themeAdjustments } from '../shared/theme-adjustments';
 import { readBackgrounds } from '../shared/terminal-background';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -83,6 +84,13 @@ const DEFAULT_KEYS: KeyMap = {
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function readAdjustments(value: unknown) {
+  if (!isPlainObject(value)) return {};
+  return Object.fromEntries(Object.entries(value)
+    .filter(([, entry]) => isPlainObject(entry))
+    .map(([id, entry]) => [id, themeAdjustments(entry)]));
 }
 
 function readThemeHue(value: unknown): Record<string, number> {
@@ -225,6 +233,8 @@ export class AppStorage {
       for (const [key, value] of Object.entries(layer)) {
         if (key === 'terminalBackgrounds') {
           merged.terminalBackgrounds = readBackgrounds(value);
+        } else if (key === 'themeAdjustments') {
+          merged.themeAdjustments = { ...merged.themeAdjustments, ...readAdjustments(value) };
         } else if (key === 'themeHue') {
           merged.themeHue = { ...merged.themeHue, ...readThemeHue(value) };
         } else if (key === 'notifications') {
@@ -256,6 +266,8 @@ export class AppStorage {
     for (const [key, value] of Object.entries(patch)) {
       if (key === 'terminalBackgrounds') {
         next.terminalBackgrounds = readBackgrounds(value);
+      } else if (key === 'themeAdjustments') {
+        next.themeAdjustments = { ...current.themeAdjustments, ...readAdjustments(value) };
       } else if (key === 'themeHue') {
         next.themeHue = { ...current.themeHue, ...readThemeHue(value) };
       } else if (key === 'notifications') {

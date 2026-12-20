@@ -262,3 +262,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-256 | 2026-12-19 | Extend terminal images and gradients behind the default pane header without enlarging the terminal or overlapping header text. | Owner |
 | D-257 | 2026-12-19 | Bind Ctrl+Home in terminals to scroll to the oldest available history row. | Owner |
 | D-258 | 2026-12-19 | Darken the gray surfaces and dividers in Modern Dark while preserving the accent, text, status and ANSI colors. | Owner |
+| D-259 | 2026-12-19 | Add an advanced mode to [Theme hue](experience.md#themes-and-look) with separate brightness and hue sliders for backgrounds and accents. | Owner |

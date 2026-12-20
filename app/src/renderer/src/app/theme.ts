@@ -1,5 +1,5 @@
 import { isTerminalBackground } from '../../../shared/terminal-background';
-import type { ThemeTokens } from '@plug/sdk';
+import type { ThemeAdjustments, ThemeTokens } from '@plug/sdk';
 
 export const FALLBACK_THEME: ThemeTokens = {
   name: 'Kernel Fallback',
@@ -142,7 +142,8 @@ export function validateTheme(raw: unknown): ThemeTokens {
   return theme;
 }
 
-function rotateColorHue(color: string, degrees: number): string {
+function adjustColor(color: string, degrees: number, brightness = 0, tint = false): string {
+  if (degrees % 360 === 0 && !brightness) return color;
   const text = color.trim();
   const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}(?:[0-9a-f]{2})?)$/i.exec(text)?.[1];
   const rgb = /^rgba?\(([^)]+)\)$/i.exec(text)?.[1];
@@ -168,30 +169,52 @@ function rotateColorHue(color: string, degrees: number): string {
   const [r = 0, g = 0, b = 0] = channels.map(value => Math.min(255, Math.max(0, value)));
   const low = Math.min(r, g, b);
   const high = Math.max(r, g, b);
-  const chroma = high - low;
-  if (chroma === 0) return color;
-
-  // Each hue sector spans 60 degrees. Keep the original minimum and
-  // maximum channels so the rotation preserves saturation and lightness.
-  const original = high === r ? (g - b) / chroma : high === g ? 2 + (b - r) / chroma : 4 + (r - g) / chroma;
-  const sector = ((original + degrees / 60) % 6 + 6) % 6;
-  const mid = chroma * (1 - Math.abs(sector % 2 - 1));
-  const rotated = [[chroma, mid, 0], [mid, chroma, 0], [0, chroma, mid],
-    [0, mid, chroma], [mid, 0, chroma], [chroma, 0, mid]][Math.floor(sector)]!;
-  const result = rotated.map(channel => Math.round(channel + low));
+  const range = high - low;
+  // Give neutral surfaces a subtle tint in advanced mode. Fade it out at
+  // both ends so a full turn always restores the original gray.
+  const tintRange = tint ? Math.min(18, low * 0.6, (255 - high) * 0.6) * Math.sin(degrees * Math.PI / 360) : 0;
+  const chroma = Math.max(range, tintRange);
+  if (!chroma && !brightness) return color;
+  const original = !range ? 0 : high === r ? (g - b) / range : high === g ? 2 + (b - r) / range : 4 + (r - g) / range;
+  function rotate(start: number, amount: number) {
+    const sector = ((start + degrees / 60) % 6 + 6) % 6;
+    const mid = amount * (1 - Math.abs(sector % 2 - 1));
+    return [[amount, mid, 0], [mid, amount, 0], [0, amount, mid],
+      [0, mid, amount], [mid, 0, amount], [amount, 0, mid]][Math.floor(sector)]!;
+  }
+  // Nearly gray surfaces may have different underlying hues. Add the
+  // same tint to all of them so panels and the background stay together.
+  const extra = chroma - range;
+  const tintChannels = extra ? rotate(0, extra) : undefined;
+  const result = rotate(original, range).map((channel, index) => {
+    const value = channel + low + (tintChannels?.[index] ?? 0) - extra / 2;
+    const endpoint = brightness > 0 ? 255 : 0;
+    return Math.round(value + (endpoint - value) * Math.abs(brightness) / 100);
+  });
   return alpha < 1
     ? `rgba(${result.join(', ')}, ${alpha})`
     : '#' + result.map(channel => channel.toString(16).padStart(2, '0')).join('');
 }
 
-export function shiftThemeHue(theme: ThemeTokens, degrees: number): ThemeTokens {
-  if (!Number.isFinite(degrees) || degrees % 360 === 0) return theme;
-  const shifted = { ...theme, ansi: theme.ansi.map(color => rotateColorHue(color, degrees)) };
+export function shiftThemeHue(theme: ThemeTokens, degrees: number, adjustments?: ThemeAdjustments): ThemeTokens {
+  if (!Number.isFinite(degrees) || (degrees % 360 === 0 && !adjustments?.advanced)) return theme;
+  const shifted = { ...theme, ansi: theme.ansi.map(color => adjustColor(color, degrees)) };
   const colors = [...REQUIRED_COLORS, 'selectionBg', 'scrollbar', 'scrollbarHover',
     'resize', 'resizeHover', 'scrim', 'shadow'] as const;
   for (const key of colors) {
     const color = theme[key];
-    if (color !== undefined) shifted[key] = rotateColorHue(color, degrees);
+    if (color !== undefined) shifted[key] = adjustColor(color, degrees);
+  }
+  if (adjustments?.advanced) {
+    const { backgroundHue, backgroundBrightness, accentHue, accentBrightness } = adjustments;
+    for (const key of ['background', 'chrome', 'surface', 'raised', 'hover', 'border', 'resize'] as const) {
+      const color = shifted[key];
+      if (color) shifted[key] = adjustColor(color, backgroundHue, backgroundBrightness, true);
+    }
+    for (const key of ['accent', 'selected', 'selectionBg', 'resizeHover', 'working'] as const) {
+      const color = shifted[key];
+      if (color) shifted[key] = adjustColor(color, accentHue, accentBrightness, true);
+    }
   }
   return shifted;
 }

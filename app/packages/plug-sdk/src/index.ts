@@ -195,7 +195,16 @@ export interface NotificationPreferences {
   events: Partial<Record<NotificationKey, { inApp?: boolean; desktop?: boolean }>>;
 }
 
+export interface ThemeAdjustments {
+  advanced: boolean;
+  backgroundBrightness: number;
+  backgroundHue: number;
+  accentHue: number;
+  accentBrightness: number;
+}
+
 export interface Settings {
+  themeAdjustments?: Record<string, ThemeAdjustments>;
   notifications: NotificationPreferences;
   layout: string;
   theme: string;
