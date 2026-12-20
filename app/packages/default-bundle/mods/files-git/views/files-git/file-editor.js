@@ -88,6 +88,7 @@ export default function create(plugBindings) {
       )
         return null;
       const mode = this.viewMode(document);
+      if (mode === 'Preview' && document.external === 'html') return null;
       return mode === 'Split' ? 'Source' : mode;
     }
 
@@ -241,6 +242,8 @@ export default function create(plugBindings) {
 
     viewMode(document) {
       if (this.displaysTable(document)) return 'Table';
+      if (document.external === 'html')
+        return this.htmlSource || this.sourceOnly || document.truncated || document.conflict ? 'Source' : 'Preview';
       if (!document.markdown) return 'Source';
       return this.mode === 'Split' && !this.splitAvailable ? 'Source' : this.mode;
     }
@@ -469,8 +472,12 @@ export default function create(plugBindings) {
       const prepared = document.markdown && previewShown ? this.workingMarkdown(document, text) : null;
       const findModel =
         mode === 'Preview' && find && this.find.query ? this.markdownFindScope(text, prepared).getModel() : null;
-      const preview =
-        document.markdown && previewShown
+      const htmlPreview = document.external === 'html' && previewShown;
+      const preview = htmlPreview
+        ? plugBindings.browserPreview.render(text, {
+            path: document.path, root: this.root, on: document.on, refresh: document.assetRefresh,
+          })
+        : document.markdown && previewShown
           ? markdownPreview(
               'markdown-preview',
               text,
@@ -549,7 +556,7 @@ export default function create(plugBindings) {
         ...(document.delimiter && !this.sourceOnly
           ? [tableButton(false, 'Table'), tableButton(true, 'Source')]
           : []),
-        ...(!document.diskView
+        ...(!document.diskView && !htmlPreview
           ? [
               button(
                 'file-find-open',
@@ -561,15 +568,20 @@ export default function create(plugBindings) {
               ),
             ]
           : []),
-        sizeButton('text-smaller', '-', -1),
-        sizeButton('text-larger', '+', 1),
-        ...(htmlDocument && !htmlConfirm
-          ? [
-              button('file-html-pane', 'Preview', palette, (_e, cx) => {
+        ...(!htmlPreview ? [sizeButton('text-smaller', '-', -1), sizeButton('text-larger', '+', 1)] : []),
+        ...(htmlDocument && !this.sourceOnly && !document.truncated && !document.conflict
+          ? [UI.h(UI.SegmentedControl, {
+              label: 'HTML view', compact: true, value: mode, style: { flex: 'none', width: '10em' },
+              options: [
+                { value: 'Source', label: 'Source', 'data-files-id': 'file-html-source' },
+                { value: 'Preview', label: 'Preview', 'data-files-id': 'file-html-pane' },
+              ],
+              onChange: next => UI.invoke((_event, cx) => {
                 if (this.selected !== document || this.access) return;
-                this.openBrowserPreview(document, cx);
+                if (next === 'Source') this.closeBrowserPreview(cx);
+                else this.openBrowserPreview(document, cx);
               }),
-            ]
+            })]
           : []),
         ...(htmlControls && !htmlConfirm
           ? [
@@ -587,7 +599,7 @@ export default function create(plugBindings) {
         controls,
         !toolbar && !placeActions ? UI.h('div', { style: { flex: '1 1 0%' } }) : null,
         dirty && !document.saving
-          ? UI.decorate(tip(UI.h('div', { style: { color: palette.warning } }), 'Unsaved changes'), {}, '●')
+          ? UI.decorate(tip(UI.h('div', { style: { color: palette.warning } }), 'Unsaved changes'), {}, htmlPreview ? 'Draft' : '●')
           : null,
         showSave
           ? button('file-save', document.saving ? 'Saving…' : 'Save', palette, (_event, cx) => this.save(cx))

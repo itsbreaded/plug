@@ -1146,6 +1146,12 @@ async function bootstrap(): Promise<void> {
     app.setAppUserModelId(app.isPackaged ? 'com.plug.desktop' : 'com.plug.desktop.dev');
   }
   await app.whenReady();
+  app.on('web-contents-created', (_event, contents) => {
+    contents.on('will-frame-navigate', event => {
+      if (!event.isMainFrame && event.frame?.url === 'about:srcdoc' && event.url !== 'about:srcdoc')
+        event.preventDefault();
+    });
+  });
   updates = createAppUpdates({
     disabled: isolated || args.testMode,
     publish: (status) => send('plug:app-update:status', status),

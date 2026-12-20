@@ -13,6 +13,7 @@ execFileSync('git', ['init', '-q'], { cwd: run.workDir, windowsHide: true });
 const png = new PNG({ width: 24, height: 24 });
 png.data.fill(255);
 fs.writeFileSync(join(run.workDir, 'pixel.png'), PNG.sync.write(png));
+fs.writeFileSync(join(run.workDir, 'TEST-123.HTM'), '<h1>HTML card</h1>');
 fs.writeFileSync(join(run.workDir, 'Child.md'), '# Linked note\n\nEmbedded text\n\n![[Guide]]');
 fs.writeFileSync(join(run.workDir, 'TEST-123.md'), '# First ticket\n\nFirst line\nSecond line');
 fs.writeFileSync(join(run.workDir, 'TEST-456.md'), '# Second ticket');
@@ -205,6 +206,12 @@ try {
     await wait("document.querySelector('[data-files-git] input[placeholder=\"Filter files\"]')");
     await cdp.screenshot(join(run.screensDir, 'markdown-filter-' + width + '.png'));
   }
+  await click(select('obsidian-TEST-123.HTM'));
+  await wait("document.querySelector('iframe[sandbox]')?.srcdoc.includes('HTML card')");
+  await click(select('file-html-source'));
+  await wait(source);
+  assert.equal(await cdp.evaluate(explorerMode), 'Source');
+  console.log('PASS: Markdown opens HTML without changing ticket matching or Explorer preferences');
 } catch (error) {
   console.error(await host?.cdp.evaluate(find('article') + '?.innerHTML.slice(-1200)'));
   console.error(await host?.cdp.evaluate('document.body.innerText.slice(-420)'));

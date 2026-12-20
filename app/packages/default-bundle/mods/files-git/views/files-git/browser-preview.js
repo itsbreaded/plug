@@ -1,6 +1,3 @@
-import { DOMPurify } from '../../generated/media.js';
-
-const policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
 const MAX_ASSETS = 32;
 const MAX_BYTES = 12 * 1024 * 1024;
 
@@ -25,93 +22,119 @@ function asData(blob) {
 }
 
 export default function create(bindings) {
-  const { ctx, preview, paths: { parentDirectory, joinPath }, fileAccess: { pathIsContained } } = bindings;
+  const { ctx, paths: { parentDirectory, joinPath }, fileAccess: { pathIsContained } } = bindings;
   const R = ctx.React;
   const h = R.createElement;
 
-  async function prepare(original, path, on, signal) {
+  async function prepare(original, source, signal) {
+    const { path, revision, on, repo } = source;
     const root = parentDirectory(path);
-    const clean = DOMPurify.sanitize(original, {
-      WHOLE_DOCUMENT: true, RETURN_DOM: true, USE_PROFILES: { html: true },
-      ADD_TAGS: ['link'], FORBID_TAGS: ['base', 'form', 'iframe', 'object', 'embed', 'meta', 'script'],
-      FORBID_ATTR: ['srcset', 'action', 'formaction', 'target', 'ping', 'poster', 'autofocus'],
-    });
+    // Parse off-window so source attributes never request assets from the host.
+    const page = document.implementation.createHTMLDocument('');
+    page.documentElement.innerHTML = original;
+    page.querySelectorAll('base,meta[http-equiv],iframe,object,embed').forEach(node => node.remove());
     const assets = new Map();
-    let bytes = 0;
-    async function load(file, css) {
-      const full = joinPath(root, file);
-      if (css) {
-        if (!await pathIsContained(full, root, on)) return;
-        const text = await bindings.actions.readTextFile(full, { on });
-        if (typeof text !== 'string' || !await pathIsContained(full, root, on)) return;
-        bytes += text.length;
-        return bytes < MAX_BYTES ? text : null;
+    let bytes = 0, missing = 0;
+    async function load(file, kind) {
+      const full = root ? joinPath(root, file) : file;
+      if (kind !== 'img') {
+        let text;
+        if (revision) text = await repo.blob(revision, full);
+        else {
+          if (!root || !await pathIsContained(full, root, on)) return;
+          text = await bindings.actions.readTextFile(full, { on });
+          if (!await pathIsContained(full, root, on)) return;
+        }
+        if (typeof text !== 'string' || text.includes('\0')) return;
+        const size = new TextEncoder().encode(text).length;
+        bytes += size;
+        return size < 1024 * 1024 - 4 && bytes < MAX_BYTES ? text : null;
       }
       const ext = bindings.imageFormat.imageExtension(file);
       if (!ext) return;
-      return bindings.imagePreview.loadWorkingImage(full, { root, on }, null, body => {
+      const consume = body => {
         signal.throwIfAborted();
         bytes += body.byteLength;
         const type = 'image/' + ({ jpg: 'jpeg', svg: 'svg+xml', ico: 'x-icon' }[ext] ?? ext);
         return bytes < MAX_BYTES ? asData(new Blob([body], { type })) : null;
-      });
+      };
+      return revision
+        ? bindings.imagePreview.loadRevisionImage(full, revision, source, null, consume)
+        : bindings.imagePreview.loadWorkingImage(full, { root, on }, null, consume);
     }
-    for (const element of clean.querySelectorAll('[href],[src]')) {
+    for (const element of page.querySelectorAll('[href],[src],[srcset]')) {
       signal.throwIfAborted();
-      const css = element.tagName === 'LINK' && element.rel === 'stylesheet';
-      const img = element.tagName === 'IMG';
-      const raw = element.getAttribute(css ? 'href' : 'src') ?? '';
-      element.removeAttribute('href');
-      element.removeAttribute('src');
-      if (img && raw.startsWith('data:image/')) {
+      const kind = element.localName;
+      const raw = element.getAttribute(kind === 'link' ? 'href' : 'src') ?? '';
+      if (kind === 'a' && element.getAttribute('href')?.startsWith('#')) continue;
+      for (const name of ['href','src','srcset']) element.removeAttribute(name);
+      if (kind === 'img' && raw.startsWith('data:image/')) {
         element.setAttribute('src', raw);
         continue;
       }
-      if (!root || (!css && !img)) continue;
+      const css = kind === 'link' && element.rel === 'stylesheet';
+      if (!css && kind !== 'script' && kind !== 'img') continue;
       const file = relativePath(raw);
-      if (!file || (css && !/\.css$/i.test(file)) || bytes >= MAX_BYTES) continue;
-      if (!assets.has(file) && assets.size < MAX_ASSETS) {
-        assets.set(file, await load(file, css).catch(() => null));
+      const key = kind + ':' + file;
+      if (file && (!css || /\.css$/i.test(file)) && (kind !== 'script' || /\.[cm]?js$/i.test(file))
+          && !assets.has(key) && assets.size < MAX_ASSETS && bytes < MAX_BYTES) {
+        assets.set(key, await load(file, kind).catch(() => null));
       }
-      const value = assets.get(file);
-      if (!value) continue;
-      if (css) {
-        const style = clean.ownerDocument.createElement('style');
+      const value = assets.get(key);
+      if (value == null) {
+        missing++;
+        if (kind === 'script') element.remove();
+      } else if (css) {
+        const style = page.createElement('style');
         style.textContent = value.replace(/<\/style/gi, '<\\/style');
         element.replaceWith(style);
+      } else if (kind === 'script') {
+        element.textContent = value.replace(/<\/script/gi, '<\\/script');
       } else element.setAttribute('src', value);
     }
-    const meta = clean.ownerDocument.createElement('meta');
-    meta.httpEquiv = 'Content-Security-Policy';
-    meta.content = policy;
-    clean.querySelector('head').prepend(meta);
-    return '<!doctype html>' + clean.outerHTML;
+    return { html: page.documentElement.outerHTML, missing };
   }
 
-  function Preview({ original, path, on }) {
+  function status(text, role = 'status') {
+    return h('div', { role, className: 'plug-hint', style: { padding: '4px 8px' } }, text);
+  }
+
+  function Preview({ original, source, documentId }) {
     const [content, setContent] = R.useState(null);
-    const [failed, setFailed] = R.useState(false);
     R.useEffect(() => {
       const abort = new AbortController();
-      prepare(original, path, on, abort.signal).then(
-        html => { if (!abort.signal.aborted) setContent(html); },
-        () => { if (!abort.signal.aborted) setFailed(true); },
-      );
-      return () => abort.abort();
-    }, [original, path, on]);
-    if (failed) return h('p', { role: 'alert' }, 'Cannot prepare HTML preview.');
-    if (!content) return h('p', null, 'Loading preview…');
-    return h('iframe', { sandbox: '', title: 'Static HTML preview', referrerPolicy: 'no-referrer',
-      style: { border: 0, width: '100%', height: '80%', background: 'white' }, srcDoc: content });
+      const timer = setTimeout(() => {
+        prepare(original, source, abort.signal).then(
+          next => { if (!abort.signal.aborted) setContent(next); },
+          () => { if (!abort.signal.aborted) setContent({ error: 'Cannot prepare HTML preview.' }); },
+        );
+      }, 100);
+      return () => { clearTimeout(timer); abort.abort(); };
+    }, [original, documentId, source.refresh]);
+    if (content?.error) return status(content.error, 'alert');
+    if (!content) return status('Loading preview…');
+    return h(R.Fragment, null,
+      content.missing > 0 && status('Some HTML resources were unavailable or blocked.'),
+      h(ctx.views.html.Preview, { documentId, html: content.html }));
   }
 
-  return { browserPreviewMethods: {
-    openBrowserPreview(doc) {
-      if (doc.conflict || this.dirty(doc)) return preview.error(Error('Resolve conflicts and save before previewing.'));
-      if (typeof doc.original !== 'string') return preview.error(Error('Wait for the HTML file to load.'));
-      preview.show('Static HTML preview · Scripts and external resources disabled',
-        h(Preview, { original: doc.original, path: doc.path, on: doc.on }));
+  function render(original, source) {
+    const documentId = JSON.stringify([source.on, source.root, source.path, source.revision, source.side]);
+    return h(Preview, { key: documentId, original, source, documentId });
+  }
+  return { render, browserPreviewMethods: {
+    openBrowserPreview(doc, cx) {
+      if (doc.external !== 'html' || doc.truncated || doc.conflict) return;
+      this.htmlSource = false;
+      this.closeFind(cx);
+      this.focusReader(cx);
+      cx.notify();
     },
-    closeBrowserPreview() { preview.close(); },
+    closeBrowserPreview(cx) {
+      if (this.selected?.external !== 'html') return;
+      this.htmlSource = true;
+      this.focusReader(cx);
+      cx.notify();
+    },
   } };
 }

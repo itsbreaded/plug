@@ -14,6 +14,13 @@ const loadWorkingImage = plugBindings.imagePreview.loadWorkingImage;
 
 const imageKind = plugBindings.imageFormat.imageKind;
 
+const isHtml = path => /\.html?$/i.test(path);
+
+function htmlSides(request) {
+  if (!request || request.group === "conflicts") return [];
+  return ["Base", "Target"].filter(side => isHtml(previewSide(request, side === "Base")?.path));
+}
+
 const prepareMarkdown = plugBindings.markdown.prepareMarkdown;
 
 const panelSettings = plugBindings.panelSettings.panelSettings;
@@ -277,7 +284,7 @@ const diffLoadMethods = {
     cx.spawn(async task => {
       const publish = (next, progress = false) => {
         if (this.request !== request || this.previewGeneration !== generation || this.markdownSide !== side) return false;
-        const same = this.markdown && this.markdown.text === next.text && this.markdown.error === next.error
+        const same = !next.html && this.markdown && this.markdown.text === next.text && this.markdown.error === next.error
           && this.markdown.prepared === next.prepared;
         if (!same) {
           this.markdown = next;
@@ -299,6 +306,15 @@ const diffLoadMethods = {
         if (raw === null) { publish(missing); return; }
         if (raw.includes("\0")) { publish({ error: "Binary content" }); return; }
         if (this.previewGeneration !== generation || this.request !== request) return;
+        if (isHtml(version.path)) {
+          if (utf8Length(raw) >= (revision === null ? READ_LIMIT : CAPTURE_LIMIT) - 4) {
+            publish({ error: "HTML file too large to preview" });
+            return;
+          }
+          publish({ text: raw, html: { path, revision, root: context.root, on: context.on,
+            repo: context.repo, side, refresh: generation } });
+          return;
+        }
         const text = (raw.startsWith("\uFEFF") ? raw.slice(1) : raw).slice(0, 400000);
         const source = { path, revision, root: context.root, on: context.on, repo: context.repo };
         const prepared = await prepareMarkdown(text, source, this.markdown?.text === text ? this.markdown.prepared : null,
@@ -312,5 +328,5 @@ const diffLoadMethods = {
   },
 };
 
-return { diffImageKind: diffImageKind, searchableRow: searchableRow, diffLoadMethods: diffLoadMethods };
+return { htmlSides, diffImageKind: diffImageKind, searchableRow: searchableRow, diffLoadMethods: diffLoadMethods };
 }

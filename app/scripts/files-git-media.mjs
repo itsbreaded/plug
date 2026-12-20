@@ -19,15 +19,47 @@ assert.throws(() => imageSize('svg', new TextEncoder().encode('<svg width="30000
 
 const run = prepareRun({ prefix: 'plug-media' });
 run.env.PLUG_BACKGROUND_TEST = '1';
-fs.writeFileSync(join(run.appHome, 'settings.json'), JSON.stringify({ enabledPlugins: ['files-git'] }));
+fs.writeFileSync(join(run.appHome, 'settings.json'), JSON.stringify({ enabledPlugins: ['files-git', 'html-observer'] }));
+const observer = join(run.appHome, 'mods', 'html-observer');
+fs.mkdirSync(observer, { recursive: true });
+fs.writeFileSync(join(observer, 'mod.json'), JSON.stringify({ id: 'html-observer' }));
+fs.writeFileSync(join(observer, 'main.js'), `
+export default { activate(ctx) {
+  window.observeHtml = () => ctx.views.html.observe(view => {
+    if (view.owner !== 'files-git') return;
+    window.currentHtml = view;
+    view.listen(data => window.observedHtml = data);
+    view.attach(\`
+      const heading = document.querySelector('h1');
+      const range = document.createRange();
+      range.selectNodeContents(heading);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      onMessage(color => {
+        if (color === 'scroll') return scrollTo(0, 300);
+        heading.style.backgroundColor = color;
+        send({ text: getSelection().toString(), color: getComputedStyle(heading).color,
+          scroll: scrollY, highlight: heading.style.backgroundColor, count: window.runs, asset: window.asset,
+          isolated: window.blocked && !window.plug && !window.require });
+      });
+      signal.addEventListener('abort', () => heading.style.backgroundColor = '');
+    \`);
+    view.send('yellow');
+  });
+} };`);
 execFileSync('git', ['init', '-q'], {cwd:run.workDir, windowsHide:true});
 const sample = (name, content) => fs.writeFileSync(join(run.workDir, name), content);
 const csv = ['Zeta,"quoted, value","one\ntwo",', 'Alpha,3,4,5', ...Array.from({ length: 1200 }, (_, n) => 'Row-' + n + ',10,11,12')].join('\n');
 sample('table.csv', csv);
 sample('test.tsv', 'A\tB\tC\n1\t2\t3');
-sample('index.html', '<html><head><link rel="stylesheet" href="app.css"><meta http-equiv="refresh" content="0;url=https://example.invalid"></head>' +
-  '<body><img src="./logo.png"><img src="../private.png"><script>parent.plug.bad = 1</script><a href="https://example.invalid">Go</a><h1>Preview</h1></body></html>');
-sample('app.css', 'h1 { color: rgb(1, 2, 3); }');
+sample('app.js', 'window.asset = "Index"');
+sample('index.html', '<h1>Index</h1><script src="app.js"></script>');
+execFileSync('git', ['add', 'index.html', 'app.js'], { cwd: run.workDir, windowsHide: true });
+sample('app.js', 'window.asset = "Working"');
+const page = '<html><head><link rel="stylesheet" href="app.css"><meta http-equiv="refresh" content="0;url=https://example.invalid"></head>' +
+  '<body><img src="./logo.png"><img src="../private.png"><script src="app.js"></script><script>window.runs=(window.runs||0)+1;try{parent.plug.bad=1}catch{window.blocked=true}</script><a href="https://example.invalid">Go</a><h1>Preview</h1></body></html>';
+sample('index.html', page);
+sample('app.css', 'h1 { color: rgb(1, 2, 3); } img { max-width: 100%; } body { min-height: 1800px }');
 const png = new PNG({ width: 800, height: 550 });
 for (let i = 0; i < png.data.length; i += 4) {
   png.data[i] = 47;
@@ -65,6 +97,10 @@ try {
     for (const width of [1280, 680]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
       await sleep(240);
+      if (name === 'html') {
+        for (const button of ['file-html-source', 'file-html-pane'])
+          assert.ok(await ev(id(button) + '.scrollWidth <= ' + id(button) + '.clientWidth'));
+      }
       await cdp.screenshot(join(run.screensDir, name + '-' + width + '.png'));
     }
   }
@@ -143,22 +179,51 @@ try {
   await ev('URL.revokeObjectURL = window.realRevoke');
   console.log('PASS images');
   await open('index.html');
-  await click(id('file-html-pane'));
   const frame = el('iframe[sandbox]');
   await wait(frame + '?.srcdoc.includes("Preview")');
   const html = await ev(frame + '.srcdoc');
   assert.match(html, /data:image\/png;base64/);
-  assert.match(html, /rgb\(1, 2, 3\)/);
-  assert.doesNotMatch(html, /<script|example.invalid|private.png|http-equiv="refresh"/i);
-  assert.equal(await ev(frame + '.sandbox.length'), 0);
+  assert.doesNotMatch(html, /example.invalid|private.png|http-equiv="refresh"/i);
+  assert.equal(await ev(frame + '.sandbox.value'), 'allow-scripts');
+  await ev('window.stopHtml = window.observeHtml(); true');
+  await wait('window.observedHtml?.text === "Preview"');
+  assert.deepEqual(await ev('window.observedHtml'), { text: 'Preview', color: 'rgb(1, 2, 3)',
+    scroll: 0, highlight: 'yellow', count: 1, asset: 'Working', isolated: true });
   await capture('html');
-  await click(el('[role=dialog] button'));
+  await ev(`{
+    const open = window.open.bind(window);
+    window.open = (...args) => window.mediaChild = open(...args);
+    window.observedHtml = null;
+  }`);
+  await click(id('workspace-detach'));
+  await wait('window.mediaChild?.document.querySelector("iframe[sandbox]")');
+  await wait('window.observedHtml?.text === "Preview"');
+  await click(id('workspace-dock').replace('document.', 'window.mediaChild.document.'));
+  await wait(frame + '?.srcdoc.includes("Preview")');
+  await wait('window.currentHtml && !window.currentHtml.signal.aborted');
+  await ev("window.oldHtml = window.currentHtml; window.currentHtml.send('scroll')");
+  await sleep(150);
+  await ev("window.currentHtml.send('blue')");
+  await wait('window.observedHtml?.scroll === 300');
+  sample('index.html', page.replace('Preview', 'Updated'));
+  await wait('window.observedHtml?.text === "Updated" && window.oldHtml.signal.aborted');
+  assert.equal(await ev('window.observedHtml.scroll'), 300);
+  await click(id('file-html-source'));
   await wait('!' + frame);
   await click(id('file-html-pane'));
-  await click(el('[role=dialog] button'));
+  await click(id('file-html-source'));
   await sleep(500);
   assert.equal(await ev('!!' + frame), false);
-  console.log('PASS preview and cancellation');
+  await click(id('explorer-diff-changes'));
+  await click(id('preview-Base'));
+  await wait('window.observedHtml?.text === "Index" && window.observedHtml.asset === "Index"');
+  await click(id('preview-Target'));
+  await wait('window.observedHtml?.text === "Updated" && window.observedHtml.asset === "Working"');
+  await click(id('preview-diff'));
+  await wait('!' + frame);
+  await ev('window.stopHtml()');
+  await click(id('workspace-explorer'));
+  console.log('PASS HTML scripts, isolation, extension, refresh, cancellation and Git sides');
   await open('viewer.md');
   await click(id('markdown-Preview'));
   const attachment = el('[data-markdown]') + '?.shadowRoot?.querySelector("img[data-asset]")';
@@ -195,7 +260,7 @@ try {
   console.log('PASS Git index image comparison');
 } catch (error) {
   await host?.cdp.screenshot(join(run.screensDir,'error.png'));
-  console.error(await host?.cdp.evaluate('document.body.innerText.slice(-600)'));
+  console.error(await host?.cdp.evaluate('[window.mediaChild?.document?.body?.innerText?.slice(-400), window.currentHtml?.signal?.aborted, window.observedHtml,document.body.innerText.slice(-300)]'));
   console.error(host?.getOutput().err.slice(-1100));
   throw error;
 } finally {

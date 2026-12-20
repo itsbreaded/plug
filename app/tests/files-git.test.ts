@@ -8,6 +8,29 @@ import filesGit, { migratePreferences } from '../packages/default-bundle/mods/fi
 import { feedback, reference } from '../packages/default-bundle/mods/files-git/feedback.js';
 import { readImports } from '../packages/default-bundle/mods/files-git/views/files-git/exploration.js';
 import gitModule from '../packages/default-bundle/mods/files-git/views/files-git/git.js';
+import diffData from '../packages/default-bundle/mods/files-git/views/files-git/diff-data.js';
+import diffLoad from '../packages/default-bundle/mods/files-git/views/files-git/diff-load.js';
+
+it('offers HTML preview only on existing HTML endpoints, including renamed and reversed comparisons', () => {
+  const data = diffData({});
+  const { htmlSides } = diffLoad({
+    diffData: data, actions: {}, paths: {}, fileAccess: {}, imagePreview: {}, imageFormat: {},
+    markdown: {}, panelSettings: {}, textUtils: {},
+  });
+  const context = { snapshot: { head: 'abc' } };
+  const file = { path: 'report.HTM', status: 'M' };
+  const request = { context, file, group: 'changes' };
+  expect(htmlSides(request)).toEqual(['Base', 'Target']);
+  expect(htmlSides({ ...request, file: { ...file, status: 'D' } })).toEqual(['Base']);
+  expect(htmlSides({ ...request, file: { ...file, status: 'A' } })).toEqual(['Target']);
+  expect(htmlSides({ ...request, group: 'conflicts' })).toEqual([]);
+  expect(htmlSides({ ...request, group: 'staged', context: {} })).toEqual(['Target']);
+  const renamed = { context, comparison: { base: null, target: 'abc' },
+    file: { oldPath: 'dir/original.html', path: 'report.txt', status: 'R' } };
+  expect(htmlSides(renamed)).toEqual(['Base']);
+  expect(data.previewSide(renamed, true)).toEqual({ path: 'dir/original.html', revision: null });
+  expect(htmlSides({ ...request, group: 'commit', commit: { sha: 'abc' } })).toEqual(['Target']);
+});
 
 it('refuses an incomplete save or unavailable peer runtime without publishing partial data', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'plug-save-'));

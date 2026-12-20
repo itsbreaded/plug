@@ -3,6 +3,7 @@ import { notificationTone, pluginNotificationKey } from '../../../shared/notific
 import { playTone } from './notification-audio';
 import { closeTarget } from '../../../shared/close-target';
 import { reconcilePaneSlots } from './pane-slots';
+import { HtmlViewsRegistry } from './html-views';
 import type {
   BootstrapInfo,
   KeyMap,
@@ -418,6 +419,7 @@ export class Kernel {
   private readonly settingListeners = new Map<string, Set<(keys: readonly string[]) => void>>();
   private readonly noteListeners = new Set<(note: DeliveredNotification) => void>();
   private readonly plugins = new Map<string, LoadedPlugin>();
+  private readonly htmlViews = new HtmlViewsRegistry();
   private readonly pluginHistory = new PluginHistory();
   private readonly workingPlugins = new Map<string, Pick<LoadedPlugin, 'meta' | 'module'>>();
   private readonly pluginErrors = new Map<string, string>();
@@ -1219,6 +1221,7 @@ export class Kernel {
         this.pluginDiagnostic(meta, 'plugin', 'info', redact(String(message)));
       },
       views: {
+        html: this.htmlViews.forPlugin(api.React, pluginId, signal),
         slots: () => [...(this.state.layout?.pluginSlots ?? [])],
         refreshItems: () => {
           signal.throwIfAborted();

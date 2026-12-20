@@ -249,7 +249,7 @@ export default function create(plugBindings) {
     );
   }
 
-  async function loadRevisionImage(path, revision, { root, on, repo }, previous) {
+  async function loadRevisionImage(path, revision, { root, on, repo }, previous, consume) {
     const id = await repo.imageBlobId(revision, path);
     if (!id) throw Object.assign(new Error('Image is not present in this Git version'), { code: 'ENOENT' });
     const token = JSON.stringify([on, root, id, extension(path)]);
@@ -257,7 +257,7 @@ export default function create(plugBindings) {
       const { size, encoded } = await repo.readImageBlob(id, isWindowsPath(root, on));
       await decodeCapturedImage(dest, encoded);
       return size;
-    });
+    }, consume);
   }
 
   async function cacheImage(path, token, previous, materialize, consume) {

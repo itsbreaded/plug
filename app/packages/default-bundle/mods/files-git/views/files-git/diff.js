@@ -91,7 +91,7 @@ export default function create(plugBindings) {
       if (!this.request || diffImageKind(this.request) === 'image' || this.svgPreview) return null;
       if (this.markdownSide) {
         const preview = this.markdown;
-        if (preview?.text === undefined) return null;
+        if (preview?.html || preview?.text === undefined) return null;
         return {
           token: preview,
           entries: () => (preview.findModel ??= buildMarkdownSearch(preview.text, preview.prepared)).entries,
@@ -273,6 +273,8 @@ export default function create(plugBindings) {
       const threeWay = result?.versions && this.stageSide === 'All';
       const comparing = !threeWay && !this.markdownSide && !this.error && !!rows.length;
       const collapsible = comparing && !result.versions && maxContext >= 3;
+      const htmlSides = plugBindings.diffLoad.htmlSides(request);
+      const htmlActive = this.markdownSide && this.markdown?.html;
       const navigate = comparing && (changes > 1 || collapsible);
       const labels = comparisonLabels(request);
       const font = settings();
@@ -320,7 +322,7 @@ export default function create(plugBindings) {
                       (_e, cx) => this.comparisonView?.move(1),
                       { hint: 'Next change' },
                     ),
-                    (comparing || this.markdownSide) && button(
+                    (comparing || (this.markdownSide && !htmlActive)) && button(
                       'diff-text-smaller',
                       '-',
                       palette,
@@ -328,7 +330,7 @@ export default function create(plugBindings) {
                       false,
                       `Smaller ${this.markdownSide ? 'preview' : 'diff'} text`,
                     ),
-                    (comparing || this.markdownSide) && button(
+                    (comparing || (this.markdownSide && !htmlActive)) && button(
                       'diff-text-larger',
                       '+',
                       palette,
@@ -406,7 +408,7 @@ export default function create(plugBindings) {
                         )
                       : null,
                     kind === 'svg' ? this.svgButton(palette) : null,
-                    !threeWay && (this.markdownSide ? this.markdown?.text !== undefined : !!result?.searchable)
+                    !threeWay && !htmlActive && (this.markdownSide ? this.markdown?.text !== undefined : !!result?.searchable)
                       ? button(
                           'diff-find-open',
                           'Find',
@@ -475,19 +477,22 @@ export default function create(plugBindings) {
                     )
                   : null,
               ),
-              isMarkdown(file.path) && request.group !== 'conflicts',
+              htmlSides.length > 0 || (isMarkdown(file.path) && request.group !== 'conflicts'),
               (row) =>
                 UI.decorate(
                   row,
                   {},
-                  ['Base', 'Target'].map((side) =>
+                  htmlSides.length && this.markdownSide
+                    ? button('preview-diff', 'Diff', palette, (_e, cx) => this.showMarkdown(this.markdownSide, cx))
+                    : null,
+                  (htmlSides.length ? htmlSides : ['Base', 'Target']).map((side) =>
                     button(
                       `preview-${side}`,
-                      side,
+                      htmlSides.length ? 'Preview ' + labels[side === 'Base' ? 0 : 1] : side,
                       palette,
                       (_e, cx) => this.showMarkdown(side, cx),
                       this.markdownSide === side,
-                      `${side} Markdown preview`,
+                      htmlSides.length ? `${side} HTML preview` : `${side} Markdown preview`,
                     ),
                   ),
                 ),
@@ -611,7 +616,9 @@ export default function create(plugBindings) {
                     before: result.versions.Base, after: result.versions[side], full: true,
                   }))))
           : this.markdownSide
-            ? this.markdown?.text !== undefined
+            ? htmlActive
+              ? plugBindings.browserPreview.render(this.markdown.text, htmlActive)
+              : this.markdown?.text !== undefined
               ? markdownPreview(
                   'git-revision-preview',
                   this.markdown.text,

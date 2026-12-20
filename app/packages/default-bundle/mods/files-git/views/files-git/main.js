@@ -165,23 +165,19 @@ export default function create(plugBindings) {
               this.source.command(command, task);
             if (command === 'next-repo') this.cycleRepo(1, task);
             if (command === 'prev-repo') this.cycleRepo(-1, task);
-            if (command === 'browser-close') {
-              this.editor?.closeBrowserPreview?.(task);
-            }
-            if (command === 'browser-preview') {
-              // A view per space: prefer the visible editor holding an HTML
-              // document, but do not lose the command when the view pointer or
-              // its visibility callback is stale after a restore.
-              const editors = [this.editor, ...[...this.views.values()].map((view) => view.editor)];
-              const html = editors.filter((item) => item?.selected?.external === 'html');
-              const editor =
-                html.find((item) => item.isVisible?.()) ??
-                html[0] ??
-                editors.find((item) => item?.selected && item.isVisible?.()) ??
-                this.editor;
-              const document = editor?.selected;
-              if (document) editor.openBrowserPreview(document, task);
-              else notify({ title: 'No file', body: 'Select a file before previewing it.', level: 'warning' });
+            if (command === 'browser-close' || command === 'browser-preview') {
+              const close = command === 'browser-close';
+              const editor = this.tab === 'Obsidian' ? this.obsidian.editor : this.editor;
+              if (this.tab === 'Source Control' && !this.source.editing) {
+                const diff = this.source.diff;
+                const sides = plugBindings.diffLoad.htmlSides(diff.request);
+                const side = sides.at(-1);
+                if (close && sides.includes(diff.markdownSide)) diff.showMarkdown(diff.markdownSide, task);
+                if (!close && side && !sides.includes(diff.markdownSide)) diff.showMarkdown(side, task);
+              } else if (editor?.selected?.external === 'html') {
+                if (close) editor.closeBrowserPreview(task);
+                else editor.openBrowserPreview(editor.selected, task);
+              } else if (!close) notify({ title: 'No HTML file', body: 'Select an HTML file first.', level: 'warning' });
             }
           }
         });
@@ -659,7 +655,6 @@ export default function create(plugBindings) {
       if (findLayoutNode(layout(), 'main')?.hidden) this.setExpanded(false, cx);
       if (findLayoutNode(layout(), PANEL)) run('layout.hide', { id: PANEL });
       this.editor.closeFind(cx, false);
-      this.editor.closeBrowserPreview(cx);
       this.source.diff.closeFind(cx, false);
       this.obsidian?.editor?.closeFind(cx, false);
       this.obsidian?.deactivate();

@@ -277,6 +277,32 @@ command when a Layout lacks a region. The Layout owns tab selection, region sizi
 and dialog presentation. Plugin views do not change the shared terminal document. Cell-anchored
 geometry is a separate contract.
 
+### Interactive HTML previews
+
+Mount `ctx.views.html.Preview` in a plugin view with a stable `documentId`, an `html` string and an optional accessible `title`. Prepare relative assets in the owning plugin. The component renders a sandboxed document with inline JavaScript and styles, data images and data fonts. It blocks ordinary network loads and exposes no host API to the document. Changing the HTML replaces the frame and attempts to restore vertical scroll for the same document.
+
+Use `ctx.views.html.observe` to extend existing and future previews. The callback runs once per loaded document. Filter by owner and treat the document ID as opaque. This example reads selections from Files & Git.
+
+```js
+const stop = ctx.views.html.observe(view => {
+  if (view.owner !== 'files-git') return;
+  view.listen(message => {
+    if (typeof message?.selection === 'string') {
+      console.log(view.documentId, message.selection);
+    }
+  });
+  view.attach(`
+    document.addEventListener('mouseup', () => {
+      send({ selection: getSelection().toString().slice(0, 2000) });
+    }, { signal });
+  `);
+});
+```
+
+An attached script runs inside the page with `send(value)`, `onMessage(callback)` and an abort `signal`. Register cleanup for any overlays. Both `attach` and `listen` return removal functions. Calling `stop()` or unloading the plugin detaches all its subscriptions. The host-side `view.signal` also aborts on replacement or close.
+
+Use `view.send(value)` for public display data. All scripts in the frame can observe the resulting `plug-message` event through `event.detail`. The page can call `window.plugPreview.send(value)` after `plug-ready`. Incoming values must serialize as JSON within 65,536 characters. Validate every message as untrusted page input. Keep credentials, host operations and authorization decisions outside the frame.
+
 ### Temporary layout previews
 
 Call `ctx.views.previewLayout(create, theme?)` from a running plugin. The factory receives the Layout API and a close function and returns a React component. Include an exit control that calls close. Optional theme tokens are validated and applied to the preview. Only one preview can run in a window. Closing, unloading the owner, selecting another Layout or a render error ends it. The saved Layout remains installed and selected. Preview runs trusted code against the real workspace. It does not roll back actions taken in the preview.

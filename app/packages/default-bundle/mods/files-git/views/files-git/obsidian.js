@@ -39,6 +39,9 @@ export default function create(plugBindings) {
   const MAX_TABS = 100;
   const ROW_HEIGHT = 24;
 
+  const previewFile = path => /\.(md|html?)$/i.test(path);
+  const ticketCard = (card, ticket) => /\.md$/i.test(card.path) && cardMatchesTicket(card.stem, ticket);
+
   function validFile(value) {
     return value === null || (typeof value === 'string' && value.length <= 4096 && !value.includes('\0'));
   }
@@ -81,14 +84,14 @@ export default function create(plugBindings) {
       if (!path) continue;
       const relative = path.startsWith(`${base}/`) ? path.slice(base.length + 1) : path;
       if (!relative || relative.split('/').some((part) => part === '..' || part === '.')) continue;
-      if (!relative.toLowerCase().endsWith('.md')) continue;
+      if (!previewFile(relative)) continue;
       if (/^(?:^|\/)(?:\.obsidian|\.git|\.trash)(?:\/|$)/i.test(relative)) continue;
       cards.push(relative);
     }
     return cards;
   }
 
-  // Relative `.md` paths under the folder, recursively, bounded. The folder is on
+  // Relative Markdown and HTML paths under the folder, recursively, bounded. The folder is on
   // the pane's machine, so a remote pane lists (and later reads) there, exactly
   // like its explorer.
   async function listCards(folder, on, ticket = null) {
@@ -129,8 +132,8 @@ export default function create(plugBindings) {
       const script =
         '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ' +
         `$root = ${psLiteral(root)}; ` +
-        `Get-ChildItem -LiteralPath $root -Filter *.md -File -Recurse -Depth 4 -Force -ErrorAction Stop | ` +
-        `Where-Object { $_.FullName -notmatch '[\\\\/]+\\.(obsidian|git|trash)[\\\\/]' } | ` +
+        `Get-ChildItem -LiteralPath $root -File -Recurse -Depth 4 -Force -ErrorAction Stop | ` +
+        `Where-Object { $_.Extension -in @(".md",".htm",".html") -and $_.FullName -notmatch '[\\\\/]+\\.(obsidian|git|trash)[\\\\/]' } | ` +
         `Select-Object -First ${MAX_CARDS + 1} | ` +
         "% { [Console]::Write($_.FullName.Substring($root.Length).TrimStart([char]92).Replace([char]92,'/') + [char]0) }";
       const result = await exec('powershell', ['-NoProfile', '-Command', script], { on, timeout });
@@ -146,7 +149,7 @@ export default function create(plugBindings) {
         [
           '-c',
           '[ -d "$1" ] || { printf "%s" "Vault folder not found" >&2; exit 1; }; ' +
-            'find "$1" -maxdepth 5 -type f -name "*.md" ! -path "*/.*" -print0 | head -c 1000000',
+            'find "$1" -maxdepth 5 -type f \\( -iname "*.md" -o -iname "*.htm" -o -iname "*.html" \\) ! -path "*/.*" -print0 | head -c 1000000',
           'vault',
           root,
         ],
@@ -344,7 +347,7 @@ export default function create(plugBindings) {
         this.ticket &&
         this.loaded &&
         this.ticket !== this.loadedTicket &&
-        !this.files.some((card) => cardMatchesTicket(card.stem, this.ticket));
+        !this.files.some((card) => ticketCard(card, this.ticket));
       if (this.folder && !checking() && (this.stale || !this.loaded)) this.load(cx, true);
       else {
         this.syncSelection(cx, true, ticketChanged);
@@ -392,8 +395,8 @@ export default function create(plugBindings) {
             .map((path) => ({ path, stem: leafName(path).replace(/\.md$/i, '') }))
             .sort((a, b) => a.path.toLowerCase().localeCompare(b.path.toLowerCase()));
           // The ticket's cards stay in front of the cap, then the rest of the list.
-          const mine = all.filter((card) => cardMatchesTicket(card.stem, ticket));
-          const rest = all.filter((card) => !cardMatchesTicket(card.stem, ticket));
+          const mine = all.filter((card) => ticketCard(card, ticket));
+          const rest = all.filter((card) => !ticketCard(card, ticket));
           const entry = {
             files: [...mine, ...rest].slice(0, MAX_CARDS),
             loadedTicket: ticket,
@@ -482,7 +485,7 @@ export default function create(plugBindings) {
         ticket !== this.loadedTicket &&
         this.folder &&
         !checking() &&
-        !this.files.some((card) => cardMatchesTicket(card.stem, ticket))
+        !this.files.some((card) => ticketCard(card, ticket))
       )
         this.load(cx);
     }
@@ -506,7 +509,7 @@ export default function create(plugBindings) {
       }
       const available = (file) =>
         typeof file === 'string' && this.files.some((card) => pathKey(card.path) === pathKey(file));
-      const matches = this.files.filter((card) => cardMatchesTicket(card.stem, this.ticket));
+      const matches = this.files.filter((card) => ticketCard(card, this.ticket));
       let file = null;
       if (this.ticket) {
         file = saved && saved.ticket === this.ticket && available(saved.file) ? saved.file : null;
@@ -643,7 +646,7 @@ export default function create(plugBindings) {
           document.absent = false;
           continue;
         }
-        if (!document.path.toLowerCase().endsWith('.md') || !pathIsUnder(document.path, folder)) continue;
+        if (!previewFile(document.path) || !pathIsUnder(document.path, folder)) continue;
         if (this.files.some((card) => pathKey(joinPath(folder, card.path)) === pathKey(document.path))) {
           document.absent = false;
           continue;
@@ -667,7 +670,7 @@ export default function create(plugBindings) {
       for (const document of this.drafts.values()) {
         if (!document?.editor || document.on !== on || !document.path) continue;
         if (document.editor.value() === document.savedValue) continue;
-        if (!document.path.toLowerCase().endsWith('.md')) continue;
+        if (!previewFile(document.path)) continue;
         if (!pathIsUnder(document.path, folder)) continue;
         // Set by checkDraftAbsence after reading the file: a path beyond the card
         // cap is not "missing" just because the list never showed it.
@@ -833,7 +836,7 @@ export default function create(plugBindings) {
               'unsaved',
             )
           : null,
-        cardMatchesTicket(card.stem, ticket)
+        ticketCard(card, ticket)
           ? UI.h('div', {
               style: { width: 5, height: 5, flex: 'none', borderRadius: 999, background: palette.accent },
             })

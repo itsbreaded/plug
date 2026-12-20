@@ -96,6 +96,7 @@ export default function create(plugBindings) {
       if (scopeChanged || focus) this.closeFind(cx, false);
       if (scopeChanged) this.find.reset();
       if (scopeChanged) this.htmlConfirm = null;
+      if (scopeChanged || line != null) this.htmlSource = line != null;
       if (scopeChanged) this.browserStatus = null;
       this.sourceOnly = sourceOnly;
       if (!id) {
@@ -435,7 +436,9 @@ export default function create(plugBindings) {
           before.confirmReload !== document.confirmReload ||
           before.editor !== !!document.editor ||
           before.preview !== document.preview;
-        if (changed) this.notifyDocument(document, cx);
+        // An unchanged HTML file may reference changed assets.
+        if (document.external === 'html') document.assetRefresh = (document.assetRefresh ?? 0) + 1;
+        if (changed || document.external === 'html') this.notifyDocument(document, cx);
         if (!document.error && document.markdown) {
           for (const view of document.views) view.prepareWorkingMarkdown(document, cx, true);
         }

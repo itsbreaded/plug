@@ -409,6 +409,23 @@ export interface PluginWindowOptions {
   onResize?(size: { width: number; height: number }): void;
 }
 
+export interface HtmlPreview {
+  readonly owner: string;
+  readonly documentId: string;
+  readonly signal: AbortSignal;
+  /** Send a JSON value to the document's plug-message event. */
+  send(value: unknown): void;
+  /** Document and extension events are untrusted input. */
+  listen(handler: (value: unknown) => void): () => void;
+  /** Run a bundled script with send, onMessage and signal in the frame. */
+  attach(script: string): () => void;
+}
+
+export interface HtmlViews {
+  Preview: import('react').ComponentType<{ documentId: string; html: string; title?: string }>;
+  observe(handler: (view: HtmlPreview) => void): () => void;
+}
+
 export interface PluginContext {
   pluginId: string;
   signal: AbortSignal;
@@ -418,6 +435,7 @@ export interface PluginContext {
   secrets: PluginSecrets;
   log(message: string): void;
   views: {
+    html: HtmlViews;
     slots(): readonly string[];
     /** Ask the Layout to re-read dynamic workspace.right items after a cache change. */
     refreshItems(): void;
