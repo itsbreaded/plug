@@ -257,7 +257,8 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-focus-sample:focus-visible { outline:2px solid var(--plug-accent); outline-offset:2px; }
 .plug-focus-sample::before { content:''; position:absolute; inset:8px 9px; background:linear-gradient(var(--plug-muted) 2px,transparent 0) 0 0/100% 7px; opacity:.5; clip-path:polygon(0 0,65% 0,65% 25%,100% 25%,100% 55%,42% 55%,42% 100%,0 100%); }
 .plug-pane.active::after { border-color:var(--plug-accent); }
-.plug-pane-header { display:flex; align-items:center; gap:7px; height:29px; min-height:29px; padding:0 6px 0 9px; color:var(--plug-muted); font-size:11px; min-width:0; }
+.plug-pane { --pane-header-height:29px; }
+.plug-pane-header { position:relative; z-index:1; display:flex; align-items:center; gap:7px; height:var(--pane-header-height); min-height:var(--pane-header-height); padding:0 6px 0 9px; color:var(--plug-muted); font-size:11px; min-width:0; }
 .plug-pane-title { color:var(--plug-foreground); font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:42%; flex:0 1 auto; }
 .plug-pane-context { display:flex; align-items:center; min-width:0; gap:4px; flex:1; overflow:hidden; }
 .plug-pane-context .plug-plugin-error { display:none; }
@@ -278,6 +279,9 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
   .plug-pane-buttons { justify-content:flex-end; }
   .plug-pane-btn { flex:0 1 21px; min-width:0; padding:0; }
 }
+/* Extend only the artwork. The host still clips the terminal grid below the header. */
+.plug-pane-body > .plug-terminal-wrap:has(> .plug-terminal-backdrop) { overflow:visible; }
+.plug-pane-body > .plug-terminal-wrap > .plug-terminal-backdrop { margin-top:calc(-1 * var(--pane-header-height)); }
 .plug-pane-body { flex:1; min-height:0; min-width:0; position:relative; display:flex; }
 .plug-pane-body > * { flex:1; min-width:0; }
 .plug-empty-state { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; color:var(--plug-muted); padding:24px; text-align:center; }

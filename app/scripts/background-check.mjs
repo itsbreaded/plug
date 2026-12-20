@@ -14,6 +14,19 @@ try {
   const { cdp } = host;
   const surface = "document.querySelector('.terminal-surface')";
   const layer = "document.querySelector('.plug-terminal-wrap > .plug-terminal-backdrop')";
+  const checkPane = async () => {
+    assert(await cdp.evaluate(`(() => {
+      const art = ${layer};
+      const pane = art.closest('.plug-pane');
+      const header = pane.querySelector('.plug-pane-header');
+      const grid = pane.querySelector('.terminal-surface').getBoundingClientRect();
+      const bounds = art.getBoundingClientRect();
+      const bar = header.getBoundingClientRect();
+      return bounds.top === bar.top && bounds.bottom === grid.bottom &&
+        grid.top === bar.bottom && getComputedStyle(art.parentElement).overflow === 'visible' &&
+        header.contains(document.elementFromPoint(bar.left + 12, bar.top + 12));
+    })()`));
+  };
   const preview = "document.querySelector('.plug-background-preview .plug-terminal-backdrop')";
   if (!await cdp.evaluate('!!' + surface)) await cdp.evaluate("window.__plug.kernel.getApi().spaceNew({ name: 'Backdrop' })");
   await cdp.waitFor('!!' + surface);
@@ -97,7 +110,12 @@ try {
   await cdp.waitFor(layer + "?.style.opacity==='0.37'");
   assert.equal((await cdp.evaluate('api.bridge.getSettings()')).terminalBackgrounds.all.opacity,0.37);
   await sleep(200);
-  await cdp.screenshot(join(run.screensDir, 'gradient.png'));
+  for (const width of [1280,650]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:760,deviceScaleFactor:1,mobile:false});
+    await sleep(180);
+    await checkPane();
+    await cdp.screenshot(join(run.screensDir, 'pane-gradient'+width+'.png'));
+  }
   await cdp.evaluate("window.api=__plug.kernel.getApi();api.openOverlay('settings:appearance')");
   await cdp.waitFor("!!document.querySelector('#plug-userThemes')");
   const original = await cdp.evaluate('api.getState().themeId');
@@ -185,6 +203,7 @@ try {
   assert.equal((await cdp.evaluate('api.bridge.getSettings()')).terminalBackgrounds.all.path,other);
   assert.equal(await cdp.evaluate('api.getState().theme.colorScheme'),'light');
   await sleep(200);
+  await checkPane();
   await cdp.screenshot(join(run.screensDir,'applied.png'));
   const saved = await cdp.evaluate("api.getState().settings.terminalBackgrounds.all");
   const setImage = path => cdp.evaluate('api.setSettings({terminalBackgrounds:{all:'+JSON.stringify({...saved,path})+'}})');
