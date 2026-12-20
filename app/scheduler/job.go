@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 	_ "time/tzdata"
+	"unicode"
 )
 
 type Job struct {
@@ -46,9 +47,30 @@ type Action struct {
 	PromptFile  string   `json:"promptFile,omitempty"`
 }
 
-var validID = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,63}$")
+// The display name is also a file stem and a positional CLI argument.
+// Use the same portable subset on both target platforms.
+var reservedDevice = regexp.MustCompile("(?i)^(con|prn|aux|nul|conin\\$|conout\\$|(?:com|lpt)[1-9¹²³]) *$")
+
+func validID(id string) bool {
+	stem, _, _ := strings.Cut(id, ".")
+	return id != "" && len(id) <= 128 && strings.TrimSpace(id) == id &&
+		!strings.HasPrefix(id, "-") && !strings.HasSuffix(id, ".") &&
+		!strings.ContainsAny(id, "<>:\"/\\|?*") && strings.IndexFunc(id, unicode.IsControl) < 0 &&
+		!reservedDevice.MatchString(stem) && filepath.IsLocal(id+".json")
+}
 
 func digest(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
+
+// Existing files may carry a separate legacy display name. New submissions
+// use one name everywhere, including JSON, CLI arguments and the file stem.
+func submittedJob(text string) (Job, error) {
+	j, err := decode(text)
+	if err == nil && j.Name != "" && j.Name != j.ID {
+		return j, errors.New("use the display name as id and remove the separate name field")
+	}
+	return j, err
+}
+
 func decode(text string) (Job, error) {
 	var j Job
 	if len(text) > 256*1024 || !json.Valid([]byte(text)) {
@@ -64,8 +86,8 @@ func decode(text string) (Job, error) {
 	if j.Version != 1 {
 		return j, errors.New("version must be 1")
 	}
-	if !validID.MatchString(j.ID) || !filepath.IsLocal(j.ID+".json") {
-		return j, errors.New("id must use 1–64 lowercase letters, digits, hyphens or underscores and start with a letter or digit")
+	if !validID(j.ID) {
+		return j, errors.New("use a file-safe job name up to 128 UTF-8 bytes, without leading hyphens, surrounding spaces, trailing dots or reserved device names")
 	}
 	if string(fields["enabled"]) != "false" && string(fields["enabled"]) != "true" {
 		return j, errors.New("enabled must be boolean")

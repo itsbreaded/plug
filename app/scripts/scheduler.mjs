@@ -263,14 +263,18 @@ try {
       await cdp.screenshot(join(run.screensDir,'overview-'+width+'.png'));
     }
     const first=cli('list').jobs[0];
-    assert.match(first.id,/^job-[a-z0-9-]+$/);
-    assert.equal(first.job.name,'Weekly résumé');
+    assert.equal(first.id,'Weekly résumé');
+    assert.equal(first.job.id,first.id);
+    assert.ok(fs.existsSync(join(home,'jobs',first.id+'.json')));
     assert.equal(first.job.schedule.cron,'0 9 * * 1');
     await click('Edit');
     await wait("btn('Save changes')?.disabled");
     await ev("fill('Display name','Renamed')");
     await click('Keep draft');
     await click('New job');
+    await ev("fill('Display name','WEEKLY RÉSUMÉ')");
+    await wait("btn('Create job').disabled && panel().innerText.includes('already exists')");
+    await cdp.screenshot(join(run.screensDir,'duplicate-name.png'));
     await ev("fill('Display name','Separate draft')");
     await click('Keep draft');
     await wait("panel().querySelectorAll('.sc-draft').length===2");
@@ -278,14 +282,15 @@ try {
     await click('Resume draft');
     await click('Save changes');
     await wait("btn('Remove') && panel().innerText.includes('Renamed')");
-    assert.equal(cli('list').jobs[0].id,first.id);
+    assert.equal(cli('list').jobs[0].id,'Renamed');
+    assert.equal(fs.existsSync(join(home,'jobs',first.id+'.json')),false);
     await click('Remove');
     await click('Confirm Remove');
     await click('Discard');
     await click('Discard draft');
     await wait("panel().innerText.includes('Create a job')");
     await wait("!document.querySelector('.plug-shell > .plug-terminal-backdrop')");
-    const job = { version:1,id:'proof',name:'Daily review',cwd:run.workDir,enabled:true,
+    const job = { version:1,id:'Daily review',cwd:run.workDir,enabled:true,
       action:{type:'command',program:process.execPath,args:['-e',"require('fs').writeFileSync('proof.txt','done');console.log('finished')"]},
       schedule:{cron:'0 9 * * 1-5',zone:'America/Chicago'} };
     await ev("btn('New job').click()");
@@ -300,7 +305,7 @@ try {
     await wait("!btn('Create job').disabled");
     await ev("btn('Create job').click()");
     await wait("btn('Run now')");
-    assert.equal(cli('list').jobs[0].id,'proof');
+    assert.equal(cli('list').jobs[0].id,'Daily review');
     await ev("btn('Run now').click()");
     await wait("panel().innerText.includes('succeeded') && panel().innerText.includes('finished')");
     assert.equal(fs.readFileSync(join(run.workDir,'proof.txt'),'utf8'),'done');
@@ -311,11 +316,11 @@ try {
     await cdp.screenshot(join(run.screensDir,'scheduler-'+width+'.png'));
   }
   if (!layoutOnly) {
-    const file=join(home,'jobs','proof.json');
+    const file=join(home,'jobs','Daily review.json');
     const job=JSON.parse(fs.readFileSync(file));
     job.action.args=['-e',"setTimeout(()=>require('fs').writeFileSync('continued.txt','continued'),1500)"];
     fs.writeFileSync(file,JSON.stringify(job));
-    cli('run','proof','--request-id','disable-check');
+    cli('run','Daily review','--request-id','disable-check');
   }
   await ev('toggleScheduler()');
   await wait("!icon('Scheduler') && icon('Files & Git')");
@@ -356,7 +361,7 @@ try {
     await ev("btn('Edit').click()");
     await wait("btn('Save changes')");
     await ev("fill('Display name','My edit')");
-    const file=join(home,'jobs','proof.json');
+    const file=join(home,'jobs','Daily review.json');
     const job=JSON.parse(fs.readFileSync(file));
     job.name='Edited outside Plug';
     fs.writeFileSync(file,JSON.stringify(job));
@@ -367,6 +372,14 @@ try {
     await wait("btn('Discard draft')");
     await ev("btn('Discard draft').click()");
     await wait("panel().innerText.includes('Edited outside Plug')");
+    await ev("btn('Edit').click()");
+    await wait("panel().innerText.includes('renames the job file')");
+    await ev(`fill('Working directory',${JSON.stringify(home)})`);
+    await wait("!btn('Save changes').disabled");
+    await ev("btn('Save changes').click()");
+    await wait("btn('Remove') && panel().innerText.includes('Edited outside Plug')");
+    assert.equal(cli('list').jobs[0].id,'Edited outside Plug');
+    assert.equal(cli('history','Edited outside Plug').runs.length,2);
     await ev("btn('Remove').click()");
     await wait("btn('Confirm Remove')");
     await ev("btn('Confirm Remove').click()");
@@ -379,7 +392,7 @@ try {
       fs.writeFileSync(script,"require('fs').writeFileSync('desktop.json',JSON.stringify(process.argv.slice(2)))");
       const args=['literal & %PATH%','two words','"quoted"'];
       const def=join(run.workDir,'desktop-job.json');
-      fs.writeFileSync(def,JSON.stringify({...job,id:'desktop',enabled:false,
+      fs.writeFileSync(def,JSON.stringify({version:1,cwd:run.workDir,schedule:job.schedule,id:'desktop',enabled:false,
         action:{type:'script',mode:'desktop',interpreter:process.execPath,file:script,args}}));
       cli('apply',def,'--if-absent');
       cli('run','desktop','--request-id','desktop-check');

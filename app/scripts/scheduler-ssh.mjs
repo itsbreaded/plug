@@ -181,7 +181,12 @@ try{
     console.log(await host.cdp.evaluate('document.body.innerText.slice(-700)'));
     throw e;
   }finally{await host.close();}
-  rpc('remove',{installation,id:job.id,revision:result.revision});
+  const renamed={...job,id:'SSH résumé'};
+  const update=rpc('apply',{installation,from:job.id,revision:result.revision,text:JSON.stringify(renamed)});
+  assert.equal(update.id,renamed.id);
+  assert.equal(rpc('history',{installation,id:renamed.id}).runs[0].id,record.id);
+  assert.throws(()=>rpc('apply',{installation,revision:'-',text:JSON.stringify({...job,id:'ssh résumé'})}),/already exists/);
+  rpc('remove',{installation,id:renamed.id,revision:update.revision});
   assert.equal(rpc('list').jobs.length,0);
   console.log('PASS Linux SSH',run.runId,session);
 }finally{

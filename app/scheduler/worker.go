@@ -102,7 +102,8 @@ func (w *worker) tick(ctx context.Context, now time.Time, result *Record) (time.
 	delay := 30 * time.Second
 	var launch []task
 	err := w.transaction(func(st *State) (bool, error) {
-		dirty := false
+		dirty := !st.NamedJobs
+		st.NamedJobs = true
 		if st.Installation == "" {
 			st.Installation = token()
 			st.Version = version

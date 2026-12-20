@@ -21,7 +21,8 @@ import (
 var schema json.RawMessage
 
 const version = "1"
-const readyVersion = version + "+desktop"
+const desktopVersion = version + "+desktop"
+const readyVersion = desktopVersion + "+names"
 
 func main() {
 	result, err := handle(os.Args[1:])
@@ -71,7 +72,7 @@ func handle(args []string) (any, error) {
 	}
 	s := Store{root}
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
-		return M{"version": version, "commands": []string{"install | start | stop | uninstall | status | serve", "schema | validate FILE | preview FILE | list | show ID", "apply FILE --if-absent | apply FILE --revision HASH", "pause | resume | remove ID --revision HASH", "run ID --request-id KEY [--revision HASH]", "history [JOB] [--limit N] | logs RUN [--offset N] | cancel RUN"}, "root": root, "output": "JSON. Use - to read a definition from stdin."}, nil
+		return M{"version": version, "commands": []string{"install | start | stop | uninstall | status | serve", "schema | validate FILE | preview FILE | list | show ID", "apply FILE --if-absent | apply FILE --revision HASH [--from OLD_NAME]", "pause | resume | remove ID --revision HASH", "run ID --request-id KEY [--revision HASH]", "history [JOB] [--limit N] | logs RUN [--offset N] | cancel RUN"}, "root": root, "output": "JSON. Use - to read a definition from stdin."}, nil
 	}
 	if args[0] == "local-service" {
 		return localService(s, args[1:])
@@ -109,12 +110,14 @@ func handle(args []string) (any, error) {
 			case "--json":
 			case "--if-absent":
 				q.Revision = "-"
-			case "--request-id", "--revision", "--limit", "--offset":
+			case "--from", "--request-id", "--revision", "--limit", "--offset":
 				i++
 				if i >= len(args) {
 					return nil, errors.New("missing option value")
 				}
 				switch args[i-1] {
+				case "--from":
+					q.From = args[i]
 				case "--request-id":
 					q.RequestID = args[i]
 				case "--revision":
@@ -179,7 +182,7 @@ func availableHarnesses() []string {
 }
 func (s Store) dispatch(q Request, rpc bool) (M, error) {
 	if q.Command == "preview" || q.Command == "validate" {
-		j, e := decode(q.Text)
+		j, e := submittedJob(q.Text)
 		if e != nil {
 			return nil, e
 		}
@@ -219,7 +222,8 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 		out["installation"] = st.Installation
 		if q.Command == "status" {
 			b, _ := os.ReadFile(s.path("ready"))
-			out["desktop"] = string(b) == readyVersion
+			out["desktop"] = string(b) == readyVersion || string(b) == desktopVersion
+			out["namedJobs"] = string(b) == readyVersion || (len(b) == 0 && st.NamedJobs)
 		}
 		running := s.running()
 		if running {
@@ -250,8 +254,11 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			if !running || st.Draining {
 				return false, errors.New("worker is stopped or draining")
 			}
-			if !validID.MatchString(q.ID) {
+			if !validID(q.ID) {
 				return false, errors.New("invalid job id")
+			}
+			if err := s.checkName(q.ID, q.ID); err != nil {
+				return false, err
 			}
 			d := s.read(q.ID)
 			if d.Error != "" {

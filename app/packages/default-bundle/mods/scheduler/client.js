@@ -48,7 +48,7 @@ export async function request(ctx, machine, command, params = {}, signal) {
 
 export function defaultJob(home) {
   return {
-    version: 1, id: 'job-' + crypto.randomUUID(), name: '', enabled: true, cwd: home,
+    version: 1, id: '', enabled: true, cwd: home,
     schedule: { cron: '0 9 * * 1-5', zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
     missed: 'skip', timeoutSeconds: 1800,
     action: { type: 'command', program: '', args: [] },

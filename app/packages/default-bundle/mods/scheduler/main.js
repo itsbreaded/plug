@@ -172,13 +172,18 @@ function Panel({ ctx, dock }) {
   function begin(item) {
     if (item && existing) return resume(existing);
     const base = item?.text || '';
-    const original = base || JSON.stringify(defaultJob(data.home),null,2);
+    let original = base || JSON.stringify(defaultJob(data.home),null,2);
+    if (item?.job?.name) {
+      const {name,...definition} = JSON.parse(base);
+      original = JSON.stringify({...definition,id:name},null,2);
+    }
     resume({ key:crypto.randomUUID(),machine,installation,base,original,text:original,
       id:item?.id,revision:item?.revision || '-',mode:'Form',cache:{} });
   }
   function draftName(value) {
     try {
-      const name = JSON.parse(value.text)?.name;
+      const job = JSON.parse(value.text);
+      const name = job?.name || job?.id;
       if (typeof name === 'string' && name.trim()) return name;
     } catch {}
     return value.id ? nameOf(value.id) : 'Untitled job';
@@ -251,7 +256,7 @@ function Panel({ ctx, dock }) {
       draft ? html`
         ${changed && html`<div role="alert">The job or installation changed. Copy your JSON before discarding this draft and reopening the job.</div>`}
         <${Editor} ctx=${ctx} machine=${machine} draft=${draft} update=${edit} busy=${blocked || !!changed}
-          desktop=${data.desktop} hidden=${hidden} saving=${busy} harnesses=${data.harnesses}
+          jobs=${jobs} namedJobs=${data.namedJobs} desktop=${data.desktop} hidden=${hidden} saving=${busy} harnesses=${data.harnesses}
           leave=${() => navigate(job?.id || '')} submit=${submit} close=${() => setDiscard(draft)} />` :
       service || data.state === 'absent' ? html`<div className="sc-scroll">
       <section className="sc-service sc-stack">

@@ -10,7 +10,9 @@
     "id": {
       "type": "string",
       "minLength": 1,
-      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+      "description": "Display name and filename stem. Unique per machine ignoring case. Up to 128 UTF-8 bytes. Device names are reserved.",
+      "maxLength": 128,
+      "pattern": "^(?![-\\s])(?!.*[.\\s]$)[^<>:\"/\\\\|?*\\u0000-\\u001f\\u007f]+$"
     },
     "name": {
       "type": "string",

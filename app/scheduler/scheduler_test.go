@@ -22,7 +22,7 @@ func check(t *testing.T, e error) {
 func testJob(t *testing.T, root string) Job {
 	exe, e := os.Executable()
 	check(t, e)
-	return Job{ID: "example", Name: "Example", Version: 1, Enabled: true, Cwd: root, Timeout: 15,
+	return Job{ID: "example", Version: 1, Enabled: true, Cwd: root, Timeout: 15,
 		Schedule: Schedule{At: time.Now().Add(time.Hour).Format(time.RFC3339)},
 		Action:   Action{Type: "command", Program: exe, Args: []string{"-test.run=TestChild", "--", "ok"}}}
 }

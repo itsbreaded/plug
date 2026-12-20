@@ -142,6 +142,8 @@ Open the clock beside Search, select a Machine and open **Service**. Review the 
 
 The installed CLI is `~/.plug-scheduler/bin/scheduler` on Linux and `$HOME\.plug-scheduler\bin\scheduler.exe` on Windows. Use the full path or add its directory to PATH. Run `scheduler help` and `scheduler schema` for JSON output. For a managed process without OS registration, set `PLUG_SCHEDULER_HOME` to an absolute private folder and run `scheduler serve` with your own supervisor. Use the same root for CLI calls.
 
+Use the display name as `id` and omit `name`. Quote names with spaces, for example `scheduler show "Morning review"`. The job lives at `jobs/Morning review.json`. Names must be unique on the machine ignoring case. For a rename, put the new ID in a draft outside `jobs` and run `scheduler apply draft.json --from "Morning review" --revision HASH`. This carries run history forward. Update scripts that call the old ID. Existing jobs with separate display names retain their IDs until saved in Plug. Use **Service → Update** for older installations.
+
 An agent can write a draft outside the watched directory. For example, save this as `review.json` after changing the working directory to a real checkout.
 
 ```json

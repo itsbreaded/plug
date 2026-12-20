@@ -7,7 +7,7 @@ const choices = { command:'Command', script:'Script', harness:'AI session' };
 const programs = { codex:'Codex', claude:'Claude Code' };
 const modes = ['Form','JSON'].map(value => ({ value,label:value }));
 
-export function Editor({ desktop, ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
+export function Editor({ jobs, namedJobs, desktop, ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
   const { React, html } = ctx;
   const { Button, Field, Select, SegmentedControl, SettingsRow } = forms(React);
   const { mode, check, cache } = draft;
@@ -33,8 +33,14 @@ export function Editor({ desktop, ctx, machine, draft, update, submit, busy, clo
     job = JSON.parse(text);
     if ((job?.name != null && typeof job.name !== 'string') || !Object.hasOwn(choices,job?.action?.type) || typeof job?.schedule !== 'object' || !job.schedule || !Array.isArray(job.action.args ?? []))
       throw Error('Check the action, arguments and schedule in JSON.');
-    if (id && job.id !== id) throw Error('The job ID cannot change.');
+    if (typeof job.id !== 'string') throw Error('Use the display name as the job id.');
+    if (job.name != null && job.name !== job.id) throw Error('Use the display name as id and remove the separate name field.');
   } catch (e) { error = e.message; }
+  const key = value => value?.trim().toLowerCase();
+  const clash = !error && key(job.id) && jobs.some(other => other.id !== id &&
+    (key(other.id) === key(job.id) || key(other.job?.name) === key(job.id)));
+  const problem = clash ? 'A job with this name already exists on this machine. Choose another name.' :
+    !namedJobs && (!id || id !== job?.id) ? 'Start or update Scheduler in Service to use display names as job IDs.' : '';
   const write = value => { cancel(); waiting(false); warn(''); update({ ...draft,text:value,check:null }); };
   const change = patch => write(JSON.stringify({ ...job,...patch },null,2));
   const edit = (label,value,onChange,options,type='text',placeholder) => {
@@ -71,7 +77,7 @@ export function Editor({ desktop, ctx, machine, draft, update, submit, busy, clo
   }
   function validate() {
     if (raw) return true;
-    const required = [['Display name',job.name ?? id],['Working directory',job.cwd],
+    const required = [['Display name',job.id],['Working directory',job.cwd],
       ...(a.type === 'script' ? [['Interpreter',a.interpreter],['Script path',a.file]] : [['Program',a.program]])];
     if (a.type === 'harness') required.push(a.promptFile != null ? ['Prompt file',a.promptFile] : ['Prompt',a.prompt]);
     const invalid = required.find(([,value]) => typeof value !== 'string' || !value.trim());
@@ -105,7 +111,8 @@ export function Editor({ desktop, ctx, machine, draft, update, submit, busy, clo
     </span>`,
   });
   const what = () => html`<div className="sc-stack">
-    ${edit('Display name',job.name || (job.name == null ? id : ''),name => change({ name }),null,'text','Morning review')}
+    ${edit('Display name',job.id,id => change({ id,name:undefined }),null,'text','Morning review')}
+    ${id && id !== job.id && html`<p className="sc-muted">Saving also renames the job file and CLI ID from “${id}”. Run history follows the new name.</p>`}
     <div className="sc-field">Working directory
       <div className="sc-row"><${Field} aria-label="Working directory" value=${job.cwd || ''} onChange=${e => change({ cwd:e.target.value })} />
         <${Button} disabled=${busy || picking} onClick=${pick}>Browse…<//></div>
@@ -169,7 +176,7 @@ export function Editor({ desktop, ctx, machine, draft, update, submit, busy, clo
     } catch (e) { if (!controller.signal.aborted) warn(e.message); }
     finally { if (!controller.signal.aborted) waiting(false); }
   }
-  const disabled = !!error || busy || pending || (!raw && missing) || (a?.mode === 'desktop' && !desktop);
+  const disabled = !!problem || !!error || busy || pending || (!raw && missing) || (a?.mode === 'desktop' && !desktop);
   return html`<div className="sc-editor">
     <div className="sc-row sc-heading">
       <h3>${id ? 'Edit job' : 'New job'}</h3>
@@ -202,13 +209,13 @@ export function Editor({ desktop, ctx, machine, draft, update, submit, busy, clo
         file=${picker === 'script' ? a.file : picker === 'prompt' ? a.promptFile ?? cache.file : undefined}
         cancel=${() => browse(false)} choose=${choosePath} />`}
     </div>
-    ${(error || issue) && html`<div role="alert">${error || issue}</div>`}
+    ${(error || problem || issue) && html`<div role="alert">${error || problem || issue}</div>`}
     <footer className="sc-row sc-save">
       <${Button} variant="ghost" disabled=${saving} onClick=${dirty ? close : leave}>${dirty ? 'Discard' : 'Cancel'}<//>
       ${dirty && html`<${Button} disabled=${saving} onClick=${leave}>Keep draft<//>`}
       <${Button} disabled=${disabled} pending=${pending} onClick=${preview}>Preview<//>
       <${Button} variant="primary" disabled=${disabled || (!!id && !dirty)} pending=${saving}
-        onClick=${() => validate() && submit('apply',{text,revision})}>${id ? 'Save changes' : 'Create job'}<//>
+        onClick=${() => validate() && submit('apply',{text,revision,from:id})}>${id ? 'Save changes' : 'Create job'}<//>
     </footer>
   </div>`;
 }

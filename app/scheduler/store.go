@@ -16,6 +16,7 @@ import (
 
 type M = map[string]any
 type Request struct {
+	From         string `json:"from,omitempty"`
 	PeerID       string `json:"peerId,omitempty"`
 	Directory    string `json:"directory,omitempty"`
 	IncludeFiles bool   `json:"includeFiles,omitempty"`
@@ -65,6 +66,8 @@ type Cursor struct {
 	Next     time.Time
 }
 type State struct {
+	NamedJobs    bool   `json:"namedJobs,omitempty"`
+	LastRename   string `json:"lastRename,omitempty"`
 	Installation string
 	Version      string
 	Cursors      map[string]Cursor
@@ -129,15 +132,28 @@ func (s Store) transaction(fn func(*State) (bool, error)) error {
 	if st.Version != "" && st.Version != version {
 		return fmt.Errorf("incompatible scheduler state %s", st.Version)
 	}
+	if e = s.recoverRename(&st); e != nil {
+		return e
+	}
+	prior := st.LastRename
 	save, e := fn(&st)
 	if e != nil || !save {
-		return e
+		if e != nil {
+			return errors.Join(e, s.recoverRename(&State{LastRename: prior}))
+		}
+		return nil
 	}
 	b, e = json.Marshal(st)
-	if e != nil {
-		return e
+	if e == nil {
+		e = atomic(path, b)
 	}
-	return atomic(path, b)
+	if prior != st.LastRename {
+		if e != nil {
+			st.LastRename = prior
+		}
+		return errors.Join(e, s.recoverRename(&st))
+	}
+	return e
 }
 func (s Store) read(id string) Definition {
 	d := Definition{ID: id, Revision: "-"}
@@ -189,19 +205,44 @@ func (s Store) list() ([]Definition, error) {
 		}
 		defs = append(defs, s.read(id))
 	}
+	// Files can also be placed directly in jobs/. Suspend ambiguous IDs
+	// on case-sensitive filesystems, including when one file is malformed.
+	counts := map[string]int{}
+	for _, d := range defs {
+		counts[strings.ToLower(d.ID)]++
+	}
+	for i, d := range defs {
+		if counts[strings.ToLower(d.ID)] > 1 {
+			defs[i].Job = nil
+			defs[i].Error = "Duplicate job name. Rename one file and its id."
+		}
+	}
 	return defs, nil
 }
 func (s Store) apply(st *State, q Request) (M, error) {
 	var j Job
 	var e error
 	if q.Command == "apply" {
-		j, e = decode(q.Text)
+		j, e = submittedJob(q.Text)
 		if e != nil {
 			return nil, e
 		}
 		q.ID = j.ID
+		if q.From != "" {
+			if q.Revision == "-" || q.Revision == "" {
+				return nil, errors.New("rename requires the original revision")
+			}
+			q.ID = q.From
+		}
+		source := q.ID
+		if q.Revision == "-" {
+			source = ""
+		}
+		if err := s.checkName(j.ID, source); err != nil {
+			return nil, err
+		}
 	}
-	if !validID.MatchString(q.ID) || !filepath.IsLocal(q.ID+".json") {
+	if !validID(q.ID) {
 		return nil, errors.New("invalid job id")
 	}
 	d := s.read(q.ID)
@@ -226,7 +267,15 @@ func (s Store) apply(st *State, q Request) (M, error) {
 		q.Text = string(b)
 	}
 	b := []byte(q.Text)
-	if e = atomic(path, b); e != nil {
+	if j.ID != q.ID {
+		e = s.renameJob(st, d, j.ID, b)
+		q.ID = j.ID
+	} else if q.Revision == "-" {
+		e = s.createJob(q.ID, b)
+	} else {
+		e = atomic(path, b)
+	}
+	if e != nil {
 		return nil, e
 	}
 	rev := digest(b)
