@@ -162,6 +162,28 @@ try {
   child = new Cdp(pages.find(p => p.type === 'page' && p.url === 'about:blank').webSocketDebuggerUrl);
   await child.connect();
   await child.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await size(child, 1280);
+  const captionRegion = "guest.getComputedStyle(guest.document.body.shadowRoot.querySelector('.plug-window-caption')).getPropertyValue('-webkit-app-region')";
+  const clickCaption = async () => {
+    await wait(captionRegion + "==='no-drag'");
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await child.send('Input.dispatchMouseEvent', { type, x: 160, y: 18, button: 'left', clickCount: 1 });
+    }
+    await wait(captionRegion + "==='drag'");
+  };
+  for (const [button, menu] of [['bookmark-list','bookmark-menu'], ['branch-toggle','branch-menu']]) {
+    await wait("f('" + button + "', guest.document)");
+    await ev("f('" + button + "', guest.document).click()");
+    await wait("f('" + menu + "', guest.document)");
+    await clickCaption();
+    assert.equal(await ev("!!f('" + menu + "', guest.document)"), false);
+  }
+  await ev(`window.sampleMenu=guest.document.createElement('div');
+    sampleMenu.popover='auto'; guest.document.body.append(sampleMenu); sampleMenu.showPopover()`);
+  await clickCaption();
+  assert.equal(await ev("sampleMenu.matches(':popover-open')"), false);
+  await ev("sampleMenu.remove()");
+  console.log('PASS detached title bar dismisses panel menus and native popovers, then restores drag');
   for (const name of themes) {
     await theme(name);
     await ev('guest.document.activeElement.blur()');

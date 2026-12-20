@@ -110,13 +110,18 @@ export function controls(ctx, cx, icon, libraries, getDocument) {
     return cloneElement(children, { ref: connect });
   }
 
-  function outside(fn) {
+  function outside(fn, boundary = el => el) {
     return el => {
       if (!el) return;
-      const listener = e => { if (!el.contains(e.target)) cx.invoke(fn, {}, e); };
+      const region = boundary(el);
+      el.setAttribute('data-plug-outside-dismiss', '');
+      const listener = e => { if (!region.contains(e.target)) cx.invoke(fn, {}, e); };
       const doc = el.ownerDocument;
       doc.addEventListener('mousedown', listener, true);
-      return () => doc.removeEventListener('mousedown', listener, true);
+      return () => {
+        doc.removeEventListener('mousedown', listener, true);
+        el.removeAttribute('data-plug-outside-dismiss');
+      };
     };
   }
 

@@ -116,7 +116,7 @@ export default function create(plugBindings) {
             ),
             UI.bind(cancel, 'right'),
           ),
-          ref: UI.outside(cancel),
+          ref: marker ? UI.outside(cancel) : null,
           onWheel: UI.bind(cancel),
         }),
         !!marker,

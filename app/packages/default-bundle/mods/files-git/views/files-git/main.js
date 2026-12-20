@@ -1637,6 +1637,7 @@ export default function create(plugBindings) {
           !!this.popup
             ? UI.h('div', {
                 'data-files-id': 'panel-popup-backdrop',
+                ref: UI.outside((_e, cx) => this.closePopup(cx), el => el.parentElement),
                 onMouseDown: UI.bind((_e, cx) => this.closePopup(cx), 'left'),
                 onWheel: UI.bind((_e, cx) => cx.stop_propagation()),
                 style: { position: 'absolute', top: 36, left: 0, right: 0, bottom: 0 },

@@ -89,6 +89,12 @@
   -webkit-app-region: drag;
 }
 
+@container style(--plug-caption-region: no-drag) {
+  .plug-window-caption {
+    -webkit-app-region: no-drag;
+  }
+}
+
 .plug-window-caption img {
   width: 16px;
   height: 16px;
