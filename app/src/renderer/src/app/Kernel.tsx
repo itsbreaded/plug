@@ -267,15 +267,7 @@ function useGlobalKeys(kernel: Kernel): void {
       if (event.defaultPrevented) return;
       const state = kernel.getState();
       if (!state.ready) return;
-      if (state.overlay) {
-        if (event.target instanceof Element && event.target.closest('[data-plug-record-shortcut], [data-plug-escape-local]')) return;
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          kernel.setOverlay(null);
-        }
-        return;
-      }
+      if (state.overlay) return;
       const target = event.target;
       const targetElement = target instanceof Element ? target : null;
       const transient = targetElement?.closest<HTMLElement>('[data-plug-transient]')?.dataset.plugTerminalAddress;
@@ -341,8 +333,23 @@ function useGlobalKeys(kernel: Kernel): void {
         }
       }
     };
+    // Let the focused control consume Escape before dismissing its host.
+    // Native dialogs and popovers dismiss as the browser's default action.
+    const dismissOverlay = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !kernel.getState().overlay) return;
+      if (event.composedPath().some(node => node instanceof Element &&
+        node.matches('[data-plug-record-shortcut], [data-plug-escape-local], dialog:modal'))) return;
+      // Automatic popovers need not take focus. Manual ones own their dismissal.
+      if (Array.from(document.querySelectorAll<HTMLElement>(':popover-open')).some(el => el.popover !== 'manual')) return;
+      event.preventDefault();
+      kernel.setOverlay(null);
+    };
     window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keydown', dismissOverlay);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keydown', dismissOverlay);
+    };
   }, [kernel]);
 }
 

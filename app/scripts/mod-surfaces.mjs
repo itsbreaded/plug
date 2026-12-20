@@ -8,6 +8,7 @@ const run = prepareRun({ prefix: 'plug-mod-surfaces' });
 run.env.PLUG_BACKGROUND_TEST = '1';
 const sentinel = 'plug-fixture-credential-42cc';
 let core, host;
+const launch = () => launchApp(run, { packaged: process.argv[2] });
 
 function install(id, source) {
   const folder = join(run.appHome, 'mods', id);
@@ -36,7 +37,13 @@ try {
         files: { slot: 'workspace.tab', title: 'Fixture files', render: ctx => ctx.html\`<input id="plugin-tab-input" data-plug-pane-focus aria-label="File name" />\` },
         tool: { slot: 'workspace.right', items: () => [{ id:'left', title:'Tool A' }, { id:'right', title:'Tool B' }],
           render: (ctx, p) => ctx.html\`<input id="tool-input" data-item=\${p.itemId} data-plug-pane-focus aria-label="Tool item" />\` },
-        review: { slot: 'workspace.overlay', title: 'Review pane', render: ctx => ctx.html\`<input id="plugin-overlay-input" className="plug-input" aria-label="Review note" placeholder="Review note" />\` },
+        review: { slot: 'workspace.overlay', title: 'Review pane', render: ctx => ctx.html\`<input id="plugin-overlay-input" className="plug-input" aria-label="Review note" placeholder="Review note"
+          onKeyDown=\${event => {
+            if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.currentTarget.value) {
+              event.preventDefault();
+              event.currentTarget.value = '';
+            }
+          }} />\` },
         decoration: { slot: 'terminal.decoration', render: (ctx, p) => ctx.html\`<span className="fixture-decoration" data-address=\${p.address} style=\${{position:'absolute',right:'20px',top:'12px'}}>Fixture marker</span>\` },
       },
     };
@@ -58,7 +65,7 @@ try {
     execFileSync('tar.exe', ['-xf', archive, '-C', installed], { windowsHide: true });
   }
 
-  host = await launchApp(run);
+  host = await launch();
   const evaluate = (expression) => host.cdp.evaluate(expression);
   const wait = (expression) => host.cdp.waitFor(expression, { label: expression, timeoutMs: 12_000 });
   await wait("!!(window.fixture && window.fixtureTwo && document.querySelector('#bottom-two'))");
@@ -154,7 +161,33 @@ try {
     await wait(`Math.abs(window.innerWidth - ${width}) <= 1`);
     await host.cdp.screenshot(join(run.screensDir, `overlay-${width}.png`));
   }
-  await evaluate("document.querySelector('#plugin-overlay-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
+  // An editor can own Escape for its own UI. Only an unhandled key should
+  // dismiss the plugin itself, and Escape during text composition belongs to the IME.
+  await evaluate("window.note = document.querySelector('#plugin-overlay-input'); note.focus(); note.value = 'draft'; true");
+  await evaluate("note.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true,isComposing:true}))");
+  assert.ok(await evaluate("window.__plug.getState().overlay && document.activeElement === note && note.value === 'draft'"),
+    'Escape during composition must leave the plugin open');
+  await host.cdp.key('Escape', 'Escape', 27);
+  assert.ok(await evaluate("window.__plug.getState().overlay && document.activeElement === note && note.value === ''"),
+    'A handled Escape must stay inside the plugin');
+  // An automatic popover can stay open without moving focus from its trigger.
+  await evaluate(`window.hint = document.createElement('div');
+    hint.popover = 'auto'; hint.textContent = 'Suggestions';
+    note.after(hint); hint.showPopover(); true`);
+  assert.ok(await evaluate("hint.matches(':popover-open') && document.activeElement === note"));
+  await host.cdp.key('Escape', 'Escape', 27);
+  await wait("!hint.matches(':popover-open')");
+  assert.ok(await evaluate("window.__plug.getState().overlay && document.activeElement === note"),
+    'Dismissing the suggestions must keep the editor open');
+  await evaluate(`window.nested = document.createElement('dialog');
+    nested.innerHTML = '<button autofocus>Back</button>';
+    note.after(nested); nested.showModal(); true`);
+  await wait("nested.contains(document.activeElement)");
+  await host.cdp.key('Escape', 'Escape', 27);
+  await wait("!nested.open");
+  assert.ok(await evaluate("window.__plug.getState().overlay && document.activeElement === note"),
+    'Dismissing a nested dialog must restore focus inside the plugin');
+  await host.cdp.key('Escape', 'Escape', 27);
   await wait("!document.querySelector('#plugin-overlay-input')");
   assert.equal((await terminal()).instanceId, original);
   fs.writeFileSync(join(run.appHome, 'layouts', 'terminal-only.js'), `
@@ -224,7 +257,7 @@ try {
       const filename = join(run.appHome, file);
       if (fs.statSync(filename).isFile()) assert.equal(fs.readFileSync(filename).includes(sentinel), false, file);
     }
-    host = await launchApp(run);
+    host = await launch();
     await wait("!!window.fixture");
     assert.equal(await evaluate("window.fixture.secrets.get('token')"), sentinel);
     await evaluate("window.fixture.secrets.delete('token')");

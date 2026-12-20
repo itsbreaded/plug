@@ -53,7 +53,7 @@ try {
   const added = hcCommand(['machine', 'add', '--via', `"${process.execPath}" "${connector}"`, '--name', 'remote-fixture',
     '--session', remoteRun.session, '--temp', '--json'], run.env);
   assert.equal(added.status, 0, added.stderr);
-  host = await launchApp(run, { testMode: true });
+  host = await launchApp(run, { testMode: true, packaged: process.argv[2] });
   const ev = (expression) => host.cdp.evaluate(expression);
   const wait = (expression, label) => host.cdp.waitFor(expression, { label, timeoutMs: 15000 });
   const indicators = () => ev(`['.plug-pane.active .plug-pane-header', '.plug-tab.active'].map(selector =>
@@ -498,8 +498,12 @@ try {
   await ev(`const branch=document.querySelector('[aria-label="Branch"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(branch,'feature/sidebar');
     branch.dispatchEvent(new Event('input',{bubbles:true})); true`);
-  await ev('findButton("Preview destination").click(); true');
+  await wait('findButton("Preview destination")?.disabled===false', 'preview enabled');
+  await ev('findButton("Preview destination").focus()');
+  assert.ok(await ev('document.activeElement===findButton("Preview destination")'));
+  await host.cdp.key('Enter','Enter',13,{text:'\r'});
   assert.equal(await wait('findButton("Create branch and worktree") ? "ready" : document.querySelector("[role=alert]")?.textContent', 'worktree destination preview'), 'ready');
+  await wait('document.activeElement===findButton("Create branch and worktree")', 'return focus after Git preview');
   assert.ok(await ev("document.body.innerText.includes('Create new branch feature/sidebar from HEAD')"));
   for (const width of [650, 1280]) {
     await host.cdp.send('Emulation.setDeviceMetricsOverride', {width, height:760, deviceScaleFactor:1, mobile:false});
@@ -509,9 +513,40 @@ try {
   await ev('findButton("Create branch and worktree").click(); true');
   await wait('ctx().spaceEntry?.space.folder?.includes("feature-sidebar")', 'worktree opened as a Space');
   const checkout = await ev('ctx().address');
-  await ev('openSpaceMenu("Renamed"); true');
-  await wait('!!findButton("Open worktree")', 'open worktree action');
-  await ev('findButton("Open worktree").click(); true');
+  // Hold the real resolution after Git replies. A dismissed chooser must
+  // never switch Spaces or close another instance opened in its place.
+  const showWorktrees = async () => {
+    await ev('openSpaceMenu("Renamed"); true');
+    await wait('!!findButton("Open worktree")', 'open worktree action');
+    await ev('findButton("Open worktree").click(); true');
+    await wait('document.activeElement?.getAttribute("aria-label")==="Search worktrees"', 'worktree filter focused');
+  };
+  await showWorktrees();
+  await ev(`const api=k.plugins.get('files-git').ctx.api;
+    const invoke=api.invokeCommand;
+    const hold=Promise.withResolvers();
+    api.invokeCommand=async (...args)=>{
+      const reply=await invoke(...args);
+      if(args[0]==='worktree.resolve'){
+        api.invokeCommand=invoke;
+        window.releaseCheckout=hold.resolve;
+        await hold.promise;
+      }
+      return reply;
+    };
+    document.querySelector('#plug-tree-0').click(); true`);
+  await wait('!!window.releaseCheckout', 'first checkout resolution held');
+  await wait("document.activeElement.matches('[data-worktree] [role=dialog][aria-busy=true]')", 'focus while resolving checkout');
+  await host.cdp.key('Escape','Escape',27);
+  const busyRetained = await ev("!!document.querySelector('#plug-worktrees')");
+  await ev("k.setOverlay(null)");
+  await wait("!document.querySelector('#plug-worktrees')", 'chooser unmounted');
+  await showWorktrees();
+  await ev("releaseCheckout(); true");
+  await ev("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
+  assert.equal(await ev('ctx().address'), checkout, 'late resolution must not select another Space');
+  assert.ok(await ev("!!document.querySelector('#plug-worktrees')"), 'late resolution must not close a replacement chooser');
+  assert.ok(busyRetained, 'Escape should follow the disabled Cancel button during worktree operations');
   await wait('!![...document.querySelectorAll(\'[role="dialog"] button\')].find(el=>el.textContent.includes("feature/sidebar"))', 'existing worktree');
   await host.cdp.send('Emulation.setDeviceMetricsOverride', {width:650, height:760, deviceScaleFactor:1, mobile:false});
   await wait('document.activeElement?.getAttribute("aria-label")==="Search worktrees"', 'filter focused');

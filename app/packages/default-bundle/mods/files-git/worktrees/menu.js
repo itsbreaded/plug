@@ -69,7 +69,10 @@ function SpaceWorktree({ ctx, target }) {
   useEffect(() => () => {
     if (targets.get(ctx) === target) targets.delete(ctx);
   }, [ctx, target]);
-  const close = ctx.views.closeOverlay;
+  const dialog = ctx.React.useRef(null);
+  const restoreFocus = ctx.React.useRef(null);
+  const current = () => dialog.current?.isConnected && targets.get(ctx) === target && !ctx.signal.aborted;
+  const close = () => { if (current()) ctx.views.closeOverlay(); };
   const currentSpace = (key) => api.listSpaces().find((entry) => entry.key === key);
   const worktreeCommand = (id, args) => invoke(ctx, id, args);
   const [query, setQuery] = useState('');
@@ -78,6 +81,15 @@ function SpaceWorktree({ ctx, target }) {
   const [preview, setPreview] = useState(null);
   const [created, setCreated] = useState(null);
   const [busy, setBusy] = useState(false);
+  ctx.React.useLayoutEffect(() => {
+    const root = dialog.current;
+    if (busy) root.focus({ preventScroll: true });
+    else if (root.ownerDocument.activeElement === root) {
+      const previous = restoreFocus.current;
+      const next = root.contains(previous) && !previous.disabled ? previous : root.querySelector('button:not(:disabled)');
+      next?.focus({ preventScroll: true });
+    }
+  }, [busy]);
   const [error, setError] = useState('');
   const [mode, setMode] = useState(target.mode);
   const machine = target.entry.machine;
@@ -108,6 +120,9 @@ function SpaceWorktree({ ctx, target }) {
       }).sort((a, b) => b.path.length - a.path.length)[0];
   };
   const verify = () => {
+    // A slow Git reply may outlive this opening of the chooser, even when
+    // the plugin and source Space are both still present.
+    if (!current()) throw new Error('Worktree chooser closed.');
     if (!currentSpace(target.entry.key)) throw new Error('The source Space is no longer available.');
   };
   const open = async (tree) => {
@@ -128,11 +143,12 @@ function SpaceWorktree({ ctx, target }) {
     close();
   };
   const run = async (operation) => {
+    restoreFocus.current = dialog.current.ownerDocument.activeElement;
     setBusy(true);
     setError('');
     try { await operation(); }
-    catch (failure) { setError(String(failure?.message || failure)); }
-    finally { setBusy(false); }
+    catch (failure) { if (current()) setError(String(failure?.message || failure)); }
+    finally { if (current()) setBusy(false); }
   };
   const picking = mode === 'open' && !created;
   const picker = searchPicker({
@@ -148,9 +164,11 @@ function SpaceWorktree({ ctx, target }) {
   return html`<div data-worktree=""><style>${styles}</style><div className="plug-overlay center" onMouseDown=${(event) => {
     if (!busy && event.target === event.currentTarget) close();
   }} onKeyDown=${(event) => {
-    if (event.key === 'Escape' && !busy && !event.nativeEvent.isComposing) { event.stopPropagation(); close(); }
+    if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+    event.stopPropagation();
+    if (!busy) close();
   }}>
-    <section className="plug-modal narrow" role="dialog" aria-modal="true" aria-label=${mode === 'new' ? 'New worktree' : 'Open worktree'}>
+    <section ref=${dialog} tabIndex="-1" className="plug-modal narrow" role="dialog" aria-modal="true" aria-busy=${busy} aria-label=${mode === 'new' ? 'New worktree' : 'Open worktree'}>
       <div className="plug-modal-head"><span className="plug-modal-title">${mode === 'new' ? 'New worktree' : 'Open worktree'}</span></div>
       <div className="plug-modal-body">
         ${mode === 'new' && html`<label className="plug-field">Branch

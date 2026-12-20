@@ -266,6 +266,11 @@ try {
   await wait("q('.plug-minimal')");
   await ev("window.dispatchEvent(new PointerEvent('pointerup',{pointerId:7})); api.openOverlay('palette')");
   await wait("q('.plug-minimal-palette input')===document.activeElement");
+  for (const key of ['ArrowDown', 'Enter', 'Escape']) {
+    assert.ok(await ev("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'" + key +
+      "',bubbles:true,cancelable:true,isComposing:true}))"), 'Composition key consumed by Plug: ' + key);
+    assert.ok(await ev("api.getState().overlay==='palette' && q('.plug-minimal-palette input')===document.activeElement"));
+  }
   await cdp.key('ArrowDown','ArrowDown',40);
   await wait("q('.plug-palette-item.selected span')?.textContent==='New tab'");
   for (const width of widths) await capture(cdp, 'terminals-palette', width);

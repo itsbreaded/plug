@@ -338,6 +338,12 @@ when the plugin supplies its own dialog, focus target, dismissal and accessible 
 Mark one focusable destination with `data-plug-overlay-focus` inside `.plug-overlay`.
 The default Layout supplies this for framed dialogs. [Plugin pane focus](AUTOMATION.md#plugin-panes)
 preserves focus inside the overlay and returns unavailable if it cannot focus a target.
+Plug dismisses an overlay on an unhandled Escape. Call
+`event.preventDefault()` when dismissing a nested picker or clearing an editor
+selection. Leave composition keys, native modal dialogs and automatic popovers to the browser.
+A plugin can outlive many openings of a panel. Before acting on a delayed reply,
+check that the same panel is still mounted and owns the request.
+
 The [worktree example](packages/default-bundle/mods/files-git/worktrees/menu.js) uses
 ctx.api.userHome(), ctx.api.appHome(), selectSpace(key) and spaceNew({ machine, folder }).
 
