@@ -382,6 +382,9 @@ export default function create(plugBindings) {
     }
 
     back(cx) {
+      // Only explicit navigation forgets the file. Mode changes also call clearFile.
+      const group = this.state.selection?.group;
+      if (WORKING_GROUP_KEYS.includes(group)) this.onSelect?.({ group, file: null });
       this.clearFile(cx);
       if (this.state.listVisible === false) return false;
       this.listFocus.focus();
@@ -890,7 +893,7 @@ export default function create(plugBindings) {
               '← Changes',
               palette,
               (_e, cx) => {
-                if (this.state.listVisible === false) {
+                if (expanded && this.state.listVisible === false) {
                   this.state.listVisible = true;
                   this.listFocus.focus();
                   cx.notify();

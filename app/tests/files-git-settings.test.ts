@@ -2,6 +2,26 @@ import { expect, it, vi } from 'vitest';
 import { loadPanelPlacement, panelPlacement } from '../packages/default-bundle/mods/files-git/panel-placement.js';
 import worktrees from '../packages/default-bundle/mods/files-git/worktrees/main.js';
 import createSettings, { migrateSettings } from '../packages/default-bundle/mods/files-git/views/files-git/panel-settings.js';
+import createPanelState from '../packages/default-bundle/mods/files-git/views/files-git/panel-state.js';
+
+it('remembers the changes list without forgetting Explorer or another tab’s diff', () => {
+  const { PanelState } = createPanelState({ changeTree: { WORKING_GROUP_KEYS: ['changes', 'staged'] } });
+  const values = new Map<string, string>();
+  const storage = { getItem: values.get.bind(values), setItem: values.set.bind(values) };
+  const first = { tab: 'first', cwd: '/work' };
+  const second = { ...first, tab: 'second' };
+  const panel = new PanelState(storage);
+  panel.rememberSelection(first, { tab: 'Explorer', file: '/work/code.js' });
+  const selection = { tab: 'Source Control', group: 'changes', file: 'README.md' };
+  panel.rememberSelection(first, selection);
+  new PanelState(storage).rememberSelection(second, selection);
+  panel.rememberSelection(first, { ...selection, file: null });
+  const restored = new PanelState(storage);
+  expect(restored.getView(first)).toMatchObject({ mode: 'Source Control', explorerFile: '/work/code.js' });
+  expect(restored.getView(first).sourceFile).toBeUndefined();
+  expect(restored.getView(first).sourceGroup).toBeUndefined();
+  expect(restored.getView(second)).toMatchObject({ sourceFile: 'README.md', sourceGroup: 'changes' });
+});
 
 it('fits a saved window without losing its normal size and flushes a pending resize on dock', async () => {
   const screen = { availWidth: 1024, availHeight: 768 };

@@ -182,11 +182,13 @@ class PanelState {
     const mode = validMode(tab) ? tab : previous.mode;
     let explorerFile = previous.explorerFile, sourceFile = previous.sourceFile, sourceGroup = previous.sourceGroup;
     if (tab === "Explorer") explorerFile = file && absolutePath(file) ? file : undefined;
-    else if (tab === "Source Control" && file && validPath(file) && validGroup(group)) {
-      // A working selection is the remembered one; mode switches and closing
-      // the diff do not erase it.
-      sourceFile = file;
-      sourceGroup = group;
+    else if (tab === "Source Control" && validGroup(group)) {
+      if (file === null) {
+        sourceFile = sourceGroup = undefined;
+      } else if (file && validPath(file)) {
+        sourceFile = file;
+        sourceGroup = group;
+      }
     }
     const row = mode || previous.expanded?.length || explorerFile || sourceFile || previous.sourceMode
       ? { ...previous, ...scope, mode, explorerFile, sourceFile, sourceGroup }

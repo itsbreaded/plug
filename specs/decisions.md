@@ -331,3 +331,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-325 | 2026-12-20 | Give [Scheduler](README.md#managing-jobs-in-plug) Detach and Dock controls, remove its Expand action and center confirmations over the Scheduler panel. | Owner |
 | D-326 | 2026-12-20 | [Side dock guidance](experience.md#bundled-ui-style-guide) recommends Detach and Dock for all docked plugins and Expand and Restore only where the content benefits. Share the Files & Git icons for all four actions. | Owner |
 | D-327 | 2026-12-20 | Use Files & Git as the visual baseline for equivalent bundled mod controls. Share complete toolbar and button styling and document the [design rules](experience.md#bundled-ui-style-guide) for future mods. | Owner |
+| D-328 | 2026-12-20 | Remember the [Source Control changes list](README.md#files--git-panel-commands-and-settings) when the user backs out of a file. | Owner |
