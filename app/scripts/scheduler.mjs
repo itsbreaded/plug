@@ -194,6 +194,7 @@ try {
       const installed = cli('status').harnesses;
       if (installed.length) {
         await click('AI session');
+        await wait("panel().querySelector('option[value=interactive]')?.textContent === 'Persistent terminal'");
         await wait("panel().querySelector('[aria-label=Harness]')");
         assert.deepEqual(await ev("Array.from(panel().querySelector('[aria-label=Harness]').options,o=>o.value)"),installed);
       } else assert(await ev("btn('AI session').disabled"));

@@ -2,7 +2,7 @@ import { forms, panelControls, createPanelWindow } from './generated/bundled-ui.
 import { Dialog } from './dialog.js';
 import { Editor } from './editor.js';
 import { Fleet } from './fleet.js';
-import { request, defaultJob, scheduleText, actionText } from './client.js';
+import { request, defaultJob, scheduleText, actionText, persistentTerminal, runReason } from './client.js';
 import { nextLabel } from './schedule.js';
 import { style } from './style.js';
 
@@ -45,10 +45,10 @@ function Logs({ ctx, machine, installation, run, name, place, busy }) {
   }, [machine, installation, run.id, run.end, offset]);
   return html`<section className="sc-block">
     <h3>${name} · ${run.state}</h3>
-    <div className="sc-muted">${run.trigger} · ${run.mode && run.mode + " · "}due ${date(run.due)}<br />${date(run.start)} → ${date(run.end)}
+    <div className="sc-muted">${run.trigger} · ${run.mode && (run.mode === 'interactive' ? persistentTerminal : run.mode) + " · "}due ${date(run.due)}<br />${date(run.start)} → ${date(run.end)}
       ${run.end && run.start && ' · ' + duration(run)}
       ${run.code != null && ' · exit ' + run.code}</div>
-    ${run.reason && html`<p>${run.reason}</p>`}
+    ${run.reason && html`<p>${runReason(run.reason)}</p>`}
     <details><summary>Run details</summary>
       <pre>${['Run  '+run.id,'Revision  '+run.revision,run.promptDigest && 'Prompt  '+run.promptDigest,
         run.terminal && 'Terminal  '+address,run.requestId && 'Request  '+run.requestId].filter(Boolean).join('\n')}</pre>

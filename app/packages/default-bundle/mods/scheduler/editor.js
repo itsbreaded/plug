@@ -1,5 +1,5 @@
 import { forms } from './generated/bundled-ui.js';
-import { scheduleText } from './client.js';
+import { scheduleText, persistentTerminal } from './client.js';
 import { PathPicker } from './dialog.js';
 import { Schedule, NextRuns, useOnceIssue } from './schedule.js';
 
@@ -131,7 +131,7 @@ export function Editor({ message, jobs, namedJobs, desktop, ctx, machine, draft,
           </label>
           <label className="sc-field">Session
             <${Select} value=${a.mode} onChange=${e => action({ mode:e.target.value })}>
-              <option value="batch">Unattended · final reply</option><option value="interactive">Interactive · Herdr terminal</option>
+              <option value="batch">Unattended · final reply</option><option value="interactive">${persistentTerminal}</option>
             <//>
           </label>
         </div>

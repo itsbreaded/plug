@@ -215,6 +215,8 @@ The renderer identifies navigation and pointer requests separately from stored v
 
 **Accepted (D-142).** Apply this to the default Layout and every surface shipped by a bundled Plugin. Plug is a compact terminal workspace. The sidebar and headers help you find work, see its state and act on it while the terminals take most of the window.
 
+Use feature names in controls and instructions (D-345). Reserve Herdr names for cases where identifying the specific app, service or integration helps the user act.
+
 Follow the [bundled UI rule](README.md#shared-bundled-ui-and-files--git) when adding or changing controls. See the [authoring guide](../app/MODDING.md#shared-bundled-ui) for components and packaging.
 
 **Accepted (D-323).** Follow the [hosted view background contract](../app/MODDING.md#hosted-views) for every new dock and workspace tab. Test plain and **Span app** artwork at narrow and expanded sizes.

@@ -73,10 +73,19 @@ export function scheduleText(s) {
   return s?.at ? 'Once · ' + new Date(s.at).toLocaleString() : 'Invalid schedule';
 }
 
+export const persistentTerminal = 'Persistent terminal';
+
+export function runReason(reason) {
+  // Keep stored worker diagnostics intact, including those from older installations.
+  if (reason === 'No launch confirmation. Inspect Herdr before retrying.') return 'No launch confirmation. Check the Scheduler Space before retrying.';
+  if (reason === 'Terminal still running after interrupt. Inspect in Herdr.') return 'Terminal still running after interrupt. Check the terminal in the Scheduler Space.';
+  return reason;
+}
+
 export function actionText(a) {
   if (!a) return '';
   if (a.type !== 'harness') return [a.program || a.interpreter,a.file,...(a.args || [])].filter(Boolean).join(' ');
   const program = a.program === 'codex' ? 'Codex' : 'Claude Code';
-  const mode = a.mode === 'interactive' ? 'Herdr terminal' : 'Unattended';
+  const mode = a.mode === 'interactive' ? persistentTerminal : 'Unattended';
   return program + ' · ' + mode + '\n' + (a.prompt || 'Prompt file · ' + a.promptFile);
 }

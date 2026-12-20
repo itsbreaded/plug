@@ -348,3 +348,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-342 | 2026-12-20 | Standardize [placement restoration](README.md#plugin-window-placement) for detachable plugin windows, apply it to Scheduler and include it in plugin creation guidance. | Owner |
 | D-343 | 2026-12-20 | Supersede the missed-run default in D-317. Enable [one catch-up after downtime](README.md#authoring-and-schedule-semantics) by default. Keep Skip available per job. | Owner |
 | D-344 | 2026-12-20 | Put [interactive Scheduler sessions](README.md#runs-and-herdr) in a dedicated Scheduler Space with one tab per run. Do not steal focus. | Owner |
+| D-345 | 2026-12-20 | Use [feature names](experience.md#bundled-ui-style-guide) instead of unnecessary Herdr branding. Call the interactive Scheduler option **Persistent terminal**. | Owner |
