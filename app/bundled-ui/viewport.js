@@ -13,6 +13,10 @@ export function target() {
     offset() { return { x: this.element?.scrollLeft || 0, y: this.element?.scrollTop || 0 }; },
     viewport_size() { return { width: this.element?.clientWidth || 0, height: this.element?.clientHeight || 0 }; },
     content_size() { return { width: this.element?.scrollWidth || 0, height: this.element?.scrollHeight || 0 }; },
+    // Expanding a tree changes its virtual item count on the next render.
+    scroll_after_render(index, block = 'nearest') {
+      this.pendingScroll = index < 0 ? null : [index, block];
+    },
     scroll_to_item(index, block = 'nearest') {
       if (index < 0) return;
       const el = this.element;
@@ -48,7 +52,7 @@ export function attach(...targets) {
 
 export function viewport(React, { useVirtualizer }, invoke, sizes) {
   const { createElement: h, cloneElement, useLayoutEffect, useRef } = React;
-  function VirtualList({ ref, count, height, rowKey, build, onItemClick, style, ...props }) {
+  function VirtualList({ ref, count, height, rowKey, initialKey, build, onItemClick, style, ...props }) {
     const viewport = useRef(null);
     const virtual = useVirtualizer({
       count, getScrollElement: () => viewport.current, estimateSize: () => height,
@@ -57,6 +61,14 @@ export function viewport(React, { useVirtualizer }, invoke, sizes) {
     useLayoutEffect(() => {
       const el = viewport.current;
       virtualLists.set(el, virtual);
+      // A dock or window change creates a fresh viewport for the same selection.
+      if (initialKey != null) {
+        for (let index = 0; index < count; index++) {
+          if (rowKey(index) !== initialKey) continue;
+          virtual.scrollToIndex(index, { align: 'auto' });
+          break;
+        }
+      }
       return () => virtualLists.delete(el);
     }, [virtual]);
     React.useImperativeHandle(ref, () => viewport.current);

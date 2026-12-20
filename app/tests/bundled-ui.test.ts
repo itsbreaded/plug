@@ -113,6 +113,11 @@ it('delivers queued focus and scroll once, including after a viewport remount', 
   ref(el);
   expect(el.focus).toHaveBeenCalledTimes(2);
   expect(row.scrollIntoView).toHaveBeenCalledOnce();
+  state.scroll_after_render(1);
+  const next = { scrollIntoView: vi.fn() };
+  ref({ ...el, children: [row, next] });
+  expect(next.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  expect(state.pendingScroll).toBeNull();
 });
 
 it('packages only local UI dependencies for each entry', async () => {

@@ -231,10 +231,12 @@ export default function create(plugBindings) {
           if (this.context !== context || !this.state.expanded.has(folder)) return;
           if (!this.entries.has(folder)) await this.loadFolder(context, folder);
         }
-        if (this.context !== context) return;
-        const index = this.rows().findIndex((row) => pathKey(joinPath(context.cwd, row.path)) === normalized);
+        if (this.context !== context || pathKey(this.state.selected) !== normalized) return;
+        const rows = this.rows();
+        const index = rows.findIndex((row) => pathKey(joinPath(context.cwd, row.path)) === normalized);
         if (index >= 0) {
-          this.scroll.scroll_to_item(index, 'center');
+          this.state.cursor = rows[index].path;
+          this.scroll.scroll_after_render(index, 'center');
           task.notify();
         }
       });
@@ -413,7 +415,7 @@ export default function create(plugBindings) {
                         style: { width: '100%', height: '100%' },
                       },
                       UI.h(UI.VirtualList, {
-                        'data-files-id': 'explorer-tree',
+                        'data-files-id': 'explorer-tree', initialKey: this.state.cursor,
                         count: rows.length,
                         height: 24,
                         rowKey: (index) => rows[index].path,

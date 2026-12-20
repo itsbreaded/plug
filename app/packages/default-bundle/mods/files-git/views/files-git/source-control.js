@@ -265,8 +265,24 @@ export default function create(plugBindings) {
       this.editor.open(context, path, cx, focus, line, true);
     }
 
+    revealFile(group, path) {
+      const closed = new Set(this.state.closed);
+      closed.delete(group);
+      let prefix = '';
+      for (const part of path.split('/').slice(0, -1)) {
+        prefix = prefix ? prefix + '/' + part : part;
+        closed.delete(group + ':folder:' + prefix);
+      }
+      if (closed.size !== this.state.closed.size) this.state.closed = closed;
+      const rows = this.rows();
+      const index = rows.findIndex(row => row.group === group && row.file?.path === path);
+      this.cursor = rows[index]?.id ?? null;
+      this.listScroll.scroll_after_render(index);
+    }
+
     selectFile(group, file, cx, edit = false, refresh = false) {
       if (!this.context.snapshot || !file) return;
+      if (!refresh) this.revealFile(group, file.path);
       const comparison = group === 'comparison' ? this.state.comparison : undefined;
       const commit = group === 'commit' ? this.state.history.commit : undefined;
       if (
@@ -283,6 +299,7 @@ export default function create(plugBindings) {
           this.diff.imagePreviews.some((preview) => preview?.error && !preview.unavailable)
         )
           this.reloadDiff(cx);
+        else cx.notify();
         return;
       }
       const request = { context: this.context, group, file, comparison, commit };
@@ -764,7 +781,7 @@ export default function create(plugBindings) {
         );
       }
       return UI.h(UI.VirtualList, {
-        'data-files-id': 'source-tree',
+        'data-files-id': 'source-tree', initialKey: this.cursor,
         count: rows.length,
         height: ROW_HEIGHT,
         rowKey: (index) => rows[index].id,
@@ -818,11 +835,17 @@ export default function create(plugBindings) {
         const target = files[index + delta];
         if (target) this.selectFile(group, target, cx);
       };
-      return UI.h('div', { style: { display: 'flex', alignItems: 'center', gap: 2 } },
-        index > 0 && button('review-prev', '\u2039', palette, (_, cx) => next(-1, cx), false, 'Previous changed file'),
-        index + 1 < files.length && button('review-next', '\u203a', palette, (_, cx) => next(1, cx), false, 'Next changed file'),
-        !!result && !!resultInput && !error && !result.truncated && !result.readTruncated &&
-          button('review-mark', (marks.has(file.path) ? '\u2713 ' : '') + marks.size + '/' + files.length,
+      const ready = !!result && !!resultInput && !error && !result.truncated && !result.readTruncated;
+      const arrow = (id, label, hint, delta) => UI.decorate(
+        button(id, label, palette, (_, cx) => next(delta, cx), false, hint),
+        { disabled: !files[index + delta], style: { width: 22 } },
+      );
+      return UI.h('div', { style: { display: 'flex', alignItems: 'center', gap: 2, flex: 'none' } },
+        arrow('review-prev', '‹', 'Previous changed file', -1),
+        arrow('review-next', '›', 'Next changed file', 1),
+        UI.h('div', { style: { width: (String(files.length).length * 2 + 5) + 'ch',
+          display: 'flex', justifyContent: 'center', fontVariantNumeric: 'tabular-nums' } },
+          ready && button('review-mark', (marks.has(file.path) ? '\u2713 ' : '') + marks.size + '/' + files.length,
             palette, (_, cx) => {
               if (this.diff.request !== request || this.diff.resultInput !== resultInput) return;
               if (!marks.delete(file.path)) {
@@ -831,7 +854,7 @@ export default function create(plugBindings) {
                 if (working) this.checkReviews(cx);
               }
               cx.notify();
-            }, marks.has(file.path), marks.has(file.path) ? 'Mark unreviewed' : 'Mark reviewed'));
+            }, marks.has(file.path), marks.has(file.path) ? 'Mark unreviewed' : 'Mark reviewed')));
     }
 
     renderSelection(palette, expanded) {
@@ -858,6 +881,8 @@ export default function create(plugBindings) {
       const title = cleanLabel(file.oldPath ? `${file.oldPath} → ${file.path}` : file.path);
       const titleLeaf = title.split('/').pop();
       const titleDir = title.slice(0, title.length - titleLeaf.length);
+      const clip = { minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
+      const review = !editing && this.reviewControls(request, palette);
       const toolbar = UI.h(
         UI.Toolbar,
         { label: 'File actions', 'data-files-id': 'file-toolbar', style: { paddingInline: 8, gap: 4 } },
@@ -879,29 +904,16 @@ export default function create(plugBindings) {
               'Back to changed files',
             )
           : null,
-        UI.decorate(
-          tip(
-            UI.h('div', { style: { display: 'flex', flex: '1 1 0%', minWidth: 48, alignItems: 'center' } }),
-            title,
-          ),
-          {},
-          UI.h(
-            'div',
-            {
-              style: {
-                minWidth: 0,
-                maxWidth: 300,
-                whiteSpace: 'nowrap',
-                textOverflow: 'ellipsis',
-                overflow: 'hidden',
-                fontSize: 11,
-                color: palette.dim,
-              },
-            },
-            titleDir,
-          ),
-          UI.h('div', { style: { flex: 'none', fontWeight: 600 } }, titleLeaf),
-          UI.h('div', { style: { flex: '1 1 0%' } }),
+        UI.h('div', { style: { display: 'flex', alignItems: 'center', minWidth: 0, gap: 4,
+          flex: review ? '0 0 min(100%, clamp(220px, 42%, 480px))' : '1 1 48px' } },
+          tip(UI.h('div', {
+            'data-files-id': 'review-title',
+            style: { display: 'flex', flex: 1, minWidth: 0, alignItems: 'center' },
+          },
+            UI.h('div', { style: { ...clip, maxWidth: '50%', fontSize: 11, color: palette.dim } }, titleDir),
+            UI.h('div', { style: { ...clip, fontWeight: 600 } }, titleLeaf),
+          ), title),
+          review,
         ),
         !editing && draft
           ? UI.decorate(
@@ -942,7 +954,6 @@ export default function create(plugBindings) {
               `Discard unstaged changes to ${cleanLabel(file.path)}`,
             )
           : null,
-        !editing && this.reviewControls(request, palette),
         editing || this.canEdit(request)
           ? button(
               'source-edit-toggle',
@@ -1023,21 +1034,7 @@ export default function create(plugBindings) {
       for (const group of order) {
         const file = this.files(group).find((item) => item.path === saved.file);
         if (!file) continue;
-        this.state.closed = new Set(this.state.closed);
-        let prefix = '';
-        for (const part of saved.file.split('/').slice(0, -1)) {
-          prefix = prefix ? `${prefix}/${part}` : part;
-          this.state.closed.delete(`${group}:folder:${prefix}`);
-        }
         this.selectFile(group, file, cx);
-        const rows = this.rows();
-        const index = rows.findIndex(
-          (item) => item.file && item.group === group && item.file.path === saved.file,
-        );
-        if (index >= 0) {
-          this.cursor = rows[index].id;
-          this.listScroll.scroll_to_item(index, 'center');
-        }
         cx.notify();
         return;
       }

@@ -21,6 +21,8 @@ git('branch', '--set-upstream-to=base');
 const icons = join(run.workDir, 'assets', 'icons');
 fs.mkdirSync(icons, { recursive: true });
 for (let i = 0; i < 352; i++) fs.writeFileSync(join(icons, String(i).padStart(3, '0') + '.txt'), 'icon');
+const longChange = '001-' + 'long-filename-'.repeat(5) + '.txt';
+fs.renameSync(join(icons, '001.txt'), join(icons, longChange));
 git('add', 'assets');
 git('commit', '-qm', 'Icons');
 const file = join(run.workDir, 'sample.js');
@@ -310,6 +312,33 @@ try {
   await cdp.evaluate(sourceToggle + '.click()');
   await wait('!' + sourceRail + ' && ' + external(diff) + ' && ' + external(tree) + ' && ' + settledSource);
   console.log('PASS: detached Source Control collapses and restores beside the same diff');
+  const childRow = id => external(select(id));
+  const childTree = external(tree);
+  const reviewLayout = () => cdp.evaluate(`[${['review-title','review-prev','review-next'].map(childRow)}].map(el => {
+    const {x,y,width,height} = el.getBoundingClientRect();
+    return [x,y,width,height];
+  })`);
+  await wait(childRow('review-mark'));
+  const initialReview = await reviewLayout();
+  assert.ok(await cdp.evaluate(childRow('review-prev') + '.disabled'));
+  for (const [direction, name] of [['next', longChange], ['prev', '000.txt']]) {
+    const target = childRow('source-unpushed-assets/icons/' + name);
+    await cdp.evaluate(childTree + '.scrollTo(0,5600)');
+    await wait('!' + target);
+    await cdp.evaluate(childRow('review-' + direction) + '.click()');
+    await wait(childRow('review-title') + '?.textContent.includes(' + JSON.stringify(name) + ')');
+    await wait(target + "?.getAttribute('aria-selected') === 'true' && " +
+      target + '.getBoundingClientRect().top >= ' + childTree + '.getBoundingClientRect().top && ' +
+      target + '.getBoundingClientRect().bottom <= ' + childTree + '.getBoundingClientRect().bottom');
+    await wait(childRow('review-mark'));
+    assert.deepEqual(await reviewLayout(), initialReview);
+    if (direction === 'next') {
+      await reviewWindow.screenshot(join(run.screensDir, 'review-long.png'));
+      await cdp.evaluate(childRow('source-unpushed:folder:assets') + '.click()');
+      await wait('!' + target);
+    }
+  }
+  console.log('PASS: review controls stay in place and reveal offscreen files in closed folders');
   await wait(external(select('workspace-settings')));
   await cdp.evaluate(external(select('workspace-settings')) + '.click()');
   await wait(external(settings));
@@ -428,6 +457,18 @@ try {
   await click('workspace-expand');
   const divider = "document.querySelector('[data-files-git] [role=separator]')";
   await wait(divider);
+  for (const path of ['assets/icons/351.txt', 'sample.js']) {
+    await click('explorer-open');
+    await wait(select('quick-open-query') + "?.contains(document.activeElement)");
+    await cdp.send('Input.insertText', { text: path });
+    await click('quick-file-' + path);
+    const revealed = select('explorer-' + path);
+    await wait(revealed + "?.getAttribute('aria-selected') === 'true' && " +
+      revealed + '.getBoundingClientRect().top >= ' + files + '.getBoundingClientRect().top && ' +
+      revealed + '.getBoundingClientRect().bottom <= ' + files + '.getBoundingClientRect().bottom');
+  }
+  await wait(text + "?.includes('greeting')");
+  console.log('PASS: Go to File expands and reveals a deep Explorer row and returns to a root file');
   const edge = await cdp.evaluate(divider + '.getBoundingClientRect().toJSON()');
   const drag = (type, delta, buttons) => cdp.send('Input.dispatchMouseEvent', {
     type, x: edge.x + edge.width / 2 + delta, y: edge.y + 28, button: 'left', buttons, clickCount: 1,
@@ -537,7 +578,11 @@ try {
     await wait(button + ".ariaPressed === 'true'");
     // Wait for the detached layout to place the tree beside the editor.
     await palette('Focus Files & Git');
-    await wait(external(row));
+    await wait(external(row) + "?.getAttribute('aria-selected') === 'true' && " +
+      external(row) + '.getBoundingClientRect().bottom <= ' + external(files) + '.getBoundingClientRect().bottom');
+    await cdp.evaluate(external(select('explorer-collapse-all')) + '.click()');
+    await wait(external(select('explorer-assets')) + "?.getAttribute('aria-expanded') === 'false'");
+    console.log('PASS: detached Explorer reveals the selected file after remount');
     await wait('Math.abs(' + external(listWidth) + ' - ' + resizedList + ') < 2');
     await wait(external(text) + "?.includes('testconst')");
     await cdp.evaluate("window.detachedEditor = " + external(editor) + ".querySelector('.monaco-editor'); true");
@@ -716,15 +761,14 @@ try {
   const query = select('quick-open-query') + "?.querySelector('input')";
   await wait(query);
   await cdp.evaluate(query + '.focus()');
-  // Delay the first reply so Enter is queued while a newer query is typed.
+  // Both the cached listing and its refresh can issue the same search. Hold both replies.
   await cdp.evaluate(`(() => {
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (message, ...args) {
       if (message?.query === 'sample') {
         const receive = this.onmessage;
         this.onmessage = event => { window.resumeSearch = () => receive(event); };
-        Worker.prototype.postMessage = post;
-      }
+      } else if (message?.query === 'invld.ts') Worker.prototype.postMessage = post;
       return post.call(this, message, ...args);
     };
   })()`);
