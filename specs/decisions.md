@@ -261,3 +261,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-255 | 2026-12-19 | Keep [Files & Git directory pickers](README.md#files--git-panel-commands-and-settings) with the window that opened them. A detached picker must leave focus in Files & Git when it closes. | Owner |
 | D-256 | 2026-12-19 | Extend terminal images and gradients behind the default pane header without enlarging the terminal or overlapping header text. | Owner |
 | D-257 | 2026-12-19 | Bind Ctrl+Home in terminals to scroll to the oldest available history row. | Owner |
+| D-258 | 2026-12-19 | Darken the gray surfaces and dividers in Modern Dark while preserving the accent, text, status and ANSI colors. | Owner |
