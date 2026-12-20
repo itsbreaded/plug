@@ -120,8 +120,9 @@ async function checkNotifications(page) {
       assert.deepEqual(show(...args, '--body', body), { shown: true, reason: 'shown' });
       await page.waitFor(toast + "?.innerText.includes('Build complete')");
       assert.deepEqual(show(), { shown: false, reason: 'busy' });
-      const box = await page.evaluate(`(() => {
+      const box = await page.evaluate(`(async () => {
         const toast = document.querySelector('.plug-toast');
+        await Promise.all(toast.getAnimations().map(animation => animation.finished));
         const {left,top,right,bottom} = toast.getBoundingClientRect();
         return [Math.round(left), Math.round(top), Math.round(innerWidth-right), Math.round(innerHeight-bottom),
           toast.querySelector('span').textContent.length, toast.scrollWidth<=toast.clientWidth];
