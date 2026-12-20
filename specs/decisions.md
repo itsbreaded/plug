@@ -327,3 +327,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-321 | 2026-12-20 | Use Go for the standalone [Scheduler worker, CLI and tests](../app/scheduler/), with the newest supported stable SDK. The plugin stays in JavaScript. | Owner |
 | D-322 | 2026-12-20 | Give [Scheduler](README.md#managing-jobs-in-plug) a guided form with a display name, working directory picker and only available harnesses. Keep service controls in place during confirmation. | Owner |
 | D-323 | 2026-12-20 | Honor the theme’s background image in Scheduler as in Files & Git. Require shared background support in [mod authoring guidance](../app/MODDING.md#hosted-views) for new panels. | Owner |
+| D-324 | 2026-12-20 | Include detaching and redocking side dock plugins as a [design recommendation](experience.md#bundled-ui-style-guide) in mod authoring guidance. | Owner |

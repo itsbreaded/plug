@@ -675,6 +675,8 @@ Missing assets identify the requested package file when the module loader can at
 
 Support **Span app** in every new right dock and workspace tab. Put `data-plug-backdrop=""` on the panel root and use `var(--plug-panel-chrome, var(--plug-detached-chrome, var(--plug-chrome)))` for its background. Keep large inner surfaces transparent so the Layout’s single image shows through. Keep forms, menus and dialogs legible. Test plain and image backgrounds while docked, expanded and narrow.
 
+**Design recommendation.** For every plugin that opens in the side dock (`workspace.right`), offer **Detach** to move the panel into its own window and **Dock** to bring it back. Preserve selection, drafts and running work across both moves. Keep the dock usable if the Layout lacks `placement.dock.setDetached` or the window fails to open. See the [panel example](authoring/docs/common-patterns.md#persistent-data-and-panels).
+
 With **Span app → Include detached windows** on, Plug paints the image behind the title bar and your view. For a translucent outer panel, use `background: var(--plug-detached-chrome, var(--plug-chrome))`. Keep any content that needs a solid surface opaque.
 
 Use `ctx.useDetachedWindow({ title, width, height, onNativeClose })` in a React panel. It owns one window per hook. Calling `open()` again reveals and focuses the existing window. Use `setVisible(false)` to hide it and `setVisible(true)` to restore it. The hook reports `visible` as false while hidden or minimized. The hook clears `child` on close and closes the window on unmount. In `onNativeClose`, choose whether to reveal the dock or keep the panel hidden. Calling `close()` yourself skips that callback.
