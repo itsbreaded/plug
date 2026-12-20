@@ -134,8 +134,8 @@ that remote session afterwards. The remote default core is never touched.
   steal focus during a pointer selection. Keys route by selection owner even when a native selection
   blurred the textarea. By default Ctrl+C reaches the terminal even with a selection.
   Explicit Copy (`Ctrl+Shift+C`, `Ctrl+Insert`, `terminal.copy`) uses WTerm's
-  terminal-aware extraction, writes once, and shows one non-focusing toast on success (or an error
-  toast on failure). Select All (`Ctrl+Shift+A`, Cmd+A on macOS, palette command) includes retained
+  terminal-aware extraction, writes once and only shows a toast if copying fails.
+  Select All (`Ctrl+Shift+A`, Cmd+A on macOS, palette command) includes retained
   history and never falls back to a partial copy while pending. The default Escape binding clears a terminal
   selection only when one exists. Use Settings > Key Bindings to reassign or remove these actions.
   The first typed key or IME composition after a blurred selection

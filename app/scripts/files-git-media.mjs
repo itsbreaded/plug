@@ -175,6 +175,7 @@ try {
     'const bitmap = await createImageBitmap(blob); window.copiedWidth = bitmap.width; bitmap.close(); }');
   await click(id('files-git-image-copy'));
   await wait('window.copiedWidth === 800');
+  assert.equal(await ev("window.__plug.getState().toasts.some(t => t.title === 'Image copied')"), false);
   await ev('delete navigator.clipboard.write');
   const downloadPath = join(run.runDir, 'downloads');
   fs.mkdirSync(downloadPath);

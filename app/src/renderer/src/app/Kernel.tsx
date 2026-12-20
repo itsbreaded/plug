@@ -81,8 +81,11 @@ function RecoveryShell({ kernel, error }: { kernel: Kernel; error: string }): Re
       null,
       2,
     );
-    await kernel.bridge.writeClipboardText(payload);
-    kernel.addToast({ title: 'Diagnostics copied', tone: 'success' });
+    try {
+      await kernel.bridge.writeClipboardText(payload);
+    } catch (error) {
+      kernel.addToast({ title: 'Copy failed', body: String(error), tone: 'error' });
+    }
   };
 
   return (

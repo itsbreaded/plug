@@ -3022,9 +3022,7 @@ export class Kernel {
           const target = transient ?? owner ?? activeAddress;
           if (!target) return;
           const result = await this.manager.copySelection(target);
-          if (result.copied) {
-            this.addToast({ title: 'Copied to clipboard', tone: 'success' });
-          } else if (result.reason === 'failed') {
+          if (result.reason === 'failed') {
             this.addToast({
               title: 'Copy failed',
               body: 'The clipboard write was rejected.',

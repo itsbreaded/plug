@@ -493,6 +493,18 @@ try {
   await ev("k.patch({ appUpdate: { phase: 'current', currentVersion: '0.2.0' } }); true");
   await wait("!$('.plug-app-update') && !$('.plug-toast-action')");
   console.log('Search bar update action, progress, retry and Settings status passed');
+  async function copyDiagnostics(button, field) {
+    await wait('!!' + button);
+    await ev("for (const { id } of k.getState().toasts) k.dismissToast(id); plugTest.setClipboardText('')");
+    await ev(button + '.click()');
+    await wait(`plugTest.readClipboard().then(({text}) => text && !!JSON.parse(text).${field})`);
+    assert.deepEqual(await ev('k.getState().toasts.map(t => t.title)'), []);
+  }
+  await ev("api.openOverlay('settings:about'); true");
+  await copyDiagnostics("$('#plug-diagnostics button')", 'info');
+  await ev("api.openOverlay(null); k.reportLayoutError('Recovery clipboard fixture'); true");
+  await copyDiagnostics("[...document.querySelectorAll('.plug-recovery-actions button')].find(b=>b.textContent==='Copy diagnostics')", 'core');
+  console.log('Settings and recovery copied diagnostics silently');
 } finally {
   try { await host?.close(); } finally { stopIsolatedCore(run); }
 }

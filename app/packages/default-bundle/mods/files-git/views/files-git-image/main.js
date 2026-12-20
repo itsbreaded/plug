@@ -23,7 +23,6 @@ export default function create({ ctx, ui: UI, actions, imageUrl, props }) {
         },
         text,
       );
-    const notify = (title) => actions.notify({ title, body: label });
     return h(
       'div',
       {
@@ -72,10 +71,7 @@ export default function create({ ctx, ui: UI, actions, imageUrl, props }) {
         control('zoom-in', '+', () => controller.current?.zoom(1.25)),
         control('actual', '1:1', () => controller.current?.center(true)),
         control('copy', 'Copy', () =>
-          copyPng(src).then(
-            () => notify('Image copied'),
-            (e) => notify(e.message),
-          ),
+          copyPng(src).catch(e => actions.notify({ title: 'Copy failed', body: e.message })),
         ),
         h(
           'a',

@@ -3953,7 +3953,6 @@ export default function createLayout(api) {
                 <${Button} variant="small" onClick=${async () => {
                   try {
                     await api.writeClipboardText(JSON.stringify(await api.bridge.diagnostics(), null, 2));
-                    api.notify({ title:'Diagnostics copied to clipboard', tone:'success' });
                   } catch (e) {
                     api.notify({ title:'Diagnostics failed', body:String(e.message || e), tone:'error' });
                   }

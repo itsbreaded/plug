@@ -354,8 +354,10 @@ async function main() {
       const bind = terminal => cdp.evaluate(`window.__plug.kernel.setKeys({terminal:${JSON.stringify(terminal)}})`);
       await bind({ 'ctrl-c': 'terminal.copy' });
       await select();
+      const beforeCopy = await clipboardDebug(cdp);
       await keyEvent(cdp, KEY.c, MOD.ctrl);
-      await cdp.waitFor("window.__plug.getState().toasts.some(t => t.title === 'Copied to clipboard')");
+      await cdp.waitFor(`window.__plug.kernel.manager.getClipboardDebug().successes === ${beforeCopy.successes + 1}`);
+      assert.ok(!(await toastTitles(cdp)).includes('Copied to clipboard'));
       assert.equal(await inputCount(cdp, '03'), 2);
       await bind({ esc: '', 'ctrl-v': '', 'ctrl-shift-a': '', 'ctrl-shift-c': '', 'ctrl-x': 'terminal.clear_selection' });
       await keyEvent(cdp, KEY.x, MOD.ctrl);
@@ -513,7 +515,7 @@ async function main() {
       'ctrlShiftCCopyFromBlurredSelection',
       afterCtrlShiftC.clip.text === 'ALPHA bravo CHARLIE delta' &&
         afterCtrlShiftC.debug.attempts === debugAfterDefaultDrag.attempts + 1 &&
-        afterCtrlShiftC.toasts.filter((t) => t === 'Copied to clipboard').length === 1 &&
+        !afterCtrlShiftC.toasts.includes('Copied to clipboard') &&
         afterCtrlShiftC.sel.owns &&
         afterCtrlShiftC.activeInTerminal === false,
       afterCtrlShiftC,
@@ -526,7 +528,8 @@ async function main() {
     check(
       'ctrlInsertCopyMatchesTerminalExtraction',
       (await readClipboard(cdp)).text === 'ALPHA bravo CHARLIE delta' &&
-        debugAfterInsert.attempts === afterCtrlShiftC.debug.attempts + 1,
+        debugAfterInsert.attempts === afterCtrlShiftC.debug.attempts + 1 &&
+        !(await toastTitles(cdp)).includes('Copied to clipboard'),
       debugAfterInsert,
     );
 
