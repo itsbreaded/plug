@@ -272,6 +272,9 @@ try {
   await cdp.evaluate("window.plug.sendInput(window.__plug.kernel.getActiveContext().address, [...new TextEncoder().encode('echo files-ready\\r')])");
   await wait(select('git-diff-rows') + "?.shadowRoot?.textContent.includes('icon')");
   console.log('Cold review (ms)', Date.now() - firstReview);
+  for (const id of ['workspace-toolbar', 'repo-strip', 'file-toolbar']) {
+    assert.equal(await cdp.evaluate('getComputedStyle(' + select(id) + ').borderBottomWidth'), '0px');
+  }
   await palette('Detach Window');
   const diff = select('git-diff-rows') + "?.shadowRoot?.textContent.includes('icon')";
   await wait('window.filesChild && !window.filesChild.closed');

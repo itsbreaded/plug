@@ -130,8 +130,6 @@ export default function create(plugBindings) {
             alignItems: 'center',
             flexWrap: 'wrap',
             flex: 'none',
-            borderBottom: '1px solid',
-            borderColor: palette.border,
             background: palette.raised,
           },
         },

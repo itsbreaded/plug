@@ -168,6 +168,9 @@ try {
   }
   await shortcut();
   await wait(select('file-find-bar'));
+  for (const id of ['workspace-toolbar', 'file-find-bar']) {
+    assert.equal(await cdp.evaluate('getComputedStyle(' + select(id) + ').borderBottomWidth'), '0px');
+  }
   for (const text of 'ticket') await cdp.send('Input.insertText', { text });
   await wait(find('mark[data-match]') + "?.textContent === 'ticket'");
   assert.ok(await cdp.evaluate('document.activeElement === ' + input));

@@ -115,7 +115,14 @@ try {
   await click('workspace-explorer');
   await click('explorer-table.csv');
   const filter = "q('[aria-label=\"Filter rows\"]')";
+  const checkHeaders = async (doc) => {
+    assert.deepEqual(await ev(`['workspace-toolbar','repo-strip','file-toolbar'].map(id => {
+      const row = f(id, ${doc});
+      return row.ownerDocument.defaultView.getComputedStyle(row).borderBottomWidth;
+    })`), ['0px','0px','0px']);
+  };
   await wait(filter);
+  await checkHeaders('document');
   for (const name of themes) {
     await theme(name);
     await ev('document.activeElement.blur()');
@@ -150,6 +157,7 @@ try {
   const guestFilter = "guest?.document.querySelector('[aria-label=\"Filter rows\"]')";
   await wait('window.guest && ' + guestFilter);
   await checkBorders();
+  await checkHeaders('guest.document');
   const pages = await (await fetch('http://127.0.0.1:' + host.cdpPort + '/json/list')).json();
   child = new Cdp(pages.find(p => p.type === 'page' && p.url === 'about:blank').webSocketDebuggerUrl);
   await child.connect();

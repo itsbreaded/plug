@@ -235,8 +235,6 @@ export default function create(plugBindings) {
             gap: 6,
             alignItems: 'center',
             flex: 'none',
-            borderBottom: '1px solid',
-            borderColor: palette.border,
             background: palette.raised,
           },
         },

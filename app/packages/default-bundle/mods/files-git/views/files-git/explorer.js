@@ -507,6 +507,7 @@ export default function create(plugBindings) {
         UI.h(
           'div',
           {
+            'data-files-id': 'file-toolbar',
             style: {
               display: 'flex',
               paddingInline: 7,
@@ -514,8 +515,6 @@ export default function create(plugBindings) {
               alignItems: 'center',
               height: 29,
               flex: 'none',
-              borderBottom: '1px solid',
-              borderColor: palette.border,
             },
           },
           !expanded || !listVisible

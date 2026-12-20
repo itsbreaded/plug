@@ -1022,8 +1022,6 @@ export default function create(plugBindings) {
                   alignItems: 'center',
                   flex: 'none',
                   background: palette.raised,
-                  borderBottom: '1px solid',
-                  borderColor: palette.border,
                 },
               },
               UI.h(

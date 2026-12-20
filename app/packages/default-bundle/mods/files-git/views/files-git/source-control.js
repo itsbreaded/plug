@@ -859,6 +859,7 @@ export default function create(plugBindings) {
       const toolbar = UI.h(
         'div',
         {
+          'data-files-id': 'file-toolbar',
           style: {
             display: 'flex',
             minHeight: 30,
@@ -866,8 +867,6 @@ export default function create(plugBindings) {
             gap: 4,
             flexWrap: 'wrap',
             alignItems: 'center',
-            borderBottom: '1px solid',
-            borderColor: palette.border,
             flex: 'none',
           },
         },
@@ -985,8 +984,6 @@ export default function create(plugBindings) {
               paddingBlock: 6,
               gap: 6,
               alignItems: 'center',
-              borderBottom: '1px solid',
-              borderColor: palette.border,
               background: palette.raised,
             },
           },

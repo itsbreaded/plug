@@ -98,8 +98,6 @@ export default function create(plugBindings) {
               paddingBlock: 10,
               gap: 3,
               flex: 'none',
-              borderBottom: '1px solid',
-              borderColor: palette.border,
             },
           },
           UI.h('div', { style: { fontSize: 13, fontWeight: 600 } }, 'Copy or insert review notes'),

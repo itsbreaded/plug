@@ -226,8 +226,6 @@ export default function create(plugBindings) {
             paddingInline: 8,
             gap: 4,
             alignItems: 'center',
-            borderBottom: '1px solid',
-            borderColor: palette.border,
           },
         },
         UI.h('div', { style: { flex: 'none', fontSize: 9.5, color: palette.dim } }, 'Dirs'),

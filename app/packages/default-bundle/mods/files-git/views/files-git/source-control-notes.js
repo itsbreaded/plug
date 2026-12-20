@@ -70,8 +70,6 @@ export default function create(plugBindings) {
             flexDirection: 'column',
             flex: 'none',
             maxHeight: 130,
-            borderTop: '1px solid',
-            borderColor: palette.border,
           },
         },
         UI.h(

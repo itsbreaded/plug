@@ -143,7 +143,7 @@ export default function create(plugBindings) {
           this.imageViewports[0].actual === actual,
         );
       const bar =
-        toolbar ?? UI.h(UI.Toolbar, { label: 'Comparison actions', style: { borderBottom: '1px solid ' + palette.border } });
+        toolbar ?? UI.h(UI.Toolbar, { label: 'Comparison actions' });
       return UI.h(
         'div',
         { style: { display: 'flex', flexDirection: 'column', flex: '1 1 0%', minHeight: 0, minWidth: 0 } },
@@ -343,7 +343,7 @@ export default function create(plugBindings) {
       const blocks = this.conflictBlocks ?? [];
       const index = Math.min(this.block ?? 0, blocks.length - 1);
       const bar =
-        toolbar ?? UI.h(UI.Toolbar, { label: 'Comparison actions', style: { borderBottom: '1px solid ' + palette.border } });
+        toolbar ?? UI.h(UI.Toolbar, { label: 'Comparison actions' });
       return UI.decorate(
         UI.when(
           UI.h(
@@ -575,8 +575,6 @@ export default function create(plugBindings) {
                         gap: 4,
                         alignItems: 'center',
                         flex: 'none',
-                        borderBottom: '1px solid',
-                        borderColor: palette.border,
                       },
                     },
                     UI.h(
@@ -596,8 +594,6 @@ export default function create(plugBindings) {
                         gap: 4,
                         alignItems: 'center',
                         flex: 'none',
-                        borderBottom: '1px solid',
-                        borderColor: palette.border,
                       },
                     },
                     field('diff-note-text', this.noteInput, palette),
@@ -614,8 +610,6 @@ export default function create(plugBindings) {
                       display: 'flex',
                       height: 24,
                       flex: 'none',
-                      borderBottom: '1px solid',
-                      borderColor: palette.border,
                       background: palette.raised,
                       alignItems: 'center',
                       gap: 6,

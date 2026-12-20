@@ -1246,6 +1246,7 @@ export default function create(plugBindings) {
             UI.h(
               'div',
               {
+                'data-files-id': 'workspace-toolbar',
                 style: {
                   display: 'flex',
                   height: 34,
@@ -1253,8 +1254,6 @@ export default function create(plugBindings) {
                   gap: 4,
                   alignItems: 'center',
                   flex: 'none',
-                  borderBottom: '1px solid',
-                  borderColor: palette.border,
                 },
               },
               tabButton('Explorer', 'mods/workspace-chrome/files.svg', 'explorer'),
