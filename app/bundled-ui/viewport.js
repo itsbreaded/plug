@@ -92,27 +92,50 @@ export function viewport(React, { Group, Panel, Separator, useVirtualizer }, inv
     });
   }
 
-  function Split({ id, width, list, detail }) {
+  function Split({ id, width, list, detail, rail, collapsed = false, onCollapse }) {
     const panelRef = useRef(null);
-    // A new default during a drag makes the group recompute its constraints.
-    const [initial] = React.useState(() => sizes?.listWidth(id, width) ?? width);
-    function onLayoutChanged(_, { isUserInteraction }) {
-      if (isUserInteraction && panelRef.current) sizes?.resizeList(id, Math.round(panelRef.current.getSize().inPixels));
+    const detailRef = useRef(null);
+    const railWidth = 28;
+    const minimum = rail ? 144 : 0;
+    const savedWidth = () => Math.max(minimum, sizes?.listWidth(id, width) ?? width);
+    // Remember only expanded widths. A new default during a drag resets the group.
+    const [initial] = React.useState(() => collapsed ? railWidth : savedWidth());
+    useLayoutEffect(() => {
+      const panel = panelRef.current;
+      if (!rail || !panel || panel.isCollapsed() === collapsed) return;
+      if (collapsed) panel.collapse();
+      else panel.resize(savedWidth());
+    }, [collapsed]);
+    function onLayoutChanged(layout, { isUserInteraction }) {
+      const panel = panelRef.current;
+      if (!isUserInteraction || !panel) return;
+      const closed = !!rail && panel.isCollapsed();
+      if (!closed && detailRef.current) {
+        // Keyboard changes can notify before flex has applied the new widths.
+        const total = panel.getSize().inPixels + detailRef.current.getSize().inPixels;
+        sizes?.resizeList(id, Math.round(total * layout[id + '-list'] / 100));
+      }
+      if (closed !== collapsed) onCollapse?.(closed);
     }
     return h(Group, { id, orientation: 'horizontal', onLayoutChanged, style: { minWidth: 0, minHeight: 0, flex: 1 } },
-      h(Panel, { id: id + '-list', panelRef, defaultSize: initial + 'px',
-        groupResizeBehavior: 'preserve-pixel-size' }, list),
+      h(Panel, { id: id + '-list', panelRef, defaultSize: initial + 'px', minSize: minimum,
+        style: collapsed ? { overflow: 'clip' } : undefined,
+        collapsible: !!rail, collapsedSize: rail ? railWidth : 0, groupResizeBehavior: 'preserve-pixel-size' },
+        collapsed && h('div', { className: 'plug-list-rail' }, rail),
+        cloneElement(list, { inert: collapsed || undefined,
+          style: { ...list.props.style, ...(collapsed && { visibility:'hidden' }) } })),
       h(Separator, { className: 'plug-divider', 'aria-label': 'Resize list' }),
-      h(Panel, { id: id + '-detail' }, detail));
+      h(Panel, { id: id + '-detail', panelRef: detailRef, minSize: rail ? 96 : 0 }, detail));
   }
-  function split(id, width, list, detail) {
-    return h(Split, { key: id, id, width, list, detail });
+  function split(id, width, list, detail, options) {
+    return h(Split, { key: id, id, width, list, detail, ...options });
   }
 
   return { VirtualList, PickerList, split };
 }
 
 export const dividerCss = `
+.plug-list-rail { display:flex; justify-content:center; padding-top:4px; height:100%; }
 .plug-divider { position:relative; width:1px; background:var(--plug-resize); }
 .plug-divider::after { content:''; position:absolute; inset:0 -4px; cursor:col-resize; z-index:1; }
 .plug-column-divider::after { content:''; position:absolute; inset:0 0 0 auto; width:1px; background:var(--plug-resize); }

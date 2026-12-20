@@ -339,7 +339,7 @@ export default function create(plugBindings) {
                 ? UI.h(FileActions, { explorer: this, menu: this.menu, palette })
                 : null,
               UI.h('div', { style: { flex: '1 1 0%' } }),
-              expanded
+              expanded && listVisible
                 ? iconButton(
                     'explorer-list-toggle',
                     UI.h(
@@ -563,46 +563,7 @@ export default function create(plugBindings) {
       // Docked, the tree is the navigation surface; a file replaces it.
       if (!expanded && !open) return tree;
       if (!expanded) return preview;
-      if (!listVisible) {
-        return UI.h(
-          'div',
-          { style: { display: 'flex', flex: '1 1 0%', minHeight: 0, minWidth: 0, alignItems: 'stretch' } },
-          UI.h(
-            'div',
-            {
-              style: {
-                display: 'flex',
-                flexDirection: 'column',
-                flex: 'none',
-                width: 26,
-                height: '100%',
-                minHeight: 0,
-                paddingTop: 4,
-                alignItems: 'center',
-                justifyContent: 'flex-start',
-              },
-            },
-            iconButton(
-              'explorer-list-toggle',
-              UI.h(
-                'div',
-                { style: { flex: 'none', width: 14, height: 14 } },
-                UI.icon('mods/workspace-chrome/chevron-right.svg'),
-              ),
-              palette,
-              toggleList,
-              { selected: true, hint: 'Expand file list' },
-            ),
-          ),
-          UI.decorate(preview, { style: { flex: '1 1 0%' } }),
-        );
-      }
-      return fileSplit(
-        expanded ? 'git-explorer-expanded' : 'git-explorer-docked',
-        expanded ? 270 : 215,
-        tree,
-        preview,
-      );
+      return fileSplit('explorer', 270, tree, preview, listVisible, toggleList);
     }
   }
 

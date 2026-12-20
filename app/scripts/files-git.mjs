@@ -299,6 +299,16 @@ try {
   await wait('!' + panel);
   await palette('Focus Files & Git');
   await wait(external(panel) + '?.contains(window.filesChild.document.activeElement)');
+  const sourceToggle = external(select('source-list-toggle'));
+  const sourceRail = "filesChild.document.querySelector('.plug-list-rail')";
+  await wait(sourceToggle);
+  await cdp.evaluate(sourceToggle + '.click()');
+  await wait(sourceRail + ' && ' + external(diff));
+  assert.equal(await cdp.evaluate(sourceRail + '.clientWidth'), 28);
+  await reviewWindow.screenshot(join(run.screensDir, 'source-rail.png'));
+  await cdp.evaluate(sourceToggle + '.click()');
+  await wait('!' + sourceRail + ' && ' + external(diff) + ' && ' + external(tree));
+  console.log('PASS: detached Source Control collapses and restores beside the same diff');
   await wait(external(select('workspace-settings')));
   await cdp.evaluate(external(select('workspace-settings')) + '.click()');
   await wait(external(settings));
@@ -370,7 +380,9 @@ try {
   await wait(row);
   const files = select('explorer-tree');
   await wait(files + '.scrollTop > 4800');
+  await wait(select('explorer-keyboard-tree') + ".getAttribute('aria-activedescendant')==='fg-explorer-words.txt'");
   assert.ok(await cdp.evaluate(files + '.childElementCount < 70'));
+  await cdp.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
   await cdp.key('ArrowDown', 'ArrowDown', 40);
   await wait(select('explorer-assets'));
   await click('explorer-assets');
@@ -410,16 +422,38 @@ try {
   await wait(divider + '.getBoundingClientRect().x > ' + edge.x);
   await cdp.key('ArrowLeft', 'ArrowLeft', 37);
   await wait('Math.abs(' + divider + '.getBoundingClientRect().x - ' + edge.x + ') < 2');
-  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: edge.x + edge.width / 2, y: edge.y + 28 });
+  const listWidth = divider + '?.previousElementSibling.getBoundingClientRect().width';
+  const rail = "document.querySelector('[data-files-git] .plug-list-rail')";
+  const resizeList = async (from, to) => {
+    await drag('mouseMoved', from, 0);
+    await drag('mousePressed', from, 1);
+    await drag('mouseMoved', to, 1);
+    await drag('mouseReleased', to, 0);
+  };
+  await cdp.evaluate("window.beforeCollapse=" + editor + ".querySelector('.monaco-editor'); true");
+  await resizeList(0, -210);
+  await wait(rail + ' && Math.abs(' + listWidth + ' - 28) < 2');
+  assert.equal(await cdp.evaluate(rail + '.clientWidth'), 28);
+  await cdp.screenshot(join(run.screensDir, 'explorer-rail.png'));
+  await click('explorer-list-toggle');
+  await wait('!' + rail);
+  await wait('Math.abs(' + divider + '.getBoundingClientRect().x - ' + edge.x + ') < 2');
+  await click('explorer-list-toggle');
+  await wait(rail + ' && Math.abs(' + listWidth + ' - 28) < 2');
+  const collapsedDelta = await cdp.evaluate(divider + '.getBoundingClientRect().x') - edge.x;
+  await resizeList(collapsedDelta, 0);
+  await wait('!' + rail + ' && Math.abs(' + divider + '.getBoundingClientRect().x - ' + edge.x + ') < 2');
+  assert.ok(await cdp.evaluate("beforeCollapse.isConnected && beforeCollapse===" + editor + ".querySelector('.monaco-editor')"));
+  console.log('PASS: drag and button collapse, restore width and keep Monaco mounted');
+  await drag('mouseMoved', 0, 0);
   await drag('mousePressed', 0, 1);
-  for (const delta of [-210, 280]) {
+  for (const delta of [-110, 280]) {
     await drag('mouseMoved', delta, 1);
     await wait('Math.abs(' + divider + '.getBoundingClientRect().x - ' + (edge.x + delta) + ') < 3');
   }
   await drag('mouseMoved', 44, 1);
   await drag('mouseReleased', 44, 0);
   await wait(divider + '.getBoundingClientRect().x > ' + (edge.x + 15));
-  const listWidth = divider + '?.previousElementSibling.getBoundingClientRect().width';
   const resizedList = await cdp.evaluate(listWidth);
   await cdp.evaluate('window.__plug.setSettings({theme:"light"})');
   await wait(editor + "?.querySelector('.monaco-editor.vs')");

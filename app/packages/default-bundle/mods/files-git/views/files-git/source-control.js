@@ -1067,46 +1067,7 @@ export default function create(plugBindings) {
           UI.decorate(detail, { style: { flex: '1 1 0%' } }),
         );
       }
-      if (expanded && !state.listVisible) {
-        return UI.h(
-          'div',
-          { style: { display: 'flex', flex: '1 1 0%', minHeight: 0, minWidth: 0, alignItems: 'stretch' } },
-          UI.h(
-            'div',
-            {
-              style: {
-                display: 'flex',
-                flexDirection: 'column',
-                flex: 'none',
-                width: 26,
-                height: '100%',
-                minHeight: 0,
-                paddingTop: 4,
-                alignItems: 'center',
-                justifyContent: 'flex-start',
-              },
-            },
-            iconButton(
-              'source-list-toggle',
-              UI.h(
-                'div',
-                { style: { flex: 'none', width: 14, height: 14 } },
-                UI.icon('mods/workspace-chrome/chevron-right.svg'),
-              ),
-              palette,
-              toggleList,
-              { selected: true, hint: 'Expand file list' },
-            ),
-          ),
-          UI.h(
-            'div',
-            { style: { display: 'flex', flexDirection: 'column', flex: '1 1 0%', minHeight: 0, minWidth: 0 } },
-            !!this.discardConfirm ? this.discardConfirmation(palette) : null,
-            !!this.problem || !!this.operation?.label ? this.problemMessage(palette) : null,
-            UI.decorate(detail, { style: { flex: '1 1 0%' } }),
-          ),
-        );
-      }
+      const collapsed = expanded && !state.listVisible;
       const tree = ctx.getSetting('sourceTree') === true;
       const rows = this.rows(tree);
       const list = UI.h(
@@ -1139,7 +1100,7 @@ export default function create(plugBindings) {
             },
             { selected: tree, hint: tree ? 'Directory tree' : 'Flat file list' },
           ),
-          expanded
+          expanded && !collapsed
             ? iconButton(
                 'source-list-toggle',
                 UI.h(
@@ -1300,8 +1261,8 @@ export default function create(plugBindings) {
               ),
             )
           : null,
-        !!this.discardConfirm ? this.discardConfirmation(palette) : null,
-        !!this.problem || !!this.operation?.label ? this.problemMessage(palette) : null,
+        !collapsed && this.discardConfirm ? this.discardConfirmation(palette) : null,
+        !collapsed && (this.problem || this.operation?.label) ? this.problemMessage(palette) : null,
         state.mode === 'Working Tree' && !WORKING_GROUPS.some(([group]) => this.files(group).length)
           ? message('Working tree is clean', palette)
           : null,
@@ -1332,7 +1293,11 @@ export default function create(plugBindings) {
           : null,
       );
       if (!expanded) return list;
-      return fileSplit('git-source-expanded', 300, list, detail);
+      const reader = UI.h('div', { style: { display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 } },
+        collapsed && this.discardConfirm ? this.discardConfirmation(palette) : null,
+        collapsed && (this.problem || this.operation?.label) ? this.problemMessage(palette) : null,
+        UI.decorate(detail, { style: { flex: '1 1 0%' } }));
+      return fileSplit('source', 300, list, reader, state.listVisible, toggleList);
     }
   }
 

@@ -17,12 +17,16 @@ export default function create(plugBindings) {
     return contentTooltips && text ? UI.decorate(element, { title: text }) : element;
   }
 
-  function fileSplit(id, width, list, detail) {
+  function fileSplit(mode, width, list, detail, visible, toggle) {
+    const rail = iconButton(mode + '-list-toggle',
+      UI.h('span', { style: { width: 14, height: 14 } }, UI.icon('mods/workspace-chrome/chevron-right.svg')),
+      null, toggle, { selected: true, hint: 'Expand file list' });
     return UI.split(
-      id,
+      'git-' + mode + '-expanded',
       width,
       UI.decorate(list, { style: { width: '100%', height: '100%' } }),
       UI.decorate(detail, { style: { width: '100%', height: '100%' } }),
+      { rail, collapsed: !visible, onCollapse: () => UI.invoke(toggle) },
     );
   }
 
