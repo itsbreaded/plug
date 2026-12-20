@@ -268,9 +268,19 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-appearance-zoom .plug-btn { background:var(--plug-background); min-width:28px; height:27px; padding:0 7px; }
 .plug-appearance-zoom .plug-btn:hover { background:var(--plug-hover); }
 .plug-appearance-zoom .plug-btn:nth-child(2) { min-width:58px; }
-.plug-appearance-row:has(.plug-follow-background input:disabled) { opacity:1; }
-.plug-follow-background:has(input:disabled) { cursor:default; opacity:.65; }
-.plug-follow-background { display:flex; align-items:center; min-height:32px; gap:7px; margin-right:auto; white-space:nowrap; color:var(--plug-muted); cursor:pointer; }
+.plug-follow-background:has([aria-disabled="true"]) { color:var(--plug-dim); }
+.plug-follow-background .plug-follow-lock { position:absolute; left:16px; color:var(--plug-foreground); pointer-events:none; }
+.plug-follow-background .plug-sparkles { position:absolute; top:0; right:-7px; color:var(--plug-accent); pointer-events:none; }
+.plug-background-types .plug-sparkles { position:absolute; right:4px; top:1px; color:var(--plug-accent); opacity:0; pointer-events:none; }
+@media (prefers-reduced-motion:no-preference) {
+  .plug-follow-background:has(input:not(:checked)) .plug-sparkles path { transform-box:fill-box; transform-origin:center; animation:plug-twinkle 3s ease-in-out infinite; }
+  .plug-follow-background .plug-sparkles path + path { animation-delay:-.45s; }
+  @keyframes plug-twinkle {
+    0%, 45%, 100% { opacity:.65; transform:scale(.8); }
+    22% { opacity:1; transform:scale(1.15); }
+  }
+}
+.plug-follow-background { position:relative; display:flex; align-items:center; min-height:32px; gap:7px; margin-right:auto; white-space:nowrap; color:var(--plug-muted); cursor:pointer; }
 @container (max-width:470px) {
   .plug-appearance-row:has(.plug-follow-background) { gap:6px; }
   .plug-follow-background + .plug-appearance-picker { gap:4px; }
@@ -816,6 +826,8 @@ export default function createLayout(api) {
     'chevron-down': html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
     spinner: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.4" stroke-opacity="0.24"/><path d="M12 2.6a9.4 9.4 0 0 1 9.4 9.4"/></svg>`,
     plus: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>`,
+    lock: html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="2.5" y="7" width="11" height="8" rx="2"/><path d="M5 7V4a3 3 0 0 1 6 0v3"/></svg>`,
+    sparkles: html`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 4Q10 12 17 13Q10 14 9 22Q8 14 1 13Q8 12 9 4"/><path d="M18 0Q19 5 23 6Q19 7 18 12Q17 7 13 6Q17 5 18 0"/></svg>`,
     info: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.2"/></svg>`,
     settings: html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>`,
     update: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>`,
@@ -1253,6 +1265,26 @@ export default function createLayout(api) {
     unavailable: 'Choose a readable image with visible colors to follow its palette.',
   };
 
+  function showBackgroundChoices() {
+    const group = document.getElementById('plug-background-kind');
+    if (!group) return;
+    group.scrollIntoView({ block:'nearest' });
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const stars of group.querySelectorAll('.plug-sparkles')) {
+      const label = stars.closest('label');
+      for (const animation of label.getAnimations({ subtree:true })) {
+        if (animation.id === 'plug-background-hint') animation.cancel();
+      }
+      const options = { id:'plug-background-hint', duration:1500, easing:'ease-out' };
+      const glow = 'inset 0 0 0 1px var(--plug-accent), 0 0 8px color-mix(in srgb, var(--plug-accent) 35%, transparent)';
+      label.animate({ boxShadow: reduced ? [glow, glow] : ['none', glow, glow, 'none'] }, options);
+      stars.animate(reduced ? { opacity:[1, 1] } : {
+        opacity:[0, 1, .55, 1, 0],
+        transform:['scale(.5)', 'scale(1.15)', 'scale(.8)', 'scale(1)', 'scale(.6)'],
+      }, options);
+    }
+  }
+
   function AppearancePicker({ label, items, selected, folder, onChange, followBackground, source }) {
     const title = 'Open ' + label.toLowerCase() + 's folder';
     const id = 'plug-' + folder;
@@ -1261,7 +1293,10 @@ export default function createLayout(api) {
       ${followBackground !== undefined && html`<label className="plug-follow-background"
         title=${followHints[source] || 'Use colors from the terminal background. Turn off to return to the selected theme.'}>
         <input id="plug-follow-background" type="checkbox" aria-label="Follow terminal background"
-          disabled=${!!followHints[source]} checked=${followBackground} onChange=${e => void api.setSettings({ followTerminalBackground: e.currentTarget.checked })} />
+          aria-disabled=${!!followHints[source]} aria-description=${followHints[source]} checked=${followBackground}
+          onChange=${e => followHints[source] ? showBackgroundChoices() : void api.setSettings({ followTerminalBackground: e.currentTarget.checked })} />
+        ${followHints[source] ? html`<${Icon} name="lock" size=${10} className="plug-follow-lock" />`
+          : html`<${Icon} name="sparkles" size=${16} className="plug-sparkles" />`}
         Follow background
       </label>`}
       ${followBackground && html`<span className="plug-hint">${source === 'image' ? 'Using image colors' : 'Using gradient colors'}</span>`}
@@ -3312,6 +3347,7 @@ export default function createLayout(api) {
           ${Object.entries(types).map(([id, title]) => html`<label key=${id}>
             <input type="radio" name="background-kind" value=${id} checked=${kind === id}
               onChange=${() => changeKind(id)} />${title}
+            ${(id === 'gradient' || id === 'image') && html`<${Icon} name="sparkles" size=${16} className="plug-sparkles" />`}
           </label>`)}
         </div>
         <div className="plug-hint">${hints[kind]} ${hint}</div>
@@ -3478,7 +3514,7 @@ export default function createLayout(api) {
       })),
       setting('updates', 'Check for updates', 'See the current version and update status', 'release download install version'),
       setting('appearance', 'Follow terminal background', 'Match theme colors to a gradient or background image', 'wallpaper palette',
-        followHints[state.backgroundSource] ? '#plug-background-kind input:checked' : '#plug-follow-background'),
+        '#plug-follow-background'),
       setting('appearance', 'Theme adjustments', 'Shift or reset background and accent colors', 'theme hue accent color spectrum tint reset', state.themeAdjustments?.advanced ? '#plug-backgroundHue' : '#plug-theme-hue'),
       setting('appearance', 'Advanced theme colors', 'Switch between Simple and Advanced on the Theme adjustments row',
         'background brightness background hue accent hue accent brightness background saturation accent saturation', '#plug-theme-advanced'),

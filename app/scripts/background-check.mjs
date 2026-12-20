@@ -53,6 +53,7 @@ try {
   assert.deepEqual(await cdp.evaluate("Array.from(document.querySelectorAll('#plug-background-kind label'), el => el.textContent.trim())"),
     ['Follow theme', 'Gradient', 'Image']);
   const follow = "document.querySelector('#plug-follow-background')";
+  const locked = follow + '.getAttribute("aria-disabled")==="true"';
   const toggle = () => cdp.evaluate(follow+'.click()');
   const picker = "document.querySelector('#plug-userThemes')";
   const selectTheme = async id => {
@@ -65,9 +66,32 @@ try {
   };
   await cdp.evaluate('window.api=__plug.kernel.getApi();true');
   await selectTheme('modern-dark');
-  await toggle();
-  await sleep(150);
-  assert(await cdp.evaluate(follow+'.disabled && !'+follow+'.checked && !!'+picker), 'Follow theme keeps the selected theme available');
+  const hints = `[...document.querySelectorAll('#plug-background-kind label')].filter(label =>
+    label.getAnimations().some(a => a.id === 'plug-background-hint') &&
+    Number(getComputedStyle(label.querySelector('.plug-sparkles')).opacity) > .2
+  ).map(label => label.querySelector('input').value)`;
+  assert(await cdp.evaluate(locked + ' && !' + follow + '.disabled && !!document.querySelector(".plug-follow-lock")'));
+  const savedBeforeHint = await cdp.evaluate('api.bridge.getSettings()');
+  const point = await cdp.evaluate(`(() => {
+    const box = ${follow}.getBoundingClientRect();
+    return { x:box.left+10, y:box.top+8 };
+  })()`);
+  for (const type of ['mousePressed','mouseReleased']) {
+    await cdp.send('Input.dispatchMouseEvent', { type,...point, button:'left', clickCount:1 });
+  }
+  await cdp.waitFor(hints+'.length===2');
+  assert.deepEqual(await cdp.evaluate(hints), ['gradient','image']);
+  await cdp.screenshot(join(run.screensDir,'follow-hint.png'));
+  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await cdp.evaluate(follow+'.focus()');
+  await cdp.key(' ', 'Space', 32);
+  await cdp.waitFor(hints+'.length===2');
+  assert(await cdp.evaluate(`[...document.querySelectorAll('#plug-background-kind .plug-sparkles')].every(el =>
+    el.getAnimations().length===1 && getComputedStyle(el).transform==='none')`));
+  await cdp.waitFor(hints+'.length===0');
+  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+  assert.deepEqual(await cdp.evaluate('api.bridge.getSettings()'),savedBeforeHint);
+  assert(await cdp.evaluate(locked+' && !'+follow+'.checked && !!'+picker), 'Follow theme keeps the selected theme available');
   await selectTheme('dark');
   await cdp.evaluate("window.restore=__plug.kernel.suggestAppearance({terminalBackground:{kind:'gradient',from:'#111111',to:'#555555',opacity:0.12}});true");
   await cdp.waitFor(layer + "?.style.opacity==='0.12'");
@@ -162,6 +186,7 @@ try {
     await cdp.screenshot(join(run.screensDir,'theme'+width+'.png'));
   }
   assert.equal(await cdp.evaluate(follow+'.checked'),false);
+  assert(await cdp.evaluate(`!!document.querySelector('.plug-follow-background .plug-sparkles path')?.getAnimations().length`));
   assert.equal(await cdp.evaluate("!!document.querySelector('#plug-userThemes option[value=terminal-background]')"),false);
   await cdp.evaluate("api.previewThemeHue(45)");
   const fallback = await cdp.evaluate('api.getState().theme.accent');
@@ -185,12 +210,12 @@ try {
   await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(fallback));
   await cdp.waitFor('!'+layer);
   await checkThemeRow(false);
-  assert(await cdp.evaluate(follow+'.disabled && !api.getState().settings.followTerminalBackground'));
+  assert(await cdp.evaluate(locked+' && !api.getState().settings.followTerminalBackground'));
   assert(await cdp.evaluate("api.getPaletteItems().some(item=>item.group==='Themes')"));
   await capture('plain');
   await cdp.evaluate("window.restore=__plug.kernel.suggestAppearance({terminalBackground:{kind:'gradient',from:'#ffffff',to:'#eeeeee',opacity:0.12}});true");
   await cdp.waitFor(layer+"?.style.opacity==='0.12'");
-  await cdp.waitFor('!'+follow+'.disabled');
+  await cdp.waitFor('!('+locked+')');
   await checkThemeRow(false);
   await toggle();
   await cdp.waitFor("api.getState().theme.colorScheme==='light'");
@@ -273,7 +298,7 @@ try {
   await setImage(transparent);
   await cdp.waitFor("api.getState().backgroundSource==='unavailable'");
   await checkThemeRow(false);
-  assert(await cdp.evaluate(follow+'.disabled'));
+  assert(await cdp.evaluate(locked));
   await cdp.waitFor("document.querySelector('.plug-background-file')?.textContent.trim()==='Transparent.png'");
   await setImage(invalid);
   await cdp.waitFor("!!document.querySelector('.plug-background-preview [role=alert]')");

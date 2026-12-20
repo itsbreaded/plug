@@ -272,3 +272,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-266 | 2026-12-19 | Clarify [Follow background](experience.md#settings) across Plain, gradients, images and theme changes. Refine D-199 so theme selection stays available without usable artwork. | Owner |
 | D-267 | 2026-12-19 | Add saturation to both [advanced color groups](experience.md#themes-and-look) and condense Background and Accent controls. Extend D-263 to all six sliders. | Owner |
 | D-268 | 2026-12-19 | Rename the Plain [terminal background choice](experience.md#settings) to Follow theme. | Owner |
+| D-269 | 2026-12-19 | Sparkle when [Follow background](experience.md#settings) is available. Keep the locked switch clickable to point out Gradient and Image. | Owner |
