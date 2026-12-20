@@ -480,7 +480,7 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 @keyframes plug-pulse { 0%,100% { opacity:.55; } 50% { opacity:1; } }
 .plug-sidebar-top { display:flex; align-items:center; gap:4px; height:38px; min-height:38px; padding:4px 5px; -webkit-app-region:no-drag; }
 .plug-sidebar-top button { -webkit-app-region:no-drag; }
-.plug-search-bar { display:flex; align-items:center; flex:1; min-width:0; box-sizing:border-box; height:30px; padding-right:2px; border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-background); }
+.plug-search-bar { display:flex; align-items:center; flex:1; min-width:0; box-sizing:border-box; height:30px; padding:1px 3px 1px 1px; border-radius:7px; background:color-mix(in srgb,var(--plug-background) 65%,transparent); }
 .plug-search-bar .plug-icon-btn { flex:none; }
 .plug-icon-btn.plug-app-update { color:var(--plug-accent); }
 .plug-search-trigger { flex:1; min-width:0; display:flex; align-items:center; gap:6px; height:100%; padding:0 8px; border-radius:7px; border:0; background:transparent; color:var(--plug-dim); cursor:pointer; font-size:11px; text-align:left; }

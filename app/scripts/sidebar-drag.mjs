@@ -29,6 +29,10 @@ try {
   await ev(`window.plugTest.setWindowSize(${win},800)`);
   await cdp.waitFor(`innerWidth===${win}`);
   assert.deepEqual(await ev('[...document.querySelectorAll(".plug-search-bar button")].map(button => button.title.split(" (")[0])'), ['Search', 'Files & Git', 'Settings']);
+  assert.ok(await ev(`(() => {
+    const bar = getComputedStyle(sb.querySelector('.plug-search-bar'));
+    return bar.borderTopWidth === '0px' && bar.opacity === '1' && bar.backgroundColor.includes('0.65');
+  })()`));
   await drag(95);
   await cdp.waitFor('sb.classList.contains("collapsed") && sb.getBoundingClientRect().width===44');
   assert.ok((await ev('transitions.pop()')) > 44);
@@ -49,6 +53,10 @@ try {
   await cdp.key(key,key,key==='ArrowLeft'?37:39);
   await cdp.waitFor(`document.activeElement?.getAttribute('aria-valuenow')==='${target}' && sb.getBoundingClientRect().width===${target}`);
  }
+ await ev("sb.querySelector('.plug-search-trigger').focus()");
+ assert.ok(await ev("document.activeElement.matches('.plug-search-trigger:focus-visible') && getComputedStyle(document.activeElement).outlineStyle==='solid'"));
+ await cdp.key('Enter','Enter',13,{text:'\r'});
+ await cdp.waitFor("!!document.querySelector('.plug-palette-input')");
  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
  assert.equal(await ev('getComputedStyle(sb).transitionDuration'),'0s');
 } finally {
