@@ -41,6 +41,7 @@ The Electron implementation lives in `app/`. See the [product spec](specs/README
 ### Specification first
 
 - Specs are the source of truth. A behavior change updates the relevant spec **in the same change** as the code.
+- Follow the [spec-writing guidance](specs/README.md#where-changes-belong). Include applicable project guidelines and explicitly require the shared UI library and style guide for bundled UI.
 - Decisions made by the owner go into `specs/decisions.md` (`D-nnn`; immutable once accepted — supersede with a new entry, never rewrite history). Unresolved product choices stay in `specs/open-questions.md` (`OQ-nnn`) with a proposed default.
 - Resolve engineering questions from evidence and record the rationale. For a mixed question, separate the product choice from its implementation. Never treat a proposed product default as approval.
 - Distinguish facts from proposals. Specs mark accepted rules **Accepted** and recommendations **Proposed**.

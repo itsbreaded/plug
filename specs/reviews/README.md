@@ -14,6 +14,7 @@ Review passes by another agent (or a human) after the initial specs and after ma
 
 1. Read [AGENTS.md](../../AGENTS.md), then every file under [specs/](../README.md).
 2. Check, at minimum:
+   - **UI requirements:** verify that feature specs reference applicable project guidelines and that bundled UI specs require the shared UI library and style guide under the [spec-writing guidance](../README.md#where-changes-belong).
    - **Accuracy:** every accepted decision is captured faithfully in `decisions.md` and in the specs that depend on it; no owner statement was dropped or changed.
    - **Consistency:** specs do not contradict each other or AGENTS.md; IDs referenced (`D-…`, `OQ-…`) exist and are used consistently; no duplicated normative rule with a second home.
    - **Boundary:** the kernel/mod split follows the accepted rules and the mechanism-vs-policy rule; proposed items are marked Proposed; nothing in the kernel charter knows what a Space, Layout or Session is.
