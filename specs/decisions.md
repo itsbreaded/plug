@@ -310,3 +310,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-304 | 2026-12-19 | Show the active folder at the top of [Explorer](README.md#files--git-refresh) with Refresh and Collapse All. Omit dedicated file and folder creation buttons. | Owner |
 | D-305 | 2026-12-19 | Share the [sidebar resize behavior](README.md#shared-bundled-ui-and-files--git) between the main window and Files & Git, including animation, threshold and size limits. Supersedes D-303 for sizing. | Owner |
 | D-306 | 2026-12-19 | Keep the [changed-file navigation](README.md#reviewing-agent-work-in-files--git) stationary across file changes. Reveal files selected outside the list by expanding their parent folders and scrolling them into view. | Owner |
+| D-307 | 2026-12-20 | Let the [Files & Git theme background](README.md#shared-bundled-ui-and-files--git) show through Monaco source editors, diff views and gutters. | Owner |

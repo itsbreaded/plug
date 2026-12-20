@@ -104,6 +104,12 @@ ${sidebarCss}
 .plug-shell > .plug-terminal-backdrop { z-index:-1; }
 .plug-shell:has(> .plug-terminal-backdrop) :is(.plug-sidebar,.plug-topbar) { background:color-mix(in srgb,var(--plug-chrome) 24%,transparent); }
 .plug-shell:has(> .plug-terminal-backdrop) .plug-work-body { background:transparent; }
+.plug-shell:has(> .plug-terminal-backdrop) :is(.plug-dock,.plug-plugin-tab-view):has([data-plug-backdrop]) {
+  background:transparent;
+  --plug-panel-chrome:color-mix(in srgb,var(--plug-chrome) 24%,transparent);
+}
+/* Keep covered terminals mounted and measured without painting through an expanded tool. */
+.plug-shell:has(> .plug-terminal-backdrop) .plug-work-content[inert] { opacity:0; }
 .plug-shell:has(> .plug-terminal-backdrop) .plug-workspace :is(.plug-pane,.terminal-surface),
 .plug-workspace:has(> .plug-terminal-backdrop) :is(.plug-pane,.terminal-surface) { background:transparent !important; }
 .plug-workspace { position:relative; flex:1; min-height:0; min-width:0; display:flex; padding:0; gap:0; }

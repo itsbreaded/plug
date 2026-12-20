@@ -293,18 +293,28 @@ try {
     const line = pane.getVisibleRanges()[0].startLineNumber + 2;
     pane.setSelection({ startLineNumber:line, startColumn:1, endLineNumber:line, endColumn:3 });
     window.reviewState = () => [pane.getDomNode().isConnected, pane.getScrollTop(), pane.getSelection().toString()];
-    window.reviewBackground = () => getComputedStyle(pane.getDomNode().querySelector('.monaco-editor-background')).backgroundColor;
+    window.reviewStickyColor = () => getComputedStyle(pane.getDomNode()).getPropertyValue('--vscode-editorStickyScroll-background');
+    window.clearDiff = () => [view.getOriginalEditor(), pane].every(editor =>
+      ['.monaco-editor-background', '.margin'].every(selector =>
+        getComputedStyle(editor.getDomNode().querySelector(selector)).backgroundColor === 'rgba(0, 0, 0, 0)'));
   })()`);
   await sleep(150);
   const review = await cdp.evaluate('reviewState()');
   assert.ok(review[0] && review[1] > 0);
-  const previousColor = await cdp.evaluate('reviewBackground()');
+  assert.ok(await cdp.evaluate('clearDiff()'));
+  await cdp.evaluate("__plug.kernel.getApi().setSettings({terminalBackgrounds:{all:{kind:'image',path:'bundled:orbital-dawn.jpg',fit:'app',opacity:.48}}})");
+  await wait("document.querySelector('.plug-shell > .plug-terminal-backdrop') && clearDiff()");
+  await cdp.screenshot(join(run.screensDir, 'review-background.png'));
+  await cdp.evaluate('__plug.kernel.getApi().setSettings({terminalBackgrounds:{}})');
+  await wait("!document.querySelector('.plug-shell > .plug-terminal-backdrop')");
+  const previousColor = await cdp.evaluate('reviewStickyColor()');
   await cdp.evaluate('__plug.kernel.getApi().previewThemeHue(105)');
-  await wait('reviewBackground()!==' + JSON.stringify(previousColor));
+  await wait('reviewStickyColor()!==' + JSON.stringify(previousColor));
   assert.deepEqual(await cdp.evaluate('reviewState()'), review);
   await cdp.evaluate('__plug.kernel.getApi().previewThemeHue(0)');
-  await wait('reviewBackground()===' + JSON.stringify(previousColor));
+  await wait('reviewStickyColor()===' + JSON.stringify(previousColor));
   assert.deepEqual(await cdp.evaluate('reviewState()'), review);
+  assert.ok(await cdp.evaluate('clearDiff()'));
   await click('diff-next');
   await wait(diff + "?.textContent.includes('line399')");
   await click('diff-previous');

@@ -645,6 +645,8 @@ Missing assets identify the requested package file when the module loader can at
 
 ### Detached views
 
+In the default Layout, add `data-plug-backdrop` to a panel inside the right dock or workspace tab to let **Span app** artwork show through. Use `var(--plug-panel-chrome, var(--plug-chrome))` for the panel background.
+
 With **Span app → Include detached windows** on, Plug paints the image behind the title bar and your view. For a translucent outer panel, use `background: var(--plug-detached-chrome, var(--plug-chrome))`. Keep any content that needs a solid surface opaque.
 
 Use `ctx.useDetachedWindow({ title, width, height, onNativeClose })` in a React panel. It owns one window per hook. Calling `open()` again reveals and focuses the existing window. Use `setVisible(false)` to hide it and `setVisible(true)` to restore it. The hook reports `visible` as false while hidden or minimized. The hook clears `child` on close and closes the window on unmount. In `onNativeClose`, choose whether to reveal the dock or keep the panel hidden. Calling `close()` yourself skips that callback.

@@ -236,6 +236,16 @@ try {
   await wait("detachedArt()?.style.backgroundImage.includes('blob:')");
   assert.equal(await ev("detachedArt().style.backgroundImage===q('.plug-shell > .plug-terminal-backdrop').style.backgroundImage"),true);
   await capture(child,'art-detached',680);
+  await ev(`window.clearCanvas = host => {
+    const nodes = host?.shadowRoot?.querySelectorAll('.monaco-editor, .monaco-editor-background, .margin');
+    return nodes?.length >= 3 && [...nodes].every(node =>
+      node.ownerDocument.defaultView.getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)');
+  }`);
+  await ev("f('table-Source',guest.document).click()");
+  await wait("clearCanvas(f('git-file-source',guest.document))");
+  await capture(child,'art-detached-source',680);
+  await ev("f('table-Table',guest.document).click()");
+  await wait(guestFilter);
   await ev("api.openOverlay(null)");
   await ev("setArt('app',.25,'bundled:cedar-mist.jpg')");
   await wait("detachedArt()?.style.opacity==='0.25' && detachedArt().style.backgroundImage===q('.plug-shell > .plug-terminal-backdrop')?.style.backgroundImage");
@@ -258,7 +268,7 @@ try {
   await child.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
   await wait("guest.getComputedStyle(" + grip + ", '::after').backgroundColor==='rgb(170, 102, 136)'");
   await ev('api.previewThemeHue(90)');
-  await wait('styleOf(' + guestFilter + ").at(-1)!=='rgb(238, 170, 255)'");
+  await wait(guestFilter + ' && styleOf(' + guestFilter + ").at(-1)!=='rgb(238, 170, 255)'");
   await checkBorders();
   console.log('PASS detached drag and live hue');
   child.close();
@@ -278,15 +288,31 @@ try {
     view.setSelection(new engine.Range(80,1,80,6));
     view.revealLineInCenter(80);
     window.snapshot=()=>[view.getModel().getLineContent(80),view.getSelection().toString(),view.getScrollTop()];
-    window.canvasColor=()=>getComputedStyle(f('git-file-source').shadowRoot.querySelector('.monaco-editor-background')).backgroundColor;
+    window.stickyColor=()=>getComputedStyle(view.getDomNode()).getPropertyValue('--vscode-editorStickyScroll-background').trim();
   })()`);
   const draft = await ev('snapshot()');
   assert.ok(draft[0].startsWith('Draft') && draft[2] > 0);
-  await wait("canvasColor()==='rgb(34, 17, 51)'");
+  await wait("clearCanvas(f('git-file-source'))");
+  const sticky = await ev('stickyColor()');
+  assert.equal(await ev(`(() => {
+    const probe = document.createElement('canvas').getContext('2d');
+    probe.fillStyle = stickyColor();
+    return probe.fillStyle;
+  })()`), '#221133');
+  await ev("setArt('app')");
+  await wait("q('.plug-shell > .plug-terminal-backdrop') && getComputedStyle(f('git-file-source').closest('.plug-dock')).backgroundColor==='rgba(0, 0, 0, 0)'");
+  await capture(cdp,'art-docked-source',1280);
+  await capture(cdp,'art-overlay-source',680);
+  await wait("getComputedStyle(q('.plug-work-content')).opacity==='0'");
+  await size(cdp,1280);
+  await ev("api.setSettings({terminalBackgrounds:{}})");
+  await wait("!q('.plug-shell > .plug-terminal-backdrop')");
+  await wait('snapshot()[2] === ' + draft[2]);
   await theme('ansi');
   assert.deepEqual(await ev('snapshot()'),draft);
   await ev('api.previewThemeHue(140)');
-  await wait("canvasColor()!=='rgb(34, 17, 51)'");
+  await wait('stickyColor()!==' + JSON.stringify(sticky));
+  assert.ok(await ev("clearCanvas(f('git-file-source'))"));
   assert.deepEqual(await ev('snapshot()'),draft);
   await theme('light');
   await wait("f('git-file-source').shadowRoot.querySelector('.monaco-editor.vs')");

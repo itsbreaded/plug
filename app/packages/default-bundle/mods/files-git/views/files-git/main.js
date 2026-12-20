@@ -1143,6 +1143,7 @@ export default function create(plugBindings) {
           'div',
           {
             'data-files-id': 'files-git',
+            'data-plug-backdrop': '',
             tabIndex: -1,
             onMouseDown: UI.bind((event, cx) => this.popupPress(event, cx), 'left'),
             // Capture before Monaco handles the chord so a diff searches both sides.
@@ -1158,7 +1159,7 @@ export default function create(plugBindings) {
               minWidth: 0,
               position: 'relative',
               overflow: 'hidden',
-              background: `var(--plug-detached-chrome, ${palette.chrome})`,
+              background: `var(--plug-panel-chrome, var(--plug-detached-chrome, ${palette.chrome}))`,
               color: palette.foreground,
               fontSize: 12,
             },

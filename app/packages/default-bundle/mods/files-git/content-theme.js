@@ -36,7 +36,9 @@ export function editorTheme(element) {
   return {
     base: lightSurface(element) ? 'vs' : 'vs-dark', inherit: true, rules: [],
     colors: {
-      'editor.background': background, 'editor.foreground': foreground, 'editorGutter.background': background,
+      'editor.background': '#00000000', 'editor.foreground': foreground, 'editorGutter.background': '#00000000',
+      // Pinned lines must cover the scrolling text underneath them.
+      'editorStickyScroll.background': background, 'editorStickyScrollGutter.background': background,
       'editorLineNumber.foreground': muted, 'editorLineNumber.activeForeground': foreground,
       'editorCursor.foreground': accent, 'focusBorder': accent, 'editor.lineHighlightBackground': hover,
       'editor.selectionBackground': selected, 'editor.inactiveSelectionBackground': tint(accent,'33'),
