@@ -132,6 +132,18 @@ try {
   await resize(972, 742);
   await shot('machines');
   await shot('tickets', '.plug-sidebar-panel.spaces');
+  // Show the same remote pane with artwork and a palette sampled from it.
+  await resize(1400, 740);
+  const path = fileURLToPath(new URL('../../../../docs/screenshots/moonrise.png', import.meta.url));
+  await ev('api.setSettings(' + JSON.stringify({
+    terminalBackgrounds: { all: { kind: 'image', path, fit: 'cover', opacity: 0.46 } },
+    followTerminalBackground: true,
+  }) + ')');
+  await wait("api.getState().followingBackground && !!q('.plug-terminal-backdrop')");
+  await shot('moonlight');
+  await ev("api.setSettings({terminalBackgrounds:{},followTerminalBackground:false})");
+  await wait("!api.getState().followingBackground && !q('.plug-terminal-backdrop')");
+
   await resize(1290, 768);
   await focus();
   await wait("document.querySelectorAll('.plug-pane-header').length===3");
@@ -158,6 +170,46 @@ try {
     await ev(`q('${selector} h3 button.plug-btn').click()`);
     await wait("!!q('[data-plugin-id=jira]')");
   }
+  await ev("api.openOverlay('settings:appearance')");
+  await wait("!!q('.plug-theme-adjustments summary')");
+  await ev("q('.plug-theme-adjustments summary').click(); q('#plug-theme-advanced').click()");
+  await wait("!!q('#plug-backgroundHue')");
+  await sleep(500);
+  const clip = await ev(`(() => {
+    const {x,y,width,height,bottom}=q('.plug-appearance .plug-appearance-group').getBoundingClientRect();
+    if (bottom > q('.plug-settings-content').getBoundingClientRect().bottom) throw Error('Clipped theme controls');
+    return {x,y,width,height,scale:0.5};
+  })()`);
+  let index = 0;
+  async function frame(count = 1) {
+    await ev('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+    const { data } = await cdp.send('Page.captureScreenshot', { format:'png', fromSurface:true, clip });
+    while (count--) writeFileSync(join(run.screensDir, 'frame-' + index++ + '.png'), Buffer.from(data, 'base64'));
+  }
+  await frame(9);
+  for (const [axis, end, steps] of [
+    ['backgroundHue', 74, 12], ['backgroundSaturation', 38, 7], ['backgroundBrightness', 14, 6],
+    ['accentHue', 184, 20], ['accentSaturation', -22, 5], ['accentBrightness', 10, 5],
+  ]) {
+    for (let i = 1; i <= steps; i++) {
+      const value = Math.round(end * i / steps);
+      await ev(`(() => {
+        const slider=q('#plug-${axis}');
+        slider.value=${value};
+        slider.dispatchEvent(new Event('input',{bubbles:true}));
+        return true;
+      })()`);
+      await wait('api.getState().themeAdjustments.' + axis + '===' + value);
+      await frame(i === steps ? 4 : 1);
+    }
+  }
+  await frame(16);
+  await ev("q('.plug-hue-reset-all').click()");
+  await wait("q('.plug-hue-reset-all').disabled");
+  await frame(5);
+  execFileSync('ffmpeg', ['-loglevel','error','-framerate','12','-i','frame-%d.png',
+    '-filter_complex','split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer:bayer_scale=4',
+    '-loop','0','adjustments.gif'], { cwd:run.screensDir, windowsHide:true });
 } catch (error) {
   if (host) await host.cdp.screenshot(join(run.screensDir, 'debug.png')).catch(()=>{});
   throw error;

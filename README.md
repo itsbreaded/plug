@@ -15,7 +15,7 @@
 
 Keep an agent editing code, a test watcher and a development server in the same tab. When another agent needs input, click its row to jump straight to the terminal. Your other sessions keep running.
 
-*These screenshots show Plug running with fictional projects, terminal output, agent activity and Jira responses. Two isolated herdr-core instances on the same computer stand in for SSH hosts.*
+*The screenshots and animation show Plug running with fictional projects, terminal output, agent activity and Jira responses. Two isolated herdr-core instances on the same computer stand in for SSH hosts.*
 
 ## Get started
 
@@ -36,6 +36,26 @@ Plug checks for updates at startup and hourly. Click the update icon beside Sear
 Open Plug and press **Ctrl+Shift+N** to create a Space. Start your preferred shell or coding agent, then press **Ctrl+Shift+E** to split the pane to the right. On Mac, **Command+N** creates a Space, **Command+T** opens a tab and **Command+C/V** copy and paste.
 
 Already using herdr-app desktop? Plug connects to the same live terminals and shares Spaces, tabs and pane arrangements through herdr-core. Closing a shared pane ends its terminal in both clients.
+
+## Make the terminal your own
+
+*This tour shows the [source build](app/README.md). The combined Appearance panel, advanced color controls and pane header backgrounds arrived after v0.1.10.*
+
+Open **Settings → Appearance → Theme & background**. Start with a theme, then choose **Follow theme** for a solid terminal background, **Gradient** for a two-color blend, or **Image** for a local PNG or JPEG.
+
+![Plug showing a request trace over a moonlit mountain landscape that extends behind the pane header](docs/screenshots/moonlight.png)
+
+To try this look, save the [generated moonrise wallpaper](docs/screenshots/moonrise.png), choose **Image**, set **Fit** to **Cover** and **Opacity** to **46%**, then turn on **Match background**. Plug picks colors from the artwork. Turn matching off to bring back your previous theme while keeping the image.
+
+### Tune the background and accent separately
+
+Expand **Theme adjustments**. **Simple** shifts both hues together and keeps status colors intact. **Advanced** gives the background and accent their own hue, saturation and brightness controls. Watch Graphite Dark turn plum, then follow the blue highlights as they shift to gold.
+
+<p align="center">
+  <img src="docs/screenshots/adjustments.gif" width="711" alt="Six sliders change Graphite Dark to a plum background with gold accents, then Reset all restores the original colors">
+</p>
+
+Plug remembers adjustments for each theme. Matched backgrounds share a separate set. Reset one slider with its arrow, or use **Reset all** to clear the six advanced values and keep your Simple hue.
 
 ## Switch machines without leaving the workspace
 
@@ -69,6 +89,8 @@ Plug uses a Ghostty-based terminal renderer with Kitty graphics support. Zoom a 
 | Move between panes | Alt+H, J, K or L |
 | Toggle pane zoom | Ctrl+Shift+Z |
 
+In the source build, **Ctrl+Home** jumps to the oldest line in terminal history. To make pane changes easier to spot, choose an effect under **Appearance → Pane focus**. The preview replays every two seconds while visible, or you can click either sample pane to try it immediately.
+
 ## Four plugins come with Plug
 
 Open **Settings → Plugins** to enable, reload or disable each plugin independently. Use the gear to change its settings or the information button to see what it does. Jira is off by default.
@@ -82,6 +104,8 @@ Open **Files & Git** from the sidebar to browse and edit files, preview Markdown
 See the repository beside the Space and the branch beside the pane’s directory. In the workspace above, `atlas ↑1` is one commit ahead and `relay ↓1` is one behind. Plug reads local tracking information without fetching. Right-click a Space to open or create a worktree for another branch.
 
 <img src="docs/screenshots/git.png" width="722" alt="Files and Git preferences for repository and branch details, worktrees and editing">
+
+In the source build, Files & Git watches local changes and refreshes remote files more often while agents are working. Dock it or open it in a separate window. Plug remembers that choice, the window size and your file list widths across restarts.
 
 ### Jira
 

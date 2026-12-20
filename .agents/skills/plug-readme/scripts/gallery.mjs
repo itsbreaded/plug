@@ -11,7 +11,7 @@ if (run) assert.match(run, /^plug-showcase-[a-z0-9]+-[a-z0-9]+$/);
 const source = run ? join(root, 'app', '.runs', run, 'screens') : gallery;
 const readme = readFileSync(join(root, 'README.md'), 'utf8');
 assert.doesNotMatch(readme, /(?:[A-Z]:[\\/](?!\/)|file:\/\/|~[\\/]|\/(?:home|users)\/|\.runs[\\/]|--git-dir|\\\\\.\\pipe)/i);
-const scenes = ['workspace', 'machines', 'tickets', 'palette', 'plugins', 'git', 'jira', 'recovery'];
+const scenes = ['workspace', 'machines', 'moonlight', 'tickets', 'palette', 'plugins', 'git', 'jira', 'recovery'];
 const files = scenes.map(scene => {
   const file = scene + '.png';
   assert.ok(readme.includes('docs/screenshots/' + file), file + ' is missing from README');
@@ -24,6 +24,13 @@ const files = scenes.map(scene => {
   console.log(file, w, h);
   return { file, data };
 });
+const animation = 'adjustments.gif';
+assert.ok(readme.includes('docs/screenshots/' + animation));
+const gif = readFileSync(join(source, animation));
+assert.equal(gif.subarray(0, 6).toString(), 'GIF89a');
+assert.ok(gif.readUInt16LE(6) >= 680 && gif.readUInt16LE(8) >= 400 && gif.includes('NETSCAPE2.0'));
+files.push({ file: animation, data: gif });
+console.log(animation, gif.length, 'bytes');
 if (run) {
   mkdirSync(gallery, { recursive: true });
   for (const { file, data } of files) writeFileSync(join(gallery, file), data);

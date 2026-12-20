@@ -10,7 +10,7 @@ Work from the repository root. Follow AGENTS.md and [the product brief](../../..
 ## Stage the product
 
 1. Review changes since the last README and gallery commits. Check the latest public release, bundled keys, mods and delivery evidence. Only describe available behavior.
-2. On Windows with Node 26, Git, hc and the app's locked dependencies, run the commands below. Use `npm.cmd --prefix app ci` if dependencies are missing. Avoid the shared development profile.
+2. On Windows with Node 26, Git, hc, FFmpeg on PATH and the app's locked dependencies, run the commands below. Use `npm.cmd --prefix app ci` if dependencies are missing. Avoid the shared development profile.
 
 ```powershell
 npm.cmd --prefix app run build
@@ -21,7 +21,7 @@ node .agents/skills/plug-readme/scripts/capture.mjs
 ```
 
 3. Read the printed screens directory. [capture.mjs](scripts/capture.mjs) uses the project's isolated runner, a verified dedicated core, background Electron, temporary Git repos, real pane commands and [fictional PTY output](scripts/terminal.cjs). Keep display size, theme, fonts and the Windows environment consistent. Wait for the UI and content before capturing. Never attach to personal sessions or use real tokens. Simulate agents and network services.
-4. Inspect each PNG at full size and at README width. Check terminal clarity, clipping, statuses, labels, spacing, loading indicators, notifications and privacy. Verify that each image illustrates its feature. Adjust scenes, selectors or readiness checks and recapture if needed. Keep product chrome authentic. On failure inspect the debug capture locally. Never publish debug files, logs or the whole run directory.
+4. Inspect the slider GIF and each PNG at full size and at README width. Check terminal clarity, clipping, statuses, labels, spacing, loading indicators, notifications and privacy. Verify that each image illustrates its feature. Adjust scenes, selectors or readiness checks and recapture if needed. Keep product chrome authentic. On failure inspect the debug capture locally. Never publish debug files, logs or the whole run directory.
 
 ## Update the page
 
@@ -29,7 +29,7 @@ Use the portable build to verify the shipped plugins. If a fresh install lacks E
 
 Rewrite the root README around the captured workflow. Lead with who Plug helps and a stable download link. Keep installation, dependencies, shortcuts, trust boundaries, examples and the demo disclosure accurate. Use descriptive alt text and relative links. Keep machine-specific paths, private references, identities, personal hosts and credentials out of prose and images. When adding a scene, update the capture script, gallery allowlist and README together.
 
-After visual review substitute the exact successful run ID for RUN_ID. The first command replaces only the listed gallery PNGs. The second checks the gallery without writing.
+After visual review substitute the exact successful run ID for RUN_ID. The first command replaces only the listed gallery PNGs and GIF. The second checks the gallery without writing.
 
 ```powershell
 node .agents/skills/plug-readme/scripts/gallery.mjs RUN_ID
