@@ -516,6 +516,10 @@ export class ModsService {
         const parsed = readJson(full);
         if (!parsed.ok) {
           errors.push({ path: full, message: parsed.error });
+          // A broken save is different from removing the active file. Keep
+          // its identity so the renderer's validation rollback can run.
+          const previous = this.snapshot.themes.find(theme => theme.file === full);
+          if (previous) themes.set(id, { ...previous, url: previous.url.split('?')[0] + '?invalid=' + mtimeTag(full) });
           continue;
         }
         const value = parsed.value;

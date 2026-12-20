@@ -68,6 +68,15 @@ async function runLiveEdit() {
     await waitFor(cdp, `getComputedStyle(document.documentElement).getPropertyValue('--plug-accent').trim() === '#ff5fa2'`, 'theme accent live edit');
     report.steps.themeLiveEdit = { applied: true };
     report.checks.liveEditBundledTheme = true;
+    for (const broken of ['{', '{"ansi":[]}']) {
+      const previous = await cdp.evaluate("window.__plug.getState().mods.revision");
+      fs.writeFileSync(themePath, broken);
+      await waitFor(cdp, "window.__plug.getState().mods.revision > " + previous +
+        " && window.__plug.getState().toasts.some(t => t.title === 'Theme error')", 'broken Theme reported');
+      await waitFor(cdp, "getComputedStyle(document.documentElement).getPropertyValue('--plug-accent').trim() === '#ff5fa2'", 'broken Theme retained');
+      await cdp.evaluate("window.__plug.getState().toasts.forEach(t => window.__plug.kernel.dismissToast(t.id))");
+    }
+    report.checks.brokenThemeKeepsColors = true;
     fs.writeFileSync(themePath, originalTheme);
     await waitFor(cdp, `getComputedStyle(document.documentElement).getPropertyValue('--plug-accent').trim() === '#58a6ff'`, 'theme accent restored');
 
