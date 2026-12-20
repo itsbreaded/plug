@@ -244,6 +244,35 @@ try {
     await wait("panel().querySelector('select[aria-label=Frequency]')");
     await ev(`{
       const el=panel().querySelector('select[aria-label=Frequency]');
+      el.value='Once'; el.dispatchEvent(new Event('change',{bubbles:true}));
+      window.onceTime=ms=>{
+        const date=new Date(Date.now()+ms);
+        fill('Run at',new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,19));
+      };
+    }`);
+    await wait("panel().querySelector('input[type=datetime-local]')");
+    await ev("onceTime(-60000)");
+    await wait("btn('Create job').disabled && btn('Preview').disabled && panel().innerText.includes('future run time')");
+    for (const width of [1280,680]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
+      await ev("panel().querySelector('input[type=datetime-local]').scrollIntoView({block:'nearest'})");
+      await cdp.screenshot(join(run.screensDir,'past-once-'+width+'.png'));
+    }
+    await click('JSON');
+    await wait("btn('Create job').disabled && panel().innerText.includes('future run time')");
+    await click('Form');
+    await wait("panel().querySelector('input[type=datetime-local]')");
+    await ev("fill('Run at','')");
+    await wait("btn('Create job').disabled && panel().innerText.includes('valid date')");
+    await ev("onceTime(3000)");
+    await wait("!btn('Create job').disabled");
+    await wait("btn('Create job').disabled && panel().innerText.includes('future run time')");
+    assert.equal(cli('list').jobs.length,0);
+    await ev("onceTime(3600000)");
+    await click('Preview');
+    await wait("panel().querySelector('.sc-preview')");
+    await ev(`{
+      const el=panel().querySelector('select[aria-label=Frequency]');
       el.value='Weekly'; el.dispatchEvent(new Event('change',{bubbles:true}));
     }`);
     await wait("panel().querySelector('select[aria-label=Day]')");

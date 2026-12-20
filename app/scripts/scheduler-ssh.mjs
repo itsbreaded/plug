@@ -96,9 +96,11 @@ try{
   await sleep(500);
   assert.equal(rpc('status').installation,installation);
   assert.equal(ssh('cat '+home+'/proof'),'ran');
+  assert.throws(()=>rpc('apply',{installation,revision:result.revision,text:JSON.stringify(job)}),/future run time/);
+  const future={at:new Date(Date.now()+3600000).toISOString()};
   const display=ssh('loginctl show-user $(id -u) -p Display --value');
   if (!display || ssh('loginctl show-session $(loginctl show-user $(id -u) -p Display --value) -p Type --value')==='tty') {
-    const desktop={...job,id:'desktop',enabled:false,action:{type:'command',mode:'desktop',program:'/usr/bin/true'}};
+    const desktop={...job,schedule:future,id:'desktop',enabled:false,action:{type:'command',mode:'desktop',program:'/usr/bin/true'}};
     const {revision}=rpc('apply',{installation,revision:'-',text:JSON.stringify(desktop)});
     const launch=rpc('run',{installation,id:'desktop',revision,requestId:'headless'});
     let check;
@@ -181,7 +183,7 @@ try{
     console.log(await host.cdp.evaluate('document.body.innerText.slice(-700)'));
     throw e;
   }finally{await host.close();}
-  const renamed={...job,id:'SSH résumé'};
+  const renamed={...job,schedule:future,id:'SSH résumé'};
   const update=rpc('apply',{installation,from:job.id,revision:result.revision,text:JSON.stringify(renamed)});
   assert.equal(update.id,renamed.id);
   assert.match(rpc('logs',{installation,id:record.id}).text,/success/);

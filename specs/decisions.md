@@ -339,3 +339,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-333 | 2026-12-20 | Use the display name as the [Scheduler job ID](README.md#authoring-and-schedule-semantics) and detect clashes. Do not generate GUIDs for job names. | Owner |
 | D-334 | 2026-12-20 | Scheduler has no shipped legacy job format. Use one [display name](README.md#authoring-and-schedule-semantics) without a separate name field or migration. | Owner |
 | D-335 | 2026-12-20 | Keep one [log file per Scheduler job](README.md#runs-and-herdr) across executions. Preserve run-specific output in history. | Owner |
+| D-336 | 2026-12-20 | Reject [Once schedules](README.md#authoring-and-schedule-semantics) without a valid future run time, including drafts that expire before saving. | Owner |

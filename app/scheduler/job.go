@@ -140,6 +140,17 @@ func (s *Schedule) parse() error {
 	}
 	return err
 }
+
+// Check on submission, never on read. A fired or missed Once job must
+// remain available for history, catch-up, manual runs and rescheduling.
+func (s Schedule) nextForSave(now time.Time) (time.Time, error) {
+	next := s.next(now)
+	if s.At != "" && next.IsZero() {
+		return next, errors.New("Once requires a future run time on the target machine. Choose a later date and time.")
+	}
+	return next, nil
+}
+
 func (s Schedule) next(after time.Time) time.Time {
 	if s.parsed != nil {
 		t := s.parsed.Next(after).In(s.location)

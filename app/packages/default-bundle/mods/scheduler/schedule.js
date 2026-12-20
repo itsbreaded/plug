@@ -4,8 +4,33 @@ import { days, preset } from './client.js';
 const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const zones = ['UTC', ...Intl.supportedValuesOf('timeZone')];
 function localDate(value) {
+  if (typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(value)) return value;
   const d = new Date(value);
   return isNaN(d) ? '' : new Date(+d - d.getTimezoneOffset()*60000).toISOString().slice(0,19);
+}
+
+// Keep a nonexistent local time visible for correction. Date otherwise
+// silently rolls a spring-forward gap into the following hour.
+function onceValue(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (!Number.isFinite(+date) || localDate(date).slice(0,value.length) !== value) return value;
+  return date.toISOString();
+}
+
+export function useOnceIssue(React, schedule) {
+  const at = schedule?.at;
+  const instant = typeof at === 'string' ? Date.parse(at) : NaN;
+  const [tick, refresh] = React.useReducer(n => n+1,0);
+  React.useEffect(() => {
+    if (!Number.isFinite(instant) || instant <= Date.now()) return;
+    const timer = setTimeout(refresh, Math.min(instant-Date.now()+1, 2147483647));
+    return () => clearTimeout(timer);
+  },[instant,tick]);
+  if (at === undefined) return '';
+  if (!Number.isFinite(instant) || !/(Z|[+-]\d\d:\d\d)$/.test(at))
+    return 'Choose a valid date and time for Once. Check for a daylight saving gap.';
+  return instant <= Date.now() ? 'Once requires a future run time. Choose a later date and time.' : '';
 }
 
 export function Schedule({ ctx, job, change, edit, toggle }) {
@@ -36,8 +61,8 @@ export function Schedule({ ctx, job, change, edit, toggle }) {
     </div>
     ${['Once','Interval'].includes(kind) ? html`<label className="sc-field">
       ${kind === 'Once' ? 'Run at' : 'Start'} · ${local}
-      <${Field} type="datetime-local" step="1" value=${localDate(s[point])}
-        onChange=${e => patch({ [point]:e.target.value ? new Date(e.target.value).toISOString() : '' })} />
+      <${Field} type="datetime-local" aria-label=${kind === 'Once' ? 'Run at' : 'Start'} step="1" value=${localDate(s[point])}
+        onChange=${e => patch({ [point]:kind === 'Once' ? onceValue(e.target.value) : e.target.value ? new Date(e.target.value).toISOString() : '' })} />
     </label>` : html`<label className="sc-field">Time zone
       <${Field} list="sc-zones" value=${s.zone || ''} onChange=${e => patch({ zone:e.target.value })} />
       <datalist id="sc-zones">${zones.map(zone => html`<option key=${zone} value=${zone} />`)}</datalist>

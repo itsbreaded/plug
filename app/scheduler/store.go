@@ -266,6 +266,18 @@ func (s Store) apply(st *State, q Request) (M, error) {
 		b, _ := json.MarshalIndent(j, "", "  ")
 		q.Text = string(b)
 	}
+	// Use the validated occurrence for the cursor even if it falls due
+	// during the atomic file write.
+	var next time.Time
+	if q.Command != "pause" {
+		first, err := j.Schedule.nextForSave(time.Now())
+		if err != nil {
+			return nil, err
+		}
+		if j.Enabled {
+			next = first
+		}
+	}
 	b := []byte(q.Text)
 	if j.ID != q.ID {
 		e = s.renameJob(st, d, j.ID, b)
@@ -279,10 +291,6 @@ func (s Store) apply(st *State, q Request) (M, error) {
 		return nil, e
 	}
 	rev := digest(b)
-	next := time.Time{}
-	if j.Enabled {
-		next = j.Schedule.next(time.Now())
-	}
 	st.Cursors[q.ID] = Cursor{rev, next}
 	return M{"id": q.ID, "revision": rev, "next": next}, nil
 }

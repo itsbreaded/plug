@@ -286,3 +286,46 @@ func TestRecovery(t *testing.T) {
 		}
 	}
 }
+
+func TestOnceMustStillBeFuture(t *testing.T) {
+	s := Store{t.TempDir()}
+	stop := start(t, s)
+	defer stop()
+	j := testJob(t, s.root)
+	j.Enabled = false
+	when := time.Now().Add(-time.Minute).UTC()
+	j.Schedule.At = when.Format(time.RFC3339Nano)
+	check(t, j.Schedule.parse())
+	if _, err := j.Schedule.nextForSave(when); err == nil {
+		t.Fatal("accepted exact deadline")
+	}
+	if next, e := j.Schedule.nextForSave(when.Add(-1)); e != nil || !next.Equal(when) {
+		t.Fatal(next, e)
+	}
+	past := asJSON(t, j)
+	reject := func(q Request) {
+		t.Helper()
+		if _, err := s.dispatch(q, false); err == nil || !strings.Contains(err.Error(), "future run time") {
+			t.Fatalf("%s: %v", q.Command, err)
+		}
+	}
+	for _, cmd := range []string{"validate", "preview", "apply"} {
+		reject(Request{Command: cmd, Revision: "-", Text: past})
+	}
+	if s.read(j.ID).Revision != "-" {
+		t.Fatal("created expired job")
+	}
+	j.Schedule.At = time.Now().Add(time.Hour).Format(time.RFC3339Nano)
+	rev := request(t, s, Request{Command: "apply", Revision: "-", Text: asJSON(t, j)})["revision"].(string)
+	reject(Request{Command: "apply", Revision: rev, Text: past})
+	if s.read(j.ID).Revision != rev {
+		t.Fatal("overwrote the original")
+	}
+	check(t, atomic(s.path("jobs", j.ID+".json"), []byte(past)))
+	d := s.read(j.ID)
+	if d.Job == nil {
+		t.Fatal("expired definition no longer readable")
+	}
+	reject(Request{Command: "resume", ID: j.ID, Revision: d.Revision})
+	request(t, s, Request{Command: "remove", ID: j.ID, Revision: d.Revision})
+}

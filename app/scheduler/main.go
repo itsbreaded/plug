@@ -187,14 +187,21 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			return nil, e
 		}
 		if q.Command == "validate" {
+			if _, err := j.Schedule.nextForSave(time.Now()); err != nil {
+				return nil, err
+			}
 			return M{"id": j.ID, "valid": true}, nil
 		}
 		p, _, e := j.prepare(s.root)
 		if e != nil {
 			return nil, e
 		}
+		first, err := j.Schedule.nextForSave(time.Now())
+		if err != nil {
+			return nil, err
+		}
 		next := []time.Time{}
-		for t := j.Schedule.next(time.Now()); len(next) < 5 && !t.IsZero(); t = j.Schedule.next(t) {
+		for t := first; len(next) < 5 && !t.IsZero(); t = j.Schedule.next(t) {
 			next = append(next, t)
 		}
 		return M{"next": next, "resolved": p + " in " + j.Cwd + " · " + j.Action.PromptFile}, nil

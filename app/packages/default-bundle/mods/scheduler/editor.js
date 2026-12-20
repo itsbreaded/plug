@@ -1,7 +1,7 @@
 import { forms } from './generated/bundled-ui.js';
 import { request, scheduleText, actionText } from './client.js';
 import { PathPicker } from './dialog.js';
-import { Schedule } from './schedule.js';
+import { Schedule, useOnceIssue } from './schedule.js';
 
 const choices = { command:'Command', script:'Script', harness:'AI session' };
 const programs = { codex:'Codex', claude:'Claude Code' };
@@ -39,8 +39,9 @@ export function Editor({ jobs, namedJobs, desktop, ctx, machine, draft, update, 
   const key = value => value?.trim().toLowerCase();
   const clash = !error && key(job.id) && jobs.some(other => other.id !== id &&
     key(other.id) === key(job.id));
-  const problem = clash ? 'A job with this name already exists on this machine. Choose another name.' :
-    !namedJobs && (!id || id !== job?.id) ? 'Start or update Scheduler in Service to use display names as job IDs.' : '';
+  const onceIssue = useOnceIssue(React,job?.schedule);
+  const problem = onceIssue || (clash ? 'A job with this name already exists on this machine. Choose another name.' :
+    !namedJobs && (!id || id !== job?.id) ? 'Start or update Scheduler in Service to use display names as job IDs.' : '');
   const write = value => { cancel(); waiting(false); warn(''); update({ ...draft,text:value,check:null }); };
   const change = patch => write(JSON.stringify({ ...job,...patch },null,2));
   const edit = (label,value,onChange,options,type='text',placeholder) => {
@@ -195,7 +196,7 @@ export function Editor({ jobs, namedJobs, desktop, ctx, machine, draft, update, 
           </details>
           ${toggle('Enable this job',job.enabled,enabled => change({ enabled }))}
         `}
-        ${check && html`<section className="sc-stack sc-preview">
+        ${check && !onceIssue && html`<section className="sc-stack sc-preview">
           <div><h3>${job.id}</h3><p>${scheduleText(job.schedule)}</p>
             <pre>${actionText(a)}</pre><p>${job.cwd}</p></div>
           <div><h4>${job.enabled ? 'Next runs' : 'If enabled'} · your local time</h4>

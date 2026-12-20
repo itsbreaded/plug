@@ -146,6 +146,8 @@ Use the display name as `id` and omit `name`. Quote names with spaces, for examp
 
 All runs append to `logs/<display name>.log` under the scheduler home. Each JSON line includes a timestamp and run ID. Use `scheduler logs RUN_ID` for one run’s output and final reply. Renaming the job moves its log. Retention removes expired entries when the job is idle. Logs can contain sensitive output.
 
+For Once, use an RFC 3339 `schedule.at` timestamp with a UTC offset. The target checks for a future time again on save and resume. If the deadline passed during editing, choose a later time. Use **Run now** for immediate execution.
+
 An agent can write a draft outside the watched directory. For example, save this as `review.json` after changing the working directory to a real checkout.
 
 ```json
