@@ -2110,7 +2110,7 @@ export class WorldService extends EventEmitter {
       return { pasted: 'image-native' };
     }
     if (clip.hasText) {
-      this.sendInput(address, bracketedPaste(clip.text));
+      this.sendInput(address, args.bracketedPaste === true ? bracketedPaste(clip.text) : Buffer.from(clip.text, 'utf8'));
       return { pasted: 'text', length: clip.text.length };
     }
     return { pasted: 'none' };

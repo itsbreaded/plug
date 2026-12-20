@@ -3107,14 +3107,13 @@ export class Kernel {
           }
           break;
         }
-        case 'terminal.paste': {
-          if (!activeAddress) return;
-          await this.bridge.action('terminal.paste', { address: activeAddress });
-          break;
-        }
+        case 'terminal.paste':
         case 'terminal.paste_image': {
           if (!activeAddress) return;
-          await this.bridge.action('terminal.paste_image', { address: activeAddress });
+          await this.bridge.action(name, {
+            address: activeAddress,
+            bracketedPaste: this.manager.acceptsBracketedPaste(activeAddress),
+          });
           break;
         }
         case 'terminal.reattach': {
