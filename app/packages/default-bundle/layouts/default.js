@@ -229,6 +229,14 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
   .plug-art-fields:has(.plug-background-file) { grid-template-columns:minmax(0,1fr) 1fr; }
   .plug-art-fields:has(.plug-background-file) > :last-child { grid-column:1/-1; }
 }
+.plug-wallpapers { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:7px; }
+.plug-wallpaper { position:relative; aspect-ratio:16/9; min-width:0; overflow:hidden; padding:0; cursor:pointer;
+  background:var(--plug-background); border:0; border-radius:6px; box-shadow:0 0 0 1px var(--plug-border); }
+.plug-wallpaper:hover, .plug-wallpaper:focus-visible { outline:2px solid var(--plug-foreground); outline-offset:1px; }
+.plug-wallpaper[aria-pressed=true] { box-shadow:0 0 0 2px var(--plug-accent); }
+.plug-wallpaper[aria-pressed=true]::after { content:'✓'; position:absolute; right:4px; bottom:4px; border-radius:50%;
+  background:var(--plug-accent); color:var(--plug-background); font:bold 12px/17px system-ui; width:17px; }
+@container (max-width:310px) { .plug-wallpapers { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 .plug-background-file { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; height:32px; }
 .plug-field input[type=color] { height:32px; padding:3px; cursor:pointer; }
 .plug-field input[type=range] { accent-color:var(--plug-accent); }
@@ -3333,6 +3341,20 @@ export default function createLayout(api) {
     </div>`;
   }
 
+  const wallpapers = [
+    ['orbital-dawn', 'Orbital Dawn'],
+    ['star-forge', 'Star Forge'],
+    ['emerald-veil', 'Emerald Veil'],
+    ['cedar-mist', 'Cedar Mist'],
+    ['low-tide', 'Low Tide'],
+    ['after-hours', 'After Hours'],
+    ['outpost', 'Outpost'],
+    ['indigo-current', 'Indigo Current'],
+    ['golden-hour', 'Golden Hour'],
+    ['abyss', 'Abyss'],
+  ].map(([id, name]) => ({ name, path:'bundled:' + id + '.jpg',
+    thumbnail:{ kind:'image', path:'bundled:thumbs/' + id + '.jpg', fit:'cover', opacity:1 } }));
+
   function BackgroundSettings({ state, previewFont }) {
     const saved = state.settings.terminalBackgrounds?.all;
     const inherited = state.layoutBackground ?? state.theme.terminalBackground;
@@ -3404,11 +3426,19 @@ export default function createLayout(api) {
       if (next === 'gradient') return setDraft({ kind: next, from: '#7256db', to: '#157a88', opacity: 0.05 });
       setDraft({ kind: 'plain' });
     }
+    const wallpaper = kind === 'image' && wallpapers.find(item => item.path === draft.path);
+    function chooseImage(path) {
+      if (path !== draft.path) {
+        if (draft.path && draft.path === readyPath) drafts.current.image = draft;
+        setReadyPath('');
+      }
+      update({ path });
+    }
     const preview = draft || inherited;
     const pendingImage = kind === 'image' && (!draft.path || draft.path !== readyPath) &&
       (saved?.kind !== 'image' || draft.path !== saved.path);
     const previous = pendingImage && (saved ?? inherited);
-    const hint = pendingImage ? 'Choose a PNG or JPEG up to 32 MB. The current background stays in use until a valid image loads.'
+    const hint = pendingImage ? 'Pick a wallpaper or choose a PNG or JPEG up to 32 MB. The current background stays until the image loads.'
       : state.backgroundSource === 'unavailable' ? 'This image cannot supply colors. Using the selected theme.'
       : kind === 'inherit' ? 'Using the ' + inherited.kind + ' provided by the ' + types.inherit.toLowerCase() + '.' : '';
     return html`<div className="plug-settings-pad plug-art-options">
@@ -3423,24 +3453,24 @@ export default function createLayout(api) {
         </div>
       </div>
       ${hint && html`<div className="plug-hint">${hint}</div>`}
+      ${kind === 'image' && html`<div className="plug-wallpapers" role="group" aria-label="Bundled wallpapers">
+        ${wallpapers.map(item => html`<button type="button" className="plug-wallpaper" key=${item.path}
+          title=${item.name} aria-label=${item.name} aria-pressed=${item === wallpaper}
+          onClick=${() => chooseImage(item.path)}>
+          <${api.TerminalBackdrop} value=${item.thumbnail} />
+        </button>`)}
+      </div>`}
       ${(kind === 'image' || kind === 'gradient') && html`<div className="plug-art-fields">
         ${kind === 'image' ? html`<${React.Fragment}>
-          <div className="plug-field"><span className="plug-label">Local image</span>
+          <div className="plug-field"><span className="plug-label">${wallpaper?.name || 'Custom image'}</span>
             <input hidden type="file" accept=".png,.jpg,.jpeg" id="plug-background-file" onChange=${e => {
               const file = e.target.files[0];
-              if (file) {
-                const path = api.bridge.localFilePath(file);
-                if (path !== draft.path) {
-                  if (draft.path && draft.path === readyPath) drafts.current.image = draft;
-                  setReadyPath('');
-                }
-                update({ path });
-              }
+              if (file) chooseImage(api.bridge.localFilePath(file));
               e.target.value = '';
             }} />
-            <${Button} className="plug-background-file" title=${draft.path}
+            <${Button} className="plug-background-file" title=${wallpaper || !draft.path ? 'Choose a custom PNG or JPEG' : draft.path}
               onClick=${() => document.getElementById('plug-background-file').click()}>
-              ${draft.path.split(/[\\/]/).pop() || 'Choose PNG or JPEG…'}
+              ${!wallpaper && draft.path ? draft.path.split(/[\\/]/).pop() : 'Choose file…'}
             <//>
           </div>
           <label className="plug-field"><span className="plug-label">Fit</span>

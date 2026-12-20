@@ -2,15 +2,16 @@
 import { readdirSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { join } from 'node:path';
-import { launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
+import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 
 const run = prepareRun();
 run.env.PLUG_BACKGROUND_TEST = '1';
 console.log(run.screensDir);
 await startIsolatedCore(run);
+const options = process.argv.includes('--portable') ? { packaged:join(appDir,'dist','Plug-win32-x64','Plug.exe') } : {};
 let host;
 try {
-  host = await launchApp(run);
+  host = await launchApp(run, options);
   const { cdp } = host;
   const surface = "document.querySelector('.terminal-surface')";
   const layer = "document.querySelector('.plug-terminal-wrap > .plug-terminal-backdrop')";
@@ -324,10 +325,46 @@ try {
   await cdp.waitFor("api.getState().theme.accent==="+JSON.stringify(accent));
   assert.equal(await cdp.evaluate(surface + '.dataset.instanceId'),instance);
   await host.close();
-  host = await launchApp(run);
+  host = await launchApp(run, options);
   await host.cdp.waitFor("__plug.kernel.getState().theme.accent==="+JSON.stringify(accent));
   assert.deepEqual(themes(),before);
   await host.cdp.waitFor(layer + "?.style.backgroundImage.includes('blob:')");
+  const gallery = host.cdp;
+  await gallery.evaluate("window.api=__plug.kernel.getApi(); api.openOverlay('settings:appearance')");
+  await gallery.waitFor("document.querySelectorAll('.plug-wallpaper .plug-terminal-backdrop').length===10");
+  assert.equal(await gallery.evaluate("document.querySelectorAll('.plug-wallpaper[aria-pressed=true]').length"),0);
+  const paths = new Set();
+  for (let i=0; i<10; i++) {
+    const button = "document.querySelectorAll('.plug-wallpaper')[" + i + "]";
+    const old = await gallery.evaluate(layer + '.style.backgroundImage');
+    await gallery.evaluate(button + '.click()');
+    await gallery.waitFor("api.getState().backgroundSource==='image' && api.getState().followingBackground && " +
+      layer + "?.style.backgroundImage.includes('blob:') && " + layer + ".style.backgroundImage!==" + JSON.stringify(old));
+    const id = await gallery.evaluate("api.getState().settings.terminalBackgrounds.all.path");
+    assert.match(id, /^bundled:[a-z-]+\.jpg$/);
+    paths.add(id);
+    assert.equal(await gallery.evaluate(button + '.ariaPressed'),'true');
+  }
+  assert.equal(paths.size,10);
+  for (const width of [1280,650,440]) {
+    await gallery.send('Emulation.setDeviceMetricsOverride',{width,height:850,deviceScaleFactor:1,mobile:false});
+    await gallery.evaluate("document.querySelector('.plug-settings-content').scrollTop=0");
+    await sleep(150);
+    assert.ok(await gallery.evaluate("document.querySelector('.plug-wallpapers').scrollWidth<=document.querySelector('.plug-wallpapers').clientWidth"));
+    await gallery.screenshot(join(run.screensDir,'gallery-'+width+'.png'));
+  }
+  const last = await gallery.evaluate('api.getState().settings.terminalBackgrounds.all');
+  await host.close();
+  host = await launchApp(run, options);
+  await host.cdp.waitFor("__plug.kernel.getState().followingBackground && " + layer + "?.style.backgroundImage.includes('blob:')");
+  assert.deepEqual(await host.cdp.evaluate('__plug.kernel.getState().settings.terminalBackgrounds.all'),last);
+  await host.cdp.evaluate("__plug.kernel.getApi().openOverlay('settings:appearance')");
+  await host.cdp.waitFor("document.querySelector('.plug-wallpaper[aria-pressed=true]')?.title==='Abyss'");
+  const pickerDoc = await host.cdp.send('DOM.getDocument');
+  const fileInput = await host.cdp.send('DOM.querySelector',{nodeId:pickerDoc.root.nodeId,selector:'#plug-background-file'});
+  await host.cdp.send('DOM.setFileInputFiles',{nodeId:fileInput.nodeId,files:[path]});
+  await host.cdp.waitFor("__plug.kernel.getState().settings.terminalBackgrounds.all.path===" + JSON.stringify(path));
+  assert.equal(await host.cdp.evaluate("document.querySelectorAll('.plug-wallpaper[aria-pressed=true]').length"),0);
 } finally {
   await host?.close();
   stopIsolatedCore(run);

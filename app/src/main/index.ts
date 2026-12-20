@@ -881,6 +881,9 @@ async function bootstrap(): Promise<void> {
     });
     let settingsRevision = 0;
     ipcMain.handle('plug:background-image', async (_event, file: string) => {
+      // Store portable artwork IDs, resolving them against the current installation.
+      const bundled = typeof file === 'string' && /^bundled:((?:thumbs\/)?[a-z0-9-]+\.jpg)$/.exec(file);
+      if (bundled && bundled[1]) file = path.join(bundledDir, 'backgrounds', bundled[1]);
       if (typeof file !== 'string' || !path.isAbsolute(file) || !/\.(png|jpe?g)$/i.test(file))
         throw new Error('Choose a local PNG or JPEG file');
       const stat = await fs.promises.stat(file);
