@@ -6,7 +6,7 @@ const WORKING_LABELS = { conflicts: "Merge Changes", staged: "Staged Changes", c
 const WORKING_GROUPS = WORKING_GROUP_KEYS.map(group => [group, WORKING_LABELS[group]]);
 
 function newState() {
-  return { mode: "Working Tree", base: "", target: "HEAD", ancestor: true, closed: new Set(),
+  return { mode: "Working Tree", base: "", target: plugBindings.git.WORKING_TREE, ancestor: true, closed: new Set(),
     selection: null, comparison: null, comparisonResolved: null, comparisonError: null, listVisible: true,
     snapshot: null, filesChanged: false,
     history: { commits: [], files: null, commit: null, loading: false, loaded: false, error: null } };

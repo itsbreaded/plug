@@ -311,3 +311,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-305 | 2026-12-19 | Share the [sidebar resize behavior](README.md#shared-bundled-ui-and-files--git) between the main window and Files & Git, including animation, threshold and size limits. Supersedes D-303 for sizing. | Owner |
 | D-306 | 2026-12-19 | Keep the [changed-file navigation](README.md#reviewing-agent-work-in-files--git) stationary across file changes. Reveal files selected outside the list by expanding their parent folders and scrolling them into view. | Owner |
 | D-307 | 2026-12-20 | Let the [Files & Git theme background](README.md#shared-bundled-ui-and-files--git) show through Monaco source editors, diff views and gutters. | Owner |
+| D-308 | 2026-12-20 | Default From to Working Tree in [Files & Git Compare](README.md#branch-operations). This supersedes D-232 for the initial source. Keep HEAD available for committed branch comparisons. | Owner |
