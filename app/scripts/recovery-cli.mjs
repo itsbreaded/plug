@@ -1,14 +1,14 @@
 // Portable CLI + real disposable core. Agent commands only log their arguments.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { appDir, prepareRun, startIsolatedCore, stopIsolatedCore, hcCommand, sleep } from './lib-run.mjs';
 
 const run = prepareRun({prefix:'plug-hook-recovery'});
 console.log(run.runDir);
 const env = run.env;
-const cli = join(appDir,'dist','Plug-win32-x64','bin','plug.exe');
+const cli = resolve(process.argv[2] ?? join(appDir,'dist','Plug-win32-x64','bin','plug.exe'));
 const profile = join(run.workDir, 'Documents');
 const log = join(run.workDir, 'calls.txt');
 for (const name of Object.keys(env)) if (/^(CODEX_HOME|CLAUDE_CONFIG_DIR|HERMES_HOME|HC_TERMINAL_ID|PLUG_RECOVERY)$/i.test(name)) delete env[name];
@@ -29,6 +29,17 @@ function command(args, address, payload, ok = true) {
 }
 function status(id) {
   return JSON.parse(command(['status'])).units.find(row=>row.id===id);
+}
+function codexHook(event, address, payload) {
+  const { hooks } = JSON.parse(fs.readFileSync(status('codex').target, 'utf8'));
+  const entries = hooks[event].flatMap(group => group.hooks)
+    .filter(entry => entry.command.endsWith(' recovery capture codex'));
+  assert.equal(entries.length, 1);
+  const script = Buffer.from(entries[0].command, 'utf16le').toString('base64');
+  return spawnSync('powershell.exe', ['-NoProfile', '-EncodedCommand', script], {
+    env: { ...env, HC_TERMINAL_ID: address }, input: JSON.stringify(payload),
+    encoding: 'utf8', timeout: 15000, windowsHide: true,
+  });
 }
 const agents = JSON.parse(command(['agents']));
 assert.ok(agents.includes('codex') && agents.includes('claude'));
@@ -56,12 +67,20 @@ for (const id of ids) {
   assert.equal(status(id).state,'installed');
 }
 const partial = JSON.parse(fs.readFileSync(stale.target,'utf8'));
-delete partial.hooks.SessionEnd;
+for (const event of ['SessionStart', 'SessionEnd']) {
+  const recovery = partial.hooks[event].flatMap(group => group.hooks)
+    .find(entry => entry.command.endsWith(' recovery capture codex'));
+  recovery.command = '"' + cli + '" recovery capture codex';
+}
 fs.writeFileSync(stale.target,JSON.stringify(partial));
+const failed = codexHook('SessionStart', '', {});
+assert.equal(failed.status, 1);
+assert.match(failed.stderr, /UnexpectedToken/);
 const repair = status('codex');
 assert.equal(repair.state,'partial');
 command(['repair','codex',repair.revision]);
 assert.equal(status('codex').state,'installed');
+assert.deepEqual(JSON.parse(fs.readFileSync(stale.target,'utf8')).hooks.SessionStart[0], original.hooks.SessionStart[0]);
 const loader = status('shell:ps5').target;
 // Core rebuilds the Windows user environment on restart. Redirect the
 // profile explicitly so both CLI invocations use the same disposable files.
@@ -78,8 +97,16 @@ try {
     panes.push(address);
     await until(()=>hc('read',address).includes('PS '));
     const payload = {hook_event_name:'SessionStart',session_id:'session-'+address,cwd:run.workDir};
-    command(['capture',agent],address,payload);
-    if (panes.length===3) command(['capture',agent],address,{...payload,hook_event_name:'SessionEnd',reason:'prompt_input_exit'});
+    if (agent === 'codex') {
+      const captured = codexHook('SessionStart', address, payload);
+      assert.equal(captured.status, 0, captured.stderr);
+      if (panes.length === 3) {
+        const ended = codexHook('SessionEnd', address, { ...payload, hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' });
+        assert.equal(ended.status, 0, ended.stderr);
+      }
+    } else {
+      command(['capture',agent],address,payload);
+    }
   }
   const records = join(env.LOCALAPPDATA,'Plug','SessionRestoration');
   assert.equal(fs.readdirSync(records).length,3);

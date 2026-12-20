@@ -59,15 +59,19 @@ function shellEdit(text) {
 }
 
 function isPlugHook(item, id) {
-  return typeof item.command === 'string' && item.command.endsWith('" recovery capture ' + id) &&
-    /^".*[\\/]plug\.exe" recovery capture /i.test(item.command);
+  const { command } = item;
+  if (typeof command !== 'string') return false;
+  if (id === 'codex' && /^& '(?:[^']|'')*[\\/]plug\.exe' recovery capture codex$/i.test(command)) return true;
+  return command.endsWith('" recovery capture ' + id) && /^".*[\\/]plug\.exe" recovery capture /i.test(command);
 }
 
 function agentEdit(id, data) {
   if (!plain(data)) throw Error('Invalid configuration');
   const hermes = id.startsWith('hermes:');
   const events = hermes ? ['on_session_start','on_session_end'] : ['SessionStart','SessionEnd'];
-  const command = '"' + cli + '" recovery capture ' + id;
+  // Codex evaluates Windows commands in PowerShell, where a quoted path is a string.
+  const executable = id === 'codex' ? "& '" + cli.replaceAll("'", "''") + "'" : '"' + cli + '"';
+  const command = executable + ' recovery capture ' + id;
   let found = false;
   let complete = true;
   const hooks = hermes ? data : data.hooks ?? {};
