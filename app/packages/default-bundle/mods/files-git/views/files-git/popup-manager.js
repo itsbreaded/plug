@@ -23,7 +23,7 @@ const popupManagerMethods = {
       : kind === "repo-menu" ? 240
       : panelWidth ? Math.min(360, Math.max(220, panelWidth - 16)) : 360;
     if (kind === "repo-menu") {
-      const width = Math.min(240, Math.max(180, panelWidth - 16));
+      const width = Math.min(168, Math.max(120, panelWidth - 16));
       const anchor = this.repoMenuAnchor;
       if (!anchor) {
         // Keyboard open (Shift+F10): just below the 28 px strip.
@@ -31,7 +31,7 @@ const popupManagerMethods = {
       }
       const panelHeight = (this.size?.height ?? 0) / (settings().zoom || 1);
       const left = Math.min(Math.max(8, anchor.left + 2), Math.max(8, panelWidth - width - 8));
-      const top = Math.max(8, Math.min(anchor.top + 2, Math.max(8, panelHeight - 140)));
+      const top = Math.max(8, Math.min(anchor.top + 2, Math.max(8, panelHeight - 84)));
       return { left, top, width };
     }
     if (kind === "directory") {

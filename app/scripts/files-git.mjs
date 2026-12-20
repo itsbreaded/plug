@@ -731,7 +731,8 @@ try {
         return [x,y,width,height];
       });
     };
-    window.switchFolder=label=>[...document.querySelectorAll('[data-files-id="repo-strip"] [role=button]')].find(el=>el.textContent===label).click();
+    window.folderChip=label=>[...document.querySelectorAll('[data-files-id="repo-strip"] [role=button]')].find(el=>el.textContent===label);
+    window.switchFolder=label=>folderChip(label).click();
     true`);
     const before = await cdp.evaluate('headerPositions()');
     assert.equal(before[1][0] - (before[0][0] + before[0][2]), 4);
@@ -740,6 +741,20 @@ try {
     await click('bookmark-cancel');
     await wait('!' + select('bookmark-dialog'));
     await cdp.screenshot(join(run.screensDir,'no-git.png'));
+    const rightClick = async target => {
+      const box = await cdp.evaluate(target + '.getBoundingClientRect().toJSON()');
+      for (const type of ['mousePressed','mouseReleased'])
+        await cdp.send('Input.dispatchMouseEvent', { type, x:box.x+8, y:box.y+8, button:'right', clickCount:1 });
+    };
+    const menu = select('panel-repo-menu');
+    await rightClick("folderChip('plain-folder')");
+    await wait(menu + '===document.activeElement');
+    assert.equal(await cdp.evaluate(menu + '.textContent'), 'Close directory');
+    await cdp.screenshot(join(run.screensDir,'directory-menu.png'));
+    await cdp.key('Escape','Escape',27);
+    await wait('!' + menu);
+    await rightClick(select('workspace-directory'));
+    assert.equal(await cdp.evaluate('!!' + menu),false);
     await cdp.evaluate("switchFolder('work')");
     await wait(select('branch-toggle') + "?.textContent.includes('work')");
     assert.deepEqual(await cdp.evaluate('headerPositions()'),before);

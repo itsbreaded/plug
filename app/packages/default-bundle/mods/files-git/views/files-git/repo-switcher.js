@@ -435,10 +435,9 @@ export default function create(plugBindings) {
     openRepoMenu(localPoint, root, cx) {
       if (!root) return;
       if (this.popup) this.closePopup(cx);
-      this.repoMenuRoot = root;
       const zoom = settings().zoom || 1;
       this.repoMenuAnchor = localPoint ? { left: localPoint.x / zoom, top: localPoint.y / zoom } : null;
-      this.popup = { kind: 'repo-menu', anchor: null, close: (task) => task.notify() };
+      this.popup = { kind: 'repo-menu', root, anchor: null, close: (task) => task.notify() };
       cx.timer.after(0, () => {
         if (this.popup?.kind === 'repo-menu') this.repoMenuFocus.focus();
       });
@@ -447,117 +446,43 @@ export default function create(plugBindings) {
 
     renderRepoMenu(palette, placement) {
       const space = this.repoSpaceList();
-      const root = this.repoMenuRoot;
-      if (!root) return null;
-      const active = this.repoActive();
-      const isActive = !!active && rootId(active) === rootId(root);
-      const label = rootLabels(this.repoRoots()).get(rootId(root)) ?? leafName(root.cwd);
+      const root = this.popup.root;
       const reason = this.repoForgetReason(space, root);
-      const hint = `Close ${label}; the folder and its files stay on disk`;
+      const close = (_event, task) => {
+        if (!reason && this.forgetRepo(space, root, task)) this.closePopup(task);
+      };
       return UI.h(
         'div',
         {
           'data-files-id': 'panel-repo-menu',
+          role: 'menu',
+          'aria-label': 'Directory actions',
           tabIndex: -1,
           onKeyDown: UI.bind((event, task) => {
             if (event.key === 'escape') {
               task.stop_propagation();
               this.closePopup(task);
               this.stripFocus.focus();
-            } else if ((event.key === 'enter' || event.key === 'space' || event.key === ' ') && !reason) {
+            } else if (['enter', 'space', ' '].includes(event.key)) {
               task.stop_propagation();
-              if (this.forgetRepo(space, root, task)) this.closePopup(task);
+              if (!event.is_held) close(event, task);
             }
           }),
           onMouseDown: e => e.stopPropagation(),
           onWheel: e => e.stopPropagation(),
           ref: UI.attach(this.repoMenuFocus),
-          style: plugBindings.widgets.pickerStyle(palette, placement),
+          style: { ...plugBindings.widgets.pickerStyle(palette, placement), padding: 3 },
         },
-        UI.h(
-          'div',
-          { style: { display: 'flex', height: 28, paddingInline: 6, gap: 6, alignItems: 'center', minWidth: 0 } },
-          UI.h(
-            'div',
-            {
-              title: cleanLabel(root.cwd),
-              style: {
-                flex: '1 1 0%',
-                minWidth: 0,
-                whiteSpace: 'nowrap',
-                textOverflow: 'ellipsis',
-                overflow: 'hidden',
-                fontSize: 12,
-                color: palette.foreground,
-              },
-            },
-            label,
-          ),
-          isActive
-            ? UI.h('div', { style: { flex: 'none', fontSize: 9.5, color: palette.dim } }, 'Current')
-            : null,
-          !!root.on
-            ? UI.h('div', { style: { flex: 'none', fontSize: 9.5, color: palette.dim } }, cleanLabel(root.on))
-            : null,
-        ),
-        !!reason
-          ? UI.h(
-              'div',
-              {
-                title: reason,
-                style: {
-                  paddingInline: 6,
-                  minWidth: 0,
-                  whiteSpace: 'nowrap',
-                  textOverflow: 'ellipsis',
-                  overflow: 'hidden',
-                  fontSize: 9.5,
-                  color: palette.dim,
-                },
-              },
-              reason,
-            )
-          : null,
-        !reason
-          ? activate(
-              UI.h(
-                'div',
-                {
-                  'data-files-id': 'repo-menu-close',
-                  title: hint,
-                  style: {
-                    width: '100%',
-                    height: 28,
-                    paddingInline: 7,
-                    display: 'flex',
-                    alignItems: 'center',
-                    minWidth: 0,
-                    borderRadius: 4,
-                    cursor: 'pointer',
-                    '--fg-hover-background': 'color-mix(in srgb, var(--plug-danger) 13%, transparent)',
-                  },
-                },
-                UI.h(
-                  'div',
-                  {
-                    style: {
-                      minWidth: 0,
-                      whiteSpace: 'nowrap',
-                      textOverflow: 'ellipsis',
-                      overflow: 'hidden',
-                      fontSize: 12,
-                      color: palette.danger,
-                    },
-                  },
-                  'Close',
-                ),
-              ),
-              `Close ${label}`,
-              (_event, task) => {
-                if (this.forgetRepo(space, root, task)) this.closePopup(task);
-              },
-            )
-          : null,
+        UI.h(UI.Button, {
+          'data-files-id': 'repo-menu-close',
+          role: 'menuitem',
+          variant: 'ghost compact',
+          disabled: !!reason,
+          title: reason || 'Files stay on disk',
+          style: { justifyContent: 'flex-start', paddingInline: 8 },
+          onClick: UI.bind(close),
+        }, 'Close directory'),
+        reason && UI.h('div', { style: { padding: '0 8px 5px', fontSize: 11, color: palette.dim } }, reason),
       );
     },
 
