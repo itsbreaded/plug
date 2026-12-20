@@ -1,4 +1,4 @@
-import { forms } from './generated/bundled-ui.js';
+import { forms, panelIcon } from './generated/bundled-ui.js';
 import { Dialog } from './dialog.js';
 import { Editor } from './editor.js';
 import { Fleet } from './fleet.js';
@@ -179,7 +179,7 @@ function Panel({ ctx, dock }) {
     <style>${style}</style>
     ${!child && html`<div className="sc-row sc-title">
       <strong>Scheduler</strong>
-      ${dock?.setDetached && html`<${Button} variant="small" onClick=${movePanel}>Detach<//>`}
+      ${dock?.setDetached && html`<${Button} variant="small" icon aria-label="Detach" title="Detach Window" onClick=${movePanel}>${panelIcon(React,'detach')}<//>`}
       ${dock && html`<${Button} variant="small" aria-label="Close tool" title="Close tool" onClick=${dock.close}>×<//>`}
     </div>`}
     <header>
@@ -195,7 +195,7 @@ function Panel({ ctx, dock }) {
           <span className="sc-status" data-state=${stale ? 'unknown' : data.state}>${stale ? 'Offline · stale' : data.state || 'Connecting…'}</span>
           ${stale && data.time ? date(data.time) : ' · ' + jobs.length + (jobs.length === 1 ? ' job' : ' jobs')}
         </span>`}
-        ${child && html`<${Button} onClick=${movePanel}>Dock<//>`}
+        ${child && html`<${Button} icon aria-label="Dock" title="Dock Window" onClick=${movePanel}>${panelIcon(React,'dock')}<//>`}
       </div>
       ${!fleet && !activeDraft && data.state !== 'absent' && html`<div className="sc-row sc-nav">
         <${Button} variant="ghost" aria-pressed=${!service && (!!selected || tab !== 'Runs')} onClick=${() => navigate('')}>Jobs<//>

@@ -219,7 +219,7 @@ Follow the [bundled UI rule](README.md#shared-bundled-ui-and-files--git) when ad
 
 **Accepted (D-323).** Follow the [hosted view background contract](../app/MODDING.md#hosted-views) for every new dock and workspace tab. Test plain and **Span app** artwork at narrow and expanded sizes.
 
-**Design recommendation (D-324).** Offer **Detach** and **Dock** for every side dock plugin when the Layout supports it. Follow the [hosted view guidance](../app/MODDING.md#hosted-views) to preserve state and handle unavailable windows.
+**Design recommendation (D-324, D-326).** Recommend **Detach** and **Dock** for every side dock plugin when supported. Offer **Expand** and **Restore** only when extra workspace helps the task, such as comparing files side by side. Skip them for compact forms and lists. Use the shared Files & Git icons from `panelIcon(React, action)` with accessible button labels. See [hosted views](../app/MODDING.md#hosted-views) for preserving state and handling unavailable windows.
 
 ### Choosing values
 

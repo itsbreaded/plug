@@ -126,6 +126,14 @@ it('packages only local UI dependencies for each entry', async () => {
   const minimal = await import('../packages/default-bundle/layouts/minimal/generated/bundled-ui.js');
   const layout = await import('../packages/default-bundle/layouts/default/generated/bundled-ui.js');
   const files = await import('../packages/default-bundle/mods/files-git/generated/bundled-ui.js');
+  const scheduler = await import('../packages/default-bundle/mods/scheduler/generated/bundled-ui.js');
+  for (const action of ['expand','restore','detach','dock']) {
+    const icon = files.panelIcon(React,action);
+    expect(icon.props.children.props.d).toMatch(/^M/);
+    expect(icon.props['aria-hidden']).toBe(true);
+    expect(scheduler.panelIcon(React,action).props.children.props.d).toBe(icon.props.children.props.d);
+    expect(layout.panelIcon(React,action).props.children.props.d).toBe(icon.props.children.props.d);
+  }
   expect(Object.keys(recovery).sort()).toEqual(['formCss', 'forms']);
   expect(recovery.formCss).toBe(jira.formCss);
   expect(Object.keys(jira).sort()).toEqual(['formCss', 'forms']);

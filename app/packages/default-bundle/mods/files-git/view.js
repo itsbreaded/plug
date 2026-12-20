@@ -436,7 +436,6 @@ export function panelIcons(h, cx, asset) {
         'folder.svg': '▰',
         'plus.svg': '+',
         'minus.svg': '−',
-        'zoom.svg': '□',
         'spinner.svg': '…',
         'git-branch.svg': '⑂',
       };

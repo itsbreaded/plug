@@ -1,5 +1,5 @@
 import { notificationCss, notificationPage, notificationSearch } from './default/notifications.js';
-import { forms, formCss, layers, layerCss, menuKey, searchPicker, commandPalette, paletteCss, trackResize, resizeKey, resizableSidebar, sidebarCss } from './default/generated/bundled-ui.js';
+import { panelIcon, forms, formCss, layers, layerCss, menuKey, searchPicker, commandPalette, paletteCss, trackResize, resizeKey, resizableSidebar, sidebarCss } from './default/generated/bundled-ui.js';
 
 export const title = 'Default';
 export const description = 'Baseline Plug shell: Spaces sidebar, tabs, split panes, palette, settings, machines and recovery-friendly terminal panes.';
@@ -2623,7 +2623,8 @@ export default function createLayout(api) {
     const header = extra => html`<div className="plug-dock-bar">
       <strong title=${view.detail}>${view.title}</strong>
       ${extra}
-      ${!narrow && html`<${Button} variant="small" aria-label="Toggle expanded tool" onClick=${() => expand(!expanded)}>${expanded ? 'Dock' : 'Expand'}<//>`}
+      ${!narrow && html`<${Button} icon variant="small" aria-label="Toggle expanded tool" title=${expanded ? 'Restore panel' : 'Expand panel'}
+        onClick=${() => expand(!expanded)}>${panelIcon(React, expanded ? 'restore' : 'expand')}<//>`}
       <${Button} variant="small" aria-label="Close tool" title="Close tool" onClick=${close}>×<//>
     </div>`;
     return html`<aside className=${'plug-dock' + (expanded ? ' expanded' : '')} aria-label=${view.title}

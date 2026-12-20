@@ -329,3 +329,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-323 | 2026-12-20 | Honor the theme’s background image in Scheduler as in Files & Git. Require shared background support in [mod authoring guidance](../app/MODDING.md#hosted-views) for new panels. | Owner |
 | D-324 | 2026-12-20 | Include detaching and redocking side dock plugins as a [design recommendation](experience.md#bundled-ui-style-guide) in mod authoring guidance. | Owner |
 | D-325 | 2026-12-20 | Give [Scheduler](README.md#managing-jobs-in-plug) Detach and Dock controls, remove its Expand action and center confirmations over the Scheduler panel. | Owner |
+| D-326 | 2026-12-20 | [Side dock guidance](experience.md#bundled-ui-style-guide) recommends Detach and Dock for all docked plugins and Expand and Restore only where the content benefits. Share the Files & Git icons for all four actions. | Owner |

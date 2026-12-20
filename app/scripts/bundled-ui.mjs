@@ -149,7 +149,9 @@ try {
     for (const width of widths) await capture(cdp, name + '-table', width);
   }
   await size(cdp, 1280);
+  await wait("f('workspace-expand').querySelector('[data-panel-icon=expand]')");
   await click('workspace-expand');
+  await wait("f('workspace-expand').querySelector('[data-panel-icon=restore]')");
   await wait("q('.plug-dock.expanded')");
   await wait("f('workspace-settings')");
   await ev("f('workspace-settings').focus()");
@@ -173,6 +175,7 @@ try {
   assert.equal(await ev(danger), 'rgb(255, 136, 102)');
   await cdp.key('Escape','Escape',27);
   await wait("document.activeElement===f('branch-toggle')");
+  await wait("f('workspace-detach').querySelector('[data-panel-icon=detach]')");
   await click('workspace-detach');
   const checkBorders = async () => {
     if (process.platform === 'win32') assert.deepEqual(await ev('plugTest.windowAccents()'), [false, false]);
@@ -273,6 +276,7 @@ try {
   console.log('PASS detached drag and live hue');
   child.close();
   child = null;
+  await wait("f('workspace-dock',guest.document).querySelector('[data-panel-icon=dock]')");
   await ev("f('workspace-dock',guest.document).click()");
   await wait('guest.closed && ' + filter);
   await ev('api.previewThemeHue(0)');

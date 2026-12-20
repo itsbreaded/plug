@@ -5,12 +5,12 @@ import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const entries = {
-  'layouts/default': { forms: '*', layers: '*', navigation: 'searchPicker', palette: '*', resize: '*' },
+  'layouts/default': { forms: '*', 'panel-icons': 'panelIcon', layers: '*', navigation: 'searchPicker', palette: '*', resize: '*' },
   'layouts/minimal': { forms: '*', layers: 'layerCss', palette: '*' },
   'mods/session-restoration': { forms: '*' },
   'mods/jira': { forms: '*' },
-  'mods/scheduler': { forms: '*', layers: '*' },
-  'mods/files-git': { forms: '*', layers: '*', navigation: '*', viewport: '*' },
+  'mods/scheduler': { forms: '*', 'panel-icons': 'panelIcon', layers: '*' },
+  'mods/files-git': { forms: '*', 'panel-icons': 'panelIcon', layers: '*', navigation: '*', viewport: '*' },
 };
 
 function publish(consumer, name, code) {

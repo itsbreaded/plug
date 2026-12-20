@@ -46,7 +46,7 @@ try {
       const p=panel().getBoundingClientRect(), d=panel().querySelector('dialog:modal')?.getBoundingClientRect();
       return !!d && d.width<=p.width && Math.abs(p.left+p.width/2-d.left-d.width/2)<2 && Math.abs(p.top+p.height/2-d.top-d.height/2)<2;
     };
-    window.btn = label => [...panel().querySelectorAll('button')].find(b=>b.textContent.trim()===label && b.offsetWidth);
+    window.btn = label => [...panel().querySelectorAll('button')].find(b=>(b.textContent.trim() || b.ariaLabel)===label && b.offsetWidth);
     window.toggleScheduler = () => __plug.kernel.getApi().toggleMod('plugin','scheduler');
   }`);
   await wait("icon('Scheduler') && icon('Files & Git')");
@@ -63,8 +63,10 @@ try {
     await cdp.screenshot(join(run.screensDir,'install.png'));
     await ev("btn('Cancel').click()");
     await wait("btn('Detach') && !panel().querySelector('dialog')");
+    assert(await ev("btn('Detach').querySelector('[data-panel-icon=detach]') !== null"));
     await ev("btn('Detach').click()");
     await wait("btn('Dock') && btn('Install')");
+    assert(await ev("btn('Dock').querySelector('[data-panel-icon=dock]') !== null"));
     // Background Electron guests can start with an empty viewport.
     const pages = await (await fetch('http://127.0.0.1:'+host.cdpPort+'/json/list')).json();
     const child = new Cdp(pages.find(p => p.type==='page' && p.url==='about:blank').webSocketDebuggerUrl);

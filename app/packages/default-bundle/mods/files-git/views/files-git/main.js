@@ -1,3 +1,4 @@
+import { panelIcon } from '../../generated/bundled-ui.js';
 import { exploration } from './exploration.js';
 import { branchMenu } from './branches.js';
 export default function create(plugBindings) {
@@ -1518,22 +1519,17 @@ export default function create(plugBindings) {
                 : null,
               panelWindow?.detachable && iconButton(
                 panelWindow.child ? 'workspace-dock' : 'workspace-detach',
-                UI.h('svg', { width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8 },
-                  UI.h('path', { d: panelWindow.child ? 'M3 4h18v16H3zM14 4v16M5 12h6m-3-3 3 3-3 3' : 'M10 5H4v15h15v-6M13 3h8v8M21 3 10 14' })),
+                panelIcon(plugBindings.ctx.React, panelWindow.child ? 'dock' : 'detach'),
                 palette,
                 () => panelWindow.command(panelWindow.child ? 'dock' : 'detach'),
                 { hint: panelWindow.child ? 'Dock Window' : 'Detach Window' },
               ),
               !panelWindow?.child && iconButton(
                 'workspace-expand',
-                UI.h(
-                  'div',
-                  { style: { flex: 'none', width: 14, height: 14 } },
-                  UI.icon(`mods/pane/${expanded ? 'unzoom' : 'zoom'}.svg`),
-                ),
+                panelIcon(plugBindings.ctx.React, expanded ? 'restore' : 'expand'),
                 palette,
                 (_e, task) => this.toggleExpanded(task),
-                { selected: expanded, hint: expanded ? 'Dock · Esc' : 'Expand' },
+                { selected: expanded, hint: expanded ? 'Restore panel · Esc' : 'Expand' },
               ),
               !panelWindow?.child && iconButton(
                 'workspace-close',

@@ -46,7 +46,9 @@ try {
     const guide = fs.readFileSync(join(kit,path),'utf8');
     assert.match(guide,/data-plug-backdrop/);
     assert.match(guide,/--plug-panel-chrome/);
+    assert.match(guide,/Detach.*Dock.*Expand.*Restore.*panelIcon/s);
   }
+  assert.ok(fs.existsSync(join(kit,'bundled-ui/panel-icons.js')));
   await ev("window.api = __plug.kernel.getApi(); api.openOverlay('settings:plugins')");
   await wait("document.querySelector('#plug-authoring')");
   for (const width of [1280, 680]) {
