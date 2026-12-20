@@ -863,13 +863,9 @@ export default function create(plugBindings) {
       });
     }
 
-    // Narrow panels keep only modes, the context chip, expand and close; the
-    // quiet actions live here instead of clipping off the row.
+    // Keep the star beside the path. The full bookmark list lives in More on narrow panels.
     renderMore(palette, placement) {
       const context = this.workspace.current || this.explorer.context;
-      const directory = this.tab === 'Explorer' ? context.cwd : context.root || context.cwd;
-      const machine = context.on ?? '';
-      const bookmarked = !!directory && !!this.bookmarks.entry(machine, directory);
       const run = (action) => (_event, task) => {
         this.popup = null;
         action(task);
@@ -893,20 +889,6 @@ export default function create(plugBindings) {
           ),
         );
       } else {
-        rows.push(
-          button(
-            'more-bookmark',
-            bookmarked ? 'Edit bookmark' : 'Bookmark this folder',
-            palette,
-            (event, task) => {
-              this.popup = null;
-              if (!directory) return;
-              if (this.togglePopup('bookmark-dialog', event, task, (cx) => this.bookmarks.closeDialog(cx))) {
-                this.bookmarks.openAdd(task, machine, directory);
-              }
-            },
-          ),
-        );
         rows.push(
           button('more-bookmarks', 'Bookmarks', palette, (event, task) => {
             this.popup = null;
@@ -1078,7 +1060,11 @@ export default function create(plugBindings) {
       const panelWindow = plugBindings.actions.panelWindow();
       const palette = theme(),
         context = this.workspace.current || this.explorer.context;
-      const repoStrip = this.renderRepoStrip(palette);
+      // Only actual width determines what fits beside the mode and window buttons.
+      const inline = this.widePanel === true;
+
+      let cardActions;
+      const placeCardActions = inline ? row => { cardActions = row; } : undefined;
       const expanded = !!findLayoutNode(layout(), 'main')?.hidden;
       // A wide dock reads like the expanded panel: list beside detail, Split in
       // the editor. No need to hide the terminals just to get more width.
@@ -1086,9 +1072,9 @@ export default function create(plugBindings) {
       setContentTooltips(!this.popup);
       const content =
         this.tab === 'Explorer'
-          ? this.explorer.render(palette, wideDock, this.editor.render(palette, wideDock), !this.popup)
+          ? this.explorer.render(palette, wideDock, !this.popup)
           : this.tab === 'Obsidian'
-            ? this.obsidian.render(palette, wideDock, cx)
+            ? this.obsidian.render(palette, wideDock, cx, placeCardActions)
             : this.source.render(palette, wideDock, !this.popup);
       setContentTooltips(true);
       const snapshot = context.snapshot;
@@ -1151,7 +1137,8 @@ export default function create(plugBindings) {
             title: snapshot?.upstream ? `${branch} · ${cleanLabel(snapshot.upstream)}` : branch,
             style: {
               display: 'flex',
-              flex: 'none',
+              width: '100%',
+              minWidth: 0,
               height: 22,
               paddingInline: 6,
               gap: 4,
@@ -1172,7 +1159,8 @@ export default function create(plugBindings) {
             'div',
             {
               style: {
-                maxWidth: narrow ? 60 : 140,
+                flex: '1 1 auto',
+                minWidth: 0,
                 whiteSpace: 'nowrap',
                 textOverflow: 'ellipsis',
                 overflow: 'hidden',
@@ -1188,20 +1176,34 @@ export default function create(plugBindings) {
                 style: { width: 6, height: 6, flex: 'none', borderRadius: 999, background: palette.warning },
               })
             : null,
-          UI.h('div', { style: { width: 10, height: 10 } }, UI.icon('mods/workspace-chrome/chevron-down.svg')),
+          UI.h('div', { style: { flex: 'none', width: 10, height: 10 } }, UI.icon('mods/workspace-chrome/chevron-down.svg')),
         ), 'Branches and remotes', (event, task) => {
           if (this.togglePopup('branches', event, task, cx => cx.notify())) {
             this.popup.menu = branchMenu(plugBindings, this, task);
           }
         });
+      // Give status the same bounds during discovery, in plain folders and in Git repositories.
+      // On smaller panels it shares the Directories row so the path and bookmark stay readable.
+      const statusWidth = inline ? 144 : narrow ? 114 : 136;
+      const gitStatus = UI.h('div', {
+        'data-files-id': 'workspace-git-status',
+        style: { display: 'flex', alignItems: 'center', flex: 'none', width: statusWidth, height: 22 },
+      }, branchChip || UI.h('span', {
+        title: context.error || (!context.loaded ? 'Checking Git status' : 'No Git repository in this directory'),
+        style: { paddingInline: 6, fontSize: 11, color: palette.dim },
+      }, context.error ? 'Unavailable' : !context.loaded ? 'Checking…' : 'No Git'));
+      const directories = this.tab === 'Obsidian' ? null : UI.h('div', {
+        style: { display: 'flex', alignItems: 'center', gap: 4, flex: 'none', height: 28, paddingRight: inline ? 0 : 8 },
+      }, this.renderRepoStrip(palette, inline, statusWidth), gitStatus);
       return UI.h(
         UI.Measured,
         {
           onResize: (size, task) => {
+            const previousWidth = this.size?.width;
             this.size = size;
-            // Crossing the reading width must repaint the content, not wait for data.
+            // Both the reading layout and the number of directory chips depend on width.
             const wide = size.width / settings().zoom >= 800;
-            if (wide === this.widePanel) return;
+            if (wide === this.widePanel && previousWidth === size.width) return;
             this.widePanel = wide;
             task.notify();
           },
@@ -1336,7 +1338,7 @@ export default function create(plugBindings) {
                         }, 'left'),
                         style: {
                           display: 'flex',
-                          flex: '1 1 0%',
+                          flex: '0 1 310px',
                           minWidth: 0,
                           height: 26,
                           paddingInline: 6,
@@ -1371,7 +1373,8 @@ export default function create(plugBindings) {
                         {
                           style: {
                             minWidth: 0,
-                            maxWidth: 260,
+                            maxWidth: '70%',
+                            flexShrink: 4,
                             whiteSpace: 'nowrap',
                             textOverflow: 'ellipsis',
                             overflow: 'hidden',
@@ -1382,18 +1385,18 @@ export default function create(plugBindings) {
                       ),
                       UI.h(
                         'div',
-                        { style: { flex: 'none', color: parts ? palette.foreground : palette.dim } },
+                        { style: { flex: '0 1 auto', minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', color: parts ? palette.foreground : palette.dim } },
                         parts?.leaf ?? 'No directory',
                       ),
                       UI.h(
                         'div',
-                        { style: { flex: 'none', width: 12, height: 12, color: palette.dim } },
+                        { style: { marginLeft: 'auto', flex: 'none', width: 12, height: 12, color: palette.dim } },
                         UI.icon('mods/workspace-chrome/chevron-down.svg'),
                       ),
                     ),
                   )
                 : null,
-              this.tab !== 'Obsidian' && !narrow
+              this.tab !== 'Obsidian'
                 ? iconButton(
                     'bookmark-star',
                     UI.h(
@@ -1461,7 +1464,9 @@ export default function create(plugBindings) {
                     'Follow',
                   )
                 : null,
-              this.tab !== 'Obsidian' && !!branch ? branchChip : null,
+              cardActions,
+              this.tab !== 'Obsidian' && UI.h('div', { style: { flex: '1 0 0%' } }),
+              inline ? directories : null,
               this.tab !== 'Obsidian' && !narrow
                 ? UI.h('div', {
                     style: { width: 1, height: 16, flex: 'none', background: palette.border, marginInline: 2 },
@@ -1619,7 +1624,7 @@ export default function create(plugBindings) {
               ),
             ),
           ),
-          !!repoStrip ? repoStrip : null,
+          inline ? null : directories,
           !!this.directoryError && !this.directoryTarget ? message(this.directoryError, palette) : null,
           UI.h(
             'div',

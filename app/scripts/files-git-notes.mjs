@@ -161,6 +161,11 @@ try {
   await wait(select('obsidian-card') + "?.innerText.includes('TEST-123')");
   await wait(find('h1') + "?.textContent === 'First ticket'");
   await wait(find('p br'));
+  await click(select('workspace-expand'));
+  await wait(select('workspace-toolbar') + '.contains(' + select('file-find-open') + ')');
+  await cdp.screenshot(join(run.screensDir, 'markdown-wide.png'));
+  await click(select('workspace-expand'));
+  await wait(select('file-find-open') + ' && !' + select('workspace-toolbar') + '.contains(' + select('file-find-open') + ')');
   for (const width of [1280, 680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
     await wait(find('p br'));

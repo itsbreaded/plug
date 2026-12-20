@@ -166,7 +166,20 @@ try {
     await theme(name);
     await ev('guest.document.activeElement.blur()');
     assert.deepEqual(await ev('styleOf(' + guestFilter + ')'), references[name]);
-    for (const width of widths) await capture(child, name + '-detached', width);
+    for (const width of widths) {
+      await capture(child, name + '-detached', width);
+      await wait(`f('workspace-toolbar',guest.document).contains(f('repo-strip',guest.document))===${width>=800}`);
+      const layout = await ev(`(() => {
+        const row = id => f(id, guest.document);
+        const header = row('workspace-toolbar'), file = row('file-toolbar');
+        const star = row('bookmark-star').getBoundingClientRect();
+        const path = row('workspace-directory').getBoundingClientRect();
+        return [star.left - path.right, header.contains(row('repo-strip')), file.contains(row('file-find-open')),
+          header.scrollWidth <= header.clientWidth, file.scrollWidth <= file.clientWidth,
+          file.getBoundingClientRect().top < 80];
+      })()`);
+      assert.deepEqual(layout, [4, width >= 800, true, true, true, width >= 800], name + ' at ' + width);
+    }
   }
   await ev(`window.detachedArt=()=>guest.document.body.shadowRoot.querySelector('.plug-terminal-backdrop');
     window.setArt=(fit,opacity=.48,path='bundled:orbital-dawn.jpg')=>api.setSettings({terminalBackgrounds:{all:{kind:'image',path,fit,opacity}}});

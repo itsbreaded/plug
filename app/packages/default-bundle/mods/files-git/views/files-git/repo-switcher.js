@@ -173,9 +173,8 @@ export default function create(plugBindings) {
           },
           label,
         ),
-        !!dot
-          ? UI.h('div', { style: { width: 6, height: 6, flex: 'none', borderRadius: 999, background: dot } })
-          : null,
+        // Reserve the status dot before asynchronous Git results arrive.
+        UI.h('div', { style: { width: 6, height: 6, flex: 'none', borderRadius: 999, background: dot || 'transparent' } }),
       );
       return UI.decorate(
         activate(segment, isActive ? `${label} (active directory)` : `Switch to ${label}`, (_event, task) =>
@@ -192,13 +191,13 @@ export default function create(plugBindings) {
       );
     },
 
-    renderRepoStrip(palette) {
-      if (this.tab === 'Obsidian') return null;
+    renderRepoStrip(palette, inline, statusWidth) {
       const roots = this.repoRoots();
       if (!roots.length) return null;
       const active = this.repoActive();
       const labels = rootLabels(roots);
-      const width = (this.size?.width ?? 520) / (settings().zoom || 1);
+      const panelWidth = (this.size?.width ?? 520) / (settings().zoom || 1);
+      const width = inline ? Math.max(220, panelWidth - 600) : panelWidth - statusWidth - 12;
       // Reserve the label, add, overflow and chevron before sizing segments; the
       // active root always stays visible and the rest live behind +N.
       const max = width >= 560 ? 3 : width >= 400 ? 2 : 1;
@@ -222,13 +221,14 @@ export default function create(plugBindings) {
           style: {
             display: 'flex',
             height: 28,
-            flex: 'none',
-            paddingInline: 8,
+            flex: inline ? 'none' : '1 1 0%',
+            minWidth: 0,
+            paddingInline: inline ? 2 : 8,
             gap: 4,
             alignItems: 'center',
           },
         },
-        UI.h('div', { style: { flex: 'none', fontSize: 9.5, color: palette.dim } }, 'Dirs'),
+        width >= 210 && UI.h('div', { style: { flex: 'none', fontSize: 9.5, color: palette.dim } }, 'Dirs'),
         shown.map((root) => this.repoSegment(root, labels, active, palette, segmentWidth)),
         activate(
           UI.h(
@@ -254,7 +254,7 @@ export default function create(plugBindings) {
           'Add directory',
           (event, task) => this.addDirectory(event, task),
         ),
-        UI.h('div', { style: { flex: '1 1 0%' } }),
+        !inline && UI.h('div', { style: { flex: '1 1 0%' } }),
         activate(
           UI.h(
             'div',

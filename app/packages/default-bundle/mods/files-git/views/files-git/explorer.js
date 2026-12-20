@@ -298,7 +298,7 @@ export default function create(plugBindings) {
       return rows;
     }
 
-    render(palette, expanded, fileView, hoverOn = true) {
+    render(palette, expanded, hoverOn = true) {
       this.hoverRows = hoverOn !== false;
       const rows = this.rows();
       const open = this.state.selected;
@@ -501,69 +501,62 @@ export default function create(plugBindings) {
           ? message('File tree display limit reached', palette)
           : null,
       );
-      const preview = UI.h(
-        'div',
-        { style: { display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, flex: '1 1 0%' } },
+      // Keep navigation available while the file loads and let actions wrap in a narrow dock.
+      const toolbar = UI.h(
+        UI.Toolbar,
+        { 'data-files-id': 'file-toolbar', label: 'File actions' },
+        !expanded || !listVisible
+          ? button(
+              'explorer-list-back',
+              '← Files',
+              palette,
+              (_e, cx) => {
+                if (this.state.listVisible === false) {
+                  this.state.listVisible = true;
+                  this.listFocus.focus();
+                  cx.notify();
+                  return;
+                }
+                this.back(cx);
+              },
+              false,
+              'Back to files',
+            )
+          : null,
+        !listVisible
+          ? button('explorer-open-collapsed', 'Go to File…', palette, (event, cx) => this.openQuick(cx, event))
+          : null,
         UI.h(
           'div',
           {
-            'data-files-id': 'file-toolbar',
+            title: cleanLabel(open),
             style: {
-              display: 'flex',
-              paddingInline: 7,
-              gap: 3,
-              alignItems: 'center',
-              height: 29,
-              flex: 'none',
+              flex: '1 1 96px',
+              minWidth: 0,
+              whiteSpace: 'nowrap',
+              textOverflow: 'ellipsis',
+              overflow: 'hidden',
+              color: palette.muted,
             },
           },
-          !expanded || !listVisible
-            ? button(
-                'explorer-list-back',
-                '← Files',
-                palette,
-                (_e, cx) => {
-                  if (this.state.listVisible === false) {
-                    this.state.listVisible = true;
-                    this.listFocus.focus();
-                    cx.notify();
-                    return;
-                  }
-                  this.back(cx);
-                },
-                false,
-                'Back to files',
-              )
-            : null,
-          !listVisible
-            ? button('explorer-open-collapsed', 'Go to File…', palette, (event, cx) => this.openQuick(cx, event))
-            : null,
-          UI.h(
-            'div',
-            {
-              style: {
-                flex: '1 1 0%',
-                minWidth: 0,
-                whiteSpace: 'nowrap',
-                textOverflow: 'ellipsis',
-                overflow: 'hidden',
-                color: palette.muted,
-              },
-            },
-            cleanLabel(open?.split(/[\\/]/).pop()),
-          ),
-          open
-            ? this.changes(open).map(({ group, file }) =>
-                button(
-                  `explorer-diff-${group}`,
-                  group === 'staged' ? 'Staged diff' : group === 'conflicts' ? 'Conflict' : 'Diff',
-                  palette,
-                  (_e, cx) => this.openDiff(group, file, cx),
-                ),
-              )
-            : [],
+          cleanLabel(open?.split(/[\\/]/).pop()),
         ),
-        open ? fileView : message('Select a file', palette),
+        open
+          ? this.changes(open).map(({ group, file }) =>
+              button(
+                `explorer-diff-${group}`,
+                group === 'staged' ? 'Staged diff' : group === 'conflicts' ? 'Conflict' : 'Diff',
+                palette,
+                (_e, cx) => this.openDiff(group, file, cx),
+              ),
+            )
+          : [],
+      );
+      const preview = UI.h(
+        'div',
+        { style: { display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, flex: '1 1 0%' } },
+        open ? this.editor.render(palette, expanded, { toolbar }) : toolbar,
+        !open ? message('Select a file', palette) : null,
       );
       // Docked, the tree is the navigation surface; a file replaces it.
       if (!expanded && !open) return tree;

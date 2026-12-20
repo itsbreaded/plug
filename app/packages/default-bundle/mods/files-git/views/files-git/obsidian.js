@@ -972,7 +972,7 @@ export default function create(plugBindings) {
 
     // The panel header above carries the card chip and the vault picker; this
     // tab is either the card itself or, on request, the card list.
-    render(palette, expanded, cx) {
+    render(palette, expanded, cx, placeActions) {
       // A hidden-then-shown panel is not a tab switch: restart the tab here.
       if (this.needsActivate && this.context && this.isVisible()) {
         this.needsActivate = false;
@@ -1032,7 +1032,7 @@ export default function create(plugBindings) {
               button('obsidian-locate', 'Choose another…', palette, (_e, task) => this.toggleList(task)),
             )
           : null,
-        this.editor.render(palette, expanded),
+        this.editor.render(palette, expanded, { placeActions }),
       );
     }
 

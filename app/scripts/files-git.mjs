@@ -43,6 +43,8 @@ try {
   // Substitute only the OS modal. Exercise the picker IPC and persisted panel preferences.
   const entry = join(run.runDir, 'files-picker.cjs');
   const picked = join(run.workDir, 'cards-' + 'long-'.repeat(16));
+  const plain = join(run.runDir, 'plain-folder');
+  run.env.GIT_CEILING_DIRECTORIES = run.runDir;
   const pickerOwners = join(run.runDir, 'picker-owners');
   const owners = () => fs.existsSync(pickerOwners) ? fs.readFileSync(pickerOwners, 'utf8').trim().split('\n') : [];
   const visibility = join(run.runDir, 'detached-visibility');
@@ -61,6 +63,7 @@ try {
       require('electron').dialog.showOpenDialog = async owner => {
         require('node:fs').appendFileSync(${JSON.stringify(pickerOwners)}, (frames.get(owner) ?? 'main') + '\\n');
         if (first) { first = false; return { canceled: false, filePaths: [${JSON.stringify(picked)}] }; }
+        if (require('node:fs').existsSync(${JSON.stringify(plain)})) return { canceled: false, filePaths: [${JSON.stringify(plain)}] };
         return { canceled: true, filePaths: [] };
       };
       require(${JSON.stringify(join(appDir, 'out/main/index.js'))});
@@ -184,6 +187,16 @@ try {
     const sidebarColor = await cdp.evaluate("getComputedStyle(document.querySelector('.plug-sidebar')).backgroundColor");
     assert.equal(await cdp.evaluate(`getComputedStyle(${panel}).backgroundColor`), sidebarColor,
       `Files & Git should match the Spaces sidebar in ${theme} mode`);
+    const commitRow = await cdp.evaluate(`(() => {
+      const input = ${select('source-commit-message')}, row = input.parentElement;
+      const box = input.getBoundingClientRect();
+      return [row.scrollWidth <= row.clientWidth,
+        ['source-commit-amend','source-commit-confirm'].every(id => {
+          const rect = row.querySelector('[data-files-id="'+id+'"]').getBoundingClientRect();
+          return rect.left >= box.right && rect.top < box.bottom;
+        })];
+    })()`);
+    assert.deepEqual(commitRow, [true,true]);
     const metrics = await measure();
     console.log('Source tree', width, metrics);
     assert.equal(metrics.gap, 0);
@@ -702,6 +715,43 @@ try {
   await click('explorer-invalid.ts');
   await wait(editor + "?.querySelector('.squiggly-error')");
   console.log('PASS: disable, re-enable and reload with editor worker');
+  if (!process.argv[2]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await click('workspace-expand');
+    await wait(select('workspace-toolbar') + '.contains(' + select('repo-strip') + ')');
+    fs.mkdirSync(plain);
+    await click('repo-strip-add');
+    const status = select('workspace-git-status');
+    await wait(status + "?.textContent==='No Git'");
+    await cdp.evaluate(`window.headerPositions=() => {
+      const row=id=>document.querySelector('[data-files-id="'+id+'"]');
+      const ids=['workspace-directory','bookmark-star','bookmark-list','repo-strip','repo-strip-add','workspace-git-status','workspace-settings','workspace-close'];
+      return ids.map(id => {
+        const {x,y,width,height}=row(id).getBoundingClientRect();
+        return [x,y,width,height];
+      });
+    };
+    window.switchFolder=label=>[...document.querySelectorAll('[data-files-id="repo-strip"] [role=button]')].find(el=>el.textContent===label).click();
+    true`);
+    const before = await cdp.evaluate('headerPositions()');
+    assert.equal(before[1][0] - (before[0][0] + before[0][2]), 4);
+    await click('bookmark-star');
+    await wait(select('bookmark-dialog'));
+    await click('bookmark-cancel');
+    await wait('!' + select('bookmark-dialog'));
+    await cdp.screenshot(join(run.screensDir,'no-git.png'));
+    await cdp.evaluate("switchFolder('work')");
+    await wait(select('branch-toggle') + "?.textContent.includes('work')");
+    assert.deepEqual(await cdp.evaluate('headerPositions()'),before);
+    await cdp.screenshot(join(run.screensDir,'with-git.png'));
+    await cdp.evaluate("switchFolder('plain-folder')");
+    await wait(status + "?.textContent==='No Git'");
+    assert.deepEqual(await cdp.evaluate('headerPositions()'),before);
+    await cdp.evaluate("switchFolder('work')");
+    await wait(select('branch-toggle'));
+    await click('workspace-expand');
+    console.log('PASS: stable toolbar when switching Git and plain directories');
+  }
   await host.close();
   host = await launchApp(run, { packaged: process.argv[2] });
   await host.cdp.waitFor(`!!${button}`);

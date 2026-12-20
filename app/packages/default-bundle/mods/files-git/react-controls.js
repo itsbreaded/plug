@@ -95,7 +95,8 @@ export function controls(ctx, cx, icon, libraries, getDocument) {
   }
 
   function Measured({ children, onResize }) {
-    const [measure, bounds] = useMeasure();
+    // Detached panels resize independently of the main renderer.
+    const [measure, bounds] = useMeasure({ polyfill: getDocument().defaultView.ResizeObserver });
     const latest = useRef(onResize);
     latest.current = onResize;
     useLayoutEffect(() => {

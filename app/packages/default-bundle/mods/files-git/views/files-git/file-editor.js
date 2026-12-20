@@ -389,7 +389,7 @@ export default function create(plugBindings) {
       );
     }
 
-    render(palette, expanded, saveAndStage, toolbar) {
+    render(palette, expanded, { saveAndStage, toolbar, placeActions } = {}) {
       const document = this.selected;
       const svgPreview = document?.imageKind === 'svg' && !this.sourceOnly;
       const previewButton = () =>
@@ -440,7 +440,7 @@ export default function create(plugBindings) {
         );
       if (document.error && !this.dirty(document) && !document.saving)
         return empty(document.error, svgPreview, canHandOff ? [revealButton()] : []);
-      this.splitAvailable = (expanded || this.wide === true) && !toolbar;
+      this.splitAvailable = (expanded || this.wide === true) && !this.sourceOnly;
       const mode = this.viewMode(document);
       const table = mode === 'Table',
         split = mode === 'Split';
@@ -545,6 +545,7 @@ export default function create(plugBindings) {
           : []),
         ...(svgPreview ? [previewButton()] : []),
         ...(markdownControls ? [modeButton('Source'), modeButton('Preview')] : []),
+        ...(markdownControls && this.splitAvailable ? [modeButton('Split')] : []),
         ...(document.delimiter && !this.sourceOnly
           ? [tableButton(false, 'Table'), tableButton(true, 'Source')]
           : []),
@@ -562,7 +563,6 @@ export default function create(plugBindings) {
           : []),
         sizeButton('text-smaller', '-', -1),
         sizeButton('text-larger', '+', 1),
-        ...(markdownControls && (expanded || this.wide === true) && !toolbar ? [modeButton('Split')] : []),
         ...(htmlDocument && !htmlConfirm
           ? [
               button('file-html-pane', 'Preview', palette, (_e, cx) => {
@@ -581,6 +581,22 @@ export default function create(plugBindings) {
             ]
           : []),
       ];
+      const actions = UI.decorate(
+        toolbar ?? UI.h(UI.Toolbar, { label: 'File actions' }),
+        {},
+        controls,
+        !toolbar && !placeActions ? UI.h('div', { style: { flex: '1 1 0%' } }) : null,
+        dirty && !document.saving
+          ? UI.decorate(tip(UI.h('div', { style: { color: palette.warning } }), 'Unsaved changes'), {}, '●')
+          : null,
+        showSave
+          ? button('file-save', document.saving ? 'Saving…' : 'Save', palette, (_event, cx) => this.save(cx))
+          : null,
+        dirty && !document.saving && !!saveAndStage
+          ? button('file-save-stage', 'Save & Stage', palette, (_event, cx) => saveAndStage(cx))
+          : null,
+      );
+      if (placeActions) placeActions(actions);
       return UI.h(
         UI.Measured,
         {
@@ -606,21 +622,7 @@ export default function create(plugBindings) {
             }),
             style: { display: 'flex', flexDirection: 'column', flex: '1 1 0%', minHeight: 0, minWidth: 0 },
           },
-          UI.decorate(
-            toolbar ?? UI.h(UI.Toolbar, { label: 'File actions' }),
-            {},
-            controls,
-            !toolbar ? UI.h('div', { style: { flex: '1 1 0%' } }) : null,
-            dirty && !document.saving
-              ? UI.decorate(tip(UI.h('div', { style: { color: palette.warning } }), 'Unsaved changes'), {}, '●')
-              : null,
-            showSave
-              ? button('file-save', document.saving ? 'Saving…' : 'Save', palette, (_event, cx) => this.save(cx))
-              : null,
-            dirty && !document.saving && !!saveAndStage
-              ? button('file-save-stage', 'Save & Stage', palette, (_event, cx) => saveAndStage(cx))
-              : null,
-          ),
+          placeActions ? null : actions,
           htmlConfirm
             ? UI.h(
                 'div',

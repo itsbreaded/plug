@@ -968,8 +968,7 @@ export default function create(plugBindings) {
         ? this.editor.render(
             palette,
             expanded,
-            group === 'changes' ? (cx) => this.stage(group, file, cx) : null,
-            toolbar,
+            { toolbar, saveAndStage: group === 'changes' ? (cx) => this.stage(group, file, cx) : null },
           )
         : this.diff.render(palette, toolbar);
       const confirm =
@@ -1353,14 +1352,15 @@ export default function create(plugBindings) {
               {
                 style: {
                   display: 'flex',
-                  flexDirection: 'column',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
                   paddingInline: 7,
                   paddingBlock: 4,
                   gap: 4,
                   flex: 'none',
                 },
               },
-              field('source-commit-message', this.commitInput, palette),
+              UI.decorate(field('source-commit-message', this.commitInput, palette), { style: { flex: '1 1 156px' } }),
               UI.h(
                 'div',
                 { style: { display: 'flex', gap: 4, alignItems: 'center' } },
@@ -1374,7 +1374,6 @@ export default function create(plugBindings) {
                       'Rewrite the last commit with this message and the staged changes',
                     )
                   : null,
-                UI.h('div', { style: { flex: '1 1 0%' } }),
                 button(
                   'source-commit-confirm',
                   'Commit',
