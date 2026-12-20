@@ -433,10 +433,12 @@ try {
     assert.equal(await ev(`getComputedStyle(${selectedSwatch}).outlineStyle`), 'solid');
     if (theme === 'cyberpunk') {
       const initial = await ev(`getComputedStyle(${selectedSwatch}).backgroundColor`);
+      const accent = await ev('k.getState().theme.accent');
       await ev('k.getApi().previewThemeHue(60); true');
-      await wait(`getComputedStyle(${selectedSwatch}).backgroundColor !== ${JSON.stringify(initial)}`, 'swatches track live theme hue');
+      await wait(`k.getState().theme.accent !== ${JSON.stringify(accent)}`, 'accent changes with hue');
+      assert.equal(await ev(`getComputedStyle(${selectedSwatch}).backgroundColor`), initial);
       await ev('k.getApi().previewThemeHue(0); true');
-      await wait(`getComputedStyle(${selectedSwatch}).backgroundColor === ${JSON.stringify(initial)}`, 'swatches track restored theme hue');
+      await wait(`getComputedStyle(${selectedSwatch}).backgroundColor === ${JSON.stringify(initial)}`, 'swatches stay stable after reset');
     }
     assert.equal(await ev(`(() => {
       const root = document.querySelector('${colorRoot}');

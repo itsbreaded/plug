@@ -3402,7 +3402,7 @@ export default function createLayout(api) {
       })),
       setting('updates', 'Check for updates', 'See the current version and update status', 'release download install version'),
       setting('appearance', 'Follow terminal background', 'Match theme colors to a gradient or background image', 'wallpaper palette', '#plug-follow-background'),
-      setting('appearance', 'Theme hue', 'Shift or reset the active theme colors', 'hue accent color spectrum tint reset', state.themeAdjustments?.advanced ? '#plug-backgroundHue' : '#plug-theme-hue'),
+      setting('appearance', 'Theme hue', 'Shift or reset background and accent colors', 'hue accent color spectrum tint reset', state.themeAdjustments?.advanced ? '#plug-backgroundHue' : '#plug-theme-hue'),
       setting('appearance', 'Advanced theme colors', 'Switch between Simple and Advanced on the Theme hue row',
         'background brightness background hue accent hue accent brightness', '#plug-theme-advanced'),
       setting('appearance', 'Helpers', 'Show or fold subagents', 'agents helpers children', '#plug-helpers'),

@@ -198,23 +198,21 @@ function adjustColor(color: string, degrees: number, brightness = 0, tint = fals
 
 export function shiftThemeHue(theme: ThemeTokens, degrees: number, adjustments?: ThemeAdjustments): ThemeTokens {
   if (!Number.isFinite(degrees) || (degrees % 360 === 0 && !adjustments?.advanced)) return theme;
-  const shifted = { ...theme, ansi: theme.ansi.map(color => adjustColor(color, degrees)) };
-  const colors = [...REQUIRED_COLORS, 'selectionBg', 'scrollbar', 'scrollbarHover',
-    'resize', 'resizeHover', 'scrim', 'shadow'] as const;
-  for (const key of colors) {
+  const shifted = { ...theme };
+  const advanced = adjustments?.advanced ? adjustments : undefined;
+  // Both modes share the same roles. A status may use the same starting
+  // color as the accent but must retain its meaning when the accent moves.
+  for (const key of ['background', 'chrome', 'surface', 'raised', 'hover', 'border', 'resize'] as const) {
     const color = theme[key];
-    if (color !== undefined) shifted[key] = adjustColor(color, degrees);
+    if (!color) continue;
+    const base = adjustColor(color, degrees);
+    shifted[key] = advanced ? adjustColor(base, advanced.backgroundHue, advanced.backgroundBrightness, true) : base;
   }
-  if (adjustments?.advanced) {
-    const { backgroundHue, backgroundBrightness, accentHue, accentBrightness } = adjustments;
-    for (const key of ['background', 'chrome', 'surface', 'raised', 'hover', 'border', 'resize'] as const) {
-      const color = shifted[key];
-      if (color) shifted[key] = adjustColor(color, backgroundHue, backgroundBrightness, true);
-    }
-    for (const key of ['accent', 'selected', 'selectionBg', 'resizeHover', 'working'] as const) {
-      const color = shifted[key];
-      if (color) shifted[key] = adjustColor(color, accentHue, accentBrightness, true);
-    }
+  for (const key of ['accent', 'selected', 'selectionBg', 'resizeHover'] as const) {
+    const color = theme[key];
+    if (!color) continue;
+    const base = adjustColor(color, degrees);
+    shifted[key] = advanced ? adjustColor(base, advanced.accentHue, advanced.accentBrightness, true) : base;
   }
   return shifted;
 }

@@ -41,7 +41,7 @@ try {
     const css=getComputedStyle(el).color;
     el.remove();
     return {css, hue:themeHue, accent:theme.accent, background:theme.background, danger:theme.danger,
-      warning:theme.warning, ansi:theme.ansi, input:document.querySelector('#plug-theme-hue').valueAsNumber};
+      warning:theme.warning, working:theme.working, blocked:theme.blocked, done:theme.done, ansi:theme.ansi, input:document.querySelector('#plug-theme-hue').valueAsNumber};
   })()`);
   await wait('!!window.__plug?.kernel && !!document.querySelector(".plug-shell")', 'shell');
   await ev('window.k=window.__plug.kernel; void k.getApi().spaceNew({name:"Hue preview"})');
@@ -93,16 +93,18 @@ try {
   assert.equal(await shift(120), 120, 'input previews synchronously');
   const tinted = await sample();
   assert.notEqual(tinted.css, dark.css);
-  for (const key of ['background', 'danger', 'warning', 'ansi']) {
-    assert.notDeepEqual(tinted[key], dark[key], key + ' rotated');
+  assert.notEqual(tinted.background, dark.background);
+  for (const key of ['working', 'blocked', 'done', 'danger', 'warning', 'ansi']) {
+    assert.deepEqual(tinted[key], dark[key], key + ' preserved');
   }
-  await wait(`terminalHueColors().indexed!==${JSON.stringify(terminalBefore.indexed)}`, 'repainted ANSI text');
+  await wait(`terminalHueColors().cursor===${JSON.stringify(tinted.accent)}`, 'repainted terminal cursor');
   const terminalTinted = await ev('terminalHueColors()');
   assert.equal(terminalTinted.sameSurface, true);
   assert.equal(terminalTinted.palette, tinted.ansi[1]);
   assert.equal(terminalTinted.background, tinted.background);
   assert.equal(terminalTinted.cursor, tinted.accent);
-  assert.notEqual(terminalTinted.foreground, terminalBefore.foreground);
+  assert.equal(terminalTinted.foreground, terminalBefore.foreground);
+  assert.equal(terminalTinted.indexed, terminalBefore.indexed);
   assert.equal(terminalTinted.fixed, terminalBefore.fixed);
   assert.equal(await shift(360), 360);
   assert.equal((await sample()).css, dark.css, 'full rotation returns to the original color');
@@ -191,7 +193,7 @@ try {
   await checkMode(false);
   await cdp.screenshot(join(resultsDir, 'theme-simple-720.png'));
   assert.equal((await sample()).input, 210);
-  console.log('Full-palette live preview, indexed terminal recoloring, per-theme saves, restart, and reset passed at both widths.');
+  console.log('Background and accent preview, stable status and terminal colors, per-theme saves, restart, and reset passed at both widths.');
 } finally {
   try { await host?.close(); } finally { if (core) stopIsolatedCore(run); }
 }

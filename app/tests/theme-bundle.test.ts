@@ -91,16 +91,20 @@ describe('theme tokens', () => {
     expect(result.foreground).toBe(theme.foreground);
   });
 
-  it('rotates palette colors while preserving alpha, grays and the original theme', () => {
-    const original = { ...FALLBACK_THEME, background: '#300', shadow: 'rgb(100% 0% 0% / 40%)',
-      warning: '#ff000080', foreground: '#ddd', ansi: ['#f00', '#000'] };
+  it('only shifts backgrounds and accents, even when status and accent start identical', () => {
+    const original = { ...FALLBACK_THEME, background: '#300', accent: '#f00', working: '#f00',
+      selectionBg: 'rgb(100% 0% 0% / 40%)', resizeHover: '#ff000080', border: '#ddd' };
     const shifted = shiftThemeHue(original, 120);
     expect(shifted.background).toBe('#003300');
-    expect(shifted.shadow).toBe('rgba(0, 255, 0, 0.4)');
-    expect(shifted.warning).toBe('rgba(0, 255, 0, 0.5019607843137255)');
-    expect(shifted.foreground).toBe('#ddd');
-    expect(shifted.ansi).toEqual(['#00ff00', '#000']);
-    expect(original.ansi).toEqual(['#f00', '#000']);
+    expect(shifted.accent).toBe('#00ff00');
+    expect(shifted.selectionBg).toBe('rgba(0, 255, 0, 0.4)');
+    expect(shifted.resizeHover).toBe('rgba(0, 255, 0, 0.5019607843137255)');
+    expect(shifted.border).toBe('#ddd');
+    const advanced = shiftThemeHue(original, 120, themeAdjustments({ advanced:true, accentHue:90 }));
+    for (const key of ['working', 'done', 'blocked', 'danger', 'warning', 'foreground', 'muted', 'dim', 'ansi'] as const) {
+      expect(shifted[key]).toEqual(original[key]);
+      expect(advanced[key]).toEqual(original[key]);
+    }
     expect(shiftThemeHue(original, 360)).toBe(original);
   });
 
