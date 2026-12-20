@@ -1,0 +1,198 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/robfig/cron/v3"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+	_ "time/tzdata"
+)
+
+type Job struct {
+	Version  int      `json:"version"`
+	ID       string   `json:"id"`
+	Name     string   `json:"name,omitempty"`
+	Enabled  bool     `json:"enabled"`
+	Cwd      string   `json:"cwd"`
+	Schedule Schedule `json:"schedule"`
+	Action   Action   `json:"action"`
+	Missed   string   `json:"missed,omitempty"`
+	Timeout  int      `json:"timeoutSeconds,omitempty"`
+}
+type Schedule struct {
+	Cron     string `json:"cron,omitempty"`
+	Zone     string `json:"zone,omitempty"`
+	At       string `json:"at,omitempty"`
+	Start    string `json:"start,omitempty"`
+	Interval int    `json:"intervalSeconds,omitempty"`
+	parsed   cron.Schedule
+	location *time.Location
+	anchor   time.Time
+}
+type Action struct {
+	Type        string   `json:"type"`
+	Program     string   `json:"program,omitempty"`
+	Args        []string `json:"args,omitempty"`
+	Interpreter string   `json:"interpreter,omitempty"`
+	File        string   `json:"file,omitempty"`
+	Mode        string   `json:"mode,omitempty"`
+	Prompt      string   `json:"prompt,omitempty"`
+	PromptFile  string   `json:"promptFile,omitempty"`
+}
+
+var validID = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,63}$")
+
+func digest(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
+func decode(text string) (Job, error) {
+	var j Job
+	if len(text) > 256*1024 || !json.Valid([]byte(text)) {
+		return j, errors.New("expected one JSON object, at most 256 KiB")
+	}
+	d := json.NewDecoder(strings.NewReader(text))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&j); err != nil {
+		return j, err
+	}
+	var fields map[string]json.RawMessage
+	json.Unmarshal([]byte(text), &fields)
+	if j.Version != 1 {
+		return j, errors.New("version must be 1")
+	}
+	if !validID.MatchString(j.ID) || !filepath.IsLocal(j.ID+".json") {
+		return j, errors.New("id must use 1–64 lowercase letters, digits, hyphens or underscores and start with a letter or digit")
+	}
+	if string(fields["enabled"]) != "false" && string(fields["enabled"]) != "true" {
+		return j, errors.New("enabled must be boolean")
+	}
+	if !filepath.IsAbs(j.Cwd) {
+		return j, errors.New("cwd must be absolute on the target")
+	}
+	if j.Missed != "" && j.Missed != "skip" && j.Missed != "latest" {
+		return j, errors.New("missed must be skip or latest")
+	}
+	if j.Timeout == 0 && fields["timeoutSeconds"] == nil {
+		j.Timeout = 1800
+	}
+	if j.Timeout < 1 || j.Timeout > 31536000 {
+		return j, errors.New("timeoutSeconds out of range")
+	}
+	a := j.Action
+	switch a.Type {
+	case "command":
+		if a.Program == "" || a.File != "" || a.Interpreter != "" {
+			return j, errors.New("command needs program and optional args")
+		}
+	case "script":
+		if a.Interpreter == "" || a.File == "" || a.Program != "" {
+			return j, errors.New("script needs interpreter and file")
+		}
+	case "harness":
+		if (a.Program != "codex" && a.Program != "claude") || (a.Mode != "" && a.Mode != "batch" && a.Mode != "interactive") || a.Args != nil || a.Interpreter != "" || a.File != "" {
+			return j, errors.New("harness must be codex or claude in batch or interactive mode")
+		}
+		if (a.Prompt == "") == (a.PromptFile == "") {
+			return j, errors.New("choose exactly one of prompt or promptFile")
+		}
+	default:
+		return j, errors.New("action.type must be command, script or harness")
+	}
+	if a.Type != "harness" && (a.Prompt != "" || a.PromptFile != "" || a.Mode != "") {
+		return j, errors.New("prompt and mode require a harness")
+	}
+	return j, j.Schedule.parse()
+}
+
+func (s *Schedule) parse() error {
+	var err error
+	switch {
+	case s.Cron != "" && s.At == "" && s.Start == "" && s.Interval == 0:
+		if len(strings.Fields(s.Cron)) != 5 || s.Zone == "" || s.Zone == "Local" {
+			return errors.New("schedule requires five cron fields and an IANA zone")
+		}
+		if s.location, err = time.LoadLocation(s.Zone); err != nil {
+			return err
+		}
+		s.parsed, err = cron.ParseStandard("CRON_TZ=" + s.Zone + " " + s.Cron)
+	case s.At != "" && s.Cron == "" && s.Zone == "" && s.Start == "" && s.Interval == 0:
+		s.anchor, err = time.Parse(time.RFC3339, s.At)
+	case s.Start != "" && s.Interval > 0 && s.Interval <= 31536000 && s.At == "" && s.Cron == "" && s.Zone == "":
+		s.anchor, err = time.Parse(time.RFC3339, s.Start)
+	default:
+		return errors.New("choose at, start with intervalSeconds, or cron with zone")
+	}
+	return err
+}
+func (s Schedule) next(after time.Time) time.Time {
+	if s.parsed != nil {
+		t := s.parsed.Next(after).In(s.location)
+		// During a backward transition the second copy of a wall time is skipped.
+		for !t.IsZero() {
+			_, before := t.Add(-24 * time.Hour).Zone()
+			_, now := t.Zone()
+			if before <= now || t.Add(time.Duration(now-before)*time.Second).Format(time.DateTime) != t.Format(time.DateTime) {
+				break
+			}
+			t = s.parsed.Next(t)
+		}
+		return t
+	}
+	if after.Before(s.anchor) {
+		return s.anchor
+	}
+	if s.Interval == 0 {
+		return time.Time{}
+	}
+	step := time.Duration(s.Interval) * time.Second
+	return s.anchor.Add((after.Sub(s.anchor)/step + 1) * step)
+}
+func resolve(root, path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(root, path)
+}
+func (j Job) prepare(root string) (string, string, error) {
+	if info, err := os.Stat(j.Cwd); err != nil || !info.IsDir() {
+		return "", "", fmt.Errorf("cwd unavailable: %s", j.Cwd)
+	}
+	a := j.Action
+	p := a.Program
+	if a.Type == "script" {
+		p = a.Interpreter
+		if _, err := os.Stat(resolve(root, a.File)); err != nil {
+			return "", "", err
+		}
+	}
+	if strings.ContainsAny(p, `/\`) {
+		p = resolve(j.Cwd, p)
+	}
+	program, err := executable(p)
+	if err != nil {
+		return "", "", err
+	}
+	prompt := a.Prompt
+	if a.PromptFile != "" {
+		info, err := os.Stat(resolve(root, a.PromptFile))
+		if err != nil {
+			return "", "", err
+		}
+		if !info.Mode().IsRegular() || info.Size() > 1<<20 {
+			return "", "", errors.New("prompt must be a regular file of at most 1 MiB")
+		}
+		b, err := os.ReadFile(resolve(root, a.PromptFile))
+		if err != nil {
+			return "", "", err
+		}
+		prompt = string(b)
+		if strings.TrimSpace(prompt) == "" {
+			return "", "", errors.New("empty prompt file")
+		}
+	}
+	return program, prompt, nil
+}

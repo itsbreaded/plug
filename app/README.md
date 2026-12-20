@@ -15,6 +15,8 @@ CSS custom-property theme tokens, Vitest, Biome, and pinned dependencies.
 
 ## Pinned toolchain
 
+Install Go 1.27.5 or newer for desktop builds and development. The [Scheduler](../specs/README.md#scheduler-plugin) builds self-contained Windows and Linux x64 workers. Run `npm run build:scheduler` to rebuild just those binaries. After `npm run build`, `npm run test:scheduler` checks the worker and the isolated desktop panel. On Windows `node scripts/scheduler-peer.mjs` exercises a second disposable core.
+
 | Component | Version |
 |---|---|
 | Electron | 45.7.0 |

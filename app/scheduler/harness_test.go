@@ -1,0 +1,98 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Only the disposable copies of this test executable act as harness fixtures.
+func TestMain(m *testing.M) {
+	name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
+	if name != "codex" && name != "claude" {
+		os.Exit(m.Run())
+	}
+	if len(os.Args) == 3 && os.Args[1] == "--" {
+		fmt.Print("\033]7501;status=blocked\007")
+		if err := os.WriteFile("interactive.txt", []byte(os.Args[2]), 0600); err != nil {
+			os.Exit(2)
+		}
+		time.Sleep(3 * time.Second)
+		os.Exit(0)
+	}
+	prompt, e := io.ReadAll(os.Stdin)
+	if e != nil {
+		os.Exit(3)
+	}
+	if name == "codex" {
+		if len(os.Args) != 5 || os.Args[1] != "exec" || os.Args[2] != "--output-last-message" || os.Args[4] != "-" {
+			os.Exit(4)
+		}
+		if e = os.WriteFile(os.Args[3], prompt, 0600); e != nil {
+			os.Exit(5)
+		}
+	} else {
+		if strings.Join(os.Args[1:], " ") != "-p --output-format text" {
+			os.Exit(6)
+		}
+		os.Stdout.Write(prompt)
+	}
+	os.Exit(0)
+}
+func TestHarness(t *testing.T) {
+	root := t.TempDir()
+	s := Store{root}
+	check(t, s.init())
+	exe, e := os.Executable()
+	check(t, e)
+	data, e := os.ReadFile(exe)
+	check(t, e)
+	t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
+	ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
+	defer stop()
+	prompt := "first \"quoted\" $x & | %PATH%\nnext 'line' 😀"
+	check(t, os.WriteFile(s.path("prompts", "example.txt"), []byte(prompt), 0600))
+	for _, name := range []string{"codex", "claude"} {
+		file := s.path(name)
+		if runtime.GOOS == "windows" {
+			file += ".exe"
+		}
+		check(t, os.WriteFile(file, data, 0700))
+		j := testJob(t, root)
+		j.Action = Action{Type: "harness", Program: name, PromptFile: "prompts/example.txt"}
+		r := s.execute(task{job: j, ctx: ctx, run: Record{ID: token()}})
+		if r.State != "succeeded" || r.PromptDigest != digest([]byte(prompt)) {
+			t.Fatalf("%+v", r)
+		}
+		b, e := os.ReadFile(s.path("logs", r.ID+".result"))
+		check(t, e)
+		if string(b) != prompt {
+			t.Fatal("changed prompt")
+		}
+		// Only the isolated app runner provides an endpoint and confirmed ID.
+		if id := os.Getenv("PLUG_SCHEDULER_TEST_CORE"); id != "" {
+			if !strings.HasPrefix(os.Getenv("HC_SESSION"), "plug-scheduler-") || coreID() != id {
+				t.Fatal("unexpected endpoint")
+			}
+			j.Action.Mode = "interactive"
+			run := Record{ID: token(), Job: j.ID, State: "running"}
+			check(t, s.transaction(func(st *State) (bool, error) { st.Installation = token(); st.Runs = []*Record{&run}; return true, nil }))
+			r = s.execute(task{job: j, ctx: ctx, run: run})
+			if r.State != "succeeded" || r.Terminal == "" || r.Core != id {
+				t.Fatalf("%+v", r)
+			}
+			b, e = os.ReadFile(s.path("interactive.txt"))
+			check(t, e)
+			if string(b) != prompt {
+				t.Fatalf("changed prompt %q", b)
+			}
+			check(t, os.Remove(s.path("interactive.txt")))
+		}
+	}
+}

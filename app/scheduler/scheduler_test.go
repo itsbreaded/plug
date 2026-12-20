@@ -1,0 +1,229 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/gofrs/flock"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func check(t *testing.T, e error) {
+	t.Helper()
+	if e != nil {
+		t.Fatal(e)
+	}
+}
+func testJob(t *testing.T, root string) Job {
+	exe, e := os.Executable()
+	check(t, e)
+	return Job{ID: "example", Name: "Example", Version: 1, Enabled: true, Cwd: root, Timeout: 15,
+		Schedule: Schedule{At: time.Now().Add(time.Hour).Format(time.RFC3339)},
+		Action:   Action{Type: "command", Program: exe, Args: []string{"-test.run=TestChild", "--", "ok"}}}
+}
+func asJSON(t *testing.T, value any) string {
+	b, e := json.Marshal(value)
+	check(t, e)
+	return string(b)
+}
+func TestChild(t *testing.T) {
+	if len(os.Args) < 3 || os.Args[len(os.Args)-2] != "--" {
+		return
+	}
+	switch os.Args[len(os.Args)-1] {
+	case "wait":
+		time.Sleep(time.Minute)
+	case "fail":
+		os.Exit(17)
+	case "large":
+		fmt.Print(strings.Repeat("x", 5<<20))
+	default:
+		fmt.Println("verified")
+		os.WriteFile("output", []byte("once"), 0600)
+	}
+	os.Exit(0)
+}
+func waitFor(t *testing.T, f func() bool) {
+	t.Helper()
+	until := time.Now().Add(10 * time.Second)
+	for time.Now().Before(until) {
+		if f() {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatal("condition not reached")
+}
+func start(t *testing.T, s Store) func() {
+	t.Helper()
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.serve(ctx) }()
+	waitFor(t, func() bool {
+		m, e := s.dispatch(Request{Command: "status"}, false)
+		return e == nil && m["state"] == "running"
+	})
+	return func() { stop(); check(t, <-done) }
+}
+func request(t *testing.T, s Store, q Request) M {
+	t.Helper()
+	out, e := s.dispatch(q, false)
+	check(t, e)
+	return out
+}
+func history(t *testing.T, s Store) []*Record {
+	return request(t, s, Request{Command: "history"})["runs"].([]*Record)
+}
+func TestAuthoring(t *testing.T) {
+	s := Store{t.TempDir()}
+	stop := start(t, s)
+	defer stop()
+	j := testJob(t, s.root)
+	q := Request{Command: "apply", Revision: "-", Text: asJSON(t, j)}
+	rev := request(t, s, q)["revision"].(string)
+	if _, e := s.dispatch(q, false); e == nil {
+		t.Fatal("replaced existing file")
+	}
+	if _, e := s.dispatch(Request{Command: "remove", ID: j.ID, Revision: rev, Installation: "wrong"}, true); e == nil {
+		t.Fatal("stale installation write")
+	}
+	path := s.path("jobs", "example.json")
+	check(t, atomic(path, []byte("{")))
+	if s.read(j.ID).Error == "" {
+		t.Fatal("malformed definition accepted")
+	}
+	if _, e := s.dispatch(Request{Command: "remove", ID: j.ID, Revision: rev}, false); e == nil {
+		t.Fatal("stale revision deleted")
+	}
+	j.Name = "Changed"
+	check(t, atomic(path, []byte(asJSON(t, j))))
+	d := s.read(j.ID)
+	if d.Job == nil || d.Job.Name != "Changed" {
+		t.Fatal(d)
+	}
+	rev = request(t, s, Request{Command: "pause", ID: j.ID, Revision: d.Revision})["revision"].(string)
+	if s.read(j.ID).Job.Enabled {
+		t.Fatal("pause failed")
+	}
+	request(t, s, Request{Command: "resume", ID: j.ID, Revision: rev})
+	if !s.read(j.ID).Job.Enabled {
+		t.Fatal("resume failed")
+	}
+	for _, bad := range []string{strings.Replace(q.Text, "example", "../bad", 1), strings.Replace(q.Text, "version", "unknown", 1), strings.Replace(q.Text, "command", "harness", 1), q.Text + "{}"} {
+		if _, e := decode(bad); e == nil {
+			t.Fatal("invalid job accepted", bad)
+		}
+	}
+}
+func TestRunLifecycle(t *testing.T) {
+	for _, mode := range []string{"ok", "fail", "cancel", "timeout", "large"} {
+		t.Run(mode, func(t *testing.T) {
+			s := Store{t.TempDir()}
+			stop := start(t, s)
+			defer stop()
+			j := testJob(t, s.root)
+			arg := mode
+			if mode == "cancel" || mode == "timeout" {
+				arg = "wait"
+			}
+			if mode == "timeout" {
+				j.Timeout = 1
+			}
+			j.Action.Args[2] = arg
+			rev := request(t, s, Request{Command: "apply", Text: asJSON(t, j), Revision: "-"})["revision"].(string)
+			q := Request{Command: "run", ID: j.ID, RequestID: "1", Revision: rev}
+			id := request(t, s, q)["id"].(string)
+			if request(t, s, q)["id"] != id {
+				t.Fatal("duplicate")
+			}
+			if mode == "cancel" {
+				waitFor(t, func() bool { return history(t, s)[0].State == "running" })
+				q.RequestID = "second"
+				if _, e := s.dispatch(q, false); e == nil {
+					t.Fatal("overlap")
+				}
+				request(t, s, Request{Command: "remove", ID: j.ID, Revision: rev})
+				request(t, s, Request{Command: "cancel", ID: id})
+			}
+			waitFor(t, func() bool { return history(t, s)[0].End != nil })
+			r := history(t, s)[0]
+			want := map[string]string{"ok": "succeeded", "fail": "failed", "cancel": "canceled", "timeout": "timed out", "large": "succeeded"}[mode]
+			if r.State != want {
+				t.Fatalf("%+v", r)
+			}
+			if mode == "fail" && (r.Code == nil || *r.Code != 17) {
+				t.Fatal("wrong exit")
+			}
+			if mode == "large" && !r.Truncated {
+				t.Fatal("not truncated")
+			}
+			if mode == "ok" {
+				if _, e := os.Stat(filepath.Join(s.root, "output")); e != nil {
+					t.Fatal(e)
+				}
+				if !strings.Contains(request(t, s, Request{Command: "logs", ID: id})["text"].(string), "verified") {
+					t.Fatal("no log")
+				}
+			}
+		})
+	}
+}
+func TestProbeDuringStartup(t *testing.T) {
+	s := Store{t.TempDir()}
+	check(t, s.init())
+	probe := flock.New(s.path("worker.lock"))
+	check(t, probe.RLock())
+	if s.running() {
+		t.Fatal("a status check must not look like a running worker")
+	}
+	release := time.AfterFunc(100*time.Millisecond, func() { probe.Unlock() })
+	defer release.Stop()
+	stop := start(t, s)
+	stop()
+}
+func TestCalendar(t *testing.T) {
+	for _, tc := range []struct{ cron, after, want string }{
+		{"30 1 * * *", "2026-11-01T06:30:00Z", "2026-11-02T07:30:00Z"},
+		{"30 2 * * *", "2026-03-08T07:00:00Z", "2026-03-09T07:30:00Z"},
+	} {
+		s := Schedule{Cron: tc.cron, Zone: "America/Chicago"}
+		check(t, s.parse())
+		after, _ := time.Parse(time.RFC3339, tc.after)
+		if got := s.next(after).UTC().Format(time.RFC3339); got != tc.want {
+			t.Fatalf("%s != %s", got, tc.want)
+		}
+	}
+}
+func TestRecovery(t *testing.T) {
+	for _, policy := range []string{"skip", "latest"} {
+		s := Store{t.TempDir()}
+		check(t, s.init())
+		j := testJob(t, s.root)
+		j.Missed = policy
+		j.Schedule = Schedule{Start: time.Now().Add(-time.Hour).Format(time.RFC3339), Interval: 60}
+		check(t, s.transaction(func(st *State) (bool, error) {
+			_, e := s.apply(st, Request{Command: "apply", Revision: "-", Text: asJSON(t, j)})
+			c := st.Cursors[j.ID]
+			c.Next = c.Next.Add(-time.Hour)
+			st.Cursors[j.ID] = c
+			st.Runs = []*Record{{ID: "interrupted", State: "running", Job: "old"}}
+			return true, e
+		}))
+		stop := start(t, s)
+		waitFor(t, func() bool { rs := history(t, s); return len(rs) >= 3 && rs[0].End != nil })
+		stop()
+		stop = start(t, s)
+		stop()
+		rs := history(t, s)
+		if len(rs) != 3 || rs[2].State != "unknown" || rs[1].State != "skipped" {
+			t.Fatal("invalid recovery")
+		}
+		if policy == "skip" && rs[0].State != "skipped" || policy == "latest" && rs[0].State != "succeeded" {
+			t.Fatal(rs[0])
+		}
+	}
+}

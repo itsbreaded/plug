@@ -251,7 +251,7 @@ CLI open and focus target `data-plug-pane-focus` in a mounted tab or dock, falli
 
 To support both `ctx.views.openWorkspace` and [plugin pane automation](AUTOMATION.md#plugin-panes), a Layout can expose `Component.workspacePane` while mounted. Provide synchronous `open(view, placement)` and `close()` methods and publish `current` after each render. An open panel supplies `{ view, paneId, placement, element }` with a unique ID per opening and a focusable container. Keep the ID when expanding a dock. If offering detachable panels, implement `isDetached(view)` so main-window automation can refuse a detached target before changing visibility or focus. Clear `current` on dismissal and remove the provider on unmount. Plug checks the declared slot and requested item before opening.
 
-Set `searchIcon: "file"` on a `workspace.right` panel to request a file button beside Settings. The default Layout moves the first matching tool there and keeps other tools in the toolbar.
+Set `searchIcon` on a `workspace.right` panel to request a button beside Settings. The default Layout shows each recognized icon in the Search bar (for example `file` and `clock`). Tools with missing or unknown icons stay in the toolbar. Give each tool a distinct title for keyboard and screen reader users.
 
 Use the [detached view helpers](#detached-views) for native windows with Plug's live theme and title bar. Render into `child.document.body` as usual. Use the available body height for full-height panels and set `child.document.title` to update the caption.
 
@@ -386,6 +386,8 @@ A bundled provider may bind a named offline contract through automation.method a
 optionally select an output field with automation.resultKey. Duplicate bindings are unavailable.
 
 ### Plugin services
+
+`ctx.packageDir` is the absolute directory for a loaded plugin's packaged assets and executables. Check for an absent path in synthetic contexts. Use the plugin host for process lifetime and streams. The [Scheduler](AUTOMATION.md#scheduler-cli) runs its short-lived controller this way. Its installed worker has a separate OS-managed lifetime.
 
 Use `activate(ctx)` to prepare and validate a candidate while the previous instance remains live.
 Use `start(ctx)` for exclusive timers, watchers or workers. Either hook may return a cleanup

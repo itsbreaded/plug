@@ -1,0 +1,255 @@
+import { forms } from './generated/bundled-ui.js';
+import { Editor } from './editor.js';
+import { Fleet } from './fleet.js';
+import { request, defaultJob, scheduleText } from './client.js';
+import { style } from './style.js';
+
+const date = value => value ? new Date(value).toLocaleString() : '—';
+function duration(run) {
+  const ms = Date.parse(run.end)-Date.parse(run.start);
+  return ms < 1000 ? ms + ' ms' : (ms/1000).toFixed(1) + ' s';
+}
+const labels = ['Overview','Definition','Runs'].map(value => ({ label:value, value }));
+const drafts = new WeakMap();
+
+function Logs({ ctx, machine, installation, run }) {
+  const { React, html } = ctx;
+  const { Button, Field } = forms(React);
+  const [page, setPage] = React.useState({});
+  const [filter, search] = React.useState('');
+  const [offset, seek] = React.useState(0);
+  const [show, open] = React.useState(false);
+  const address = machine ? machine + '/' + run.terminal : run.terminal;
+  const world = ctx.api.useWorld();
+  const core = machine ? world.machines.find(m => m.name === machine)?.raw?.id : world.coreId;
+  const terminal = core === run.core && world.terminals.find(t => t.state === "live" && t.address === address && t.labels?.['scheduler.run'] === run.id &&
+    t.labels?.['scheduler.installation'] === installation);
+  React.useEffect(() => {
+    const controller = new AbortController();
+    let timer;
+    async function read() {
+      try {
+        const result = await request(ctx, machine, 'logs', { installation, id:run.id, offset }, controller.signal);
+        setPage(result);
+        if (!run.end && !controller.signal.aborted) timer = setTimeout(read, 2000);
+      } catch (e) { if (!controller.signal.aborted) setPage({ error:e.message }); }
+    }
+    read();
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [machine, installation, run.id, run.end, offset]);
+  return html`<section className="sc-block">
+    <h3>${run.job} · ${run.state}</h3>
+    <div className="sc-muted">${run.trigger} · due ${date(run.due)}<br />${date(run.start)} → ${date(run.end)}
+      ${run.end && run.start && ' · ' + duration(run)}
+      ${run.code != null && ' · exit ' + run.code}</div>
+    ${run.reason && html`<p>${run.reason}</p>`}
+    <details><summary>Run details</summary>
+      <pre>${['Run  '+run.id,'Revision  '+run.revision,run.promptDigest && 'Prompt  '+run.promptDigest,
+        run.terminal && 'Terminal  '+address,run.requestId && 'Request  '+run.requestId].filter(Boolean).join('\n')}</pre>
+    </details>
+    ${terminal && html`<${Button} onClick=${() => open(true)}>Open in Herdr terminal<//>`}
+    ${show && terminal && html`<div className="sc-terminal">
+      <${Button} onClick=${() => open(false)}>Back to run<//>
+      <div style=${{flex:1, position:'relative'}}><${ctx.api.TerminalPreview} address=${address} /></div></div>`}
+    ${page.error && html`<div role="alert">${page.error}</div>`}
+    ${page.result && html`<h4>Final reply</h4><pre>${page.result}</pre>`}
+    <div className="sc-row">
+      <${Field} placeholder="Find in page" aria-label="Find in page" value=${filter} onChange=${e => search(e.target.value)} />
+      <${Button} disabled=${!offset} onClick=${() => seek(Math.max(0,offset-32768))}>Previous<//>
+      <${Button} disabled=${!page.more} onClick=${() => seek(offset+32768)}>Next<//>
+    </div>
+    <pre>${page.expired ? 'Output expired' : page.text?.split('\n').filter(l => l.toLowerCase().includes(filter.toLowerCase())).join('\n') || 'No output'}</pre>
+    ${run.truncated && 'Output truncated'}
+  </section>`;
+}
+
+function Panel({ ctx, hidden }) {
+  const { React, html } = ctx;
+  const { Button, Field, Select, SegmentedControl } = forms(React);
+  const world = ctx.api.useWorld();
+  const [machine, select] = React.useState('');
+  const fleet = machine === "@all";
+  const [snapshot, setSnapshot] = React.useState({});
+  const [tick, refresh] = React.useReducer(n => n+1, 0);
+  const [selected, choose] = React.useState('');
+  const [pending, setPending] = React.useState(null);
+  const [tab, setTab] = React.useState('Overview');
+  const [filter, search] = React.useState('');
+  const [state, status] = React.useState('');
+  const [message, report] = React.useState('');
+  const [draft, setDraft] = React.useState(drafts.get(ctx));
+  const [busy, working] = React.useState(false);
+  const [confirm, ask] = React.useState(null);
+  const [current, inspect] = React.useState('');
+  const [service, manage] = React.useState(false);
+  const [limit, more] = React.useState(30);
+  const connected = !machine || world.machines.some(m => m.name === machine && m.connected);
+  const data = snapshot[machine] || {};
+  const { installation, jobs = [], runs = [] } = data;
+  const job = jobs.find(j => j.id === selected);
+  const stale = !connected || !!data.error;
+  const blocked = busy || stale || !data.state;
+  const edit = value => { drafts.set(ctx,value); setDraft(value); };
+  const navigate = (id, view='Overview') => {
+    choose(id); setTab(view); inspect(''); report(''); ask(null); manage(false);
+  };
+  React.useEffect(() => {
+    if (hidden || fleet || !connected || busy) return;
+    const controller = new AbortController();
+    let timer;
+    async function load() {
+      try {
+        const result = await request(ctx, machine, 'status', { limit }, controller.signal);
+        if (!controller.signal.aborted) setSnapshot(all => ({ ...all, [machine]:{ ...result, time:Date.now() } }));
+      } catch (e) {
+        if (!controller.signal.aborted) setSnapshot(all => ({ ...all, [machine]:{ ...all[machine], error:e.message } }));
+      }
+      if (!controller.signal.aborted) timer = setTimeout(load, machine ? 8000 : 3000);
+    }
+    load();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [machine, connected, hidden, busy, tick, limit]);
+  React.useEffect(() => {
+    if (pending && runs.some(r => r.requestId === pending.requestId)) setPending(null);
+  }, [pending, runs]);
+  async function submit(command, params = {}) {
+    if (blocked) return;
+    working(true); report(''); ask(null);
+    try {
+      const result = await request(ctx, machine, command, { installation, ...params });
+      if (command === 'apply') { edit(null); navigate(result.id); }
+      if (command === 'remove' || command === 'uninstall') navigate('');
+      if (command === 'run') { setPending(null); navigate(params.id,'Runs'); inspect(result.id); }
+      refresh();
+    } catch (e) {
+      report(e.message);
+      if (command === 'run' && !e.rejected) setPending({ ...params, installation, machine });
+    }
+    finally { working(false); }
+  }
+  function begin(item) {
+    const base = item?.text || '';
+    edit({ machine, installation, base, text:base || JSON.stringify(defaultJob(data.home),null,2),
+      id:item?.id, revision:item?.revision || '-' });
+    navigate(item?.id || '', 'Definition');
+  }
+  const change = name => { select(name); navigate(''); more(30); };
+  const button = (label, command, params = {}, warning, disabled = false) => html`
+    <${Button} disabled=${blocked || disabled} onClick=${() => warning ? ask({ label, command, params:{ installation, ...params }, warning }) : submit(command,params)}>${label}<//>`;
+  const actions = { id:selected, revision:job?.revision };
+  const matching = jobs.filter(j => (!state || state === (j.error ? 'invalid' : j.job?.enabled ? 'enabled' : 'paused')) &&
+    (j.id + ' ' + j.job?.name).toLowerCase().includes(filter.toLowerCase()));
+  const activeDraft = draft?.machine === machine && draft.id === (selected || undefined) && tab === 'Definition';
+  const detail = !!selected || tab !== 'Overview' || service;
+  const row = (title, sub, badge, click, key, pressed) => html`
+    <${Button} key=${key} className="sc-job" variant="ghost" aria-pressed=${pressed} onClick=${click}>
+      <span className="sc-row"><b>${title}</b><span className="sc-status" data-state=${badge}>${badge}</span></span>
+      <small>${sub}</small>
+    <//>`;
+  return html`<div data-scheduler="">
+    <style>${style}</style>
+    <header>
+      <div className="sc-row">
+        <${Select} aria-label="Machine" disabled=${busy} value=${machine} onChange=${e => change(e.target.value)}>
+          <option value="">This computer</option>
+          <option value="@all">All Machines</option>
+          ${[...new Set([...world.machines.map(m => m.name),...Object.keys(snapshot).filter(Boolean)])].map(name =>
+            html`<option key=${name} value=${name}>${name}</option>`)}
+        <//>
+        <${Button} onClick=${() => refresh()} disabled=${busy}>Refresh<//>
+        <${Button} disabled=${fleet} onClick=${() => manage(!service)} aria-pressed=${service}>Service<//>
+      </div>
+      ${!fleet && html`<div style=${{display:"grid",gap:7}}><div className="sc-row sc-muted">
+        <span className="sc-status">${stale ? 'Offline · stale' : data.state || 'Connecting…'}</span>
+        ${data.time && new Date(data.time).toLocaleTimeString()} · ${jobs.length} ${jobs.length === 1 ? "job" : "jobs"}
+      </div>
+      <div className="sc-row">
+        <${Button} variant="primary" disabled=${blocked || !installation || !!draft} onClick=${() => begin()}>New job<//>
+        <${Button} onClick=${() => navigate('','Runs')}>All runs<//>
+        ${draft && html`<${Button} disabled=${busy} onClick=${() => { change(draft.machine); navigate(draft.id || '','Definition'); }}>Resume draft<//>`}
+      </div>
+      </div>`}
+    </header>
+    ${pending?.machine === machine && !busy && pending.installation === installation && html`<div className="sc-block">
+      <p>Check history for ${pending.id} before launching again.</p>
+      <div className="sc-row"><${Button} disabled=${blocked} onClick=${() => submit('run',pending)}>Retry same request<//>
+      <${Button} onClick=${() => setPending(null)}>Dismiss<//></div></div>`}
+    ${(message || data.error) && html`<div role="alert">${message || data.error}</div>`}
+    ${confirm && html`<div className="sc-block">
+      <p>${machine || 'This computer'} · ${confirm.warning}</p>
+      <div className="sc-row"><${Button} onClick=${() => ask(null)}>Back<//>
+      <${Button} disabled=${blocked} onClick=${() => submit(confirm.command,confirm.params)}>Confirm ${confirm.label}<//></div>
+    </div>`}
+    ${fleet ? (!hidden && html`<${Fleet} ctx=${ctx} machines=${world.machines} tick=${tick} open=${(name,id) => { change(name); navigate(id); }} />`) : service || data.state === 'absent' ? html`<div className="sc-scroll">
+      <section className="sc-block">
+        <h3>${machine || 'This computer'}</h3>
+        <p>${[data.platform,data.account,data.version && 'Protocol '+data.version].filter(Boolean).join(' · ')}</p>
+        <pre>${data.root}</pre>
+        <p>${data.startup}</p>
+        <p>Jobs run as this account even when Plug is closed. Uninstall keeps definitions and history.</p>
+        <div className="sc-row">
+          ${button(installation ? 'Update' : 'Install','install',{},'Install and start the scheduler for ' + data.account + ' at ' + data.root + '?')}
+          ${installation && (data.state === 'running' ? button('Stop','stop',{},'Stop scheduling new work?') : button('Start','start'))}
+          ${installation && button('Uninstall','uninstall',{},'Remove the worker and keep its data?')}
+        </div>
+      </section></div>` : html`
+    <div className="sc-body" data-detail=${String(detail)}>
+      <nav aria-label="Scheduled jobs">
+        <div className="sc-block">
+          <${Field} placeholder="Find jobs" aria-label="Find jobs" value=${filter} onChange=${e => search(e.target.value)} />
+          <${Select} aria-label="Job state" value=${state} onChange=${e => status(e.target.value)}>
+            <option value="">All states</option><option value="enabled">Enabled</option><option value="paused">Paused</option><option value="invalid">Invalid</option>
+          <//>
+        </div>
+        ${matching.map(j => row(j.job?.name || j.id, scheduleText(j.job?.schedule) + ' · Next ' + date(j.next),
+          j.error ? 'invalid' : !j.job.enabled ? 'paused' : j.last || 'ready', () => navigate(j.id), j.id, j.id === selected))}
+        ${!matching.length && html`<div className="sc-block sc-muted">${jobs.length ? 'No matching jobs' : 'Create a job or add a JSON file to the jobs directory.'}</div>`}
+      </nav>
+      <article>
+        <div className="sc-block">
+          <div className="sc-row">
+            <${Button} className=${job ? "sc-back" : ""} onClick=${() => navigate('')}>‹ Jobs<//>
+            <h3>${job?.job?.name || selected || (tab === 'Runs' ? 'Run history' : 'Select a job')}</h3>
+          </div>
+          ${job && html`<${SegmentedControl} label="Job details" options=${labels} value=${tab} onChange=${setTab} />`}
+        </div>
+        ${activeDraft ? html`<${Editor} ctx=${ctx} machine=${machine} draft=${draft} update=${edit} busy=${blocked || installation !== draft.installation}
+          submit=${submit} close=${() => { edit(null); navigate(selected); }} />` :
+        tab === 'Runs' ? html`
+          ${runs.filter(r => !selected || r.job === selected).map(r => html`<div key=${r.id}>
+            ${row(r.job, date(r.start || r.due) + ' · ' + r.trigger, r.state, () => inspect(current === r.id ? '' : r.id), r.id, current === r.id)}
+            ${!r.end && button('Cancel run','cancel',{ id:r.id },'Interrupt this run of ' + r.job + '?')}
+            ${current === r.id && !stale && !hidden && html`<${Logs} ctx=${ctx} machine=${machine} installation=${installation} run=${r} />`}
+          </div>`)}
+          ${!runs.length && html`<div className="sc-block sc-muted">No runs recorded.</div>`}
+          ${runs.length >= limit && html`<${Button} onClick=${() => more(limit+30)}>Load more<//>`}` :
+        job && html`<section className="sc-block">
+          ${job.error && html`<div role="alert">${job.error}</div>`}
+          ${tab === 'Definition' ? html`<pre>${job.text}</pre>` : html`
+            <h4>Schedule</h4><p>${scheduleText(job.job?.schedule)}</p>
+            <div className="sc-grid">
+              <div><h4>Next run</h4><p>${job.job?.enabled ? date(job.next) : 'Paused'}</p></div>
+              <div><h4>Last outcome</h4><span className="sc-status" data-state=${job.last}>${job.last || 'No runs'}</span></div>
+            </div>
+            <h4>Action</h4><pre>${JSON.stringify(job.job?.action,null,2)}</pre>
+            <p>${job.job?.cwd}</p>`}
+          <div className="sc-row">
+            <${Button} disabled=${blocked || !!draft} onClick=${() => begin(job)}>Edit<//>
+            ${!job.error && button('Run now','run',{ ...actions, requestId:crypto.randomUUID() },null,data.state !== 'running' || pending?.machine === machine)}
+            ${!job.error && (job.job.enabled ? button('Pause','pause',actions) : button('Resume','resume',actions))}
+            ${button('Remove','remove',actions,'Remove ' + selected + '? Active runs continue. History is retained.')}
+          </div>
+        </section>`}
+      </article>
+    </div>`}
+  </div>`;
+}
+
+export default {
+  panels: {
+    scheduler: {
+      slot:'workspace.right', title:'Scheduler', searchIcon:'clock', keepMounted:true,
+      render(ctx, placement) { return ctx.React.createElement(Panel, { ctx, hidden:placement.dock?.hidden }); },
+    },
+  },
+};

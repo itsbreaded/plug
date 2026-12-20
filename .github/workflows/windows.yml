@@ -20,6 +20,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: app/scheduler/go.mod
+          cache-dependency-path: app/scheduler/go.sum
+      - run: go -C scheduler test ./...
       - uses: actions/setup-node@v6
         with:
           node-version: 26

@@ -427,6 +427,8 @@ export interface HtmlViews {
 }
 
 export interface PluginContext {
+  /** Absolute plugin directory for packaged executables and assets. */
+  readonly packageDir?: string;
   pluginId: string;
   signal: AbortSignal;
   onCleanup(cleanup: PluginCleanup): void;

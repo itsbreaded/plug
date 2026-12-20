@@ -9,6 +9,7 @@ const entries = {
   'layouts/minimal': { forms: '*', layers: 'layerCss', palette: '*' },
   'mods/session-restoration': { forms: '*' },
   'mods/jira': { forms: '*' },
+  'mods/scheduler': { forms: '*' },
   'mods/files-git': { forms: '*', layers: '*', navigation: '*', viewport: '*' },
 };
 

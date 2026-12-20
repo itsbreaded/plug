@@ -1,5 +1,7 @@
 # Plug automation
 
+For recurring work see [Scheduler CLI](#scheduler-cli).
+
 Run `plug mod guide --json` for local SDK, examples and profile directories. Run `plug mod repair --json` to recreate missing managed files and list preserved conflicts. Use the installed `bin/plug` launcher or the CLI path recorded in `.plug/manifest.json`.
 
 In a source checkout, build the portable distribution with `npm.cmd run build` and `npm.cmd run portable`. Launch `dist\Plug-win32-x64\Plug.exe` and run `dist\Plug-win32-x64\bin\plug.exe` from a separate console. Add the distribution's `bin` directory to the console's `PATH` to use the short command.
@@ -129,6 +131,30 @@ The token rules above apply per terminal. Tokens and presentation fields share t
 Pin a custom profile with `--app-home <absolute-path>` on every CLI call. For a command with a declared target, pass the explicit resource as JSON. For example, in a shell preserving single-quoted JSON, use `plug --app-home . command invoke --owner my-plugin --command inspect --target '{"paneId":"<pane ID>"}' --args null --json`. Use tabId or spaceId for the other target kinds. For PowerShell, pipe an object serialized by ConvertTo-Json to `plug --app-home . api call command.invoke --stdin --json`.
 
 Use `plug command list --json` to discover owner-qualified commands and their input and output contracts. Reload retires a generation's commands and owned windows. The [agent skill](skills/plug/SKILL.md) ships in the portable distribution. Inspect `plug api schema --json` for the [Herdr operation inventory](out/automation/parity.json) under `parity`. An entry with `unavailable` describes a missing operation or an infrastructure exception. Calling it returns exit 5 with `error.details.operation` and `error.details.reason`. For example, `pane clear` reports `terminal_clear_unavailable`. Herdr TUI's `client_shell.surface.set` requires an attached rendering client with its own input and sizing state. Plug returns `shell_surface_unavailable` and leaves window focus and terminal sizing alone. Unknown CLI operations return exit 2. Use `plug api schema --live --json` to check availability of callable methods in the running client.
+
+## Scheduler CLI
+
+Open the clock beside Search, select a Machine and open **Service**. Review the target and account before installing. On Windows, boot task registration requires administrator access and batch logon rights. If the panel lacks permission, run the bundled `mods/scheduler/generated/scheduler-windows.exe install` from an elevated console as the intended account. On Linux, enable lingering for the job account and check `systemctl --user` before installation. Use the same account and home for SSH and herdr-core. The worker runs without Plug. Stopping or replacing it requires active jobs to finish first.
+
+The installed CLI is `~/.plug-scheduler/bin/scheduler` on Linux and `$HOME\.plug-scheduler\bin\scheduler.exe` on Windows. Use the full path or add its directory to PATH. Run `scheduler help` and `scheduler schema` for JSON output. For a managed process without OS registration, set `PLUG_SCHEDULER_HOME` to an absolute private folder and run `scheduler serve` with your own supervisor. Use the same root for CLI calls.
+
+An agent can write a draft outside the watched directory. For example, save this as `review.json` after changing the working directory to a real checkout.
+
+```json
+{
+  "version": 1, "id": "review", "enabled": false,
+  "cwd": "/home/dev/project",
+  "schedule": { "cron": "0 9 * * 1-5", "zone": "America/Chicago" },
+  "action": { "type": "command", "program": "git", "args": ["status", "--short"] }
+}
+```
+
+1. Run `scheduler validate review.json` and `scheduler preview review.json` on the target. Check the executable, directory and next times. Use `scheduler apply review.json --if-absent` to create the paused job.
+2. Use `scheduler run review --request-id check-001` to test it. Reuse that key after a lost reply. Check `scheduler history review` and `scheduler logs RUN_ID`. A manual run leaves the schedule unchanged. Use `scheduler cancel RUN_ID` to request interruption and check history for the outcome.
+3. Get the current revision with `scheduler show review`. Use `scheduler resume review --revision HASH` to enable automatic runs. For changes, use `scheduler apply review.json --revision HASH`, `scheduler pause review --revision HASH` or `scheduler remove review --revision HASH`. Re-read after every change or conflict. Removal preserves history.
+4. Alternatively edit `jobs/review.json` directly in the data directory. Write a complete replacement atomically. Invalid files suspend future launches. Keep scripts and prompts outside `jobs`. Relative script and prompt paths start at the scheduler data directory.
+
+Use `{"type":"harness","program":"codex","mode":"batch","promptFile":"prompts/review.md"}` as the action for unattended AI. Claude Code uses `"program":"claude"`. Ensure the service account can find and authenticate the requested program. Batch sends the prompt over stdin. Interactive mode supplies the prompt as an argument in a labeled Herdr terminal, where process listings and terminal metadata may expose it. Keep secrets out of prompts and definitions. Programs can print sensitive output. Protect the data directory like executable code. Check the panel for output expiry and truncation.
 
 ## Harness coverage
 

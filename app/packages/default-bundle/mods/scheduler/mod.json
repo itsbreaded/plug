@@ -1,0 +1,5 @@
+{
+  "id": "scheduler",
+  "title": "Scheduler",
+  "description": "Run scripts, commands and AI sessions on a schedule. Manage local and SSH workers and inspect run history. Workers are installed separately on demand."
+}

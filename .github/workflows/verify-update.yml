@@ -16,6 +16,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: app/scheduler/go.mod
+          cache-dependency-path: app/scheduler/go.sum
       - uses: actions/setup-node@v6
         with:
           node-version: 26
@@ -25,6 +29,8 @@ jobs:
           npm ci
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/build-files-git.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/build-scheduler.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/build-detection.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

@@ -1107,6 +1107,7 @@ export class Kernel {
     };
     return {
       pluginId,
+      packageDir: meta.file,
       onCleanup: (cleanup) => { signal.throwIfAborted(); lifetime.register(cleanup); },
       api: {
         getState: () => {

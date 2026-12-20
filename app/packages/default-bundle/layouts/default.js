@@ -921,6 +921,7 @@ export default function createLayout(api) {
   };
 
   const ICONS = {
+    clock: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>`,
     x: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M6 18L18 6"/></svg>`,
     file: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h6"/></svg>`,
     folder: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7Z"/><path d="M2 10h20"/></svg>`,
@@ -4507,7 +4508,7 @@ export default function createLayout(api) {
       };
       return () => { delete DefaultLayout.workspacePane; };
     });
-    const searchTool = tools.find(view => view.searchIcon === 'file');
+    const searchTools = tools.filter(view => view.searchIcon && Object.hasOwn(ICONS, view.searchIcon));
     const overlay = api.getPluginOverlay();
     const overlayViews = overlay ? api.renderPluginPanels('workspace.overlay', activePlacement(active), overlay) : [];
     const overlayView = overlay && api.getPluginViews('workspace.overlay').find((view) => sameView(view, overlay));
@@ -4638,9 +4639,9 @@ export default function createLayout(api) {
       <${ResizableSidebar} className="plug-sidebar" collapsed=${!!settings.sidebarCollapsed}
         expandedWidth=${settings.sidebarWidth ?? 264} commit=${saveSidebar}
         render=${showRail => html`<${Sidebar}
-          searchButton=${searchTool && html`<${Button} icon variant="ghost" className="plug-icon-btn"
+          searchButton=${searchTools.map(searchTool => html`<${Button} key=${JSON.stringify([searchTool.pluginId, searchTool.contributionId, searchTool.itemId])} icon variant="ghost" className="plug-icon-btn"
             title=${searchTool.title} aria-label=${searchTool.title} aria-pressed=${sameView(searchTool, dock) || detached.some(entry => sameView(entry.view, searchTool) && entry.launcher?.visible)}
-            onClick=${() => openTool(searchTool)}><${Icon} name=${searchTool.searchIcon} size=${15} /><//>`}
+            onClick=${() => openTool(searchTool)}><${Icon} name=${searchTool.searchIcon} size=${15} /><//>`)}
           openHelper=${openHelper} shownHelper=${helper?.address}
           appUpdate=${appUpdate}
           collapsed=${showRail}
@@ -4654,7 +4655,7 @@ export default function createLayout(api) {
             selectedPlugin=${selectedPlugin}
             revealTab=${() => { setSelectedView(null); if (expanded || narrow) closeDock(); }} />
           <div className="plug-topbar-drag plug-window-drag" aria-hidden="true" />
-          <${WorkspaceTools} detached=${detached} views=${[...tools.filter(view => view !== searchTool), ...pluginTabs]} selected=${dock || selectedPlugin}
+          <${WorkspaceTools} detached=${detached} views=${[...tools.filter(view => !searchTools.includes(view)), ...pluginTabs]} selected=${dock || selectedPlugin}
             open=${openTool} />
           <div className="plug-status-right">${api.renderPluginPanels('status.right')}</div>
         </div>

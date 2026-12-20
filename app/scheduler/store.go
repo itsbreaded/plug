@@ -1,0 +1,305 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/gofrs/flock"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+type M = map[string]any
+type Request struct {
+	PeerID       string `json:"peerId,omitempty"`
+	CoreID       string `json:"coreId,omitempty"`
+	Command      string `json:"command"`
+	Machine      string `json:"machine,omitempty"`
+	ID           string `json:"id,omitempty"`
+	Text         string `json:"text,omitempty"`
+	Installation string `json:"installation,omitempty"`
+	Revision     string `json:"revision,omitempty"`
+	RequestID    string `json:"requestId,omitempty"`
+	Limit        int    `json:"limit,omitempty"`
+	Offset       int64  `json:"offset,omitempty"`
+}
+type Record struct {
+	ID           string     `json:"id"`
+	Job          string     `json:"job"`
+	Revision     string     `json:"revision"`
+	RequestID    string     `json:"requestId,omitempty"`
+	Trigger      string     `json:"trigger"`
+	Due          time.Time  `json:"due"`
+	Start        *time.Time `json:"start,omitempty"`
+	End          *time.Time `json:"end,omitempty"`
+	State        string     `json:"state"`
+	Reason       string     `json:"reason,omitempty"`
+	Code         *int       `json:"code,omitempty"`
+	Terminal     string     `json:"terminal,omitempty"`
+	Core         string     `json:"core,omitempty"`
+	PromptDigest string     `json:"promptDigest,omitempty"`
+	Truncated    bool       `json:"truncated,omitempty"`
+	Cancel       bool       `json:"cancel,omitempty"`
+}
+type Definition struct {
+	ID       string     `json:"id"`
+	Text     string     `json:"text,omitempty"`
+	Revision string     `json:"revision"`
+	Error    string     `json:"error,omitempty"`
+	Job      *Job       `json:"job,omitempty"`
+	Next     *time.Time `json:"next,omitempty"`
+	Last     string     `json:"last,omitempty"`
+	modified time.Time
+}
+type Cursor struct {
+	Revision string
+	Next     time.Time
+}
+type State struct {
+	Installation string
+	Version      string
+	Cursors      map[string]Cursor
+	Runs         []*Record
+	Draining     bool
+}
+
+func token() string { var b [16]byte; rand.Read(b[:]); return hex.EncodeToString(b[:]) }
+func atomic(path string, b []byte) error {
+	f, e := os.CreateTemp(filepath.Dir(path), ".write-")
+	if e != nil {
+		return e
+	}
+	defer os.Remove(f.Name())
+	if _, e = f.Write(b); e == nil {
+		e = f.Sync()
+	}
+	if ce := f.Close(); e == nil {
+		e = ce
+	}
+	if e != nil {
+		return e
+	}
+	return os.Rename(f.Name(), path)
+}
+
+type Store struct{ root string }
+
+func (s Store) path(parts ...string) string { return filepath.Join(s.root, filepath.Join(parts...)) }
+func (s Store) init() error {
+	for _, dir := range []string{"jobs", "logs", "scripts", "prompts", "bin"} {
+		if err := os.MkdirAll(s.path(dir), 0700); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func (s Store) running() bool {
+	lock := flock.New(s.path("worker.lock"))
+	ok, err := lock.TryRLock()
+	if ok {
+		lock.Unlock()
+	}
+	return err == nil && !ok
+}
+func (s Store) transaction(fn func(*State) (bool, error)) error {
+	l := flock.New(s.path("state.lock"))
+	if e := l.Lock(); e != nil {
+		return e
+	}
+	defer l.Unlock()
+	path := s.path("state.json")
+	st := State{Cursors: map[string]Cursor{}}
+	b, e := os.ReadFile(path)
+	if e == nil {
+		if err := json.Unmarshal(b, &st); err != nil {
+			return fmt.Errorf("invalid scheduler state: %w", err)
+		}
+	} else if !os.IsNotExist(e) {
+		return e
+	}
+	if st.Version != "" && st.Version != version {
+		return fmt.Errorf("incompatible scheduler state %s", st.Version)
+	}
+	save, e := fn(&st)
+	if e != nil || !save {
+		return e
+	}
+	b, e = json.Marshal(st)
+	if e != nil {
+		return e
+	}
+	return atomic(path, b)
+}
+func (s Store) read(id string) Definition {
+	d := Definition{ID: id, Revision: "-"}
+	path := s.path("jobs", id+".json")
+	info, e := os.Lstat(path)
+	if os.IsNotExist(e) {
+		d.Error = "job does not exist"
+		return d
+	}
+	if e == nil && info.Size() > 256<<10 {
+		d.Error = "Definition exceeds 256 KiB. Repair the file on disk."
+		d.Revision = "invalid"
+		return d
+	}
+	if e != nil || !info.Mode().IsRegular() {
+		d.Error = "not a regular job file"
+		d.Revision = "invalid"
+		return d
+	}
+	d.modified = info.ModTime()
+	b, e := os.ReadFile(path)
+	if e != nil {
+		d.Error = e.Error()
+		d.Revision = "invalid"
+		return d
+	}
+	d.Revision = digest(b)
+	d.Text = string(b)
+	j, e := decode(d.Text)
+	if e != nil {
+		d.Error = e.Error()
+	} else if j.ID != id {
+		d.Error = "id must match file name"
+	} else {
+		d.Job = &j
+	}
+	return d
+}
+func (s Store) list() ([]Definition, error) {
+	entries, e := os.ReadDir(s.path("jobs"))
+	if e != nil {
+		return nil, e
+	}
+	defs := []Definition{}
+	for _, entry := range entries {
+		id, ok := strings.CutSuffix(entry.Name(), ".json")
+		if !ok || entry.IsDir() {
+			continue
+		}
+		defs = append(defs, s.read(id))
+	}
+	return defs, nil
+}
+func (s Store) apply(st *State, q Request) (M, error) {
+	var j Job
+	var e error
+	if q.Command == "apply" {
+		j, e = decode(q.Text)
+		if e != nil {
+			return nil, e
+		}
+		q.ID = j.ID
+	}
+	if !validID.MatchString(q.ID) || !filepath.IsLocal(q.ID+".json") {
+		return nil, errors.New("invalid job id")
+	}
+	d := s.read(q.ID)
+	if d.Revision == "invalid" || d.Revision != q.Revision {
+		return nil, fmt.Errorf("revision conflict for %s, current revision %s. Reload before saving", q.ID, d.Revision)
+	}
+	path := s.path("jobs", q.ID+".json")
+	if q.Command == "remove" {
+		if e = os.Remove(path); e != nil {
+			return nil, e
+		}
+		delete(st.Cursors, q.ID)
+		return M{"id": q.ID}, nil
+	}
+	if q.Command != "apply" {
+		if d.Error != "" {
+			return nil, errors.New(d.Error)
+		}
+		j = *d.Job
+		j.Enabled = q.Command == "resume"
+		b, _ := json.MarshalIndent(j, "", "  ")
+		q.Text = string(b)
+	}
+	b := []byte(q.Text)
+	if e = atomic(path, b); e != nil {
+		return nil, e
+	}
+	rev := digest(b)
+	next := time.Time{}
+	if j.Enabled {
+		next = j.Schedule.next(time.Now())
+	}
+	st.Cursors[q.ID] = Cursor{rev, next}
+	return M{"id": q.ID, "revision": rev, "next": next}, nil
+}
+func (st *State) find(id string) *Record {
+	for _, r := range st.Runs {
+		if r.ID == id {
+			return r
+		}
+	}
+	return nil
+}
+func (st *State) active(job string) bool {
+	for _, r := range st.Runs {
+		if r.End == nil && (job == "" || r.Job == job) {
+			return true
+		}
+	}
+	return false
+}
+func (st *State) add(d Definition, due time.Time, trigger, request string) *Record {
+	r := &Record{ID: token(), Job: d.ID, Revision: d.Revision, Due: due, Trigger: trigger, State: "queued", RequestID: request}
+	st.Runs = append(st.Runs, r)
+	return r
+}
+func (r *Record) finish(state, reason string) {
+	now := time.Now().UTC()
+	r.State = state
+	r.End = &now
+	r.Reason = reason
+}
+func (s Store) prune(st *State, now time.Time) bool {
+	kept := st.Runs[:0]
+	type output struct {
+		path string
+		size int64
+		end  time.Time
+	}
+	var files []output
+	var total int64
+	for _, r := range st.Runs {
+		if r.End == nil {
+			kept = append(kept, r)
+			continue
+		}
+		age := now.Sub(*r.End)
+		for _, ext := range []string{".log", ".result"} {
+			p := s.path("logs", r.ID+ext)
+			if age >= 7*24*time.Hour {
+				os.Remove(p)
+				continue
+			}
+			if info, e := os.Stat(p); e == nil {
+				total += info.Size()
+				files = append(files, output{p, info.Size(), *r.End})
+			}
+		}
+		if age < 30*24*time.Hour {
+			kept = append(kept, r)
+		}
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].end.Before(files[j].end) })
+	for _, f := range files {
+		if total <= 100<<20 {
+			break
+		}
+		if os.Remove(f.path) == nil {
+			total -= f.size
+		}
+	}
+	changed := len(kept) != len(st.Runs)
+	st.Runs = kept
+	return changed
+}

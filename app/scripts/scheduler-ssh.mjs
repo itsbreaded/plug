@@ -1,0 +1,150 @@
+// Opt-in. Only a transient unit and unique test home on an authorized Linux host.
+import assert from 'node:assert/strict';
+import { randomUUID, createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { appDir, launchApp, prepareRun, startIsolatedCore, stopIsolatedCore, sleep, testSshTarget } from './lib-run.mjs';
+
+const run = prepareRun({prefix:'plug-sc-ssh'});
+run.env.PLUG_BACKGROUND_TEST='1';
+run.env.PLUG_SCHEDULER_HOME=join(run.runDir,'local-worker');
+const target = testSshTarget(run);
+const session = 'plug-sc-'+randomUUID().replaceAll('-','').slice(0,16);
+const home = '/tmp/'+session;
+const root = home+'/.plug-scheduler';
+const dir = join(appDir,'packages/default-bundle/mods/scheduler/generated');
+const binary = join(dir,process.platform==='win32'?'scheduler-windows.exe':'scheduler-linux');
+run.env.PLUG_SCHEDULER_REMOTE_HOME = home;
+const ssh = command => execFileSync('ssh',['-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=10',target,command],
+  {encoding:'utf8',windowsHide:true,timeout:30000}).trim();
+const hc = (args,input) => execFileSync('hc',args,{env:run.env,input,encoding:'utf8',windowsHide:true,timeout:30000}).trim();
+const status = op => JSON.parse(ssh('HC_SESSION='+session+' ~/.local/bin/hc server '+op+' --json'));
+const socket = () => ssh("grep -F '/herdr-core/"+session+".sock' /proc/net/unix || true");
+let core, peer, created, started;
+const rpc = (command,params={})=>{
+  const reply = JSON.parse(execFileSync(binary,['rpc'],{env:run.env,windowsHide:true,timeout:40000,
+    input:JSON.stringify({machine:'peer',command,coreId:core.manifest.coreId,...params})}));
+  if (reply.error) throw Error(reply.error);
+  return reply;
+};
+async function connect() {
+  hc(['machine','add',target,'--name','peer','--session',session,'--temp','--json']);
+  for(let i=0;i<30;i++){
+    const list=JSON.parse(hc(['machine','ls','--json']));
+    if(list.machines.some(m=>m.id===peer&&m.name==='peer'&&m.state==='connected'))return;
+    await sleep(350);
+  }
+  throw Error('Separate peer identity not confirmed');
+}
+try{
+  core=await startIsolatedCore(run);
+  assert.equal(socket(),'');
+  assert.equal(ssh('uname -sm'),'Linux x86_64');
+  const remote=status('start');
+  peer=remote.core.id;
+  assert.ok(peer && peer!==core.manifest.coreId);
+  assert.equal(status('status').live,0);
+  assert.ok(socket().endsWith('/herdr-core/'+session+'.sock'));
+  ssh('mkdir -m 700 -- '+home);
+  created=true;
+  await connect();
+  console.log(JSON.parse(hc(['machine','ls','--json'])).machines.map(m=>[m.name,m.state,m.id===peer]));
+  assert.equal(rpc('status').state,'absent');
+  // The real deployment path must verify and launch the staged executable,
+  // then refuse persistent boot registration for this non-profile test root.
+  assert.throws(()=>rpc('install'),/custom roots use serve/);
+  assert.equal(ssh('find '+root+'/bin -name "stage-*" -print'),'');
+  const tests=join(run.runDir,'scheduler-tests');
+  execFileSync('go',['-C','scheduler','test','-c','-o',tests,'.'],{
+    cwd:appDir,env:{...process.env,GOOS:'linux',GOARCH:'amd64',CGO_ENABLED:'0'},windowsHide:true,
+  });
+  hc(['file','write','--on','peer',home+'/tests'],readFileSync(tests));
+  console.log(ssh('cd '+home+' && chmod 700 tests && TMPDIR='+home+' ./tests -test.timeout=25s'));
+  const data=readFileSync(join(dir,'scheduler-linux'));
+  const path=root+'/bin/scheduler';
+  const stage=JSON.parse(hc(['file','write','--on','peer',path],data));
+  assert.equal(stage.path,path);
+  assert.equal(ssh('sha256sum '+path).split(' ')[0],createHash('sha256').update(data).digest('hex'));
+  ssh('chmod 700 '+path);
+  const launch=()=>ssh('systemd-run --user --collect --unit='+session+' --setenv=PLUG_SCHEDULER_HOME='+root+
+    ' --setenv=HC_SESSION='+session+' --working-directory='+home+' '+path+' serve');
+  launch();
+  started=true;
+  await sleep(500);
+  const info=rpc('status');
+  assert.equal(info.root,root);
+  assert.equal(info.state,'running');
+  const installation=info.installation;
+  const script=root+'/scripts/record.js';
+  hc(['file','write','--on','peer',script],"require('fs').appendFileSync('proof','ran');console.log('success')");
+  const job={version:1,id:'ssh',enabled:true,cwd:home,schedule:{at:new Date(Date.now()+6000).toISOString()},
+    action:{type:'script',interpreter:'/usr/bin/node',file:'scripts/record.js'}};
+  const result=rpc('apply',{installation,revision:'-',text:JSON.stringify(job)});
+  assert.equal(result.id,job.id);
+  hc(['machine','rm','peer']);
+  await sleep(7000);
+  assert.equal(ssh('cat '+home+'/proof'),'ran');
+  await connect();
+  const record=rpc('history',{installation}).runs[0];
+  assert.equal(record.state,'succeeded');
+  assert.match(rpc('logs',{installation,id:record.id}).text,/success/);
+  ssh('systemctl --user restart '+session+'.service');
+  await sleep(500);
+  assert.equal(rpc('status').installation,installation);
+  assert.equal(ssh('cat '+home+'/proof'),'ran');
+  const host=await launchApp(run);
+  try {
+    const {cdp}=host;
+    const wait=expr=>cdp.waitFor('!!('+expr+')',{timeoutMs:25000,label:expr});
+    await cdp.evaluate(`plug.action('space.new',{name:'Remote schedule',folder:${JSON.stringify(run.workDir)}})`);
+    await wait('__plug.kernel.getActiveContext().address');
+    await wait(`__plug.kernel.getState().world.machines.some(m=>m.name==='peer' && m.connected && m.raw.id==='${peer}')`);
+    await cdp.evaluate(`document.querySelector('.plug-search-bar button[aria-label="Scheduler"]').click()`);
+    await wait('document.querySelector("[data-scheduler] select")');
+    await cdp.evaluate(`{
+      window.sc=()=>document.querySelector('[data-scheduler]');
+      const el=sc().querySelector('select'); el.value='peer';el.dispatchEvent(new Event('change',{bubbles:true}));
+    }`);
+    await wait("sc().querySelector('.sc-job [data-state=succeeded]') && sc().innerText.includes('ssh')");
+    await cdp.evaluate("sc().querySelector('.sc-job').click()");
+    await wait("[...sc().querySelectorAll('button')].some(b=>b.textContent==='Runs')");
+    await cdp.evaluate("[...sc().querySelectorAll('button')].find(b=>b.textContent==='Runs').click()");
+    await wait("sc().querySelector('article .sc-job')");
+    await cdp.evaluate("sc().querySelector('article .sc-job').click()");
+    await wait("sc().querySelector('article section > pre')?.textContent.trim()==='success'");
+    await cdp.screenshot(join(run.screensDir,'remote-log.png'));
+  }catch(e){
+    console.log(await host.cdp.evaluate('document.body.innerText.slice(-700)'));
+    throw e;
+  }finally{await host.close();}
+  rpc('remove',{installation,id:job.id,revision:result.revision});
+  assert.equal(rpc('list').jobs.length,0);
+  console.log('PASS Linux SSH',run.runId,session);
+}finally{
+  try{
+    if(core) stopIsolatedCore(run);
+    if(started) ssh('systemctl --user stop '+session+'.service');
+  }finally{
+    try{
+      if(peer){
+        assert.equal(status('status').core.id,peer);
+        assert.ok(status('stop').stopped);
+        assert.equal(socket(),'');
+        const state = '~/.local/state/herdr-core/'+session;
+        const accountHome=ssh('realpath ~');
+        assert.equal(ssh('realpath '+state),accountHome+'/.local/state/herdr-core/'+session);
+        ssh('rm -r -- '+state);
+        assert.equal(ssh('test ! -e '+state+' && echo clean'),'clean');
+      }
+    }finally{
+      if(created){
+        assert.match(home,/^\/tmp\/plug-sc-[0-9a-f]{16}$/);
+        assert.equal(ssh('realpath '+home),home);
+        ssh("node -e 'require(\"fs\").rmSync(process.argv[1],{recursive:true})' "+home);
+        assert.equal(ssh('test ! -e '+home+' && echo clean'),'clean');
+      }
+      console.log('Cleanup checked',session);
+    }
+  }
+}

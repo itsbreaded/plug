@@ -1,0 +1,159 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+func transfer(data []byte, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "hc", args...)
+	cmd.Stdin = bytes.NewReader(data)
+	out, err := cmd.Output()
+	if e, ok := err.(*exec.ExitError); ok {
+		if len(out) > 0 && json.Valid(out) {
+			return out, nil
+		}
+		return nil, fmt.Errorf("hc %s: %s %s", args[0], e.Stderr, out)
+	}
+	return out, err
+}
+
+func remote(q Request) (any, error) {
+	if q.CoreID == "" || q.CoreID != coreID() {
+		return nil, errors.New("hc and Plug are not connected to the same core")
+	}
+	name := q.Machine
+	var peers struct {
+		Machines []struct{ Name, ID, State string }
+	}
+	if err := hcJSON(&peers, "machine", "ls", "--json"); err != nil {
+		return nil, err
+	}
+	id := ""
+	for _, p := range peers.Machines {
+		if p.Name == name && p.State == "connected" {
+			id = p.ID
+		}
+	}
+	if id == "" || (q.PeerID != "" && id != q.PeerID) {
+		return nil, errors.New("connected Machine changed. Refresh before continuing")
+	}
+	q.PeerID = ""
+	q.Machine = ""
+	q.CoreID = ""
+	// A custom peer home (e.g. an isolated core fixture) stays entirely
+	// separate from the user's registered service.
+	dir := os.Getenv("PLUG_SCHEDULER_REMOTE_HOME")
+	if dir != "" && !strings.HasPrefix(dir, "/") {
+		return nil, errors.New("expected absolute Unix peer home")
+	}
+	opts := []string{"--on", name}
+	if dir != "" {
+		opts = append(opts, "--cwd", dir)
+	}
+	call := func(input []byte, args ...string) ([]byte, error) {
+		head := append([]string{"exec"}, opts...)
+		return transfer(input, append(append(head, "--stdin", "--timeout", "75", "--"), args...)...)
+	}
+	// The remote core starts exec in the account's home. Never try a local binary on failure.
+	platform := "linux"
+	binary := "./.plug-scheduler/bin/scheduler"
+	if out, e := call(nil, "uname", "-sm"); e != nil || !strings.HasPrefix(string(out), "Linux ") {
+		if _, e = call(nil, "where.exe", "schtasks.exe"); e != nil {
+			return nil, errors.New("cannot reach a supported Windows or Linux peer")
+		}
+		platform = "windows"
+		wd, err := call(nil, "cmd.exe", "/d", "/c", "cd")
+		if err != nil {
+			return nil, err
+		}
+		binary = strings.TrimSpace(string(wd)) + `\.plug-scheduler\bin\scheduler.exe`
+	} else if !strings.Contains(string(out), "x86_64") {
+		return nil, errors.New("Linux target requires x86-64")
+	}
+	if platform == "linux" {
+		wd, e := call(nil, "pwd")
+		if e != nil {
+			return nil, e
+		}
+		binary = strings.TrimSpace(string(wd)) + "/.plug-scheduler/bin/scheduler"
+	}
+	if q.Command == "install" || q.Command == "uninstall" {
+		exe, e := os.Executable()
+		if e != nil {
+			return nil, e
+		}
+		file := "scheduler-" + platform
+		ext := ""
+		if platform == "windows" {
+			ext = ".exe"
+			file += ext
+		}
+		artifact, e := os.ReadFile(filepath.Join(filepath.Dir(exe), file))
+		if e != nil {
+			return nil, e
+		}
+		hash := digest(artifact)
+		manifest, e := os.ReadFile(filepath.Join(filepath.Dir(exe), "artifacts.json"))
+		var sums map[string]string
+		if e != nil || json.Unmarshal(manifest, &sums) != nil || sums[file] != hash {
+			return nil, errors.New("scheduler release manifest mismatch")
+		}
+		stage := ".plug-scheduler/bin/stage-" + token() + ext
+		b, e := transfer(artifact, append(append([]string{"file", "write"}, opts...), stage)...)
+		if e != nil {
+			return nil, e
+		}
+		var result struct {
+			Path  string
+			Bytes int
+		}
+		if json.Unmarshal(b, &result) != nil || result.Path == "" || result.Bytes != len(artifact) {
+			return nil, errors.New("incomplete remote transfer")
+		}
+		binary = result.Path
+		if platform == "windows" {
+			binary = strings.ReplaceAll(binary, "/", `\`)
+		}
+		if platform == "linux" {
+			defer call(nil, "rm", "-f", "--", binary)
+			b, e = call(nil, "sha256sum", "--", binary)
+		} else {
+			b, e = call(nil, "certutil.exe", "-hashfile", binary, "SHA256")
+		}
+		if e != nil || !strings.Contains(strings.ToLower(strings.ReplaceAll(string(b), " ", "")), hash) {
+			return nil, errors.New("remote checksum mismatch")
+		}
+		if platform == "linux" {
+			if _, e = call(nil, "chmod", "700", binary); e != nil {
+				return nil, e
+			}
+		}
+	}
+	payload, _ := json.Marshal(q)
+	out, e := call(payload, binary, "rpc-peer")
+	if e != nil {
+		if q.Command != "status" && q.Command != "list" || !strings.Contains(e.Error(), "spawn_failed") {
+			return nil, e
+		}
+		account, e := call(nil, "whoami")
+		if e != nil {
+			return nil, e
+		}
+		return M{"state": "absent", "account": strings.TrimSpace(string(account)), "root": "~/.plug-scheduler", "platform": platform, "startup": "Starts at boot. Windows needs administrator access. Linux needs user lingering."}, nil
+	}
+	if !json.Valid(out) {
+		return nil, errors.New("incomplete response. Refresh and check history before retrying")
+	}
+	return json.RawMessage(out), nil
+}
