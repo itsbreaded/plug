@@ -1174,7 +1174,7 @@ export class Kernel {
       React: api.React,
       html: api.html,
       createPortal,
-      ...pluginWindows(pluginId, signal, () => this.state.theme, this.subscribe),
+      ...pluginWindows(pluginId, signal, () => this.state, this.subscribe),
       host: {
         pickDirectory: async (purpose = 'default', owner) => {
           if (owner?.closed) return null;

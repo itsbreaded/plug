@@ -160,6 +160,26 @@ try {
     assert.deepEqual(await ev('styleOf(' + guestFilter + ')'), references[name]);
     for (const width of widths) await capture(child, name + '-detached', width);
   }
+  await ev(`window.detachedArt=()=>guest.document.body.shadowRoot.querySelector('.plug-terminal-backdrop');
+    window.setArt=(fit,opacity=.48,path='bundled:orbital-dawn.jpg')=>api.setSettings({terminalBackgrounds:{all:{kind:'image',path,fit,opacity}}});
+    setArt('app')`);
+  await wait("q('.plug-shell > .plug-terminal-backdrop') && !detachedArt()");
+  await ev("api.openOverlay('settings:appearance')");
+  await wait("q('#plug-span-detached') && !q('#plug-span-detached').checked");
+  await ev("q('#plug-span-detached').click()");
+  await wait("detachedArt()?.style.backgroundImage.includes('blob:')");
+  assert.equal(await ev("detachedArt().style.backgroundImage===q('.plug-shell > .plug-terminal-backdrop').style.backgroundImage"),true);
+  await capture(child,'art-detached',680);
+  await ev("api.openOverlay(null)");
+  await ev("setArt('app',.25,'bundled:cedar-mist.jpg')");
+  await wait("detachedArt()?.style.opacity==='0.25' && detachedArt().style.backgroundImage===q('.plug-shell > .plug-terminal-backdrop')?.style.backgroundImage");
+  await ev("setArt('span')");
+  await wait("!detachedArt()");
+  await ev("setArt('app')");
+  await wait("!!detachedArt()");
+  await ev("api.setSettings({spanDetachedWindows:false})");
+  await wait("!detachedArt()");
+  await ev("api.setSettings({terminalBackgrounds:{}})");
   const grip = "guest.document.querySelector('.plug-column-divider')";
   const rect = await ev(grip + '.getBoundingClientRect().toJSON()');
   for (const [type, dx] of [['mousePressed',0],['mouseMoved',38],['mouseReleased',38]]) {

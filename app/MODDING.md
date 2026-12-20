@@ -645,6 +645,8 @@ Missing assets identify the requested package file when the module loader can at
 
 ### Detached views
 
+With **Span app → Include detached windows** on, Plug paints the image behind the title bar and your view. For a translucent outer panel, use `background: var(--plug-detached-chrome, var(--plug-chrome))`. Keep any content that needs a solid surface opaque.
+
 Use `ctx.useDetachedWindow({ title, width, height, onNativeClose })` in a React panel. It owns one window per hook. Calling `open()` again reveals and focuses the existing window. Use `setVisible(false)` to hide it and `setVisible(true)` to restore it. The hook reports `visible` as false while hidden or minimized. The hook clears `child` on close and closes the window on unmount. In `onNativeClose`, choose whether to reveal the dock or keep the panel hidden. Calling `close()` yourself skips that callback.
 
 Both window APIs accept `onResize({ width, height })`. Plug reports the normal window size in device-independent pixels, even while maximized. Supply saved dimensions on open and coalesce writes during a drag. Follow [Restoring view state across restarts](#restoring-view-state-across-restarts) to restore visibility, docking and dimensions.

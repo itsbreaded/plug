@@ -211,7 +211,7 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-art-options { padding:10px 14px; gap:8px; margin-top:10px; }
 .plug-art-source, .plug-theme-adjustments summary, .plug-image-choice { display:flex; align-items:center; gap:10px; font-size:12px; }
 .plug-art-source, .plug-image-choice { justify-content:space-between; }
-.plug-art-source .plug-background-types { width:65%; max-width:390px; }
+.plug-art-source > :is(.plug-background-types,.plug-placement-group) { width:65%; max-width:390px; }
 .plug-image-choice .plug-label { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .plug-image-choice .plug-background-file { flex:none; height:28px; padding:4px 9px; }
 .plug-art-fields { display:grid; grid-template-columns:1fr 1fr 2.1fr; gap:14px; align-items:center; }
@@ -242,6 +242,14 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-art-fields.image:not(:has(select)) .plug-label { white-space:nowrap; min-width:86px; font-variant-numeric:tabular-nums; }
 .plug-art-fields.image:not(:has(select)) input { margin:0; }
 .plug-art-source .plug-background-types label { display:grid; place-items:center; }
+.plug-placement-group { background:var(--plug-background); border-radius:7px; min-width:0; }
+.plug-placement-group .plug-appearance-row { min-height:31px; padding:5px 9px 7px; gap:6px; font-size:11px; cursor:pointer; color:var(--plug-muted); }
+.plug-placement-group .plug-appearance-row:hover { color:var(--plug-foreground); }
+.plug-placement-group input:focus-visible { outline:2px solid var(--plug-accent); outline-offset:2px; }
+@container (min-width:501px) {
+  .plug-art-source:has(.plug-placement-group) { align-items:flex-start; }
+  .plug-art-source:has(.plug-placement-group) > span { padding-top:10px; }
+}
 .plug-theme-adjustments { border-top:1px solid var(--plug-border); }
 .plug-theme-adjustments summary { padding:10px 14px; cursor:pointer; }
 .plug-theme-adjustments summary:hover { background:var(--plug-hover); }
@@ -253,7 +261,7 @@ body.plug-pane-dragging, body.plug-pane-dragging * { cursor:grabbing !important;
 .plug-match-info small { display:block; }
 @container (max-width:500px) {
   .plug-art-source { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; }
-  .plug-art-source .plug-background-types { width:100%; max-width:none; }
+  .plug-art-source > :is(.plug-background-types,.plug-placement-group) { width:100%; max-width:none; }
   .plug-art-fields { gap:9px; grid-template-columns:1fr 1fr 1.8fr; }
   .plug-art-fields.image:has(select) { grid-template-columns:1fr 1.4fr; }
   .plug-preview-pane span { display:none; }
@@ -3501,11 +3509,18 @@ export default function createLayout(api) {
       </div>`}
       ${kind === 'image' && html`<div className="plug-art-source">
         <span>Placement</span>
-        <div id="plug-image-placement" className="plug-background-types" role="radiogroup" aria-label="Image placement">
-          ${[['app','Span app'],['span','Span panes'],['each','Each pane']].map(([id,title]) => html`<label key=${id}>
-            <input type="radio" name="image-placement" value=${id} checked=${placement === id}
-              onChange=${() => changePlacement(id)} />${title}
-          </label>`)}
+        <div className="plug-placement-group">
+          <div id="plug-image-placement" className="plug-background-types" role="radiogroup" aria-label="Image placement">
+            ${[['app','Span app'],['span','Span panes'],['each','Each pane']].map(([id,title]) => html`<label key=${id}>
+              <input type="radio" name="image-placement" value=${id} checked=${placement === id}
+                onChange=${() => changePlacement(id)} />${title}
+            </label>`)}
+          </div>
+          ${placement === 'app' && html`<${SettingsRow}>
+            Include detached windows
+            <input type="checkbox" id="plug-span-detached" checked=${state.settings.spanDetachedWindows === true}
+              onChange=${e => void api.setSettings({ spanDetachedWindows: e.currentTarget.checked })} />
+          <//>`}
         </div>
       </div>`}
       ${(kind === 'image' || kind === 'gradient') && html`<div className=${'plug-art-fields ' + kind}>
@@ -3667,7 +3682,7 @@ export default function createLayout(api) {
       setting('appearance', 'Zoom', 'Change interface zoom', 'scale interface size appearance', '.plug-appearance-zoom'),
       setting('appearance', 'Follow theme', 'Use the selected theme without artwork', 'plain', '#plug-background-kind input[value=plain]'),
       setting('appearance', 'Background', 'Choose a gradient or image for the app or terminal panes', 'terminal background default plain wallpaper opacity', '#plug-background-kind input:checked'),
-      setting('appearance', 'Image placement', 'Choose Image to span the app, span panes or fill each pane', 'span app span panes each pane cover contain stretch tile fit wallpaper', '#plug-image-placement input:checked, #plug-background-kind input[value=image]:not(:checked)'),
+      setting('appearance', 'Image placement', 'Choose Image to span the app, span panes or fill each pane', 'span app detached windows span panes each pane cover contain stretch tile fit wallpaper', '#plug-image-placement input:checked, #plug-background-kind input[value=image]:not(:checked)'),
       setting('appearance', 'Terminal font family', 'Font used by terminal surfaces', 'font fonts mono monospace typography terminal', '.plug-font-trigger'),
       setting('appearance', 'Terminal font size', 'Font size for terminals', 'font px typography terminal', '#plug-font-size'),
       ...layouts.map((m) => setting('appearance', `Layout: ${m.title}`, m.id, `${m.description || ''} layout`, '#plug-userLayouts')),

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { TerminalBackground } from '@plug/sdk';
+import { TerminalBackdrop } from './TerminalBackdrop';
 import styles from './titlebar.css?inline';
 
 export function TitleBar({ frame, title }: { frame?: string; title?: string }): React.ReactElement {
@@ -95,19 +97,28 @@ export function TitleBar({ frame, title }: { frame?: string; title?: string }): 
 }
 
 // Leave the light DOM available for plugin portals and direct body updates.
-export function mountWindowChrome(child: Window, frame: string): () => void {
+export function mountWindowChrome(child: Window, frame: string) {
+  let background: TerminalBackground | undefined;
   const doc = child.document;
   const root = createRoot(doc.body.attachShadow({ mode: 'open' }));
   const render = () => root.render(<>
     <style>{styles}</style>
+    {background && <TerminalBackdrop value={background} />}
     <TitleBar frame={frame} title={doc.title} />
     <slot />
   </>);
   render();
   const observer = new MutationObserver(render);
   observer.observe(doc.head, { subtree: true, childList: true, characterData: true });
-  return () => {
-    observer.disconnect();
-    root.unmount();
+  return {
+    setBackground(next: TerminalBackground | undefined) {
+      if (next === background) return;
+      background = next;
+      render();
+    },
+    dispose() {
+      observer.disconnect();
+      root.unmount();
+    },
   };
 }

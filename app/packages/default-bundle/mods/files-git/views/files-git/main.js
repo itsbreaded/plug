@@ -1228,7 +1228,7 @@ export default function create(plugBindings) {
               minWidth: 0,
               position: 'relative',
               overflow: 'hidden',
-              background: palette.chrome,
+              background: `var(--plug-detached-chrome, ${palette.chrome})`,
               color: palette.foreground,
               fontSize: 12,
             },

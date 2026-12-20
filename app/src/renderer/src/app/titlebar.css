@@ -50,10 +50,24 @@
 /* Detached windows reserve the same strip the Layout uses for its tabs. */
 :host {
   display: block;
+  isolation: isolate;
   box-sizing: border-box !important;
   margin: 0;
   padding-top: var(--plug-titlebar-height, 38px) !important;
   height: 100vh;
+}
+
+:host .plug-terminal-backdrop {
+  position: fixed !important;
+  z-index: -1;
+}
+
+:host .plug-terminal-backdrop ~ slot {
+  --plug-detached-chrome: color-mix(in srgb, var(--plug-chrome) 24%, transparent);
+}
+
+:host .plug-terminal-backdrop ~ .plug-titlebar {
+  background: color-mix(in srgb, var(--plug-chrome) 24%, transparent);
 }
 
 :host .plug-titlebar {

@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { PluginContext, ThemeTokens } from '@plug/sdk';
+import type { KernelState } from './store';
+import { resolveBackground } from './TerminalBackdrop';
 import { applyWindowTheme } from './theme';
 import { mountWindowChrome } from './TitleBar';
 import { installWindowInteractions } from './window-interactions';
@@ -8,7 +10,7 @@ import windowCss from './window.css?inline';
 export function pluginWindows(
   pluginId: string,
   signal: AbortSignal,
-  theme: () => ThemeTokens,
+  getState: () => KernelState,
   subscribe: (sync: () => void) => () => void,
 ): Pick<PluginContext, 'openWindow' | 'useDetachedWindow'> {
   const openWindow: PluginContext['openWindow'] = ({ title = pluginId, width = 800, height = 600, onResize } = {}) => {
@@ -21,16 +23,19 @@ export function pluginWindows(
     const style = doc.createElement('style');
     style.textContent = windowCss;
     doc.head.append(style);
+    const chrome = mountWindowChrome(child, frame);
     let current: ThemeTokens | undefined;
     function syncTheme() {
-      const next = theme();
+      const state = getState();
+      const art = state.settings.spanDetachedWindows === true && resolveBackground(state);
+      chrome.setBackground(art && art.kind === 'image' && art.fit === 'app' ? art : undefined);
+      const next = state.theme;
       if (current === next) return;
       current = next;
       applyWindowTheme(doc, next);
     }
     syncTheme();
     const disposeInteractions = installWindowInteractions(child);
-    const disposeChrome = mountWindowChrome(child, frame);
     const unsubscribe = subscribe(syncTheme);
     const stopSize = onResize && window.plug.onWindowSize(frame, size => {
       if (!signal.aborted && !child.closed) onResize(size);
@@ -41,7 +46,7 @@ export function pluginWindows(
       signal.removeEventListener('abort', close);
       unsubscribe();
       stopSize?.();
-      disposeChrome();
+      chrome.dispose();
       disposeInteractions();
     }, { once: true });
     return child;

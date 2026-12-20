@@ -1,6 +1,7 @@
 {
   "layout": "default",
   "theme": "dark",
+  "spanDetachedWindows": false,
   "paneFocusAnimation": "trace",
   "animatePaneClicks": true,
   "terminalFontSize": 14,

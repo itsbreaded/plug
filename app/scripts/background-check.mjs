@@ -361,8 +361,16 @@ try {
     await gallery.evaluate("document.querySelector('.plug-settings-content').scrollTop=0");
     await sleep(150);
     assert.ok(await gallery.evaluate("document.querySelector('.plug-wallpapers').scrollWidth<=document.querySelector('.plug-wallpapers').clientWidth"));
+    assert.ok(await gallery.evaluate(`(() => {
+      const choices = [...document.querySelectorAll('#plug-image-placement label')].map(el=>el.getBoundingClientRect());
+      const row = document.querySelector('#plug-span-detached').closest('label').getBoundingClientRect();
+      return choices.length===3 && choices.every(r => Math.abs(r.width-choices[0].width)<1 &&
+        r.height===choices[0].height && r.bottom<=row.top);
+    })()`));
     await gallery.screenshot(join(run.screensDir,'gallery-'+width+'.png'));
   }
+  await gallery.evaluate("document.querySelector('#plug-span-detached').click()");
+  await gallery.waitFor("api.getState().settings.spanDetachedWindows===true");
   const last = await gallery.evaluate('api.getState().settings.terminalBackgrounds.all');
   await host.close();
   host = await launchApp(run, options);
@@ -375,7 +383,9 @@ try {
   if (process.platform === 'win32') assert.deepEqual(await split.evaluate('plugTest.windowAccents()'), [false]);
   const changePlacement = placement => split.evaluate(`document.querySelector('#plug-image-placement input[value=${placement}]').click()`);
   assert.equal(last.fit,'app');
+  assert.equal(await split.evaluate("document.querySelector('#plug-span-detached').checked"),true);
   await changePlacement('span');
+  await split.waitFor("!document.querySelector('#plug-span-detached')");
   await split.waitFor("!!document.querySelector('.plug-workspace > .plug-terminal-backdrop')");
   await split.evaluate(`(() => {
     const opacity = document.querySelector('.plug-settings-pad input[type=range]');
