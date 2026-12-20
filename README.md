@@ -81,6 +81,12 @@ Press **Ctrl+Shift+P** to search across Spaces, tabs, panes, commands and settin
 
 Plug uses a Ghostty-based terminal renderer with Kitty graphics support. Zoom a pane to inspect an image or a long test failure, then toggle back to your split. Reopen Plug to return to your saved workspace view.
 
+To focus on one pane, choose **Terminals** under **Settings → Appearance → Workspace → Layout**. Here’s the route search agent from the opening screenshot in a narrow window. Switch tabs along the top, or choose **Default shell** to bring back Spaces, Agents and the split view.
+
+<p align="center">
+  <img src="docs/screenshots/terminals.png" width="540" alt="The compact Terminals layout with the route search agent below the Search, Server and Git tabs">
+</p>
+
 | Action | Default shortcut |
 | --- | --- |
 | Switch to a Space | Alt+1 through Alt+9 |
@@ -91,21 +97,23 @@ Plug uses a Ghostty-based terminal renderer with Kitty graphics support. Zoom a 
 
 In the source build, **Ctrl+Home** jumps to the oldest line in terminal history. To make pane changes easier to spot, choose an effect under **Appearance → Pane focus**. The preview replays every two seconds while visible, or you can click either sample pane to try it immediately.
 
-## Four plugins come with Plug
+## Review the agent’s changes in Files & Git
 
-Open **Settings → Plugins** to enable, reload or disable each plugin independently. Use the gear to change its settings or the information button to see what it does. Jira is off by default.
+Open **Files & Git** from the sidebar and expand the panel. In the route search project, the test is staged and the change to `routes.ts` is still in the working tree. The green lines show how the agent cancels the previous request when a new search starts.
 
-![Plug plugin settings showing Files & Git, agent detection, Jira and session restoration](docs/screenshots/plugins.png)
+![Files & Git showing a staged test and the TypeScript diff that cancels an earlier route search with AbortController](docs/screenshots/git.png)
 
-### Files & Git
+Select lines to stage just part of the change, stage a whole hunk or open the file in the editor. Switch to **Explorer** and open `README.md` in **Preview** to check the expected results while testing the fix.
 
-Open **Files & Git** from the sidebar to browse and edit files, preview Markdown, or review and commit changes. Use the plugin gear in Settings to choose editor sizes, adjust the file list and control which Git details appear.
+![The Atlas file tree beside a rendered Markdown guide with startup commands and a table of expected search results](docs/screenshots/files.png)
 
-See the repository beside the Space and the branch beside the pane’s directory. In the workspace above, `atlas ↑1` is one commit ahead and `relay ↓1` is one behind. Plug reads local tracking information without fetching. Right-click a Space to open or create a worktree for another branch.
+Dock Files & Git beside a terminal or open it in a separate window. The source build remembers that choice, window size and file list widths across restarts. It watches local files and checks remote files more often while agents work.
 
-<img src="docs/screenshots/git.png" width="722" alt="Files and Git preferences for repository and branch details, worktrees and editing">
+The sidebar shows the repository beside each Space and the branch in the pane header. In the workspace above, `atlas ↑1` is one commit ahead and `relay ↓1` is one behind. Plug reads local tracking information without fetching. Right-click a Space to open or create a worktree for another branch.
 
-In the source build, Files & Git watches local changes and refreshes remote files more often while agents are working. Dock it or open it in a separate window. Plug remembers that choice, the window size and your file list widths across restarts.
+## Connect tickets and track sessions
+
+Plug bundles Files & Git and three other plugins. Manage them independently in **Settings → Plugins**. Jira is off by default.
 
 ### Jira
 
@@ -113,7 +121,6 @@ Connect Jira Cloud and put a ticket key in a Space or tab name. Plug checks the 
 
 <p align="center">
   <img src="docs/screenshots/tickets.png" width="274" alt="Jira badges showing UI-26 in review, MAP-42 in progress and API-81 to do across machines">
-  <img src="docs/screenshots/jira.png" width="560" alt="Jira Cloud settings with a sample connection, project filters and a 15-minute refresh interval">
 </p>
 
 ### Agent Detection
@@ -124,11 +131,7 @@ Plug recognizes coding agents and displays their activity. To teach an agent how
 
 Check which terminals have recovery enabled before you restart. The information panel lists each pane by Space and terminal address, so you can tell a local terminal from `build-box/t1` or `staging/t1`. Whether a conversation resumes depends on the agent.
 
-<p align="center">
-  <img src="docs/screenshots/recovery.png" width="530" alt="Terminal recovery status for the local workspace, build-box and staging">
-</p>
-
-### Bring a Herdr customization to Plug
+## Bring a Herdr customization to Plug
 
 Ask your coding agent to use [import-herdr-mod](app/skills/import-herdr-mod/SKILL.md) with a Herdr desktop plugin, layout or theme. The skill guides the agent through dependency discovery, native Plug implementation and isolated testing. It keeps the source intact and checks for existing user files before installation. In a Windows installation, point the agent at `resources/app/skills/import-herdr-mod/SKILL.md` beside Plug.exe.
 

@@ -18,6 +18,43 @@ function repository(name, branch) {
   const git = (...args) => execFileSync('git', ['-C', folder, '-c', 'user.name=Demo',
     '-c', 'user.email=demo@example.invalid', ...args], { env: run.env, windowsHide: true });
   git('init', '-q', '-b', 'main');
+  const routes = join(folder, 'src', 'search', 'routes.ts');
+  const original = `import { showRoutes } from '../map';
+
+export async function search(query: string) {
+  const url = '/routes?q=' + encodeURIComponent(query);
+  const response = await fetch(url);
+  const data = await response.json();
+  showRoutes(data.matches);
+}
+`;
+  if (name === 'atlas') {
+    mkdirSync(join(folder, 'src', 'search'), { recursive:true });
+    writeFileSync(routes, original);
+    writeFileSync(join(folder, 'README.md'), `# Atlas · Route search
+
+Find a route as you type. Only the latest search should update the map.
+
+## Run locally
+
+\`\`\`sh
+npm ci
+npm run dev
+\`\`\`
+
+## Check the results
+
+| Query | Expected result |
+| --- | --- |
+| Seattle | Show routes near Seattle |
+| Portland | Replace the previous results |
+| Empty search | Clear the map |
+
+> [!TIP]
+> Enable network throttling to reproduce a slow response.
+`);
+    git('add', 'README.md', 'src');
+  }
   git('commit', '-qm', 'Initial', '--allow-empty');
   git('switch', '-qc', branch);
   git('branch', '--set-upstream-to=main');
@@ -26,6 +63,26 @@ function repository(name, branch) {
     git('switch', '-q', 'main');
     git('commit', '-qm', 'Upstream', '--allow-empty');
     git('switch', '-q', branch);
+  }
+  if (name === 'atlas') {
+    writeFileSync(routes, original
+      .replace('export async', 'let pending: AbortController | undefined;\n\nexport async')
+      .replace('  const response = await fetch(url);', `  pending?.abort();
+  pending = new AbortController();
+  const response = await fetch(url, {
+    signal: pending.signal,
+  });`));
+    writeFileSync(join(folder, 'src', 'search', 'routes.test.ts'), `import { test, expect } from 'vitest';
+import { search } from './routes';
+import { mockRoutes, visibleCity } from './fixtures';
+
+test('only the latest search updates the map', async () => {
+  mockRoutes({ Seattle: 200, Portland: 10 });
+  await Promise.allSettled([search('Seattle'), search('Portland')]);
+  expect(visibleCity()).toBe('Portland');
+});
+`);
+    git('add', 'src/search/routes.test.ts');
   }
   return folder;
 }
@@ -69,7 +126,10 @@ try {
     if (!selector) return cdp.screenshot(path);
     const clip = await ev(`(() => {
       const {x,y,width,height}=q('${selector}').getBoundingClientRect();
-      return {x,y,width,height,scale:1};
+      // Exclude the local checkout path in the repository toolbar.
+      const top = '${selector}' === '[data-files-git]' ? Math.ceil(fileControl('workspace-expand').getBoundingClientRect().bottom - y + 6) : 0;
+      const bottom = '${selector}' === '.plug-minimal' ? q('.plug-minimal-foot').getBoundingClientRect().height : 0;
+      return {x,y:y+top,width,height:height-top-bottom,scale:1};
     })()`);
     const { data } = await cdp.send('Page.captureScreenshot', { format:'png', fromSurface:true, clip });
     writeFileSync(path, Buffer.from(data,'base64'));
@@ -152,24 +212,29 @@ try {
   await ev("const input=q('.plug-palette-input');input.value='search';input.dispatchEvent(new Event('input',{bubbles:true}));true");
   await wait("!!q('.plug-palette-item')");
   await shot('palette', '.plug-palette');
-  await ev("api.openOverlay('settings:plugins')");
-  await wait("!!q('[data-plugin-id=jira]')");
-  await shot('plugins', '.settings-modal');
-  await resize(1290, 1080);
-  await ev("q('[data-plugin-id=session-restoration] .plug-plugin-info-button').click()");
-  await wait("q('dialog.plug-plugin-info[open]')?.textContent.includes('staging/')");
-  await shot('recovery', '.plug-plugin-info');
-  await ev("q('dialog.plug-plugin-info').close()");
-  await wait("!q('dialog.plug-plugin-info')");
-  for (const [id, title, scene] of [['files-git','Files & Git','git'], ['jira','Jira','jira']]) {
-    await resize(1290, scene === 'git' ? 1400 : 1080);
-    await ev(`q('[data-plugin-id="${id}"] .plug-plugin-gear').click()`);
-    const selector = `section[aria-label="${title} settings"]`;
-    await wait(`!!q('${selector}')`);
-    await shot(scene, selector);
-    await ev(`q('${selector} h3 button.plug-btn').click()`);
-    await wait("!!q('[data-plugin-id=jira]')");
+  await ev("api.openOverlay(null)");
+  await resize(1360, 620);
+  await ev(`window.fileControl=id=>q('[data-files-id="'+id+'"]'); q('button[aria-label="Files & Git"]').click()`);
+  async function clickFileControl(id) {
+    const selector = 'fileControl(' + JSON.stringify(id) + ')';
+    await wait('!!' + selector);
+    await ev(selector + '.click()');
   }
+  await clickFileControl('workspace-expand');
+  await clickFileControl('source-changes-src/search/routes.ts');
+  await wait("fileControl('git-diff-rows')?.shadowRoot?.textContent.includes('AbortController')");
+  await shot('git', '[data-files-git]');
+  await resize(1250, 760);
+  await clickFileControl('workspace-explorer');
+  await clickFileControl('explorer-src');
+  await clickFileControl('explorer-src/search');
+  await wait("!!fileControl('explorer-src/search/routes.ts') && !!fileControl('explorer-src/search/routes.test.ts')");
+  await clickFileControl('explorer-README.md');
+  await clickFileControl('markdown-Preview');
+  await wait("q('[data-markdown]')?.shadowRoot?.textContent.includes('Portland')");
+  await shot('files', '[data-files-git]');
+  await clickFileControl('workspace-close');
+  await resize(1290, 1080);
   await ev("api.openOverlay('settings:appearance')");
   await wait("!!q('.plug-theme-adjustments summary')");
   await ev("q('.plug-theme-adjustments summary').click(); q('#plug-theme-advanced').click()");
@@ -210,6 +275,11 @@ try {
   execFileSync('ffmpeg', ['-loglevel','error','-framerate','12','-i','frame-%d.png',
     '-filter_complex','split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer:bayer_scale=4',
     '-loop','0','adjustments.gif'], { cwd:run.screensDir, windowsHide:true });
+  await ev("api.openOverlay(null)");
+  await resize(620, 730);
+  await ev("api.setSettings({layout:'minimal'})");
+  await wait("q('.plug-minimal .wterm')?.textContent.includes('Cancel stale')");
+  await shot('terminals', '.plug-minimal');
 } catch (error) {
   if (host) await host.cdp.screenshot(join(run.screensDir, 'debug.png')).catch(()=>{});
   throw error;
