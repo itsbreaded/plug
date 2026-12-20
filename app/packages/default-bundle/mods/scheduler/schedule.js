@@ -104,6 +104,7 @@ export function Schedule({ ctx, job, change, edit, toggle }) {
   const { html, React } = ctx;
   const { Field } = forms(React);
   const s = job.schedule;
+  const catchUp = (job.missed ?? 'latest') === 'latest';
   const parsed = preset(s);
   const [kind, choose] = React.useState(parsed.kind);
   const patch = data => change({ schedule:{ ...s,...data } });
@@ -134,8 +135,8 @@ export function Schedule({ ctx, job, change, edit, toggle }) {
       <${Field} list="sc-zones" value=${s.zone || ''} onChange=${e => patch({ zone:e.target.value })} />
       <datalist id="sc-zones">${zones.map(zone => html`<option key=${zone} value=${zone} />`)}</datalist>
     </label>`}
-    <details><summary>Run options · ${job.missed === 'latest' ? 'Catch up once' : 'Skip missed runs'} · ${(job.timeoutSeconds ?? 1800)/60} min</summary>
-      ${toggle('Catch up once after downtime',job.missed === 'latest',v => change({ missed:v ? 'latest' : 'skip' }))}
+    <details><summary>Run options · ${catchUp ? 'Catch up once' : 'Skip missed runs'} · ${(job.timeoutSeconds ?? 1800)/60} min</summary>
+      ${toggle('Catch up once after downtime',catchUp,v => change({ missed:v ? 'latest' : 'skip' }))}
       ${edit('Timeout (seconds)',job.timeoutSeconds ?? 1800,timeoutSeconds => change({ timeoutSeconds }),null,'number')}
     </details>
   </div>`;

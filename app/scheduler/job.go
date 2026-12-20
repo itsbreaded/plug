@@ -85,7 +85,10 @@ func decode(text string) (Job, error) {
 	if !filepath.IsAbs(j.Cwd) {
 		return j, errors.New("cwd must be absolute on the target")
 	}
-	if j.Missed != "" && j.Missed != "skip" && j.Missed != "latest" {
+	if fields["missed"] == nil {
+		j.Missed = "latest"
+	}
+	if j.Missed != "skip" && j.Missed != "latest" {
 		return j, errors.New("missed must be skip or latest")
 	}
 	if j.Timeout == 0 && fields["timeoutSeconds"] == nil {

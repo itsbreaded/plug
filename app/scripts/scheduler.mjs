@@ -253,6 +253,14 @@ try {
     await click('New job');
     await wait("btn('Create job')");
     await ev("fill('Display name','Weekly résumé')");
+    const catchUp = "panel().querySelector('.sc-schedule input[type=checkbox]')";
+    assert(await ev(catchUp+'.checked'));
+    await ev(catchUp+".closest('details').querySelector('summary').click()");
+    await ev(catchUp+'.click()');
+    await wait("panel().innerText.includes('Skip missed runs')");
+    await ev(catchUp+'.click()');
+    await wait("panel().innerText.includes('Catch up once')");
+    await ev(catchUp+".closest('details').querySelector('summary').click()");
     await ev(`fill('Program',${JSON.stringify(process.execPath)})`);
     await checkSchedule();
     await wait("panel().querySelector('select[aria-label=Frequency]')");
@@ -318,6 +326,7 @@ try {
     assert.equal(first.id,'Weekly résumé');
     assert.equal(first.job.id,first.id);
     assert.ok(fs.existsSync(join(home,'jobs',first.id+'.json')));
+    assert.equal(JSON.parse(first.text).missed,'latest');
     assert.equal(first.job.schedule.cron,'0 9 * * 1');
     await click('Edit');
     await wait("btn('Save changes')?.disabled");

@@ -26,7 +26,7 @@
         "skip",
         "latest"
       ],
-      "default": "skip"
+      "default": "latest"
     },
     "timeoutSeconds": {
       "type": "integer",

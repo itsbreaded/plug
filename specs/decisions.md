@@ -346,3 +346,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-340 | 2026-12-20 | Keep the required [Schedule controls](README.md#managing-jobs-in-plug) visible in both New job and Edit job. | Owner |
 | D-341 | 2026-12-20 | Cover [scheduled AI sessions](README.md#runs-and-herdr) with live harness checks. A finished interactive reply must not leave the job running indefinitely. | Owner |
 | D-342 | 2026-12-20 | Standardize [placement restoration](README.md#plugin-window-placement) for detachable plugin windows, apply it to Scheduler and include it in plugin creation guidance. | Owner |
+| D-343 | 2026-12-20 | Supersede the missed-run default in D-317. Enable [one catch-up after downtime](README.md#authoring-and-schedule-semantics) by default. Keep Skip available per job. | Owner |

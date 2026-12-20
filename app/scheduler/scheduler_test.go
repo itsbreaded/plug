@@ -258,7 +258,7 @@ func TestCalendar(t *testing.T) {
 	}
 }
 func TestRecovery(t *testing.T) {
-	for _, policy := range []string{"skip", "latest"} {
+	for _, policy := range []string{"", "skip", "latest"} {
 		s := Store{t.TempDir()}
 		check(t, s.init())
 		j := testJob(t, s.root)
@@ -281,7 +281,7 @@ func TestRecovery(t *testing.T) {
 		if len(rs) != 3 || rs[2].State != "unknown" || rs[1].State != "skipped" {
 			t.Fatal("invalid recovery")
 		}
-		if policy == "skip" && rs[0].State != "skipped" || policy == "latest" && rs[0].State != "succeeded" {
+		if policy == "skip" && rs[0].State != "skipped" || policy != "skip" && (rs[0].State != "succeeded" || rs[0].Trigger != "catch-up") {
 			t.Fatal(rs[0])
 		}
 	}

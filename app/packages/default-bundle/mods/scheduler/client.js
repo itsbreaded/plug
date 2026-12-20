@@ -50,7 +50,7 @@ export function defaultJob(home) {
   return {
     version: 1, id: '', enabled: true, cwd: home,
     schedule: { cron: '0 9 * * 1-5', zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-    missed: 'skip', timeoutSeconds: 1800,
+    missed: 'latest', timeoutSeconds: 1800,
     action: { type: 'command', program: '', args: [] },
   };
 }
