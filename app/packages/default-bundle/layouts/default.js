@@ -1,5 +1,5 @@
 import { notificationCss, notificationPage, notificationSearch } from './default/notifications.js';
-import { forms, formCss, layers, layerCss, menuKey, searchPicker, commandPalette, paletteCss, trackResize, resizeKey } from './default/generated/bundled-ui.js';
+import { forms, formCss, layers, layerCss, menuKey, searchPicker, commandPalette, paletteCss, trackResize, resizeKey, resizableSidebar, sidebarCss } from './default/generated/bundled-ui.js';
 
 export const title = 'Default';
 export const description = 'Baseline Plug shell: Spaces sidebar, tabs, split panes, palette, settings, machines and recovery-friendly terminal panes.';
@@ -14,14 +14,10 @@ ${layerCss}
 ${paletteCss}
 ${notificationCss}
 .plug-shell { display:flex; flex:1; min-height:0; min-width:0; background:var(--plug-background); color:var(--plug-foreground); }
-.plug-sidebar { user-select:none; position:relative; display:flex; flex-direction:column; flex:0 0 auto; min-height:0; background:var(--plug-chrome); }
+.plug-sidebar { user-select:none; background:var(--plug-chrome); }
 .plug-sidebar :is(input,textarea,[contenteditable=true]) { user-select:text; }
-.plug-sidebar { transition:width 180ms ease-out; }
-.plug-sidebar.resizing { transition:none; }
+${sidebarCss}
 .plug-sidebar-content { display:flex; flex-direction:column; flex:1; min-height:0; overflow:clip; }
-@media (prefers-reduced-motion: reduce) {
-  .plug-sidebar { transition:none; }
-}
 .plug-rail { display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 0; width:100%; }
 .plug-space-list { display:flex; flex-direction:column; gap:2px; }
 .plug-space-name { font-size:12px; font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -41,9 +37,6 @@ ${notificationCss}
 .plug-agent:hover { background:var(--plug-hover); }
 .plug-agent-sub { font-size:10px; color:var(--plug-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .plug-agents-empty { color:var(--plug-dim); font-size:11px; padding:4px 7px; }
-.plug-sidebar-resize { position:absolute; top:0; right:-4px; width:8px; height:100%; cursor:col-resize; z-index:5; background:transparent; touch-action:none; -webkit-app-region:no-drag; }
-.plug-sidebar-resize::after { content:''; position:absolute; top:0; bottom:0; left:50%; width:1px; background:transparent; pointer-events:none; }
-.plug-sidebar-resize:is(:hover,:active,:focus-visible)::after { background:var(--plug-resize-hover); }
 .plug-notes { border:1px solid var(--plug-border); border-radius:7px; background:var(--plug-surface); overflow:hidden; }
 .plug-notes-head { display:flex; justify-content:space-between; padding:5px 7px; font-size:10px; color:var(--plug-muted); text-transform:uppercase; letter-spacing:.07em; border-bottom:1px solid var(--plug-border); }
 .plug-notes-hint { color:var(--plug-dim); text-transform:none; letter-spacing:0; }
@@ -894,6 +887,7 @@ export function assignSpaceColors(saved, spaces, random = Math.random) {
 
 export default function createLayout(api) {
   const { React, html, TerminalPane } = api;
+  const ResizableSidebar = resizableSidebar(React);
   const { Button, Field, Select, SettingsRow } = forms(React);
   const { Dialog, Menu, MenuItem, Dropdown } = layers(React);
   const DragContext = React.createContext(null);
@@ -4320,8 +4314,6 @@ export default function createLayout(api) {
     }, [paneFocusRequest, settings.paneFocusAnimation, settings.animatePaneClicks, markAgentSeen]);
     const active = api.getActiveContext();
     const [renameTarget, setRenameTarget] = useState(null);
-    const [dragWidth, setDragWidth] = useState(null);
-    const sidebarDrag = useRef(null);
     const [selectedView, setSelectedView] = useSavedState('plug.workspace.pluginTab', null);
     const [menu, setMenu] = useState(null);
     const nextMenuId = useRef(0);
@@ -4615,55 +4607,9 @@ export default function createLayout(api) {
       window.addEventListener('blur', dismiss);
       return () => window.removeEventListener('blur', dismiss);
     }, [menu]);
-    const railWidth = 44;
-    const minSidebarWidth = 190;
-    const maxSidebarWidth = 460;
-    const collapseAt = 120;
-    const collapsed = !!settings.sidebarCollapsed;
-    const width = dragWidth ?? (collapsed ? railWidth : settings.sidebarWidth ?? 264);
-    const draggedWidth = (drag, clientX) =>
-      Math.max(railWidth, Math.min(maxSidebarWidth, drag.width + clientX - drag.x));
-    const saveSidebarWidth = finalWidth => {
-      if (finalWidth < collapseAt) {
-        if (!collapsed) return api.setSettings({ sidebarCollapsed: true });
-        return;
-      }
-      return api.setSettings({
-        sidebarCollapsed: false,
-        sidebarWidth: Math.max(minSidebarWidth, Math.min(maxSidebarWidth, Math.round(finalWidth))),
-      });
-    };
-    const startResize = (event) => {
-      if (event.button !== 0 || sidebarDrag.current) return;
-      event.preventDefault();
-      event.currentTarget.setPointerCapture(event.pointerId);
-      sidebarDrag.current = {
-        id: event.pointerId, x: event.clientX,
-        width: event.currentTarget.parentElement.getBoundingClientRect().width,
-      };
-    };
-    const moveResize = (event) => {
-      const drag = sidebarDrag.current;
-      if (drag?.id !== event.pointerId) return;
-      if (Math.abs(event.clientX - drag.x) < 4 && dragWidth === null) return;
-      setDragWidth(draggedWidth(drag, event.clientX));
-    };
-    const endResize = async (event) => {
-      const drag = sidebarDrag.current;
-      if (drag?.id !== event.pointerId) return;
-      // Pointer capture releases after pointerup. Ignore that notification
-      // while the settings write is in flight.
-      sidebarDrag.current = {};
-      try {
-        if (event.type !== 'pointerup' || Math.abs(event.clientX - drag.x) < 4) return;
-        await saveSidebarWidth(draggedWidth(drag, event.clientX));
-      } catch {
-        // The settings API reports failures. Return to the stored width.
-      } finally {
-        sidebarDrag.current = null;
-        setDragWidth(null);
-      }
-    };
+    const saveSidebar = (closed, width) => api.setSettings(closed
+      ? { sidebarCollapsed: true }
+      : { sidebarCollapsed: false, sidebarWidth: width });
     const openRenameSpace = (entry) => setRenameTarget({ kind: 'space', machine: entry.machine, id: entry.space.id, name: spaceTitle(entry.space) });
     const openRenameTab = (entry, tab) => setRenameTarget({ kind: 'tab', machine: entry.machine, spaceId: entry.space.id, id: tab.id, name: tabTitle(tab, H.listTabs(entry).findIndex(item => item.tab.id === tab.id)) });
     const openNewSpace = (machine) => {
@@ -4683,30 +4629,19 @@ export default function createLayout(api) {
       }}>
       ${api.renderPluginPanels('agent.activity', { publishAgentActivity })}
       <${api.TerminalBackgroundGroup} scope="app">
-      <aside className=${`plug-sidebar${collapsed ? ' collapsed' : ''}${dragWidth !== null ? ' resizing' : ''}`}
-        style=${{ width: `${width}px` }}>
-        <${Sidebar}
+      <${ResizableSidebar} className="plug-sidebar" collapsed=${!!settings.sidebarCollapsed}
+        expandedWidth=${settings.sidebarWidth ?? 264} commit=${saveSidebar}
+        render=${showRail => html`<${Sidebar}
           searchButton=${searchTool && html`<${Button} icon variant="ghost" className="plug-icon-btn"
             title=${searchTool.title} aria-label=${searchTool.title} aria-pressed=${sameView(searchTool, dock) || detached.some(entry => sameView(entry.view, searchTool) && entry.launcher?.visible)}
             onClick=${() => openTool(searchTool)}><${Icon} name=${searchTool.searchIcon} size=${15} /><//>`}
           openHelper=${openHelper} shownHelper=${helper?.address}
           appUpdate=${appUpdate}
-          collapsed=${dragWidth === null ? collapsed : dragWidth < collapseAt}
+          collapsed=${showRail}
           active=${active}
           onNewSpace=${openNewSpace}
           onRenameSpace=${openRenameSpace}
-        />
-        <div className="plug-sidebar-resize" title="Drag to resize, collapse, or expand the sidebar"
-          tabIndex="0" role="separator" aria-label="Resize sidebar" aria-orientation="vertical"
-          aria-valuemin=${railWidth} aria-valuemax=${maxSidebarWidth} aria-valuenow=${Math.round(width)}
-          onKeyDown=${event => resizeKey(event, delta => {
-            if (sidebarDrag.current || (collapsed && delta < 0)) return;
-            const next = collapsed ? minSidebarWidth : width <= minSidebarWidth && delta < 0 ? railWidth : width + delta * 24;
-            void saveSidebarWidth(next)?.catch(() => {});
-          })}
-          onPointerDown=${startResize} onPointerMove=${moveResize} onPointerUp=${endResize}
-          onPointerCancel=${endResize} onLostPointerCapture=${endResize} />
-      </aside>
+        />`} />
       <div className="plug-work">
         <div className="plug-topbar">
           <${TabBar} active=${active} onRenameTab=${openRenameTab}

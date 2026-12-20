@@ -1,3 +1,5 @@
+import { sidebarCss, resizableSidebar } from './resize.js';
+
 const virtualLists = new WeakMap();
 
 // One scroll or focus target per controller. A late mount consumes queued requests.
@@ -44,7 +46,7 @@ export function attach(...targets) {
   };
 }
 
-export function viewport(React, { Group, Panel, Separator, useVirtualizer }, invoke, sizes) {
+export function viewport(React, { useVirtualizer }, invoke, sizes) {
   const { createElement: h, cloneElement, useLayoutEffect, useRef } = React;
   function VirtualList({ ref, count, height, rowKey, build, onItemClick, style, ...props }) {
     const viewport = useRef(null);
@@ -92,40 +94,36 @@ export function viewport(React, { Group, Panel, Separator, useVirtualizer }, inv
     });
   }
 
+  const ResizableSidebar = resizableSidebar(React);
   function Split({ id, width, list, detail, rail, collapsed = false, onCollapse }) {
-    const panelRef = useRef(null);
-    const detailRef = useRef(null);
-    const railWidth = 28;
-    const minimum = rail ? 144 : 0;
-    const savedWidth = () => Math.max(minimum, sizes?.listWidth(id, width) ?? width);
-    // Remember only expanded widths. A new default during a drag resets the group.
-    const [initial] = React.useState(() => collapsed ? railWidth : savedWidth());
+    const group = useRef(null);
+    const [available, setAvailable] = React.useState(Infinity);
+    const [saved, setSaved] = React.useState(() => sizes?.listWidth(id, width) ?? width);
     useLayoutEffect(() => {
-      const panel = panelRef.current;
-      if (!rail || !panel || panel.isCollapsed() === collapsed) return;
-      if (collapsed) panel.collapse();
-      else panel.resize(savedWidth());
-    }, [collapsed]);
-    function onLayoutChanged(layout, { isUserInteraction }) {
-      const panel = panelRef.current;
-      if (!isUserInteraction || !panel) return;
-      const closed = !!rail && panel.isCollapsed();
-      if (!closed && detailRef.current) {
-        // Keyboard changes can notify before flex has applied the new widths.
-        const total = panel.getSize().inPixels + detailRef.current.getSize().inPixels;
-        sizes?.resizeList(id, Math.round(total * layout[id + '-list'] / 100));
+      const element = group.current;
+      const measure = () => setAvailable(element.clientWidth);
+      measure();
+      const observer = new ResizeObserver(measure);
+      observer.observe(element);
+      return () => observer.disconnect();
+    }, []);
+    function commit(closed, pixels) {
+      if (!closed) {
+        setSaved(pixels);
+        sizes?.resizeList(id, pixels);
       }
       if (closed !== collapsed) onCollapse?.(closed);
     }
-    return h(Group, { id, orientation: 'horizontal', onLayoutChanged, style: { minWidth: 0, minHeight: 0, flex: 1 } },
-      h(Panel, { id: id + '-list', panelRef, defaultSize: initial + 'px', minSize: minimum,
-        style: collapsed ? { overflow: 'clip' } : undefined,
-        collapsible: !!rail, collapsedSize: rail ? railWidth : 0, groupResizeBehavior: 'preserve-pixel-size' },
-        collapsed && h('div', { className: 'plug-list-rail' }, rail),
-        cloneElement(list, { inert: collapsed || undefined,
-          style: { ...list.props.style, ...(collapsed && { visibility:'hidden' }) } })),
-      h(Separator, { className: 'plug-divider', 'aria-label': 'Resize list' }),
-      h(Panel, { id: id + '-detail', panelRef: detailRef, minSize: rail ? 96 : 0 }, detail));
+    return h('div', { id, ref: group, style: { display:'flex', minWidth:0, minHeight:0, flex:1 } },
+      h(ResizableSidebar, {
+        label: 'Resize list', className: 'plug-list-sidebar', collapsed, expandedWidth: saved, commit,
+        collapsible: !!rail, available: rail ? available - 96 : available,
+        render: showRail => h(React.Fragment, null,
+          showRail && h('div', { className: 'plug-list-rail' }, rail),
+          cloneElement(list, { inert: showRail || undefined,
+            style: { ...list.props.style, ...(showRail && { visibility:'hidden' }) } })),
+      }),
+      h('div', { style: { flex:1, minWidth:0, overflow:'clip' } }, detail));
   }
   function split(id, width, list, detail, options) {
     return h(Split, { key: id, id, width, list, detail, ...options });
@@ -135,10 +133,9 @@ export function viewport(React, { Group, Panel, Separator, useVirtualizer }, inv
 }
 
 export const dividerCss = `
-.plug-list-rail { display:flex; justify-content:center; padding-top:4px; height:100%; }
-.plug-divider { position:relative; width:1px; background:var(--plug-resize); }
-.plug-divider::after { content:''; position:absolute; inset:0 -4px; cursor:col-resize; z-index:1; }
+${sidebarCss}
+.plug-list-sidebar { --sidebar-divider:var(--plug-resize); }
+.plug-list-rail { display:flex; flex:none; justify-content:center; padding-top:4px; height:100%; }
 .plug-column-divider::after { content:''; position:absolute; inset:0 0 0 auto; width:1px; background:var(--plug-resize); }
-.plug-column-divider:is(:hover,:active,:focus-visible)::after,
-.plug-divider:is(:hover,:active,:focus-visible,[data-separator=active],[data-separator=hover]) { background:var(--plug-resize-hover); }
+.plug-column-divider:is(:hover,:active,:focus-visible)::after { background:var(--plug-resize-hover); }
 `;

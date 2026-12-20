@@ -51,7 +51,6 @@ const ui = await build({
   stdin: {
     contents: [
       "export { useVirtualizer } from '@tanstack/react-virtual';",
-      "export { Group, Panel, Separator } from 'react-resizable-panels';",
       "export { default as useMeasure } from 'react-use-measure';",
       "export { computePosition, flip, shift, autoUpdate } from '@floating-ui/dom';",
     ].join('\n'),

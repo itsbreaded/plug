@@ -303,11 +303,12 @@ try {
   const sourceRail = "filesChild.document.querySelector('.plug-list-rail')";
   await wait(sourceToggle);
   await cdp.evaluate(sourceToggle + '.click()');
-  await wait(sourceRail + ' && ' + external(diff));
-  assert.equal(await cdp.evaluate(sourceRail + '.clientWidth'), 28);
+  const settledSource = "filesChild.document.querySelector('[role=separator]').parentElement.getAnimations().length === 0";
+  await wait(sourceRail + ' && ' + external(diff) + ' && ' + settledSource);
+  assert.equal(await cdp.evaluate(sourceRail + '.clientWidth'), 44);
   await reviewWindow.screenshot(join(run.screensDir, 'source-rail.png'));
   await cdp.evaluate(sourceToggle + '.click()');
-  await wait('!' + sourceRail + ' && ' + external(diff) + ' && ' + external(tree));
+  await wait('!' + sourceRail + ' && ' + external(diff) + ' && ' + external(tree) + ' && ' + settledSource);
   console.log('PASS: detached Source Control collapses and restores beside the same diff');
   await wait(external(select('workspace-settings')));
   await cdp.evaluate(external(select('workspace-settings')) + '.click()');
@@ -433,10 +434,10 @@ try {
   });
   await cdp.evaluate(divider + '.focus()');
   await cdp.key('ArrowRight', 'ArrowRight', 39);
-  await wait(divider + '.getBoundingClientRect().x > ' + edge.x);
+  await wait(divider + '.getBoundingClientRect().x > ' + edge.x + ' && !' + divider + '.parentElement.getAnimations().length');
   await cdp.key('ArrowLeft', 'ArrowLeft', 37);
   await wait('Math.abs(' + divider + '.getBoundingClientRect().x - ' + edge.x + ') < 2');
-  const listWidth = divider + '?.previousElementSibling.getBoundingClientRect().width';
+  const listWidth = divider + '?.parentElement.getBoundingClientRect().width';
   const rail = "document.querySelector('[data-files-git] .plug-list-rail')";
   const resizeList = async (from, to) => {
     await drag('mouseMoved', from, 0);
@@ -445,15 +446,45 @@ try {
     await drag('mouseReleased', to, 0);
   };
   await cdp.evaluate("window.beforeCollapse=" + editor + ".querySelector('.monaco-editor'); true");
-  await resizeList(0, -210);
-  await wait(rail + ' && Math.abs(' + listWidth + ' - 28) < 2');
-  assert.equal(await cdp.evaluate(rail + '.clientWidth'), 28);
+  const motion = value => cdp.send('Emulation.setEmulatedMedia', {
+    features: value ? [{name:'prefers-reduced-motion', value}] : [],
+  });
+  await motion('no-preference');
+  const settled = divider + '.parentElement.getAnimations().length === 0';
+  await wait(settled);
+  await drag('mouseMoved', 0, 0);
+  await drag('mousePressed', 0, 1);
+  for (const delta of [-160, -140, -210]) {
+    await drag('mouseMoved', delta, 1);
+    await wait('Math.abs(' + listWidth + ' - ' + (270 + delta) + ') < 2 && !!' + rail + ' === ' + (270 + delta < 120));
+  }
+  await drag('mouseReleased', -210, 0);
+  await wait(rail + ' && Math.abs(' + listWidth + ' - 44) < 2 && ' + settled);
   await cdp.screenshot(join(run.screensDir, 'explorer-rail.png'));
-  await click('explorer-list-toggle');
-  await wait('!' + rail);
-  await wait('Math.abs(' + divider + '.getBoundingClientRect().x - ' + edge.x + ') < 2');
-  await click('explorer-list-toggle');
-  await wait(rail + ' && Math.abs(' + listWidth + ' - 28) < 2');
+  for (const target of [270, 44]) {
+    const mid = await cdp.evaluate(`new Promise(resolve => {
+      const panel = ${divider}.parentElement;
+      panel.addEventListener('transitionrun', () => {
+        const animation = panel.getAnimations().find(a => a.transitionProperty === 'width');
+        if (!animation) return resolve(null);
+        animation.currentTime = 90;
+        resolve([animation.effect.getTiming().duration, panel.getBoundingClientRect().width]);
+      }, {once:true});
+      setTimeout(() => resolve(null), 1000);
+      ${select('explorer-list-toggle')}.click();
+    })`);
+    assert.ok(mid && mid[0] === 180 && mid[1] > 44 && mid[1] < 270, JSON.stringify(mid));
+    await wait('Math.abs(' + listWidth + ' - ' + target + ') < 2 && ' + settled);
+  }
+  await motion('reduce');
+  await cdp.evaluate(divider + '.focus()');
+  assert.equal(await cdp.evaluate('getComputedStyle(' + divider + '.parentElement).transitionDuration'), '0s');
+  for (const target of [270, 44]) {
+    await cdp.key('Enter', 'Enter', 13);
+    await wait('Math.abs(' + listWidth + ' - ' + target + ') < 2');
+    assert.ok(await cdp.evaluate(settled));
+  }
+  await motion(null);
   const collapsedDelta = await cdp.evaluate(divider + '.getBoundingClientRect().x') - edge.x;
   await resizeList(collapsedDelta, 0);
   await wait('!' + rail + ' && Math.abs(' + divider + '.getBoundingClientRect().x - ' + edge.x + ') < 2');
@@ -461,9 +492,14 @@ try {
   console.log('PASS: drag and button collapse, restore width and keep Monaco mounted');
   await drag('mouseMoved', 0, 0);
   await drag('mousePressed', 0, 1);
-  for (const delta of [-110, 280]) {
+  await drag('mouseMoved', -110, 1);
+  await drag('mouseReleased', -110, 0);
+  await wait('Math.abs(' + listWidth + ' - 190) < 2 && ' + settled);
+  await drag('mouseMoved', -80, 0);
+  await drag('mousePressed', -80, 1);
+  for (const delta of [-50, 280]) {
     await drag('mouseMoved', delta, 1);
-    await wait('Math.abs(' + divider + '.getBoundingClientRect().x - ' + (edge.x + delta) + ') < 3');
+    await wait('Math.abs(' + divider + '.getBoundingClientRect().x - ' + (edge.x + Math.min(delta, 190)) + ') < 3');
   }
   await drag('mouseMoved', 44, 1);
   await drag('mouseReleased', 44, 0);
