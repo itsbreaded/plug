@@ -1,4 +1,4 @@
-import { forms, panelControls } from './generated/bundled-ui.js';
+import { forms, panelControls, createPanelWindow } from './generated/bundled-ui.js';
 import { Dialog } from './dialog.js';
 import { Editor } from './editor.js';
 import { Fleet } from './fleet.js';
@@ -65,9 +65,8 @@ function Logs({ ctx, machine, installation, run, name }) {
   </section>`;
 }
 
-const placements = new WeakMap();
+const panelWindow = createPanelWindow({ title:'Scheduler', width:680, height:820 });
 function Panel({ ctx, dock }) {
-  const placement = placements.get(ctx.storage);
   const { React, html } = ctx;
   const { PanelButton, PanelToolbar } = panelControls(React);
   const { Button, Field, Select, SegmentedControl } = forms(React);
@@ -82,39 +81,7 @@ function Panel({ ctx, dock }) {
   const [filter, search] = React.useState('');
   const [state, status] = React.useState('');
   const [message, report] = React.useState('');
-  const { child,visible,open,close,setVisible } = ctx.useDetachedWindow({
-    title:'Scheduler', width:680, height:820,
-    onNativeClose:() => {
-      placement.save(false);
-      dock?.setDetached?.(null,false);
-    },
-  });
-  const hidden = child ? !visible : dock?.hidden;
-  const host = React.useRef();
-  host.current = dock;
-  React.useLayoutEffect(() => {
-    if (!child) return;
-    host.current?.setDetached?.(() => { open(); placement.save(true); },true,{
-      visible,toggle:() => { setVisible(!visible); placement.save(!visible); },
-    });
-  },[child,visible]);
-  React.useLayoutEffect(() => () => {
-    if (child && !child.closed) host.current?.setDetached?.(null,false);
-  },[child]);
-  React.useLayoutEffect(() => {
-    if (!dock || child) return;
-    placement.save(!dock.hidden);
-    if (!dock.hidden && dock.setDetached && placement.detached) movePanel();
-  },[child,dock?.hidden]);
-  function movePanel() {
-    if (child) {
-      placement.save(true,false);
-      dock.setDetached(null);
-      close();
-    } else {
-      try { open(); placement.save(true,true); } catch (e) { report(e.message); }
-    }
-  }
+  const { child,hidden,movePanel } = panelWindow.useWindow(ctx,dock,report);
   const [saved] = React.useState(() => {
     if (!drafts.has(ctx)) drafts.set(ctx,new Map());
     return drafts.get(ctx);
@@ -371,23 +338,11 @@ function Panel({ ctx, dock }) {
 }
 
 export default {
-  async activate(ctx) {
-    const key = 'panel-placement';
-    const saved = await ctx.storage.get(key).catch(e => ctx.log('Cannot load placement: ' + e));
-    placements.set(ctx.storage, {
-      open:saved?.open === true, detached:saved?.detached === true,
-      save(open,detached = this.detached) {
-        if (ctx.signal.aborted || (this.open === open && this.detached === detached)) return;
-        this.open = open;
-        this.detached = detached;
-        void ctx.storage.set({ open,detached },key).catch(e => ctx.log('Cannot save placement: ' + e));
-      },
-    });
-  },
+  activate: panelWindow.activate,
   panels: {
     scheduler: {
       slot:'workspace.right', title:'Scheduler', searchIcon:'clock', keepMounted:true, unframed:true,
-      restoreOnStartup: ctx => placements.get(ctx.storage).open,
+      restoreOnStartup: panelWindow.restoreOnStartup,
       render(ctx, placement) { return ctx.React.createElement(Panel, { ctx, dock:placement.dock }); },
     },
   },

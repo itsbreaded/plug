@@ -690,6 +690,12 @@ Settings → About can filter plugin errors by ID or path and load recent lifecy
 and outcome. A mod may log a short non-sensitive message with `ctx.log(message)`.
 Missing assets identify the requested package file when the module loader can attribute it.
 
+### Compact panel defaults
+
+For a compact right dock, copy the complete restorable-panel example including its `ui/` folder. Use `createPanelWindow` with `keepMounted: true` and `unframed: true` for a single toolbar. In Default, a recognized `searchIcon` such as `file` puts the launcher beside Search. Keep a useful title for Layouts that list tools by name. Mark the primary focus target with `data-plug-pane-focus`.
+
+Use [the shared panel helper](bundled-ui/panel-window.js) for a single view. Its `frame` renders a scoped toolbar, native title when detached and a dock-only Close action. Keep independent panels on distinct storage and placement keys. Follow [the plugin checklist](authoring/docs/plugin-api.md#before-shipping-a-new-plugin) for settings, selection, machine-scoped pickers and panel-relative dialogs. A native modal alone centers on the window. Anchor a panel confirmation to the invoking surface, focus Cancel for destructive actions and restore focus when it closes.
+
 ### Detached views
 
 Support **Span app** in every new right dock and workspace tab. Put `data-plug-backdrop=""` on the panel root and use `var(--plug-panel-chrome, var(--plug-detached-chrome, var(--plug-chrome)))` for its background. Keep large inner surfaces transparent so the Layout’s single image shows through. Keep forms, menus and dialogs legible. Test plain and image backgrounds while docked, expanded and narrow.

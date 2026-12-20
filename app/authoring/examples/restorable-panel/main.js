@@ -1,72 +1,46 @@
-const key = 'placement';
-const sessions = new WeakMap();
+import { createPanelWindow } from './ui/panel-window.js';
+
+const title = 'Sample panel';
+const panel = createPanelWindow({ title, storageKey:'placement', placementKey:'sample', width:700, height:500 });
 
 function Panel({ ctx, dock }) {
-  const { useState, useLayoutEffect, createElement: h } = ctx.React;
-  const session = sessions.get(ctx.storage);
+  const { useState, useRef, useLayoutEffect, createElement: h } = ctx.React;
+  const { child, frame } = panel.useWindow(ctx, dock);
+  // A portal moves the editor to another document. Keep the draft above
+  // the portal and restore native input state only after a transfer.
   const [draft, setDraft] = useState('');
-  const { child, visible, open, close, setVisible } = ctx.useDetachedWindow({
-    title: 'Sample panel',
-    placementKey: 'sample', width: 700, height: 500,
-    onNativeClose() {
-      session.save({ open: false });
-      dock?.setDetached?.(null, false);
-    },
-  });
-  function detach() {
-    try {
-      open();
-      session.save({ open: true, detached: true });
-    } catch {
-      ctx.notify('Could not open a window. Staying docked.');
-    }
+  const input = useRef(null);
+  const saved = useRef(null);
+  // Capture before React removes the old node. After removal scrollTop is zero.
+  function beforeMove() {
+    const el = input.current;
+    saved.current = {
+      start:el.selectionStart, end:el.selectionEnd, direction:el.selectionDirection,
+      top:el.scrollTop, left:el.scrollLeft, focused:el.ownerDocument.activeElement === el,
+    };
   }
   useLayoutEffect(() => {
-    if (child || !dock) return;
-    session.save({ open: !dock.hidden });
-    if (!dock.hidden && session.state.detached && dock.setDetached) detach();
-  }, [dock?.hidden, child]);
-  useLayoutEffect(() => {
-    if (!child) return;
-    dock?.setDetached?.(() => { open(); session.save({ open: true }); }, true, {
-      visible, toggle() { setVisible(!visible); session.save({ open: !visible }); },
-    });
-    return () => dock?.setDetached?.(null, false);
-  }, [child, visible]);
-  function attach() {
-    session.save({ open: true, detached: false });
-    dock?.setDetached?.(null);
-    close();
-  }
-  const content = h('section', { 'data-plug-backdrop': '', style: {
-    background: 'var(--plug-panel-chrome, var(--plug-detached-chrome, var(--plug-chrome)))', padding: 12 } },
-    h('button', { disabled: !dock?.setDetached, onClick: child ? attach : detach }, child ? 'Dock sample' : 'Detach sample'),
-    h('textarea', { 'data-plug-pane-focus': '', 'aria-label': 'Session draft', value: draft, onChange: e => setDraft(e.target.value) }));
-  return child ? ctx.createPortal(content, child.document.body) : content;
+    const el = input.current;
+    if (!saved.current) return;
+    const { start, end, direction, top, left, focused } = saved.current;
+    saved.current = null;
+    if (focused) el.focus({ preventScroll:true });
+    el.setSelectionRange(start, end, direction);
+    el.scrollTop = top;
+    el.scrollLeft = left;
+  }, [child]);
+  return frame(h('label', { className:'plug-field' }, 'Session draft',
+    h('textarea', { ref:input, className:'plug-textarea', 'data-plug-pane-focus':'', rows:6,
+      value:draft, onChange:e => setDraft(e.target.value) })), beforeMove);
 }
 
 export default {
-  async activate(ctx) {
-    const saved = await ctx.storage.get(key);
-    const session = {
-      state: {
-        open: saved?.open === true, detached: saved?.detached === true,
-      },
-      save(patch) {
-        if (ctx.signal.aborted) return;
-        session.state = { ...session.state, ...patch };
-        void ctx.storage.set(session.state, key).catch(() => {
-          if (!ctx.signal.aborted) ctx.notify('Could not save placement');
-        });
-      },
-    };
-    sessions.set(ctx.storage, session);
-  },
+  activate: panel.activate,
   panels: {
     sample: {
-      title: 'Sample panel', slot: 'workspace.right', keepMounted: true,
-      restoreOnStartup: ctx => sessions.get(ctx.storage).state.open,
-      render: (ctx, placement) => ctx.React.createElement(Panel, { ctx, dock: placement.dock }),
+      title, slot:'workspace.right', searchIcon:'info', keepMounted:true, unframed:true,
+      restoreOnStartup:panel.restoreOnStartup,
+      render:(ctx, placement) => ctx.React.createElement(Panel, { ctx, dock:placement.dock }),
     },
   },
 };

@@ -28,6 +28,11 @@ function copyTree(folder, dest) {
 copyTree('authoring', '');
 copyTree('packages/mod-template', 'templates/plugin');
 copyTree('bundled-ui', 'bundled-ui');
+// Examples must still resolve every import when copied to a fresh mod folder.
+for (const example of ['restorable-panel', 'service']) {
+  for (const file of ['forms.js','panel-icons.js','panel-window.js'])
+    emit('examples/' + example + '/ui/' + file, read('bundled-ui/' + file));
+}
 copyTree('skills', 'skills');
 const bundle = 'packages/default-bundle/';
 for (const file of ['jira/main.js', 'files-git/worktrees/menu.js', 'files-git/panel-placement.js', 'files-git/panel-window.js']) {

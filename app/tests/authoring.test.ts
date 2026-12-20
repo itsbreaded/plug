@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -109,4 +109,16 @@ it('type-checks a consumer outside the checkout against the installed SDK alone'
     "ctx.storage.get(42);",
   ].join('\n'));
   execFileSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '-p', project], { cwd: home, windowsHide: true });
+});
+
+it('keeps the compact panel available when placement cannot be read', async () => {
+  const { createPanelWindow } = await import('../bundled-ui/panel-window.js');
+  const panel = createPanelWindow({ title:'Fixture' });
+  const ctx = {
+    signal:new AbortController().signal, log:vi.fn(),
+    storage:{ get:async () => { throw new Error('placement unavailable'); } },
+  };
+  await panel.activate(ctx);
+  expect(panel.restoreOnStartup(ctx)).toBe(false);
+  expect(ctx.log).toHaveBeenCalledOnce();
 });

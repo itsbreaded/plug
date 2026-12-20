@@ -6,6 +6,8 @@ Offer **Detach** and **Dock** for every side dock plugin when supported. Offer *
 
 Remember where the user left each panel. Save visibility separately from docked or detached mode, load both in `activate` and use `restoreOnStartup`. Hidden or closed panels stay closed. `ctx.useDetachedWindow` restores normal position and size automatically. Use a stable `placementKey` per distinct window within a plugin. Test moving, resizing, docking, closing and restarting, including after removing a monitor.
 
+For a compact right dock, copy the complete restorable-panel example including its `ui/` folder. Use `createPanelWindow` with `keepMounted: true` and `unframed: true` for a single toolbar. In Default, a recognized `searchIcon` such as `file` puts the launcher beside Search. Keep a useful title for Layouts that list tools by name. Mark the primary focus target with `data-plug-pane-focus`.
+
 Copy `mod.json`, `main.js` and `greeting.js` into a new `mods/hello-plugin/` under the selected profile. Use `plug mod guide --json` to find it. Give copies a unique manifest ID and update command references in both files. Keep the helper beside the entry. The optional typed service example needs compilation into browser ESM before loading.
 For a separate typed example, use a new directory with its own `{"id":"terminal-summary","title":"Terminal summary"}` manifest. With esbuild available, run `esbuild service.example.ts --bundle --platform=browser --format=esm --outfile=main.js` there before adding the manifest. Its workspace.bottom panel shows up to ten screen rows ending at the last nonblank row on mount and uses `ctx.terminal.onOutput` to refresh after output. The JavaScript greeting needs no build tools.
 
