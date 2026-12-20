@@ -24,6 +24,14 @@ if (gitBin && fs.existsSync(join(gitBin, 'sh.exe'))) {
 }
 const dist = join(appDir, 'dist', 'Plug-win32-x64');
 const executable = join(dist, 'bin', 'plug.exe');
+const exercised = new Map();
+function recordOutcome(args, outcome) {
+  const firstFlag = args.findIndex(arg => arg.startsWith('--'));
+  const words = firstFlag < 0 ? args : args.slice(0, firstFlag);
+  const method = words[0] === 'api' && words[1] === 'call' ? words[2] : words.join('.').replaceAll('-', '_');
+  if (!exercised.has(method)) exercised.set(method, new Set());
+  exercised.get(method).add(outcome);
+}
 const cli = (args, { appHome = run.appHome, ...options } = {}) => {
   const child = spawnSync(executable, ['--app-home', appHome, '--json', ...args], {
     encoding: 'utf8', timeout: 20000, windowsHide: true, env: run.env, ...options,
@@ -31,6 +39,7 @@ const cli = (args, { appHome = run.appHome, ...options } = {}) => {
   if (child.error) throw child.error;
   assert.equal(child.stderr, '');
   const reply = JSON.parse(child.stdout);
+  recordOutcome(args, reply.error?.code ?? 'ok');
   return { status: child.status, ...reply };
 };
 const call = (args, options) => {
@@ -42,7 +51,12 @@ const startCli = (args) => {
   const child = spawn(executable, ['--app-home', run.appHome, '--json', ...args], {
     env: run.env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
   });
-  return { child, lines: createInterface({ input: child.stdout })[Symbol.asyncIterator]() };
+  const output = createInterface({ input: child.stdout });
+  output.once('line', line => {
+    const reply = JSON.parse(line);
+    recordOutcome(args, reply.error?.code ?? 'ok');
+  });
+  return { child, lines: output[Symbol.asyncIterator]() };
 };
 const fixtureIds = ['delay', 'faulty', 'hello'];
 async function observeProvider(change, expected) {
@@ -328,6 +342,9 @@ try {
   assert.equal(offline.methods['pane.report_metadata'].effect, 'local');
   assert.equal(cli(['pane', 'report-metadtaa']).status, 2);
   assert.deepEqual(call(['capabilities']).parity, offline.parity);
+  assert.equal(call(['doctor']).connected, false);
+  assert.equal(call(['mod', 'guide']).live, false);
+  assert.equal(call(['mod', 'repair']).live, false);
   checks.offlineAndMissingInstance = true;
   core = await startIsolatedCore(run);
   for (const id of ['link-z', 'link-a']) {
@@ -337,6 +354,9 @@ try {
     fs.writeFileSync(join(directory, 'main.js'), `export default {
       start(ctx) {
         if ('${id}' !== 'link-a') return;
+        window.openFixtureWindow = () => {
+          window.fixtureWindow = ctx.openWindow({ title: 'Automation fixture' });
+        };
         window.shownNotes = [];
         return ctx.notifications.subscribe(note => {
           if (note.source === 'automation') window.shownNotes.push(note);
@@ -404,6 +424,22 @@ try {
   }, 'isolated renderer debugger');
   page = new Cdp(pageUrl);
   await page.connect();
+  assert.equal(call(['doctor']).connected, true);
+  assert.equal(call(['mod', 'guide']).live, true);
+  assert.deepEqual(call(['mod', 'repair']).preserved, []);
+  assert.deepEqual(call(['window', 'list']), []);
+  await page.waitFor('!!window.openFixtureWindow');
+  await page.evaluate('window.openFixtureWindow()');
+  const owned = await wait(() => call(['window', 'list']).find(row => row.title === 'Automation fixture'), 'owned window');
+  const windowId = ['--window-id', String(owned.id)];
+  assert.equal(call(['window', 'focus', ...windowId]).windowId, owned.id);
+  assert.equal(call(['window', 'close', ...windowId]).windowId, owned.id);
+  await page.waitFor('window.fixtureWindow.closed');
+  assert.deepEqual(call(['window', 'list']), []);
+  for (const action of ['focus', 'close']) {
+    assert.equal(cli(['window', action, ...windowId]).error.code, 'target_gone');
+  }
+  checks.ownedWindowLifecycle = true;
   await checkNotifications(page);
   checks.automationToastPlacementAndAdmission = true;
   const manifests = call(['server', 'agent-manifests']).manifests;
@@ -492,11 +528,7 @@ try {
   assert.equal(cli(['agent', 'wait', ...screenTarget, '--until', 'working']).error.code, 'unavailable');
   assert.equal(cli(['agent', 'rename', ...screenTarget, '--name', 'unsafe']).error.code, 'unavailable');
   const settingsFile = join(run.appHome, 'settings.json');
-  const selectLayout = layout => {
-    const settings = fs.existsSync(settingsFile) ? JSON.parse(fs.readFileSync(settingsFile, 'utf8')) : {};
-    fs.writeFileSync(settingsFile, JSON.stringify({ ...settings, layout }));
-    assert.equal(call(['server', 'reload-config']).reloaded, true);
-  };
+  const selectLayout = layout => assert.equal(call(['ui', 'layout', 'set', '--name', layout]).id, layout);
   selectLayout('no-activity');
   await page.waitFor("!!document.querySelector('#no-activity') && !document.querySelector('.plug-agent-row')",
     { label: 'no activity panel' });
@@ -670,6 +702,29 @@ try {
   checks.paneFocusEvent = true;
   const current = call(['pane', 'current', '--focused']);
   assert.equal(current.paneId, test.paneId);
+  const inputRoute = ['pane', 'input', 'set', '--pane', test.paneId, '--right-click'];
+  for (const rightClick of ['plug', 'default']) {
+    assert.deepEqual(call([...inputRoute, rightClick]), { paneId: test.paneId, rightClick });
+  }
+  const readSelection = () => call(['pane', 'selection', 'read', '--pane', test.paneId]);
+  assert.equal(readSelection().owns, false);
+  const pressKey = async (key, code, windowsVirtualKeyCode, modifiers = 0) => {
+    const params = { key, code, windowsVirtualKeyCode, modifiers };
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...params });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...params });
+  };
+  await pressKey('A', 'KeyA', 65, 10);
+  const selection = await wait(() => {
+    const result = readSelection();
+    return result.owns && result;
+  }, 'terminal selection');
+  assert.equal(selection.terminal, test.terminal);
+  assert.equal(selection.owns, true);
+  assert.ok(selection.text.includes(JSON.stringify(['a b', 'a"b', ''])));
+  assert.deepEqual(readSelection(), selection);
+  await pressKey('Escape', 'Escape', 27);
+  await wait(() => !readSelection().owns, 'terminal selection cleared');
+  checks.terminalSelectionRead = true;
   assert.equal(call(['pane', 'current', '--current'], {
     env: { ...run.env, PLUG_HOME: run.appHome, PLUG_PANE_ID: space.paneId, HC_TERMINAL_ID: space.terminal },
   }).paneId, space.paneId);
@@ -853,6 +908,16 @@ try {
   else fs.writeFileSync(settingsFile, original);
   call(['server', 'reload-config']);
   await wait(() => call(['ui', 'inspect']).theme === currentTheme, 'restored theme');
+  assert.equal(call(['ui', 'theme', 'set', '--name', alternateTheme]).id, alternateTheme);
+  assert.equal(call(['ui', 'inspect']).theme, alternateTheme);
+  assert.equal(call(['ui', 'theme', 'set', '--name', currentTheme]).id, currentTheme);
+  const savedFont = JSON.parse(fs.readFileSync(settingsFile, 'utf8')).terminalFontSize ?? 14;
+  const nextFont = savedFont === 18 ? 16 : 18;
+  const setFont = terminalFontSize => call(['ui', 'settings', 'set', '--patch', JSON.stringify({ terminalFontSize })]);
+  assert.equal(setFont(nextFont).applied.terminalFontSize, nextFont);
+  assert.equal(JSON.parse(fs.readFileSync(settingsFile, 'utf8')).terminalFontSize, nextFont);
+  assert.equal(cli(['ui', 'settings', 'set', '--patch', '{"terminalFontSize":99}']).status, 2);
+  assert.equal(setFont(savedFont).applied.terminalFontSize, savedFont);
   assert.equal(await pressShortcut(), true, 'Reload must retire removed bindings');
   checks.titleAndReload = true;
   const external = join(run.workDir, 'external plugin');
@@ -974,6 +1039,13 @@ try {
     await other.close();
   }
   checks.sharedTabOrdering = true;
+  const shell = call(['tab', 'create', '--space', space.spaceId, '--cwd', run.workDir,
+    '--', 'powershell.exe', '-NoLogo', '-NoProfile', '-NoExit', '-Command', 'Write-Output SHELL_READY']);
+  call(['pane', 'wait-for-output', '--pane', shell.paneId, '--match', 'SHELL_READY']);
+  call(['pane', 'run', '--pane', shell.paneId, '--text', "Write-Output ('CLI_' + 'SUBMITTED')"]);
+  assert.match(call(['pane', 'wait-for-output', '--pane', shell.paneId, '--match', 'CLI_SUBMITTED']).excerpt, /CLI_SUBMITTED/);
+  assert.equal(call(['tab', 'close', '--tab', shell.tabId]).cleanupFailures.length, 0);
+  checks.shellSubmission = true;
   const viaPane = call(['tab', 'create', '--space', space.spaceId, '--', process.execPath, '-e',
     'const child=require("node:child_process"); const reply=JSON.parse(child.execFileSync(process.argv[1],["pane","current","--current","--json"],{encoding:"utf8"}));console.log("CALLER:"+reply.result.paneId);setTimeout(()=>{},20000)', executable]);
   const matched = call(['pane', 'wait-for-output', '--pane', viaPane.paneId, '--match', `CALLER:${viaPane.paneId}`]);
@@ -1598,13 +1670,18 @@ try {
   assert.equal(cli(['plugin', 'link', '--path', external]).status, 5);
   assert.equal(cli(['plugin', 'unlink', '--owner', 'outside']).status, 5);
   checks.zeroModStructuralOperations = true;
+  const expectedUnavailable = new Set(['agent.prompt', 'agent.send_keys']);
+  assert.deepEqual(Object.keys(offline.methods).filter(method =>
+    !exercised.get(method)?.has(expectedUnavailable.has(method) ? 'unavailable' : 'ok')), []);
 } finally {
   page?.close();
   browser?.close();
   if (app && app.exitCode === null) app.kill();
   if (core) stopIsolatedCore(run);
   if (remoteCore) stopIsolatedCore(remoteRun);
-  const report = writeReport('automation.json', { runId: run.runId, checks, coreId: core?.manifest.coreId,
+  const report = writeReport('automation.json', { runId: run.runId, checks,
+    commands: Object.fromEntries([...exercised].sort().map(([method, outcomes]) => [method, [...outcomes].sort()])),
+    coreId: core?.manifest.coreId,
     remoteCoreId: remoteCore?.manifest.coreId });
   console.log(JSON.stringify({ checks, report }));
 }

@@ -30,6 +30,9 @@ function command(args, address, payload, ok = true) {
 function status(id) {
   return JSON.parse(command(['status'])).units.find(row=>row.id===id);
 }
+const agents = JSON.parse(command(['agents']));
+assert.ok(agents.includes('codex') && agents.includes('claude'));
+assert.ok(!fs.existsSync(log), 'Agent discovery must leave fixture launchers untouched');
 function hc(...args) {
   const result = hcCommand(args,env);
   assert.equal(result.status,0,result.stderr);
