@@ -3784,13 +3784,15 @@ export default function createLayout(api) {
     </div>`;
     const renderPluginField = (pluginId, field) => {
       const value = api.getPluginSetting(pluginId, field.key);
-      const caption = html`<span>${field.label}
+      // The host already reports failed writes through its Settings failed toast.
+      const save = next => void api.setPluginSetting(pluginId, field.key, next).catch(() => {});
+      const caption = html`<span className=${['boolean','select'].includes(field.type) ? undefined : 'plug-label'}>${field.label}
         ${field.description && html`<span className="plug-hint" style=${{display:'block'}}>${field.description}</span>`}
       </span>`;
       if (field.type === 'boolean') {
         return html`<${SettingsRow} key=${field.key} data-setting-key=${field.key}>
           ${caption}
-          <input type="checkbox" checked=${!!value} onChange=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.checked)} />
+          <input type="checkbox" checked=${!!value} onChange=${(e) => save(e.currentTarget.checked)} />
         <//>`;
       }
       if (field.type === 'select') {
@@ -3798,7 +3800,7 @@ export default function createLayout(api) {
         return html`<${SettingsRow} key=${field.key} data-setting-key=${field.key}>
           ${caption}
           <${Select} aria-label=${field.label} value=${String(value ?? '')}
-            onChange=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.value)}>
+            onChange=${(e) => save(e.currentTarget.value)}>
             ${value != null && !options.some(opt => opt.value === String(value)) && html`<option value=${value}>${value}</option>`}
             ${options.map(opt => html`<option key=${opt.value} value=${opt.value}>${opt.label}</option>`)}
           <//>
@@ -3806,19 +3808,19 @@ export default function createLayout(api) {
       }
       if (field.type === 'textarea') {
         return html`<label key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-field">
-          <span className="plug-label">${field.label}</span>
-          <textarea className="plug-textarea" value=${String(value ?? '')} onInput=${(e) => void api.setPluginSetting(pluginId, field.key, e.currentTarget.value)} />
+          ${caption}
+          <textarea className="plug-textarea" value=${String(value ?? '')} onInput=${(e) => save(e.currentTarget.value)} />
         </label>`;
       }
       const inputType = field.type === 'number' ? 'number' : 'text';
       return html`<label key=${`${pluginId}:${field.key}`} data-setting-key=${field.key} className="plug-field">
-        <span className="plug-label">${field.label}</span>
+        ${caption}
         <${Field}
           type=${inputType}
           value=${String(value ?? '')}
           onChange=${(e) => {
             const raw = e.currentTarget.value;
-            void api.setPluginSetting(pluginId, field.key, field.type === 'number' ? Number(raw) : raw);
+            save(field.type === 'number' ? Number(raw) : raw);
           }}
         />
       </label>`;

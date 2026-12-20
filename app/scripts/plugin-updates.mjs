@@ -13,7 +13,13 @@ fs.mkdirSync(directory, { recursive: true });
 fs.writeFileSync(join(directory, 'mod.json'), '{"id":"observer","title":"Observer"}');
 fs.writeFileSync(join(directory, 'main.js'), `
   export default {
-    settings: [{key:'watch',type:'boolean',label:'Watch changes',default:false}],
+    settings: [
+      {key:'watch',type:'boolean',label:'Watch changes',default:false},
+      {key:'choice',type:'select',label:'Choice',default:'a',options:[{value:'a',label:'A'}]},
+      {key:'name',type:'string',label:'Name',default:'Example'},
+      {key:'limit',type:'number',label:'Limit',default:10},
+      {key:'notes',type:'textarea',label:'Notes',default:'Example'},
+    ].map(f => ({...f,description:'Help for '+f.key})),
     start(ctx) {
       window.observer = ctx;
       window.tools = [];
@@ -76,6 +82,27 @@ try {
   await ev(gear + '.click()');
   const check = 'document.querySelector(\'[data-setting-key="watch"] input\')';
   await wait('!!' + check);
+  for (const key of ['watch','choice','name','limit','notes']) {
+    assert.equal(await ev(`document.querySelector('[data-setting-key="${key}"] .plug-hint')?.innerText`),'Help for '+key);
+  }
+  for (const width of [1280,680]) {
+    await host.cdp.send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:1,mobile:false});
+    await host.cdp.screenshot(join(run.screensDir,'field-help-'+width+'.png'));
+  }
+  await host.cdp.send('Emulation.clearDeviceMetricsOverride');
+  await ev(`{
+    window.rejectedWrites = 0;
+    window.captureWrite = e => { if(e.reason?.message==='fixture failure') rejectedWrites++; };
+    window.addEventListener('unhandledrejection',captureWrite);
+    const save = api.setPluginSetting;
+    window.failedWrites = 0;
+    api.setPluginSetting = async () => { failedWrites++; throw Error('fixture failure'); };
+    ${check}.click();
+    api.setPluginSetting = save;
+  }`);
+  await sleep(100);
+  assert.deepEqual(await ev('[failedWrites,rejectedWrites]'),[1,0]);
+  await ev("window.removeEventListener('unhandledrejection',captureWrite)");
   await ev(check + '.click()');
   await wait('updates.length === 1');
   await ev("api.openOverlay(null); stopSettings(); stopSettings()");
