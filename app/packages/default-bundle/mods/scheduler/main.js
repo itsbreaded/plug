@@ -54,7 +54,7 @@ function Logs({ ctx, machine, installation, run, name, place, busy }) {
         run.terminal && 'Terminal  '+address,run.requestId && 'Request  '+run.requestId].filter(Boolean).join('\n')}</pre>
     </details>
     ${terminal && html`<div className="sc-row">
-      <${Button} onClick=${() => open(true)}>Open in Herdr terminal<//>
+      <${Button} onClick=${() => open(true)}>Open in terminal<//>
       ${unplaced && html`<${Button} disabled=${busy} onClick=${place}>Add to Scheduler Space<//>`}
     </div>`}
     ${show && terminal && html`<div className="sc-terminal">

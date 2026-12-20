@@ -78,7 +78,7 @@ try {
   await cdp.evaluate("button('All runs').click()");
   await wait("panel().querySelectorAll('article .sc-job [data-state=succeeded]').length===2");
   await cdp.evaluate(`[...panel().querySelectorAll('article .sc-job')].find(b=>b.textContent.startsWith('interactive')).click()`);
-  await wait("panel().innerText.includes('5891') && button('Open in Herdr terminal') && !button('Cancel run')");
+  await wait("panel().innerText.includes('5891') && button('Open in terminal') && !button('Cancel run')");
   await cdp.screenshot(join(run.screensDir,'turn-complete.png'));
   await wait("button('Add to Scheduler Space')");
   const active = await cdp.evaluate('__plug.kernel.getActiveAddress()');
