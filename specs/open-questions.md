@@ -182,9 +182,13 @@ These choices concern the next release. See the [delivery register](README.md#de
 
 ### OQ-047 — HTML preview on selection
 
-**Open.** Should selecting HTML open the rendered page automatically, or keep the current view until Preview is selected? Should an unsaved editor preview show the draft or require a save?
+**Resolved (D-314).** [Selection and live refresh](README.md#html-rendering-in-files--git) cover the initial view and unsaved edits.
 
-**Proposed default.** [Use Preview first in Explorer and Markdown](README.md#html-rendering-in-files--git), including labeled drafts, and keep Diff first in Source Control so selecting a change preserves review context. D-313 establishes coverage across modes.
+### OQ-048 — Interactive HTML in plugins
+
+**Open.** Should Plug offer a shared renderer to plugins, and should selecting an arbitrary file run its scripts automatically? Should interactive pages be able to load remote dependencies?
+
+**Proposed default.** Prove the [shared renderer](README.md#html-rendering-in-files--git) with two consumers before publishing it. Allow plugin-supplied display logic independently of document scripts. Start Files & Git in static mode with an explicit Run scripts action for the current document. Support snapshot-local dependencies first. Keep external requests off.
 
 ### OQ-042 — Git information in Spaces
 
