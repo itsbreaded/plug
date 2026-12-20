@@ -240,7 +240,7 @@ For review, compare the feature beside existing Plug UI at wide and narrow width
 
 ## Themes and look
 
-**Theme hue modes (D-259, D-261).** In Settings > Appearance, choose Simple or Advanced on the Theme hue row. Simple shows one slider on that row. Advanced replaces it with Background brightness, Background hue, Accent hue and Accent brightness below the selector. Each adjustment starts at zero relative to the simple hue setting. Choose Simple to restore that setting. Each theme remembers the mode and values separately across restarts. Reset beside a slider clears just that adjustment.
+**Theme hue modes (D-259, D-261).** In Settings > Appearance, choose Simple or Advanced on the Theme hue row. Simple shows one slider on that row. Advanced replaces it with Background brightness, Background hue, Accent hue and Accent brightness below the selector. Each adjustment starts at zero relative to the simple hue setting. Choose Simple to restore that setting. Each theme remembers the mode and values separately across restarts. Reset beside a slider clears just that adjustment. In Advanced mode, Reset all on the Theme hue row clears all four adjustments for the current theme and keeps Advanced selected (D-263). It preserves the Simple hue and is disabled when all four values are zero.
 
 **Accepted (D-114, D-262, supersedes D-115).** Simple rotates backgrounds and accents together through 360 degrees. Advanced adjusts the two groups independently. Backgrounds include window and terminal surfaces, borders, hover backgrounds and dividers. Accents include the cursor, selection and divider hover. Status colors including Working, text, ANSI and application truecolor stay fixed. The same rules apply when following terminal artwork.
 

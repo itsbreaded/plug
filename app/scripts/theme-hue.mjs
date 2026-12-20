@@ -75,6 +75,7 @@ try {
         row.scrollWidth <= row.clientWidth && [row.firstElementChild, slider].filter(Boolean)
           .every(el => Math.abs(center(el) - center(modes[0])) < 2)];
     })()`);
+    assert.equal(await ev('!!document.querySelector(".plug-theme-hue-row .plug-hue-reset-all")'), advanced);
     assert.deepEqual(layout, ['Theme hue', ['Simple', 'Advanced'], advanced ? 1 : 0, advanced ? 4 : 1, true]);
   };
   await checkMode(false);
@@ -186,8 +187,17 @@ try {
     await checkMode(true);
     await cdp.screenshot(join(resultsDir, `theme-advanced-${width}.png`));
   }
-  await ev('document.querySelectorAll(".plug-hue-reset").forEach(button=>button.click())');
+  await ev('document.querySelector(".plug-hue-reset").click()');
+  await wait('k.getState().themeAdjustments.backgroundBrightness===0', 'individual reset');
+  assert.equal(await ev('k.getState().themeAdjustments.accentBrightness'), 12);
+  await adjust('backgroundBrightness', -18);
+  await ev('document.querySelector(".plug-hue-reset-all").click()');
+  await wait('document.querySelector(".plug-hue-reset-all")?.disabled', 'reset all disabled at defaults');
   await wait('k.getState().settings.themeAdjustments.light.accentBrightness===0', 'advanced reset');
+  assert.deepEqual(await ev('k.getState().settings.themeAdjustments.light'), {
+    advanced:true, backgroundHue:0, backgroundBrightness:0, accentHue:0, accentBrightness:0,
+  });
+  await checkMode(true);
   assert.deepEqual(await ev('k.getState().theme'), base);
   await toggle(false);
   await checkMode(false);

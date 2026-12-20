@@ -234,7 +234,7 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 .plug-theme-hue-row > label { white-space:nowrap; }
 .plug-hue-mode { flex:none; grid-auto-columns:auto; padding:2px; }
 .plug-hue-mode label { padding:4px 8px; }
-.plug-theme-hue-row .plug-hue-controls { margin-left:auto; }
+.plug-theme-hue-row .plug-hue-controls, .plug-theme-hue-row .plug-hue-reset-all { margin-left:auto; }
 @container (max-width:425px) {
   .plug-theme-hue-row { flex-wrap:wrap; gap:6px; }
   .plug-theme-hue-row .plug-hue-controls { width:100%; }
@@ -1253,7 +1253,10 @@ export default function createLayout(api) {
               onChange=${() => api.previewThemeHue({ advanced: mode === 'Advanced' })} />${mode}
           </label>`)}
         </div>
-        ${!advanced && html`<${ColorSlider} id="plug-theme-hue" label="Theme hue" value=${value}
+        ${advanced ? html`<${Button} variant="small" className="plug-hue-reset-all"
+          disabled=${disabled || advancedSliders.every(([field]) => adjustments[field] === 0)}
+          onClick=${() => api.previewThemeHue(Object.fromEntries(advancedSliders.map(([field]) => [field, 0])))}>
+          Reset all<//>` : html`<${ColorSlider} id="plug-theme-hue" label="Theme hue" value=${value}
           disabled=${disabled} onChange=${api.previewThemeHue} />`}
       </div>
       ${advanced && advancedSliders.map(([field, label]) => html`<div key=${field} className="plug-appearance-row">
