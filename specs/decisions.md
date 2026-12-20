@@ -335,3 +335,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-329 | 2026-12-20 | Open a file picker from Use a prompt file and provide Browse for script paths in [Scheduler](README.md#managing-jobs-in-plug). Support local machines and connected SSH targets. | Owner |
 | D-330 | 2026-12-20 | Offer [Scheduler execution modes](README.md#runs-and-herdr) for background work and visible desktop launches such as Notepad. Give each option a distinct icon with space around the label. | Owner |
 | D-331 | 2026-12-20 | Simplify [job creation and drafts](README.md#managing-jobs-in-plug). Let users edit existing jobs directly without repeating the creation wizard. | Owner |
+| D-332 | 2026-12-20 | Count only enabled jobs in the [Scheduler header](README.md#managing-jobs-in-plug). Keep paused jobs available in the list. | Owner |

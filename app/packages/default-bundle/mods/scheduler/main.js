@@ -115,6 +115,7 @@ function Panel({ ctx, dock }) {
   const connected = !machine || world.machines.some(m => m.name === machine && m.connected);
   const data = snapshot[machine] || {};
   const { installation, jobs = [], runs = [] } = data;
+  const enabledCount = jobs.filter(j => !j.error && j.job?.enabled).length;
   const job = jobs.find(j => j.id === selected);
   const stale = !connected || !!data.error;
   const blocked = busy || stale || !data.state;
@@ -204,7 +205,7 @@ function Panel({ ctx, dock }) {
       <div className="sc-summary">
         ${!fleet && html`<span className="sc-muted" title=${data.time ? 'Checked ' + date(data.time) : ''}>
           <span className="sc-status" data-state=${stale ? 'unknown' : data.state}>${stale ? 'Offline · stale' : data.state || 'Connecting…'}</span>
-          ${stale && data.time ? date(data.time) : ' · ' + jobs.length + (jobs.length === 1 ? ' job' : ' jobs')}
+          ${stale && data.time ? date(data.time) : ' · ' + enabledCount + (enabledCount === 1 ? ' job' : ' jobs')}
         </span>`}
       </div>
       <${PanelButton} action="refresh" onClick=${() => refresh()} disabled=${busy} />

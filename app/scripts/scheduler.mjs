@@ -339,12 +339,20 @@ try {
     }`);
     await wait("panel().querySelector('.sc-scroll .sc-job')");
     await ev("panel().querySelector('.sc-scroll .sc-job').click()");
-    await wait("btn('Pause')");
-    await ev("btn('Pause').click()");
-    await wait("btn('Resume')");
-    assert.equal(cli('list').jobs[0].job.enabled,false);
-    await ev("btn('Resume').click()");
-    await wait("btn('Pause')");
+    const count = () => ev("panel().querySelector('.sc-summary').textContent.trim()");
+    for (const width of [1280,680]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
+      await wait("btn('Pause')");
+      assert.match(await count(), /· 1 job$/);
+      await ev("btn('Pause').click()");
+      await wait("btn('Resume')");
+      assert.match(await count(), /· 0 jobs$/);
+      assert.equal(cli('list').jobs[0].job.enabled,false);
+      await cdp.screenshot(join(run.screensDir,'paused-'+width+'.png'));
+      await ev("btn('Resume').click()");
+      await wait("btn('Pause')");
+      assert.match(await count(), /· 1 job$/);
+    }
     await ev("btn('Edit').click()");
     await wait("btn('Save changes')");
     await ev("fill('Display name','My edit')");
