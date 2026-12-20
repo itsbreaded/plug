@@ -46,7 +46,7 @@
     "test:wheel": "node scripts/wheel.mjs",
     "test:kitty": "node scripts/kitty-placeholders.mjs",
     "test:viewport": "node scripts/qa-ui.mjs --terminal-viewport",
-    "test:selection": "node scripts/terminal-selection.mjs",
+    "test:selection": "node scripts/terminal-selection.mjs --keys-only && node scripts/terminal-selection.mjs",
     "test:parity": "node scripts/parity.mjs",
     "test:prod": "node scripts/prod-path.mjs",
     "test:all": "npm run build && npm run typecheck && npm run test:unit && npm run test:refusal && npm run test:contract && npm run test:plugins && npm run test:bundled-ui && npm run test:qa && npm run test:themes && npm run test:viewport && npm run test:resize && npm run test:splits && npm run test:kitty && npm run test:selection && npm run test:live && npm run test:zero && npm run test:omp-local && npm run test:omp-remote && npm run test:parity && npm run test:prod && npm run test:portable",

@@ -278,3 +278,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-272 | 2026-12-19 | Pick a random [Space color](README.md#12-space-creation) for each new Space, excluding the previous Space's color. | Owner |
 | D-273 | 2026-12-19 | Show Plug layouts and plugins in use in the README. Reserve settings images for distinctive features such as advanced theme controls. | Owner |
 | D-274 | 2026-12-19 | Bundle experimental [Session Restoration](README.md#06-session-recovery) with Plug’s own CLI. Do not locate or invoke another application’s mod. Explain automatic conversation recovery limits in Settings and the README. Supersedes D-229. | Owner |
+| D-275 | 2026-12-19 | Use [Keybindings for terminal shortcuts](README.md#terminal-shortcuts) without hidden overrides. Ctrl+C reaches the terminal by default, including with a selection. | Owner |

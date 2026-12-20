@@ -2857,6 +2857,7 @@ export class Kernel {
 
   async dispatchTransientAction(action: string, address: string): Promise<void> {
     if (!action.startsWith('terminal.') || this.manager.getInputOwner() !== address) return;
+    if (action === 'terminal.dismiss_transient') return this.layoutCommands.get(action)?.run();
     await this.dispatchBuiltinAction(action, undefined, false, address);
   }
 
@@ -3007,6 +3008,13 @@ export class Kernel {
         }
         case 'sidebar.toggle': {
           await this.setSettings({ sidebarCollapsed: !this.state.settings.sidebarCollapsed });
+          break;
+        }
+        case 'terminal.clear_selection': {
+          const owner = this.manager.getSelectionOwner();
+          if (!owner || (transient && transient !== owner)) return;
+          this.manager.clearSelection(owner);
+          this.manager.focus(owner);
           break;
         }
         case 'terminal.copy': {

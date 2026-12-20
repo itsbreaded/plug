@@ -1,6 +1,7 @@
 // Phase 1 terminal selection/copy QA: real pointer/key input, process-local clipboard in background runs,
 // isolated app home + dedicated herdr-core endpoint. Never touches the owner's core.
 import fs from 'node:fs';
+import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import {
   launchApp,
@@ -44,6 +45,9 @@ process.stdin.on('data', (bytes) => {
 const MOD = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
 const KEY = {
   C: { key: 'C', code: 'KeyC', vk: 67 },
+  c: { key: 'c', code: 'KeyC', vk: 67 },
+  v: { key: 'v', code: 'KeyV', vk: 86 },
+  Tab: { key: 'Tab', code: 'Tab', vk: 9 },
   A: { key: 'A', code: 'KeyA', vk: 65 },
   a: { key: 'a', code: 'KeyA', vk: 65 },
   Insert: { key: 'Insert', code: 'Insert', vk: 45 },
@@ -329,6 +333,42 @@ async function main() {
       await keyEvent(cdp, KEY.Escape);
       await sleep(250);
       if (await inputCount(cdp, '1b') !== 1) throw new Error('Escape leaked after focus handoff');
+      await focusTerminal(cdp, primary);
+      const select = async () => {
+        const row = await rowInfo(cdp, primary, 'ALPHA bravo');
+        await dragCells(cdp, row, 0, row, 10);
+        assert.ok((await selectionState(cdp, primary)).owns);
+      };
+      const receive = async (key, modifiers, hex) => {
+        const before = await inputCount(cdp, hex);
+        await keyEvent(cdp, key, modifiers);
+        await sleep(250);
+        assert.equal(await inputCount(cdp, hex), before + 1, 'Expected one INPUT ' + hex + ' for ' + key.code);
+      };
+      await receive(KEY.c, MOD.ctrl, '03');
+      await select();
+      const copies = (await clipboardDebug(cdp)).attempts;
+      await receive(KEY.c, MOD.ctrl, '03');
+      assert.equal((await clipboardDebug(cdp)).attempts, copies);
+      assert.ok(!(await toastTitles(cdp)).includes('Copied to clipboard'));
+      const bind = terminal => cdp.evaluate(`window.__plug.kernel.setKeys({terminal:${JSON.stringify(terminal)}})`);
+      await bind({ 'ctrl-c': 'terminal.copy' });
+      await select();
+      await keyEvent(cdp, KEY.c, MOD.ctrl);
+      await cdp.waitFor("window.__plug.getState().toasts.some(t => t.title === 'Copied to clipboard')");
+      assert.equal(await inputCount(cdp, '03'), 2);
+      await bind({ esc: '', 'ctrl-v': '', 'ctrl-shift-a': '', 'ctrl-shift-c': '', 'ctrl-x': 'terminal.clear_selection' });
+      await keyEvent(cdp, KEY.x, MOD.ctrl);
+      assert.ok(!(await selectionState(cdp, primary)).owns);
+      await select();
+      await receive(KEY.Escape, 0, '1b');
+      await receive(KEY.Tab, 0, '09');
+      await receive(KEY.v, MOD.ctrl, '16');
+      await receive(KEY.A, MOD.ctrl | MOD.shift, '01');
+      await select();
+      await receive(KEY.C, MOD.ctrl | MOD.shift, '03');
+      await bind({});
+      console.log('PASS plain and selected Ctrl+C, explicit copy, remapped clear and unbound terminal keys');
       // Exercise the same click round trip as a fullscreen TUI. Check both
       // the wire encoding and the bytes the raw child actually receives.
       await cdp.evaluate(`window.__plug.dispatchAction('pane.split:right', {argv: ${argv}})`);

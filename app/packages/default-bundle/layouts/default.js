@@ -1007,6 +1007,8 @@ export default function createLayout(api) {
     'app.zoom_reset': 'Reset zoom',
     'terminal.scroll_top': 'Scroll to top',
     'terminal.copy': 'Copy selection',
+    'terminal.clear_selection': 'Clear terminal selection',
+    'terminal.dismiss_transient': 'Return from temporary helper',
     'terminal.select_all': 'Select all terminal text',
     'terminal.paste': 'Paste text',
     'terminal.paste_image': 'Paste text or image',
@@ -1028,7 +1030,9 @@ export default function createLayout(api) {
     .join(' + ');
 
   const shortcutFor = action => {
-    const chord = Object.entries(api.getState().keys.global || {}).find(([,id]) => id === action)?.[0];
+    const { global, terminal } = api.getState().keys;
+    const bindings = action.startsWith('terminal.') ? { ...global, ...terminal } : global;
+    const chord = Object.entries(bindings || {}).find(([,id]) => id === action)?.[0];
     return chord ? formatChord(chord).replaceAll(' + ', '+') : '';
   };
   const shortcutHint = (label, action) => {
@@ -1665,20 +1669,13 @@ export default function createLayout(api) {
     const controls = React.useContext(HelperPlacement);
     const temporary = isActive && controls?.temporary;
     if (temporary) return html`<div ref=${paneRef} className="plug-pane active" data-plug-pane-id=${node.id}
-      data-plug-keys-local="" data-helper-temporary=${temporary.address}
-      onKeyDownCapture=${event => {
-        if (event.shiftKey && event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          controls.back();
-        }
-      }}>
+      data-plug-keys-local="" data-helper-temporary=${temporary.address}>
       <div className="plug-pane-header" style=${{cursor:'default'}}>
         <${ProgramIcon} program=${terminalProgram(temporary)} />
         <span className="plug-helper-label">${helperLabel(temporary)}</span>
         <span className="plug-pane-tools">
           <${Button} variant="small" data-helper-back=""
-            title="Return to original terminal (Shift+Escape)" onClick=${controls.back}>Back<//>
+            title=${shortcutHint('Return to original terminal', 'terminal.dismiss_transient')} onClick=${controls.back}>Back<//>
         </span>
       </div>
       <div className="plug-pane-body">
@@ -3012,7 +3009,7 @@ export default function createLayout(api) {
     list('Application', ['app.palette','app.settings','app.help','sidebar.toggle','app.zoom_in','app.zoom_out','app.zoom_reset']);
     list('Panes', ['pane.split:right','pane.split:down','pane.close','pane.zoom',
       ...['go','swap'].flatMap(op => ['left','right','up','down'].map(dir => 'pane.' + op + ':' + dir))]);
-    list('Terminal', ['terminal.copy','terminal.paste','terminal.paste_image','terminal.select_all','terminal.scroll_top','terminal.reattach']);
+    list('Terminal', ['terminal.copy','terminal.clear_selection','terminal.dismiss_transient','terminal.paste','terminal.paste_image','terminal.select_all','terminal.scroll_top','terminal.reattach']);
     for (const [type, group] of [['tab','Tabs'],['space','Spaces']]) {
       list(group, ['new','close','next','prev', ...Array.from({length:9}, (_,i) => 'select:' + (i+1))].map(op => type + '.' + op));
     }
@@ -3131,6 +3128,7 @@ export default function createLayout(api) {
         ${error && html`<div className="plug-error-line">${error}</div>`}
         <div className="plug-settings-actions">
           ${original && html`<${Button} variant="danger" disabled=${busy} onClick=${()=>change(true)}>Remove<//>`}
+          <${Button} disabled=${busy} onClick=${()=>setEdit({...edit,chord:'esc'})}>Use Esc<//>
           <${Button} disabled=${busy} onClick=${()=>setEdit(null)}>Cancel<//>
           <${Button} variant="primary" disabled=${busy || !chord || duplicate} onClick=${()=>change(false)}>
             ${conflict && !duplicate ? 'Reassign' : 'Save'}
@@ -4162,13 +4160,6 @@ export default function createLayout(api) {
         onCancel=${event => {
           event.preventDefault();
           if (!document.activeElement?.closest('.plug-terminal-wrap')) close();
-        }}
-        onKeyDownCapture=${event => {
-          if (event.key === 'Escape' && event.shiftKey) {
-            event.preventDefault();
-            event.stopPropagation();
-            close();
-          }
         }}>
         <header>
           <${ProgramIcon} program=${terminalProgram(terminal)} />
@@ -4188,7 +4179,7 @@ export default function createLayout(api) {
             <//>`}
           </span>`}
           <${Button} variant="small" data-helper-close=""
-            title="Close helper (Shift+Escape)" disabled=${pending} onClick=${close}>Close<//>
+            title=${shortcutHint('Close helper', 'terminal.dismiss_transient')} disabled=${pending} onClick=${close}>Close<//>
         </header>
         <div style=${{display:'flex',flexDirection:'column',minHeight:0}}>
           ${error && html`<div className="plug-helper-error" role="alert">${error}</div>`}
@@ -4287,6 +4278,11 @@ export default function createLayout(api) {
       setPeek(null);
       api.focusPane(active.spaceEntry.key, active.tabEntry.tab.id, active.pane.id);
     };
+    api.useLayoutCommand('terminal.dismiss_transient', () => {
+      if (!helper || pending) return;
+      if (peek.inline) back();
+      else setPeek(null);
+    });
     const changePlacement = async (t, place, entry, tab, pane) => {
       if (pending) return;
       const park = place === 'park';

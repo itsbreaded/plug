@@ -52,6 +52,8 @@
     "ctrl-0": "app.zoom_reset"
   },
   "terminal": {
+    "esc": "terminal.clear_selection",
+    "shift-esc": "terminal.dismiss_transient",
     "ctrl-shift-c": "terminal.copy",
     "ctrl-insert": "terminal.copy",
     "ctrl-home": "terminal.scroll_top",

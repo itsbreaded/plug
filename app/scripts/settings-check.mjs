@@ -389,6 +389,20 @@ try {
     await ev("keyRow('"+id+"').querySelector('"+button+"').click()");
     await wait("!!$('.plug-record') && document.activeElement === $('.plug-record')");
   };
+  await start('terminal.clear_selection');
+  await ev("$('.plug-key-edit .danger').click()");
+  await wait("!api.getState().keys.terminal.esc && !$('.plug-record')");
+  await start('terminal.clear_selection','.plug-key-add');
+  await ev("[...document.querySelectorAll('.plug-key-edit button')].find(b => b.textContent.trim()==='Use Esc').click()");
+  await wait("!$('.plug-key-edit .primary').disabled");
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await ev("$('.plug-key-edit').scrollIntoView({block:'center'})");
+    await cdp.screenshot(join(run.screensDir, 'terminal-key-' + width + '.png'));
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await ev("$('.plug-key-edit .primary').click()");
+  await wait("api.getState().keys.terminal.esc==='terminal.clear_selection' && !$('.plug-record')");
   await start('tab.new');
   await ev("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}))");
   await wait("!$('.plug-record') && !!$('.plug-shortcuts')");

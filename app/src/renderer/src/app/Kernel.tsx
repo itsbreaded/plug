@@ -280,31 +280,17 @@ function useGlobalKeys(kernel: Kernel): void {
       const owner = target === document.body ? kernel.manager.getInputOwner() : null;
       const restoreOwner = selectionOwner ?? (owner && owner === kernel.getActiveAddress() ? owner : null);
       const terminalContext = inTerminal || !!restoreOwner;
-      const plainEscape =
-        event.key === 'Escape' &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey &&
-        !event.shiftKey;
-      if (plainEscape && selectionOwner) {
-        event.preventDefault();
-        event.stopPropagation();
-        kernel.manager.clearSelection(selectionOwner);
-        if (!inTerminal) kernel.manager.focus(selectionOwner);
-        return;
-      }
-      const chord = plainEscape ? null : chordFromEvent(event);
-      const platform = typeof state.info?.platform === 'string' ? state.info.platform : '';
-      const macSelectAll =
-        terminalContext && platform.startsWith('darwin') && chord === 'meta-a';
-      let action = chord
-        ? terminalContext
-          ? (state.keys.terminal?.[chord] ?? state.keys.global?.[chord])
-          : state.keys.global?.[chord]
-        : undefined;
-      // Refocusing the hidden input first would collapse a native drag selection.
-      if (!action && selectionOwner && chord === 'ctrl-c') action = 'terminal.copy';
-      if (!action && macSelectAll) action = 'terminal.select_all';
+      const chord = chordFromEvent(event);
+      // Contextual actions leave the chord available when they have no target.
+      const applicable = (action?: string) => {
+        if (action === 'terminal.clear_selection' && !selectionOwner) return;
+        if (action === 'terminal.dismiss_transient' && !transient) return;
+        return action;
+      };
+      const action = chord && (
+        (terminalContext ? applicable(state.keys.terminal?.[chord]) : undefined) ??
+        applicable(state.keys.global?.[chord])
+      );
       if (action) {
         event.preventDefault();
         event.stopPropagation();

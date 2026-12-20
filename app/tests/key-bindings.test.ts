@@ -1,9 +1,23 @@
 import { expect, it } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AppStorage } from '../src/main/storage';
 import { chordFromEvent } from '../src/renderer/src/app/shortcut';
+import { terminalInput } from '../scripts/wterm-input';
+
+it('leaves browser shortcuts out of the installed WTerm encoder in dev and production', () => {
+  const path = fileURLToPath(new URL('../node_modules/@wterm/dom/dist/input.js', import.meta.url));
+  const source = readFileSync(path, 'utf8');
+  for (const id of [path, path + '?v=1234']) {
+    const code = terminalInput(source, id);
+    expect(code).toContain('this.keyToSequence(e)');
+    expect(code).toContain('encodeKittyKey(e,');
+    expect(code).not.toMatch(/this\.tabExitArmed &&|selectionActions\.selectAll|execCommand\("copy"\)|e\.key === "v"/);
+  }
+  expect(() => terminalInput('changed upstream', path)).toThrow('Review WTerm');
+});
 
 it('keeps removed defaults unbound on disk and restores the current bundle', () => {
   const bundledDir = mkdtempSync(join(tmpdir(), 'plug-keymap-'));
@@ -13,6 +27,8 @@ it('keeps removed defaults unbound on disk and restores the current bundle', () 
     writeFileSync(join(bundledDir, 'keys.darwin.json'), JSON.stringify({ global: { f6: 'app.palette' } }));
     const open = () => new AppStorage({ appHome, bundledDir });
     const defaults = open().getKeys(true);
+    expect(defaults.terminal).toEqual({});
+    expect(defaults.global['ctrl-shift-p']).toBeUndefined();
     expect(defaults.global.f6).toBe(process.platform === 'darwin' ? 'app.palette' : 'app.help');
     open().setKeys({ global: { F6: '', F7: 'app.help' }, terminal: { 'ctrl-v': '' } });
     const keys = open().getKeys();

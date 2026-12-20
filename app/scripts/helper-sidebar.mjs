@@ -92,7 +92,7 @@ try {
         await ev('k.bridge=savedBridge;true');
       }
       await shot('temporary');
-      await click('[data-helper-back]');
+      await cdp.key('Escape', 'Escape', 27, { modifiers: 8, shiftKey: true });
       await wait("!q('[data-helper-temporary]')");
     } else {
       await wait(`k.getActiveAddress()==='${child}' && !!q('[data-helper-park=${child}]')`);
@@ -147,8 +147,12 @@ try {
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'w', code: 'KeyW', text: 'w' });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'w', code: 'KeyW' });
   await wait("!q('[data-helper]') && !!q('.plug-agent-section-head.working')");
-  await click('.plug-helper-peek [data-helper-close]');
+  await ev("k.setKeys({terminal:{'shift-esc':'',f8:'terminal.dismiss_transient'}})");
+  await cdp.key('Escape', 'Escape', 27, { modifiers: 8, shiftKey: true });
+  assert.ok(await ev("!!q('.plug-helper-peek')"));
+  await cdp.key('F8', 'F8', 119);
   await wait("!q('.plug-helper-peek')");
+  await ev('k.setKeys({})');
   assert.match(hcCommand(['read', '--lines', '0', nested], run.env).stdout, /input-w/);
   assert.doesNotMatch(hcCommand(['read', '--lines', '0', parent], run.env).stdout, /input-w/);
   await click('.plug-helper-fold');

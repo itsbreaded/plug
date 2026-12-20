@@ -19,69 +19,6 @@ const DEFAULT_SETTINGS: Settings = {
   disabledMods: [],
 };
 
-const DEFAULT_KEYS: KeyMap = {
-  global: {
-    'alt-1': 'space.select:1',
-    'alt-2': 'space.select:2',
-    'alt-3': 'space.select:3',
-    'alt-4': 'space.select:4',
-    'alt-5': 'space.select:5',
-    'alt-6': 'space.select:6',
-    'alt-7': 'space.select:7',
-    'alt-8': 'space.select:8',
-    'alt-9': 'space.select:9',
-    'alt-h': 'pane.go:left',
-    'alt-j': 'pane.go:down',
-    'alt-k': 'pane.go:up',
-    'alt-l': 'pane.go:right',
-    'alt-left': 'pane.go:left',
-    'alt-right': 'pane.go:right',
-    'alt-up': 'pane.go:up',
-    'alt-down': 'pane.go:down',
-    'alt-shift-h': 'pane.swap:left',
-    'alt-shift-j': 'pane.swap:down',
-    'alt-shift-k': 'pane.swap:up',
-    'alt-shift-l': 'pane.swap:right',
-    'ctrl-1': 'tab.select:1',
-    'ctrl-2': 'tab.select:2',
-    'ctrl-3': 'tab.select:3',
-    'ctrl-4': 'tab.select:4',
-    'ctrl-5': 'tab.select:5',
-    'ctrl-6': 'tab.select:6',
-    'ctrl-7': 'tab.select:7',
-    'ctrl-8': 'tab.select:8',
-    'ctrl-9': 'tab.select:9',
-    'ctrl-tab': 'tab.next',
-    'ctrl-shift-tab': 'tab.prev',
-    'ctrl-pagedown': 'tab.next',
-    'ctrl-pageup': 'tab.prev',
-    'alt-]': 'tab.next',
-    'alt-[': 'tab.prev',
-    'ctrl-shift-t': 'tab.new',
-    'ctrl-shift-w': 'tab.close',
-    'ctrl-shift-n': 'space.new',
-    'ctrl-shift-e': 'pane.split:right',
-    'ctrl-shift-d': 'pane.split:down',
-    'ctrl-shift-x': 'pane.close',
-    'ctrl-shift-z': 'pane.zoom',
-    'ctrl-shift-b': 'sidebar.toggle',
-    'ctrl-shift-p': 'app.palette',
-    'ctrl-comma': 'app.settings',
-    'ctrl-shift-slash': 'app.help',
-    'ctrl-equal': 'app.zoom_in',
-    'ctrl-minus': 'app.zoom_out',
-    'ctrl-0': 'app.zoom_reset',
-  },
-  terminal: {
-    'ctrl-shift-c': 'terminal.copy',
-    'ctrl-insert': 'terminal.copy',
-    'ctrl-shift-a': 'terminal.select_all',
-    'ctrl-shift-v': 'terminal.paste',
-    'ctrl-v': 'terminal.paste_image',
-    'shift-insert': 'terminal.paste',
-  },
-};
-
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
@@ -312,7 +249,7 @@ export class AppStorage {
   getKeys(defaultsOnly = false): KeyMap {
     const bundled = readJsonFile(path.join(this.bundledDir, 'keys.json'));
     const user = defaultsOnly ? null : readJsonFile(path.join(this.appHome, 'keys.json'));
-    const merged: KeyMap = cloneJson(DEFAULT_KEYS);
+    const merged: KeyMap = { global: {}, terminal: {} };
     const platformKeys = process.platform === 'darwin' ? readJsonFile(path.join(this.bundledDir, 'keys.darwin.json')) : null;
     for (const layer of [bundled, platformKeys, user]) {
       if (!isPlainObject(layer)) continue;

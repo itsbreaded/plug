@@ -132,11 +132,13 @@ that remote session afterwards. The remote default core is never touched.
 - **Terminal selection and copy (Phase 1)**: pane activation is separate from terminal input focus;
   WTerm click-to-focus runs after word/line gestures, and late init/attach/store focus work cannot
   steal focus during a pointer selection. Keys route by selection owner even when a native selection
-  blurred the textarea; explicit Copy (`Ctrl+Shift+C`, `Ctrl+Insert`, `terminal.copy`) uses WTerm's
+  blurred the textarea. By default Ctrl+C reaches the terminal even with a selection.
+  Explicit Copy (`Ctrl+Shift+C`, `Ctrl+Insert`, `terminal.copy`) uses WTerm's
   terminal-aware extraction, writes once, and shows one non-focusing toast on success (or an error
   toast on failure). Select All (`Ctrl+Shift+A`, Cmd+A on macOS, palette command) includes retained
-  history and never falls back to a partial copy while pending. Plain Escape clears a terminal
-  selection only when one exists; the first typed key or IME composition after a blurred selection
+  history and never falls back to a partial copy while pending. The default Escape binding clears a terminal
+  selection only when one exists. Use Settings > Key Bindings to reassign or remove these actions.
+  The first typed key or IME composition after a blurred selection
   restores input without replay. Outgoing selections clear on pane/tab/Space changes, detach,
   dispose, or child input; a same-pane activation or theme reload preserves them. Themes may define
   `selectionBg` (`--term-selection-bg`) for native and custom highlights, applied live.

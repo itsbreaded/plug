@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
+import { terminalInput } from './scripts/wterm-input';
 
 export default defineConfig({
   main: {
@@ -25,7 +26,8 @@ export default defineConfig({
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
     publicDir: resolve(__dirname, 'src/renderer/public'),
-    plugins: [react()],
+    optimizeDeps: { exclude: ['@wterm/dom'] },
+    plugins: [react(), { name: 'plug-terminal-input', enforce: 'pre', transform: terminalInput }],
     resolve: { alias: { '@shared': resolve(__dirname, 'src/shared') } },
     build: {
       outDir: resolve(__dirname, 'out/renderer'),

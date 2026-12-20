@@ -144,6 +144,10 @@ describe('bundled default bundle', () => {
     expect(keys.global['ctrl-shift-p']).toBe('app.palette');
     expect(keys.terminal['ctrl-v']).toBe('terminal.paste_image');
     expect(keys.terminal['ctrl-shift-c']).toBe('terminal.copy');
+    expect(keys.terminal['ctrl-c']).toBeUndefined();
+    expect(keys.global['ctrl-c']).toBeUndefined();
+    expect(keys.terminal.esc).toBe('terminal.clear_selection');
+    expect(keys.terminal['shift-esc']).toBe('terminal.dismiss_transient');
     expect(keys.terminal['ctrl-insert']).toBe('terminal.copy');
     expect(keys.terminal['ctrl-home']).toBe('terminal.scroll_top');
     expect(keys.terminal['ctrl-shift-a']).toBe('terminal.select_all');
