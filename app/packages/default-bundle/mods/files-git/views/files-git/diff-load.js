@@ -101,7 +101,6 @@ const diffLoadMethods = {
       this.result = null;
       this.error = null;
 
-      this.noteDraft = null;
       this.conflictBlocks = null;
       this.conflictMarkers = false;
       this.conflictText = null;
@@ -246,13 +245,9 @@ const diffLoadMethods = {
         this.result = result;
         this.error = null;
         this.find.refresh(task);
-        // A note draft is pinned to the lines it was written on: if they moved
-        // or changed, keep the text but require the person to select them again.
-        if (this.noteDraft && !this.noteAnchorValid()) this.noteDraft.stale = true;
         if (this.isVisible()) task.notify();
       } catch (error) {
         if (current()) {
-          if (this.noteDraft) this.noteDraft.stale = true;
           if (this.error !== String(error)) {
             this.error = String(error);
             if (this.isVisible()) task.notify();

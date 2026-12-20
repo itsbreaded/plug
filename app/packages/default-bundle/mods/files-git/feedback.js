@@ -1,4 +1,4 @@
-// One insertion path for source, review and notes. Never use hc send or append Enter.
+// Source and diff actions insert text without submitting it.
 export function feedback(ctx) {
   const api = ctx.api;
   function target(address = api.getActiveAddress()) {

@@ -43,7 +43,6 @@ export default function create(plugBindings) {
 
   const button = plugBindings.widgets.button;
   const cleanLabel = plugBindings.widgets.cleanLabel;
-  const field = plugBindings.widgets.field;
   const iconButton = plugBindings.widgets.iconButton;
   const message = plugBindings.widgets.message;
   const tip = plugBindings.widgets.tip;
@@ -61,7 +60,6 @@ export default function create(plugBindings) {
     imagePreviews = [null, null];
     imageGeneration = null;
     svgPreview = false;
-    notesEnabled = true;
     markdownScroll = UI.target();
     imageViewports = [new ImageViewport(), new ImageViewport()];
 
@@ -75,10 +73,6 @@ export default function create(plugBindings) {
         restore,
         placeholder: 'Find in diff or preview',
       });
-      this.noteInput = UI.fieldState({ placeholder: 'Note on the selected lines' });
-      this.noteInput.on('submit', (_event, cx) => this.saveNote(cx));
-      this.noteDraft = null;
-      this.onNote = null;
       this.onResolveConflict = null;
       this.onMarkResolved = null;
       this.conflictBlocks = null;
@@ -254,60 +248,6 @@ export default function create(plugBindings) {
         this.svgPreview,
         this.svgPreview ? 'Show the SVG source diff' : 'Compare rendered SVGs',
       );
-    }
-
-    beginNote(cx) {
-      const selection = this.range;
-      const range = selection && this.result.rows.some(row => {
-        const line = selection.side === 'old' ? row.oldLine : row.newLine;
-        return line >= selection.first && line <= selection.last;
-      }) ? selection : this.result.initialRange;
-      if (!range) return;
-      const side = this.request.group === 'conflicts' ? 'conflict' : range.side;
-      if (side === 'conflict' && range.side === 'old') return;
-      const key = side === 'old' ? 'oldLine' : 'newLine';
-      const anchor = this.result.rows
-        .filter((row) => row[key] >= range.first && row[key] <= range.last)
-        .map((row) => ({ line: row[key], text: row.text }));
-      if (!anchor.length) return;
-      const keepText = !!this.noteDraft?.stale;
-      this.noteDraft = { startLine: range.first, endLine: range.last, side, anchor };
-      if (!keepText) this.noteInput.set_value('');
-      cx.timer.after(0, () => {
-        if (this.noteDraft) this.noteInput.focus();
-      });
-      cx.notify();
-    }
-
-    noteAnchorValid() {
-      const draft = this.noteDraft;
-      if (!draft?.anchor) return true;
-      const rows = this.result?.rows ?? [];
-      const key = draft.side === 'old' ? 'oldLine' : 'newLine';
-      const texts = new Map(rows.filter(row => row[key] != null).map(row => [row[key], row.text]));
-      return draft.anchor.every(({ line, text }) => texts.get(line) === text);
-    }
-
-    saveNote(cx) {
-      const text = this.noteInput.value().trim();
-      if (!text || !this.noteDraft || this.noteDraft.stale) return;
-      const { startLine, endLine, side } = this.noteDraft;
-      this.onNote?.({
-        startLine,
-        endLine,
-        side,
-        text,
-        file: this.request?.file?.path,
-        group: this.request?.group,
-        commit: this.request?.commit?.sha ?? null,
-      });
-      this.noteDraft = null;
-      cx.notify();
-    }
-
-    cancelNote(cx) {
-      this.noteDraft = null;
-      cx.notify();
     }
 
     selectedWorkingLine() {
@@ -526,16 +466,6 @@ export default function create(plugBindings) {
                     ),
                 ),
                 {},
-                this.notesEnabled && comparing && result.initialRange && this.onNote
-                  ? button(
-                      'diff-note',
-                      'Note',
-                      palette,
-                      (_e, cx) => this.beginNote(cx),
-                      false,
-                      'Add a note on the selected lines',
-                    )
-                  : null,
                 !!result
                   ? UI.h(
                       'div',
@@ -563,44 +493,6 @@ export default function create(plugBindings) {
                 ),
             ),
             !!findBar ? findBar : null,
-            !!this.noteDraft
-              ? this.noteDraft.stale
-                ? UI.h(
-                    'div',
-                    {
-                      style: {
-                        display: 'flex',
-                        paddingInline: 8,
-                        paddingBlock: 4,
-                        gap: 4,
-                        alignItems: 'center',
-                        flex: 'none',
-                      },
-                    },
-                    UI.h(
-                      'div',
-                      { style: { flex: '1 1 0%', minWidth: 0, fontSize: 11, color: palette.warning } },
-                      'The lines changed. Select them again to save this note.',
-                    ),
-                    button('diff-note-cancel', 'Cancel', palette, (_e, cx) => this.cancelNote(cx)),
-                  )
-                : UI.h(
-                    'div',
-                    {
-                      style: {
-                        display: 'flex',
-                        paddingInline: 8,
-                        paddingBlock: 4,
-                        gap: 4,
-                        alignItems: 'center',
-                        flex: 'none',
-                      },
-                    },
-                    field('diff-note-text', this.noteInput, palette),
-                    button('diff-note-save', 'Save note', palette, (_e, cx) => this.saveNote(cx)),
-                    button('diff-note-cancel', 'Cancel', palette, (_e, cx) => this.cancelNote(cx)),
-                  )
-              : null,
             result?.truncated ? message('Diff preview truncated', palette) : null,
             !this.markdownSide && request.group !== 'conflicts'
               ? UI.h(

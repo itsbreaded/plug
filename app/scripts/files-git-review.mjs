@@ -164,6 +164,13 @@ try {
   await cdp.evaluate("window.plug.action('space.new',{name:'Review',folder:" + JSON.stringify(run.workDir) + "})");
   const button = `document.querySelector('[aria-label="Files & Git"]')`;
   await wait(button);
+  const legacyNotesKey = 'plug:files-git:shared:files-git.notes';
+  const legacyNotes = JSON.stringify({
+    [JSON.stringify([null, git('rev-parse', '--show-toplevel').trim()])]: [
+      { file: 'deleted.js', startLine: 1, endLine: 1, side: 'old', text: 'Legacy review entry' },
+    ],
+  });
+  await cdp.evaluate('localStorage.setItem(' + JSON.stringify(legacyNotesKey) + ',' + JSON.stringify(legacyNotes) + ')');
   await cdp.evaluate(button + '.click()');
   await click('source-changes-bytes.bin');
   await wait("document.body.innerText.includes('Binary file changed')");
@@ -215,28 +222,14 @@ try {
   await absent('diff-context', 'diff-full', 'diff-next', 'diff-previous');
   await wait(select('diff-stage-Lines'));
   await wait(select('git-diff-rows-mode'));
-  assert.ok(await cdp.evaluate(select('git-diff-rows-mode') + '.parentElement === ' + select('diff-note') + '.parentElement'));
   for (const width of [1280, 680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 850, deviceScaleFactor: 1, mobile: false });
     await sleep(300);
     assert.ok(await cdp.evaluate(select('git-diff-rows') + "?.shadowRoot?.textContent.includes('line1line2')"));
+    await absent('diff-note', 'diff-note-save', 'notes-send', 'notes-clear');
+    assert.equal(await cdp.evaluate("document.body.innerText.includes('Legacy review entry')"), false);
     await cdp.screenshot(join(run.screensDir, 'deleted-' + width + '.png'));
   }
-  await click('diff-note');
-  const note = select('diff-note-text') + "?.querySelector('input')";
-  await wait(note);
-  await cdp.evaluate(note + '.focus()');
-  await cdp.send('Input.insertText', { text: 'Keep this helper' });
-  await click('diff-note-save');
-  await wait("document.body.innerText.includes('Keep this helper') && document.body.innerText.includes('deleted.js:1 (old)')");
-  await click('notes-send');
-  await click('notes-cancel');
-  await click('notes-send');
-  await click('notes-copy');
-  await wait("!document.querySelector('[data-files-id=notes-copy]')");
-  assert.match((await cdp.evaluate('plugTest.readClipboard()')).text, /deleted\.js:1 .*Keep this helper/s);
-  await click('notes-clear');
-  await wait("!document.body.innerText.includes('Keep this helper')");
   const original = select('git-diff-rows') + "?.shadowRoot?.querySelector('.original .view-lines')";
   const removed = await cdp.evaluate(original + '.getBoundingClientRect().toJSON()');
   for (const type of ['mousePressed', 'mouseReleased'])
@@ -246,7 +239,8 @@ try {
   await check(() => git('show', ':deleted.js') === deleted.slice(deleted.indexOf('\n') + 1),
     'expected only the first deleted line to be staged');
   assert.ok(!fs.existsSync(join(run.workDir, 'deleted.js')));
-  console.log('PASS: binary and deleted file toolbars, old-side note, review dialog, clear and selected deletion');
+  assert.equal(await cdp.evaluate('localStorage.getItem(' + JSON.stringify(legacyNotesKey) + ')'), legacyNotes);
+  console.log('PASS: deleted file review and staging work with retired notes hidden');
   await click('source-list-back');
   await click('mode-History');
   await click('source-commit-' + git('rev-parse', 'HEAD').trim());
@@ -397,9 +391,7 @@ try {
   await click('conflict-theirs');
   await click('conflict-confirm');
   await wait(select('conflict-mark'));
-  await click('diff-note');
-  await wait(note);
-  await click('diff-note-cancel');
+  await absent('diff-note', 'diff-note-save', 'notes-send');
   const source = select('git-file-source') + '?.shadowRoot?.querySelector(".view-lines")';
   const editFirstLine = async (before, prefix) => {
     await click('source-edit-toggle');

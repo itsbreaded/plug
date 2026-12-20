@@ -13,6 +13,7 @@ export function migratePreferences(storage) {
   const previous = 'compat:imported-multiagent-git';
   for (const key of Object.keys(storage)) {
     if (!key.startsWith(previous + '/') && !key.startsWith(previous + ':shared:')) continue;
+    if (key.endsWith(':shared:multiagent-git.notes')) continue;
     const target = 'plug:files-git' + key.slice(previous.length).replaceAll('multiagent-git', 'files-git');
     if (storage.getItem(target) === null) storage.setItem(target, storage.getItem(key));
   }
@@ -22,7 +23,6 @@ export function migratePreferences(storage) {
 const filesGit = plugin('files-git', {
   'files-git': () => import('./views/files-git/index.mjs'),
   'files-git-image': () => import('./views/files-git-image/index.mjs'),
-  'files-git-notes': () => import('./views/files-git-notes/index.mjs'),
 }, 'files-git', [
   ...Object.entries({
     toggle: 'Toggle Files & Git',

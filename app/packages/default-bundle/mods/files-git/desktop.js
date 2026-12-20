@@ -69,7 +69,7 @@ export async function discoverAgents(ctx, on, verifyCore) {
   return record.promise;
 }
 
-export function desktop(ctx, cx, workspace, placement, props, storage, verifyCore) {
+export function desktop(ctx, cx, placement, props, verifyCore) {
   const { api } = ctx;
   const settings = () => api.getState().settings ?? {};
   const terminals = () =>
@@ -80,8 +80,6 @@ export function desktop(ctx, cx, workspace, placement, props, storage, verifyCor
       status: t.status?.state ?? null,
       program: t.raw?.program ?? (t.status?.app ? { name: t.status.app, agent: true } : null),
     }));
-  const orderKey = 'agentOrder';
-  const order = () => JSON.parse(storage.getItem(orderKey) || '[]');
   return {
     props: () => props,
     placement: () => ({ edge: 'right', ...props.placement }),
@@ -96,14 +94,6 @@ export function desktop(ctx, cx, workspace, placement, props, storage, verifyCor
         action,
         keys: Array.isArray(keys) ? keys.join(', ') : String(keys),
       })),
-    agents: () => {
-      const ids = order();
-      const rank = (a) => (ids.includes(a.address) ? ids.indexOf(a.address) : ids.length);
-      return workspace.agents().sort((a, b) => rank(a) - rank(b));
-    },
-    setAgentOrder(ids) {
-      storage.setItem(orderKey, JSON.stringify(ids));
-    },
     async knownAgents({ on } = {}) {
       return discoverAgents(ctx, on, verifyCore);
     },

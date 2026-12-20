@@ -28,7 +28,6 @@ export default function create(plugBindings) {
 
   const historyMethods = plugBindings.sourceControlHistory.historyMethods;
 
-  const notesMethods = plugBindings.sourceControlNotes.notesMethods;
 
   const stageMethods = plugBindings.sourceControlStage.stageMethods;
 
@@ -57,7 +56,6 @@ export default function create(plugBindings) {
         if (marks.get(request.file.path)?.id !== id) marks.delete(request.file.path);
       };
       this.diff.onPartial = (range, hunk, task) => this.partialStage(range, hunk, task);
-      this.diff.onNote = (note) => this.addNote(note);
       this.diff.onResolveConflict = (block, side, task) => this.askConflict(block, side, task);
       this.diff.onMarkResolved = (task) => this.markResolved(task);
       this.conflictConfirm = null;
@@ -1007,13 +1005,11 @@ export default function create(plugBindings) {
             cx.notify();
           }),
         );
-      const notes = this.notesForRepo();
       return UI.h(
         'div',
         { style: { display: 'flex', flexDirection: 'column', flex: '1 1 0%', minHeight: 0, minWidth: 0 } },
         !!confirm ? confirm : null,
         body,
-        notes.length > 0 ? this.notesBar(palette) : null,
       );
     }
 
@@ -1298,7 +1294,7 @@ export default function create(plugBindings) {
     }
   }
 
-  Object.assign(SourceControl.prototype, notesMethods, conflictMethods, historyMethods, stageMethods);
+  Object.assign(SourceControl.prototype, conflictMethods, historyMethods, stageMethods);
 
   return { SourceControl: SourceControl };
 }

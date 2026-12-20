@@ -632,7 +632,7 @@ export async function mount(ctx, cx, root, placement, services) {
     spaces,
     panes,
     focused,
-    ...desktop(ctx, cx, world, { ...placement, directory, asset }, props, storage, verifyCore),
+    ...desktop(ctx, cx, { ...placement, directory, asset }, props, verifyCore),
     closeOverlay(id) {
       if (closing || cx.stopped) return;
       if (placement.close && (!id || id === props.overlay)) {

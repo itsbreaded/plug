@@ -100,9 +100,5 @@ export function workspace(api, placement) {
     spaces,
     panes,
     focused: () => panes().find((p) => p.focused) ?? null,
-    agents: () =>
-      panes()
-        .filter((p) => p.status?.app)
-        .map((p) => ({ ...p, address: p.terminal, app: p.status.app, status: p.status.state })),
   };
 }

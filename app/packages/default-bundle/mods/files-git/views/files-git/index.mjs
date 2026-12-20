@@ -34,7 +34,6 @@ import gitActions from './git-actions.js';
 import sourceControlConflicts from './source-control-conflicts.js';
 import sourceControlState from './source-control-state.js';
 import sourceControlHistory from './source-control-history.js';
-import sourceControlNotes from './source-control-notes.js';
 import sourceControlStage from './source-control-stage.js';
 import sourceControl from './source-control.js';
 import directoryPicker from './directory-picker.js';
@@ -82,7 +81,6 @@ export default function createView(bindings) {
   scope.sourceControlConflicts = sourceControlConflicts(scope);
   scope.sourceControlState = sourceControlState(scope);
   scope.sourceControlHistory = sourceControlHistory(scope);
-  scope.sourceControlNotes = sourceControlNotes(scope);
   scope.sourceControlStage = sourceControlStage(scope);
   scope.sourceControl = sourceControl(scope);
   scope.directoryPicker = directoryPicker(scope);

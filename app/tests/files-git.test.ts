@@ -230,6 +230,7 @@ it('copies prior Files & Git preferences once without replacing new choices or r
   const storage: Record<string, unknown> = {
     [old + '/multiagent-git:multiagent-git.bookmarks']: 'saved',
     [old + ':shared:multiagent-git.notes']: 'notes',
+    [old + '/multiagent-git:shared:multiagent-git.notes']: 'view notes',
     [old + '/multiagent-git:multiagent-git.roots']: 'old',
     [old + '-other:key']: 'unrelated',
     'plug:files-git/files-git:files-git.roots': 'new',
@@ -239,7 +240,10 @@ it('copies prior Files & Git preferences once without replacing new choices or r
   migratePreferences(storage);
   const bookmarks = 'plug:files-git/files-git:files-git.bookmarks';
   expect(storage[bookmarks]).toBe('saved');
-  expect(storage['plug:files-git:shared:files-git.notes']).toBe('notes');
+  expect(storage['plug:files-git:shared:files-git.notes']).toBeUndefined();
+  expect(storage['plug:files-git/files-git:shared:files-git.notes']).toBeUndefined();
+  expect(storage[old + ':shared:multiagent-git.notes']).toBe('notes');
+  expect(storage[old + '/multiagent-git:shared:multiagent-git.notes']).toBe('view notes');
   expect(storage['plug:files-git/files-git:files-git.roots']).toBe('new');
   expect(storage['plug:files-git-other:key']).toBeUndefined();
   delete storage[bookmarks];
