@@ -800,7 +800,10 @@ async function bootstrap(): Promise<void> {
         // Resolve the bundled CLI without depending on the desktop process's PATH.
         const request = operation.kind === 'run' && operation.file === '@plug/cli'
           ? { ...operation, file: cli } : operation;
-        return await invokeHost(request, controller.signal, owner ?? undefined, storage);
+        return { result: await invokeHost(request, controller.signal, owner ?? undefined, storage) };
+      } catch (error) {
+        // Host failures reject in the caller without Electron logging them as handler failures.
+        return { error: error instanceof Error ? error.message : String(error) };
       } finally {
         if (pending.get(id) === controller) pending.delete(id);
       }

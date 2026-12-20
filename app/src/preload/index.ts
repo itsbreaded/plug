@@ -79,7 +79,11 @@ const api: PlugBridge = {
     webFrame.setZoomFactor(zoom);
     ipcRenderer.send('plug:window:zoom', zoom);
   },
-  hostCall: (id, operation) => ipcRenderer.invoke('plug:host', id, operation),
+  hostCall: async (id, operation) => {
+    const reply = await ipcRenderer.invoke('plug:host', id, operation);
+    if ('error' in reply) throw new Error(reply.error);
+    return reply.result;
+  },
   hostCancel: (id) => ipcRenderer.send('plug:host:cancel', id),
   pluginProcess: async (instance, handle, request) => {
     const result = await ipcRenderer.invoke('plug:plugin-process', instance, handle, request);

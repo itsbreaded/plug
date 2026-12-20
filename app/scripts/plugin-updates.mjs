@@ -162,6 +162,7 @@ try {
   assert.equal(await ev('retired'), 0);
   assert.deepEqual(await ev('secondary'), [['watch'], ['record']]);
   assert.ok(await ev("(() => {try { old.views.refreshItems(); return false; } catch { return true; }})()"));
+  assert.doesNotMatch(host.getOutput().err, /Error occurred in handler for 'plug:host'/);
   console.log('Plugin cancellation, settings, dynamic views and output passed', run.runDir);
 } finally {
   await host?.close();
