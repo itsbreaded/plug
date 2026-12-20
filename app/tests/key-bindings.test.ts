@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AppStorage } from '../src/main/storage';
-import { chordFromEvent } from '../src/renderer/src/app/shortcut';
+import { chordFromEvent, zoomShortcut } from '../src/renderer/src/app/shortcut';
 import { loadWtermScript, terminalInput } from '../scripts/wterm-input';
 
 it('serves WTerm JS without dangling map references and leaves other modules alone', async () => {
@@ -49,6 +49,17 @@ it('keeps removed defaults unbound on disk and restores the current bundle', () 
   } finally {
     rmSync(bundledDir, { recursive: true, force: true });
   }
+});
+
+it('resolves plus and keypad zoom aliases without overriding custom shortcuts', () => {
+  const plus = { key: '+', code: 'Equal', ctrlKey: true, shiftKey: true, metaKey: false } as KeyboardEvent;
+  const defaults = { 'ctrl-equal':'app.zoom_in' };
+  expect(zoomShortcut(plus, defaults)).toBe('app.zoom_in');
+  expect(zoomShortcut(plus, { ...defaults, 'ctrl-shift-equal':'app.palette' })).toBeUndefined();
+  expect(zoomShortcut(plus, {})).toBeUndefined();
+  expect(zoomShortcut({ ...plus, isComposing:true }, defaults)).toBeUndefined();
+  expect(zoomShortcut({ ...plus, key:'k', code:'KeyK' }, { 'ctrl-shift-k':'app.zoom_reset' })).toBe('app.zoom_reset');
+  expect(zoomShortcut({ ...plus, ctrlKey:false, metaKey:true }, { 'meta-equal':'app.zoom_in' })).toBe('app.zoom_in');
 });
 
 it('records dispatchable physical keys and ignores composition and lone modifiers', () => {

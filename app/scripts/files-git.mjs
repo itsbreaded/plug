@@ -458,6 +458,15 @@ try {
     await wait(external(text) + "?.includes('testconst')");
     await cdp.evaluate("window.detachedEditor = " + external(editor) + ".querySelector('.monaco-editor'); true");
     const originalFrame = await cdp.evaluate('filesChild.name');
+    const scale = await cdp.evaluate('filesChild.devicePixelRatio');
+    const mod = process.platform === 'darwin' ? 4 : 2;
+    await cdp.evaluate("detachedEditor.querySelector('textarea, [contenteditable=true]').focus()");
+    await child.key('+', 'Equal', 187, { modifiers: mod | 8 });
+    await wait('Math.abs(filesChild.devicePixelRatio / ' + scale + ' - 1.1) < .001');
+    await child.key('0', 'Digit0', 48, { modifiers: mod });
+    await wait('Math.abs(filesChild.devicePixelRatio / ' + scale + ' - 1) < .001');
+    await wait(external(text) + "?.includes('testconst')");
+    console.log('PASS: detached editor zoom and reset preserve the draft');
     for (let i = 0; i < 2; i++) {
       await cdp.evaluate(button + '.click()');
       await wait(button + ".ariaPressed === 'false'");

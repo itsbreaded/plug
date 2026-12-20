@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { appDir, prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
+import { appDir, Cdp, prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-plugin-host' });
 run.env.PLUG_BACKGROUND_TEST = '1';
@@ -108,11 +108,39 @@ try {
     await sleep(350);
     await cdp.screenshot(join(run.screensDir, width + '.png'));
   }
+  const scale = await cdp.evaluate('devicePixelRatio');
+  const checkZoom = factor => wait(`Math.abs(devicePixelRatio / ${scale} - ${factor}) < .001 &&
+    Math.abs(popup.devicePixelRatio / ${scale} - ${factor}) < .001`);
+  await cdp.evaluate('__plug.setSettings({zoom:1.2})');
   await cdp.evaluate("document.querySelector('#review').click()");
   await wait("window.popup?.document.body.innerText === 'Plan'");
   assert.ok(await cdp.evaluate("!window.popup.require && !window.popup.plug"));
   await cdp.evaluate("window.popup.document.querySelector('button').click()");
   await wait("window.popup.document.body.innerText === 'Reviewed'");
+  await checkZoom(1.2);
+  const pages = await (await fetch('http://127.0.0.1:' + host.cdpPort + '/json/list')).json();
+  const guest = new Cdp(pages.find(page => page.type === 'page' && page.url === 'about:blank').webSocketDebuggerUrl);
+  await guest.connect();
+  const modifier = process.platform === 'darwin' ? 4 : 2;
+  try {
+    await guest.send('Emulation.setDeviceMetricsOverride', {width: 800, height: 600, deviceScaleFactor: 0, mobile:false});
+    await guest.send('Emulation.setFocusEmulationEnabled', {enabled:true});
+    await cdp.evaluate("popup.document.body.append(popup.document.createElement('input')); popup.document.querySelector('input').focus({preventScroll:true})");
+    for (const [key, code, vk, expected] of [
+      ['+', 'Equal', 187, 1.3], ['-', 'Minus', 189, 1.2], ['0', 'Digit0', 48, 1],
+      ['+', 'NumpadAdd', 107, 1.1], ['-', 'NumpadSubtract', 109, 1],
+      ['=', 'Equal', 187, 1.1], ['0', 'Numpad0', 96, 1],
+    ]) {
+      await guest.key(key, code, vk, { modifiers:modifier | (key === '+' && code === 'Equal' ? 8 : 0) });
+      await checkZoom(expected);
+    }
+    await cdp.key('+','Equal',187,{ modifiers:modifier | 8 });
+    await checkZoom(1.1);
+    await cdp.evaluate('__plug.setSettings({zoom:1})');
+    await checkZoom(1);
+    await cdp.evaluate("popup.document.querySelector('input').remove()");
+    console.log('PASS detached zoom at creation, from both keyboards and via settings');
+  } finally { guest.close(); }
   // A basic plugin gets the same document defaults and scroll feedback without loading Layout CSS.
   await cdp.evaluate(`{
     const scroller = popup.document.createElement('div');
@@ -138,7 +166,7 @@ try {
   const caption = chrome + "?.querySelector('.plug-window-caption')";
   await wait(caption + "?.textContent === 'Review'");
   await wait(caption + "?.querySelector('img').naturalWidth > 0");
-  assert.ok(await cdp.evaluate("window.popup.document.querySelector('button').getBoundingClientRect().top >= 38"));
+  assert.ok(await cdp.evaluate("popup.document.querySelector('button').getBoundingClientRect().top >= 38"));
   await cdp.evaluate("window.popup.document.title = 'Edited review'");
   await wait(caption + "?.textContent === 'Edited review'");
   const controls = chrome + ".querySelectorAll('.plug-titlebar-btn')";

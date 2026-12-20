@@ -35,6 +35,21 @@ function codeToKey(code: string, fallback: string): string {
   return fallback.toLowerCase();
 }
 
+// Resolve aliases only when the exact chord has no binding. Keep custom
+// shortcuts and terminal input independent of interface zoom defaults.
+export function zoomShortcut(event: KeyboardEvent, global: Record<string, string>): string | undefined {
+  const chord = chordFromEvent(event);
+  if (!chord) return;
+  const exact = global[chord];
+  if (exact) return ['app.zoom_in', 'app.zoom_out', 'app.zoom_reset'].includes(exact) ? exact : undefined;
+  if (event.altKey || event.ctrlKey === event.metaKey) return;
+  const modifier = event.ctrlKey ? 'ctrl-' : 'meta-';
+  if (event.key === '+' || event.code === 'NumpadAdd' || event.code === 'NumpadEqual') {
+    if (global[modifier + 'equal'] === 'app.zoom_in') return 'app.zoom_in';
+  }
+  if (event.code === 'NumpadSubtract' && global[modifier + 'minus'] === 'app.zoom_out') return 'app.zoom_out';
+}
+
 export function isModifierKey(key: string): boolean {
   return (
     key === 'Shift' ||

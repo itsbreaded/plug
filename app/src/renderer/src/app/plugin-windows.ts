@@ -4,6 +4,7 @@ import type { KernelState } from './store';
 import { resolveBackground } from './TerminalBackdrop';
 import { applyWindowTheme } from './theme';
 import { mountWindowChrome } from './TitleBar';
+import { zoomShortcut } from './shortcut';
 import { installWindowInteractions } from './window-interactions';
 import windowCss from './window.css?inline';
 
@@ -12,6 +13,7 @@ export function pluginWindows(
   signal: AbortSignal,
   getState: () => KernelState,
   subscribe: (sync: () => void) => () => void,
+  dispatch: (action: string) => void,
 ): Pick<PluginContext, 'openWindow' | 'useDetachedWindow'> {
   const openWindow: PluginContext['openWindow'] = ({ title = pluginId, width = 800, height = 600, onResize } = {}) => {
     signal.throwIfAborted();
@@ -35,6 +37,17 @@ export function pluginWindows(
       applyWindowTheme(doc, next);
     }
     syncTheme();
+    // Only interface zoom crosses the window boundary. A shortcut here must
+    // never act on a terminal selected in the main window.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || signal.aborted) return;
+      const action = zoomShortcut(event, getState().keys.global);
+      if (!action) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dispatch(action);
+    };
+    child.addEventListener('keydown', onKey, true);
     const disposeInteractions = installWindowInteractions(child);
     const unsubscribe = subscribe(syncTheme);
     const stopSize = onResize && window.plug.onWindowSize(frame, size => {
@@ -44,6 +57,7 @@ export function pluginWindows(
     signal.addEventListener('abort', close, { once: true });
     child.addEventListener('pagehide', () => {
       signal.removeEventListener('abort', close);
+      child.removeEventListener('keydown', onKey, true);
       unsubscribe();
       stopSize?.();
       chrome.dispose();

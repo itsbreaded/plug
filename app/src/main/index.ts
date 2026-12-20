@@ -343,6 +343,7 @@ async function bootstrap(): Promise<void> {
 
   let mainWindow: BrowserWindow | null = null;
   const ownedWindows = new Map<string, BrowserWindow>();
+  let interfaceZoom = 1;
   function showOwnedWindow(child: BrowserWindow) {
     if (child.isMinimized()) child.restore();
     if (backgroundTest) {
@@ -620,6 +621,7 @@ async function bootstrap(): Promise<void> {
           ...(background ? { opacity: 0, skipTaskbar: true, focusable: false } : {}),
           icon: windowIcon.isEmpty() ? iconPath : windowIcon,
           webPreferences: {
+            zoomFactor: interfaceZoom,
             sandbox: true, nodeIntegration: false, contextIsolation: true, webSecurity: true,
             ...(background ? { backgroundThrottling: false, offscreen: true } : {}),
           },
@@ -704,6 +706,14 @@ async function bootstrap(): Promise<void> {
     });
     const isMainFrame = (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) =>
       event.sender === mainWindow?.webContents && event.senderFrame === event.sender.mainFrame;
+    // Detached about:blank pages have independent Chromium zoom levels.
+    ipcMain.on('plug:window:zoom', (event, factor: unknown) => {
+      if (!isMainFrame(event) || typeof factor !== 'number' || !Number.isFinite(factor)) return;
+      interfaceZoom = Math.min(1.6, Math.max(0.7, factor));
+      for (const child of ownedWindows.values()) {
+        if (!child.isDestroyed()) child.webContents.setZoomFactor(interfaceZoom);
+      }
+    });
     ipcMain.handle('plug:plugin-process', async (event, instance: string, handle: string, request: ProcessRequest) => {
       if (!isMainFrame(event) || typeof instance !== 'string' || typeof handle !== 'string' || !request)
         throw new Error('Invalid plugin process request');

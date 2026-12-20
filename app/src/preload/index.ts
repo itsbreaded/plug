@@ -75,7 +75,9 @@ const api: PlugBridge = {
     };
   },
   setPageZoom: (factor) => {
-    webFrame.setZoomFactor(Number.isFinite(factor) ? Math.min(1.6, Math.max(0.7, factor)) : 1);
+    const zoom = Number.isFinite(factor) ? Math.min(1.6, Math.max(0.7, factor)) : 1;
+    webFrame.setZoomFactor(zoom);
+    ipcRenderer.send('plug:window:zoom', zoom);
   },
   hostCall: (id, operation) => ipcRenderer.invoke('plug:host', id, operation),
   hostCancel: (id) => ipcRenderer.send('plug:host:cancel', id),

@@ -1,4 +1,4 @@
-import { chordFromEvent, isModifierKey } from './shortcut';
+import { chordFromEvent, isModifierKey, zoomShortcut } from './shortcut';
 import type React from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { Component, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -276,7 +276,15 @@ function useGlobalKeys(kernel: Kernel): void {
       const transient = targetElement?.closest<HTMLElement>('[data-plug-transient]')?.dataset.plugTerminalAddress;
       if (!transient && document.querySelector('.plug-overlay')) return;
       const inTerminal = !!targetElement?.closest('.terminal-surface');
-      if (!inTerminal && (isEditableTarget(target) || targetElement?.closest('[data-plug-keys-local]'))) return;
+      if (!inTerminal && (isEditableTarget(target) || targetElement?.closest('[data-plug-keys-local]'))) {
+        const zoom = zoomShortcut(event, state.keys.global);
+        if (zoom) {
+          event.preventDefault();
+          event.stopPropagation();
+          void kernel.dispatchAction(zoom);
+        }
+        return;
+      }
       const selectionOwner = kernel.manager.getSelectionOwner();
       // Recover only unclaimed page keys. A button, editor or another pane
       // must never send input to a previously focused terminal.
@@ -297,7 +305,7 @@ function useGlobalKeys(kernel: Kernel): void {
       };
       const action = chord && (
         (terminalContext ? applicable(state.keys.terminal?.[chord]) : undefined) ??
-        applicable(state.keys.global?.[chord])
+        applicable(state.keys.global?.[chord]) ?? zoomShortcut(event, state.keys.global)
       );
       if (action) {
         event.preventDefault();
