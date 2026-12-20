@@ -11,7 +11,7 @@ export function pluginWindows(
   theme: () => ThemeTokens,
   subscribe: (sync: () => void) => () => void,
 ): Pick<PluginContext, 'openWindow' | 'useDetachedWindow'> {
-  const openWindow: PluginContext['openWindow'] = ({ title = pluginId, width = 800, height = 600 } = {}) => {
+  const openWindow: PluginContext['openWindow'] = ({ title = pluginId, width = 800, height = 600, onResize } = {}) => {
     signal.throwIfAborted();
     const frame = 'plug-panel-' + crypto.randomUUID();
     const child = window.open('about:blank', frame, 'popup,width=' + Math.round(width) + ',height=' + Math.round(height));
@@ -32,11 +32,15 @@ export function pluginWindows(
     const disposeInteractions = installWindowInteractions(child);
     const disposeChrome = mountWindowChrome(child, frame);
     const unsubscribe = subscribe(syncTheme);
+    const stopSize = onResize && window.plug.onWindowSize(frame, size => {
+      if (!signal.aborted && !child.closed) onResize(size);
+    });
     const close = () => child.close();
     signal.addEventListener('abort', close, { once: true });
     child.addEventListener('pagehide', () => {
       signal.removeEventListener('abort', close);
       unsubscribe();
+      stopSize?.();
       disposeChrome();
       disposeInteractions();
     }, { once: true });
@@ -45,12 +49,12 @@ export function pluginWindows(
 
   return {
     openWindow,
-    useDetachedWindow({ onNativeClose, ...options } = {}) {
+    useDetachedWindow({ onNativeClose, onResize, ...options } = {}) {
       const [child, setChild] = useState<Window | null>(null);
       const [visible, updateVisible] = useState(false);
       const current = useRef<Window | null>(null);
-      const notify = useRef(onNativeClose);
-      useLayoutEffect(() => { notify.current = onNativeClose; });
+      const notify = useRef({ onNativeClose, onResize });
+      useLayoutEffect(() => { notify.current = { onNativeClose, onResize }; });
       function setVisible(value: boolean) {
         const popup = current.current;
         if (!popup || popup.closed || signal.aborted) return;
@@ -71,7 +75,12 @@ export function pluginWindows(
             setVisible(true);
             return current.current;
           }
-          const popup = openWindow(options);
+          const popup = openWindow({
+            ...options,
+            onResize(size) {
+              if (current.current === popup) notify.current.onResize?.(size);
+            },
+          });
           current.current = popup;
           updateVisible(true);
           const off = window.plug.onWindowVisible(popup.name, value => {
@@ -82,7 +91,7 @@ export function pluginWindows(
             if (current.current !== popup || signal.aborted) return;
             current.current = null;
             setChild(null);
-            notify.current?.();
+            notify.current.onNativeClose?.();
           }, { once: true });
           setChild(popup);
           return popup;

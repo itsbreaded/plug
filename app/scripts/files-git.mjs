@@ -363,6 +363,8 @@ try {
   await drag('mouseMoved', 44, 1);
   await drag('mouseReleased', 44, 0);
   await wait(divider + '.getBoundingClientRect().x > ' + (edge.x + 15));
+  const listWidth = divider + '?.previousElementSibling.getBoundingClientRect().width';
+  const resizedList = await cdp.evaluate(listWidth);
   await cdp.evaluate('window.__plug.setSettings({theme:"light"})');
   await wait(editor + "?.querySelector('.monaco-editor.vs')");
   await cdp.screenshot(join(run.screensDir, 'expanded.png'));
@@ -396,6 +398,7 @@ try {
     // Wait for the detached layout to place the tree beside the editor.
     await palette('Focus Files & Git');
     await wait(external(row));
+    await wait('Math.abs(' + external(listWidth) + ' - ' + resizedList + ') < 2');
     await wait(external(text) + "?.includes('testconst')");
     await cdp.evaluate("window.detachedEditor = " + external(editor) + ".querySelector('.monaco-editor'); true");
     const originalFrame = await cdp.evaluate('filesChild.name');
@@ -438,6 +441,10 @@ try {
     await wait('!' + external(text) + "?.includes('xtestconst')");
   } finally { child.close(); }
   await cdp.evaluate(titleBar + ".querySelector('.close').click()");
+  await wait("filesChild.closed && " + button + ".ariaPressed === 'false'");
+  await cdp.evaluate(button + '.click()');
+  await wait('!filesChild.closed && ' + external(text) + "?.includes('testconst')");
+  await palette('Dock Window');
   await wait(text + "?.includes('testconst')");
   assert.equal(fs.readFileSync(file, 'utf8'), initial);
   console.log('PASS: panel palette, detached diff and unsaved draft');
@@ -644,12 +651,16 @@ try {
   await wait("![...document.fonts].some(f=>f.family==='codicon')");
   await wait("!document.querySelector('[data-files-git]')");
   await cdp.evaluate(toggle);
-  const reopen = async () => {
+  const reopen = async (detached = false) => {
     await wait(button);
     await cdp.evaluate(`if (${button}.getAttribute('aria-pressed') !== 'true') ${button}.click()`);
+    if (detached) {
+      await wait('!filesChild.closed && ' + external(explorer));
+      await palette('Dock Window');
+    }
     await wait(explorer);
   };
-  await reopen();
+  await reopen(true);
   await cdp.send('Network.enable');
   await cdp.send('Network.setBlockedURLs', { urls: ['*/assets/mods/files/folder.svg*'] });
   await cdp.evaluate("window.__plug.kernel.reloadPlugin('files-git')");
@@ -666,6 +677,10 @@ try {
   assert.deepEqual(await host.cdp.evaluate(plugins + '.map(p => p.source)'), ['bundled']);
   await host.cdp.evaluate(`if (${button}.getAttribute('aria-pressed') !== 'true') ${button}.click()`);
   await host.cdp.waitFor(`!!${explorer}`);
+  await host.cdp.evaluate(explorer + '.click()');
+  await host.cdp.evaluate(select('workspace-expand') + '.click()');
+  await host.cdp.waitFor('Math.abs(' + listWidth + ' - ' + resizedList + ') < 2');
+  await host.cdp.evaluate(select('workspace-expand') + '.click()');
   await host.cdp.evaluate(`(${select('workspace-settings')} ?? ${select('workspace-more')}).click()`);
   await host.cdp.waitFor(`!!(${settings} || ${select('more-settings')})`);
   await host.cdp.evaluate(select('more-settings') + '?.click()');

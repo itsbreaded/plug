@@ -1,6 +1,33 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { loadPanelPlacement, panelPlacement } from '../packages/default-bundle/mods/files-git/panel-placement.js';
 import worktrees from '../packages/default-bundle/mods/files-git/worktrees/main.js';
 import createSettings, { migrateSettings } from '../packages/default-bundle/mods/files-git/views/files-git/panel-settings.js';
+
+it('fits a saved window without losing its normal size and flushes a pending resize on dock', async () => {
+  const screen = { availWidth: 1024, availHeight: 768 };
+  vi.stubGlobal('screen', screen);
+  vi.stubGlobal('window', new EventTarget());
+  const set = vi.fn(async () => {});
+  const ctx = {
+    signal: new AbortController().signal,
+    storage: { get: async () => ({ detached: true, width: 1500, height: -1, lists: { tree: 'bad' } }), set },
+  };
+  try {
+    await loadPanelPlacement(ctx);
+    const panel = panelPlacement(ctx);
+    expect(panel.detached).toBe(true);
+    expect(panel.listWidth('tree', 270)).toBe(270);
+    expect(panel.options()).toMatchObject({ width: 1024, height: 768 });
+    Object.assign(screen, { availWidth: 1920, availHeight: 1080 });
+    expect(panel.options()).toMatchObject({ width: 1500, height: 900 });
+    panel.options().onResize({ width: 980, height: 750 });
+    panel.options().onResize({ width: 990, height: 760 });
+    panel.remember(false);
+    expect(set).toHaveBeenCalledExactlyOnceWith({ detached: false, width: 990, height: 760, lists: {} }, 'panel-placement');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 function fixture(disabledMods: string[] = []) {
   const values: Record<string, unknown> = {};

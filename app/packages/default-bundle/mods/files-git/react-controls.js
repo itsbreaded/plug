@@ -1,4 +1,5 @@
 import { sourceEditor } from './source-editor.js';
+import { panelPlacement } from './panel-placement.js';
 import { attach, forms, navigation, target, viewport } from './generated/bundled-ui.js';
 
 export function controls(ctx, cx, icon, libraries, getDocument) {
@@ -6,7 +7,7 @@ export function controls(ctx, cx, icon, libraries, getDocument) {
   const { createElement: h, cloneElement, useLayoutEffect, useRef } = React;
   const { useMeasure } = libraries;
   const { Toolbar, Breadcrumb } = navigation(React);
-  const { VirtualList, split } = viewport(React, libraries, cx.invoke);
+  const { VirtualList, split } = viewport(React, libraries, cx.invoke, panelPlacement(ctx));
   const { Field: Input, Button, Select, SettingsRow } = forms(React);
   cx.focus_handle = target;
   function cycle(delta) {

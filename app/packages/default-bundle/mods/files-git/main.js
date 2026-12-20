@@ -4,6 +4,7 @@ import { migrateSettings, panelFields } from './views/files-git/panel-settings.j
 import { markdownFolders } from './markdown-folders.js';
 import { disposeWorkers } from './workers.js';
 import { plugin } from './panel.js';
+import { loadPanelPlacement } from './panel-placement.js';
 
 // Copy this plugin's view preferences once, leaving rollback data intact.
 export function migratePreferences(storage) {
@@ -49,6 +50,7 @@ export default {
     ...editorFields,
   ],
   async activate(ctx) {
+    await loadPanelPlacement(ctx);
     try {
       migratePreferences(localStorage);
     } catch (error) {

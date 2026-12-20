@@ -44,7 +44,7 @@ export function attach(...targets) {
   };
 }
 
-export function viewport(React, { Group, Panel, Separator, useVirtualizer }, invoke) {
+export function viewport(React, { Group, Panel, Separator, useVirtualizer }, invoke, sizes) {
   const { createElement: h, cloneElement, useLayoutEffect, useRef } = React;
   function VirtualList({ ref, count, height, rowKey, build, onItemClick, style, ...props }) {
     const viewport = useRef(null);
@@ -75,11 +75,20 @@ export function viewport(React, { Group, Panel, Separator, useVirtualizer }, inv
       spacer(virtual.getTotalSize() - (items.at(-1)?.end ?? 0)));
   }
 
-  function split(id, width, min, max, list, detail) {
-    return h(Group, { id, orientation: 'horizontal', style: { minWidth: 0, minHeight: 0, flex: 1 } },
-      h(Panel, { id: id + '-list', defaultSize: width + 'px', minSize: min + 'px', maxSize: max + 'px' }, list),
+  function Split({ id, width, min, max, list, detail }) {
+    const panelRef = useRef(null);
+    const initial = sizes?.listWidth(id, width) ?? width;
+    function onLayoutChanged(_, { isUserInteraction }) {
+      if (isUserInteraction && panelRef.current) sizes?.resizeList(id, Math.round(panelRef.current.getSize().inPixels));
+    }
+    return h(Group, { id, orientation: 'horizontal', onLayoutChanged, style: { minWidth: 0, minHeight: 0, flex: 1 } },
+      h(Panel, { id: id + '-list', panelRef, defaultSize: initial + 'px', minSize: min + 'px', maxSize: max + 'px',
+        groupResizeBehavior: 'preserve-pixel-size' }, list),
       h(Separator, { className: 'plug-divider', 'aria-label': 'Resize list' }),
       h(Panel, { id: id + '-detail', minSize: '160px' }, detail));
+  }
+  function split(id, width, min, max, list, detail) {
+    return h(Split, { key: id, id, width, min, max, list, detail });
   }
 
   return { VirtualList, split };

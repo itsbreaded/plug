@@ -586,7 +586,9 @@ Missing assets identify the requested package file when the module loader can at
 
 ### Detached views
 
-Use `ctx.useDetachedWindow({ title, width, height, onNativeClose })` in a React panel. It owns one window per hook. Calling `open()` again reveals and focuses the existing window. Use `setVisible(false)` to hide it and `setVisible(true)` to restore it. The hook reports `visible` as false while hidden or minimized. The hook clears `child` on close and closes the window on unmount. Use `onNativeClose` to restore a dock when the user closes the window. Calling `close()` yourself skips that callback.
+Use `ctx.useDetachedWindow({ title, width, height, onNativeClose })` in a React panel. It owns one window per hook. Calling `open()` again reveals and focuses the existing window. Use `setVisible(false)` to hide it and `setVisible(true)` to restore it. The hook reports `visible` as false while hidden or minimized. The hook clears `child` on close and closes the window on unmount. In `onNativeClose`, choose whether to reveal the dock or keep the panel hidden. Calling `close()` yourself skips that callback.
+
+Both window APIs accept `onResize({ width, height })`. Plug reports the normal window size in device-independent pixels, even while maximized. To remember it, read a [keyed plugin storage entry](#plugin-data-and-credentials) on activation, supply the dimensions on open and coalesce writes during a drag. Keep the last docking choice separate from visibility so a close need not change the next launch.
 
 Keep state in the mounted panel and move the content through a portal.
 

@@ -75,8 +75,14 @@ try {
     await wait(child(find('article > h1')) + "?.textContent === 'Linked note'");
     await click(child(find('article > button')));
     await wait(child(find('article > h1')) + "?.textContent === 'Example'");
-    if (i) await cdp.evaluate('window.notesChild.close()');
-    else await click(child(select('workspace-dock')));
+    if (i) {
+      await cdp.evaluate('window.notesChild.close()');
+      const launcher = 'document.querySelector(\'[aria-label="Files & Git"]\')';
+      await wait('notesChild.closed && ' + launcher + ".ariaPressed === 'false'");
+      await click(launcher);
+      await wait('!notesChild.closed && ' + child(find('article > h1')) + "?.textContent === 'Example'");
+    }
+    await click(child(select('workspace-dock')));
     await wait(find('article > h1') + "?.textContent === 'Example'");
     await wait('window.notesChild.closed');
   }

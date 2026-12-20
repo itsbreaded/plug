@@ -117,6 +117,7 @@ export interface PlugBridge {
   info(): Promise<BootstrapInfo>;
   setWindowVisible(frame: string, visible: boolean): Promise<{ ok: boolean; visible?: boolean }>;
   onWindowVisible(frame: string, callback: (visible: boolean) => void): () => void;
+  onWindowSize(frame: string, callback: (size: { width: number; height: number }) => void): () => void;
   windowMinimize(frame?: string): Promise<{ ok: boolean }>;
   windowToggleMaximize(frame?: string): Promise<{ ok: boolean; maximized: boolean }>;
   windowClose(frame?: string): Promise<{ ok: boolean }>;

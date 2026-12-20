@@ -381,6 +381,8 @@ export interface PluginWindowOptions {
   title?: string;
   width?: number;
   height?: number;
+  /** Normal window dimensions in device-independent pixels, even when maximized. */
+  onResize?(size: { width: number; height: number }): void;
 }
 
 export interface PluginContext {

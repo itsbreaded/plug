@@ -634,6 +634,10 @@ async function bootstrap(): Promise<void> {
       child.on('minimize', () => visibility(false));
       child.on('show', () => visibility(true));
       child.on('restore', () => visibility(true));
+      child.on('resize', () => {
+        const { width, height } = child.getNormalBounds();
+        send('plug:window:size:' + frameName, { width, height });
+      });
       child.on('maximize', () => send('plug:window:maximized:' + frameName, true));
       child.on('unmaximize', () => send('plug:window:maximized:' + frameName, false));
     });
