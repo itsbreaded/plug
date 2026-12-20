@@ -3,8 +3,6 @@ import { moveIndex, pickerStyle } from '../../generated/bundled-ui.js';
 export default function create(plugBindings) {
   const UI = plugBindings.ui;
 
-  const panelSettings = plugBindings.panelSettings.panelSettings;
-
   let contentTooltips = true;
 
   function setContentTooltips(enabled) {
@@ -19,12 +17,10 @@ export default function create(plugBindings) {
     return contentTooltips && text ? UI.decorate(element, { title: text }) : element;
   }
 
-  function fileSplit(id, width, list, detail, listMinWidth = 120) {
+  function fileSplit(id, width, list, detail) {
     return UI.split(
       id,
       width,
-      listMinWidth,
-      Math.max(listMinWidth, panelSettings().fileListMax),
       UI.decorate(list, { style: { width: '100%', height: '100%' } }),
       UI.decorate(detail, { style: { width: '100%', height: '100%' } }),
     );

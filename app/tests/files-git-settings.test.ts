@@ -10,7 +10,7 @@ it('fits a saved window without losing its normal size and flushes a pending res
   const set = vi.fn(async () => {});
   const ctx = {
     signal: new AbortController().signal,
-    storage: { get: async () => ({ detached: true, width: 1500, height: -1, lists: { tree: 'bad' } }), set },
+    storage: { get: async () => ({ detached: true, width: 1500, height: -1, lists: { tree: 'bad', narrow: 0, wide: 780 } }), set },
   };
   try {
     await loadPanelPlacement(ctx);
@@ -18,13 +18,15 @@ it('fits a saved window without losing its normal size and flushes a pending res
     expect(panel.open).toBe(false);
     expect(panel.detached).toBe(true);
     expect(panel.listWidth('tree', 270)).toBe(270);
+    expect(panel.listWidth('narrow', 270)).toBe(0);
+    expect(panel.listWidth('wide', 270)).toBe(780);
     expect(panel.options()).toMatchObject({ width: 1024, height: 768 });
     Object.assign(screen, { availWidth: 1920, availHeight: 1080 });
     expect(panel.options()).toMatchObject({ width: 1500, height: 900 });
     panel.options().onResize({ width: 980, height: 750 });
     panel.options().onResize({ width: 990, height: 760 });
     panel.remember({ open: true, detached: false });
-    expect(set).toHaveBeenCalledExactlyOnceWith({ open: true, detached: false, width: 990, height: 760, lists: {} }, 'panel-placement');
+    expect(set).toHaveBeenCalledExactlyOnceWith({ open: true, detached: false, width: 990, height: 760, lists: { narrow: 0, wide: 780 } }, 'panel-placement');
   } finally {
     vi.unstubAllGlobals();
   }

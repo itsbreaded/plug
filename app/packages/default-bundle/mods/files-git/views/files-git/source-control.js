@@ -1417,7 +1417,7 @@ export default function create(plugBindings) {
           : null,
       );
       if (!expanded) return list;
-      return fileSplit('git-source-expanded', 300, list, detail, 240);
+      return fileSplit('git-source-expanded', 300, list, detail);
     }
   }
 

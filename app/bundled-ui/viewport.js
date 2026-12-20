@@ -75,7 +75,7 @@ export function viewport(React, { Group, Panel, Separator, useVirtualizer }, inv
       spacer(virtual.getTotalSize() - (items.at(-1)?.end ?? 0)));
   }
 
-  function Split({ id, width, min, max, list, detail }) {
+  function Split({ id, width, list, detail }) {
     const panelRef = useRef(null);
     // A new default during a drag makes the group recompute its constraints.
     const [initial] = React.useState(() => sizes?.listWidth(id, width) ?? width);
@@ -83,13 +83,13 @@ export function viewport(React, { Group, Panel, Separator, useVirtualizer }, inv
       if (isUserInteraction && panelRef.current) sizes?.resizeList(id, Math.round(panelRef.current.getSize().inPixels));
     }
     return h(Group, { id, orientation: 'horizontal', onLayoutChanged, style: { minWidth: 0, minHeight: 0, flex: 1 } },
-      h(Panel, { id: id + '-list', panelRef, defaultSize: initial + 'px', minSize: min + 'px', maxSize: max + 'px',
+      h(Panel, { id: id + '-list', panelRef, defaultSize: initial + 'px',
         groupResizeBehavior: 'preserve-pixel-size' }, list),
       h(Separator, { className: 'plug-divider', 'aria-label': 'Resize list' }),
-      h(Panel, { id: id + '-detail', minSize: '160px' }, detail));
+      h(Panel, { id: id + '-detail' }, detail));
   }
-  function split(id, width, min, max, list, detail) {
-    return h(Split, { key: id, id, width, min, max, list, detail });
+  function split(id, width, list, detail) {
+    return h(Split, { key: id, id, width, list, detail });
   }
 
   return { VirtualList, split };

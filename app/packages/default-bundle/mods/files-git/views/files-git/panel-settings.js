@@ -12,7 +12,6 @@ export const panelFields = [
   choice('refreshSeconds', 'Remote idle refresh', 15, [5, 8, 10, 15, 30], ' s'),
   choice('listLimit', 'File list limit', 2000, [500, 2000, 5000]),
   choice('folderLimit', 'Folder list limit', 5000, [1000, 5000, 10000]),
-  choice('fileListMax', 'Maximum file list width', 320, [240, 320, 400, 480, 640], ' px'),
   { key: 'defaultFull', group: 'Git', label: 'Show full files in diffs', type: 'boolean', default: false,
     description: 'Turn off to show only the sections around changes.' },
 ];
@@ -45,7 +44,7 @@ function normalizeVaults(value) {
   return result;
 }
 
-const bounds = { refreshSeconds: [1, 300], listLimit: [100, 20000], folderLimit: [100, 20000], fileListMax: [200, 1200] };
+const bounds = { refreshSeconds: [1, 300], listLimit: [100, 20000], folderLimit: [100, 20000] };
 
 function valueOf(field, raw) {
   if (field.type === 'boolean') return raw === true;

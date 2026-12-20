@@ -404,6 +404,10 @@ try {
   await wait('Math.abs(' + divider + '.getBoundingClientRect().x - ' + edge.x + ') < 2');
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: edge.x + edge.width / 2, y: edge.y + 28 });
   await drag('mousePressed', 0, 1);
+  for (const delta of [-210, 280]) {
+    await drag('mouseMoved', delta, 1);
+    await wait('Math.abs(' + divider + '.getBoundingClientRect().x - ' + (edge.x + delta) + ') < 3');
+  }
   await drag('mouseMoved', 44, 1);
   await drag('mouseReleased', 44, 0);
   await wait(divider + '.getBoundingClientRect().x > ' + (edge.x + 15));
