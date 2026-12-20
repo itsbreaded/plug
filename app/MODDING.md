@@ -480,6 +480,29 @@ credential returns undefined; provider and ciphertext errors reject. Plug uses E
 OS-backed encryption on Windows and macOS. The ciphertext directory `secrets-v1/` is
 app-local; carry only code and assets in package archives.
 
+### Restoring view state across restarts
+
+Give persistent views a stable contribution ID and a [keyed entry](#plugin-data-and-credentials)
+for placement. Save whether the user left the view open, its last docked or detached mode,
+and any dimensions the plugin owns. Load and validate those values in `activate`. Older
+records may lack fields, so supply defaults while preserving valid saved values. Write
+when the user opens, closes, hides, docks, or detaches the view. Keep writes to the same
+entry under one owner, and keep cleanup focused on releasing resources so a shutdown or
+reload preserves the user's last choice.
+
+For a `workspace.right` panel, provide a synchronous `restoreOnStartup(ctx, itemId?)`
+callback that returns true when the loaded state calls for reopening. The default Layout
+honors the first request once, before a workspace tool has been chosen. A custom Layout
+can honor the same boolean on its `getPluginViews('workspace.right')` results. Open in the
+dock first and let the mounted panel restore detachment through `placement.dock.setDetached`
+and `ctx.useDetachedWindow`. Keep the dock usable if the Layout or window host cannot
+detach. Keep the saved mode when the user closes the panel so the next manual open uses it.
+
+Test real restarts with the view open in each supported mode, hidden, and explicitly
+closed. Also test an older profile, a failed pop-out, and a disabled plugin. The bundled
+[Files & Git placement code](packages/default-bundle/mods/files-git/panel-placement.js)
+and its [restart check](scripts/files-git-placement.mjs) show the storage and window lifecycle.
+
 ### Package dependencies
 
 The [starter](packages/mod-template/) imports a relative helper from its entry. A change
@@ -594,7 +617,7 @@ Missing assets identify the requested package file when the module loader can at
 
 Use `ctx.useDetachedWindow({ title, width, height, onNativeClose })` in a React panel. It owns one window per hook. Calling `open()` again reveals and focuses the existing window. Use `setVisible(false)` to hide it and `setVisible(true)` to restore it. The hook reports `visible` as false while hidden or minimized. The hook clears `child` on close and closes the window on unmount. In `onNativeClose`, choose whether to reveal the dock or keep the panel hidden. Calling `close()` yourself skips that callback.
 
-Both window APIs accept `onResize({ width, height })`. Plug reports the normal window size in device-independent pixels, even while maximized. To remember it, read a [keyed plugin storage entry](#plugin-data-and-credentials) on activation, supply the dimensions on open and coalesce writes during a drag. Keep the last docking choice separate from visibility so a close need not change the next launch.
+Both window APIs accept `onResize({ width, height })`. Plug reports the normal window size in device-independent pixels, even while maximized. Supply saved dimensions on open and coalesce writes during a drag. Follow [Restoring view state across restarts](#restoring-view-state-across-restarts) to restore visibility, docking and dimensions.
 
 Keep state in the mounted panel and move the content through a portal.
 

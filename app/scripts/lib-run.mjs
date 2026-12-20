@@ -384,7 +384,7 @@ export async function launchApp(run, options = {}) {
     try {
       const r = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
       const list = await r.json();
-      page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl) || null;
+      page = list.find((t) => t.type === 'page' && t.url !== 'about:blank' && t.webSocketDebuggerUrl) || null;
       if (page) break;
     } catch {}
     await sleep(150);

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { join } from 'node:path';
-import { appDir, launchApp, prepareRun, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
+import { appDir, Cdp, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-files-git-placement' });
 run.env.PLUG_BACKGROUND_TEST = '1';
@@ -11,8 +12,13 @@ const wait = expression => host.cdp.waitFor('!!(' + expression + ')');
 // Offscreen Chromium reports zero viewport dimensions. Exercise the real BrowserWindow.
 const entry = join(run.runDir, 'placement.cjs');
 const bounds = join(run.runDir, 'bounds.json');
+const quit = join(run.runDir, 'quit');
+fs.cpSync(join(appDir, 'packages', 'default-bundle'), join(run.runDir, 'bundled'), { recursive: true });
 fs.writeFileSync(entry, `
-  require('electron').app.on('browser-window-created', (_, win) => {
+  Object.defineProperty(process, 'resourcesPath', { value: ${JSON.stringify(run.runDir)} });
+  const { app } = require('electron');
+  app.once('quit', (_, code) => require('node:fs').writeFileSync(${JSON.stringify(quit)}, String(code)));
+  app.on('browser-window-created', (_, win) => {
     win.webContents.on('did-create-window', child => {
       const report = () => require('node:fs').writeFileSync(${JSON.stringify(bounds)}, JSON.stringify(child.getNormalBounds()));
       report();
@@ -31,8 +37,28 @@ function size() {
   return [width, height];
 }
 
-async function launch() {
-  await host?.close();
+async function connectPopup() {
+  const pages = await (await fetch(`http://127.0.0.1:${host.cdpPort}/json/list`)).json();
+  const windows = pages.filter(page => page.type === 'page' && page.url === 'about:blank');
+  assert.equal(windows.length, 1, 'Expected exactly one detached window');
+  const popup = new Cdp(windows[0].webSocketDebuggerUrl);
+  await popup.connect();
+  await popup.evaluate('window.opener.popup = window; true');
+  return popup;
+}
+
+async function launch({ enabled = true } = {}) {
+  if (host) {
+    await evaluate('void plug.windowClose()');
+    host.cdp.close();
+    const deadline = Date.now() + 10000;
+    while (!fs.existsSync(quit) && Date.now() < deadline) await sleep(50);
+    assert.ok(fs.existsSync(quit), 'Closing the main window should quit Plug');
+    assert.equal(fs.readFileSync(quit, 'utf8'), '0');
+    fs.unlinkSync(quit);
+    // The offscreen Electron host can linger after its windows close and quit fires.
+    await host.close();
+  }
   host = await launchApp(run, { entry });
   await host.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 840, deviceScaleFactor: 1, mobile: false });
   await evaluate(`{
@@ -43,15 +69,20 @@ async function launch() {
     window.docked = () => document.querySelector('.plug-dock:not([inert])');
     window.detached = () => window.popup && !popup.closed && tool('dock', popup.document);
   }`);
-  await wait('launcher()');
-  assert.equal(await evaluate('launcher().ariaPressed'), 'false');
+  if (enabled) await wait('launcher()');
 }
 
 try {
   console.log(run.runDir);
   core = await startIsolatedCore(run);
+  execFileSync('git', ['init', '-q', run.workDir]);
+  fs.writeFileSync(join(run.workDir, 'placement.txt'), 'Files & Git restart fixture\n');
   await launch();
-  await evaluate("plug.action('space.new', {name:'Placement'})");
+  assert.equal(await evaluate('launcher().ariaPressed'), 'false');
+  await evaluate("plug.setPluginData('files-git', { detached: false, width: 1280, height: 900 }, 'panel-placement')");
+  await launch();
+  assert.equal(await evaluate('launcher().ariaPressed'), 'false');
+  await evaluate(`plug.action('space.new', {name:'Placement', folder:${JSON.stringify(run.workDir)}})`);
   await wait('__plug.kernel.getActiveContext().address');
   await evaluate('launcher().click()');
   await wait("tool('detach')");
@@ -59,6 +90,14 @@ try {
     new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`);
   const dock = "docked()?.style.width === '496px' && tool('detach')";
   await wait(dock);
+  await launch();
+  await wait(dock);
+  for (const width of [1280, 680]) {
+    await host.cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 840, deviceScaleFactor: 1, mobile: false });
+    await wait("tool('detach') && docked().innerText.includes('placement.txt')");
+    await host.cdp.screenshot(join(run.screensDir, `restored-dock-${width}.png`));
+  }
+  await host.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 840, deviceScaleFactor: 1, mobile: false });
   await evaluate("tool('close').click()");
   await wait("!docked() && launcher().ariaPressed === 'false'");
   await evaluate('launcher().click()');
@@ -79,14 +118,31 @@ try {
   await wait(dock);
   await evaluate("tool('detach').click()");
   await resized();
+
+  await launch();
+  await wait("launcher().ariaPressed === 'true' && !docked()");
+  const popup = await connectPopup();
+  try {
+    await resized();
+    for (const width of [1280, 680]) {
+      await popup.send('Emulation.setDeviceMetricsOverride', { width, height: 760, deviceScaleFactor: 1, mobile: false });
+      await wait("popup.document.querySelector('[data-files-git]')?.innerText.includes('placement.txt')");
+      await popup.screenshot(join(run.screensDir, `restored-window-${width}.png`));
+    }
+  } finally {
+    popup.close();
+  }
   await evaluate('launcher().click()');
   await wait("launcher().ariaPressed === 'false'");
 
   await launch();
+  assert.equal(await evaluate('launcher().ariaPressed'), 'false');
   await evaluate('launcher().click()');
   await resized();
   await evaluate("popup.document.body.shadowRoot.querySelector('.close').click()");
   await wait("popup.closed && !docked() && launcher().ariaPressed === 'false'");
+  await launch();
+  assert.equal(await evaluate('launcher().ariaPressed'), 'false');
   // A refused pop-out leaves a usable dock. The next launch can try again.
   await evaluate('window.realOpen = window.open; window.open = () => null; launcher().click()');
   await wait(dock);
@@ -99,11 +155,17 @@ try {
   await evaluate('launcher().click()');
   await wait('!docked()');
   await launch();
+  assert.equal(await evaluate('launcher().ariaPressed'), 'false');
   await evaluate('launcher().click()');
   await wait(dock);
   await evaluate("tool('detach').click()");
   await resized();
-  console.log('PASS: separate dock and window sizes, Close, launcher, reattachment and both restart modes');
+  await evaluate("__plug.kernel.toggleMod('plugin', 'files-git')");
+  await wait('popup.closed && !launcher()');
+  await launch({ enabled: false });
+  assert.equal(await evaluate('!!launcher()'), false);
+  assert.equal(await evaluate("plug.getPluginData('files-git', 'panel-placement').then(state => state.open)"), true);
+  console.log('PASS: open dock and window restore automatically, hidden and closed stay closed, sizes and preferred mode persist');
 } finally {
   await host?.close();
   if (core) await stopIsolatedCore(run);

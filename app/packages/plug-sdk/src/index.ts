@@ -543,6 +543,8 @@ export interface PluginPanel {
   unframed?: boolean;
   /** Keep this right dock mounted after first use while hidden. */
   keepMounted?: boolean;
+  /** Pure, synchronous request to open this workspace.right tool when a supporting Layout starts. */
+  restoreOnStartup?(ctx: PluginContext, itemId?: string): boolean;
   slot?: string;
   title?: string;
   render(ctx: PluginContext, placement: PluginPlacement): unknown;
@@ -580,7 +582,9 @@ export interface ResolvedMenuAction extends MenuAction {
 
 /** Public panel metadata. The Layout receives neither the loader URL nor the render callback. */
 export interface PluginView extends PluginViewRef, Pick<PluginPanel, 'searchIcon' | 'unframed' | 'keepMounted'>,
-  Pick<PluginPanelItem, 'title' | 'detail'> {}
+  Pick<PluginPanelItem, 'title' | 'detail'> {
+  restoreOnStartup?: boolean;
+}
 
 export interface LayoutPluginApi {
   isPluginDisabled(id: string): boolean;

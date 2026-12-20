@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
+import { appDir, prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-plugin-host' });
 run.env.PLUG_BACKGROUND_TEST = '1';
@@ -11,6 +11,13 @@ const server = createServer((req, res) => {
   res.end('ISSUE-42');
 });
 let iso, host;
+// Keep unrelated development edits from remounting the Layout during the reload checks.
+const entry = join(run.runDir, 'plugin-host.cjs');
+fs.cpSync(join(appDir, 'packages', 'default-bundle'), join(run.runDir, 'bundled'), { recursive: true });
+fs.writeFileSync(entry, `
+  Object.defineProperty(process, 'resourcesPath', { value: ${JSON.stringify(run.runDir)} });
+  require(${JSON.stringify(join(appDir, 'out/main/index.js'))});
+`);
 function install(id, code) {
   const dir = join(run.appHome, 'mods', id);
   fs.mkdirSync(dir, { recursive: true });
@@ -68,7 +75,7 @@ try {
       }
     };
   `);
-  host = await launchApp(run);
+  host = await launchApp(run, { entry });
   const {cdp} = host;
   const wait = (expression) => cdp.waitFor(expression, {label:expression, timeoutMs:7000});
   await wait("document.querySelector('#review') && window.ticks > 1");

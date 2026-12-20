@@ -329,6 +329,7 @@ function normalizePluginModule(raw: unknown): PluginModule {
         searchIcon: typeof panel.searchIcon === 'string' ? panel.searchIcon : undefined,
         unframed: panel.unframed === true,
         keepMounted: panel.keepMounted === true,
+        restoreOnStartup: typeof panel.restoreOnStartup === 'function' ? panel.restoreOnStartup as PluginPanel['restoreOnStartup'] : undefined,
         items: typeof panel.items === 'function' ? panel.items as PluginPanel['items'] : undefined,
         render: panel.render as PluginPanel['render'],
       } satisfies Record<keyof PluginPanel, unknown>;
@@ -1653,6 +1654,14 @@ export class Kernel {
         const title = panel.title ?? plugin.module.title ?? plugin.meta.title;
         const add = (item?: PluginPanelItem) => {
           if (ref && ref.itemId !== item?.id) return;
+          let restoreOnStartup: boolean | undefined;
+          if (!ref && slot === 'workspace.right' && panel.restoreOnStartup) {
+            try {
+              restoreOnStartup = panel.restoreOnStartup(plugin.ctx, item?.id) === true;
+            } catch (error) {
+              queueMicrotask(() => this.reportPluginError(plugin.id, messageOf(error), 'render', plugin.url));
+            }
+          }
           out.push({
             view: {
               pluginId: plugin.id,
@@ -1663,6 +1672,7 @@ export class Kernel {
               searchIcon: panel.searchIcon,
               unframed: panel.unframed,
               keepMounted: panel.keepMounted,
+              restoreOnStartup,
             } satisfies Record<keyof PluginView, unknown>,
             url: plugin.url,
             render: () => plugin.ctx.signal.aborted ? null : panel.render(plugin.ctx, { ...placement, itemId: item?.id }),

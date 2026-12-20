@@ -10,6 +10,7 @@ export async function loadPanelPlacement(ctx) {
   const saved = await ctx.storage.get(key).catch(error => ctx.log('Cannot load panel placement: ' + error));
   const dimension = (value, fallback) => Number.isSafeInteger(value) && value > 0 ? value : fallback;
   let state = {
+    open: saved?.open === true,
     detached: saved?.detached === true,
     width: dimension(saved?.width, 1280),
     height: dimension(saved?.height, 900),
@@ -23,6 +24,7 @@ export async function loadPanelPlacement(ctx) {
       void ctx.storage.set(state, key).catch(error => ctx.log('Cannot save panel placement: ' + error));
   }
   placements.set(ctx, {
+    get open() { return state.open; },
     get detached() { return state.detached; },
     listWidth(id, fallback) { return state.lists[id] ?? fallback; },
     resizeList(id, width) {
@@ -42,9 +44,9 @@ export async function loadPanelPlacement(ctx) {
         },
       };
     },
-    remember(detached) {
-      if (state.detached === detached && !timer) return;
-      state = { ...state, detached };
+    remember({ open, detached = state.detached }) {
+      if (state.open === open && state.detached === detached && !timer) return;
+      state = { ...state, open, detached };
       save();
     },
   });

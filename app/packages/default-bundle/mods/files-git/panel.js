@@ -1,5 +1,6 @@
 import { formCss, layerCss, dividerCss, navigationCss } from './generated/bundled-ui.js';
 import { usePanelWindow } from './panel-window.js';
+import { panelPlacement } from './panel-placement.js';
 import { mount, session } from './view.js';
 
 // Recolor the existing frame on focus. Frameless editors get an inset ring.
@@ -97,6 +98,7 @@ export function plugin(id, views, standalone, palette = []) {
           searchIcon: 'file',
           unframed: true,
           keepMounted: true,
+          restoreOnStartup: ctx => panelPlacement(ctx).open,
           render(ctx, placement) {
             return ctx.React.createElement(Panel, { ctx, name, placement });
           },

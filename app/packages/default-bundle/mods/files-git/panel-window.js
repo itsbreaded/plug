@@ -7,7 +7,7 @@ export function usePanelWindow(ctx, host, target, view, hidden) {
   const { child, visible, setVisible, open, close } = ctx.useDetachedWindow({
     title: 'Files & Git', ...placement.options(),
     onNativeClose: () => {
-      placement.remember(true);
+      placement.remember({ open: false });
       target.dock.current?.setDetached(null, false);
     },
   });
@@ -20,6 +20,9 @@ export function usePanelWindow(ctx, host, target, view, hidden) {
   useLayoutEffect(() => () => {
     if (target.panelWindow?.child) target.dock.current?.setDetached?.(null, false);
   }, []);
+  useLayoutEffect(() => {
+    if (target.dock.current && !child) placement.remember({ open: !hidden });
+  }, [child, hidden]);
 
   useLayoutEffect(() => {
     const dock = target.dock.current;
@@ -28,11 +31,14 @@ export function usePanelWindow(ctx, host, target, view, hidden) {
       else if (target.spaceKey) pending.current.push(action);
     }
     function focus() {
-      if (child) open();
+      if (child) {
+        open();
+        placement.remember({ open: true });
+      }
       send('focus');
     }
     function attach() {
-      placement.remember(false);
+      placement.remember({ open: true, detached: false });
       if (!child) return focus();
       dock.setDetached(null);
       close();
@@ -41,7 +47,7 @@ export function usePanelWindow(ctx, host, target, view, hidden) {
       if (child) return focus();
       if (!dock?.setDetached) throw Error('This layout cannot detach panels');
       const popup = open();
-      placement.remember(true);
+      placement.remember({ open: true, detached: true });
       popup.document.body.style.overflow = 'hidden';
       popup.document.body.style.userSelect = 'none';
     }
@@ -50,14 +56,17 @@ export function usePanelWindow(ctx, host, target, view, hidden) {
       if (action === 'dock') return attach();
       if (action === 'toggle') {
         if (child) {
-          placement.remember(true);
+          placement.remember({ open: !visible });
           return setVisible(!visible);
         }
         return dock?.close();
       }
       if (action === 'focus') return focus();
       if (action === 'expand' && child) return focus();
-      if (child) open();
+      if (child) {
+        open();
+        placement.remember({ open: true });
+      }
       send(action);
     }
     command.hidden = hidden && !child;

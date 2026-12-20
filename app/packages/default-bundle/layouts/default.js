@@ -4377,6 +4377,7 @@ export default function createLayout(api) {
     const pluginTabs = api.getPluginViews('workspace.tab');
     const tools = api.getPluginViews('workspace.right');
     const [dockRef, setDock] = useState(null);
+    const workspaceToolChosen = useRef(false);
     const [expanded, expand] = useState(false);
     const workRow = useRef(null);
     const [narrow, setNarrow] = useState(false);
@@ -4409,6 +4410,7 @@ export default function createLayout(api) {
       [panel?.pluginId, panel?.contributionId, panel?.itemId, !!dock, selectedPlugin && activeTabKey]);
     const closeTool = () => { setSelectedView(null); closeDock(); };
     const showTool = (view, placement) => {
+      workspaceToolChosen.current = true;
       const external = detached.find(entry => sameView(entry.view, view));
       if (external) return external.focus();
       if (placement === 'tab') {
@@ -4421,6 +4423,11 @@ export default function createLayout(api) {
         expand(placement === 'zoomed');
       }
     };
+    React.useLayoutEffect(() => {
+      if (workspaceToolChosen.current) return;
+      const view = tools.find(view => view.restoreOnStartup);
+      if (view) showTool(view, 'right');
+    });
     const setDetached = (view, focus, restore = true, launcher) => {
       setFloating(entries => {
         const rest = entries.filter(entry => !sameView(view, entry.view));

@@ -15,6 +15,7 @@ it('fits a saved window without losing its normal size and flushes a pending res
   try {
     await loadPanelPlacement(ctx);
     const panel = panelPlacement(ctx);
+    expect(panel.open).toBe(false);
     expect(panel.detached).toBe(true);
     expect(panel.listWidth('tree', 270)).toBe(270);
     expect(panel.options()).toMatchObject({ width: 1024, height: 768 });
@@ -22,8 +23,8 @@ it('fits a saved window without losing its normal size and flushes a pending res
     expect(panel.options()).toMatchObject({ width: 1500, height: 900 });
     panel.options().onResize({ width: 980, height: 750 });
     panel.options().onResize({ width: 990, height: 760 });
-    panel.remember(false);
-    expect(set).toHaveBeenCalledExactlyOnceWith({ detached: false, width: 990, height: 760, lists: {} }, 'panel-placement');
+    panel.remember({ open: true, detached: false });
+    expect(set).toHaveBeenCalledExactlyOnceWith({ open: true, detached: false, width: 990, height: 760, lists: {} }, 'panel-placement');
   } finally {
     vi.unstubAllGlobals();
   }

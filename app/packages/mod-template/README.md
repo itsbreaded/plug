@@ -16,4 +16,4 @@ scoped to your plugin ID. Keep that ID stable across updates.
 - Use `await ctx.secrets.set(name, value)` and `await ctx.secrets.get(name)` for
   OS-encrypted tokens and passwords. Keep credentials out of settings, JSON and logs.
 
-You can also supply your own storage. See the [authoring guide](../../MODDING.md) for the full API.
+You can also supply your own storage. If your plugin hosts a persistent panel, follow [Restoring view state across restarts](../../MODDING.md#restoring-view-state-across-restarts) for visibility, docking and window size. See the [authoring guide](../../MODDING.md) for the full API.
