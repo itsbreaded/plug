@@ -74,7 +74,10 @@ export const style = `
     top:anchor(center); left:anchor(center); translate:-50% -50%; width:min(420px,anchor-size(width) - 24px);
     max-height:calc(anchor-size(height) - 24px); overflow:auto; padding:18px; overflow-wrap:anywhere; }
   .sc-dialog footer { justify-content:flex-end; }
-  .sc-folders { height:min(42vh,360px); overflow:auto; }
+  .sc-folders { height:min(34vh,300px); overflow:auto; }
+  .sc-folders .sc-job { padding:6px 8px; }
+  .sc-folder.plug-btn { grid-template-columns:1fr auto; }
+  .sc-folder::after { content:'›'; color:var(--plug-muted); font-size:16px; }
   .sc-status[data-state=running] { color:var(--plug-success,var(--plug-accent)); }
   @container (max-width:440px) {
     .sc-editor,.sc-service { padding:12px; gap:12px; }

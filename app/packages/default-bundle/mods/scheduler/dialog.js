@@ -21,36 +21,69 @@ export function Dialog({ ctx, title, cancel, children, action }) {
   <//>`;
 }
 
-export function Folders({ ctx, draft, initial, choose, cancel }) {
+export function PathPicker({ ctx, draft, kind, initial, file, choose, cancel }) {
   const { React, html } = ctx;
   const { Button, Field } = forms(React);
-  const [path, go] = React.useState(initial);
+  const { machine, installation } = draft;
+  const includeFiles = kind !== 'folder';
+  const [location, go] = React.useState({ directory:initial, initialFile:file });
+  const [folder, editFolder] = React.useState(initial);
+  const [selected, select] = React.useState(file || '');
   const [filter, search] = React.useState('');
   const [page, set] = React.useState({});
-  const { machine, installation } = draft;
   React.useEffect(() => {
     const controller = new AbortController();
-    request(ctx, machine, 'directories', { installation, directory:path }, controller.signal)
-      .then(data => { if (!controller.signal.aborted) set(data); })
+    request(ctx, machine, 'directories', { installation, includeFiles, ...location }, controller.signal)
+      .then(data => {
+        if (controller.signal.aborted) return;
+        set(data);
+        editFolder(data.directory);
+      })
       .catch(e => { if (!controller.signal.aborted) set({ error:e.message }); });
     return () => controller.abort();
-  }, [machine, installation, path]);
-  const move = value => { if (path !== value) { set({}); go(value); search(''); } };
-  const { directory, parent, items, error } = page;
-  const matches = items?.filter(x => x.toLowerCase().includes(filter.toLowerCase()));
+  }, [machine, installation, location, includeFiles]);
+  const move = directory => {
+    set({});
+    editFolder(directory);
+    go({ directory });
+    search('');
+    select('');
+  };
+  const { directory, parent, items, files, error } = page;
   const separator = directory?.startsWith('/') ? '/' : '\\';
-  return html`<${Dialog} ctx=${ctx} title=${'Choose folder on ' + machine} cancel=${cancel}
-    action=${html`<${Button} variant="primary" disabled=${!directory} onClick=${() => choose(directory)}>Use folder<//>`}>
-    <p>${directory || path}</p>
+  const join = name => directory + (directory.endsWith(separator) ? '' : separator) + name;
+  const matches = name => name.toLowerCase().includes(filter.toLowerCase());
+  const folders = items?.filter(matches) || [];
+  const results = files?.filter(matches) || [];
+  const value = includeFiles ? selected : directory;
+  const title = 'Choose ' + kind + (includeFiles ? ' file' : '') + ' on ' + (machine || 'this computer');
+  const placeholder = includeFiles ? 'Filter files and folders' : 'Filter folders';
+  return html`<${Dialog} ctx=${ctx} title=${title} cancel=${cancel}
+    action=${html`<${Button} variant="primary" disabled=${!value?.trim()} onClick=${() => choose(value)}>${includeFiles ? 'Use file' : 'Use folder'}<//>`}>
     <div className="sc-row">
-      <${Button} disabled=${!path} onClick=${() => move('')}>Home<//>
+      <${Field} aria-label="Folder path" value=${folder || ''} disabled=${!directory && !error}
+        onChange=${e => editFolder(e.target.value)} onKeyDown=${e => {
+          if (e.key === 'Enter') { e.preventDefault(); move(folder); }
+        }} />
+      <${Button} disabled=${!folder || folder === directory} onClick=${() => move(folder)}>Go<//>
+    </div>
+    <div className="sc-row">
+      <${Button} onClick=${() => move('')}>Home<//>
       <${Button} disabled=${!parent || parent === directory} onClick=${() => move(parent)}>Up<//>
-      <${Field} placeholder="Filter folders" aria-label="Filter folders" value=${filter} onChange=${e => search(e.target.value)} />
+      <${Field} placeholder=${placeholder} aria-label=${placeholder} value=${filter} onChange=${e => search(e.target.value)} />
     </div>
     <div className="sc-folders">
-      ${error ? html`<div role="alert">${error}</div>` : !matches ? 'Loading…' : !matches.length ? 'No matching folders' :
-        matches.map(name => html`<${Button} key=${name} variant="ghost" className="sc-job"
-          onClick=${() => move(directory + (directory.endsWith(separator) ? '' : separator) + name)}>${name}<//>`)}
+      ${error ? html`<div role="alert">${error}</div>` : !items ? 'Loading…' : html`
+        ${includeFiles && !files && html`<p role="alert">Update Scheduler on this machine to list files, or enter a file path below.</p>`}
+        ${folders.map(name => html`<${Button} key=${name} variant="ghost" className="sc-job sc-folder"
+          onClick=${() => move(join(name))}>${name}<//>`)}
+        ${results.map(name => html`<${Button} key=${name} variant="ghost" className="sc-job" aria-pressed=${selected === join(name)}
+          onClick=${() => select(join(name))} onDoubleClick=${() => choose(join(name))}>${name}<//>`)}
+        ${!folders.length && !results.length && (includeFiles ? 'No matching files or folders' : 'No matching folders')}
+      `}
     </div>
+    ${includeFiles && html`<label className="sc-field">File path
+      <${Field} aria-label="File path" value=${selected} placeholder="Select a file or enter its path" onChange=${e => select(e.target.value)} />
+    </label>`}
   <//>`;
 }

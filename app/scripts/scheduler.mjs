@@ -14,6 +14,18 @@ const cli = (...args) => JSON.parse(execFileSync(binary, args, { env:run.env, en
 let host, core, worker;
 try {
   console.log(run.screensDir);
+  // A fast response before the end of input can race the host's stdin.end().
+  const probe = spawn(binary,['rpc'],{ env:run.env,windowsHide:true });
+  const finished = new Promise((resolve,reject) => {
+    probe.once('error',reject);
+    probe.once('exit',resolve);
+  });
+  probe.stdin.write(JSON.stringify({ command:'status' }));
+  await new Promise(resolve => setTimeout(resolve,300));
+  const early = probe.exitCode;
+  probe.stdin.end();
+  assert.equal(await finished,0);
+  assert.equal(early,null,'controller exited before the host finished writing');
   core = await startIsolatedCore(run);
   const layoutOnly = process.argv.includes('--layout');
   const fast = process.argv.includes('--panel');
@@ -98,6 +110,11 @@ try {
       await wait(button+' && !'+button+'.disabled');
       await ev(button+'.click()');
     };
+    const scripts = join(run.workDir,'Example scripts');
+    fs.mkdirSync(scripts);
+    fs.writeFileSync(join(scripts,'report.js'),'console.log("scheduled")');
+    const promptPath = join(run.workDir,'Review notes.md');
+    fs.writeFileSync(promptPath,'Review the latest changes.');
     for (const width of [1280,680]) {
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
       assert.equal(await ev("!!panel().closest('.plug-dock').querySelector('[aria-label=\"Toggle expanded tool\"]')"),false);
@@ -124,6 +141,24 @@ try {
         await wait("!btn('Browse…').disabled");
         await wait(`panel().querySelector('input[aria-label="Working directory"]').value===${JSON.stringify(run.workDir)}`);
       }
+      await ev(`fill('Working directory',${JSON.stringify(run.workDir)})`);
+      await click('Script');
+      await wait("panel().querySelector('[aria-label=\"Browse script files\"]')");
+      await ev(`panel().querySelector('[aria-label="Browse script files"]').click()`);
+      await click('Example scripts');
+      await click('report.js');
+      await wait("centered()");
+      await cdp.screenshot(join(run.screensDir,'script-picker-'+width+'.png'));
+      await click('Use file');
+      await wait(`panel().querySelector('[aria-label="Script path"]').value===${JSON.stringify(join(scripts,'report.js'))}`);
+      await ev(`fill('Interpreter',${JSON.stringify(process.execPath)})`);
+      await click('Continue');
+      await click('Review changes');
+      await wait("btn('Save job')");
+      await click('Back');
+      await wait("btn('Review changes')");
+      await click('Back');
+      await click('Command');
       const installed = cli('status').harnesses;
       if (installed.length) {
         await click('AI session');
@@ -139,6 +174,18 @@ try {
           Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'Review the latest changes.');
           field.dispatchEvent(new Event('input',{bubbles:true}));
         }`);
+        await click('Use a prompt file');
+        await click('Review notes.md');
+        await click('Cancel');
+        await wait("panel().querySelector('textarea')?.value==='Review the latest changes.'");
+        await click('Use a prompt file');
+        await click('Review notes.md');
+        await cdp.screenshot(join(run.screensDir,'prompt-picker-'+width+'.png'));
+        await click('Use file');
+        await wait(`panel().querySelector('[aria-label="Prompt file"]').value===${JSON.stringify(promptPath)}`);
+        await ev(`panel().querySelector('[aria-label="Browse prompt files"]').click()`);
+        await wait("btn('Review notes.md')");
+        await click('Cancel');
       } else await ev(`fill('Program',${JSON.stringify(process.execPath)})`);
       await click('Continue');
       await wait("panel().querySelector('input[type=time]')");

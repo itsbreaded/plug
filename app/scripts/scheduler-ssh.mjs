@@ -77,6 +77,8 @@ try{
   assert.equal(info.state,'running');
   const installation=info.installation;
   const script=root+'/scripts/record.js';
+  const promptFile=root+'/Review notes.md';
+  hc(['file','write','--on','peer',promptFile],'Review the report.');
   hc(['file','write','--on','peer',script],"require('fs').appendFileSync('proof','ran');console.log('success')");
   const job={version:1,id:'ssh',enabled:true,cwd:home,schedule:{at:new Date(Date.now()+6000).toISOString()},
     action:{type:'script',interpreter:'/usr/bin/node',file:'scripts/record.js'}};
@@ -127,6 +129,38 @@ try{
     await wait("btn('bin') && !btn('Use folder').disabled");
     await cdp.evaluate("btn('Use folder').click()");
     await wait(`sc().querySelector('input[aria-label="Working directory"]').value===${JSON.stringify(root)}`);
+    const click = async name => {
+      const target='btn('+JSON.stringify(name)+')';
+      await wait(target+' && !'+target+'.disabled');
+      await cdp.evaluate(target+'.click()');
+    };
+    await click('Script');
+    await wait(`sc().querySelector('[aria-label="Browse script files"]')`);
+    await cdp.evaluate(`sc().querySelector('[aria-label="Browse script files"]').click()`);
+    await click('scripts');
+    await click('record.js');
+    await click('Use file');
+    await wait(`sc().querySelector('[aria-label="Script path"]').value===${JSON.stringify(script)}`);
+    // Test the picker without requiring a harness or running a model on the peer.
+    const draft={...job,cwd:root,action:{type:'harness',mode:'batch',program:'codex',prompt:'Original'}};
+    await click('JSON');
+    await wait("sc().querySelector('.sc-code')");
+    await cdp.evaluate(`{
+      const field=sc().querySelector('.sc-code');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,${JSON.stringify(JSON.stringify(draft))});
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+    }`);
+    await click('Form');
+    await click('Use a prompt file');
+    await click('Review notes.md');
+    await cdp.screenshot(join(run.screensDir,'remote-prompt.png'));
+    await click('Use file');
+    await wait(`sc().querySelector('[aria-label="Prompt file"]').value===${JSON.stringify(promptFile)}`);
+    await click('JSON');
+    await wait("sc().querySelector('.sc-code')");
+    const action=await cdp.evaluate("JSON.parse(sc().querySelector('.sc-code').value).action");
+    assert.equal(action.promptFile,promptFile);
+    assert.equal(action.prompt,undefined);
   }catch(e){
     console.log(await host.cdp.evaluate('document.body.innerText.slice(-700)'));
     throw e;

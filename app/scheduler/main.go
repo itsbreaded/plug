@@ -83,7 +83,17 @@ func handle(args []string) (any, error) {
 	q := Request{Command: args[0]}
 	rpc := q.Command == "rpc"
 	if rpc {
-		if e = json.NewDecoder(io.LimitReader(os.Stdin, 2<<20)).Decode(&q); e != nil {
+		// Each controller invocation consumes one complete request. Wait for EOF
+		// before replying so the host can finish closing its stdin pipe.
+		const limit = 2 << 20
+		input, err := io.ReadAll(io.LimitReader(os.Stdin, limit+1))
+		if err != nil {
+			return nil, err
+		}
+		if len(input) > limit {
+			return nil, errors.New("scheduler request too large")
+		}
+		if e = json.Unmarshal(input, &q); e != nil {
 			return nil, e
 		}
 		if q.Machine != "" {
@@ -333,6 +343,9 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 	// Check installation inside the transaction, then release the lock before disk IO.
 	if e == nil && q.Command == "directories" {
 		dir := q.Directory
+		if q.IncludeFiles && q.InitialFile != "" {
+			dir = filepath.Dir(resolve(s.root, q.InitialFile))
+		}
 		if dir == "" {
 			dir, _ = os.UserHomeDir()
 		}
@@ -345,12 +358,19 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			return nil, err
 		}
 		items := []string{}
+		files := []string{}
 		for _, entry := range entries {
 			if entry.IsDir() {
 				items = append(items, entry.Name())
+			} else if q.IncludeFiles && entry.Type().IsRegular() {
+				files = append(files, entry.Name())
 			}
 		}
-		return M{"directory": dir, "parent": filepath.Dir(dir), "items": items}, nil
+		page := M{"directory": dir, "parent": filepath.Dir(dir), "items": items}
+		if q.IncludeFiles {
+			page["files"] = files
+		}
+		return page, nil
 	}
 	if e == nil && (q.Command == "apply" || q.Command == "run" || q.Command == "cancel" || q.Command == "remove" || q.Command == "pause" || q.Command == "resume") {
 		s.notify()

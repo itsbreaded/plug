@@ -18,6 +18,8 @@ type M = map[string]any
 type Request struct {
 	PeerID       string `json:"peerId,omitempty"`
 	Directory    string `json:"directory,omitempty"`
+	IncludeFiles bool   `json:"includeFiles,omitempty"`
+	InitialFile  string `json:"initialFile,omitempty"`
 	CoreID       string `json:"coreId,omitempty"`
 	Command      string `json:"command"`
 	Machine      string `json:"machine,omitempty"`

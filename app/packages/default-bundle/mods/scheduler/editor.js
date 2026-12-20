@@ -1,6 +1,6 @@
 import { forms } from './generated/bundled-ui.js';
 import { request, scheduleText, actionText } from './client.js';
-import { Folders } from './dialog.js';
+import { PathPicker } from './dialog.js';
 import { Schedule } from './schedule.js';
 
 const choices = { command:'Command', script:'Script', harness:'AI session' };
@@ -13,7 +13,7 @@ export function Editor({ editor, ctx, machine, draft, update, submit, busy, clos
   const [mode, setMode] = editor.mode;
   const [when, step] = editor.when;
   const [picking, setPicking] = React.useState(false);
-  const [folders, browse] = React.useState(false);
+  const [picker, browse] = React.useState(false);
   const [check, checked] = editor.check;
   const { text, base, id, revision, installation } = draft;
   const active = React.useRef();
@@ -55,7 +55,7 @@ export function Editor({ editor, ctx, machine, draft, update, submit, busy, clos
   const missing = a?.type === 'harness' && !available.includes(a.program);
   const raw = mode === 'JSON' || !!error;
   async function pick(event) {
-    if (machine) return browse(true);
+    if (machine) return browse('folder');
     cancel();
     const controller = active.current = new AbortController();
     setPicking(true);
@@ -84,6 +84,19 @@ export function Editor({ editor, ctx, machine, draft, update, submit, busy, clos
     checked(null);
     step(true);
   }
+  function choosePath(path) {
+    browse(false);
+    if (picker === 'folder') return change({ cwd:path });
+    if (picker === 'script') return action({ file:path });
+    if (a.prompt != null) cache.current.prompt = a.prompt;
+    action({ prompt:undefined, promptFile:path });
+  }
+  const fileField = (kind,label,value,onChange) => html`<div className="sc-field">${label}
+    <div className="sc-row">
+      <${Field} aria-label=${label} value=${value || ''} placeholder="Absolute or scheduler-relative path" onChange=${e => onChange(e.target.value)} />
+      <${Button} disabled=${busy} aria-label=${'Browse ' + kind + ' files'} onClick=${() => browse(kind)}>Browse…<//>
+    </div>
+  </div>`;
   const what = () => html`<div className="sc-stack">
     ${edit('Display name',job.name || (job.name == null ? id : ''),name => change({ name }),null,'text','Morning review')}
     <div className="sc-field">Working directory
@@ -109,15 +122,16 @@ export function Editor({ editor, ctx, machine, draft, update, submit, busy, clos
             <//>
           </label>
         </div>
-        ${a.promptFile != null ? edit('Prompt file',a.promptFile,promptFile => action({ promptFile })) :
+        ${a.promptFile != null ? fileField('prompt','Prompt file',a.promptFile,promptFile => action({ promptFile })) :
           edit('Prompt',a.prompt,prompt => action({ prompt }),null,'long','What should the assistant do?')}
         <${Button} variant="ghost" className="sc-link" onClick=${() => {
-          if (a.promptFile != null) { cache.current.file = a.promptFile; action({ promptFile:undefined,prompt:cache.current.prompt || '' }); }
-          else { cache.current.prompt = a.prompt; action({ prompt:undefined,promptFile:cache.current.file || '' }); }
+          if (a.promptFile == null) return browse('prompt');
+          cache.current.file = a.promptFile;
+          action({ promptFile:undefined,prompt:cache.current.prompt || '' });
         }}>${a.promptFile != null ? 'Write prompt here' : 'Use a prompt file'}<//>` : html`
-        ${a.type === 'script' ? html`<div className="sc-grid">
+        ${a.type === 'script' ? html`<div className="sc-stack">
           ${edit('Interpreter',a.interpreter,interpreter => action({ interpreter }),null,'text','python')}
-          ${edit('Script path',a.file,file => action({ file }),null,'text','Absolute or scheduler-relative path')}</div>` :
+          ${fileField('script','Script path',a.file,file => action({ file }))}</div>` :
           edit('Program',a.program,program => action({ program }),null,'text','Executable name or path')}
         <details key=${a.type} open=${!!a.args?.length}><summary>Arguments${!a.args?.length && ' (optional)'}</summary>
           ${edit('One argument per line',(a.args || []).join('\n'),v => action({ args:v ? v.split('\n') : [] }),null,'long')}
@@ -155,8 +169,9 @@ export function Editor({ editor, ctx, machine, draft, update, submit, busy, clos
       </div>` : raw ? html`<textarea className="plug-input sc-code" aria-label="Definition JSON"
         spellCheck=${false} rows="19" value=${text} onChange=${e => write(e.target.value)} />` :
         when ? html`<${Schedule} ctx=${ctx} job=${job} change=${change} edit=${edit} toggle=${toggle} />` : what()}
-      ${folders && !hidden && !busy && html`<${Folders} ctx=${ctx} draft=${draft} initial=${job.cwd} cancel=${() => browse(false)}
-        choose=${cwd => { browse(false); change({ cwd }); }} />`}
+      ${picker && !hidden && !busy && html`<${PathPicker} ctx=${ctx} draft=${draft} kind=${picker} initial=${job.cwd}
+        file=${picker === 'script' ? a.file : picker === 'prompt' ? a.promptFile ?? cache.current.file : undefined}
+        cancel=${() => browse(false)} choose=${choosePath} />`}
     </div>
     ${(error || check?.error) && html`<div role="alert">${error || check.error}</div>`}
     <footer className="sc-row sc-save">

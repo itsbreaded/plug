@@ -97,6 +97,23 @@ func TestEditorDiscovery(t *testing.T) {
 	if page["parent"] != filepath.Dir(dir) || asJSON(t, page["items"]) != `["a folder"]` {
 		t.Fatal(page)
 	}
+	if _, ok := page["files"]; ok {
+		t.Fatal("folder picker returned files")
+	}
+	q.IncludeFiles = true
+	q.InitialFile = filepath.Join(dir, "hidden.txt")
+	q.Directory = s.root
+	page, err = s.dispatch(q, true)
+	check(t, err)
+	if page["directory"] != dir || asJSON(t, page["files"]) != `["hidden.txt"]` {
+		t.Fatal(page)
+	}
+	q.InitialFile = "state.json"
+	page, err = s.dispatch(q, true)
+	check(t, err)
+	if page["directory"] != s.root {
+		t.Fatal(page)
+	}
 	t.Setenv("PATH", dir)
 	if len(availableHarnesses()) != 0 {
 		t.Fatal("reported a missing harness")
