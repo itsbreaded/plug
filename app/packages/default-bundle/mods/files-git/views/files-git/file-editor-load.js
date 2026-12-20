@@ -95,9 +95,7 @@ export default function create(plugBindings) {
       const scopeChanged = id !== this.selected?.id || root !== this.root || this.sourceOnly !== sourceOnly;
       if (scopeChanged || focus) this.closeFind(cx, false);
       if (scopeChanged) this.find.reset();
-      if (scopeChanged) this.htmlConfirm = null;
       if (scopeChanged || line != null) this.htmlSource = line != null;
-      if (scopeChanged) this.browserStatus = null;
       this.sourceOnly = sourceOnly;
       if (!id) {
         if (this.selected || this.access) {
@@ -201,7 +199,6 @@ export default function create(plugBindings) {
       this.selected = null;
       // The editor (if any) leaves this view's surface; releasing is not a blur.
       this.editorFocused = false;
-      this.htmlConfirm = null;
       this.tableViewport = null;
       this.preparedMarkdown = this.markdownNext = null;
       this.markdownSearch = null;

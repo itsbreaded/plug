@@ -259,7 +259,6 @@ export default function create(plugBindings) {
       if (this.access || !this.isVisible() || this.selected !== document || this.sourceOnly || document.on)
         return;
       const scope = { root: this.root, on: document.on };
-      this.htmlConfirm = null;
       cx.spawn(() => openWorkingExternal(document.path, scope, action));
       cx.notify();
     }
@@ -531,8 +530,6 @@ export default function create(plugBindings) {
         );
       const htmlDocument = document.external === 'html';
       const htmlControls = canHandOff && htmlDocument;
-      const htmlConfirm =
-        htmlDocument && this.htmlConfirm?.document === document && this.htmlConfirm.root === this.root;
       const sizeButton = (id, label, delta) =>
         button(
           id,
@@ -583,13 +580,10 @@ export default function create(plugBindings) {
               }),
             })]
           : []),
-        ...(htmlControls && !htmlConfirm
+        ...(htmlControls
           ? [
-              button('file-html-open', 'Open in browser', palette, (_e, cx) => {
-                if (this.selected !== document || this.access || this.sourceOnly) return;
-                this.htmlConfirm = { document, root: this.root };
-                cx.notify();
-              }),
+              button('file-html-open', 'Open in browser', palette, (_e, cx) =>
+                this.openExternally(document, 'browser', cx), false, 'Open the saved HTML file in the system browser'),
             ]
           : []),
       ];
@@ -635,41 +629,10 @@ export default function create(plugBindings) {
             style: { display: 'flex', flexDirection: 'column', flex: '1 1 0%', minHeight: 0, minWidth: 0 },
           },
           placeActions ? null : actions,
-          htmlConfirm
-            ? UI.h(
-                'div',
-                {
-                  style: {
-                    display: 'flex',
-                    flexDirection: 'column',
-                    paddingInline: 7,
-                    paddingBlock: 4,
-                    gap: 4,
-                    flex: 'none',
-                  },
-                },
-                UI.h('div', {}, 'Open the saved HTML file? It may run scripts in your browser.'),
-                UI.h(
-                  'div',
-                  { style: { display: 'flex', gap: 4 } },
-                  button('file-html-confirm', 'Confirm open', palette, (_e, cx) => {
-                    if (this.htmlConfirm?.document === document && this.htmlConfirm.root === this.root) {
-                      this.htmlConfirm = null;
-                      this.openExternally(document, 'browser', cx);
-                    }
-                  }),
-                  button('file-html-cancel', 'Cancel', palette, (_e, cx) => {
-                    this.htmlConfirm = null;
-                    cx.notify();
-                  }),
-                ),
-              )
-            : null,
           document.conflict ? this.conflictControls(document, palette) : null,
           !document.conflict && !!(document.saveError || document.error)
             ? message(document.saveError || document.error, palette)
             : null,
-          !!this.browserStatus ? message(this.browserStatus, palette) : null,
           document.truncated
             ? message('Read-only: this file is too large to edit here (only part is shown)', palette)
             : null,

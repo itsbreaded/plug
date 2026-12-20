@@ -388,23 +388,15 @@ export default function create(plugBindings) {
                       (file.status ?? '') !== 'D'
                       ? button(
                           'diff-html-open',
-                          this.htmlConfirm ? 'Confirm open' : 'Open in browser',
+                          'Open in browser',
                           palette,
                           (_e, cx) => {
-                            if (!this.htmlConfirm) {
-                              this.htmlConfirm = true;
-                              cx.notify();
-                              return;
-                            }
-                            this.htmlConfirm = false;
+                            if (this.request !== request || !this.isVisible()) return;
                             const path = joinPath(request.context.root, working);
                             cx.spawn(() => openWorkingExternal(path, request.context, 'browser'));
-                            cx.notify();
                           },
-                          this.htmlConfirm,
-                          this.htmlConfirm
-                            ? 'Open untrusted repository HTML?'
-                            : 'Open the working HTML file in the system browser',
+                          false,
+                          'Open the working HTML file in the system browser',
                         )
                       : null,
                     kind === 'svg' ? this.svgButton(palette) : null,

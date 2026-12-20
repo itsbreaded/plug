@@ -178,6 +178,20 @@ try {
   await wait('window.released.length > 0');
   await ev('URL.revokeObjectURL = window.realRevoke');
   console.log('PASS images');
+  // Record the system launch request without opening a real browser on the desktop.
+  await ev(`{
+    const host = window.__plug.kernel.plugins.get('files-git').ctx.host;
+    const run = host.run;
+    window.browserRequests = [];
+    host.run = async (file, args, ...rest) => {
+      if ((file === 'powershell' && args.at(-1).includes('Invoke-Item')) ||
+          (file === 'sh' && args.includes('open-working-file') && args.includes('html'))) {
+        window.browserRequests.push(args);
+        return { code: 0, stdout: '', stderr: '' };
+      }
+      return run(file, args, ...rest);
+    };
+  }`);
   await open('index.html');
   const frame = el('iframe[sandbox]');
   await wait(frame + '?.srcdoc.includes("Preview")');
@@ -189,6 +203,8 @@ try {
   await wait('window.observedHtml?.text === "Preview"');
   assert.deepEqual(await ev('window.observedHtml'), { text: 'Preview', color: 'rgb(1, 2, 3)',
     scroll: 0, highlight: 'yellow', count: 1, asset: 'Working', isolated: true });
+  await click(id('file-html-open'));
+  await wait('window.browserRequests.length === 1');
   await capture('html');
   await ev(`{
     const open = window.open.bind(window);
@@ -215,6 +231,11 @@ try {
   await sleep(500);
   assert.equal(await ev('!!' + frame), false);
   await click(id('explorer-diff-changes'));
+  await click(id('diff-html-open'));
+  await wait('window.browserRequests.length === 2');
+  const launches = await ev('window.browserRequests');
+  for (const args of launches) assert.ok(args.join(' ').includes(join(run.workDir, 'index.html')));
+  console.log('PASS one-click browser requests from editor and diff');
   await click(id('preview-Base'));
   await wait('window.observedHtml?.text === "Index" && window.observedHtml.asset === "Index"');
   await click(id('preview-Target'));

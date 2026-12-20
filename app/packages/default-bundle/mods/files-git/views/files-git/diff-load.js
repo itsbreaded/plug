@@ -104,7 +104,6 @@ const diffLoadMethods = {
       for (const viewport of this.imageViewports) viewport.setActual(false);
       this.svgPreview = false;
 
-      this.htmlConfirm = false;
       this.result = null;
       this.error = null;
 
