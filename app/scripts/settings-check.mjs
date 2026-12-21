@@ -389,6 +389,10 @@ try {
     await ev("keyRow('"+id+"').querySelector('"+button+"').click()");
     await wait("!!$('.plug-record') && document.activeElement === $('.plug-record')");
   };
+  for (const action of ['scroll_top', 'scroll_bottom', 'input_start', 'input_end']) {
+    const id = 'terminal.' + action;
+    assert.equal(await ev(`keyRow("${id}")?.closest('section')?.querySelector('h3')?.textContent`), 'Terminal', id);
+  }
   await start('terminal.copy_when_selected');
   await ev("$('.plug-key-edit .danger').click()");
   await wait("!api.getState().keys.terminal['ctrl-c'] && !$('.plug-record')");
