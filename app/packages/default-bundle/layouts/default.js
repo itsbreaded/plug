@@ -1065,6 +1065,7 @@ export default function createLayout(api) {
     'terminal.scroll_bottom': 'Scroll to bottom',
     'terminal.input_start': 'Move to beginning of input',
     'terminal.input_end': 'Move to end of input',
+    'terminal.delete_word_forward': 'Delete word forward',
     'terminal.reattach': 'Fresh reattach',
   };
   const actionLabel = (action) => {

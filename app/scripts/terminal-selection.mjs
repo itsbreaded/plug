@@ -51,6 +51,7 @@ const KEY = {
   A: { key: 'A', code: 'KeyA', vk: 65 },
   a: { key: 'a', code: 'KeyA', vk: 65 },
   Insert: { key: 'Insert', code: 'Insert', vk: 45 },
+  Delete: { key: 'Delete', code: 'Delete', vk: 46 },
   Home: { key: 'Home', code: 'Home', vk: 36 },
   End: { key: 'End', code: 'End', vk: 35 },
   Escape: { key: 'Escape', code: 'Escape', vk: 27 },
@@ -410,6 +411,7 @@ async function main() {
       await cdp.waitFor(`${fixture}.getState().joinedText.includes('INPUT 1b5b313b3548')`,
         { label: 'fullscreen Ctrl+Home reaches the child', timeoutMs: 2000 });
       for (const [key, modifiers, hex] of [
+        [KEY.Delete, MOD.ctrl, '1b64'],
         [KEY.End, MOD.ctrl, '1b5b313b3546'],
         [KEY.Home, MOD.ctrl | MOD.shift, '1b5b48'],
         [KEY.End, MOD.ctrl | MOD.shift, '1b5b46'],
@@ -418,7 +420,11 @@ async function main() {
         await cdp.waitFor(`${fixture}.getState().joinedText.includes('INPUT ${hex}')`,
           { label: `fullscreen ${key.key} with modifiers ${modifiers}`, timeoutMs: 2000 });
       }
-      console.log('PASS terminal first key and focus handoff');
+      await bind({ 'ctrl-delete': '', 'ctrl-y': 'terminal.delete_word_forward' });
+      await receive(KEY.Delete, MOD.ctrl, '1b5b333b357e');
+      await receive(KEY.y, MOD.ctrl, '1b64');
+      await bind({});
+      console.log('PASS terminal first key, focus handoff and remapped forward deletion');
       return;
     }
 

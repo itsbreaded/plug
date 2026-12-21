@@ -183,8 +183,14 @@ async function checkInputEdges(name, wrapped = false) {
     }
     await host.cdp.screenshot(join(run.screensDir, name + '-input-' + width + '.png'));
   }
-  await host.cdp.send('Emulation.clearDeviceMetricsOverride');
   assert.match(await ev(text), /YXFirst\s+Middle\s+LastXY/);
+  await paste(' remove tail');
+  await wait(text + ".includes('LastXY remove tail')");
+  await send('\x1b[D'.repeat('remove tail'.length));
+  await host.cdp.key('Delete', 'Delete', 46, { modifiers: 2 });
+  await wait(text + ".includes('LastXY  tail')", name + ' Ctrl+Delete removes only the next word');
+  await host.cdp.screenshot(join(run.screensDir, name + '-delete-word.png'));
+  await host.cdp.send('Emulation.clearDeviceMetricsOverride');
   console.log('PASS multiline input', name);
 }
 

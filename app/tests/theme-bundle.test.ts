@@ -151,6 +151,7 @@ describe('bundled default bundle', () => {
     expect(keys.terminal['ctrl-insert']).toBe('terminal.copy');
     expect(keys.terminal['ctrl-home']).toBe('terminal.scroll_top');
     expect(keys.terminal['ctrl-end']).toBe('terminal.scroll_bottom');
+    expect(keys.terminal['ctrl-delete']).toBe('terminal.delete_word_forward');
     expect(keys.terminal['ctrl-shift-home']).toBe('terminal.input_start');
     expect(keys.terminal['ctrl-shift-end']).toBe('terminal.input_end');
     expect(keys.terminal['ctrl-shift-a']).toBe('terminal.select_all');

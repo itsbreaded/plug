@@ -3099,6 +3099,11 @@ export class Kernel {
           if (activeAddress) this.manager.scrollToEdge(activeAddress, name === 'terminal.scroll_top' ? 'top' : 'bottom');
           break;
         }
+        case 'terminal.delete_word_forward': {
+          // Let the line editor apply its own word boundaries with Meta+D.
+          if (activeAddress) this.manager.restoreInputAndHandleKey(activeAddress, '\x1bd');
+          break;
+        }
         case 'terminal.input_start':
         case 'terminal.input_end': {
           if (!activeAddress) return;

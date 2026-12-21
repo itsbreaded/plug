@@ -61,6 +61,7 @@
     "ctrl-end": "terminal.scroll_bottom",
     "ctrl-shift-home": "terminal.input_start",
     "ctrl-shift-end": "terminal.input_end",
+    "ctrl-delete": "terminal.delete_word_forward",
     "ctrl-shift-a": "terminal.select_all",
     "ctrl-shift-v": "terminal.paste",
     "ctrl-v": "terminal.paste_image",

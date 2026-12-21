@@ -389,7 +389,7 @@ try {
     await ev("keyRow('"+id+"').querySelector('"+button+"').click()");
     await wait("!!$('.plug-record') && document.activeElement === $('.plug-record')");
   };
-  for (const action of ['scroll_top', 'scroll_bottom', 'input_start', 'input_end']) {
+  for (const action of ['scroll_top', 'scroll_bottom', 'input_start', 'input_end', 'delete_word_forward']) {
     const id = 'terminal.' + action;
     assert.equal(await ev(`keyRow("${id}")?.closest('section')?.querySelector('h3')?.textContent`), 'Terminal', id);
   }
