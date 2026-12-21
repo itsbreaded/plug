@@ -892,6 +892,18 @@ async function bootstrap(): Promise<void> {
       else child.hide();
       return { ok: true, visible: child.isVisible() && !child.isMinimized() };
     });
+    let dragOrigin: Electron.Point | undefined;
+    ipcMain.on('plug:window:drag', (event, dx: number, dy: number, start: boolean) => {
+      const win = mainWindow;
+      if (!win || win.isDestroyed() || event.sender !== win.webContents || win.isFullScreen()) return;
+      if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+      // Use one native origin throughout. Renderer screenX can include a resize border.
+      if (start || !dragOrigin) {
+        dragOrigin = win.getBounds();
+        if (win.isMaximized()) win.unmaximize();
+      }
+      win.setPosition(dragOrigin.x + Math.round(dx), dragOrigin.y + Math.round(dy));
+    });
     ipcMain.handle('plug:window:minimize', (_, frame?: string) => {
       const target = windowForFrame(frame);
       target?.minimize();

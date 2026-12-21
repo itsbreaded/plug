@@ -2057,6 +2057,41 @@ export default function createLayout(api) {
     const spaces = H.listSpaces(world);
     const view = React.useSyncExternalStore(subscribeView, () => agentView);
     const panelsRef = useRef(null);
+    const windowPress = useRef(null);
+    const windowDrag = {
+      onPointerDownCapture(event) {
+        if (!event.isPrimary || event.button !== 0) return;
+        windowPress.current = null;
+        const button = event.target.closest('button');
+        if (collapsed && button !== event.currentTarget.firstElementChild) return;
+        // Capture on the button so a stationary release keeps its native click.
+        (button || event.currentTarget).setPointerCapture(event.pointerId);
+        windowPress.current = {
+          id: event.pointerId, x: event.screenX, y: event.screenY,
+          moved: false,
+        };
+      },
+      onPointerMove(event) {
+        const press = windowPress.current;
+        if (press?.id !== event.pointerId || !(event.buttons & 1)) return;
+        const dx = event.screenX - press.x;
+        const dy = event.screenY - press.y;
+        if (!press.moved && Math.hypot(dx, dy) < 5) return;
+        api.bridge.windowDrag(dx, dy, !press.moved);
+        press.moved = true;
+      },
+      onLostPointerCapture(event) {
+        const press = windowPress.current;
+        if (press?.id === event.pointerId) press.id = null;
+      },
+      onClickCapture(event) {
+        if (event.detail && windowPress.current?.moved) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        windowPress.current = null;
+      },
+    };
     const panelDrag = useRef(null);
     React.useLayoutEffect(() => () => panelDrag.current?.(), [collapsed]);
     usePanelScroll(panelsRef, !collapsed && world.connected && world.docs.length > 0);
@@ -2172,7 +2207,7 @@ export default function createLayout(api) {
 
     if (collapsed) {
       return html`<div className="plug-sidebar-content">
-        <div className="plug-rail">
+        <div className="plug-rail" ...${windowDrag}>
           <${Button} icon variant="ghost" className="plug-icon-btn" title=${shortcutHint('Search or run', 'app.palette')} onClick=${() => api.openOverlay('palette')}><${Icon} name="search" size=${15} /><//>
           <${UpdateButton} status=${appUpdate} />
           ${searchButton}
@@ -2268,10 +2303,10 @@ export default function createLayout(api) {
       if (pinWrites.current.get(row.address)?.promise === promise) pinWrites.current.delete(row.address);
     };
     return html`<div className="plug-sidebar-content">
-      <div className="plug-sidebar-top">
+      <div className="plug-sidebar-top" ...${windowDrag}>
         <div className="plug-search-bar">
           <button type="button" className="plug-search-trigger" aria-expanded=${paletteOpen} title=${shortcutHint('Search', 'app.palette')} onClick=${() => api.openOverlay('palette')}>
-            <img className="plug-search-logo" src="./icon.png" alt="" />
+            <img className="plug-search-logo" src="./icon.png" alt="" draggable=${false} />
             <span>Search</span>
           </button>
           <${UpdateButton} status=${appUpdate} />

@@ -17,6 +17,40 @@ try {
   type, x, y:180, button:'left', buttons:type==='mouseReleased'?0:1, clickCount:1,
  });
  const width=()=>ev('sb.getBoundingClientRect().width');
+ async function headerGesture(selector, dx, opens, cancel=false) {
+  const [x,y,left,top]=await ev(`(() => {
+    const r=sb.querySelector('${selector}').getBoundingClientRect();
+    return [Math.round(r.x+r.width/2), Math.round(r.y+r.height/2), screenX, screenY];
+  })()`);
+  const send=(type,offset)=>cdp.send('Input.dispatchMouseEvent',{
+   type,x:x+offset,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,
+  });
+  if(cancel) await ev(`sb.querySelector('${selector}').addEventListener('gotpointercapture',
+    e=>e.currentTarget.releasePointerCapture(e.pointerId),{once:true}); true`);
+  await send('mousePressed',0);
+  if(cancel) await send('mouseMoved',1);
+  if(dx) await send('mouseMoved',dx);
+  // Electron's offscreen renderer always reports (0,0).
+  if(!opens && !cancel && run.env.PLUG_BACKGROUND_TEST!=='1')
+   await cdp.waitFor(`Math.abs(screenX-(${left+dx}))<=1 && screenY===${top}`);
+  await send('mouseReleased',opens||cancel?dx:0);
+  if(cancel) assert.deepEqual(await ev('[screenX,screenY]'),[left,top]);
+  if(opens==='tool'){
+   await cdp.waitFor(`sb.querySelector('${selector}').getAttribute('aria-pressed')==='true'`);
+   await send('mousePressed',0);
+   await send('mouseReleased',0);
+   await cdp.waitFor(`sb.querySelector('${selector}').getAttribute('aria-pressed')==='false'`);
+   return;
+  }
+  if(opens){
+   await cdp.waitFor(`!!document.querySelector('${opens}')`);
+   assert.deepEqual(await ev('[screenX,screenY]'),[left,top]);
+   await cdp.key('Escape','Escape',27);
+   await cdp.waitFor(`!document.querySelector('${opens}')`);
+  }
+  assert.equal(await ev('window.__plug.kernel.getApi().getState().overlay'),null);
+  assert.equal(await ev('!!sb.querySelector(".plug-search-bar [aria-pressed=true]")'),false);
+ }
  async function drag(target){
   const x=await width();
   // Press just inside the sidebar edge, within the resize handle.
@@ -28,18 +62,31 @@ try {
  for (const win of [1400,940]) {
   await ev(`window.plugTest.setWindowSize(${win},800)`);
   await cdp.waitFor(`innerWidth===${win}`);
-  assert.deepEqual(await ev('[...document.querySelectorAll(".plug-search-bar button")].map(button => button.title.split(" (")[0])'), ['Search', 'Files & Git', 'Settings']);
+  assert.deepEqual(await ev('[...document.querySelectorAll(".plug-search-bar button")].map(button => button.title.split(" (")[0])'), ['Search', 'Scheduler', 'Files & Git', 'Settings']);
   assert.ok(await ev(`(() => {
     const bar = getComputedStyle(sb.querySelector('.plug-search-bar'));
     const bounds = sb.querySelector('.plug-search-bar').getBoundingClientRect();
     return bounds.width === sb.clientWidth && bar.borderRadius === '0px' && bar.borderTopWidth === '0px' &&
       bar.borderLeftColor === 'rgba(0, 0, 0, 0)' && bar.opacity === '1' && bar.backgroundColor === 'rgba(0, 0, 0, 0)';
   })()`));
+  await headerGesture('.plug-search-logo',10);
+  await headerGesture('.plug-search-trigger',-10);
+  for(const [tool,dx] of [['Scheduler',10],['Files & Git',-10]]){
+   const selector=`.plug-search-bar button[aria-label="${tool}"]`;
+   await headerGesture(selector,dx);
+   await headerGesture(selector,0,'tool');
+  }
+  await headerGesture('.plug-search-bar button:last-child',10);
+  await headerGesture('.plug-search-trigger',2,'.plug-palette-input');
+  await headerGesture('.plug-search-trigger',350,null,true);
+  await headerGesture('.plug-search-bar button:last-child',0,'.plug-settings-tab');
   await drag(95);
   await cdp.waitFor('sb.classList.contains("collapsed") && sb.getBoundingClientRect().width===44');
   assert.ok((await ev('transitions.pop()')) > 44);
   await cdp.screenshot(join(resultsDir,`sidebar-drag-collapsed-${win}.png`));
-  assert.deepEqual(await ev('[...document.querySelectorAll(".plug-rail button")].map(button => button.title.split(" (")[0])'), ['Search or run', 'Files & Git', 'Settings']);
+  assert.deepEqual(await ev('[...document.querySelectorAll(".plug-rail button")].map(button => button.title.split(" (")[0])'), ['Search or run', 'Scheduler', 'Files & Git', 'Settings']);
+  await headerGesture('.plug-rail button',-10);
+  await headerGesture('.plug-rail button',0,'.plug-palette-input');
   await drag(145);
   await cdp.waitFor('!sb.classList.contains("collapsed") && sb.getBoundingClientRect().width===190');
   const tween=await ev('transitions.pop()');

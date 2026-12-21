@@ -349,3 +349,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-343 | 2026-12-20 | Supersede the missed-run default in D-317. Enable [one catch-up after downtime](README.md#authoring-and-schedule-semantics) by default. Keep Skip available per job. | Owner |
 | D-344 | 2026-12-20 | Put [interactive Scheduler sessions](README.md#runs-and-herdr) in a dedicated Scheduler Space with one tab per run. Do not steal focus. | Owner |
 | D-345 | 2026-12-20 | Use [feature names](experience.md#bundled-ui-style-guide) instead of unnecessary Herdr branding. Call the interactive Scheduler option **Persistent terminal**. | Owner |
+| D-346 | 2026-12-21 | Keep clicks on [Search and its buttons](README.md#07-default-experience) and move the window on a deliberate drag anywhere in that row. | Owner |

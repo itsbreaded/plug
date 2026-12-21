@@ -97,6 +97,7 @@ const api: PlugBridge = {
   setWindowVisible: (frame, visible) => ipcRenderer.invoke('plug:window:set-visible', frame, visible),
   onWindowVisible: (frame, callback) => subscribe<boolean>('plug:window:visible:' + frame, callback),
   onWindowSize: (frame, callback) => subscribe('plug:window:size:' + frame, callback),
+  windowDrag: (dx, dy, start) => ipcRenderer.send('plug:window:drag', dx, dy, start),
   windowMinimize: (frame) => ipcRenderer.invoke('plug:window:minimize', frame) as Promise<{ ok: boolean }>,
   windowToggleMaximize: (frame) =>
     ipcRenderer.invoke('plug:window:toggle-maximize', frame) as Promise<{ ok: boolean; maximized: boolean }>,
