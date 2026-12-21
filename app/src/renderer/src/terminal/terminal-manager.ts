@@ -1339,6 +1339,12 @@ export class TerminalManager {
         }
         if (record.disposed || record.streamMeta !== stream) return;
         record.paintedStream = stream;
+        // Preserve remote transcripts, but let fullscreen programs redraw for
+        // this pane. The alternate-screen switch can arrive late in replay.
+        if (record.startupFit && record.surface.usingAlternateScreen()) {
+          record.startupFit = null;
+          this.scheduleFit(record);
+        }
         this.outputWritten(record);
         this.scheduleScrollRestore(record);
         try {
