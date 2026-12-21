@@ -21,13 +21,15 @@ afterEach(() => {
   for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true });
 });
 
-it('retires the window border preference without dropping custom settings', () => {
+it('keeps the OS border independent of the retired theme preference and custom settings', () => {
   const home = temporaryHome();
   const file = path.join(home, 'settings.json');
-  fs.writeFileSync(file, JSON.stringify({ themeWindowBorder: true, customKey: 42 }));
+  fs.writeFileSync(file, JSON.stringify({ themeWindowBorder: false, customKey: 42 }));
   const storage = new AppStorage({ appHome: home, bundledDir: path.join(home, 'bundle') });
   expect(storage.getSettings()).not.toHaveProperty('themeWindowBorder');
-  storage.setSettings({ themeWindowBorder: true });
+  expect(storage.getSettings().windowBorder).toBe(true);
+  storage.setSettings({ themeWindowBorder: true, windowBorder: false });
+  expect(storage.getSettings().windowBorder).toBe(false);
   const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
   expect(saved).not.toHaveProperty('themeWindowBorder');
   expect(saved.customKey).toBe(42);

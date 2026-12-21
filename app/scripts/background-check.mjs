@@ -371,6 +371,11 @@ try {
   }
   await gallery.evaluate("document.querySelector('#plug-span-detached').click()");
   await gallery.waitFor("api.getState().settings.spanDetachedWindows===true");
+  if (process.platform === 'win32') {
+    assert.equal(await gallery.evaluate("document.querySelector('#plug-window-border').checked"), true);
+    await gallery.evaluate("document.querySelector('#plug-window-border').click()");
+    await gallery.waitFor("api.getState().settings.windowBorder===false");
+  }
   const last = await gallery.evaluate('api.getState().settings.terminalBackgrounds.all');
   await host.close();
   host = await launchApp(run, options);
@@ -379,8 +384,12 @@ try {
   await host.cdp.evaluate("__plug.kernel.getApi().openOverlay('settings:appearance')");
   await host.cdp.waitFor("document.querySelector('.plug-wallpaper[aria-pressed=true]')?.title==='Abyss'");
   const split = host.cdp;
-  assert.equal(await split.evaluate("document.querySelector('#plug-window-border')"), null);
-  if (process.platform === 'win32') assert.deepEqual(await split.evaluate('plugTest.windowAccents()'), [false]);
+  if (process.platform === 'win32') {
+    assert.equal(await split.evaluate("document.querySelector('#plug-window-border').checked"), false);
+    assert.deepEqual(await split.evaluate('plugTest.windowAccents()'), [false]);
+    await split.evaluate("document.querySelector('#plug-window-border').click()");
+    await split.waitFor("__plug.kernel.getState().settings.windowBorder===true");
+  } else assert.equal(await split.evaluate("document.querySelector('#plug-window-border')"), null);
   const changePlacement = placement => split.evaluate(`document.querySelector('#plug-image-placement input[value=${placement}]').click()`);
   assert.equal(last.fit,'app');
   assert.equal(await split.evaluate("document.querySelector('#plug-span-detached').checked"),true);

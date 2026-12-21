@@ -179,12 +179,20 @@ try {
   await wait("document.activeElement===f('branch-toggle')");
   await wait("f('workspace-detach').querySelector('[data-panel-icon=detach]')");
   await click('workspace-detach');
+  // Electron may report a resolved OS color, depending on Windows preferences.
+  const systemAccent = (await ev('plugTest.windowAccents()'))[0];
   const checkBorders = async () => {
-    if (process.platform === 'win32') assert.deepEqual(await ev('plugTest.windowAccents()'), [false, false]);
+    if (process.platform === 'win32') assert.deepEqual(await ev('plugTest.windowAccents()'), [systemAccent, systemAccent]);
   };
   const guestFilter = "guest?.document.querySelector('[aria-label=\"Filter rows\"]')";
   await wait('window.guest && ' + guestFilter);
-  await checkBorders();
+  if (process.platform === 'win32') {
+    await checkBorders();
+    await ev('api.setSettings({windowBorder:false})');
+    assert.deepEqual(await ev('plugTest.windowAccents()'), [false, false]);
+    await ev('api.setSettings({windowBorder:true})');
+    await checkBorders();
+  }
   await checkHeaders('guest.document');
   const pages = await (await fetch('http://127.0.0.1:' + host.cdpPort + '/json/list')).json();
   child = new Cdp(pages.find(p => p.type === 'page' && p.url === 'about:blank').webSocketDebuggerUrl);

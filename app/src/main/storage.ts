@@ -9,6 +9,7 @@ import type { KeyMap, LocalView, Settings } from '@plug/sdk';
 const DEFAULT_SETTINGS: Settings = {
   layout: 'default',
   theme: 'dark',
+  windowBorder: true,
   themeHue: {},
   terminalFontSize: 14,
   terminalFontFamily: '"Cascadia Mono", "Consolas", "Courier New", monospace',

@@ -1,5 +1,5 @@
 import { installAuthoring, modGuide } from './authoring';
-import { borderOptions, suppressWindowBorder } from './window-border';
+import { borderOptions, initWindowBorder, setWindowBorder } from './window-border';
 import { desktopSuppressed } from './notification-state';
 import { allowsNotification, popupBounds } from '../shared/notification-preferences';
 import { unixCoreSocket } from './unix-core';
@@ -598,7 +598,7 @@ async function bootstrap(): Promise<void> {
         persistWindowState();
       }, 150);
     };
-    suppressWindowBorder(mainWindow);
+    initWindowBorder(mainWindow, storage.getSettings().windowBorder !== false);
     mainWindow.once('ready-to-show', () => {
       windowStateReady = true;
       if (placement.maximized) mainWindow?.maximize();
@@ -646,7 +646,7 @@ async function bootstrap(): Promise<void> {
         child.once('closed', () => { if (popup === child) popup = null; });
         return;
       }
-      suppressWindowBorder(child);
+      initWindowBorder(child, storage.getSettings().windowBorder !== false);
       const file = panelFile(frameName);
       if (file) {
         let pending: NodeJS.Timeout | undefined;
@@ -967,6 +967,10 @@ async function bootstrap(): Promise<void> {
       if (!patch || typeof patch !== 'object' || Array.isArray(patch))
         throw new TypeError('settings patch must be an object');
       const next = storage.setSettings(patch as Record<string, unknown>);
+      if (Object.hasOwn(patch, 'windowBorder')) {
+        if (mainWindow) setWindowBorder(mainWindow, next.windowBorder !== false);
+        for (const child of ownedWindows.values()) setWindowBorder(child, next.windowBorder !== false);
+      }
       logs('settings', 'set', { keys: Object.keys(patch as Record<string, unknown>) });
       return { settings: next, revision: ++settingsRevision };
     });

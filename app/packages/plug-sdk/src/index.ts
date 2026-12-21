@@ -208,6 +208,7 @@ export interface ThemeAdjustments {
 }
 
 export interface Settings {
+  windowBorder?: boolean;
   themeAdjustments?: Record<string, ThemeAdjustments>;
   notifications: NotificationPreferences;
   layout: string;

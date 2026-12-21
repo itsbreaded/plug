@@ -3714,6 +3714,9 @@ export default function createLayout(api) {
       ...notificationEvents.map(([event, label, keywords]) => setting('notifications', label, 'Choose in-app and desktop alerts and preview sound',
         [keywords, 'sound tone preview', ...api.notificationSounds].join(' '), '#plug-sound-' + CSS.escape(event))),
       setting('appearance', 'Zoom', 'Change interface zoom', 'scale interface size appearance', '.plug-appearance-zoom'),
+      ...(info?.platform === 'win32' ? [
+        setting('appearance', 'Window border', 'Show the Windows border on main and detached windows', 'app outline frame', '#plug-window-border'),
+      ] : []),
       setting('appearance', 'Follow theme', 'Use the selected theme without artwork', 'plain', '#plug-background-kind input[value=plain]'),
       setting('appearance', 'Background', 'Choose a gradient or image for the app or terminal panes', 'terminal background default plain wallpaper opacity', '#plug-background-kind input:checked'),
       setting('appearance', 'Image placement', 'Choose Image to span the app, span panes or fill each pane', 'span app detached windows span panes each pane cover contain stretch tile fit wallpaper', '#plug-image-placement input:checked, #plug-background-kind input[value=image]:not(:checked)'),
@@ -3973,6 +3976,11 @@ export default function createLayout(api) {
               <section>
                 <h3>General</h3>
                 <div className="plug-appearance-group">
+                  ${info?.platform === 'win32' && html`<${SettingsRow}>
+                    Window border
+                    <input id="plug-window-border" type="checkbox" checked=${settings.windowBorder !== false}
+                      onChange=${e => void api.setSettings({ windowBorder: e.currentTarget.checked })} />
+                  <//>`}
                   <div className="plug-appearance-row">
                     Interface zoom
                     <div className="plug-appearance-zoom">
