@@ -12,6 +12,7 @@ import { replyClaude, replyCodex } from './lib-model-response.mjs';
 const executables = { codex: process.env.PLUG_TEST_CODEX_EXE, claude: process.env.PLUG_TEST_CLAUDE_EXE };
 for (const [name, exe] of Object.entries(executables))
   assert.ok(exe && fs.existsSync(exe), 'Set PLUG_TEST_' + name.toUpperCase() + '_EXE');
+const inputEdges = process.argv.includes('--input-edges');
 const portable = join(appDir, 'dist', 'Plug-win32-x64');
 const run = prepareRun({ prefix: 'plug-status' });
 console.log(run.runId);
@@ -154,6 +155,36 @@ function verify(pane, state) {
   assert.equal(api('integration.list', { machine }).find(row => row.harness === name).liveReports, pane.wrapped ? 2 : 1);
 }
 
+async function checkInputEdges(name) {
+  const { terminal } = launch(null, name, false);
+  const address = JSON.stringify(terminal);
+  await wait(`k.getActiveAddress() === ${address} && statusOf(${address}) === 'idle'`);
+  const surface = `k.manager.records.get(${address}).surface`;
+  const text = surface + '.getState().joinedText';
+  const send = value => ev(`window.plug.sendInput(${address}, ${JSON.stringify([...Buffer.from(value)])})`);
+  const paste = value => send('\x1b[200~' + value + '\x1b[201~');
+  await ev(surface + '.focus();true');
+  for (const line of ['First', 'Middle', 'Last']) {
+    if (line !== 'First') await send('\x1b\r');
+    await paste(line);
+    await wait(`${text}.includes('${line}')`);
+  }
+  for (const [width, marker] of [[1280, 'X'], [680, 'Y']]) {
+    await host.cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    for (const [key, vk, result] of [['Home', 36, marker === 'X' ? 'XFirst' : 'YXFirst'],
+      ['End', 35, marker === 'X' ? 'LastX' : 'LastXY']]) {
+      await host.cdp.key(key, key, vk, { modifiers: 10 });
+      await paste(marker);
+      await wait(`${text}.includes('${result}')`, name + ' ' + result);
+    }
+    await host.cdp.screenshot(join(run.screensDir, name + '-input-' + width + '.png'));
+  }
+  await host.cdp.send('Emulation.clearDeviceMetricsOverride');
+  assert.match(await ev(text), /YXFirst\s+Middle\s+LastXY/);
+  console.log('PASS multiline input', name);
+}
+
 async function turn(name, wrapped) {
   const panes = [launch(null, name, wrapped)];
   if (target) {
@@ -225,7 +256,7 @@ try {
     execFileSync(exe, ['--version'], { env: run.env, windowsHide: true, cwd: run.workDir, encoding: 'utf8', timeout: 10000 }).trim()));
   core = await startIsolatedCore(run);
   if (target) await setupPeer(model.address().port);
-  host = await launchApp(run, { packaged: join(portable, 'Plug.exe'), windowState: join(run.runDir, 'window.json') });
+  host = await launchApp(run, { packaged: inputEdges ? undefined : join(portable, 'Plug.exe'), windowState: join(run.runDir, 'window.json') });
   await wait('!!window.__plug?.kernel && !!document.querySelector(".plug-shell")');
   await ev("window.k=__plug.kernel; window.q=s=>document.querySelector(s);window.world=()=>k.getState().world;" +
     "window.inGroup=(a,s)=>Array.from(document.querySelectorAll('.plug-agent-section')).some(section=>" +
@@ -235,7 +266,9 @@ try {
   const discovery = join(run.appHome, 'automation-v1.json');
   for (let i = 0; i < 100 && !fs.existsSync(discovery); i++) await sleep(100);
   assert.ok(fs.existsSync(discovery), 'The isolated CLI endpoint was never published');
-  for (const wrapped of [false, true]) for (const name of ['codex', 'claude']) await turn(name, wrapped);
+  if (inputEdges) {
+    for (const name of ['codex', 'claude']) await checkInputEdges(name);
+  } else for (const wrapped of [false, true]) for (const name of ['codex', 'claude']) await turn(name, wrapped);
 } finally {
   for (const release of pending.values()) release.resolve();
   tunnel?.stdin.end();

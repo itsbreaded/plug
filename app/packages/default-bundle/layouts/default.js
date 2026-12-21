@@ -4778,6 +4778,18 @@ export default function createLayout(api) {
     </div></${PluginMenu.Provider}></${AgentActivity.Provider}></${HelperPlacement.Provider}>`;
   }
 
+  DefaultLayout.inputBoundary = (address, key) => {
+    const terminal = H.terminalForAddress(api.getState().world, address);
+    const foreground = terminal?.raw?.foreground?.name;
+    const app = terminal?.status?.app;
+    const start = key === 'Home';
+    // Bound each gesture to one write. Codex crosses one hard newline per
+    // Ctrl+A/E at a line edge. Claude needs a word motion across the break.
+    if (app === 'codex' && (!foreground || basename(foreground) === 'codex'))
+      return (start ? '\x01' : '\x05').repeat(256);
+    if (app === 'claude-code' && (!foreground || basename(foreground) === 'claude'))
+      return (start ? '\x01\x1bb' : '\x05\x1bf').repeat(256) + (start ? '\x01' : '\x05');
+  };
   DefaultLayout.paneInput = (target, rightClick) => {
     const world = api.getState().world;
     const key = inputKey(world, H.terminalForAddress(world, target.terminal), target.paneId);

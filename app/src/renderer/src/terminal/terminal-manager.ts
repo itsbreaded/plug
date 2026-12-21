@@ -1542,7 +1542,7 @@ export class TerminalManager {
     return this.hasActiveGesture() ? null : this.focusOwner;
   }
 
-  restoreInputAndHandleKey(address: string, event: KeyboardEvent): boolean {
+  restoreInputAndHandleKey(address: string, event: KeyboardEvent | string): boolean {
     const record = this.records.get(address);
     if (!record || record.disposed || this.hasActiveGesture()) return false;
     if (!record.container?.isConnected || !record.initialized) return false;

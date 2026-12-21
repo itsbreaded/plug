@@ -2180,13 +2180,14 @@ export class GhosttySurface {
   }
 
   /** Focus the input and let WTerm process one keyboard event (first key after a blurred selection). */
-  focusAndHandleKeyDown(event: KeyboardEvent): boolean {
+  focusAndHandleKeyDown(event: KeyboardEvent | string): boolean {
     if (this.disposed || !this.initialized || !this.wt) return false;
     this.focus();
     const input = internalWTerm(this.wt).input;
     if (typeof input?.handleKeyDown !== 'function') return false;
     try {
-      input.handleKeyDown(event);
+      if (typeof event === 'string') internalWTerm(this.wt)._deliverInput!(event);
+      else input.handleKeyDown(event);
       return true;
     } catch {
       return false;

@@ -85,6 +85,7 @@ export interface LayoutState {
 }
 
 type LayoutAutomation = {
+  inputBoundary?: (address: string, key: 'Home' | 'End') => string | undefined;
   workspacePane?: WorkspacePane;
   paneInput?: (target: Target, rightClick: string) => boolean;
   agentView?: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => unknown;
@@ -3102,7 +3103,11 @@ export class Kernel {
         case 'terminal.input_end': {
           if (!activeAddress) return;
           const key = name === 'terminal.input_start' ? 'Home' : 'End';
-          this.manager.restoreInputAndHandleKey(activeAddress, new KeyboardEvent('keydown', { key, code: key, cancelable: true }));
+          const layout = this.state.layout?.Component as LayoutAutomation | undefined;
+          const sequence = this.manager.acceptsBracketedPaste(activeAddress)
+            ? layout?.inputBoundary?.(activeAddress, key) : undefined;
+          this.manager.restoreInputAndHandleKey(activeAddress,
+            sequence ?? new KeyboardEvent('keydown', { key, code: key, cancelable: true }));
           break;
         }
         case 'terminal.select_all': {
