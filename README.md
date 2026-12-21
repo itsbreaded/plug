@@ -37,6 +37,12 @@ Open **Files & Git** beside the terminal or detach it to another display. Step t
 
 ![Explorer showing the Atlas source tree and a rendered Markdown guide with commands, a table and a tip](docs/screenshots/files.png)
 
+### Preview interactive HTML
+
+Open an HTML file in **Files & Git** and select **Preview**. Plug renders the page and runs its JavaScript automatically in an isolated preview, so you can try interactive controls and review HTML changes without leaving the workspace. Files & Git loads supported relative assets such as scripts, stylesheets and images into the preview. Ordinary network requests are blocked inside the preview. Use **Open in browser** for pages that need network access.
+
+Plugins can render their own pages with `ctx.views.html.Preview` by supplying a stable `documentId`, the `html` string and an optional `title`. To add behavior to a preview owned by another plugin, use `ctx.views.html.observe`, filter by `view.owner` and call `view.attach(script)`. Use `view.send` and `view.listen` to exchange JSON messages, and validate messages from the page before acting on them. The [interactive HTML preview guide](app/MODDING.md#interactive-html-previews) includes an example that extends Files & Git.
+
 ## Make the terminal your own
 
 In **Settings → Appearance**, try **Image → After Hours** with **Span app**, **12% opacity** and **Match background**. Under **Theme adjustments → Advanced**, set background saturation to **+18%** and brightness to **−28%**, then accent saturation to **+53%** and brightness to **−4%**. Leave both hues at **0°**.
