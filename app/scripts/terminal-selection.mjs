@@ -52,6 +52,7 @@ const KEY = {
   a: { key: 'a', code: 'KeyA', vk: 65 },
   Insert: { key: 'Insert', code: 'Insert', vk: 45 },
   Home: { key: 'Home', code: 'Home', vk: 36 },
+  End: { key: 'End', code: 'End', vk: 35 },
   Escape: { key: 'Escape', code: 'Escape', vk: 27 },
   x: { key: 'x', code: 'KeyX', vk: 88 },
   y: { key: 'y', code: 'KeyY', vk: 89 },
@@ -408,6 +409,15 @@ async function main() {
       await keyEvent(cdp, KEY.Home, MOD.ctrl);
       await cdp.waitFor(`${fixture}.getState().joinedText.includes('INPUT 1b5b313b3548')`,
         { label: 'fullscreen Ctrl+Home reaches the child', timeoutMs: 2000 });
+      for (const [key, modifiers, hex] of [
+        [KEY.End, MOD.ctrl, '1b5b313b3546'],
+        [KEY.Home, MOD.ctrl | MOD.shift, '1b5b48'],
+        [KEY.End, MOD.ctrl | MOD.shift, '1b5b46'],
+      ]) {
+        await keyEvent(cdp, key, modifiers);
+        await cdp.waitFor(`${fixture}.getState().joinedText.includes('INPUT ${hex}')`,
+          { label: `fullscreen ${key.key} with modifiers ${modifiers}`, timeoutMs: 2000 });
+      }
       console.log('PASS terminal first key and focus handoff');
       return;
     }

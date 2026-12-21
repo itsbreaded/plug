@@ -351,3 +351,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-345 | 2026-12-20 | Use [feature names](experience.md#bundled-ui-style-guide) instead of unnecessary Herdr branding. Call the interactive Scheduler option **Persistent terminal**. | Owner |
 | D-346 | 2026-12-21 | Keep clicks on [Search and its buttons](README.md#07-default-experience) and move the window on a deliberate drag anywhere in that row. | Owner |
 | D-347 | 2026-12-21 | Supersede D-292. Restore the [Window border switch](README.md#07-default-experience) in Appearance, on by default. Use the operating system border on main and detached windows with no theme binding or color picker. | Owner |
+| D-348 | 2026-12-21 | Extend D-257 with [terminal shortcuts](README.md#terminal-shortcuts) for both ends of history (Ctrl+Home/End) and input (Ctrl+Shift+Home/End). | Owner |

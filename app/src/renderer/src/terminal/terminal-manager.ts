@@ -1483,10 +1483,10 @@ export class TerminalManager {
     return record.surface.viewportLink(row, col);
   }
 
-  scrollToTop(address: string): void {
+  scrollToEdge(address: string, edge: 'top' | 'bottom'): void {
     const record = this.records.get(address);
     if (!record?.initialized || !record.container?.isConnected || record.disposed) return;
-    record.surface.scrollToTop();
+    record.surface.scrollToEdge(edge);
   }
 
   scrollRows(address: string, rows: number): number | null {

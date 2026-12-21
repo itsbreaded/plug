@@ -1726,9 +1726,10 @@ export class GhosttySurface {
     this.applyScrollTop(internal, Math.max(0, maxScrollTop - distance * rowHeight), maxScrollTop);
   }
 
-  scrollToTop(): void {
+  scrollToEdge(edge: 'top' | 'bottom'): void {
     this.beginUserScroll();
-    this.setScrollTop(0);
+    if (edge === 'top') this.setScrollTop(0);
+    else this.scrollToBottom();
   }
 
   usingAlternateScreen(): boolean {

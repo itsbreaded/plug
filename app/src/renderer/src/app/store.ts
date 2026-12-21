@@ -3093,8 +3093,16 @@ export class Kernel {
           }
           break;
         }
-        case 'terminal.scroll_top': {
-          if (activeAddress) this.manager.scrollToTop(activeAddress);
+        case 'terminal.scroll_top':
+        case 'terminal.scroll_bottom': {
+          if (activeAddress) this.manager.scrollToEdge(activeAddress, name === 'terminal.scroll_top' ? 'top' : 'bottom');
+          break;
+        }
+        case 'terminal.input_start':
+        case 'terminal.input_end': {
+          if (!activeAddress) return;
+          const key = name === 'terminal.input_start' ? 'Home' : 'End';
+          this.manager.restoreInputAndHandleKey(activeAddress, new KeyboardEvent('keydown', { key, code: key, cancelable: true }));
           break;
         }
         case 'terminal.select_all': {
