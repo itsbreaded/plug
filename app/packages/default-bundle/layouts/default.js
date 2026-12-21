@@ -4780,14 +4780,15 @@ export default function createLayout(api) {
 
   DefaultLayout.inputBoundary = (address, key) => {
     const terminal = H.terminalForAddress(api.getState().world, address);
-    const foreground = terminal?.raw?.foreground?.name;
-    const app = terminal?.status?.app;
+    if (terminal?.state !== 'live') return;
+    // Core reports the editor even when the foreground leader is its launcher
+    // (cmd.exe for codex.cmd, node.exe for the npm entry point).
+    const app = terminal.status?.app;
     const start = key === 'Home';
     // Bound each gesture to one write. Codex crosses one hard newline per
     // Ctrl+A/E at a line edge. Claude needs a word motion across the break.
-    if (app === 'codex' && (!foreground || basename(foreground) === 'codex'))
-      return (start ? '\x01' : '\x05').repeat(256);
-    if (app === 'claude-code' && (!foreground || basename(foreground) === 'claude'))
+    if (app === 'codex') return (start ? '\x01' : '\x05').repeat(256);
+    if (app === 'claude-code')
       return (start ? '\x01\x1bb' : '\x05\x1bf').repeat(256) + (start ? '\x01' : '\x05');
   };
   DefaultLayout.paneInput = (target, rightClick) => {

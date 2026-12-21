@@ -155,11 +155,14 @@ function verify(pane, state) {
   assert.equal(api('integration.list', { machine }).find(row => row.harness === name).liveReports, pane.wrapped ? 2 : 1);
 }
 
-async function checkInputEdges(name) {
-  const { terminal } = launch(null, name, false);
+async function checkInputEdges(name, wrapped = false) {
+  const { terminal } = launch(null, name, wrapped);
   const address = JSON.stringify(terminal);
   await wait(`k.getActiveAddress() === ${address} && statusOf(${address}) === 'idle'`);
   const surface = `k.manager.records.get(${address}).surface`;
+  // The status report can arrive before the foreground process snapshot.
+  if (wrapped) await wait(`/node/i.test(world().terminals.find(t => t.address === ${address}).raw.foreground?.name)`,
+    name + ' running behind Node');
   const text = surface + '.getState().joinedText';
   const send = value => ev(`window.plug.sendInput(${address}, ${JSON.stringify([...Buffer.from(value)])})`);
   const paste = value => send('\x1b[200~' + value + '\x1b[201~');
@@ -267,7 +270,10 @@ try {
   for (let i = 0; i < 100 && !fs.existsSync(discovery); i++) await sleep(100);
   assert.ok(fs.existsSync(discovery), 'The isolated CLI endpoint was never published');
   if (inputEdges) {
-    for (const name of ['codex', 'claude']) await checkInputEdges(name);
+    for (const name of ['codex', 'claude']) {
+      await checkInputEdges(name, true);
+      await checkInputEdges(name);
+    }
   } else for (const wrapped of [false, true]) for (const name of ['codex', 'claude']) await turn(name, wrapped);
 } finally {
   for (const release of pending.values()) release.resolve();
