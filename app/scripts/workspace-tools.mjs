@@ -14,6 +14,7 @@ writeFileSync(join(folder, 'main.js'), `export default {
     files: {
       slot: 'workspace.right',
       searchIcon: 'file',
+      keepMounted: true,
       title: 'Files',
       render: () => 'File browser',
     },
@@ -49,14 +50,14 @@ try {
     });
     await sleep(300);
     await ev("window.files=()=>q('.plug-sidebar button[aria-label=Files]')");
-    assert.ok(await ev("files().closest('.plug-search-bar') && files().nextElementSibling.title.startsWith('Settings')"));
+    assert.ok(await ev("!!q('.plug-search-bar button[aria-label=Files] ~ button[title^=Settings]')"));
     await ev("files().click()");
     await wait("files().ariaPressed==='true' && document.body.innerText.includes('File browser')");
     await cdp.screenshot(join(run.screensDir, 'search' + width + '.png'));
     await ev("api.setSettings({sidebarCollapsed:true})");
     await wait("!!q('.plug-rail button[aria-label=Files]')");
     await ev("files().click()");
-    await wait("files().ariaPressed==='false' && !q('.plug-dock-body')");
+    await wait("files().ariaPressed==='false' && !!q('.plug-dock[inert]') && !q('.plug-dock:not([inert])')");
     await ev("api.setSettings({sidebarCollapsed:false})");
     await wait("!!q('.plug-search-bar button[aria-label=Files]')");
     await sleep(300);
@@ -70,7 +71,7 @@ try {
     await wait("document.body.innerText.includes('Loaded Tool 14')");
     if (width === 1280) {
       await ev("__plug.setSettings({ theme: 'cyberpunk' })");
-      const grip = "q('.plug-dock-grip')";
+      const grip = "q('.plug-dock:not([inert]) .plug-dock-grip')";
       const line = 'getComputedStyle(' + grip + ", '::after')";
       await wait(line + ".backgroundColor === 'rgb(105, 68, 135)'");
       assert.equal(await ev(line + '.width'), '1px');
@@ -92,7 +93,7 @@ try {
           await cdp.screenshot(join(run.screensDir, name + '.png')),
         );
         const dividers =
-          await ev(`[...document.querySelectorAll('.plug-dock-grip, .plug-split.row > .plug-splitter')]
+          await ev(`[...document.querySelectorAll('.plug-dock:not([inert]) .plug-dock-grip, .plug-split.row > .plug-splitter')]
           .map(el => el.getBoundingClientRect()).map(r => ({ x: Math.round(r.left+r.width/2), top: r.top, bottom: r.bottom }))`);
         const workspaceTop = await ev("q('.plug-workspace').getBoundingClientRect().top");
         for (const { x, top, bottom } of dividers) {
@@ -121,7 +122,7 @@ try {
           );
         };
       };
-      const dock = await ev("q('.plug-dock').getBoundingClientRect().left");
+      const dock = await ev("q('.plug-dock:not([inert])').getBoundingClientRect().left");
       const hover = await capture('dock-hover');
       hover(dock, 300, focus);
       await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 10, y: 10 });
@@ -174,20 +175,29 @@ try {
       const right = await ev("q('.plug-pane.active').getBoundingClientRect().right");
       odd(right, seam.top - 100, focus);
       odd(right, seam.top + 100, focus);
-      const before = await ev("q('.plug-dock').offsetWidth");
+      const before = await ev("q('.plug-dock:not([inert])').offsetWidth");
       await ev(
-        "q('.plug-dock-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))",
+        "q('.plug-dock:not([inert]) .plug-dock-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))",
       );
-      await wait("q('.plug-dock').offsetWidth===" + (before + 24));
+      await wait("q('.plug-dock:not([inert])').offsetWidth===" + (before + 24));
     } else {
-      assert.equal(await ev("q('.plug-dock-grip').offsetWidth"), 0);
+      assert.equal(await ev("q('.plug-dock:not([inert]) .plug-dock-grip').offsetWidth"), 0);
       const shot = PNG.sync.read(await cdp.screenshot(join(run.screensDir, 'dock-narrow.png')));
       const row = shot.data.subarray((300 * shot.width + 264) * 4, 301 * shot.width * 4);
       assert.ok(!row.includes(Buffer.from('ff54bdff', 'hex')), 'Terminal focus leaked over the dock');
       assert.ok(!row.includes(Buffer.from('694487ff', 'hex')), 'Splitter leaked over the dock');
     }
     await ev("q('.plug-tools .plug-tab-add').click();tools()[13].click()");
-    await wait("!q('.plug-dock')");
+    await wait("!q('.plug-dock:not([inert])')");
+    await ev("api.dispatchAction('pane.go:right')");
+    await wait("q('.plug-pane.active').getBoundingClientRect().right === innerWidth");
+    await sleep(600);
+    const active = await ev("q('.plug-pane.active').getBoundingClientRect().toJSON()");
+    const focused = PNG.sync.read(await cdp.screenshot(join(run.screensDir, 'retained-' + width + '.png')));
+    const pixel = (Math.floor(active.top + active.height / 2) * focused.width + focused.width - 2) * 4;
+    assert.equal(focused.data.subarray(pixel, pixel + 3).toString('hex'), 'ff54bd',
+      'Right pane focus must remain inside the window with a hidden dock');
+    await ev("api.dispatchAction('pane.go:left')");
     if (width === 1280) {
       await sleep(350);
       const y = await ev(

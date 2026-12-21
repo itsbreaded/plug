@@ -130,7 +130,7 @@ ${sidebarCss}
 /* Dividers occupy the first pixel of the following region. Carry shared edges
    down the split tree so a focused leaf covers only its own part of the seam. */
 .plug-split.row > .plug-split-child:not(:last-child),
-.plug-work-content:has(+ .plug-dock:not(.expanded)) { --pane-right:-1px; }
+.plug-work-content:has(~ .plug-dock:not([inert], .expanded)) { --pane-right:-1px; }
 .plug-split.column > .plug-split-child:not(:last-child),
 .plug-work-row:has(+ .plug-plugin-bottom) { --pane-bottom:-1px; }
 .plug-split.column > .plug-split-child:not(:first-child) { --pane-top:0px; }
