@@ -1,6 +1,6 @@
 import { sourceEditor } from './source-editor.js';
 import { panelPlacement } from './panel-placement.js';
-import { attach, forms, layers, navigation, target, viewport } from './generated/bundled-ui.js';
+import { fileIcon, attach, forms, layers, navigation, target, viewport } from './generated/bundled-ui.js';
 
 export function controls(ctx, cx, icon, libraries, getDocument) {
   const { React } = ctx;
@@ -122,7 +122,7 @@ export function controls(ctx, cx, icon, libraries, getDocument) {
   }
   return {
     h, ActionMenu, MenuItem, Button, Select, SettingsRow, SegmentedControl, Toolbar, ScrollStrip, bind, attach, target, fieldState, Field, Measured, outside, VirtualList, PickerList, split,
-    icon, decorate, invoke: cx.invoke,
+    icon, fileIcon: path => fileIcon(h, path), decorate, invoke: cx.invoke,
     placeMenu(element, point) {
       const { computePosition, flip, shift, autoUpdate } = libraries;
       const anchor = point.getBoundingClientRect ? point : { getBoundingClientRect: () => new DOMRect(point.x, point.y, 0, 0) };

@@ -1,9 +1,28 @@
 import { expect, it, vi } from 'vitest';
 import * as React from 'react';
+import { fileIcon, fileIconName, programIcon } from '../bundled-ui/icons.js';
 import { forms } from '../bundled-ui/forms.js';
 import { layers, menuKey } from '../bundled-ui/layers.js';
 import { moveIndex, pickerInput, pickerStyle, searchPicker, treeFocus, treeKey } from '../bundled-ui/navigation.js';
 import { attach, target } from '../bundled-ui/viewport.js';
+
+it('matches file names before extensions and keeps unknown paths generic', () => {
+  for (const [path, icon] of [
+    ['C:\\repo\\PACKAGE.JSON', 'npm'], ['src/view.TSX', 'tsc'], ['vite.config.ts', 'vite'],
+    ['.gitignore', 'git'], ['Dockerfile.dev', 'docker'], ['docs/index.md', 'markdown'],
+    ['src/foo.py', 'python'], ['no-extension', 'file'], ['.js', 'file'], ['x.unknown', 'file'],
+  ]) expect(fileIconName(path), path).toBe(icon);
+});
+
+it('shares the shell mark and preserves colored and tinted harnesses', () => {
+  const h = React.createElement;
+  const shell = programIcon(h, 'shell');
+  expect(fileIcon(h, 'run.sh').props.style.mask).toBe(shell.props.style.mask);
+  expect(shell.props.style.backgroundColor).toBe('currentColor');
+  expect(programIcon(h, 'codex', 16).props).toMatchObject({
+    src: './harness-icons/codex.svg', width: 16, height: 16, alt: '',
+  });
+});
 
 it('keeps inputs and native dialogs mounted when a consumer rerenders', () => {
   expect(forms(React).Field).toBe(forms(React).Field);

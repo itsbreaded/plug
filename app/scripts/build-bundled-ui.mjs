@@ -4,13 +4,16 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+// Keep existing harness URLs available to derived layouts in dev and production.
+fs.cpSync(join(root, 'bundled-ui/icons'), join(root, 'src/renderer/public'), { recursive: true });
+
 const entries = {
-  'layouts/default': { forms: '*', 'panel-icons': '*', layers: '*', navigation: 'searchPicker', palette: '*', resize: '*' },
+  'layouts/default': { icons: 'programIcon', forms: '*', 'panel-icons': '*', layers: '*', navigation: 'searchPicker', palette: '*', resize: '*' },
   'layouts/minimal': { forms: '*', layers: 'layerCss', palette: '*' },
   'mods/session-restoration': { forms: '*' },
   'mods/jira': { forms: '*' },
   'mods/scheduler': { 'panel-window': '*', forms: '*', 'panel-icons': '*', layers: '*' },
-  'mods/files-git': { forms: '*', 'panel-icons': '*', layers: '*', navigation: '*', viewport: '*' },
+  'mods/files-git': { icons: 'fileIcon', forms: '*', 'panel-icons': '*', layers: '*', navigation: '*', viewport: '*' },
 };
 
 function publish(consumer, name, code) {

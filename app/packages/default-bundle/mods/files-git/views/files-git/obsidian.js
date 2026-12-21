@@ -784,7 +784,7 @@ export default function create(plugBindings) {
           {
             style: { flex: 'none', width: 13, height: 13, color: selected ? palette.foreground : palette.muted },
           },
-          UI.icon('mods/workspace-chrome/file-text.svg'),
+          UI.fileIcon(card.path),
         ),
         parts.length > 0
           ? UI.h(

@@ -427,8 +427,6 @@ export function panelIcons(h, cx, asset) {
       const fallback = {
         'git-compare.svg': '⇄',
         'chevron-left.svg': '‹',
-        'file.svg': '▯',
-        'file-text.svg': '▤',
         'files.svg': '▤',
         'chevron-down.svg': '⌄',
         'chevron-right.svg': '›',
@@ -439,7 +437,7 @@ export function panelIcons(h, cx, asset) {
         'git-branch.svg': '⑂',
       };
       icons.set(path, fallback[file] || '·');
-      if (/^(mods|icons)\/(?:[\w-]+\/)*[\w.-]+\.svg$/.test(path)) {
+      if (/^mods\/(?:[\w-]+\/)*[\w.-]+\.svg$/.test(path)) {
         asset(path)
           .then((svg) => {
             if (!svg || cx.stopped) return;

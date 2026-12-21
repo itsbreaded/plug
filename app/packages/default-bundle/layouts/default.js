@@ -1,5 +1,5 @@
 import { notificationCss, notificationPage, notificationSearch } from './default/notifications.js';
-import { panelControls, forms, formCss, layers, layerCss, menuKey, searchPicker, commandPalette, paletteCss, trackResize, resizeKey, resizableSidebar, sidebarCss } from './default/generated/bundled-ui.js';
+import { programIcon, panelControls, forms, formCss, layers, layerCss, menuKey, searchPicker, commandPalette, paletteCss, trackResize, resizeKey, resizableSidebar, sidebarCss } from './default/generated/bundled-ui.js';
 
 export const title = 'Default';
 export const description = 'Baseline Plug shell: Spaces sidebar, tabs, split panes, palette, settings, machines and recovery-friendly terminal panes.';
@@ -602,7 +602,6 @@ dialog.plug-plugin-info { padding:0; margin:auto; width:min(530px, calc(100vw - 
 
 // Marks and tint choices come from herdr-app's defaults/programs.json.
 const harnesses = new Map();
-const colored = new Set(['amp', 'antigravity', 'claude', 'codex', 'kimi', 'kiro', 'pig']);
 
 for (const [icon, ...aliases] of [
   ['amp', 'amp-local'],
@@ -861,7 +860,7 @@ function terminalProgram(terminal, observed) {
   const harness = name ? reportIcons.get(reportKey(name)) || 'agent' : launchedHarness(argv);
   const icon = harness || (reported ? 'agent' : null)
     || (!argv.length || shells.has(basename(argv[0])) ? 'shell' : 'program');
-  return { icon, tint: !colored.has(icon), agent: Boolean(harness || reported), reported };
+  return { icon, agent: Boolean(harness || reported), reported };
 }
 
 const SPACE_MARKS = [6, 3, 4, 5, 2, 1];
@@ -960,13 +959,7 @@ export default function createLayout(api) {
 
 
   function ProgramIcon({ program, size = 14 }) {
-    if (!program) return null;
-    const src = `./harness-icons/${program.icon}.svg`;
-    return program.tint
-      ? html`<span className="plug-program-icon" data-program-icon=${program.icon} aria-hidden="true"
-          style=${{ width: size, height: size, backgroundColor: 'currentColor', mask: `url("${src}") center / contain no-repeat` }} />`
-      : html`<img className="plug-program-icon" data-program-icon=${program.icon} src=${src}
-          width=${size} height=${size} alt="" />`;
+    return program && programIcon(React.createElement, program.icon, size);
   }
 
   function readLocal(key, fallback) {

@@ -15,3 +15,6 @@ dist/
 
 # Bundled TOML parser and notice
 /packages/default-bundle/mods/harness-support/generated/
+
+/src/renderer/public/harness-icons/
+/src/renderer/public/file-icons/

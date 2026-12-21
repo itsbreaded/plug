@@ -460,7 +460,7 @@ export default function create(plugBindings) {
                               UI.h(
                                 'div',
                                 { style: { flex: 'none', width: 14, height: 14, color: palette.muted } },
-                                UI.icon(`mods/files/${row.dir ? 'folder' : 'file'}.svg`),
+                                row.dir ? UI.icon('mods/files/folder.svg') : UI.fileIcon(row.path),
                               ),
                               UI.h(
                                 'div',

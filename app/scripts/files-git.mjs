@@ -109,6 +109,18 @@ try {
     await client.send('Emulation.setDeviceMetricsOverride', { width: 960, height: 760, deviceScaleFactor: 1, mobile: false });
     return client;
   };
+  const checkIcon = async (client, id, name) => {
+    const row = select(id);
+    const icon = row + `?.querySelector('[data-file-icon="${name}"]')`;
+    assert.ok(await client.evaluate(`(async () => {
+      const mark = ${icon};
+      if (!mark || mark.offsetWidth !== 14 || mark.offsetHeight !== 14) return false;
+      const image = new Image();
+      image.src = getComputedStyle(mark).maskImage.slice(5, -2);
+      await image.decode();
+      return image.naturalWidth > 0;
+    })()`), id + ' should display ' + name);
+  };
   const panel = select('files-git');
   await palette('Focus Files & Git');
   await wait(panel + '?.contains(document.activeElement)');
@@ -207,6 +219,7 @@ try {
     assert.equal(metrics.gap, 0);
     assert.equal(metrics.row, 24);
     assert.ok(metrics.children <= Math.ceil(metrics.height / 24) + 27);
+    await checkIcon(cdp, 'source-changes-invalid.ts', 'tsc');
     await cdp.screenshot(join(run.screensDir, 'source-' + width + '.png'));
   }
   await cdp.evaluate(tree + '.scrollTop = 4800');
@@ -235,6 +248,8 @@ try {
   await wait(external(tree));
   const treeWindow = await connectDetached();
   try {
+    await wait(external(select('source-changes-invalid.ts')));
+    await checkIcon(treeWindow, 'source-changes-invalid.ts', 'tsc');
     const list = external(tree);
     const thumb = "filesChild.getComputedStyle(" + list + ", '::-webkit-scrollbar-thumb')";
     const scrollbar = "filesChild.getComputedStyle(" + list + ", '::-webkit-scrollbar')";
@@ -387,6 +402,8 @@ try {
   await wait(row);
   const folderIcon = select('explorer-assets') + "?.querySelector('span[style*=mask]')";
   await wait(folderIcon);
+  await checkIcon(cdp, 'explorer-sample.js', 'node');
+  await checkIcon(cdp, 'explorer-invalid.json', 'json');
   const pickerRect = () => cdp.evaluate(row + '.getBoundingClientRect().toJSON()');
   const initialRow = await pickerRect();
   await click('workspace-more');

@@ -56,7 +56,6 @@ export async function discoverAgents(ctx, on, verifyCore) {
     return programs.map(([key, name, executable = key, ...args]) => ({
       key,
       name,
-      icon: 'icons/' + key + '.svg',
       run: [executable, ...args],
       installed: found.has(executable),
     }));

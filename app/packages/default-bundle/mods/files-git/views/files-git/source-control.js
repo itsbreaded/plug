@@ -699,7 +699,7 @@ export default function create(plugBindings) {
           UI.h(
             'div',
             { style: { flex: 'none', width: 14, height: 14, color: palette.muted } },
-            UI.icon('mods/files/file.svg'),
+            UI.fileIcon(file.path),
           ),
           UI.h(
             'div',

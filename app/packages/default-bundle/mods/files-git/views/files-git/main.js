@@ -1203,7 +1203,7 @@ export default function create(plugBindings) {
                       UI.h(
                         'div',
                         { style: { flex: 'none', width: 13, height: 13, color: palette.muted } },
-                        UI.icon('mods/workspace-chrome/file-text.svg'),
+                        UI.fileIcon(this.obsidian.selected),
                       ),
                       UI.h(
                         'div',
