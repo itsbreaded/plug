@@ -28,6 +28,22 @@ it('leaves browser shortcuts out of the installed WTerm encoder in dev and produ
   expect(() => terminalInput('changed upstream', path)).toThrow('Review WTerm');
 });
 
+it('leaves Close tab unbound by default and preserves an explicit binding on restart', () => {
+  const appHome = mkdtempSync(join(tmpdir(), 'plug-tab-keys-'));
+  const bundledDir = fileURLToPath(new URL('../packages/default-bundle/', import.meta.url));
+  const open = () => new AppStorage({ appHome, bundledDir });
+  try {
+    const defaults = open().getKeys();
+    expect(Object.values(defaults.global)).not.toContain('tab.close');
+    expect(Object.values(defaults.terminal)).not.toContain('tab.close');
+    open().setKeys({ global: { 'ctrl-shift-w': 'tab.close' } });
+    expect(open().getKeys().global['ctrl-shift-w']).toBe('tab.close');
+    expect(open().getKeys(true)).toEqual(defaults);
+  } finally {
+    rmSync(appHome, { recursive: true, force: true });
+  }
+});
+
 it('keeps removed defaults unbound on disk and restores the current bundle', () => {
   const bundledDir = mkdtempSync(join(tmpdir(), 'plug-keymap-'));
   const appHome = join(bundledDir, 'user');

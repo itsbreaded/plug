@@ -37,7 +37,6 @@
     "alt-]": "tab.next",
     "alt-[": "tab.prev",
     "ctrl-shift-t": "tab.new",
-    "ctrl-shift-w": "tab.close",
     "ctrl-shift-n": "space.new",
     "ctrl-shift-e": "pane.split:right",
     "ctrl-shift-d": "pane.split:down",

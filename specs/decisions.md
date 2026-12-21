@@ -354,3 +354,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-348 | 2026-12-21 | Extend D-257 with [terminal shortcuts](README.md#terminal-shortcuts) for both ends of history (Ctrl+Home/End) and input (Ctrl+Shift+Home/End). | Owner |
 | D-349 | 2026-12-21 | Share file type and harness icons through the [bundled UI library](README.md#shared-bundled-ui-and-files--git). Show file type icons in Files & Git. | Owner |
 | D-350 | 2026-12-21 | Bind [Delete word forward](README.md#terminal-shortcuts) to Ctrl+Delete in terminals by default. | Owner |
+| D-351 | 2026-12-21 | Leave [Close tab](README.md#terminal-shortcuts) unbound by default. | Owner |

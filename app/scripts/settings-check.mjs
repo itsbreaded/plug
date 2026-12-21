@@ -393,6 +393,14 @@ try {
     const id = 'terminal.' + action;
     assert.equal(await ev(`keyRow("${id}")?.closest('section')?.querySelector('h3')?.textContent`), 'Terminal', id);
   }
+  assert.equal(await ev("keyRow('tab.close').closest('section').querySelector('h3').textContent"), 'Tabs');
+  assert.equal(await ev("keyRow('tab.close').querySelectorAll('.plug-key-cap').length"), 0);
+  await start('tab.close', '.plug-key-add');
+  await ev("record('W','KeyW')");
+  await wait("$('.plug-key-edit .primary')?.disabled===false");
+  await ev("$('.plug-key-edit .primary').click()");
+  await wait("api.getState().keys.global['ctrl-shift-w']==='tab.close' && !$('.plug-record')");
+  assert.equal((await ev("api.bridge.getKeys()")).global['ctrl-shift-w'], 'tab.close');
   await start('terminal.copy_when_selected');
   await ev("$('.plug-key-edit .danger').click()");
   await wait("!api.getState().keys.terminal['ctrl-c'] && !$('.plug-record')");

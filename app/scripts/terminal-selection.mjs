@@ -359,6 +359,8 @@ async function main() {
         assert.equal(await inputCount(cdp, hex), before);
         assert.ok(!(await toastTitles(cdp)).includes('Copied to clipboard'));
       };
+      // The former Close tab shortcut must reach the child and leave the tab open.
+      await receive({ key: 'W', code: 'KeyW', vk: 87 }, MOD.ctrl | MOD.shift, '17');
       await receive(KEY.c, MOD.ctrl, '03');
       await copyOnly(KEY.c, '03');
       await bind({ 'ctrl-c': '', 'ctrl-x': 'terminal.copy_when_selected' });
