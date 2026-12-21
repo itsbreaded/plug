@@ -33,6 +33,34 @@ export async function search(query: string) {
 }
 `;
   if (name === 'atlas') {
+    writeFileSync(join(folder, 'routes.html'), `<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Atlas route planner</title>
+<style>
+  body { margin: 0; padding: 42px; background: #101827; color: #eef3ff; font: 18px system-ui; }
+  h1 { margin: 8px 0 24px; font-size: 38px; }
+  header, label { color: #9cbbf9; }
+  select { font: inherit; padding: 8px; margin-left: 12px; }
+  ol { padding: 0; list-style: none; max-width: 540px; }
+  li { margin: 10px 0; padding: 14px 18px; border-radius: 8px; background: #1d2c45; }
+</style>
+<header>Atlas / Route planner</header>
+<h1>Find a route</h1>
+<label>Destination <select><option>Seattle</option><option>Portland</option></select></label>
+<ol aria-live="polite"></ol>
+<script>
+  const routes = { Seattle: ['Waterfront · 12 min', 'Capitol Hill · 18 min'],
+    Portland: ['Pearl District · 9 min', 'St. Johns · 21 min'] };
+  const destination = document.querySelector('select');
+  function render() {
+    document.querySelector('ol').replaceChildren(...routes[destination.value].map(route => {
+      const row = document.createElement('li');
+      row.textContent = route;
+      return row;
+    }));
+  }
+  destination.addEventListener('change', render);
+  render();
+</script></html>`);
     mkdirSync(join(folder, 'src', 'search'), { recursive:true });
     writeFileSync(routes, original);
     writeFileSync(join(folder, 'src', 'map.ts'), 'export const showRoutes = routes => console.table(routes);\n');
@@ -225,6 +253,11 @@ try {
   await clickFileControl('markdown-Preview');
   await wait("q('[data-markdown]')?.shadowRoot?.textContent.includes('Portland')");
   await shot('files', '[data-files-git]');
+  await clickFileControl('explorer-routes.html');
+  await clickFileControl('file-html-pane');
+  await wait("!!q('[data-files-git] iframe[srcdoc]')");
+  await sleep(500);
+  await shot('html', '[data-files-git]');
   await clickFileControl('workspace-close');
   await resize(1290, 1080);
   await ev("api.openOverlay('settings:appearance')");
