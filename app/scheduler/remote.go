@@ -150,6 +150,7 @@ func remote(q Request) (any, error) {
 	// Compare on the Plug side, including for peers predating build checks.
 	checkBuild := q.CheckBuild && q.Command == "status"
 	q.CheckBuild = false
+	q.CheckGuide = checkBuild
 	payload, _ := json.Marshal(q)
 	out, e := call(payload, binary, "rpc-peer")
 	if e != nil {
@@ -168,7 +169,16 @@ func remote(q Request) (any, error) {
 	if checkBuild {
 		var status map[string]json.RawMessage
 		if json.Unmarshal(out, &status) == nil && status["installation"] != nil {
-			status["buildStatus"], _ = json.Marshal(buildStatus(platform, remoteHash()))
+			build := buildStatus(platform, remoteHash())
+			if build == "current" {
+				var guide string
+				if json.Unmarshal(status["guideStatus"], &guide) != nil || (guide != "current" && guide != "guide") {
+					guide = "unknown"
+				}
+				build = guide
+			}
+			delete(status, "guideStatus")
+			status["buildStatus"], _ = json.Marshal(build)
 			return status, nil
 		}
 	}

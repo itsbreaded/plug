@@ -287,7 +287,7 @@ function Panel({ ctx, dock }) {
   const changed = draft && (installation !== draft.installation || (draft.id && job?.revision !== draft.revision));
   React.useEffect(() => { ask(null); }, [machine,installation,hidden,view,stale]);
   React.useEffect(() => {
-    if (confirm?.label === 'Update' && build !== 'different') ask(null);
+    if (confirm?.label === 'Update' && build !== (confirm.command === 'update-guide' ? 'guide' : 'different')) ask(null);
   },[build,confirm]);
   function jobRow(item) {
     const { id, revision, job:definition, last, error } = item;
@@ -396,11 +396,13 @@ function Panel({ ctx, dock }) {
             windowsInstall ? 'Install at ' + data.root + ' for ' + data.account + '? ' +
               (signIn ? 'Start at sign-in. If already signed in, start now.' : 'Start at boot and run now. Administrator rights required.') :
               'Install and start scheduling at ' + data.root + '?') :
-            build === 'different' ? button('Update','install',{},'Replace the worker and restart scheduling at ' + data.root + '?') :
+            build === 'guide' ? button('Update','update-guide',{},'Refresh the managed section of AGENTS.md at ' + data.root + '? Notes outside that section stay in place. The worker will not restart.') :
+            build === 'different' ? button('Update','install',{},'Replace the worker, refresh the managed section of AGENTS.md and restart scheduling at ' + data.root + '?') :
             html`<span role="status" className="sc-build" data-build=${build}>${build === 'current' ? 'Up to date' :
               build === 'unknown' ? 'Version unavailable' : 'Checking version…'}</span>`}
           ${installation && (data.state === 'running' ? button('Stop','stop',{},'Stop scheduling new work?') : button('Start','start'))}
         </div>
+        ${build === 'guide' && html`<p>AGENTS.md needs an update. The worker is current.</p>`}
         ${windowsInstall && html`<label className="sc-row">Startup
           <${Select} aria-label="Startup" value=${startup} disabled=${blocked} onChange=${e => setStartup(e.target.value)}>
             <option value="boot">At boot</option>

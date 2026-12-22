@@ -62,6 +62,11 @@ func TestServiceReplacement(t *testing.T) {
 	}}
 	service := func(command string) error { _, e := manager.service(Request{Command: command}, false); return e }
 	check(t, service("install"))
+	guide := s.path("AGENTS.md")
+	if s.guideStatus() != "current" {
+		t.Fatal("initial guide missing")
+	}
+	check(t, os.WriteFile(guide, []byte("Notes\n"+guideBegin+"\nold\n"+guideEnd+"\n"), 0600))
 	if runtime.GOOS == "windows" {
 		if registrations != 1 {
 			t.Fatal("initial task missing")
@@ -80,18 +85,25 @@ func TestServiceReplacement(t *testing.T) {
 		check(t, os.Remove(blocked))
 	}
 	check(t, service("install"))
+	if b, e := os.ReadFile(guide); e != nil || string(b) != "Notes\n"+managedGuide()+"\n" {
+		t.Fatal("guide or local notes lost during update")
+	}
 	binary := s.path("bin", "scheduler")
 	if runtime.GOOS == "windows" {
 		binary += ".exe"
 	}
 	prior := []byte("prior version marker")
 	check(t, atomic(binary, prior))
+	check(t, os.WriteFile(guide, []byte("Prior guide"), 0600))
 	fail = true
 	if e := service("install"); e == nil {
 		t.Fatal("bad upgrade accepted")
 	}
 	if data, e := os.ReadFile(binary); e != nil || string(data) != string(prior) {
 		t.Fatal("old worker binary not restored")
+	}
+	if b, e := os.ReadFile(guide); e != nil || string(b) != "Prior guide" {
+		t.Fatal("failed replacement published new guide")
 	}
 	j := testJob(t, s.root)
 	j.Schedule.At = time.Now().Add(1200 * time.Millisecond).Format(time.RFC3339Nano)

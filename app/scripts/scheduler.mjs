@@ -179,6 +179,11 @@ try {
           if (view==='Service') {
             await wait("panel().querySelector('[aria-label=\"Output days\"]')?.value === '7'");
             if (name) {
+              await wait("btn('Update') && panel().innerText.includes('AGENTS.md needs an update')");
+              await click('Update');
+              await click('Confirm Update');
+              await wait("panel().innerText.includes('Up to date') && !btn('Update')");
+              assert.match(fs.readFileSync(join(peer.runDir,'home','.plug-scheduler','AGENTS.md'),'utf8'),/scheduler preview review.json/);
               await ev("fill('Output days','14')");
               await click('Save limits');
               await click('Confirm Save limits');
@@ -203,9 +208,25 @@ try {
       if (width===1280) {
         await wait("panel().innerText.includes('Version unavailable') && !btn('Update')");
       }
+      const guide = join(home,'AGENTS.md');
+      if (width===680) fs.writeFileSync(guide,fs.readFileSync(guide,'utf8').replace('scheduler preview','outdated preview')+'Local notes');
       fs.copyFileSync(binary,installedPath);
       await ev("panel().querySelector('[data-panel-icon=refresh]').closest('button').click()");
+      await wait("btn('Update') && panel().innerText.includes('AGENTS.md needs an update')");
+      await click('Update');
+      await wait("panel().querySelector('dialog')?.innerText.includes('will not restart')");
+      await cdp.screenshot(join(run.screensDir,'guide-'+width+'.png'));
+      await click('Cancel');
+      if (width===1280) assert.equal(fs.existsSync(guide),false);
+      else assert.match(fs.readFileSync(guide,'utf8'),/outdated preview/);
+      const before = fs.statSync(installedPath).mtimeMs;
+      await click('Update');
+      await click('Confirm Update');
       await wait("panel().innerText.includes('Up to date') && !btn('Update') && btn('Stop') && btn('Uninstall')");
+      assert.match(fs.readFileSync(guide,'utf8'),/scheduler preview review.json/);
+      if (width===680) assert(fs.readFileSync(guide,'utf8').endsWith('Local notes'));
+      assert.equal(fs.statSync(installedPath).mtimeMs,before);
+      assert.equal(worker.exitCode,null);
       await cdp.screenshot(join(run.screensDir,'current-'+width+'.png'));
       fs.appendFileSync(installedPath,'different release');
       await ev("panel().querySelector('[data-panel-icon=refresh]').closest('button').click()");

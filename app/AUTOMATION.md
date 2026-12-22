@@ -147,6 +147,8 @@ Windows updates stop the worker, replace its executable and restart the existing
 
 On Linux, enable lingering for the job account and check `systemctl --user` before installation. Use the same account and home for SSH and herdr-core. The worker runs without Plug. Stopping or replacing it requires active jobs to finish first.
 
+Local and remote installs write agent instructions to `~/.plug-scheduler/AGENTS.md` on the target machine. Put local notes outside the Plug Scheduler markers. **Service** checks the managed section along with the worker. If only that section is missing or changed, **Update** repairs it without restarting the service. You can also run `scheduler update-guide` on the target. If the markers are damaged, move your notes to a safe copy and repair the markers before retrying. Uninstall keeps the guide with your jobs and history.
+
 The installed CLI is `~/.plug-scheduler/bin/scheduler` on Linux and `$HOME\.plug-scheduler\bin\scheduler.exe` on Windows. Use the full path or add its directory to PATH. Run `scheduler help` and `scheduler schema` for JSON output. For a managed process without OS registration, set `PLUG_SCHEDULER_HOME` to an absolute private folder and run `scheduler serve` with your own supervisor. Use the same root for CLI calls.
 
 Use the display name as `id` and omit `name`. Quote names with spaces, for example `scheduler show "Morning review"`. The job lives at `jobs/Morning review.json`. Names must be unique on the machine ignoring case. For a rename, put the new ID in a draft outside `jobs` and run `scheduler apply draft.json --from "Morning review" --revision HASH`. This carries run history forward. Update scripts that call the old ID. Use **Service → Update** for older installations.

@@ -72,7 +72,7 @@ func handle(args []string) (any, error) {
 	}
 	s := Store{root}
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
-		return M{"version": version, "commands": []string{"install [--startup boot|signin] | start | stop | uninstall | status | serve", "schema | validate FILE | preview FILE | list | show ID", "apply FILE --if-absent | apply FILE --revision HASH [--from OLD_NAME]", "retention FILE --revision HASH", "clear-output | clear-history [JOB] --revision HASH", "pause | resume | remove ID --revision HASH", "run ID --request-id KEY [--revision HASH]", "history [JOB] [--limit N] | logs RUN [--offset N] | cancel RUN"}, "root": root, "output": "JSON. Use - to read a definition from stdin."}, nil
+		return M{"version": version, "commands": []string{"install [--startup boot|signin] | start | stop | uninstall | status | serve", "update-guide", "schema | validate FILE | preview FILE | list | show ID", "apply FILE --if-absent | apply FILE --revision HASH [--from OLD_NAME]", "retention FILE --revision HASH", "clear-output | clear-history [JOB] --revision HASH", "pause | resume | remove ID --revision HASH", "run ID --request-id KEY [--revision HASH]", "history [JOB] [--limit N] | logs RUN [--offset N] | cancel RUN"}, "root": root, "output": "JSON. Use - to read a definition from stdin."}, nil
 	}
 	if args[0] == "local-service" {
 		return localService(s, args[1:])
@@ -280,6 +280,12 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			out["state"] = "stopped"
 		}
 		switch q.Command {
+		case "update-guide":
+			if st.Installation == "" || st.Draining {
+				return false, errors.New("worker unavailable or updating")
+			}
+			out = M{"guide": s.path("AGENTS.md")}
+			return false, s.syncGuide()
 		case "clear-output", "clear-history":
 			var cleared int64
 			var removed int
@@ -424,8 +430,17 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 		return nil, errors.Join(cleanupErr, e)
 	}
 	// Check installation inside the transaction, then release the lock before disk IO.
-	if e == nil && q.Command == "status" && q.CheckBuild && out["installation"] != nil {
-		out["buildStatus"] = buildStatus(runtime.GOOS, fileHash(s.installedBinary()))
+	if e == nil && q.Command == "status" && out["installation"] != nil {
+		if q.CheckGuide {
+			out["guideStatus"] = s.guideStatus()
+		}
+		if q.CheckBuild {
+			status := buildStatus(runtime.GOOS, fileHash(s.installedBinary()))
+			if status == "current" {
+				status = s.guideStatus()
+			}
+			out["buildStatus"] = status
+		}
 	}
 	if e == nil && placement != nil {
 		return out, placeInteractive(*placement, q.Installation)

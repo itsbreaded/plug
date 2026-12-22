@@ -305,6 +305,10 @@ func (s supervisor) replace(binary string, existing, running bool, mode string) 
 	defer func() {
 		if err == nil || committed {
 			os.Remove(backup)
+			// Publish only for the committed worker, including deferred sign-in.
+			if guideErr := s.syncGuide(); guideErr != nil {
+				err = errors.Join(err, fmt.Errorf("worker installed but guide update failed: %w", guideErr))
+			}
 			return
 		}
 		if s.running() {

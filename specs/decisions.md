@@ -363,3 +363,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-357 | 2026-12-22 | Allow confirmed deletion of finished [Scheduler history](README.md#runs-and-herdr) by job or Machine. Skip active jobs. | Owner |
 | D-358 | 2026-12-22 | Rename All runs to History and support filtering by job in [Scheduler](README.md#scheduler-plugin). | Owner |
 | D-359 | 2026-12-22 | Bring common actions, an enabled switch and direct History access onto each [Scheduler job](README.md#scheduler-plugin). | Owner |
+| D-360 | 2026-12-22 | Ship an agent usage guide at ~/.plug-scheduler/AGENTS.md and include changes to that file in [Scheduler installation and update checks](README.md#service-and-remote-management). | Owner |

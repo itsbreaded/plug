@@ -58,6 +58,9 @@ func TestWindowsSignInTask(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Sign-in task installed") {
 		t.Fatalf("startup outcome: %v", err)
 	}
+	if s.guideStatus() != "current" {
+		t.Fatal("deferred sign-in did not install guide")
+	}
 	out, err := (Store{s.root}).dispatch(Request{Command: "status"}, true)
 	check(t, err)
 	if out["startupMode"] != "signin" || out["state"] != "stopped" {

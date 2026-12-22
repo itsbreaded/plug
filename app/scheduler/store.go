@@ -16,6 +16,7 @@ import (
 type M = map[string]any
 type Request struct {
 	StartupMode  string `json:"startupMode,omitempty"`
+	CheckGuide   bool   `json:"checkGuide,omitempty"`
 	CheckBuild   bool   `json:"checkBuild,omitempty"`
 	From         string `json:"from,omitempty"`
 	PeerID       string `json:"peerId,omitempty"`

@@ -77,6 +77,9 @@ try{
   assert.equal(info.state,'running');
   assert.equal(info.desktop,true);
   const installation=info.installation;
+  assert.equal(rpc('status',{checkBuild:true}).buildStatus,'guide');
+  rpc('update-guide',{installation});
+  assert.equal(rpc('status',{checkBuild:true}).buildStatus,'current');
   const script=root+'/scripts/record.js';
   const promptFile=root+'/Review notes.md';
   hc(['file','write','--on','peer',promptFile],'Review the report.');
