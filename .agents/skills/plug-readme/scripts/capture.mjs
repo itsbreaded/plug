@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appDir, hcCommand, prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from '../../../../app/scripts/lib-run.mjs';
 
-const run = prepareRun({ prefix: 'plug-showcase' });
+const run = prepareRun({ prefix: 'plug-showcase', keepScreens: true });
 run.env.PLUG_BACKGROUND_TEST = '1';
 run.env.GIT_CEILING_DIRECTORIES = run.runDir;
 const program = fileURLToPath(new URL('./terminal.cjs', import.meta.url));
@@ -277,7 +277,7 @@ try {
   async function frame(count = 1) {
     await ev('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
     const { data } = await cdp.send('Page.captureScreenshot', { format:'png', fromSurface:true, clip });
-    while (count--) writeFileSync(join(run.screensDir, 'frame-' + index++ + '.png'), Buffer.from(data, 'base64'));
+    while (count--) writeFileSync(join(run.runDir, 'frame-' + index++ + '.png'), Buffer.from(data, 'base64'));
   }
   await frame(24);
   for (const [axis, end, steps] of [
@@ -303,7 +303,7 @@ try {
   await frame(5);
   execFileSync('ffmpeg', ['-loglevel','error','-framerate','12','-i','frame-%d.png',
     '-filter_complex','split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer:bayer_scale=4',
-    '-loop','0','adjustments.gif'], { cwd:run.screensDir, windowsHide:true });
+    '-loop','0',join(run.screensDir, 'adjustments.gif')], { cwd:run.runDir, windowsHide:true });
   await ev("api.openOverlay(null)");
   await resize(620, 730);
   await ev("api.setSettings({layout:'minimal'})");

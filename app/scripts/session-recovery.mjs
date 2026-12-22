@@ -159,12 +159,13 @@ async function exercise() {
       .map(item => item.address)
       .filter(address => /^t[0-9a-z]+$/.test(address));
     let peerRunning = false;
+    let link;
     try {
       const { manifest } = await startIsolatedCore(peer);
       peerRunning = true;
       assert.notEqual(identity(peer), localId);
       assert.equal(identity(), localId);
-      const link = connectSessionPeer(run, peer);
+      link = connectSessionPeer(run, peer);
       await openPlug();
       const connected = 'window.__plug.getState().world.machines.some(machine => machine.name === "peer" && machine.connected)';
       await host.cdp.waitFor(connected, { label: 'isolated peer connected' });
@@ -203,6 +204,9 @@ async function exercise() {
       assert.equal(launches(session).length, 2);
       assert.deepEqual(localAddresses(), localTerminals);
     } finally {
+      // Block reconnects before stopping the peer. Otherwise the still-live
+      // local core can start another peer server after teardown.
+      link?.disconnect();
       await closePlug();
       if (peerRunning) {
         identity(peer);

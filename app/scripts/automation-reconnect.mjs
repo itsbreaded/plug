@@ -71,6 +71,9 @@ try {
   watcher?.kill();
   await host?.close();
   await owner?.close();
-  if (remote) stopIsolatedCore(peer);
-  stopIsolatedCore(local);
+  try {
+    stopIsolatedCore(local);
+  } finally {
+    if (remote) stopIsolatedCore(peer);
+  }
 }

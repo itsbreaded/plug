@@ -2,6 +2,7 @@ import './build-authoring.mjs';
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const output = resolve('out/automation');
 mkdirSync(output, { recursive: true });
@@ -25,7 +26,14 @@ if (process.platform === 'win32') {
     disableExperimentalSEAWarning: true,
     execArgvExtension: 'none',
   }));
-  const result = spawnSync(process.execPath, ['--build-sea', config], { stdio: 'inherit', windowsHide: true });
-  if (result.status !== 0) throw result.error ?? new Error('Could not build the Windows launcher. Use Node 26.');
+  // Windows can briefly lock the previous executable between dev launches.
+  for (let attempt = 0; ; attempt++) {
+    const result = spawnSync(process.execPath, ['--build-sea', config], { encoding: 'utf8', windowsHide: true });
+    if (result.status === 0) break;
+    if (process.platform !== 'win32' || attempt >= 4 || !/resource busy or locked/i.test(result.stderr)) {
+      throw result.error ?? new Error(result.stderr || 'Could not build the launcher. Use Node 26.');
+    }
+    await delay(200 * 2 ** attempt);
+  }
   if (process.platform !== 'win32') chmodSync(cli, 0o755);
 }

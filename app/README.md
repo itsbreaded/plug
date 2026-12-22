@@ -71,13 +71,13 @@ GitHub Actions builds main and pull requests and uploads the installer. Use the 
 
 ### Safety: isolated runs for tests and development
 
-`npm run dev`, every live test, and every `runner.mjs` app launch create a fresh `app/.runs/<run-id>/` with its own app home,
+By default, isolated development and live tests use a fresh temporary directory (`%TEMP%/plug-runs/<run-id>/` on Windows) with its own app home,
 `HOME`/`XDG*` dirs, core state dir and dedicated named pipe `\\.\pipe\<run-id>` (`HC_SESSION=<run-id>`).
 The main process verifies the isolation manifest and core id before connecting, and refuses default
 or unverified endpoints (`ISOLATION_REFUSED`, exit 2). Tests never attach to, type into or close the
 owner's default core, terminals, Spaces or layouts. The runner stops only the isolated core it
 started. Reference repositories remain read-only. Every isolated
-launch passes `--window-state=<app/.runs/window-state.json>`, so test windows reopen where they were
+launch passes `--window-state` pointing at `~/.cache/plug/test-window-state.json`, so test windows reopen where they were
 last dragged even though each run gets a fresh app home (D-045).
 
 ```sh
@@ -92,11 +92,10 @@ By default, `npm run dev` from the repository root or `app/` starts with a fresh
 To use your installed Plug profile every time you run `npm run dev` from this checkout, create the local marker from `app/` in PowerShell:
 
 ```powershell
-New-Item -ItemType Directory -Path .runs -Force | Out-Null
-New-Item -ItemType File -Path .runs/use-installed-profile -Force | Out-Null
+New-Item -ItemType File -Path .use-installed-profile -Force | Out-Null
 ```
 
-Plug then uses your normal app home (or `PLUG_HOME`) and normal core connection. The two windows share Spaces, terminals, settings files, mods, and plugin data. Dev keeps a separate Electron profile and encrypted credentials under `dev-profiles/<checkout-hash>/` in the app home. They survive restarts of this checkout. Re-enter tokens saved in older temporary dev profiles once. Logs and automation endpoints are per launch. The dev view starts from the installed profile's saved view once. Later launches restore the checkout's own view and window state under `app/.runs/views/<app-home-hash>/`. Reopening an app loads the latest shared settings and key bindings. Use `npm run dev -- --isolated` for a one-off isolated launch, or remove the marker to restore the default. The marker lives in the ignored `.runs` directory.
+Plug then uses your normal app home (or `PLUG_HOME`) and normal core connection. The two windows share Spaces, terminals, settings files, mods, and plugin data. Dev keeps a separate Electron profile and encrypted credentials under `dev-profiles/<checkout-hash>/` in the app home. They survive restarts of this checkout. Re-enter tokens saved in older temporary dev profiles once. Logs and automation endpoints are per launch. The dev view starts from the installed profile's saved view once. Later launches use the persistent dev profile for that checkout for view and window state. Existing `app/.runs/views/<app-home-hash>/` profiles remain readable. Reopening an app loads the latest shared settings and key bindings. Use `npm run dev -- --isolated` for a one-off isolated launch, or remove the marker to restore the default. The ignored `app/.use-installed-profile` file survives cleanup of `.runs`. Older checkouts can move `app/.runs/use-installed-profile` to the new location. Either marker enables the installed profile.
 
 Set `PLUG_TEST_SSH_TARGET` to an authorized test SSH alias for remote tests. For those tests, the local isolated core adds a machine with a dedicated remote `HC_SESSION`
 (e.g. `plug-rem-<suffix>`); remote tests use a disposable `/tmp/plug-omp-<suffix>` directory and stop
@@ -186,8 +185,13 @@ npm run test:portable   # dist/Plug-win32-x64/Plug.exe isolated launch + termina
 npm run test:all        # build + typecheck + unit + refusal + contract + qa + selection + live + zero + local/remote OMP + parity + prod + portable
 ```
 
-Reports are written under the ignored `app/results/` directory (`*.json`) with screenshots/logs in
-`app/.runs/<run-id>/` and retained result images under `app/results/`. `specs/research/plug-app-verification.md`
+Reports and selected result images reuse fixed names in `~/.cache/plug/results/`. The runner removes its
+temporary profiles, workspaces, logs and screenshots when the script exits, including after a failure.
+After an interruption, the next launch under the same parent retries cleanup once the runner, app and
+core processes have exited. Shared window state and installed-profile settings live outside those runs.
+To keep screenshots for one check in PowerShell, set `$env:PLUG_KEEP_SCREENS='1'` and clear it with
+`Remove-Item Env:PLUG_KEEP_SCREENS` afterwards. Gallery captures keep their output in the run's
+`screens/` directory automatically. `specs/research/plug-app-verification.md`
 records the observed pass/fail matrix, exact commands/versions and remaining unverified items.
 
 ## App home layout

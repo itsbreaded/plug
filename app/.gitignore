@@ -5,6 +5,7 @@ node_modules/
 /packages/default-bundle/layouts/default/generated/
 /packages/default-bundle/layouts/minimal/generated/
 .runs/
+/.use-installed-profile
 results/
 out/
 dist/

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   prepareRun,
+  resultsDir,
   startIsolatedCore,
   stopIsolatedCore,
   launchApp,
@@ -232,8 +233,8 @@ export async function runLocalOmp() {
       focusActive: startupState?.state?.activeElementInside,
     };
     await cdp.screenshot(join(run.runDir, 'omp-local-startup.png'));
-    report.artifacts.startup = join('results', 'omp-local-startup.png');
-    fs.copyFileSync(join(run.runDir, 'omp-local-startup.png'), join('results', 'omp-local-startup.png'));
+    report.artifacts.startup = join(resultsDir, 'omp-local-startup.png');
+    fs.copyFileSync(join(run.runDir, 'omp-local-startup.png'), join(resultsDir, 'omp-local-startup.png'));
 
     // Focus the terminal and put the generated screenshot in the real OS clipboard.
     await cdp.evaluate(`window.__plug.kernel.manager.focus(${JSON.stringify(address)})`);
@@ -250,7 +251,7 @@ export async function runLocalOmp() {
     const startupPng = decodePng(fs.readFileSync(join(run.runDir, 'omp-local-startup.png')));
     const composerBuf = await cdp.screenshot(join(run.runDir, 'omp-local-composer.png'));
     const composerPng = decodePng(composerBuf);
-    fs.copyFileSync(join(run.runDir, 'omp-local-composer.png'), join('results', 'omp-local-composer.png'));
+    fs.copyFileSync(join(run.runDir, 'omp-local-composer.png'), join(resultsDir, 'omp-local-composer.png'));
     const beforePastePixels = countPixels(startupPng, grid, isScreenshotPixel, dpr);
     const composerAll = countPixels(composerPng, grid, isScreenshotPixel, dpr);
     const composerVirtual = virtualGroupRect(afterPaste.state, grid, cell);
@@ -298,7 +299,7 @@ export async function runLocalOmp() {
     const afterSend = await cdp.evaluate(stateExpr);
     const transcriptBuf = await cdp.screenshot(join(run.runDir, 'omp-local-transcript.png'));
     const transcriptPng = decodePng(transcriptBuf);
-    fs.copyFileSync(join(run.runDir, 'omp-local-transcript.png'), join('results', 'omp-local-transcript.png'));
+    fs.copyFileSync(join(run.runDir, 'omp-local-transcript.png'), join(resultsDir, 'omp-local-transcript.png'));
     const g2 = afterSend.state.gridOrigin;
     const c2 = afterSend.state.cell;
     const transcriptRect = { x: g2.x, y: g2.y, width: g2.width, height: Math.max(0, g2.height - 9 * c2[1]) };
@@ -359,7 +360,7 @@ export async function runLocalOmp() {
     await sleep(2400);
     const afterSplit = await cdp.evaluate(stateExpr);
     await cdp.screenshot(join(run.runDir, 'omp-local-split.png'));
-    fs.copyFileSync(join(run.runDir, 'omp-local-split.png'), join('results', 'omp-local-split.png'));
+    fs.copyFileSync(join(run.runDir, 'omp-local-split.png'), join(resultsDir, 'omp-local-split.png'));
     report.layers.liveSurface = {
       instanceBefore: beforeMove.instanceId,
       instanceAfterZoom: afterZoom.instanceId,
@@ -381,7 +382,7 @@ export async function runLocalOmp() {
     const afterReattach = await cdp.evaluate(stateExpr);
     const reattachBuf = await cdp.screenshot(join(run.runDir, 'omp-local-reattach.png'));
     const reattachPng = decodePng(reattachBuf);
-    fs.copyFileSync(join(run.runDir, 'omp-local-reattach.png'), join('results', 'omp-local-reattach.png'));
+    fs.copyFileSync(join(run.runDir, 'omp-local-reattach.png'), join(resultsDir, 'omp-local-reattach.png'));
     const rg = afterReattach?.state?.gridOrigin;
     const rc = afterReattach?.state?.cell;
     const reattachVirtual = rg && rc ? virtualGroupRect(afterReattach.state, rg, rc) : null;

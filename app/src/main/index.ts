@@ -126,9 +126,11 @@ const devRuntimeHome = !args.appHome && !app.isPackaged && process.env.ELECTRON_
 const runtimeHome = devRuntimeHome ?? appHome;
 // Shared-profile dev launches get fresh process files, but the same private
 // workspace across restarts of this checkout with the same installed home.
-const viewHome = devRuntimeHome
-  ? path.join(appRoot, '.runs', 'views', createHash('sha256').update(appHome).digest('hex'))
+const profileHome = devRuntimeHome
+  ? path.join(appHome, 'dev-profiles', createHash('sha256').update(appRoot).digest('hex'))
   : appHome;
+const legacyView = path.join(appRoot, '.runs', 'views', createHash('sha256').update(appHome).digest('hex'));
+const viewHome = devRuntimeHome && fs.existsSync(legacyView) ? legacyView : profileHome;
 const backgroundTest = process.env.PLUG_BACKGROUND_TEST === '1' && (isolated || (devRuntimeHome && args.testMode));
 const windowStatePath = args.windowState
   ? path.resolve(args.windowState)
@@ -271,9 +273,6 @@ async function bootstrap(): Promise<void> {
   app.setName('Plug');
   // Keep Chromium's wrapped key and the ciphertext together across dev launches.
   // A separate userData directory also gives each checkout its own writer lock.
-  const profileHome = devRuntimeHome
-    ? path.join(appHome, 'dev-profiles', createHash('sha256').update(appRoot).digest('hex'))
-    : appHome;
   const electronHome = path.join(profileHome, 'electron');
   fs.mkdirSync(electronHome, { recursive: true });
   app.setPath('userData', electronHome);

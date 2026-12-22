@@ -89,7 +89,7 @@ Another agent may review the specs. Reviewers follow [specs/reviews/README.md](s
 - **Commit completed work before handoff** unless the owner explicitly asks to leave it uncommitted. Group by feature or fix. Include its tests, spec, delivery status and evidence together. Separate independent changes, mechanical moves and unrelated refactors. Give each commit a descriptive subject.
 - Compare against the starting worktree and index. Stage only your paths or hunks, including new files. Inspect the staged diff and run the relevant checks before committing. Preserve other agents' staged and unstaged work. Never sweep the checkout into a commit, discard others' edits or push without authorization.
 - Verify each commit with `git show --stat` and recheck `git status --short`. Report commit IDs and any work of yours left uncommitted. If overlapping edits prevent safe isolation, commit the independent parts and identify the exact remaining overlap.
-- Do not commit local harness scratch (`.dsh-*`, `dsh-window.png` are ignored). Do not delete them either.
+- Use `prepareRun()` from [the isolated runner](app/scripts/lib-run.mjs) for disposable tests. Let it clean up profiles, caches and logs. Keep temporary scripts, build output and worktrees out of the checkout or remove your own scratch before handoff. Do not create new `.dsh-*` files. Do not commit or delete local harness scratch (`.dsh-*` and `dsh-window.png` are ignored).
 - Extend the single product spec in place. Keep historical references stable.
 - Keep `specs/open-questions.md` and `specs/decisions.md` current for product decisions and genuinely unresolved choices.
 

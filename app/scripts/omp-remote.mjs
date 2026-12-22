@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   prepareRun,
+  resultsDir,
   startIsolatedCore, testSshTarget,
   stopIsolatedCore,
   launchApp,
@@ -265,7 +266,7 @@ cat mock.log 2>/dev/null || true`,
       focusActive: startupState?.state?.activeElementInside,
     };
     await cdp.screenshot(join(run.runDir, 'omp-remote-startup.png'));
-    fs.copyFileSync(join(run.runDir, 'omp-remote-startup.png'), join('results', 'omp-remote-startup.png'));
+    fs.copyFileSync(join(run.runDir, 'omp-remote-startup.png'), join(resultsDir, 'omp-remote-startup.png'));
 
     await cdp.evaluate(`window.__plug.kernel.manager.focus(${JSON.stringify(address)})`);
     await sleep(300);
@@ -281,7 +282,7 @@ cat mock.log 2>/dev/null || true`,
     const startupPng = decodePng(fs.readFileSync(join(run.runDir, 'omp-remote-startup.png')));
     const composerBuf = await cdp.screenshot(join(run.runDir, 'omp-remote-composer.png'));
     const composerPng = decodePng(composerBuf);
-    fs.copyFileSync(join(run.runDir, 'omp-remote-composer.png'), join('results', 'omp-remote-composer.png'));
+    fs.copyFileSync(join(run.runDir, 'omp-remote-composer.png'), join(resultsDir, 'omp-remote-composer.png'));
     const beforePastePixels = countPixels(startupPng, grid, isScreenshotPixel, dpr);
     const composerAll = countPixels(composerPng, grid, isScreenshotPixel, dpr);
     const composerVirtual = virtualGroupRect(afterPaste.state, grid, cell);
@@ -303,7 +304,7 @@ cat mock.log 2>/dev/null || true`,
     const afterSend = await cdp.evaluate(stateExpr);
     const transcriptBuf = await cdp.screenshot(join(run.runDir, 'omp-remote-transcript.png'));
     const transcriptPng = decodePng(transcriptBuf);
-    fs.copyFileSync(join(run.runDir, 'omp-remote-transcript.png'), join('results', 'omp-remote-transcript.png'));
+    fs.copyFileSync(join(run.runDir, 'omp-remote-transcript.png'), join(resultsDir, 'omp-remote-transcript.png'));
     const g2 = afterSend.state.gridOrigin;
     const c2 = afterSend.state.cell;
     const transcriptRect = { x: g2.x, y: g2.y, width: g2.width, height: Math.max(0, g2.height - 9 * c2[1]) };
@@ -370,7 +371,7 @@ cat mock.log 2>/dev/null || true`,
     await sleep(3200);
     const afterSplit = await cdp.evaluate(stateExpr);
     await cdp.screenshot(join(run.runDir, 'omp-remote-split.png'));
-    fs.copyFileSync(join(run.runDir, 'omp-remote-split.png'), join('results', 'omp-remote-split.png'));
+    fs.copyFileSync(join(run.runDir, 'omp-remote-split.png'), join(resultsDir, 'omp-remote-split.png'));
     report.layers.liveSurface = {
       instanceBefore: beforeMove.instanceId,
       instanceAfterZoom: afterZoom.instanceId,
@@ -393,7 +394,7 @@ cat mock.log 2>/dev/null || true`,
     const afterReattach = await cdp.evaluate(stateExpr);
     const reattachBuf = await cdp.screenshot(join(run.runDir, 'omp-remote-reattach.png'));
     const reattachPng = decodePng(reattachBuf);
-    fs.copyFileSync(join(run.runDir, 'omp-remote-reattach.png'), join('results', 'omp-remote-reattach.png'));
+    fs.copyFileSync(join(run.runDir, 'omp-remote-reattach.png'), join(resultsDir, 'omp-remote-reattach.png'));
     const rg = afterReattach?.state?.gridOrigin;
     const rc = afterReattach?.state?.cell;
     const reattachVirtual = rg && rc ? virtualGroupRect(afterReattach.state, rg, rc) : null;

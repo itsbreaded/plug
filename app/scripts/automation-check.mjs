@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { diagnosticSubmissionSteps, promptPolicy, submissionSteps } from '../packages/default-bundle/mods/harness-support/prompt.mjs';
 import {
-  appDir, Cdp, freePort, hcCommand, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore, writeReport,
+  appDir, resultsDir, Cdp, freePort, hcCommand, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore, writeReport,
 } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-automation' });
@@ -215,7 +215,7 @@ async function checkNoticeProviders(page) {
     for (const width of [1240, 540]) {
       await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
       await sleep(150);
-      await page.screenshot(join(appDir, 'results', 'automation-' + args[0] + '-' + width + '.png'));
+      await page.screenshot(join(resultsDir, 'automation-' + args[0] + '-' + width + '.png'));
     }
     await page.send('Emulation.clearDeviceMetricsOverride');
     assert.deepEqual(call(args), { dismissed: true });
@@ -545,7 +545,7 @@ try {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
     await sleep(200);
     await screenMark('blocked', true);
-    await page.screenshot(join(appDir, 'results', 'automation-estimate-' + width + '.png'));
+    await page.screenshot(join(resultsDir, 'automation-estimate-' + width + '.png'));
   }
   await page.send('Emulation.clearDeviceMetricsOverride');
   await page.evaluate(attention + '[0].click()');
@@ -619,7 +619,7 @@ try {
       for (const width of [1240, 730]) {
         await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
         await sleep(200);
-        await page.screenshot(join(appDir, 'results', 'automation-foreground-' + width + '.png'));
+        await page.screenshot(join(resultsDir, 'automation-foreground-' + width + '.png'));
       }
       await page.send('Emulation.clearDeviceMetricsOverride');
     }
@@ -878,7 +878,7 @@ try {
   for (const width of [1240, 730]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
     await sleep(200);
-    await page.screenshot(join(appDir, 'results', `automation-layout-${width}.png`));
+    await page.screenshot(join(resultsDir, `automation-layout-${width}.png`));
   }
   await page.send('Emulation.clearDeviceMetricsOverride');
   checks.layoutRoundTrip = true;
@@ -1155,7 +1155,7 @@ try {
   for (const width of [1240, 730]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false });
     await sleep(200);
-    await page.screenshot(join(appDir, 'results', `automation-agents-${width}.png`));
+    await page.screenshot(join(resultsDir, `automation-agents-${width}.png`));
   }
   await page.send('Emulation.clearDeviceMetricsOverride');
   assert.equal(cli([...view, 'set', '--source', 'broken', '--filter', '{"op":"any","filters":[]}']).error.code, 'invalid_agent_view');

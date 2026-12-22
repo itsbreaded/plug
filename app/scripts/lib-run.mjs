@@ -1,6 +1,6 @@
 // Isolated run helpers for the Plug Phase 1 foundation.
 // Safety: every run uses a fresh app home and dedicated herdr-core pipe/state under
-// app/.runs/<run-id>; default/unverified endpoints are refused. No owner core contact.
+// the system temporary directory. Default and unverified endpoints are refused.
 import { spawn, spawnSync } from 'node:child_process';
 import net from 'node:net';
 import { createRequire } from 'node:module';
@@ -8,15 +8,18 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve, sep } from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
+import { ownRun, retryInterruptedRuns, trackRunProcess } from './run-cleanup.mjs';
 
 const require = createRequire(import.meta.url);
 const { PNG } = require('pngjs');
 
 export const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const runsDir = join(appDir, '.runs');
-export const testWindowStatePath = join(runsDir, 'window-state.json');
+export const runsDir = process.platform === 'win32'
+  ? join(os.tmpdir(), 'plug-runs')
+  : fs.realpathSync('/tmp');
+export const testWindowStatePath = join(os.homedir(), '.cache', 'plug', 'test-window-state.json');
 export const fixturesDir = join(appDir, 'fixtures');
-export const resultsDir = join(appDir, 'results');
+export const resultsDir = join(os.homedir(), '.cache', 'plug', 'results');
 
 export function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -103,11 +106,15 @@ export function prepareRun(options = {}) {
   const prefix = options.prefix || 'plug-app';
   const runId = options.runId || `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   if (!/^plug-[a-z0-9-]+$/i.test(runId)) throw new Error('invalid isolated runId: ' + runId);
-  const parent = options.runsDir || (process.platform === 'win32' ? runsDir : fs.realpathSync('/tmp'));
+  const parent = options.runsDir || runsDir;
   fs.mkdirSync(parent, { recursive: true });
-  const runDir = join(parent, runId);
+  fs.mkdirSync(resultsDir, { recursive: true });
+  const root = fs.realpathSync(parent);
+  retryInterruptedRuns(root);
+  const runDir = join(root, runId);
   if (fs.existsSync(runDir)) throw new Error('run dir already exists: ' + runDir);
   fs.mkdirSync(runDir, { mode: 0o700 });
+  ownRun(runDir, options.keepScreens === true || process.env.PLUG_KEEP_SCREENS === '1');
   const run = {
     runId,
     runDir,
@@ -243,6 +250,7 @@ export async function startIsolatedCore(run) {
     throw new Error('bad hc server start output: ' + res.stdout);
   }
   const coreId = status.core && status.core.id;
+  trackRunProcess(run, status.pid);
   if (!coreId) throw new Error('no core id from isolated server');
   const coreJsonPath = join(run.stateDir, 'core.json');
   if (!fs.existsSync(coreJsonPath)) throw new Error('isolated state dir not initialized: ' + run.stateDir);
@@ -362,6 +370,7 @@ export async function launchApp(run, options = {}) {
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: false,
   });
+  trackRunProcess(run, child.pid);
   let out = '';
   let err = '';
   const logName = `host-${options.mode || 'live'}-${Date.now()}.log`;

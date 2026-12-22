@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { appDir, prepareRun, runsDir, startIsolatedCore, stopIsolatedCore, testWindowStatePath } from './lib-run.mjs';
+import { trackRunProcess } from './run-cleanup.mjs';
+import { appDir, prepareRun, startIsolatedCore, stopIsolatedCore, testWindowStatePath } from './lib-run.mjs';
 
 const require = createRequire(import.meta.url);
 const vitePackage = require.resolve('electron-vite/package.json');
@@ -11,7 +12,11 @@ const args = process.argv.slice(2);
 const separator = args.indexOf('--');
 const viteArgs = separator < 0 ? args : args.slice(0, separator);
 const electronArgs = separator < 0 ? [] : args.slice(separator + 1);
-const useInstalledProfile = !viteArgs.includes('--isolated') && existsSync(join(runsDir, 'use-installed-profile'));
+// Keep the checkout preference independent of disposable test data. Honor
+// the previous location for checkouts that already opted in.
+const useInstalledProfile = !viteArgs.includes('--isolated') && (
+  existsSync(join(appDir, '.use-installed-profile')) || existsSync(join(appDir, '.runs', 'use-installed-profile'))
+);
 const run = prepareRun({ prefix: 'plug-dev' });
 const profileArgs = useInstalledProfile
   ? [`--dev-runtime-home=${run.appHome}`]
@@ -29,6 +34,7 @@ try {
       const child = spawn(process.execPath, [
         vite, 'dev', ...viteArgs.filter(arg => arg !== '--isolated'), '--', ...profileArgs, ...electronArgs,
       ], { cwd: appDir, env: useInstalledProfile ? process.env : run.env, stdio: 'inherit' });
+      trackRunProcess(run, child.pid);
       child.once('error', reject);
       child.once('close', code => resolve(code ?? 1));
     });

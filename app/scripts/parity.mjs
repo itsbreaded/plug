@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import {
   appDir,
   prepareRun,
+  resultsDir,
   startIsolatedCore,
   stopIsolatedCore,
   launchApp,
@@ -197,9 +198,9 @@ export async function runParity() {
 
     const shot1 = herdrCli(['shot', join(run.runDir, 'parity-herdr-plugspace.png')]);
     report.steps.herdrShot = { status: shot1.status, file: join(run.runDir, 'parity-herdr-plugspace.png'), exists: fs.existsSync(join(run.runDir, 'parity-herdr-plugspace.png')) };
-    fs.copyFileSync(join(run.runDir, 'parity-herdr-plugspace.png'), join('results', 'parity-herdr-plugspace.png'));
+    fs.copyFileSync(join(run.runDir, 'parity-herdr-plugspace.png'), join(resultsDir, 'parity-herdr-plugspace.png'));
     await cdp.screenshot(join(run.runDir, 'parity-plug.png'));
-    fs.copyFileSync(join(run.runDir, 'parity-plug.png'), join('results', 'parity-plug.png'));
+    fs.copyFileSync(join(run.runDir, 'parity-plug.png'), join(resultsDir, 'parity-plug.png'));
 
     // Create a space + terminal in herdr-app; Plug should discover it through the shared source.
     const plugFilesBeforeHerdrCreate = hashTree(run.appHome);
@@ -324,7 +325,7 @@ export async function runParity() {
       report.checks.plugAttachesHerdrTerminal = true;
     }
     await cdp.screenshot(join(run.runDir, 'parity-plug-herdrspace.png'));
-    fs.copyFileSync(join(run.runDir, 'parity-plug-herdrspace.png'), join('results', 'parity-plug-herdrspace.png'));
+    fs.copyFileSync(join(run.runDir, 'parity-plug-herdrspace.png'), join(resultsDir, 'parity-plug-herdrspace.png'));
 
     // Plug local move: split then local pane swap, splitter weight and zoom; shared doc + herdr-app view must not mirror.
     await cdp.evaluate(`window.__plug.kernel.focusPane(...(() => { const a = window.__plug.kernel.getActiveContext(); return [a.spaceEntry.key, a.tabEntry.tab.id, a.pane.id]; })())`).catch(() => {});
@@ -392,7 +393,7 @@ export async function runParity() {
       !lsFinal.spaces.some((s) => s.tabs.some((t) => t.terminals.some((x) => x.terminal === binding.terminal || x.terminal === second.terminal)));
     const shotFinal = herdrCli(['shot', join(run.runDir, 'parity-herdr-final.png')]);
     if (shotFinal.status === 0 && fs.existsSync(join(run.runDir, 'parity-herdr-final.png'))) {
-      fs.copyFileSync(join(run.runDir, 'parity-herdr-final.png'), join('results', 'parity-herdr-final.png'));
+      fs.copyFileSync(join(run.runDir, 'parity-herdr-final.png'), join(resultsDir, 'parity-herdr-final.png'));
     }
     report.steps.herdrLocalHomeFiles = Object.keys(hashTree(herdrHome));
   } catch (e) {

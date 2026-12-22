@@ -355,3 +355,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-349 | 2026-12-21 | Share file type and harness icons through the [bundled UI library](README.md#shared-bundled-ui-and-files--git). Show file type icons in Files & Git. | Owner |
 | D-350 | 2026-12-21 | Bind [Delete word forward](README.md#terminal-shortcuts) to Ctrl+Delete in terminals by default. | Owner |
 | D-351 | 2026-12-21 | Leave [Close tab](README.md#terminal-shortcuts) unbound by default. | Owner |
+| D-352 | 2026-12-22 | [Clean up development and test runs](README.md#disposable-test-and-development-runs) automatically. Keep the D-134 profile preference separate from scratch. Supersede only the location in D-045 and preserve test window geometry outside the checkout. | Owner |
