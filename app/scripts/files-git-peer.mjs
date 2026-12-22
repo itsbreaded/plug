@@ -238,6 +238,42 @@ try {
   assert.equal(await ev(contains('yconst')), false);
   assert.equal(readFileSync(file, 'utf8'), 'const base = 7;');
   console.log('PASS peer alias replacement and local draft retention');
+
+  // The machine may still report connected while its terminal list is incomplete.
+  // Replay that poll against the live picker and then restore the real snapshot.
+  const field = select('remote-directory') + "?.querySelector('input')";
+  await ev(select('workspace-directory') + '.click()');
+  await wait(field + ' === document.activeElement');
+  const selected = await ev('ctx().address');
+  const directory = await ev(field + '.value');
+  const observed = await ev(`(() => {
+    const world = k.getState().world;
+    const missing = { ...world, terminals: world.terminals.filter(t => t.machine !== 'peer'),
+      docs: world.docs.map(d => d.machine === 'peer' ? { ...d, spaces: [] } : d) };
+    const key = k.getState().view.activeSpace;
+    const poll = elapsed => {
+      k.handleWorldSnapshot({ ...missing, updatedAt: world.updatedAt + elapsed });
+      return [ctx().address, k.getState().view.activeSpace === key];
+    };
+    const results = [poll(0), poll(2900)];
+    k.handleWorldSnapshot(world);
+    return results;
+  })()`);
+  assert.deepEqual(observed, [[null, true], [null, true]]);
+  assert.equal(await ev('ctx().address'), selected);
+  await wait(field + ' === document.activeElement');
+  assert.equal(await ev(field + '.value'), directory);
+  const fallback = await ev(`(() => {
+    const world = k.getState().world;
+    const missing = { ...world, docs: world.docs.map(d => d.machine === 'peer' ? { ...d, spaces: [] } : d) };
+    k.handleWorldSnapshot(missing);
+    k.handleWorldSnapshot({ ...missing, updatedAt: world.updatedAt + 3100 });
+    const name = ctx().spaceEntry?.space.name;
+    k.handleWorldSnapshot(world);
+    return [name, ctx().spaceEntry?.space.name];
+  })()`);
+  assert.deepEqual(fallback, ['Primary', 'Primary']);
+  console.log('PASS incomplete peer polls preserve picker selection and sustained deletion allows fallback');
 } catch (e) {
   console.error(await host?.cdp.evaluate('document.body.innerText.trim().slice(-750)'));
   await host?.cdp.screenshot(join(run.screensDir, 'failure.png'));

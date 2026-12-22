@@ -394,6 +394,7 @@ function messageOf(e: unknown): string {
 
 export class Kernel {
   private selectionEpoch = 0;
+  private missingPeerSelection?: { key: string; tab?: string; pane?: string; since: number };
   getSelectionEpoch(): number { return this.selectionEpoch; }
   readonly bridge: typeof window.plug;
   readonly manager: TerminalManager;
@@ -746,7 +747,32 @@ export class Kernel {
         }
       }
     }
-    if (snapshot.connected && view.activeSpace && !spaces.some(entry => entry.key === view.activeSpace)) {
+    // A remote terminal list can briefly omit a live pane even when doc.get
+    // succeeds. Wait for consistent polls before committing a different target.
+    // Still publish the real world immediately, with no terminal input target.
+    const selectedKey = view.activeSpace ?? previous.spaceEntry?.key;
+    const pending = this.missingPeerSelection;
+    this.missingPeerSelection = undefined;
+    const selectedMachine = selectedKey && parseSpaceKey(selectedKey).machine;
+    if (selectedKey && selectedMachine) {
+      const entry = spaces.find(item => item.key === selectedKey);
+      const tab = view.spaces[selectedKey] ?? pending?.tab ?? previous.tabEntry?.tab.id;
+      const pane = (tab && view.focused[tabKeyOf(selectedKey, tab)]) ?? pending?.pane ?? previous.pane?.id;
+      const omitted = entry?.space.omitted?.some(([t, p]) => t === tab && p === pane);
+      if (!entry || omitted) {
+        const reported = snapshot.connected && snapshot.docs.some(doc => doc.machine === selectedMachine && !doc.error);
+        const since = pending?.key === selectedKey && pending.since ? pending.since : snapshot.updatedAt;
+        if (!reported || snapshot.updatedAt - since < 3000) {
+          this.missingPeerSelection = { key: selectedKey, tab, pane, since: reported ? since : 0 };
+          if (!view.activeSpace) {
+            view.activeSpace = selectedKey;
+            viewChanged = true;
+          }
+        }
+      }
+    }
+    if (snapshot.connected && view.activeSpace && !this.missingPeerSelection &&
+      !spaces.some(entry => entry.key === view.activeSpace)) {
       const { machine } = parseSpaceKey(view.activeSpace);
       if (snapshot.docs.some(doc => doc.machine === machine && !doc.error)) {
         const fallback = spaces.find(entry => entry.key === view.previousSpace)
@@ -757,6 +783,7 @@ export class Kernel {
       }
     }
     for (const entry of spaces) {
+      if (this.missingPeerSelection?.key === entry.key) continue;
       const selected = view.spaces[entry.key];
       if (selected && !entry.space.tabs.some(tab => tab.id === selected)) {
         const previous = view.previousTabs?.[entry.key];
@@ -803,7 +830,8 @@ export class Kernel {
     // A missing machine snapshot can be temporary. Retire local geometry only
     // when the same machine reports a document without a previously known tab.
     for (const space of listSpaces(previousWorld)) {
-      if (!snapshot.connected || !snapshot.docs.some((doc) => doc.machine === space.machine && !doc.error))
+      if (space.key === this.missingPeerSelection?.key || !snapshot.connected ||
+        !snapshot.docs.some((doc) => doc.machine === space.machine && !doc.error))
         continue;
       for (const { tabKey } of listTabs(space)) {
         if (liveTabKeys.has(tabKey)) continue;
@@ -2227,6 +2255,9 @@ export class Kernel {
     const previousAddress = this.getActiveAddress();
     const previousView = this.state.view;
     const next = mutator(clone(this.state.view));
+    if (source === 'navigation' || source === 'pointer' || next.activeSpace !== previousView.activeSpace) {
+      this.missingPeerSelection = undefined;
+    }
     const space = next.activeSpace;
     if (previousView.activeSpace && previousView.activeSpace !== space) next.previousSpace = previousView.activeSpace;
     if (space && previousView.spaces[space] && previousView.spaces[space] !== next.spaces[space]) {
@@ -2742,7 +2773,7 @@ export class Kernel {
 
   getActiveContext(): ActiveContext {
     const { view, world } = this.state;
-    const spaceEntry = resolveActiveSpace(world, view.activeSpace);
+    const spaceEntry = this.missingPeerSelection ? null : resolveActiveSpace(world, view.activeSpace);
     const tabEntry = resolveActiveTab(spaceEntry, spaceEntry ? view.spaces[spaceEntry.key] : undefined);
     const tabKey = tabEntry?.tabKey;
     const pane = resolveActivePane(tabEntry, tabKey ? view.focused[tabKey] : undefined);

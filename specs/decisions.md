@@ -371,3 +371,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-365 | 2026-12-22 | Give [Desktop runs](README.md#runs-and-herdr) the same tracking, output, cancellation, timeouts and overlap prevention as Background. Preserve the signed-in desktop target from D-330. | Owner |
 | D-366 | 2026-12-22 | Place Cancel run in the active [Scheduler History](README.md#scheduler-plugin) header alongside its status. | Owner |
 | D-367 | 2026-12-22 | Agent completion preserves the selected Space and pane, including with a sidebar open. Clicking the [notification](experience.md#notifications--accepted--open-d-011-oq-021) navigates to its source. | Owner |
+| D-368 | 2026-12-22 | Buffer transient peer data loss before switching away from the selected machine or Space. | Owner |
