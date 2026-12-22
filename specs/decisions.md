@@ -368,3 +368,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-362 | 2026-12-22 | Apply the [Scheduler](README.md#scheduler-plugin) expansion treatment to jobs under each Machine in All Machines. | Owner |
 | D-363 | 2026-12-22 | Keep [Scheduler](README.md#scheduler-plugin) on Jobs after Run now. Open History only when selected. | Owner |
 | D-364 | 2026-12-22 | Expose [Scheduler run context](README.md#runs-and-herdr) to scripts and agent prompts. Manual runs perform the work without changing the schedule or consuming an occurrence. | Owner |
+| D-365 | 2026-12-22 | Give [Desktop runs](README.md#runs-and-herdr) the same tracking, output, cancellation, timeouts and overlap prevention as Background. Preserve the signed-in desktop target from D-330. | Owner |

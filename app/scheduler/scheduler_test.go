@@ -74,9 +74,9 @@ func TestRunEnvironment(t *testing.T) {
 			t.Fatal(string(b))
 		}
 		check(t, os.Remove(file))
-		q := launchRequest{Program: j.Action.Program, Args: j.Action.Args, Cwd: s.root, Until: time.Now().Add(time.Minute), RunEnv: r.runEnv()}
-		check(t, atomic(s.path("pending"), []byte(asJSON(t, q))))
-		check(t, desktopLaunch(s.root))
+		dir, owner := desktopFixture(t, s, j, r, time.Minute)
+		check(t, desktopLaunch(dir))
+		check(t, owner.Unlock())
 		waitFor(t, func() bool { b, _ := os.ReadFile(file); return string(b) == want })
 	}
 }

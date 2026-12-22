@@ -47,7 +47,10 @@ Choose exactly one schedule. Use five cron fields and an IANA time zone as above
 
 - Commands take literal arguments. Scripts use an interpreter, for example
   `{"type":"script","interpreter":"python","file":"scripts/report.py","args":["--brief"]}`.
-  Both default to `background`. Use `"mode":"desktop"` for a signed-in desktop launch. A launch does not prove completion.
+  Both default to `background`. Use `"mode":"desktop"` to run in the signed-in desktop session.
+  Both track the started process until exit, capture output and support cancellation and timeouts.
+  A program that hands work to an existing app can exit before that app finishes. Older workers report
+  only `launched`. Check `trackedDesktop` in `scheduler status` before relying on completion.
 - For an AI job use `{"type":"harness","program":"codex","mode":"batch","promptFile":"prompts/review.md"}`.
   Use `codex` or `claude` with exactly one of `prompt` and `promptFile`. Use `interactive` for a persistent
   Herdr terminal with a reachable core. Check credentials and executable availability in the worker account.

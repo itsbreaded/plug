@@ -7,7 +7,7 @@ const choices = { command:'Command', script:'Script', harness:'AI session' };
 const programs = { codex:'Codex', claude:'Claude Code' };
 const modes = ['Form','JSON'].map(value => ({ value,label:value }));
 
-export function Editor({ message, jobs, namedJobs, desktop, ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
+export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
   const { React, html } = ctx;
   const { Button, Field, Select, SegmentedControl, SettingsRow } = forms(React);
   const { mode, cache } = draft;
@@ -157,7 +157,8 @@ export function Editor({ message, jobs, namedJobs, desktop, ctx, machine, draft,
               onChange=${mode => action({mode:mode === 'desktop' ? mode : undefined})} />
           </div>
           <p className="sc-muted">${!desktop ? 'Start or update the service to enable Desktop.' : a.mode === 'desktop'
-            ? 'Opens on the signed-in desktop of ' + (machine || 'this computer') + '. Only launch is tracked.'
+            ? 'Runs on the signed-in desktop of ' + (machine || 'this computer') + (trackedDesktop
+              ? '. Records output and exit status.' : '. Only launch is tracked. Update the worker to track completion.')
             : 'Runs without a window, even when signed out. Records output and exit status.'}</p>
         </div>
         <details key=${a.type} open=${!!a.args?.length}><summary>Arguments${!a.args?.length && ' (optional)'}</summary>

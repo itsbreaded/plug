@@ -287,7 +287,7 @@ try {
       await wait(`panel().querySelector('[aria-label="Script path"]').value===${JSON.stringify(join(scripts,'report.js'))}`);
       await ev(`fill('Interpreter',${JSON.stringify(process.execPath)})`);
       await click('Desktop');
-      await wait("btn('Desktop').ariaPressed==='true'");
+      await wait("btn('Desktop').ariaPressed==='true' && panel().querySelector('.sc-execution').innerText.includes('Records output and exit status')");
       const checkModes = async () => assert(await ev(`['Desktop','Background'].every(name=>{
         const b=btn(name), label=b.querySelector('.sc-option');
         return label?.querySelector('svg') && b.clientWidth>=label.scrollWidth+16;
@@ -662,7 +662,13 @@ try {
     if (!fast && process.platform==='win32') {
       const script=join(run.workDir,'Desktop test.cjs');
       const proof=join(run.workDir,'desktop.json');
-      fs.writeFileSync(script,"require('fs').writeFileSync('desktop.json',JSON.stringify(process.argv.slice(2)))");
+      fs.writeFileSync(script,`
+        const fs=require('fs');
+        console.log('desktop stdout');
+        console.error('desktop stderr');
+        fs.writeFileSync('desktop.json',JSON.stringify(process.argv.slice(2)));
+        const timer=setInterval(()=>{if(fs.existsSync('finish-desktop')) clearInterval(timer)},100);
+      `);
       const args=['literal & %PATH%','two words','"quoted"'];
       const def=join(run.workDir,'desktop-job.json');
       fs.writeFileSync(def,JSON.stringify({version:1,cwd:run.workDir,schedule:job.schedule,id:'desktop',enabled:false,
@@ -674,14 +680,35 @@ try {
       const deadline=Date.now()+30000;
       while (!fs.existsSync(proof) && Date.now()<deadline)
         await new Promise(resolve=>setTimeout(resolve,200));
+      const running=cli('history','desktop').runs[0];
+      assert.equal(running.state,'running',running.reason);
+      assert.match(cli('logs',running.id).text,/desktop stdout/);
+      assert.match(cli('logs',running.id).text,/desktop stderr/);
+      assert.throws(()=>cli('run','desktop','--request-id','duplicate-desktop'));
+      fs.writeFileSync(join(run.workDir,'finish-desktop'),'done');
       let launch=cli('history','desktop').runs[0];
       while (!launch.end && Date.now()<deadline) {
         await new Promise(resolve=>setTimeout(resolve,1000));
         launch=cli('history','desktop').runs[0];
       }
-      assert.equal(launch.state,'launched',launch.reason);
-      assert.equal(launch.code,undefined);
+      assert.equal(launch.state,'succeeded',launch.reason);
+      assert.equal(launch.code,0);
+      assert.equal(launch.mode,'desktop');
       assert.deepEqual(JSON.parse(fs.readFileSync(proof)),args);
+      fs.unlinkSync(proof);
+      fs.unlinkSync(join(run.workDir,'finish-desktop'));
+      const again=cli('run','desktop','--request-id','cancel-desktop');
+      const until=Date.now()+30000;
+      while (!fs.existsSync(proof) && Date.now()<until) await new Promise(resolve=>setTimeout(resolve,200));
+      assert(fs.existsSync(proof));
+      cli('cancel',again.id);
+      let canceled;
+      do {
+        await new Promise(resolve=>setTimeout(resolve,300));
+        canceled=cli('history','desktop').runs[0];
+      } while (!canceled.end && Date.now()<until);
+      assert.equal(canceled.state,'canceled',canceled.reason);
+      assert(!fs.readdirSync(home).some(name=>name.startsWith('desktop-')));
     }
     await ev("btn('Service').click()");
     await wait("btn('Save limits') && btn('Clear output') && !btn('Clear output').disabled");

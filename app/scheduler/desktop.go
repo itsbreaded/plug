@@ -2,83 +2,141 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/gofrs/flock"
 	"os"
-	"os/exec"
 	"os/user"
 	"path/filepath"
 	"runtime"
 	"time"
 )
 
-// Only the helper runs in the login session. Keep arbitrary argv out of task
-// XML and systemd command parsing, and acknowledge Start, not task submission.
+// Keep argv out of task XML. The signed-in helper runs the same executor as
+// Background, writing directly to the run's normal bounded log.
 type launchRequest struct {
-	Program, Cwd string
-	Args, RunEnv []string
-	Until        time.Time
+	Job             Job
+	Run             Record
+	Until, Deadline time.Time
 }
 
 func desktopLaunch(dir string) error {
-	pending := filepath.Join(dir, "pending")
-	data, e := os.ReadFile(pending)
-	if e != nil {
-		return e
+	helper := flock.New(filepath.Join(dir, "helper.lock"))
+	ok, err := helper.TryLock()
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("desktop helper already active")
+	}
+	defer helper.Unlock()
+	claimed := filepath.Join(dir, "claimed")
+	if err = os.Rename(filepath.Join(dir, "pending"), claimed); err != nil {
+		return err
+	}
+	data, err := os.ReadFile(claimed)
+	if err != nil {
+		return err
 	}
 	var q launchRequest
-	if e = json.Unmarshal(data, &q); e != nil {
-		return e
+	if err = json.Unmarshal(data, &q); err != nil {
+		return err
 	}
-	if e = os.Rename(pending, filepath.Join(dir, "claimed")); e != nil {
-		return e
+	if q.Job.Action.Mode != "desktop" || q.Job.ID != q.Run.Job || q.Run.Mode != "desktop" || !time.Now().Before(q.Until) {
+		return errors.New("invalid or expired desktop request")
 	}
-	msg := "Launch request expired"
-	if time.Now().Before(q.Until) {
-		cmd := exec.Command(q.Program, q.Args...)
-		cmd.Dir = q.Cwd
-		cmd.Env = append(cmd.Environ(), q.RunEnv...)
-		if e = cmd.Start(); e != nil {
-			msg = e.Error()
-		} else {
-			cmd.Process.Release()
-			msg = ""
+	ctx, cancel := context.WithDeadline(context.Background(), q.Deadline)
+	defer cancel()
+	owner := flock.New(filepath.Join(dir, "owner.lock"))
+	// Cancellation and abrupt worker exit both release the per-run owner lock.
+	watch := func() bool {
+		free, err := owner.TryLock()
+		if free {
+			owner.Unlock()
 		}
+		if free || err != nil {
+			cancel()
+			return false
+		}
+		return true
 	}
-	return atomic(filepath.Join(dir, "result"), []byte(msg))
+	if !watch() {
+		return context.Canceled
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(100 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if !watch() {
+					return
+				}
+			}
+		}
+	}()
+	result := (Store{filepath.Dir(dir)}).executeLocal(task{q.Run, q.Job, ctx, cancel})
+	cancel()
+	<-done
+	b, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	return atomic(filepath.Join(dir, "result"), b)
 }
 
-func (s Store) desktop(parent context.Context, program string, args []string, cwd string, runEnv []string) (string, string) {
-	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
-	defer cancel()
-	dir, e := os.MkdirTemp(s.root, "desktop-")
-	if e != nil {
-		return "failed", e.Error()
+func (s Store) desktop(t task) Record {
+	r := t.run
+	fail := func(err error) Record {
+		if t.ctx.Err() != nil {
+			r.finishContext(t.ctx)
+		} else {
+			r.finish("failed", err.Error())
+		}
+		return r
+	}
+	if t.ctx.Err() != nil {
+		return fail(t.ctx.Err())
+	}
+	dir := s.path("desktop-" + r.ID)
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return fail(err)
 	}
 	defer os.RemoveAll(dir)
-	until, _ := ctx.Deadline()
-	data, e := json.Marshal(launchRequest{Program: program, Cwd: cwd, Args: args, RunEnv: runEnv, Until: until})
+	owner := flock.New(filepath.Join(dir, "owner.lock"))
+	if err := owner.Lock(); err != nil {
+		return fail(err)
+	}
+	defer owner.Unlock()
+	deadline, _ := t.ctx.Deadline()
+	until := time.Now().Add(30 * time.Second)
+	if deadline.Before(until) {
+		until = deadline
+	}
+	data, e := json.Marshal(launchRequest{t.job, r, until, deadline})
 	if e != nil {
-		return "failed", e.Error()
+		return fail(e)
 	}
 	pending := filepath.Join(dir, "pending")
 	if e = atomic(pending, data); e != nil {
-		return "failed", e.Error()
+		return fail(e)
 	}
 	self, e := os.Executable()
 	if e != nil {
-		return "failed", e.Error()
+		return fail(e)
 	}
 	account, e := user.Current()
 	if e != nil {
-		return "failed", e.Error()
-	}
-	if ctx.Err() != nil {
-		return "canceled", "Canceled before launch"
+		return fail(e)
 	}
 	if runtime.GOOS == "windows" {
-		name := "PlugScheduler-Desktop-" + token()
+		name := "PlugScheduler-Desktop-" + r.ID
 		path := filepath.Join(dir, "task.xml")
 		xml := `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -87,52 +145,111 @@ func (s Store) desktop(parent context.Context, program string, args []string, cw
 <Actions Context="user"><Exec><Command>` + xmlText(self) + `</Command><Arguments>desktop-launch &quot;` + xmlText(dir) + `&quot;</Arguments></Exec></Actions>
 </Task>`
 		if e = atomic(path, taskXML(xml)); e != nil {
-			return "failed", e.Error()
+			return fail(e)
 		}
 		if _, e = tool("schtasks.exe", "/Create", "/TN", name, "/XML", path); e != nil {
-			return "failed", e.Error()
+			return fail(e)
 		}
 		defer tool("schtasks.exe", "/Delete", "/TN", name, "/F")
-		if ctx.Err() != nil {
-			return "canceled", "Canceled before launch"
+		if t.ctx.Err() != nil {
+			return fail(t.ctx.Err())
 		}
 		_, e = tool("schtasks.exe", "/Run", "/TN", name)
 	} else {
 		session, err := tool("loginctl", "show-user", account.Uid, "-p", "Display", "--value")
 		if err != nil || session == "" {
-			return "failed", "No graphical login for " + account.Username
+			return fail(errors.New("No graphical login for " + account.Username))
 		}
 		kind, err := tool("loginctl", "show-session", session, "-p", "Type", "--value")
 		if err != nil || (kind != "x11" && kind != "wayland") {
-			return "failed", "No graphical login for " + account.Username
+			return fail(errors.New("No graphical login for " + account.Username))
 		}
 		_, e = tool("systemd-run", "--user", "--collect", "--property=Type=exec", "--property=ExitType=cgroup", "--", self, "desktop-launch", dir)
 	}
+
+	// A launch timeout only applies until the helper claims the request.
+	// After that, wait for it to reap the process tree before releasing the job.
+	if e != nil && os.Remove(pending) == nil {
+		return fail(fmt.Errorf("Check the desktop login for %s. %w", account.Username, e))
+	}
+	return s.waitDesktop(t, dir, owner, until)
+}
+
+func (s Store) waitDesktop(t task, dir string, owner *flock.Flock, until time.Time) Record {
+	r := t.run
+	pending := filepath.Join(dir, "pending")
+	helper := flock.New(filepath.Join(dir, "helper.lock"))
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		if b, err := os.ReadFile(filepath.Join(dir, "result")); err == nil {
-			if len(b) > 0 {
-				return "failed", string(b)
-			}
-			return "launched", "Started on the signed-in desktop. Output and exit status are not tracked."
+		if t.ctx.Err() != nil && owner.Locked() {
+			owner.Unlock()
 		}
-		if e != nil || ctx.Err() != nil {
-			// A late helper must claim the pending file before it may start anything.
-			if os.Remove(pending) != nil {
-				return "unknown", "Launch unconfirmed. Check the desktop before retrying."
+		if _, err := os.Stat(pending); os.IsNotExist(err) {
+			// The helper locks before claiming and unlocks after publishing.
+			free, err := helper.TryLock()
+			if free {
+				helper.Unlock()
 			}
-			if e != nil {
-				return "failed", fmt.Sprintf("Check the desktop login for %s. %v", account.Username, e)
+			if free || err != nil {
+				if readDesktopResult(dir, &r) {
+					return r
+				}
+				s.recoverLog(&r)
+				if t.ctx.Err() != nil {
+					r.finishContext(t.ctx)
+				} else {
+					r.finish("unknown", "Desktop helper exited without a result. Check the desktop before retrying.")
+				}
+				return r
 			}
-			if errors.Is(parent.Err(), context.Canceled) {
-				return "canceled", "Canceled before launch"
+		} else if t.ctx.Err() != nil || !time.Now().Before(until) {
+			if err := os.Remove(pending); !os.IsNotExist(err) {
+				if t.ctx.Err() != nil {
+					r.finishContext(t.ctx)
+				} else {
+					r.finish("failed", "Desktop unavailable. Sign in on the target machine.")
+				}
+				return r
 			}
-			return "failed", "Desktop unavailable. Sign in as " + account.Username + " on the target machine."
 		}
-		select {
-		case <-ticker.C:
-		case <-ctx.Done():
+		<-ticker.C
+	}
+}
+
+func readDesktopResult(dir string, r *Record) bool {
+	data, err := os.ReadFile(filepath.Join(dir, "result"))
+	var result Record
+	if err != nil || json.Unmarshal(data, &result) != nil || result.ID != r.ID || result.Job != r.Job || result.End == nil {
+		return false
+	}
+	*r = result
+	return true
+}
+
+// On restart the old worker's owner lock is gone. Wait for the helper to
+// cancel its process before allowing another run or pruning its log.
+func (s Store) recoverDesktop(r *Record) (waiting bool) {
+	if id, err := hex.DecodeString(r.ID); err != nil || len(id) != 16 {
+		return false
+	}
+	dir := s.path("desktop-" + r.ID)
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return false
+	}
+	os.Remove(filepath.Join(dir, "pending"))
+	helper := flock.New(filepath.Join(dir, "helper.lock"))
+	if ok, err := helper.TryLock(); err != nil || !ok {
+		return true
+	}
+	helper.Unlock()
+	readDesktopResult(dir, r)
+	if runtime.GOOS == "windows" {
+		if _, err := os.Stat(filepath.Join(dir, "task.xml")); err == nil {
+			tool("schtasks.exe", "/Delete", "/TN", "PlugScheduler-Desktop-"+r.ID, "/F")
 		}
 	}
+	os.RemoveAll(dir)
+	return false
 }

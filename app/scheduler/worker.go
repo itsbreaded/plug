@@ -165,6 +165,16 @@ func (w *worker) tick(ctx context.Context, clock func() time.Time, result *Recor
 					t.cancel()
 				}
 			} else if r.State != "queued" {
+				if r.Mode == "desktop" {
+					if w.recoverDesktop(r) {
+						delay = 100 * time.Millisecond
+						continue
+					}
+					if r.End != nil {
+						dirty = true
+						continue
+					}
+				}
 				w.recoverLog(r)
 				r.finish("unknown", "Worker restarted. Inspect the previous process before retrying.")
 				dirty = true

@@ -380,7 +380,7 @@ function Panel({ ctx, dock }) {
       draft ? html`
         ${changed && html`<div role="alert">The job or installation changed. Copy your JSON before discarding this draft and reopening the job.</div>`}
         <${Editor} ctx=${ctx} machine=${machine} draft=${draft} update=${edit} busy=${blocked || !!changed}
-          message=${message} jobs=${jobs} namedJobs=${data.namedJobs} desktop=${data.desktop} hidden=${hidden} saving=${busy} harnesses=${data.harnesses}
+          message=${message} jobs=${jobs} namedJobs=${data.namedJobs} desktop=${data.desktop} trackedDesktop=${data.trackedDesktop} hidden=${hidden} saving=${busy} harnesses=${data.harnesses}
           leave=${() => navigate(job?.id || '')} submit=${submit} close=${() => setDiscard(draft)} />` :
       service || data.state === 'absent' ? html`<div className="sc-scroll">
       <section className="sc-service sc-stack">

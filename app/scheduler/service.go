@@ -189,7 +189,7 @@ func (s Store) wait(running bool) error {
 	until := time.Now().Add(timeout)
 	for time.Now().Before(until) {
 		b, _ := os.ReadFile(s.path("ready"))
-		if (!running || string(b) == readyVersion || string(b) == desktopVersion || string(b) == version) && s.running() == running {
+		if (!running || string(b) == readyVersion || string(b) == namedVersion || string(b) == desktopVersion || string(b) == version) && s.running() == running {
 			return nil
 		}
 		time.Sleep(100 * time.Millisecond)

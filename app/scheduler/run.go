@@ -50,7 +50,22 @@ func (r Record) agentPrompt(prompt string) string {
 	return context + "\n\n" + prompt
 }
 
-func (s Store) execute(t task) (r Record) {
+func (s Store) execute(t task) Record {
+	if t.job.Action.Mode == "desktop" {
+		return s.desktop(t)
+	}
+	return s.executeLocal(t)
+}
+
+func (r *Record) finishContext(ctx context.Context) {
+	if ctx.Err() == context.DeadlineExceeded {
+		r.finish("timed out", "Time limit exceeded")
+	} else {
+		r.finish("canceled", "Interrupted")
+	}
+}
+
+func (s Store) executeLocal(t task) (r Record) {
 	r = t.run
 	r.Job = t.job.ID
 	j := t.job
@@ -101,11 +116,6 @@ func (s Store) execute(t task) (r Record) {
 			args = []string{"-p", "--output-format", "text"}
 		}
 	}
-	if a.Mode == "desktop" {
-		state, reason := s.desktop(t.ctx, program, args, j.Cwd, r.runEnv())
-		r.finish(state, reason)
-		return r
-	}
 	cmd := exec.CommandContext(t.ctx, program, args...)
 	cmd.Dir = j.Cwd
 	cmd.Env = append(cmd.Environ(), r.runEnv()...)
@@ -120,7 +130,7 @@ func (s Store) execute(t task) (r Record) {
 		output.f = io.MultiWriter(log, &reply)
 		cmd.Stderr = &bounded{f: log}
 	}
-	e = runProcess(cmd)
+	e = runProcess(cmd, a.Mode == "desktop")
 	r.Truncated = output.truncated
 	if final != "" {
 		if f, err := os.Open(final); err == nil {
@@ -145,11 +155,7 @@ func (s Store) execute(t task) (r Record) {
 		r.Code = &code
 	}
 	if t.ctx.Err() != nil {
-		if t.ctx.Err() == context.DeadlineExceeded {
-			r.finish("timed out", "Time limit exceeded")
-		} else {
-			r.finish("canceled", "Interrupted")
-		}
+		r.finishContext(t.ctx)
 	} else if e != nil {
 		return fail(e)
 	} else if a.Type == "harness" {

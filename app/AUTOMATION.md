@@ -136,7 +136,7 @@ Use `plug command list --json` to discover owner-qualified commands and their in
 
 For a Windows smoke test, open **Scheduler → This computer → New job**. Name it **Open Notepad**, choose **Command**, enter `notepad.exe` as Program and pick **Desktop**. Turn off **Enable this job** to prevent recurring launches. Choose **Create job → Run now** while signed in. If Desktop is disabled, start the service or use **Service → Update**.
 
-Commands and scripts default to `"mode":"background"` inside `action`. Use `"mode":"desktop"` to open an app in the worker account’s graphical session on the target machine. The run ends at launch. Check history for `launched`. Close the app yourself. Output and exit codes require Background. A missing desktop fails the launch. Harnesses retain their separate batch and interactive modes.
+Commands and scripts default to `"mode":"background"` inside `action`. Use `"mode":"desktop"` to open an app in the worker account’s graphical session on the target machine. Both modes track the launched process through exit, record output and exit codes, enforce timeouts and support cancellation. If an app hands work to an existing instance, only the process Plug started is tracked. Older workers report `launched` only. Check `trackedDesktop` in `scheduler status`. A missing desktop fails the launch. Harnesses retain their separate batch and interactive modes.
 
 Open the clock beside Search, select a Machine and open **Service**. Review the target and account before installing. On Windows choose how Scheduler starts.
 

@@ -22,7 +22,8 @@ var schema json.RawMessage
 
 const version = "1"
 const desktopVersion = version + "+desktop"
-const readyVersion = desktopVersion + "+names"
+const namedVersion = desktopVersion + "+names"
+const readyVersion = namedVersion + "+tracked"
 
 func main() {
 	result, err := handle(os.Args[1:])
@@ -270,8 +271,9 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			if st.Retention != nil {
 				out["retention"] = st.retentionInfo()
 			}
-			out["desktop"] = string(b) == readyVersion || string(b) == desktopVersion
-			out["namedJobs"] = string(b) == readyVersion || (len(b) == 0 && st.NamedJobs)
+			out["trackedDesktop"] = string(b) == readyVersion
+			out["desktop"] = string(b) == readyVersion || string(b) == namedVersion || string(b) == desktopVersion
+			out["namedJobs"] = string(b) == readyVersion || string(b) == namedVersion || (len(b) == 0 && st.NamedJobs)
 		}
 		running := s.running()
 		if running {

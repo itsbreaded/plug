@@ -12,7 +12,7 @@ import (
 func detachConsole() {}
 
 func executable(p string) (string, error) { return exec.LookPath(p) }
-func runProcess(cmd *exec.Cmd) error {
+func runProcess(cmd *exec.Cmd, _ bool) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
 	cmd.WaitDelay = 2 * time.Second
 	cmd.Cancel = func() error {

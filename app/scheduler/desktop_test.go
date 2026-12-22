@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/gofrs/flock"
 	"os"
 	"path/filepath"
 	"testing"
@@ -26,8 +27,8 @@ func TestExecutionModes(t *testing.T) {
 	s := Store{j.Cwd}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if state, _ := s.desktop(ctx, "missing", nil, j.Cwd, r.runEnv()); state != "canceled" {
-		t.Fatal(state)
+	if got := s.desktop(task{ctx: ctx, run: *r, job: j}); got.State != "canceled" {
+		t.Fatal(got)
 	}
 	files, e := os.ReadDir(j.Cwd)
 	check(t, e)
@@ -36,23 +37,91 @@ func TestExecutionModes(t *testing.T) {
 	}
 }
 
+func desktopFixture(t *testing.T, s Store, j Job, r Record, timeout time.Duration) (string, *flock.Flock) {
+	t.Helper()
+	j.Action.Mode = "desktop"
+	r.Mode = "desktop"
+	until := time.Now().Add(timeout)
+	dir := s.path("desktop-" + r.ID)
+	check(t, os.Mkdir(dir, 0700))
+	owner := flock.New(filepath.Join(dir, "owner.lock"))
+	check(t, owner.Lock())
+	t.Cleanup(func() { owner.Unlock() })
+	q := launchRequest{Job: j, Run: r, Until: until, Deadline: until}
+	check(t, atomic(filepath.Join(dir, "pending"), []byte(asJSON(t, q))))
+	return dir, owner
+}
+
 func TestDesktopClaim(t *testing.T) {
-	for _, expired := range []bool{true, false} {
-		dir := t.TempDir()
-		until := time.Now().Add(time.Minute)
-		if expired {
-			until = time.Now().Add(-time.Minute)
-		}
-		request := launchRequest{Program: filepath.Join(dir, "missing"), Cwd: dir, Until: until}
-		check(t, atomic(filepath.Join(dir, "pending"), []byte(asJSON(t, request))))
+	for _, tc := range []struct {
+		arg, state string
+		limit      time.Duration
+	}{
+		{"fail", "failed", time.Minute}, {"wait", "timed out", time.Second}, {"large", "succeeded", time.Minute},
+	} {
+		s := Store{t.TempDir()}
+		check(t, s.init())
+		j := testJob(t, s.root)
+		j.Action.Args[2] = tc.arg
+		r := Record{Job: j.ID, ID: token(), Trigger: "manual"}
+		dir, owner := desktopFixture(t, s, j, r, tc.limit)
 		check(t, desktopLaunch(dir))
-		result, e := os.ReadFile(filepath.Join(dir, "result"))
-		check(t, e)
-		if len(result) == 0 || (string(result) == "Launch request expired") != expired {
-			t.Fatalf("unexpected result %q", result)
-		}
 		if desktopLaunch(dir) == nil {
 			t.Fatal("second launch accepted")
 		}
+		result := s.waitDesktop(task{ctx: context.Background(), run: r}, dir, owner, time.Now())
+		if result.State != tc.state || result.LogBytes == 0 || result.Code == nil || (tc.arg == "fail" && *result.Code != 17) || (tc.arg == "large" && !result.Truncated) {
+			t.Fatal(result)
+		}
+	}
+}
+func TestDesktopMissingHelper(t *testing.T) {
+	s := Store{t.TempDir()}
+	check(t, s.init())
+	j := testJob(t, s.root)
+	r := Record{Job: j.ID, ID: token(), Mode: "desktop", State: "running"}
+	dir, owner := desktopFixture(t, s, j, r, time.Minute)
+	run := task{run: r, job: j, ctx: context.Background()}
+	result := s.waitDesktop(run, dir, owner, time.Now().Add(-time.Second))
+	if result.State != "failed" || desktopLaunch(dir) == nil {
+		t.Fatal("unclaimed request still launchable", result)
+	}
+	r.ID = token()
+	dir, owner = desktopFixture(t, s, j, r, time.Minute)
+	run.run = r
+	check(t, os.Rename(filepath.Join(dir, "pending"), filepath.Join(dir, "claimed")))
+	if got := s.waitDesktop(run, dir, owner, time.Now()); got.State != "unknown" {
+		t.Fatal(got)
+	}
+	if _, err := os.Stat(s.path("output")); !os.IsNotExist(err) {
+		t.Fatal("unexpected fallback execution")
+	}
+}
+
+func TestDesktopWorkerLoss(t *testing.T) {
+	s := Store{t.TempDir()}
+	check(t, s.init())
+	j := testJob(t, s.root)
+	j.Action.Args[2] = "wait"
+	r := Record{Job: j.ID, ID: token(), Mode: "desktop", State: "running", Trigger: "manual"}
+	dir, owner := desktopFixture(t, s, j, r, time.Minute)
+	done := make(chan error, 1)
+	go func() { done <- desktopLaunch(dir) }()
+	waitFor(t, func() bool { _, err := os.Stat(s.logPath(j.ID)); return err == nil })
+	if !s.recoverDesktop(&r) {
+		t.Fatal("released an active run")
+	}
+	check(t, owner.Unlock())
+	select {
+	case err := <-done:
+		check(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("helper ignored worker exit")
+	}
+	if s.recoverDesktop(&r) || r.State != "canceled" {
+		t.Fatal(r)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("stale helper files")
 	}
 }
