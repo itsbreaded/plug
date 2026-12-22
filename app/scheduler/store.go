@@ -98,7 +98,7 @@ func atomic(path string, b []byte) error {
 	if e != nil {
 		return e
 	}
-	return os.Rename(f.Name(), path)
+	return replaceFile(f.Name(), path)
 }
 
 type Store struct{ root string }

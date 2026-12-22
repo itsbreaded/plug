@@ -195,7 +195,7 @@ func (s Store) compactLog(job string, drop map[string]bool) error {
 	if empty {
 		return os.Remove(path)
 	}
-	return os.Rename(tmp.Name(), path)
+	return replaceFile(tmp.Name(), path)
 }
 
 func (s Store) prune(st *State, now time.Time) bool {
