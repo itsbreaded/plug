@@ -58,6 +58,10 @@ export const style = `
   .sc-job-details .plug-btn { color:var(--plug-danger); }
   .sc-job.plug-btn { display:grid; justify-content:stretch; white-space:normal; width:100%; text-align:left; height:auto;
     border:none; border-radius:0; padding:10px 13px; gap:4px; border-left:2px solid transparent; overflow-wrap:anywhere; }
+  .sc-machine .sc-title { font:inherit; max-width:100%; }
+  .sc-machine-jobs { padding:0; }
+  .sc-machine-jobs .sc-job { border-left:0; }
+  .sc-machine-jobs .sc-job + .sc-job { border-top:1px solid var(--plug-border); }
   .sc-job b { flex:1; }
   .sc-job small, .sc-muted { font-size:11px; color:var(--plug-muted); overflow-wrap:anywhere; }
   .sc-status { color:var(--plug-accent); font-size:11px; font-weight:600; }

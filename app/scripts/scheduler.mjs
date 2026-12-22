@@ -572,10 +572,34 @@ try {
   if (!layoutOnly) {
     await ev("icon('Scheduler').click()");
     await wait("panel() && panel().innerText.includes('Daily review')");
+    if (peer) {
+      const folder=join(peer.runDir,'home','.plug-scheduler','jobs');
+      for (const id of ['Review inbox','Weekly report']) {
+        fs.writeFileSync(join(folder,id+'.json'),JSON.stringify({...cli('list').jobs[0].job,id,enabled:false,cwd:peer.workDir}));
+      }
+    }
     await ev("changeMachine('@all')");
-    await wait("panel().querySelector('.sc-scroll .sc-job')");
-    await ev("panel().querySelector('.sc-scroll .sc-job').click()");
-    await wait("panel().querySelector('.sc-title[aria-expanded=true]')");
+    await ev(`window.localGroup=()=>panel().querySelector('.sc-machine[aria-label="This computer"]')`);
+    await wait("localGroup()?.querySelector('.sc-machine-jobs .sc-job')");
+    if (peer) await wait("panel().querySelectorAll('.sc-machine-jobs .sc-job').length===3");
+    for (const width of [1280,680]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
+      assert(await ev(`[...panel().querySelectorAll('.sc-machine-jobs')].every(el=>
+        getComputedStyle(el).borderInlineStartWidth==='2px' && el.scrollWidth<=el.clientWidth &&
+        el.parentElement.querySelector('.sc-title[aria-expanded=true]'))`));
+      await cdp.screenshot(join(run.screensDir,'machines-'+width+'.png'));
+    }
+    await ev("localGroup().querySelector('.sc-title').click()");
+    await wait("!localGroup().querySelector('.sc-job')");
+    if (peer) {
+      assert.equal(await ev("panel().querySelectorAll('.sc-machine-jobs .sc-job').length"),2);
+      await ev("fill('Search all Machines','paused')");
+      await wait("!localGroup() && panel().querySelectorAll('.sc-machine-jobs .sc-job').length===2");
+    }
+    await ev("fill('Search all Machines','Daily review')");
+    await wait("localGroup()?.querySelector('.sc-job')");
+    await ev("localGroup().querySelector('.sc-job').click()");
+    await wait("panel().querySelector('.sc-item .sc-title[aria-expanded=true]')");
     await ev("panel().querySelector('.sc-title').click()");
     await ev("window.enabledSwitch=()=>panel().querySelector('.sc-item input[role=switch]')");
     const count = () => ev("panel().querySelector('.sc-summary').textContent.trim()");
