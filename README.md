@@ -45,6 +45,12 @@ Open an HTML file in **Files & Git** and select **Preview**. Plug renders the pa
 
 Plugins can render their own pages with `ctx.views.html.Preview` by supplying a stable `documentId`, the `html` string and an optional `title`. To add behavior to a preview owned by another plugin, use `ctx.views.html.observe`, filter by `view.owner` and call `view.attach(script)`. Use `view.send` and `view.listen` to exchange JSON messages, and validate messages from the page before acting on them. The [interactive HTML preview guide](app/MODDING.md#interactive-html-previews) includes an example that extends Files & Git.
 
+## Schedule work across machines
+
+Open **Scheduler** and choose a machine to schedule a command, script, or agent session. Use **All Machines** to see upcoming jobs together. From **Jobs**, pause a schedule or run it immediately. Open **History** to follow output or cancel an active run.
+
+On Windows, choose **At boot** for work that needs to start before sign-in, or **At sign-in** for an account that stays logged in. Use **Desktop** for commands and scripts that need access to an open app. Update the worker from **Service** to enable completion tracking on older installations. See the [Scheduler guide](app/AUTOMATION.md#scheduler-cli) for setup and CLI examples.
+
 ## Make the terminal your own
 
 In **Settings → Appearance**, try **Image → After Hours** with **Span app**, **12% opacity** and **Match background**. Under **Theme adjustments → Advanced**, set background saturation to **+18%** and brightness to **−28%**, then accent saturation to **+53%** and brightness to **−4%**. Leave both hues at **0°**.
