@@ -142,6 +142,23 @@ try {
       await wait(button+' && !'+button+'.disabled');
       await ev(button+'.click()');
     };
+    const checkDrives = async (label, width) => {
+      const drive = run.workDir.slice(0, 2);
+      const field = 'panel().querySelector(\'[aria-label="Folder path"]\')';
+      await wait(field + '?.value');
+      const start = await ev(field + '.value');
+      await ev(`fill('Folder path',${JSON.stringify(drive + '\\')})`);
+      await click('Go');
+      await click('Drives');
+      await wait('btn(' + JSON.stringify(drive) + ')');
+      assert(await ev('btn(' + JSON.stringify(label) + ').disabled'));
+      await cdp.screenshot(join(run.screensDir, 'drives-' + width + '.png'));
+      await click(drive);
+      await wait("btn('Drives')");
+      await ev(`fill('Folder path',${JSON.stringify(start)})`);
+      await click('Go');
+      await wait(field + '.value===' + JSON.stringify(start) + " && btn('Up')");
+    };
     const checkChildren = async (selector, label) => {
       await wait("panel().querySelector('"+selector+" summary')");
       await ev("panel().querySelector('"+selector+" summary').click()");
@@ -215,6 +232,14 @@ try {
               assert.equal(peerInfo.retention.policy.outputDays,14);
             }
           }
+          if (name && view === 'Jobs') {
+            await click('New job');
+            await click('Browse…');
+            await checkDrives('Use folder', 'peer');
+            await click('Cancel');
+            await wait("!panel().querySelector('dialog:modal')");
+            await click('Cancel');
+          }
           if (name) await cdp.screenshot(join(run.screensDir,'peer-'+view+'.png'));
         }
       }
@@ -279,6 +304,7 @@ try {
       await click('Script');
       await wait("panel().querySelector('[aria-label=\"Browse script files\"]')");
       await ev(`panel().querySelector('[aria-label="Browse script files"]').click()`);
+      if (process.platform === 'win32') await checkDrives('Use file', width);
       await click('Example scripts');
       await click('report.js');
       await wait("centered()");

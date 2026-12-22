@@ -1,4 +1,4 @@
-import { forms, layers } from './generated/bundled-ui.js';
+import { driveLetters, forms, layers, windowsRoot } from './generated/bundled-ui.js';
 import { request } from './client.js';
 
 export function Dialog({ ctx, title, cancel, children, action }) {
@@ -21,6 +21,17 @@ export function Dialog({ ctx, title, cancel, children, action }) {
   <//>`;
 }
 
+async function drives(ctx, machine) {
+  const peer = () => ctx.api.getState().world.machines.find(m => m.connected && m.name === machine)?.raw?.id;
+  const id = machine && peer();
+  if (machine && !id) throw Error('Machine unavailable');
+  const items = await driveLetters((file, args) => machine
+    ? ctx.api.action('machine.exec', { machine, argv: [file, ...args] })
+    : ctx.host.run(file, args));
+  if (machine && peer() !== id) throw Error('Machine changed');
+  return { items, drives: true, directory: '', files: [] };
+}
+
 export function PathPicker({ ctx, draft, kind, initial, file, choose, cancel }) {
   const { React, html } = ctx;
   const { Button, Field } = forms(React);
@@ -33,7 +44,9 @@ export function PathPicker({ ctx, draft, kind, initial, file, choose, cancel }) 
   const [page, set] = React.useState({});
   React.useEffect(() => {
     const controller = new AbortController();
-    request(ctx, machine, 'directories', { installation, includeFiles, ...location }, controller.signal)
+    const listing = location.drives ? drives(ctx, machine)
+      : request(ctx, machine, 'directories', { installation, includeFiles, ...location }, controller.signal);
+    listing
       .then(data => {
         if (controller.signal.aborted) return;
         set(data);
@@ -44,24 +57,25 @@ export function PathPicker({ ctx, draft, kind, initial, file, choose, cancel }) 
   }, [machine, installation, location, includeFiles]);
   const move = directory => {
     set({});
-    editFolder(directory);
-    go({ directory });
+    editFolder(directory ?? '');
+    go(directory == null ? { drives: true } : { directory });
     search('');
     select('');
   };
   const { directory, parent, items, files, error } = page;
   const separator = directory?.startsWith('/') ? '/' : '\\';
-  const join = name => directory + (directory.endsWith(separator) ? '' : separator) + name;
+  const atRoot = windowsRoot(directory || (error && location.directory));
+  const join = name => page.drives ? name + separator : directory + (directory.endsWith(separator) ? '' : separator) + name;
   const matches = name => name.toLowerCase().includes(filter.toLowerCase());
   const folders = items?.filter(matches) || [];
   const results = files?.filter(matches) || [];
   const value = includeFiles ? selected : directory;
   const title = 'Choose ' + kind + (includeFiles ? ' file' : '') + ' on ' + (machine || 'this computer');
-  const placeholder = includeFiles ? 'Filter files and folders' : 'Filter folders';
+  const placeholder = page.drives ? 'Filter drives' : includeFiles ? 'Filter files and folders' : 'Filter folders';
   return html`<${Dialog} ctx=${ctx} title=${title} cancel=${cancel}
     action=${html`<${Button} variant="primary" disabled=${!value?.trim()} onClick=${() => choose(value)}>${includeFiles ? 'Use file' : 'Use folder'}<//>`}>
     <div className="sc-row">
-      <${Field} aria-label="Folder path" value=${folder || ''} disabled=${!directory && !error}
+      <${Field} aria-label="Folder path" value=${folder || ''} placeholder=${page.drives ? 'Drives' : ''} disabled=${!directory && !error && !page.drives}
         onChange=${e => editFolder(e.target.value)} onKeyDown=${e => {
           if (e.key === 'Enter') { e.preventDefault(); move(folder); }
         }} />
@@ -69,7 +83,7 @@ export function PathPicker({ ctx, draft, kind, initial, file, choose, cancel }) 
     </div>
     <div className="sc-row">
       <${Button} onClick=${() => move('')}>Home<//>
-      <${Button} disabled=${!parent || parent === directory} onClick=${() => move(parent)}>Up<//>
+      <${Button} disabled=${!atRoot && (!parent || parent === directory)} onClick=${() => move(atRoot ? null : parent)}>${atRoot ? 'Drives' : 'Up'}<//>
       <${Field} placeholder=${placeholder} aria-label=${placeholder} value=${filter} onChange=${e => search(e.target.value)} />
     </div>
     <div className="sc-folders">
@@ -79,7 +93,7 @@ export function PathPicker({ ctx, draft, kind, initial, file, choose, cancel }) 
           onClick=${() => move(join(name))}>${name}<//>`)}
         ${results.map(name => html`<${Button} key=${name} variant="ghost" className="sc-job" aria-pressed=${selected === join(name)}
           onClick=${() => select(join(name))} onDoubleClick=${() => choose(join(name))}>${name}<//>`)}
-        ${!folders.length && !results.length && (includeFiles ? 'No matching files or folders' : 'No matching folders')}
+        ${!folders.length && !results.length && (page.drives ? 'No matching drives' : includeFiles ? 'No matching files or folders' : 'No matching folders')}
       `}
     </div>
     ${includeFiles && html`<label className="sc-field">File path

@@ -245,6 +245,30 @@ try {
   await ev(select('workspace-directory') + '.click()');
   await wait(field + ' === document.activeElement');
   const selected = await ev('ctx().address');
+  if (process.platform === 'win32') {
+    const root = run.workDir.slice(0, 2) + '/';
+    const up = select('remote-directory-up');
+    await ev(`{
+      const input = ${field};
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(root)});
+      input.dispatchEvent(new Event('input', { bubbles:true }));
+    }`);
+    await wait(up + '?.textContent.includes("Drives")');
+    await cdp.key('ArrowDown', 'ArrowDown', 40);
+    await cdp.key('Enter', 'Enter', 13);
+    const drive = select('remote-folder-' + root);
+    await wait(drive);
+    assert(!await ev('!!' + select('pin-directory')));
+    for (const width of [1280, 680]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 820, deviceScaleFactor: 1, mobile: false });
+      await sleep(300);
+      await cdp.screenshot(join(run.screensDir, 'drives-' + width + '.png'));
+    }
+    await cdp.send('Emulation.clearDeviceMetricsOverride');
+    await ev(drive + '.click()');
+    await wait(field + '?.value===' + JSON.stringify(root));
+    await wait(up + '?.textContent.includes("Drives")');
+  }
   const directory = await ev(field + '.value');
   const observed = await ev(`(() => {
     const world = k.getState().world;

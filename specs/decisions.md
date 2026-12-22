@@ -372,3 +372,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-366 | 2026-12-22 | Place Cancel run in the active [Scheduler History](README.md#scheduler-plugin) header alongside its status. | Owner |
 | D-367 | 2026-12-22 | Agent completion preserves the selected Space and pane, including with a sidebar open. Clicking the [notification](experience.md#notifications--accepted--open-d-011-oq-021) navigates to its source. | Owner |
 | D-368 | 2026-12-22 | Buffer transient peer data loss before switching away from the selected machine or Space. | Owner |
+| D-369 | 2026-12-22 | Windows file and folder pickers must allow navigation up to drive selection on the target machine, including Files & Git. | Owner |

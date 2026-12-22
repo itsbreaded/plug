@@ -1,3 +1,5 @@
+import { windowsRoot } from '../../generated/bundled-ui.js';
+
 // Shared by the Files & Git dock, detached windows and Plug Settings.
 export function folderBrowser(plugBindings) {
   const { ui: UI, listDirectory, panelSettings, paths: { directoryParts, parentDirectory } } = plugBindings;
@@ -30,6 +32,7 @@ export function folderBrowser(plugBindings) {
 
     scheduleDirectory(cx) {
       if (!this.directoryTarget || this.directoryIgnoreChange) return;
+      this.directoryDrives = false;
       this.directoryIndex = -1;
       this.directoryError = null;
       const generation = (this.directoryGeneration = {});
@@ -43,15 +46,16 @@ export function folderBrowser(plugBindings) {
       cx.notify();
     },
 
-    loadDirectorySuggestions(cx, generation = (this.directoryGeneration = {})) {
+    loadDirectorySuggestions(cx, generation = (this.directoryGeneration = {}), drives = false) {
       const location = this.directoryTarget;
       if (!location) return;
       this.directoryIndex = -1;
       // Survive a mod reload/layout remount; only the debounced value is written.
-      this.persistDirectory?.();
+      this.directoryDrives = drives;
+      if (!drives) this.persistDirectory?.();
       const { parent, leaf } = directoryParts(this.directory.value().trim());
       this.directoryLoadError = null;
-      if (!parent || !isAbsoluteFolder(parent)) {
+      if (!drives && (!parent || !isAbsoluteFolder(parent))) {
         this.directoryLoading = false;
         this.directorySuggestions = null;
         this.directoryFolders = [];
@@ -82,7 +86,7 @@ export function folderBrowser(plugBindings) {
       cx.spawn(async (task) => {
         try {
           const limit = panelSettings().folderLimit;
-          const entries = await listDirectory(parent, location.on, { foldersOnly: true, limit });
+          const entries = await listDirectory(parent, location.on, { foldersOnly: true, limit, drives });
           if (this.directoryGeneration !== generation || !this.directoryTarget || this.directoryParent !== parent) return;
           const limited = entries.length > limit;
           const folders = entries
@@ -122,7 +126,7 @@ export function folderBrowser(plugBindings) {
       if (event.key !== 'up' && event.key !== 'down') return;
       const folders = this.directorySuggestions;
       if (!folders || this.directoryLoading || this.directoryLoadError) return;
-      const up = !!parentDirectory(this.directory.value());
+      const up = windowsRoot(this.directory.value()) || !!parentDirectory(this.directory.value());
       this.directoryIndex = plugBindings.widgets.moveIndex(this.directoryIndex, event.key, folders.length + Number(up));
       if (this.directoryIndex >= 0) this.directoryScroll.scroll_to_item(this.directoryIndex);
       cx.stop_propagation();
@@ -130,15 +134,18 @@ export function folderBrowser(plugBindings) {
     },
 
     submitDirectory(cx) {
-      if (this.directoryIndex < 0 || !this.directorySuggestions) return this.pinTyped(cx);
-      const up = !!parentDirectory(this.directory.value());
+      if (this.directoryIndex < 0 || !this.directorySuggestions) {
+        if (!this.directoryDrives) this.pinTyped(cx);
+        return;
+      }
+      const up = windowsRoot(this.directory.value()) || !!parentDirectory(this.directory.value());
       if (up && this.directoryIndex === 0) return this.directoryUp(cx);
       this.chooseDirectorySuggestion(this.directorySuggestions[this.directoryIndex - Number(up)], cx);
     },
 
     renderDirectoryPicker(palette, placement) {
       const folders = this.directorySuggestions;
-      const up = !!parentDirectory(this.directory.value());
+      const up = windowsRoot(this.directory.value()) || !!parentDirectory(this.directory.value());
       const count = (folders?.length ?? 0) + Number(up);
       const vault = this.directoryUse === 'vault';
       const label = vault ? 'Use' : this.directoryAddMode ? 'Add' : 'Pin';
@@ -151,15 +158,17 @@ export function folderBrowser(plugBindings) {
       },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: 4 } },
           h('span', { title: machine, style: { flex: 1, minWidth: 0, paddingInline: 6, color: palette.muted,
-            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, machine),
-          button('pin-directory', label, palette, (_e, task) => this.pinTyped(task), false,
+            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, this.directoryDrives ? machine + ' · Drives' : machine),
+          !this.directoryDrives && button('pin-directory', label, palette, (_e, task) => this.pinTyped(task), false,
             vault ? 'Use this folder for Markdown files' : this.directoryAddMode ? 'Add directory' : 'Pin this folder'),
           button('remote-directory-cancel', 'Cancel', palette, (_e, task) => this.closeDirectory(task))),
         h('div', { onKeyDown: UI.bind((event, task) => this.directoryKey(event, task)) },
           field('remote-directory', this.directory, palette, { 'aria-label': 'Folder on ' + machine })),
         this.directoryError && message(this.directoryError, palette),
         this.directoryLoading ? message('Looking up folders\u2026', palette)
-          : this.directoryLoadError ? message(this.directoryLoadError, palette)
+          : this.directoryLoadError ? h('div', null,
+            up && button('remote-directory-up', windowsRoot(this.directory.value()) ? 'Drives' : 'Parent folder',
+              palette, (_e, task) => this.directoryUp(task)), message(this.directoryLoadError, palette))
           : folders && h('div', { style: { minHeight: 0, display: 'flex', flexDirection: 'column' } },
             count > 0 && h(UI.VirtualList, {
               'data-files-id': 'remote-folder-list', ref: UI.attach(this.directoryScroll), count, height: 25,
@@ -168,7 +177,7 @@ export function folderBrowser(plugBindings) {
               build: ({ start, end }) => Array.from({ length: end - start }, (_, offset) => {
                 const i = start + offset;
                 const entry = folders[i - Number(up)];
-                const name = entry ? entry.name : 'Parent folder';
+                const name = entry ? entry.name : windowsRoot(this.directory.value()) ? 'Drives' : 'Parent folder';
                 return plugBindings.widgets.activate(h('div', {
                   'data-files-id': entry ? 'remote-folder-' + entry.path : 'remote-directory-up',
                   title: entry?.path ?? name,
@@ -197,12 +206,12 @@ export function folderBrowser(plugBindings) {
     },
 
     directoryUp(cx) {
-      const up = parentDirectory(this.directory.value());
-      if (!up) return;
+      const drives = windowsRoot(this.directory.value());
+      const up = drives ? '' : parentDirectory(this.directory.value());
+      if (up == null) return;
       this.setDirectoryValue(up);
       this.directoryParent = null;
-      this.directoryGeneration = null;
-      this.loadDirectorySuggestions(cx);
+      this.loadDirectorySuggestions(cx, undefined, drives);
       cx.timer.after(0, () => {
         if (this.directoryTarget) this.directory.focus();
       });

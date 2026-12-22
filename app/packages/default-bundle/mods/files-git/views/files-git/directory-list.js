@@ -1,8 +1,13 @@
+import { driveLetters } from '../../generated/bundled-ui.js';
 import psQuote from './ps-quote.js';
 
 export function directoryListing({ exec, window }) {
   const { psLiteral } = psQuote();
   return async function listDirectory(path, on, options = {}) {
+    if (options.drives) {
+      const letters = await driveLetters((file, args) => exec(file, args, { on }));
+      return letters.map(name => ({ name, dir: true }));
+    }
     const limit = options.limit ?? 500;
     const foldersOnly = options.foldersOnly === true;
     const windowsDirectory = async () => {
@@ -26,7 +31,7 @@ export function directoryListing({ exec, window }) {
       const entries = JSON.parse(result.stdout || '[]');
       return Array.isArray(entries) ? entries : [entries];
     };
-    if (on ? /^[a-z]:[\\/]/i.test(path) : window()?.platform === 'windows') return windowsDirectory();
+    if (on ? /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(path) : window()?.platform === 'windows') return windowsDirectory();
     const filter = foldersOnly ? '[ -d "$p" ] || continue;' : 'if [ -d "$p" ]; then kind=d; else kind=f; fi;';
     const print = foldersOnly ? 'printf "d\\0%s\\0" "$name"' : 'printf "%s\\0%s\\0" "$kind" "$name"';
     const script =

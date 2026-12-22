@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import * as React from 'react';
 import { fileIcon, fileIconName, programIcon } from '../bundled-ui/icons.js';
+import { driveLetters, windowsRoot } from '../bundled-ui/drives.js';
 import { forms } from '../bundled-ui/forms.js';
 import { layers, menuKey } from '../bundled-ui/layers.js';
 import { moveIndex, pickerInput, pickerStyle, searchPicker, treeFocus, treeKey } from '../bundled-ui/navigation.js';
@@ -137,6 +138,13 @@ it('delivers queued focus and scroll once, including after a viewport remount', 
   ref({ ...el, children: [row, next] });
   expect(next.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
   expect(state.pendingScroll).toBeNull();
+});
+
+it('keeps drive selection above Windows roots and out of Unix paths', async () => {
+  for (const root of ['C:/', 'D:\\', '//server/share/', '\\\\host\\share']) expect(windowsRoot(root)).toBe(true);
+  for (const path of ['/', '/home', 'C:/Users/', '//host/share/folder/']) expect(windowsRoot(path)).toBe(false);
+  expect(await driveLetters(async () => ({ code: 0, stdout: 'D:/\nC:\\\r\nd:/\n' }))).toEqual(['C:', 'D:']);
+  await expect(driveLetters(async () => ({ code: 1, stderr: 'Offline' }))).rejects.toThrow('Offline');
 });
 
 it('packages only local UI dependencies for each entry', async () => {
