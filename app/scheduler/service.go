@@ -77,6 +77,9 @@ func (s supervisor) manage(op string) error {
 		}
 		_, e = s.tool("schtasks.exe", args...)
 		if e != nil {
+			if op == "register" && (errors.Is(e, os.ErrPermission) || strings.Contains(strings.ToLower(e.Error()), "access is denied")) {
+				return fmt.Errorf("Windows requires administrator rights to register the boot task for %s. Remote installs cannot request approval. Open Plug on the target PC and retry Install locally with administrator approval under the same account. If blocked, contact IT. %w", account.Username, e)
+			}
 			return fmt.Errorf("Windows boot task %s failed for %s: %w", op, account.Username, e)
 		}
 		return nil

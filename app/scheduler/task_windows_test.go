@@ -12,6 +12,17 @@ import (
 	"unicode/utf16"
 )
 
+func TestWindowsBootTaskAccessDenied(t *testing.T) {
+	s := Store{t.TempDir()}
+	check(t, s.init())
+	denied := errors.New("schtasks.exe: exit status 1. ERROR: Access is denied.")
+	manager := supervisor{s, func(string, ...string) (string, error) { return "", denied }}
+	err := manager.manage("register")
+	if !errors.Is(err, denied) || !strings.Contains(err.Error(), "administrator") || !strings.Contains(err.Error(), "Remote") || !strings.Contains(err.Error(), "same account") {
+		t.Fatalf("missing registration guidance or original error: %v", err)
+	}
+}
+
 func TestWindowsBootTaskXML(t *testing.T) {
 	s := Store{filepath.Join(t.TempDir(), "Café & 工具 🚀")}
 	check(t, s.init())
