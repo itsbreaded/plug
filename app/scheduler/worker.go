@@ -20,6 +20,7 @@ type worker struct {
 	active   map[string]task
 	results  chan Record
 	sweep    time.Time
+	policy   Retention
 	previous time.Time
 	sleep    sleepSample
 }
@@ -172,7 +173,13 @@ func (w *worker) tick(ctx context.Context, clock func() time.Time, result *Recor
 				dirty = true
 			}
 		}
-		if now.After(w.sweep) || result != nil {
+		if st.Retention == nil {
+			policy := defaultRetention()
+			st.Retention = &policy
+			dirty = true
+		}
+		if now.After(w.sweep) || result != nil || w.policy != *st.Retention {
+			w.policy = *st.Retention
 			dirty = w.prune(st, now) || dirty
 			w.sweep = now.Add(time.Hour)
 		}

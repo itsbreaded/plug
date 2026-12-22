@@ -68,8 +68,10 @@ type Cursor struct {
 	Next     time.Time
 }
 type State struct {
-	NamedJobs    bool   `json:"namedJobs,omitempty"`
-	LastRename   string `json:"lastRename,omitempty"`
+	Retention    *Retention `json:"retention,omitempty"`
+	CleanupError string     `json:"cleanupError,omitempty"`
+	NamedJobs    bool       `json:"namedJobs,omitempty"`
+	LastRename   string     `json:"lastRename,omitempty"`
 	Installation string
 	StartupMode  string `json:"startupMode,omitempty"`
 	Version      string

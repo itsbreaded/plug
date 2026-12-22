@@ -154,6 +154,17 @@ try {
           await wait(`panel().querySelector('[aria-label=Machine]').value === '${name}' &&
             panel().querySelector('.sc-status')?.textContent === 'running' &&
             btn('${view}')?.ariaPressed === 'true' && panel().innerText.includes('${content}')`);
+          if (view==='Service') {
+            await wait("panel().querySelector('[aria-label=\"Output days\"]')?.value === '7'");
+            if (name) {
+              await ev("fill('Output days','14')");
+              await click('Save limits');
+              await click('Confirm Save limits');
+              await wait("!btn('Reset') && panel().querySelector('[aria-label=\"Output days\"]').value === '14'");
+              const peerInfo = JSON.parse(execFileSync(binary,['status'],{env:{...peer.env,PLUG_SCHEDULER_HOME:join(peer.runDir,'home','.plug-scheduler')},windowsHide:true}));
+              assert.equal(peerInfo.retention.policy.outputDays,14);
+            }
+          }
           if (name) await cdp.screenshot(join(run.screensDir,'peer-'+view+'.png'));
         }
       }
@@ -518,6 +529,46 @@ try {
       assert.equal(launch.code,undefined);
       assert.deepEqual(JSON.parse(fs.readFileSync(proof)),args);
     }
+    await ev("btn('Service').click()");
+    await wait("btn('Save limits') && btn('Clear output') && !btn('Clear output').disabled");
+    await ev("fill('Output days','31')");
+    await wait("btn('Save limits').disabled && panel().innerText.includes('at least as long')");
+    await ev("fill('Output days','5')");
+    await wait("!btn('Save limits').disabled");
+    await ev("btn('Save limits').click()");
+    await wait("btn('Confirm Save limits')");
+    await ev("btn('Cancel').click()");
+    assert.equal(cli('status').retention.policy.outputDays,7);
+    await ev("btn('Save limits').click()");
+    await wait("btn('Confirm Save limits')");
+    await ev("btn('Confirm Save limits').click()");
+    await wait("!btn('Reset') && !btn('Clear output').disabled");
+    assert.equal(cli('status').retention.policy.outputDays,5);
+    for (const width of [1280,680]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
+      await ev("panel().querySelector('.sc-retention').scrollIntoView({block:'center'})");
+      await cdp.screenshot(join(run.screensDir,'retention-'+width+'.png'));
+    }
+    await ev(`{const el=panel().querySelector('[aria-label="Log scope"]');el.value='New daily review';el.dispatchEvent(new Event('change',{bubbles:true}))}`);
+    await ev("btn('Clear output').click()");
+    await wait("btn('Confirm Clear output') && panel().querySelector('dialog').innerText.includes('New daily review')");
+    await ev("btn('Cancel').click()");
+    assert.match(cli('logs',runs[1].id).text,/finished/);
+    await ev("btn('Clear output').click()");
+    await wait("btn('Confirm Clear output')");
+    await ev("btn('Confirm Clear output').click()");
+    await wait("btn('Clear output').disabled && panel().innerText.includes('0 B clearable')");
+    assert.equal(cli('logs',runs[1].id).expired,true);
+    assert.equal(cli('history','New daily review').runs.length,2);
+    await ev("btn('Clear history').click()");
+    await wait("btn('Confirm Clear history') && panel().querySelector('dialog').innerText.includes('2 finished run records')");
+    await ev("btn('Cancel').click()");
+    assert.equal(cli('history','New daily review').runs.length,2);
+    await ev("btn('Clear history').click()");
+    await wait("btn('Confirm Clear history')");
+    await ev("btn('Confirm Clear history').click()");
+    await wait("panel().querySelector('[aria-label=\"Log scope\"]').textContent.includes('No history for New daily review')");
+    assert.equal(cli('history','New daily review').runs.length,0);
     worker.kill();
     await ev("btn('Service').click()");
     await wait("btn('Start') && !btn('Update') && panel().innerText.includes('Up to date')");

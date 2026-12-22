@@ -182,12 +182,12 @@ These choices concern the next release. See the [delivery register](README.md#de
 
 ### OQ-049 — Scheduler scope
 
-**Open (D-317).** The [Scheduler](README.md#scheduler-plugin) implements all three schedule types, the versioned schema and fixed retention defaults. These remain proposed release choices. A manual conversion verified paused imports for command and prompt jobs. General compatibility remains open, including local overrides, prompt options, self-rescheduling and bounded catch-up.
+**Open (D-317).** The [Scheduler](README.md#scheduler-plugin) implements all three schedule types, the versioned schema and [configurable retention](README.md#runs-and-herdr) (D-356). A manual conversion verified paused imports for command and prompt jobs. General compatibility remains open, including local overrides, prompt options, self-rescheduling and bounded catch-up.
 
 | Choice | Proposed default | What changes for the user |
 |---|---|---|
 | Schedule types | Include one-time, fixed interval and cron schedules. | Are all three required at launch, or would a smaller set cover the intended jobs? |
-| Run retention | Use the [proposed limits](README.md#runs-and-herdr) with per-Machine overrides. | Should any jobs keep only outcome metadata because their logs or AI replies contain sensitive information? |
+| Run retention | Keep the [current defaults](README.md#runs-and-herdr) and per-Machine controls. | Should any jobs keep only outcome metadata because their logs or AI replies contain sensitive information? |
 | Existing job files | Start with the versioned schema. | If existing dz-jobs files must run unchanged or migrate, verify representative definitions and scheduling semantics before freezing the format. |
 
 ### OQ-047 — HTML preview on selection

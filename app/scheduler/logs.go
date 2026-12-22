@@ -199,12 +199,19 @@ func (s Store) compactLog(job string, drop map[string]bool) error {
 }
 
 func (s Store) prune(st *State, now time.Time) bool {
+	policy := defaultRetention()
+	if st.Retention != nil {
+		if !st.Retention.valid() {
+			return false
+		}
+		policy = *st.Retention
+	}
 	var total int64
 	var finished []*Record
 	active := map[string]bool{}
 	for _, r := range st.Runs {
 		if r.End == nil {
-			active[r.Job] = true
+			active[logKey(r.Job)] = true
 			continue
 		}
 		if r.LogBytes > 0 {
@@ -215,10 +222,10 @@ func (s Store) prune(st *State, now time.Time) bool {
 	sort.Slice(finished, func(i, j int) bool { return finished[i].End.Before(*finished[j].End) })
 	drop := map[string]map[string]bool{}
 	for _, r := range finished {
-		if total <= 100<<20 && now.Sub(*r.End) < 7*24*time.Hour {
+		if total <= policy.MaxMiB<<20 && now.Sub(*r.End) < time.Duration(policy.OutputDays)*24*time.Hour {
 			break
 		}
-		if active[r.Job] || !validID(r.Job) {
+		if active[logKey(r.Job)] || !validID(r.Job) {
 			continue
 		}
 		if drop[r.Job] == nil {
@@ -227,21 +234,18 @@ func (s Store) prune(st *State, now time.Time) bool {
 		drop[r.Job][r.ID] = true
 		total -= r.LogBytes
 	}
-	for job, ids := range drop {
-		if s.compactLog(job, ids) != nil {
-			delete(drop, job)
-		}
+	previous := st.CleanupError
+	st.CleanupError = ""
+	if _, err := s.dropOutput(st, drop); err != nil {
+		st.CleanupError = err.Error()
 	}
 	kept := st.Runs[:0]
 	for _, r := range st.Runs {
-		if drop[r.Job][r.ID] {
-			r.LogBytes = 0
-		}
-		if r.End == nil || r.LogBytes > 0 || now.Sub(*r.End) < 30*24*time.Hour {
+		if r.End == nil || r.LogBytes > 0 || now.Sub(*r.End) < time.Duration(policy.HistoryDays)*24*time.Hour {
 			kept = append(kept, r)
 		}
 	}
-	changed := len(drop) > 0 || len(kept) != len(st.Runs)
+	changed := previous != st.CleanupError || len(drop) > 0 || len(kept) != len(st.Runs)
 	st.Runs = kept
 	return changed
 }

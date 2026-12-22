@@ -359,3 +359,5 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-353 | 2026-12-22 | Offer both boot and sign-in installation for [Windows Scheduler](README.md#scheduler-plugin), including remote installation. Retain the D-317 pre-login requirement for boot mode. | Owner |
 | D-354 | 2026-12-22 | Reuse the existing Windows task for [Scheduler](README.md#scheduler-plugin) updates after initial registration, including remote updates. | Owner |
 | D-355 | 2026-12-22 | Keep Jobs, All runs or Service selected when switching Machines in [Scheduler](README.md#scheduler-plugin). | Owner |
+| D-356 | 2026-12-22 | Add log retention settings and cleanup controls to [Scheduler](README.md#runs-and-herdr). | Owner |
+| D-357 | 2026-12-22 | Allow confirmed deletion of finished [Scheduler history](README.md#runs-and-herdr) by job or Machine. Skip active jobs. | Owner |

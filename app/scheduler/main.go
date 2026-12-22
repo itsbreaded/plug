@@ -72,7 +72,7 @@ func handle(args []string) (any, error) {
 	}
 	s := Store{root}
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
-		return M{"version": version, "commands": []string{"install [--startup boot|signin] | start | stop | uninstall | status | serve", "schema | validate FILE | preview FILE | list | show ID", "apply FILE --if-absent | apply FILE --revision HASH [--from OLD_NAME]", "pause | resume | remove ID --revision HASH", "run ID --request-id KEY [--revision HASH]", "history [JOB] [--limit N] | logs RUN [--offset N] | cancel RUN"}, "root": root, "output": "JSON. Use - to read a definition from stdin."}, nil
+		return M{"version": version, "commands": []string{"install [--startup boot|signin] | start | stop | uninstall | status | serve", "schema | validate FILE | preview FILE | list | show ID", "apply FILE --if-absent | apply FILE --revision HASH [--from OLD_NAME]", "retention FILE --revision HASH", "clear-output | clear-history [JOB] --revision HASH", "pause | resume | remove ID --revision HASH", "run ID --request-id KEY [--revision HASH]", "history [JOB] [--limit N] | logs RUN [--offset N] | cancel RUN"}, "root": root, "output": "JSON. Use - to read a definition from stdin."}, nil
 	}
 	if args[0] == "local-service" {
 		return localService(s, args[1:])
@@ -145,7 +145,7 @@ func handle(args []string) (any, error) {
 				q.ID = args[i]
 			}
 		}
-		if q.Command == "apply" || q.Command == "preview" || q.Command == "validate" {
+		if q.Command == "retention" || q.Command == "apply" || q.Command == "preview" || q.Command == "validate" {
 			var b []byte
 			if q.ID == "-" {
 				b, e = io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
@@ -255,6 +255,7 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 		return nil, errors.New("scheduler absent. Install it or start scheduler serve")
 	}
 	var placement *Record
+	var cleanupErr error
 	e := s.transaction(func(st *State) (bool, error) {
 		if q.Command != "status" && q.Command != "list" && rpc && (q.Installation == "" || q.Installation != st.Installation) {
 			return false, errors.New("installation changed. Refresh and verify the Machine")
@@ -266,6 +267,9 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 		setStartup(out, st.StartupMode)
 		if q.Command == "status" {
 			b, _ := os.ReadFile(s.path("ready"))
+			if st.Retention != nil {
+				out["retention"] = st.retentionInfo()
+			}
 			out["desktop"] = string(b) == readyVersion || string(b) == desktopVersion
 			out["namedJobs"] = string(b) == readyVersion || (len(b) == 0 && st.NamedJobs)
 		}
@@ -276,6 +280,28 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			out["state"] = "stopped"
 		}
 		switch q.Command {
+		case "clear-output", "clear-history":
+			var cleared int64
+			var removed int
+			cleared, removed, cleanupErr = s.clearRuns(st, q)
+			out = M{"cleared": cleared, "removed": removed}
+			return cleared > 0 || removed > 0, nil
+		case "retention":
+			if st.Retention == nil || st.Installation == "" {
+				return false, errors.New("update and start the Scheduler worker first")
+			}
+			if q.Revision != st.retentionRevision() {
+				return false, errors.New("retention changed. Refresh and check the settings")
+			}
+			var policy Retention
+			decoder := json.NewDecoder(strings.NewReader(q.Text))
+			decoder.DisallowUnknownFields()
+			if !json.Valid([]byte(q.Text)) || decoder.Decode(&policy) != nil || !policy.valid() {
+				return false, errors.New("use whole positive days and MiB, with history at least as long as output")
+			}
+			st.Retention = &policy
+			out = M{"retention": policy, "revision": st.retentionRevision()}
+			return true, nil
 		case "place":
 			placement = st.find(q.ID)
 			if !rpc || placement == nil || placement.Mode != "interactive" || placement.Terminal == "" {
@@ -388,6 +414,9 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			return false, errors.New("unknown command. See scheduler help")
 		}
 	})
+	if cleanupErr != nil {
+		return nil, errors.Join(cleanupErr, e)
+	}
 	// Check installation inside the transaction, then release the lock before disk IO.
 	if e == nil && q.Command == "status" && q.CheckBuild && out["installation"] != nil {
 		out["buildStatus"] = buildStatus(runtime.GOOS, fileHash(s.installedBinary()))
@@ -426,7 +455,7 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 		}
 		return page, nil
 	}
-	if e == nil && (q.Command == "apply" || q.Command == "run" || q.Command == "cancel" || q.Command == "remove" || q.Command == "pause" || q.Command == "resume") {
+	if e == nil && (q.Command == "retention" || q.Command == "apply" || q.Command == "run" || q.Command == "cancel" || q.Command == "remove" || q.Command == "pause" || q.Command == "resume") {
 		s.notify()
 	}
 	return out, e

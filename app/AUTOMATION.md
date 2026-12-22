@@ -153,6 +153,10 @@ Use the display name as `id` and omit `name`. Quote names with spaces, for examp
 
 All runs append to `logs/<display name>.log` under the scheduler home. Each JSON line includes a timestamp and run ID. Use `scheduler logs RUN_ID` for one run’s output and final reply. Renaming the job moves its log. Retention removes expired entries when the job is idle. Logs can contain sensitive output.
 
+In Scheduler, open **Service** on the target Machine. **Log retention** shows the recorded size of finished logs. Save whole days for output and history and a whole MiB limit. History must last at least as long as output. Lowering limits can permanently remove older data when the worker wakes. **Clear output** removes log text and final replies for a selected job or all idle jobs while retaining history. **Clear history** also removes the finished run records, including records whose output has expired. Both actions skip jobs with active runs and leave job definitions in place. Update older workers and start them once to enable these controls.
+
+For CLI changes, read `scheduler status`. Edit a copy of `retention.policy` and run `scheduler retention limits.json --revision HASH` using `retention.revision`. To clear output, run `scheduler clear-output [JOB] --revision HASH` with the matching `retention.usage` entry's revision. To delete finished history and associated output use `scheduler clear-history [JOB] --revision HASH` with that scope's `historyRevision`. The empty key covers all idle jobs. Review the scope and clearable bytes before running the command. A stale revision requires a fresh status check.
+
 For Once, use an RFC 3339 `schedule.at` timestamp with a UTC offset. The target checks for a future time again on save and resume. If the deadline passed during editing, choose a later time. Use **Run now** for immediate execution.
 
 An agent can write a draft outside the watched directory. For example, save this as `review.json` after changing the working directory to a real checkout.

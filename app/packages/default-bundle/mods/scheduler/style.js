@@ -65,7 +65,7 @@ export const style = `
   .sc-schedule h4 { margin:0; color:inherit; }
   .sc-schedule, .sc-upcoming { border-top:1px solid var(--plug-border); padding-top:12px; }
   .sc-stack { display:grid; gap:12px; align-content:start; }
-  .sc-action,.sc-remove,.sc-save { border-top:1px solid var(--plug-border); padding-top:16px; }
+  .sc-retention,.sc-action,.sc-remove,.sc-save { border-top:1px solid var(--plug-border); padding-top:16px; }
   .sc-action .plug-segments .plug-btn { height:36px; }
   .sc-editor .plug-appearance-row { padding-inline:0; }
   .sc-link { justify-self:start; }
@@ -81,6 +81,8 @@ export const style = `
   .sc-times span,dt,.sc-remove p,.sc-empty p { color:var(--plug-muted); }
   dl { display:grid; grid-template-columns:auto 1fr; gap:14px 20px; margin:6px 0; }
   dd { margin:0; user-select:text; overflow-wrap:anywhere; }
+  .sc-retention .sc-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  .sc-retention .sc-row { justify-content:space-between; }
   .sc-remove p { flex:1; }
   .sc-remove button { color:var(--plug-danger); }
   .sc-dialog[open] { display:grid; gap:14px; position:fixed; position-anchor:--scheduler-panel; inset:auto; margin:0;

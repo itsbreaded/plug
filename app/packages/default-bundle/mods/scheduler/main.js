@@ -14,6 +14,59 @@ function duration(run) {
 const labels = ['Overview','Definition','Runs'].map(value => ({ label:value, value }));
 const drafts = new WeakMap();
 
+function size(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  return bytes < 1048576 ? (bytes/1024).toFixed(1)+' KiB' : (bytes/1048576).toFixed(1)+' MiB';
+}
+
+function LogRetention({ ctx, info, button, blocked }) {
+  const { React, html } = ctx;
+  const { Field, Select, Button } = forms(React);
+  const [draft, edit] = React.useState(null);
+  const [job, select] = React.useState('');
+  const { policy, usage, revision } = info;
+  const values = draft?.values || policy;
+  const fields = [['outputDays','Output days',36500],['historyDays','History days',36500],['maxMiB','Limit (MiB)',1048576]];
+  const next = Object.fromEntries(fields.map(([key]) => [key,Number(values[key])]));
+  const valid = fields.every(([key,,max]) => Number.isInteger(next[key]) && next[key]>=1 && next[key]<=max);
+  const changed = fields.some(([key]) => next[key]!==policy[key]);
+  const issue = draft && draft.revision!==revision && changed ? 'Settings changed elsewhere. Reset to load the latest limits.' :
+    !valid ? 'Enter whole numbers from 1 to 36500 days and up to 1048576 MiB.' :
+    next.historyDays < next.outputDays ? 'Keep history at least as long as output.' : '';
+  React.useEffect(() => { if (!changed) edit(null); }, [revision,changed]);
+  const target = job ? 'job '+JSON.stringify(job) : 'all idle jobs';
+  const scope = Object.hasOwn(usage,job) ? usage[job] : null;
+  return html`<section className="sc-stack sc-retention">
+    <div className="sc-row"><h3>Log retention</h3><span className="sc-muted">${size(usage[''].bytes)} of ${policy.maxMiB} MiB</span></div>
+    <p>Limits apply to this machine. The oldest finished output is removed first. Active jobs keep their logs until they finish.</p>
+    <div className="sc-grid">${fields.map(([key,label,max]) => html`<label key=${key} className="sc-field">${label}
+      <${Field} type="number" min="1" max=${max} aria-label=${label} disabled=${blocked} value=${values[key]}
+        onChange=${e => edit({revision:draft?.revision || revision,values:{...values,[key]:e.target.value}})} />
+    </label>`)} </div>
+    ${issue && html`<p role="alert">${issue}</p>`}
+    <div className="sc-row">
+      ${button('Save limits','retention',{revision,text:JSON.stringify(next)},
+        'Keep output for '+next.outputDays+' days up to '+next.maxMiB+' MiB and history for '+next.historyDays+' days. The worker permanently removes older data when it applies these limits.', !changed || !!issue)}
+      ${draft && html`<${Button} disabled=${blocked} onClick=${() => edit(null)}>Reset<//>`}
+    </div>
+    <label className="sc-field">Cleanup scope
+      <${Select} aria-label="Log scope" value=${job} disabled=${blocked} onChange=${e => select(e.target.value)}>
+        <option value="">All jobs on this machine</option>
+        ${!scope && html`<option value=${job} disabled>No history for ${job}<//>`}
+        ${Object.keys(usage).filter(Boolean).sort().map(name => html`<option key=${name} value=${name}>${name}<//>`)}
+      <//>
+    </label>
+    ${scope && html`<div className="sc-row">
+      <span className="sc-muted">${scope.clearableRuns} of ${scope.finished} finished runs, ${size(scope.clearable)} clearable</span>
+      ${button('Clear output','clear-output',{id:job,revision:scope.revision},
+        'Permanently clear '+size(scope.clearable)+' of output and replies for '+target+'? Run history and job definitions will stay.', !scope.clearable)}
+      ${button('Clear history','clear-history',{id:job,revision:scope.historyRevision},
+        'Permanently delete '+scope.clearableRuns+' finished run records and their output and replies for '+target+'? Job definitions will stay. This cannot be undone.', !scope.clearableRuns)}
+    </div>`}
+    ${info.error && html`<p role="alert">Cleanup failed. ${info.error}</p>`}
+  </section>`;
+}
+
 function Logs({ ctx, machine, installation, run, name, place, busy }) {
   const { React, html } = ctx;
   const { Button, Field } = forms(React);
@@ -50,7 +103,7 @@ function Logs({ ctx, machine, installation, run, name, place, busy }) {
     }
     read();
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [machine, installation, run.id, run.end, offset]);
+  }, [machine, installation, run.id, run.end, run.logBytes, offset]);
   return html`<section className="sc-block">
     <h3>${name} · ${run.state}</h3>
     <div className="sc-muted">${run.trigger} · ${run.mode && (run.mode === 'interactive' ? persistentTerminal : run.mode) + " · "}due ${date(run.due)}<br />${date(run.start)} → ${date(run.end)}
@@ -303,6 +356,9 @@ function Panel({ ctx, dock }) {
           <dt>Folder</dt><dd>${data.root}</dd>
           ${!windowsInstall && html`<dt>Startup</dt><dd>${data.startup}</dd>`}
         </dl>
+        ${installation && (data.retention ? html`<${LogRetention} key=${JSON.stringify([machine,installation])} ctx=${ctx}
+          info=${data.retention} button=${button} blocked=${blocked} />` :
+          html`<p>Update and start Scheduler to manage log retention.</p>`)}
         ${installation && html`<div className="sc-row sc-remove">
           <p>Uninstalling keeps job definitions and history.</p>
           ${button('Uninstall','uninstall',{},'Remove the worker and stop scheduling? Job definitions and history will stay on this machine.')}
