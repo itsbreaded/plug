@@ -529,15 +529,34 @@ try {
     await checkChildren('.sc-job-details','job');
     await ev("item('Archive rotation').querySelector('.sc-title').click()");
     await wait("!panel().querySelector('.sc-job-details')");
-    await ev("item('Archive rotation').querySelector('[aria-label=\"Run now for Archive rotation\"]').click()");
-    await wait("item('Archive rotation').innerText.includes('Cancel run')");
+    await ev("item('Weekly report with a long name for the narrow panel').querySelector('[aria-label=\"Run now for Weekly report with a long name for the narrow panel\"]').click()");
+    await wait("item('Weekly report with a long name for the narrow panel').innerText.includes('Cancel run')");
     await click('Cancel run');
-    await wait("panel().querySelector('dialog').innerText.includes('Archive rotation')");
+    await wait("panel().querySelector('dialog').innerText.includes('Weekly report with a long name for the narrow panel')");
     await click('Cancel');
+    await ev("item('Weekly report with a long name for the narrow panel').querySelector('.sc-job-actions button').click()");
+    await wait("panel().querySelector('.sc-run-head [data-state=running]')");
+    await ev("panel().querySelector('.sc-run-head .sc-job').click()");
+    await wait("panel().querySelector('.sc-run-details')");
+    for (const width of [1280,680]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
+      assert(await ev(`(() => {
+        const head=panel().querySelector('.sc-run-head');
+        const status=head.querySelector('.sc-status').getBoundingClientRect();
+        const cancel=btn('Cancel run').getBoundingClientRect();
+        return head.scrollWidth<=head.clientWidth && cancel.left>status.right &&
+          Math.abs(cancel.top+cancel.height/2-status.top-status.height/2)<1 &&
+          cancel.bottom<=panel().querySelector('.sc-run-details').getBoundingClientRect().top;
+      })()`));
+      await cdp.screenshot(join(run.screensDir,'cancel-run-'+width+'.png'));
+    }
     await click('Cancel run');
+    await wait("panel().querySelector('dialog').innerText.includes('Weekly report with a long name for the narrow panel')");
     await click('Confirm Cancel run');
-    await wait("item('Archive rotation').querySelector('[data-state=canceled]')");
-    assert.equal(cli('history','Archive rotation').runs[0].state,'canceled');
+    await wait("panel().querySelector('.sc-run-head [data-state=canceled]') && !btn('Cancel run') && panel().querySelector('.sc-run-details')");
+    await click('Jobs');
+    await wait("item('Weekly report with a long name for the narrow panel').querySelector('[data-state=canceled]')");
+    assert.equal(cli('history','Weekly report with a long name for the narrow panel').runs[0].state,'canceled');
     await ev("item('Archive rotation').querySelector('.sc-title').click()");
     await ev("item('Build summary').querySelector('[aria-label=\"Edit Build summary\"]').click()");
     await wait("panel().querySelector('[aria-label=\"Display name\"]')?.value==='Build summary'");
@@ -550,7 +569,7 @@ try {
     await click('Jobs');
     await wait("panel().querySelector('nav')?.scrollTop===320");
     for (const saved of samples) cli('remove',saved.id,'--revision',saved.revision);
-    cli('clear-history','Archive rotation','--revision',cli('status').retention.usage['Archive rotation'].historyRevision);
+    cli('clear-history','Weekly report with a long name for the narrow panel','--revision',cli('status').retention.usage['Weekly report with a long name for the narrow panel'].historyRevision);
     await ev("panel().querySelector('[data-panel-icon=refresh]').closest('button').click()");
     await wait("panel().querySelectorAll('.sc-item').length===1");
   }

@@ -279,7 +279,8 @@ function Panel({ ctx, dock }) {
     listScroll.current = 0;
   };
   const button = (label, command, params = {}, warning, disabled = false) => html`
-    <${Button} disabled=${blocked || disabled} onClick=${() => warning ? ask({ machine,label, command, params:{ installation, ...params }, warning }) : submit(command,params)}>${label}<//>`;
+    <${Button} disabled=${blocked || disabled} variant=${historyView && command === 'cancel' ? 'small danger' : undefined}
+      onClick=${() => warning ? ask({ machine,label, command, params:{ installation, ...params }, warning }) : submit(command,params)}>${label}<//>`;
   const matching = jobs.filter(j => (!state || state === (j.error ? 'invalid' : j.job?.enabled ? 'enabled' : 'paused')) &&
     j.id.toLowerCase().includes(filter.toLowerCase()));
   const changed = draft && (installation !== draft.installation || (draft.id && job?.revision !== draft.revision));
@@ -449,12 +450,15 @@ function Panel({ ctx, dock }) {
           <//>
         </div>
           ${page.map(r => html`<div className="sc-run" key=${r.id}>
-            <${Button} className="sc-job" variant="ghost" aria-expanded=${current === r.id && !stale && !hidden}
-              onClick=${() => inspect(current === r.id ? '' : r.id)}>
-              <span className="sc-row"><b>${r.job}</b><span className="sc-status" data-state=${r.state}>${r.state}</span></span>
-              <small>${date(r.start || r.due)} · ${r.trigger}</small>
-            <//>
-            ${!r.end && button('Cancel run','cancel',{ id:r.id },'Interrupt this run of ' + r.job + '?')}
+            <div className="sc-run-head">
+              <${Button} className="sc-job" variant="ghost" aria-expanded=${current === r.id && !stale && !hidden}
+                onClick=${() => inspect(current === r.id ? '' : r.id)}>
+                <b>${r.job}</b>
+                <small>${date(r.start || r.due)} · ${r.trigger}</small>
+                <span className="sc-status" data-state=${r.state}>${r.state}</span>
+              <//>
+              ${!r.end && button('Cancel run','cancel',{ id:r.id },'Interrupt this run of ' + r.job + '?')}
+            </div>
             ${current === r.id && !stale && !hidden && html`<${Logs} ctx=${ctx} machine=${machine} installation=${installation} run=${r} busy=${busy} place=${() => submit('place',{ id:r.id })} />`}
           </div>`)}
           ${!page.length && html`<div className="sc-block sc-muted">${loadingRuns ? 'Loading history...' : stale ? 'History unavailable.' : 'No runs recorded.'}</div>`}

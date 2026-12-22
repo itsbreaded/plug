@@ -38,9 +38,12 @@ export const style = `
     background:color-mix(in srgb,var(--plug-accent) 7%,transparent); border-radius:0 5px 5px 0; }
   details[open]::details-content { margin-top:5px; }
   .sc-run { border-bottom:1px solid var(--plug-border); }
-  .sc-run .sc-job.plug-btn { grid-template-columns:auto 1fr; column-gap:7px; border:0; padding-inline:12px; }
+  .sc-run-head { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+  .sc-run-head .danger { margin-right:12px; height:26px; }
+  .sc-run .sc-job.plug-btn { grid-template-columns:auto minmax(0,1fr) auto; column-gap:7px; border:0; padding-inline:12px; }
   .sc-run .sc-job::before { align-self:center; }
   .sc-run small { grid-column:2; }
+  .sc-run .sc-status { grid-area:1 / 3 / 3 / 4; align-self:center; }
   .sc-run .sc-job[aria-expanded=true], .sc-title[aria-expanded=true] { color:var(--plug-accent); }
   .sc-run-details { display:grid; gap:9px; margin:0 12px 10px 14px; }
   .sc-toggle.plug-appearance-row { margin-left:auto; padding:0; min-height:27px; flex:none; gap:7px; color:var(--plug-muted); }
