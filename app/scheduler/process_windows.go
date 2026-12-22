@@ -12,6 +12,8 @@ import (
 	"unsafe"
 )
 
+func detachConsole() { windows.NewLazySystemDLL("kernel32.dll").NewProc("FreeConsole").Call() }
+
 func executable(p string) (string, error) {
 	file, e := exec.LookPath(p)
 	if e != nil {

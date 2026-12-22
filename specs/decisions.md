@@ -356,3 +356,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-350 | 2026-12-21 | Bind [Delete word forward](README.md#terminal-shortcuts) to Ctrl+Delete in terminals by default. | Owner |
 | D-351 | 2026-12-21 | Leave [Close tab](README.md#terminal-shortcuts) unbound by default. | Owner |
 | D-352 | 2026-12-22 | [Clean up development and test runs](README.md#disposable-test-and-development-runs) automatically. Keep the D-134 profile preference separate from scratch. Supersede only the location in D-045 and preserve test window geometry outside the checkout. | Owner |
+| D-353 | 2026-12-22 | Offer both boot and sign-in installation for [Windows Scheduler](README.md#scheduler-plugin), including remote installation. Retain the D-317 pre-login requirement for boot mode. | Owner |

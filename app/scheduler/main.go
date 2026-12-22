@@ -72,12 +72,15 @@ func handle(args []string) (any, error) {
 	}
 	s := Store{root}
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
-		return M{"version": version, "commands": []string{"install | start | stop | uninstall | status | serve", "schema | validate FILE | preview FILE | list | show ID", "apply FILE --if-absent | apply FILE --revision HASH [--from OLD_NAME]", "pause | resume | remove ID --revision HASH", "run ID --request-id KEY [--revision HASH]", "history [JOB] [--limit N] | logs RUN [--offset N] | cancel RUN"}, "root": root, "output": "JSON. Use - to read a definition from stdin."}, nil
+		return M{"version": version, "commands": []string{"install [--startup boot|signin] | start | stop | uninstall | status | serve", "schema | validate FILE | preview FILE | list | show ID", "apply FILE --if-absent | apply FILE --revision HASH [--from OLD_NAME]", "pause | resume | remove ID --revision HASH", "run ID --request-id KEY [--revision HASH]", "history [JOB] [--limit N] | logs RUN [--offset N] | cancel RUN"}, "root": root, "output": "JSON. Use - to read a definition from stdin."}, nil
 	}
 	if args[0] == "local-service" {
 		return localService(s, args[1:])
 	}
 	if args[0] == "serve" {
+		if len(args) == 2 && args[1] == "--background" {
+			detachConsole()
+		}
 		ctx, done := signal.NotifyContext(context.Background(), os.Interrupt, signalStop())
 		defer done()
 		return nil, s.serve(ctx)
@@ -110,12 +113,17 @@ func handle(args []string) (any, error) {
 			case "--json":
 			case "--if-absent":
 				q.Revision = "-"
-			case "--from", "--request-id", "--revision", "--limit", "--offset":
+			case "--startup", "--from", "--request-id", "--revision", "--limit", "--offset":
 				i++
 				if i >= len(args) {
 					return nil, errors.New("missing option value")
 				}
 				switch args[i-1] {
+				case "--startup":
+					if q.Command != "install" || args[i] == "" {
+						return nil, errors.New("use install --startup boot or signin")
+					}
+					q.StartupMode = args[i]
 				case "--from":
 					q.From = args[i]
 				case "--request-id":
@@ -151,6 +159,9 @@ func handle(args []string) (any, error) {
 			q.ID = ""
 		}
 	}
+	if q.StartupMode != "" && (runtime.GOOS != "windows" || q.Command != "install" || (q.StartupMode != "boot" && q.StartupMode != "signin")) {
+		return nil, errors.New("Windows install requires startup mode boot or signin")
+	}
 	if localPanel && serviceCommand(q.Command) {
 		return panelService(s, q)
 	}
@@ -166,7 +177,7 @@ func (s Store) info() M {
 	home, _ := os.UserHomeDir()
 	startup := "Boot via systemd user service. Requires loginctl linger."
 	if runtime.GOOS == "windows" {
-		startup = "Boot task under this account (S4U). Requires administrator access. Network credentials are unavailable."
+		startup = "At boot (S4U). Registration requires administrator rights. Network credentials are unavailable."
 	}
 	return M{"root": s.root, "account": name, "home": home, "platform": runtime.GOOS + "/" + runtime.GOARCH, "startup": startup, "state": "absent", "version": version}
 }
@@ -252,6 +263,7 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			return false, nil
 		}
 		out["installation"] = st.Installation
+		setStartup(out, st.StartupMode)
 		if q.Command == "status" {
 			b, _ := os.ReadFile(s.path("ready"))
 			out["desktop"] = string(b) == readyVersion || string(b) == desktopVersion

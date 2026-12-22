@@ -106,11 +106,18 @@ function Panel({ ctx, dock }) {
   const [busy, working] = React.useState(false);
   const [confirm, ask] = React.useState(null);
   const [current, inspect] = React.useState('');
+  const [startup, setStartup] = React.useState('boot');
   const [service, manage] = React.useState(false);
   const [limit, more] = React.useState(30);
   const connected = !machine || world.machines.some(m => m.name === machine && m.connected);
   const data = snapshot[machine] || {};
   const { installation, jobs = [], runs = [] } = data;
+  const windowsInstall = !installation && data.platform?.split('/')[0] === 'windows';
+  const signIn = startup === 'signin';
+  const startupHint = signIn
+    ? 'Runs only while this account is signed in to Windows. No administrator prompt. Device policy may restrict scheduled tasks.'
+    : 'Runs before sign-in without network credentials. Requires administrator rights.' + (machine ? ' Remote installs cannot request approval.' : '');
+  React.useEffect(() => setStartup('boot'), [machine, installation]);
   const enabledCount = jobs.filter(j => !j.error && j.job?.enabled).length;
   const job = jobs.find(j => j.id === selected);
   const stale = !connected || !!data.error;
@@ -269,18 +276,27 @@ function Panel({ ctx, dock }) {
       service || data.state === 'absent' ? html`<div className="sc-scroll">
       <section className="sc-service sc-stack">
         <div className="sc-row"><h3>Scheduler service</h3>
-          ${!installation ? button('Install','install',{},'Install and start scheduling at ' + data.root + '?') :
+          ${!installation ? button('Install','install',windowsInstall ? { startupMode:startup } : {},
+            windowsInstall ? 'Install at ' + data.root + ' for ' + data.account + '? ' +
+              (signIn ? 'Start at sign-in. If already signed in, start now.' : 'Start at boot and run now. Administrator rights required.') :
+              'Install and start scheduling at ' + data.root + '?') :
             build === 'different' ? button('Update','install',{},'Replace the worker and restart scheduling at ' + data.root + '?') :
             html`<span role="status" className="sc-build" data-build=${build}>${build === 'current' ? 'Up to date' :
               build === 'unknown' ? 'Version unavailable' : 'Checking version…'}</span>`}
           ${installation && (data.state === 'running' ? button('Stop','stop',{},'Stop scheduling new work?') : button('Start','start'))}
         </div>
-        <p>Background jobs run even when Plug is closed. Desktop launches require this account to be signed in.</p>
+        ${windowsInstall && html`<label className="sc-row">Startup
+          <${Select} aria-label="Startup" value=${startup} disabled=${blocked} onChange=${e => setStartup(e.target.value)}>
+            <option value="boot">At boot</option>
+            <option value="signin">At sign-in</option>
+          <//>
+        </label>`}
+        <p>${windowsInstall ? startupHint : 'Background jobs run even when Plug is closed. Desktop launches require this account to be signed in.'}</p>
         <dl>
           <dt>Account</dt><dd>${data.account}</dd>
           <dt>Platform</dt><dd>${data.platform}${data.version && ' · Protocol '+data.version}</dd>
           <dt>Folder</dt><dd>${data.root}</dd>
-          <dt>Startup</dt><dd>${data.startup}</dd>
+          ${!windowsInstall && html`<dt>Startup</dt><dd>${data.startup}</dd>`}
         </dl>
         ${installation && html`<div className="sc-row sc-remove">
           <p>Uninstalling keeps job definitions and history.</p>

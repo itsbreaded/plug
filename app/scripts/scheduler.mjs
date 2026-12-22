@@ -72,8 +72,16 @@ try {
   if (!layoutOnly) {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:840,deviceScaleFactor:1,mobile:false});
     await wait("btn('Install')");
+    if (process.platform === 'win32') {
+      await wait("panel().querySelector('[aria-label=Startup]')?.value === 'boot' && panel().innerText.includes('administrator rights')");
+      await cdp.screenshot(join(run.screensDir,'startup-boot.png'));
+      await ev(`{ const select=panel().querySelector('[aria-label=Startup]');
+        select.value='signin'; select.dispatchEvent(new Event('change',{bubbles:true})); }`);
+      await wait("panel().innerText.includes('Runs only while')");
+    }
     await ev("btn('Install').click()");
     await wait("centered() && btn('Confirm Install')");
+    if (process.platform === 'win32') await wait("panel().querySelector('dialog').innerText.includes('Start at sign-in')");
     await cdp.screenshot(join(run.screensDir,'install.png'));
     await ev("btn('Cancel').click()");
     await wait("btn('Detach') && !panel().querySelector('dialog')");
@@ -88,6 +96,7 @@ try {
     await child.connect();
     try {
       await child.send('Emulation.setDeviceMetricsOverride',{width:680,height:820,deviceScaleFactor:1,mobile:false});
+      await child.screenshot(join(run.screensDir,'startup-narrow.png'));
       await ev("btn('Install').click()");
       await wait("centered() && btn('Confirm Install')");
       await child.screenshot(join(run.screensDir,'install-detached.png'));

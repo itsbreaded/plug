@@ -16,11 +16,26 @@ var identifier = regexp.MustCompile("^[a-f0-9]{32}$")
 // Only a local panel service operation may prompt. Never elevate job execution,
 // normal CLI calls, peer requests or a custom data root.
 func panelService(s Store, q Request) (M, error) {
-	if windows.GetCurrentProcessToken().IsElevated() {
+	if q.StartupMode == "signin" || windows.GetCurrentProcessToken().IsElevated() {
 		return s.dispatch(q, true)
 	}
 	if !serviceCommand(q.Command) || (q.Installation != "" && !identifier.MatchString(q.Installation)) {
 		return nil, errors.New("invalid service request")
+	}
+	if q.Installation != "" {
+		var signin bool
+		if err := s.transaction(func(st *State) (bool, error) {
+			if st.Installation != q.Installation {
+				return false, errors.New("installation changed. Refresh before continuing")
+			}
+			signin = st.StartupMode == "signin"
+			return false, nil
+		}); err != nil {
+			return nil, err
+		}
+		if signin {
+			return s.dispatch(q, true)
+		}
 	}
 	account, err := user.Current()
 	if err != nil {

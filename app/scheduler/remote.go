@@ -160,7 +160,7 @@ func remote(q Request) (any, error) {
 		if e != nil {
 			return nil, e
 		}
-		return M{"state": "absent", "account": strings.TrimSpace(string(account)), "root": "~/.plug-scheduler", "platform": platform, "startup": "Starts at boot. Windows needs administrator access. Linux needs user lingering."}, nil
+		return M{"state": "absent", "account": strings.TrimSpace(string(account)), "root": "~/.plug-scheduler", "platform": platform, "startup": "Windows supports boot with administrator rights or sign-in. Linux needs user lingering."}, nil
 	}
 	if !json.Valid(out) {
 		return nil, errors.New("incomplete response. Refresh and check history before retrying")

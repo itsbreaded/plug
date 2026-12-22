@@ -138,7 +138,14 @@ For a Windows smoke test, open **Scheduler → This computer → New job**. Name
 
 Commands and scripts default to `"mode":"background"` inside `action`. Use `"mode":"desktop"` to open an app in the worker account’s graphical session on the target machine. The run ends at launch. Check history for `launched`. Close the app yourself. Output and exit codes require Background. A missing desktop fails the launch. Harnesses retain their separate batch and interactive modes.
 
-Open the clock beside Search, select a Machine and open **Service**. Review the target and account before installing. On Windows, boot task registration requires administrator access and batch logon rights. For local service changes, approve the Windows prompt with the same account that runs Plug. Plug and scheduled jobs keep their normal privileges. Remote management uses the SSH account without an interactive prompt. For manual registration, run the bundled `mods/scheduler/generated/scheduler-windows.exe install` from an elevated console as the intended account. On Linux, enable lingering for the job account and check `systemctl --user` before installation. Use the same account and home for SSH and herdr-core. The worker runs without Plug. Stopping or replacing it requires active jobs to finish first.
+Open the clock beside Search, select a Machine and open **Service**. Review the target and account before installing. On Windows choose how Scheduler starts.
+
+- **At boot** runs before sign-in. Registration requires administrator access and batch logon rights. Approve the local prompt with the same account that runs Plug. SSH cannot request approval. For manual registration run `mods/scheduler/generated/scheduler-windows.exe install --startup boot` from an elevated console as the intended account.
+- **At sign-in** runs only while this account is signed in to Windows. Use this option over SSH when administrator approval is unavailable and device policy allows user tasks. The CLI equivalent is `install --startup signin`. If Windows cannot start the task immediately, sign in and check **Service** or retry **Start**.
+
+Updates preserve the startup choice. To change it, uninstall and reinstall. Job definitions and history stay on the machine.
+
+On Linux, enable lingering for the job account and check `systemctl --user` before installation. Use the same account and home for SSH and herdr-core. The worker runs without Plug. Stopping or replacing it requires active jobs to finish first.
 
 The installed CLI is `~/.plug-scheduler/bin/scheduler` on Linux and `$HOME\.plug-scheduler\bin\scheduler.exe` on Windows. Use the full path or add its directory to PATH. Run `scheduler help` and `scheduler schema` for JSON output. For a managed process without OS registration, set `PLUG_SCHEDULER_HOME` to an absolute private folder and run `scheduler serve` with your own supervisor. Use the same root for CLI calls.
 

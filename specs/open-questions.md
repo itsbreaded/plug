@@ -182,7 +182,7 @@ These choices concern the next release. See the [delivery register](README.md#de
 
 ### OQ-049 — Scheduler scope
 
-**Open (D-317).** The [Scheduler](README.md#scheduler-plugin) implements all three schedule types, the versioned schema and fixed retention defaults. These remain proposed release choices. The local dz-jobs example was unavailable. No legacy compatibility has been established.
+**Open (D-317).** The [Scheduler](README.md#scheduler-plugin) implements all three schedule types, the versioned schema and fixed retention defaults. These remain proposed release choices. A manual conversion verified paused imports for command and prompt jobs. General compatibility remains open, including local overrides, prompt options, self-rescheduling and bounded catch-up.
 
 | Choice | Proposed default | What changes for the user |
 |---|---|---|

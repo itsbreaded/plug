@@ -52,7 +52,20 @@ func taskXML(data string) []byte {
 	}
 	return payload
 }
-func (s supervisor) manage(op string) error {
+func setStartup(out M, mode string) {
+	if runtime.GOOS != "windows" {
+		return
+	}
+	if mode == "" {
+		mode = "boot"
+	}
+	out["startupMode"] = mode
+	if mode == "signin" {
+		out["startup"] = "At sign-in. Jobs run only while this account is signed in to Windows."
+	}
+}
+
+func (s supervisor) manageTask(op, mode string) error {
 	account, e := user.Current()
 	if e != nil {
 		return e
@@ -62,12 +75,18 @@ func (s supervisor) manage(op string) error {
 		args := map[string][]string{"start": {"/Run", "/TN", name}, "stop": {"/End", "/TN", name}, "remove": {"/Delete", "/TN", name, "/F"}}[op]
 		if op == "register" {
 			path := s.path("startup.xml")
+			trigger, logon, argsXML := "<BootTrigger><Enabled>true</Enabled></BootTrigger>", "S4U", "serve"
+			if mode == "signin" {
+				trigger = "<LogonTrigger><Enabled>true</Enabled><UserId>" + xmlText(account.Uid) + "</UserId></LogonTrigger>"
+				logon = "InteractiveToken"
+				argsXML = "serve --background"
+			}
 			data := `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-<Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>
-<Principals><Principal id="user"><UserId>` + xmlText(account.Uid) + `</UserId><LogonType>S4U</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+<Triggers>` + trigger + `</Triggers>
+<Principals><Principal id="user"><UserId>` + xmlText(account.Uid) + `</UserId><LogonType>` + logon + `</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
 <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><RestartOnFailure><Interval>PT1M</Interval><Count>10</Count></RestartOnFailure></Settings>
-<Actions Context="user"><Exec><Command>` + xmlText(s.path("bin", "scheduler.exe")) + `</Command><Arguments>serve</Arguments></Exec></Actions>
+<Actions Context="user"><Exec><Command>` + xmlText(s.path("bin", "scheduler.exe")) + `</Command><Arguments>` + argsXML + `</Arguments></Exec></Actions>
 </Task>`
 			if e := atomic(path, taskXML(data)); e != nil {
 				return e
@@ -77,8 +96,11 @@ func (s supervisor) manage(op string) error {
 		}
 		_, e = s.tool("schtasks.exe", args...)
 		if e != nil {
+			if mode == "signin" {
+				return fmt.Errorf("Windows sign-in task %s failed for %s: %w", op, account.Username, e)
+			}
 			if op == "register" && (errors.Is(e, os.ErrPermission) || strings.Contains(strings.ToLower(e.Error()), "access is denied")) {
-				return fmt.Errorf("Windows requires administrator rights to register the boot task for %s. Remote installs cannot request approval. Open Plug on the target PC and retry Install locally with administrator approval under the same account. If blocked, contact IT. %w", account.Username, e)
+				return fmt.Errorf("Windows requires administrator rights to register the boot task for %s. Remote installs cannot request approval. Choose At sign-in for a new install, or retry locally as the same account with administrator approval. %w", account.Username, e)
 			}
 			return fmt.Errorf("Windows boot task %s failed for %s: %w", op, account.Username, e)
 		}
@@ -150,10 +172,16 @@ func (s supervisor) service(q Request, rpc bool) (M, error) {
 		return nil, errors.New("service operation in progress")
 	}
 	defer lock.Unlock()
-	var prior string
+	var prior, mode string
 	var pending []Record
 	e = s.transaction(func(st *State) (bool, error) {
 		prior = st.Installation
+		mode = st.StartupMode
+		if prior == "" {
+			mode = q.StartupMode
+		} else if q.StartupMode != "" && q.StartupMode != mode && !(mode == "" && q.StartupMode == "boot") {
+			return false, errors.New("uninstall before changing startup mode")
+		}
 		if rpc && q.Installation != prior {
 			return false, errors.New("installation changed. Refresh before continuing")
 		}
@@ -194,7 +222,7 @@ func (s supervisor) service(q Request, rpc bool) (M, error) {
 	binary := s.installedBinary()
 	running := s.running()
 	if running && q.Command != "start" {
-		if e = s.manage("stop"); e != nil {
+		if e = s.manageTask("stop", mode); e != nil {
 			return nil, e
 		}
 		if e = s.wait(false); e != nil {
@@ -204,7 +232,7 @@ func (s supervisor) service(q Request, rpc bool) (M, error) {
 	if len(turns) > 0 {
 		if e = s.recordTurns(turns, prior); e != nil {
 			if running {
-				_ = s.manage("start")
+				_ = s.manageTask("start", mode)
 			}
 			return nil, e
 		}
@@ -214,21 +242,21 @@ func (s supervisor) service(q Request, rpc bool) (M, error) {
 	}
 	switch q.Command {
 	case "stop":
-		return s.infoState("stopped"), nil
+		return s.infoState("stopped", mode), nil
 	case "uninstall":
-		if e = s.manage("remove"); e != nil {
+		if e = s.manageTask("remove", mode); e != nil {
 			return nil, e
 		}
 		if e = os.Remove(binary); e != nil {
 			return nil, e
 		}
-		e = s.transaction(func(st *State) (bool, error) { st.Installation = ""; return true, nil })
+		e = s.transaction(func(st *State) (bool, error) { st.Installation = ""; st.StartupMode = ""; return true, nil })
 		return s.info(), e
 	case "install":
-		e = s.replace(binary, prior != "", running)
+		e = s.replace(binary, prior != "", running, mode)
 	case "start":
 		if !running {
-			e = s.manage("start")
+			e = s.manageTask("start", mode)
 			if e == nil {
 				e = s.wait(true)
 			}
@@ -237,10 +265,15 @@ func (s supervisor) service(q Request, rpc bool) (M, error) {
 	if e != nil {
 		return nil, e
 	}
-	return s.infoState("running"), nil
+	return s.infoState("running", mode), nil
 }
-func (s Store) infoState(state string) M { out := s.info(); out["state"] = state; return out }
-func (s supervisor) replace(binary string, existing, running bool) (err error) {
+func (s Store) infoState(state, mode string) M {
+	out := s.info()
+	out["state"] = state
+	setStartup(out, mode)
+	return out
+}
+func (s supervisor) replace(binary string, existing, running bool, mode string) (err error) {
 	self, e := os.Executable()
 	if e != nil {
 		return e
@@ -251,18 +284,18 @@ func (s supervisor) replace(binary string, existing, running bool) (err error) {
 			return e
 		}
 	}
-	registered := false
+	registered, committed := false, false
 	defer func() {
-		if err == nil {
+		if err == nil || committed {
 			os.Remove(backup)
 			return
 		}
 		if s.running() {
-			s.manage("stop")
+			s.manageTask("stop", mode)
 			s.wait(false)
 		}
 		if registered && !existing {
-			s.manage("remove")
+			s.manageTask("remove", mode)
 		}
 		os.Remove(binary)
 		if existing {
@@ -271,7 +304,7 @@ func (s supervisor) replace(binary string, existing, running bool) (err error) {
 				return
 			}
 			if running {
-				err = errors.Join(err, s.manage("start"), s.wait(true))
+				err = errors.Join(err, s.manageTask("start", mode), s.wait(true))
 			}
 		}
 	}()
@@ -292,15 +325,35 @@ func (s supervisor) replace(binary string, existing, running bool) (err error) {
 	if e != nil || digest(check) != digest(data) {
 		return errors.New("installed artifact verification failed")
 	}
-	if e = s.manage("register"); e != nil {
+	if e = s.manageTask("register", mode); e != nil {
 		return e
 	}
 	registered = true
-	if e = s.manage("start"); e != nil {
+	e = s.manageTask("start", mode)
+	if e == nil {
+		e = s.wait(true)
+	}
+	if e != nil && (existing || mode != "signin") {
 		return e
 	}
-	if e = s.wait(true); e != nil {
-		return e
+	// A new interactive task can register over SSH without a desktop session.
+	// Keep its identity so status, start and uninstall work before first sign-in.
+	if mode == "signin" {
+		if saveErr := s.transaction(func(st *State) (bool, error) {
+			if st.Installation == "" {
+				st.Installation = token()
+				st.Version = version
+			}
+			st.StartupMode = mode
+			return true, nil
+		}); saveErr != nil {
+			return saveErr
+		}
+		if e != nil {
+			committed = true
+			return fmt.Errorf("Sign-in task installed, but startup was not confirmed. Sign in to Windows or retry Start, then check status. %w", e)
+		}
+		return nil
 	}
 	return s.transaction(func(st *State) (bool, error) {
 		if st.Installation == "" {

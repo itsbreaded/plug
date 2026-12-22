@@ -15,6 +15,7 @@ import (
 
 type M = map[string]any
 type Request struct {
+	StartupMode  string `json:"startupMode,omitempty"`
 	CheckBuild   bool   `json:"checkBuild,omitempty"`
 	From         string `json:"from,omitempty"`
 	PeerID       string `json:"peerId,omitempty"`
@@ -70,6 +71,7 @@ type State struct {
 	NamedJobs    bool   `json:"namedJobs,omitempty"`
 	LastRename   string `json:"lastRename,omitempty"`
 	Installation string
+	StartupMode  string `json:"startupMode,omitempty"`
 	Version      string
 	Cursors      map[string]Cursor
 	Runs         []*Record
