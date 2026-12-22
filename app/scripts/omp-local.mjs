@@ -178,6 +178,10 @@ export async function runLocalOmp() {
 
     host = await launchApp(run, { testMode: true });
     const cdp = host.cdp;
+    // A tall saved window fits the whole fixture and leaves nothing to scroll.
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1280, height: 540, deviceScaleFactor: 1, mobile: false,
+    });
     const dpr = await cdp.evaluate('window.devicePixelRatio');
     await cdp.evaluate('window.plugTest.saveClipboard()');
     clipboardSaved = true;
