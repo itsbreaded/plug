@@ -131,8 +131,8 @@ function Panel({ ctx, dock }) {
     else saved.delete(value.key);
     setDraft(value);
   };
-  const navigate = (id, view='Overview') => {
-    setDraft(null); setDiscard(null); choose(id); setTab(view); inspect(''); report(''); ask(null); manage(false);
+  const navigate = (id, view='Overview', showService=false) => {
+    setDraft(null); setDiscard(null); choose(id); setTab(view); inspect(''); report(''); ask(null); manage(showService);
   };
   React.useEffect(() => {
     if (hidden || fleet || !connected || busy) return;
@@ -201,7 +201,12 @@ function Panel({ ctx, dock }) {
     } catch {}
     return value.id || 'Untitled job';
   }
-  const change = name => { select(name); navigate(''); more(30); };
+  const allRuns = !service && !selected && tab === 'Runs';
+  const change = (name, id='') => {
+    select(name);
+    navigate(id, !id && allRuns ? 'Runs' : 'Overview', !id && service);
+    more(30);
+  };
   const button = (label, command, params = {}, warning, disabled = false) => html`
     <${Button} disabled=${blocked || disabled} onClick=${() => warning ? ask({ machine,label, command, params:{ installation, ...params }, warning }) : submit(command,params)}>${label}<//>`;
   const actions = { id:selected, revision:job?.revision };
@@ -243,8 +248,8 @@ function Panel({ ctx, dock }) {
       </div>
       ${!fleet && !draft && data.state !== 'absent' && html`<div className="sc-row sc-nav">
         <${Button} variant="ghost" aria-pressed=${!service && (!!selected || tab !== 'Runs')} onClick=${() => navigate('')}>Jobs<//>
-        <${Button} variant="ghost" aria-pressed=${!service && !selected && tab === 'Runs'} onClick=${() => navigate('','Runs')}>All runs<//>
-        <${Button} variant="ghost" onClick=${() => { navigate(''); manage(true); }} aria-pressed=${service}>Service<//>
+        <${Button} variant="ghost" aria-pressed=${allRuns} onClick=${() => navigate('','Runs')}>All runs<//>
+        <${Button} variant="ghost" onClick=${() => navigate('', 'Overview', true)} aria-pressed=${service}>Service<//>
         <${Button} variant="primary" disabled=${blocked || !installation} onClick=${() => begin()}>New job<//>
       </div>`}
     </header>
@@ -267,7 +272,7 @@ function Panel({ ctx, dock }) {
       }}>Discard draft<//>`}>
       <p>Discard unsaved changes to ${draftName(discard)}? This cannot be undone.</p>
     <//>`}
-    ${fleet ? (!hidden && html`<${Fleet} ctx=${ctx} machines=${world.machines} tick=${tick} open=${(name,id) => { change(name); navigate(id); }} />`) :
+    ${fleet ? (!hidden && html`<${Fleet} ctx=${ctx} machines=${world.machines} tick=${tick} open=${change} />`) :
       draft ? html`
         ${changed && html`<div role="alert">The job or installation changed. Copy your JSON before discarding this draft and reopening the job.</div>`}
         <${Editor} ctx=${ctx} machine=${machine} draft=${draft} update=${edit} busy=${blocked || !!changed}

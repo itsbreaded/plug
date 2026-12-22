@@ -358,3 +358,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-352 | 2026-12-22 | [Clean up development and test runs](README.md#disposable-test-and-development-runs) automatically. Keep the D-134 profile preference separate from scratch. Supersede only the location in D-045 and preserve test window geometry outside the checkout. | Owner |
 | D-353 | 2026-12-22 | Offer both boot and sign-in installation for [Windows Scheduler](README.md#scheduler-plugin), including remote installation. Retain the D-317 pre-login requirement for boot mode. | Owner |
 | D-354 | 2026-12-22 | Reuse the existing Windows task for [Scheduler](README.md#scheduler-plugin) updates after initial registration, including remote updates. | Owner |
+| D-355 | 2026-12-22 | Keep Jobs, All runs or Service selected when switching Machines in [Scheduler](README.md#scheduler-plugin). | Owner |

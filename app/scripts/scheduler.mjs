@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { join } from 'node:path';
 import { appDir, Cdp, launchApp, prepareRun, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
+import { connectSessionPeer } from './session-test-peer.mjs';
 
 const run = prepareRun({ prefix: 'plug-scheduler' });
 const binary = join(appDir,'packages/default-bundle/mods/scheduler/generated',process.platform === 'win32' ? 'scheduler-windows.exe' : 'scheduler-linux');
@@ -11,7 +12,7 @@ const home = join(run.runDir,'worker');
 run.env.PLUG_SCHEDULER_HOME = home;
 run.env.PLUG_BACKGROUND_TEST = '1';
 const cli = (...args) => JSON.parse(execFileSync(binary, args, { env:run.env, encoding:'utf8', windowsHide:true }));
-let host, core, worker;
+let host, core, worker, peer, target, peerWorker;
 try {
   console.log(run.screensDir);
   // A fast response before the end of input can race the host's stdin.end().
@@ -33,6 +34,17 @@ try {
     cwd:appDir, env:{ ...process.env, HC_SESSION:run.session, HC_SOCKET:run.socketPath, PLUG_SCHEDULER_TEST_CORE:core.manifest.coreId },
     windowsHide:true,stdio:'inherit',
   });
+  if (!layoutOnly && process.platform === 'win32') {
+    peer = prepareRun({ prefix:'plug-sc-view' });
+    target = await startIsolatedCore(peer);
+    assert.notEqual(core.manifest.coreId, target.manifest.coreId);
+    const root = join(peer.runDir,'home','.plug-scheduler');
+    fs.mkdirSync(join(root,'bin'), { recursive:true });
+    const copy = join(root,'bin','scheduler.exe');
+    fs.copyFileSync(binary,copy);
+    peerWorker = spawn(copy,['serve'],{ env:{...peer.env,PLUG_SCHEDULER_HOME:root}, windowsHide:true,stdio:'inherit' });
+    connectSessionPeer(run,peer);
+  }
   const entry = join(run.runDir,'picker.cjs');
   fs.writeFileSync(entry, `
     let used = false;
@@ -127,6 +139,25 @@ try {
       assert(await ev(`!!panel().querySelector('section.sc-schedule select[aria-label=Frequency]')?.offsetWidth &&
         !panel().querySelector('select[aria-label=Frequency]').closest('details')`),'Schedule must be visible without expanding anything');
     };
+    await ev(`window.changeMachine=value=>{
+      const el=panel().querySelector('select[aria-label="Machine"]');
+      el.value=value; el.dispatchEvent(new Event('change',{bubbles:true}));
+    }`);
+    if (peer) {
+      await wait("panel().querySelector('option[value=peer]')");
+      for (const [view,content] of [['Service','Scheduler service'],['All runs','Run history'],['Jobs','Create a job']]) {
+        const width = view === 'All runs' ? 680 : 1280;
+        await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
+        await click(view);
+        for (const name of ['peer','']) {
+          await ev(`changeMachine(${JSON.stringify(name)})`);
+          await wait(`panel().querySelector('[aria-label=Machine]').value === '${name}' &&
+            panel().querySelector('.sc-status')?.textContent === 'running' &&
+            btn('${view}')?.ariaPressed === 'true' && panel().innerText.includes('${content}')`);
+          if (name) await cdp.screenshot(join(run.screensDir,'peer-'+view+'.png'));
+        }
+      }
+    }
     const scripts = join(run.workDir,'Example scripts');
     fs.mkdirSync(scripts);
     fs.writeFileSync(join(scripts,'report.js'),'console.log("scheduled")');
@@ -412,13 +443,7 @@ try {
   if (!layoutOnly) {
     await ev("icon('Scheduler').click()");
     await wait("panel() && panel().innerText.includes('Daily review')");
-    await ev(`{
-      window.changeMachine=value=>{
-        const el=panel().querySelector('select[aria-label="Machine"]');
-        el.value=value; el.dispatchEvent(new Event('change',{bubbles:true}));
-      };
-      changeMachine('@all');
-    }`);
+    await ev("changeMachine('@all')");
     await wait("panel().querySelector('.sc-scroll .sc-job')");
     await ev("panel().querySelector('.sc-scroll .sc-job').click()");
     const count = () => ev("panel().querySelector('.sc-summary').textContent.trim()");
@@ -504,5 +529,7 @@ try {
 } finally {
   await host?.close();
   worker?.kill();
+  peerWorker?.kill();
+  if (target) stopIsolatedCore(peer);
   if (core) stopIsolatedCore(run);
 }
