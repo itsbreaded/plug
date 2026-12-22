@@ -4321,7 +4321,7 @@ export default function createLayout(api) {
     useEffect(() => () => agentView?.signal?.removeEventListener('abort', clearView), []);
     const world = api.useWorld();
     const settings = api.useSettings();
-    const { paneFocusRequest, appUpdate } = api.useKernelState();
+    const { paneFocusRequest, appUpdate, view } = api.useKernelState();
     useEffect(() => {
       if (!rightClicks.size) return;
       const terminals = new Map(world.terminals.map(terminal => [terminal.address, terminal]));
@@ -4667,6 +4667,7 @@ export default function createLayout(api) {
     };
     const activeTab = active.tabEntry;
     const activeSpace = active.spaceEntry;
+    const unavailable = world.connected && view.activeSpace && !activeSpace;
     return html`<${HelperPlacement.Provider} value=${placementControls}><${AgentActivity.Provider} value=${activity}><${PluginMenu.Provider} value=${showMenu}><div className="plug-shell" ref=${shell}
       onMouseDownCapture=${() => { routedRightPress = false; }}
       onContextMenuCapture=${event => {
@@ -4707,6 +4708,11 @@ export default function createLayout(api) {
             style=${selectedPlugin ? { visibility: 'hidden' } : undefined}>
           ${activeTab
             ? html`<${Workspace} active=${active} />`
+            : unavailable
+            ? html`<div className="plug-empty-state">
+                <h2>Space unavailable</h2>
+                <p>Plug will reopen this Space when it reconnects. You can also select another Space in the sidebar.</p>
+              </div>`
             : html`<div className="plug-empty-state">
                 <h2>${!world.connected ? 'Connecting to herdr-core…' : activeSpace ? 'No tabs in this space' : 'No spaces open'}</h2>
                 <p>

@@ -87,8 +87,9 @@ export function listTabs(entry: SpaceEntry): TabEntry[] {
 
 export function resolveActiveSpace(world: WorldSnapshot, viewSpace: string | null): SpaceEntry | null {
   const entries = listSpaces(world);
-  if (!entries.length) return null;
-  return entries.find((e) => e.key === viewSpace) ?? entries[0] ?? null;
+  // Only an unselected workspace defaults to the first Space. The store
+  // reconciles confirmed deletions once the owning machine reports its document.
+  return viewSpace ? entries.find((e) => e.key === viewSpace) ?? null : entries[0] ?? null;
 }
 
 export function resolveActiveTab(entry: SpaceEntry | null, viewTab: string | undefined): TabEntry | null {

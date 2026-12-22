@@ -3,13 +3,14 @@ import { hcCommand, launchApp, prepareRun, startIsolatedCore, stopIsolatedCore }
 import { connectSessionPeer } from './session-test-peer.mjs';
 
 const run = prepareRun({ prefix: 'plug-adopt' });
+run.env.PLUG_BACKGROUND_TEST = '1';
 const peer = prepareRun({ prefix: 'plug-adopt-peer' });
 let host, peerCore;
 const core = await startIsolatedCore(run);
 try {
   peerCore = await startIsolatedCore(peer);
   assert.notEqual(peerCore.manifest.coreId, core.manifest.coreId);
-  connectSessionPeer(run, peer);
+  const link = connectSessionPeer(run, peer);
   host = await launchApp(run);
   const ev = code => host.cdp.evaluate(code);
   const wait = code => host.cdp.waitFor(code, { label: code, timeoutMs: 10000 });
@@ -54,6 +55,27 @@ try {
   await wait(matches(null,[[id,[[tab,[parent]]]]]));
   assert.equal(hc(run,'get',child).state,'finished');
   await wait(matches('peer',remote));
+  const address = 'peer/' + external;
+  await ev(`k.focusTerminalAddress(${JSON.stringify(address)}); true`);
+  await wait(`k.getActiveAddress()===${JSON.stringify(address)}`);
+  const selected = await ev('k.getState().view.activeSpace');
+  link.disconnect();
+  await wait('!world().machines.some(m=>m.name==="peer" && m.connected)');
+  assert.equal(await ev('k.getActiveAddress()'), null, 'offline Space must not focus a local terminal');
+  assert.equal(await ev('k.getState().view.activeSpace'), selected);
+  await wait('document.querySelector(".plug-empty-state h2")?.textContent==="Space unavailable"');
+  link.reconnect();
+  await host.cdp.waitFor(`k.getActiveAddress()===${JSON.stringify(address)}`, { label: 'original peer pane', timeoutMs: 30000 });
+  link.disconnect();
+  await wait('!world().machines.some(m=>m.name==="peer" && m.connected)');
+  await ev(`window.plug.sendPluginNote('fixture',{event:'done',title:'Local completion',terminalAddress:${JSON.stringify(parent)}})`);
+  await wait('!!document.querySelector(".plug-toast-action")');
+  assert.equal(await ev('k.getActiveAddress()'), null);
+  await ev('document.querySelector(".plug-toast-action").click(); true');
+  assert.equal(await ev('k.getActiveAddress()'), parent);
+  link.reconnect();
+  await host.cdp.waitFor(matches('peer',remote), { label: 'peer returns after explicit selection', timeoutMs: 30000 });
+  assert.equal(await ev('k.getActiveAddress()'), parent);
   console.log('Desktop visibility passed',run.runDir);
 } finally {
   try { await host?.close(); } finally {
