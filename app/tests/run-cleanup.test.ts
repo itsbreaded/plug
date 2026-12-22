@@ -50,12 +50,26 @@ it('cleans all profiles on success and failure without following directory links
   expect(fs.readFileSync(join(outside, 'keep'), 'utf8')).toBe('safe');
 });
 
-it('retains only requested screenshots', () => {
+it('keeps only the latest requested capture per test and discards empty peers', () => {
   const root = workspace();
   finish(root, '', 0, true);
   const dir = join(root, fs.readdirSync(root)[0]);
-  expect(fs.readdirSync(dir)).toEqual(['screens']);
+  expect(fs.readdirSync(dir).sort()).toEqual(['.plug-screens.json', 'screens']);
   expect(fs.readdirSync(join(dir, 'screens'))).toEqual(['shot.png']);
+  finish(root, `
+    prepareRun({ runsDir: root, prefix: 'plug-empty' });
+    const gallery = prepareRun({ runsDir: root, prefix: 'plug-showcase', keepScreens: true });
+    fs.writeFileSync(join(gallery.screensDir, 'gallery.png'), 'review');
+    fs.writeFileSync(join(run.screensDir, 'shot.png'), 'replacement');
+  `, 0, true);
+  finish(root);
+  expect(fs.existsSync(dir)).toBe(false);
+  const names = fs.readdirSync(root);
+  expect(names).toHaveLength(2);
+  const read = (prefix: string, file: string) =>
+    fs.readFileSync(join(root, names.find(name => name.startsWith(prefix))!, 'screens', file), 'utf8');
+  expect(read('plug-app-', 'shot.png')).toBe('replacement');
+  expect(read('plug-showcase-', 'gallery.png')).toBe('review');
 });
 
 it('skips concurrent runs and reclaims an interrupted run on the next launch', async () => {

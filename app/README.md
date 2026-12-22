@@ -191,7 +191,9 @@ After an interruption, the next launch under the same parent retries cleanup onc
 core processes have exited. Shared window state and installed-profile settings live outside those runs.
 To keep screenshots for one check in PowerShell, set `$env:PLUG_KEEP_SCREENS='1'` and clear it with
 `Remove-Item Env:PLUG_KEEP_SCREENS` afterwards. Gallery captures keep their output in the run's
-`screens/` directory automatically. `specs/research/plug-app-verification.md`
+`screens/` directory automatically. Each test prefix keeps only its latest nonempty capture.
+Review gallery images before the next capture replaces them. Empty helper runs leave no directory.
+`specs/research/plug-app-verification.md`
 records the observed pass/fail matrix, exact commands/versions and remaining unverified items.
 
 ## App home layout

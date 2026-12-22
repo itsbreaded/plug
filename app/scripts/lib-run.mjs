@@ -114,7 +114,7 @@ export function prepareRun(options = {}) {
   const runDir = join(root, runId);
   if (fs.existsSync(runDir)) throw new Error('run dir already exists: ' + runDir);
   fs.mkdirSync(runDir, { mode: 0o700 });
-  ownRun(runDir, options.keepScreens === true || process.env.PLUG_KEEP_SCREENS === '1');
+  ownRun(runDir, options.keepScreens === true || process.env.PLUG_KEEP_SCREENS === '1', prefix);
   const run = {
     runId,
     runDir,
