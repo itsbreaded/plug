@@ -142,6 +142,25 @@ try {
       await wait(button+' && !'+button+'.disabled');
       await ev(button+'.click()');
     };
+    const checkChildren = async (selector, label) => {
+      await wait("panel().querySelector('"+selector+" summary')");
+      await ev("panel().querySelector('"+selector+" summary').click()");
+      await wait("panel().querySelector('"+selector+" details[open]')");
+      for (const width of [1280,680]) {
+        await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
+        assert(await ev(`(() => {
+          const child=panel().querySelector('${selector}'), parent=child.parentElement;
+          const toggle=parent.querySelector('[aria-expanded=true]');
+          const nested=child.querySelector('details[open]');
+          return toggle && getComputedStyle(toggle,'::before').transform!=='none' &&
+            child.getBoundingClientRect().left>parent.getBoundingClientRect().left &&
+            getComputedStyle(child).borderInlineStartWidth==='2px' &&
+            getComputedStyle(nested,'::details-content').borderInlineStartWidth==='2px' &&
+            child.scrollWidth<=child.clientWidth && parent.scrollWidth<=parent.clientWidth;
+        })()`),label+' expansion at '+width);
+        await cdp.screenshot(join(run.screensDir,label+'-expanded-'+width+'.png'));
+      }
+    };
     const checkSchedule = async () => {
       assert(await ev(`!!panel().querySelector('section.sc-schedule select[aria-label=Frequency]')?.offsetWidth &&
         !panel().querySelector('select[aria-label=Frequency]').closest('details')`),'Schedule must be visible without expanding anything');
@@ -166,6 +185,10 @@ try {
             await wait("historyFilter()?.value===''");
             if (name) {
               await wait("btn('Load more') && panel().querySelectorAll('article .sc-job').length===30");
+              await ev("panel().querySelector('.sc-run .sc-job').click()");
+              await checkChildren('.sc-run-details','history');
+              await ev("panel().querySelector('.sc-run .sc-job').click()");
+              await wait("!panel().querySelector('.sc-run-details')");
               await ev(`window.pickJob=value=>{const el=historyFilter();el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}))}`);
               await ev("pickJob('Frequent job')");
               await click('Load more');
@@ -474,7 +497,7 @@ try {
     await click('Jobs');
     assert.equal(cli('list').jobs[0].id,'Daily review');
     await ev("btn('Run now').click()");
-    await wait("panel().innerText.includes('succeeded') && panel().innerText.includes('finished')");
+    await wait("panel().querySelector('.sc-run [aria-expanded=true] [data-state=succeeded]') && panel().querySelector('.sc-run-details')?.innerText.includes('finished')");
     assert.equal(fs.readFileSync(join(run.workDir,'proof.txt'),'utf8'),'done');
     assert.equal(await ev("panel().querySelector('article select').value"),job.id);
     await click('Jobs');
@@ -494,6 +517,10 @@ try {
       assert(await ev("[...panel().querySelectorAll('.sc-item')].every(el=>el.scrollWidth<=el.clientWidth && el.querySelector('[role=switch]') && el.querySelectorAll('.sc-job-actions button').length===3)"));
       await cdp.screenshot(join(run.screensDir,'jobs-'+width+'.png'));
     }
+    await ev("item('Archive rotation').querySelector('.sc-title').click()");
+    await checkChildren('.sc-job-details','job');
+    await ev("item('Archive rotation').querySelector('.sc-title').click()");
+    await wait("!panel().querySelector('.sc-job-details')");
     cli('run','Archive rotation','--request-id','row-cancel');
     await ev("panel().querySelector('[data-panel-icon=refresh]').closest('button').click()");
     await wait("item('Archive rotation').innerText.includes('Cancel run')");

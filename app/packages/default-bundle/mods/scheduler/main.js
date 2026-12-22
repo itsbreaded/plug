@@ -66,7 +66,7 @@ function LogRetention({ ctx, info, button, blocked }) {
   </section>`;
 }
 
-function Logs({ ctx, machine, installation, run, name, place, busy }) {
+function Logs({ ctx, machine, installation, run, place, busy }) {
   const { React, html } = ctx;
   const { Button, Field } = forms(React);
   const [page, setPage] = React.useState({});
@@ -103,8 +103,7 @@ function Logs({ ctx, machine, installation, run, name, place, busy }) {
     read();
     return () => { clearTimeout(timer); controller.abort(); };
   }, [machine, installation, run.id, run.end, run.logBytes, offset]);
-  return html`<section className="sc-block">
-    <h3>${name} · ${run.state}</h3>
+  return html`<section className="sc-child sc-run-details" aria-label=${'Run for '+run.job}>
     <div className="sc-muted">${run.trigger} · ${run.mode && (run.mode === 'interactive' ? persistentTerminal : run.mode) + " · "}due ${date(run.due)}<br />${date(run.start)} → ${date(run.end)}
       ${run.end && run.start && ' · ' + duration(run)}
       ${run.code != null && ' · exit ' + run.code}</div>
@@ -320,7 +319,7 @@ function Panel({ ctx, dock }) {
             onClick=${() => submit('run',{id, revision, requestId:crypto.randomUUID()})}>Run now<//>`}
         <${Button} variant="ghost" aria-label=${editLabel+' '+id} disabled=${blocked} onClick=${() => begin(item)}>${editLabel}<//>
       </div>
-      ${expanded && html`<div className="sc-job-details">
+      ${expanded && html`<div className="sc-child sc-job-details">
         ${definition && html`<h4>Action${definition.action.type !== 'harness' && (definition.action.mode === 'desktop' ? ' \u00b7 Desktop' : ' \u00b7 Background')}</h4>
           <pre className="sc-command">${actionText(definition.action)}</pre>
           <p className="sc-muted">${definition.cwd}</p>`}
@@ -329,11 +328,6 @@ function Panel({ ctx, dock }) {
       </div>`}
     </section>`;
   }
-  const row = (title, sub, badge, click, key, pressed) => html`
-    <${Button} key=${key} className="sc-job" variant="ghost" aria-pressed=${pressed} onClick=${click}>
-      <span className="sc-row"><b>${title}</b><span className="sc-status" data-state=${badge}>${badge}</span></span>
-      <small>${sub}</small>
-    <//>`;
   const panel = html`<div data-scheduler="" data-plug-backdrop="" data-floating=${!!child}>
     <style>${style}</style>
     <${PanelToolbar}>
@@ -455,10 +449,14 @@ function Panel({ ctx, dock }) {
             ${historyJobs.map(name => html`<option key=${name} value=${name}>${name}<//>`)}
           <//>
         </div>
-          ${page.map(r => html`<div key=${r.id}>
-            ${row(r.job, date(r.start || r.due) + ' · ' + r.trigger, r.state, () => inspect(current === r.id ? '' : r.id), r.id, current === r.id)}
+          ${page.map(r => html`<div className="sc-run" key=${r.id}>
+            <${Button} className="sc-job" variant="ghost" aria-expanded=${current === r.id && !stale && !hidden}
+              onClick=${() => inspect(current === r.id ? '' : r.id)}>
+              <span className="sc-row"><b>${r.job}</b><span className="sc-status" data-state=${r.state}>${r.state}</span></span>
+              <small>${date(r.start || r.due)} · ${r.trigger}</small>
+            <//>
             ${!r.end && button('Cancel run','cancel',{ id:r.id },'Interrupt this run of ' + r.job + '?')}
-            ${current === r.id && !stale && !hidden && html`<${Logs} ctx=${ctx} machine=${machine} installation=${installation} run=${r} name=${r.job} busy=${busy} place=${() => submit('place',{ id:r.id })} />`}
+            ${current === r.id && !stale && !hidden && html`<${Logs} ctx=${ctx} machine=${machine} installation=${installation} run=${r} busy=${busy} place=${() => submit('place',{ id:r.id })} />`}
           </div>`)}
           ${!page.length && html`<div className="sc-block sc-muted">${loadingRuns ? 'Loading history...' : stale ? 'History unavailable.' : 'No runs recorded.'}</div>`}
           ${data.runJob === runJob && runs.length > limit && html`<${Button} onClick=${() => more(limit+30)}>Load more<//>`}

@@ -364,3 +364,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-358 | 2026-12-22 | Rename All runs to History and support filtering by job in [Scheduler](README.md#scheduler-plugin). | Owner |
 | D-359 | 2026-12-22 | Bring common actions, an enabled switch and direct History access onto each [Scheduler job](README.md#scheduler-plugin). | Owner |
 | D-360 | 2026-12-22 | Ship an agent usage guide at ~/.plug-scheduler/AGENTS.md and include changes to that file in [Scheduler installation and update checks](README.md#service-and-remote-management). | Owner |
+| D-361 | 2026-12-22 | Make expanded content visibly subordinate to its parent throughout [Scheduler](README.md#scheduler-plugin), including History. | Owner |
