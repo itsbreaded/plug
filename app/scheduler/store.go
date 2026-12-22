@@ -54,14 +54,15 @@ type Record struct {
 	Cancel       bool       `json:"cancel,omitempty"`
 }
 type Definition struct {
-	ID       string     `json:"id"`
-	Text     string     `json:"text,omitempty"`
-	Revision string     `json:"revision"`
-	Error    string     `json:"error,omitempty"`
-	Job      *Job       `json:"job,omitempty"`
-	Next     *time.Time `json:"next,omitempty"`
-	Last     string     `json:"last,omitempty"`
-	modified time.Time
+	ID        string     `json:"id"`
+	Text      string     `json:"text,omitempty"`
+	Revision  string     `json:"revision"`
+	Error     string     `json:"error,omitempty"`
+	Job       *Job       `json:"job,omitempty"`
+	Next      *time.Time `json:"next,omitempty"`
+	Last      string     `json:"last,omitempty"`
+	ActiveRun string     `json:"activeRun,omitempty"`
+	modified  time.Time
 }
 type Cursor struct {
 	Revision string

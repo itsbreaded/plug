@@ -391,9 +391,9 @@ try {
         const text = document.createRange();
         text.selectNodeContents(command);
         return [text.getBoundingClientRect().left, ...[command.previousElementSibling,
-          command.nextElementSibling,btn('Edit')].map(el => el.getBoundingClientRect().left)];
+          command.nextElementSibling,command.parentElement.querySelector('summary')].map(el => el.getBoundingClientRect().left)];
       })()`);
-      assert.ok(Math.max(...edges)-Math.min(...edges)<1,'Action text must align with its heading, directory and Edit button');
+      assert.ok(Math.max(...edges)-Math.min(...edges)<1,'Action text must align with its heading, directory and Definition');
       await cdp.screenshot(join(run.screensDir,'overview-'+width+'.png'));
     }
     const first=cli('list').jobs[0];
@@ -445,11 +445,59 @@ try {
     }`);
     await wait("!btn('Create job').disabled");
     await ev("btn('Create job').click()");
-    await wait("btn('Run now')");
+    await wait("btn('Run now') && panel().querySelector('.sc-title')");
+    await ev("panel().querySelector('.sc-title').click()");
+    await wait("!panel().querySelector('.sc-command') && btn('Edit') && btn('Run now')");
+    await ev("panel().querySelector('.sc-job-actions button').click()");
+    await wait("panel().querySelector('article select')?.value==='Daily review' && panel().innerText.includes('No runs recorded.')");
+    await click('Jobs');
     assert.equal(cli('list').jobs[0].id,'Daily review');
     await ev("btn('Run now').click()");
     await wait("panel().innerText.includes('succeeded') && panel().innerText.includes('finished')");
     assert.equal(fs.readFileSync(join(run.workDir,'proof.txt'),'utf8'),'done');
+    assert.equal(await ev("panel().querySelector('article select').value"),job.id);
+    await click('Jobs');
+    const sample = join(run.workDir,'sample-job.json');
+    const samples = [];
+    for (const id of ['Archive rotation','Build summary','Inbox review','Log cleanup','Monthly report','Release notes','Status overview','Sync working folders','Weekly report with a long name for the narrow panel']) {
+      fs.writeFileSync(sample,JSON.stringify({...job,id,enabled:false,
+        action:{...job.action,args:['-e','setTimeout(()=>{},60000)']}}));
+      samples.push(cli('apply',sample,'--if-absent'));
+    }
+    await ev("panel().querySelector('[data-panel-icon=refresh]').closest('button').click()");
+    await wait("panel().querySelectorAll('.sc-item').length===10");
+    await ev(`window.item = id => [...panel().querySelectorAll('.sc-item')].find(el=>el.ariaLabel===id)`);
+    for (const width of [1280,680]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
+      await wait("item('Daily review').innerText.includes('succeeded')");
+      assert(await ev("[...panel().querySelectorAll('.sc-item')].every(el=>el.scrollWidth<=el.clientWidth && el.querySelector('[role=switch]') && el.querySelectorAll('.sc-job-actions button').length===3)"));
+      await cdp.screenshot(join(run.screensDir,'jobs-'+width+'.png'));
+    }
+    cli('run','Archive rotation','--request-id','row-cancel');
+    await ev("panel().querySelector('[data-panel-icon=refresh]').closest('button').click()");
+    await wait("item('Archive rotation').innerText.includes('Cancel run')");
+    await click('Cancel run');
+    await wait("panel().querySelector('dialog').innerText.includes('Archive rotation')");
+    await click('Cancel');
+    await click('Cancel run');
+    await click('Confirm Cancel run');
+    await wait("item('Archive rotation').querySelector('[data-state=canceled]')");
+    assert.equal(cli('history','Archive rotation').runs[0].state,'canceled');
+    await ev("item('Archive rotation').querySelector('.sc-title').click()");
+    await ev("item('Build summary').querySelector('[aria-label=\"Edit Build summary\"]').click()");
+    await wait("panel().querySelector('[aria-label=\"Display name\"]')?.value==='Build summary'");
+    await click('Cancel');
+    await wait("item('Status overview')");
+    await ev("panel().querySelector('nav').scrollTop=320");
+    await wait("panel().querySelector('nav').scrollTop===320");
+    await ev("item('Status overview').querySelector('.sc-job-actions button').click()");
+    await wait("panel().querySelector('article select')?.value==='Status overview'");
+    await click('Jobs');
+    await wait("panel().querySelector('nav')?.scrollTop===320");
+    for (const saved of samples) cli('remove',saved.id,'--revision',saved.revision);
+    cli('clear-history','Archive rotation','--revision',cli('status').retention.usage['Archive rotation'].historyRevision);
+    await ev("panel().querySelector('[data-panel-icon=refresh]').closest('button').click()");
+    await wait("panel().querySelectorAll('.sc-item').length===1");
   }
   for (const width of [1280,680]) {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
@@ -479,18 +527,23 @@ try {
     await ev("changeMachine('@all')");
     await wait("panel().querySelector('.sc-scroll .sc-job')");
     await ev("panel().querySelector('.sc-scroll .sc-job').click()");
+    await wait("panel().querySelector('.sc-title[aria-expanded=true]')");
+    await ev("panel().querySelector('.sc-title').click()");
+    await ev("window.enabledSwitch=()=>panel().querySelector('.sc-item input[role=switch]')");
     const count = () => ev("panel().querySelector('.sc-summary').textContent.trim()");
     for (const width of [1280,680]) {
       await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
-      await wait("btn('Pause')");
+      await wait("enabledSwitch()?.checked && !enabledSwitch().disabled");
       assert.match(await count(), /· 1 job$/);
-      await ev("btn('Pause').click()");
-      await wait("btn('Resume')");
+      await ev("enabledSwitch().focus()");
+      await cdp.key(' ','Space',32,{text:' '});
+      await wait("!enabledSwitch().checked && !enabledSwitch().disabled && !panel().querySelector('.sc-command')");
+      assert(await ev("document.activeElement===enabledSwitch()"));
       assert.match(await count(), /· 0 jobs$/);
       assert.equal(cli('list').jobs[0].job.enabled,false);
       await cdp.screenshot(join(run.screensDir,'paused-'+width+'.png'));
-      await ev("btn('Resume').click()");
-      await wait("btn('Pause')");
+      await ev("enabledSwitch().click()");
+      await wait("enabledSwitch().checked && !enabledSwitch().disabled");
       assert.match(await count(), /· 1 job$/);
     }
     await ev("btn('Edit').click()");

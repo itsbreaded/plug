@@ -23,9 +23,28 @@ export const style = `
   .sc-field { display:grid; gap:4px; color:var(--plug-muted); }
   .sc-field > *, .sc-editor textarea { width:100%; }
   .sc-row .plug-btn { height:27px; }
-  .sc-body { display:flex; flex:1; min-height:0; }
   nav, article, .sc-scroll { overflow:auto; overscroll-behavior:contain; flex:1; }
-  nav { flex:0 0 35%; border-right:1px solid var(--plug-border); }
+  .sc-filters { grid-template-columns:minmax(0,1fr) auto; }
+  .sc-item { display:grid; gap:5px; padding:9px 12px; border-bottom:1px solid var(--plug-border); }
+  .sc-item-head { display:flex; gap:10px; align-items:center; }
+  .sc-title.plug-btn { display:flex; gap:7px; padding:4px; margin-left:-4px; height:auto; text-align:left;
+    white-space:normal; overflow-wrap:anywhere; font-weight:600; justify-content:flex-start; }
+  .sc-title::before { content:''; flex:none; width:5px; height:5px; border:solid var(--plug-muted);
+    border-width:0 1px 1px 0; transform:rotate(-45deg); margin-right:2px; }
+  .sc-title[aria-expanded=true]::before { transform:rotate(45deg); }
+  .sc-toggle.plug-appearance-row { margin-left:auto; padding:0; min-height:27px; flex:none; gap:7px; color:var(--plug-muted); }
+  .sc-job-actions .plug-btn { padding-inline:7px; }
+  .sc-job-actions > span { margin-right:auto; }
+  .sc-job-actions { column-gap:3px; }
+  .sc-next { display:block; }
+  @container (min-width:660px) {
+    .sc-next { display:inline; }
+    .sc-next::before { content:' \\00b7 '; }
+  }
+  .sc-job-details { display:grid; gap:7px; border-top:1px solid var(--plug-border); padding-top:6px; }
+  .sc-job-details h4 { margin:0; }
+  .sc-job-details .sc-row { justify-content:flex-end; }
+  .sc-job-details .plug-btn { color:var(--plug-danger); }
   .sc-job.plug-btn { display:grid; justify-content:stretch; white-space:normal; width:100%; text-align:left; height:auto;
     border:none; border-radius:0; padding:10px 13px; gap:4px; border-left:2px solid transparent; overflow-wrap:anywhere; }
   .sc-job.plug-btn[aria-pressed=true] { border-color:var(--plug-accent); }
@@ -100,10 +119,4 @@ export const style = `
     .sc-nav .plug-btn { padding-inline:6px; }
   }
   .sc-terminal { position:absolute; inset:0; display:flex; flex-direction:column; z-index:2; background:var(--plug-background); }
-  .sc-back { display:none; }
-  @container (max-width:620px) {
-    nav { flex:1; border:0; }
-    .sc-body[data-detail=true] nav, .sc-body[data-detail=false] article { display:none; }
-    .sc-back { display:flex; }
-  }
 }`;

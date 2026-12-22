@@ -131,10 +131,8 @@ try{
       window.sc=()=>document.querySelector('[data-scheduler]');
       const el=sc().querySelector('select'); el.value='peer';el.dispatchEvent(new Event('change',{bubbles:true}));
     }`);
-    await wait("sc().querySelector('.sc-job [data-state=succeeded]') && sc().innerText.includes('ssh')");
-    await cdp.evaluate("sc().querySelector('.sc-job').click()");
-    await wait("[...sc().querySelectorAll('button')].some(b=>b.textContent==='Runs')");
-    await cdp.evaluate("[...sc().querySelectorAll('button')].find(b=>b.textContent==='Runs').click()");
+    await wait("sc().querySelector('.sc-item [data-state=succeeded]') && sc().innerText.includes('ssh')");
+    await cdp.evaluate("sc().querySelector('.sc-job-actions button').click()");
     await wait("sc().querySelector('article .sc-job')");
     await cdp.evaluate("sc().querySelector('article .sc-job').click()");
     await wait("sc().querySelector('article section > pre')?.textContent.trim()==='success'");

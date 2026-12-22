@@ -329,3 +329,25 @@ func TestOnceMustStillBeFuture(t *testing.T) {
 	reject(Request{Command: "resume", ID: j.ID, Revision: d.Revision})
 	request(t, s, Request{Command: "remove", ID: j.ID, Revision: d.Revision})
 }
+
+func TestActiveRunBeyondHistoryPage(t *testing.T) {
+	s := Store{t.TempDir()}
+	check(t, s.init())
+	job := testJob(t, s.root)
+	check(t, s.createJob(job.ID, []byte(asJSON(t, job))))
+	now := time.Now().UTC()
+	active := token()
+	check(t, s.transaction(func(st *State) (bool, error) {
+		st.Installation = token()
+		st.Runs = []*Record{
+			{ID: active, Job: job.ID, State: "running", Start: &now},
+			{ID: token(), Job: job.ID, State: "skipped", End: &now},
+		}
+		return true, nil
+	}))
+	status := request(t, s, Request{Command: "status", Limit: 1})
+	d := status["jobs"].([]Definition)[0]
+	if d.Last != "skipped" || d.ActiveRun != active || len(status["runs"].([]*Record)) != 1 {
+		t.Fatal(d)
+	}
+}

@@ -11,7 +11,6 @@ function duration(run) {
   const ms = Date.parse(run.end)-Date.parse(run.start);
   return ms < 1000 ? ms + ' ms' : (ms/1000).toFixed(1) + ' s';
 }
-const labels = ['Overview','Definition','Runs'].map(value => ({ label:value, value }));
 const drafts = new WeakMap();
 
 function size(bytes) {
@@ -137,7 +136,7 @@ const panelWindow = createPanelWindow({ title:'Scheduler', width:680, height:820
 function Panel({ ctx, dock }) {
   const { React, html } = ctx;
   const { PanelButton, PanelToolbar } = panelControls(React);
-  const { Button, Field, Select, SegmentedControl } = forms(React);
+  const { Button, Field, Select, SettingsRow } = forms(React);
   const world = ctx.api.useWorld();
   const [machine, select] = React.useState('');
   const fleet = machine === "@all";
@@ -145,7 +144,9 @@ function Panel({ ctx, dock }) {
   const [tick, refresh] = React.useReducer(n => n+1, 0);
   const [selected, choose] = React.useState('');
   const [pending, setPending] = React.useState(null);
-  const [tab, setTab] = React.useState('Overview');
+  const [view, setView] = React.useState('Jobs');
+  const listRef = React.useRef(null);
+  const listScroll = React.useRef(0);
   const [filter, search] = React.useState('');
   const [state, status] = React.useState('');
   const [message, report] = React.useState('');
@@ -160,11 +161,11 @@ function Panel({ ctx, dock }) {
   const [confirm, ask] = React.useState(null);
   const [current, inspect] = React.useState('');
   const [startup, setStartup] = React.useState('boot');
-  const [service, manage] = React.useState(false);
+  const service = view === 'Service';
   const [limit, more] = React.useState(30);
   const [historyJob, filterHistory] = React.useState('');
-  const historyView = !service && !selected && tab === 'Runs';
-  const runJob = tab === 'Runs' ? selected || historyJob : '';
+  const historyView = view === 'History';
+  const runJob = historyView ? historyJob : '';
   const connected = !machine || world.machines.some(m => m.name === machine && m.connected);
   const data = snapshot[machine] || {};
   const { installation, jobs = [], runs = [] } = data;
@@ -185,16 +186,21 @@ function Panel({ ctx, dock }) {
   const blocked = busy || stale || !data.state;
   const build = stale ? 'unknown' : data.buildStatus;
   const parked = [...saved.values()].filter(d => d.machine === machine);
-  const existing = parked.find(d => d.id === selected && d.installation === installation);
+  const draftFor = id => parked.find(d => d.id === id && d.installation === installation);
   const edit = value => {
     report('');
     if (value.text !== value.original) saved.set(value.key,value);
     else saved.delete(value.key);
     setDraft(value);
   };
-  const navigate = (id, view='Overview', showService=false) => {
+  React.useLayoutEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = listScroll.current;
+  }, [view, machine, draft, child]);
+  const navigate = (id, target='Jobs') => {
+    // Navigation can unmount the list before the browser delivers its scroll event.
+    if (listRef.current) listScroll.current = listRef.current.scrollTop;
     filterHistory(''); more(30);
-    setDraft(null); setDiscard(null); choose(id); setTab(view); inspect(''); report(''); ask(null); manage(showService);
+    setDraft(null); setDiscard(null); choose(id); setView(target); inspect(''); report(''); ask(null);
   };
   React.useEffect(() => {
     if (hidden || fleet || !connected || busy) return;
@@ -237,7 +243,7 @@ function Panel({ ctx, dock }) {
       const result = await request(ctx, machine, command, { installation, ...params });
       if (command === 'apply') { saved.delete(draft.key); navigate(result.id); }
       if (command === 'remove' || command === 'uninstall') navigate('');
-      if (command === 'run') { setPending(null); navigate(params.id,'Runs'); inspect(result.id); }
+      if (command === 'run') { setPending(null); openHistory(params.id,result.id); }
       refresh();
     } catch (e) {
       report(e.message);
@@ -245,12 +251,18 @@ function Panel({ ctx, dock }) {
     }
     finally { working(false); }
   }
+  function openHistory(id, run='') {
+    navigate(selected, 'History');
+    filterHistory(id);
+    inspect(run);
+  }
   function resume(value) {
     navigate(value.id || '');
     setDraft(value);
   }
   function begin(item) {
-    if (item && existing) return resume(existing);
+    const existing = item && draftFor(item.id);
+    if (existing) return resume(existing);
     const original = item?.text || JSON.stringify(defaultJob(data.home),null,2);
     resume({ key:crypto.randomUUID(),machine,installation,original,text:original,
       id:item?.id,revision:item?.revision || '-',mode:'Form',cache:{} });
@@ -265,19 +277,58 @@ function Panel({ ctx, dock }) {
   }
   const change = (name, id='') => {
     select(name);
-    navigate(id, !id && historyView ? 'Runs' : 'Overview', !id && service);
+    navigate(id, id ? 'Jobs' : view);
+    listScroll.current = 0;
   };
   const button = (label, command, params = {}, warning, disabled = false) => html`
     <${Button} disabled=${blocked || disabled} onClick=${() => warning ? ask({ machine,label, command, params:{ installation, ...params }, warning }) : submit(command,params)}>${label}<//>`;
-  const actions = { id:selected, revision:job?.revision };
   const matching = jobs.filter(j => (!state || state === (j.error ? 'invalid' : j.job?.enabled ? 'enabled' : 'paused')) &&
     j.id.toLowerCase().includes(filter.toLowerCase()));
   const changed = draft && (installation !== draft.installation || (draft.id && job?.revision !== draft.revision));
-  React.useEffect(() => { ask(null); }, [machine,installation,hidden,service,tab,stale]);
+  React.useEffect(() => { ask(null); }, [machine,installation,hidden,view,stale]);
   React.useEffect(() => {
     if (confirm?.label === 'Update' && build !== 'different') ask(null);
   },[build,confirm]);
-  const detail = !!selected || tab !== 'Overview' || service;
+  function jobRow(item) {
+    const { id, revision, job:definition, last, error } = item;
+    const expanded = selected === id;
+    const enabled = !!definition?.enabled;
+    const editLabel = draftFor(id) ? 'Resume edit' : 'Edit';
+    const activeId = item.activeRun || runs.find(r => r.job === id && !r.end)?.id;
+    const active = activeId || last === 'running' || last === 'queued';
+    const outcome = active ? (last === 'queued' ? 'queued' : 'running') : last;
+    return html`<section className="sc-item" key=${id} role="group" aria-label=${id}>
+      <div className="sc-item-head">
+        <${Button} variant="ghost" className="sc-title" aria-expanded=${expanded}
+          onClick=${() => choose(expanded ? '' : id)}>${id}<//>
+        <${SettingsRow} className="sc-toggle">
+          ${error ? 'Invalid' : enabled ? 'Enabled' : 'Paused'}
+          <input type="checkbox" role="switch" aria-label=${'Enable '+id} checked=${enabled}
+            disabled=${stale || !!error} aria-disabled=${blocked || !!error} onChange=${e => submit(e.target.checked ? 'resume' : 'pause',{id,revision})} />
+        <//>
+      </div>
+      ${error ? html`<div role="alert">${error}</div>` : html`<div className="sc-muted">
+        <span>${scheduleText(definition.schedule)}</span>
+        ${enabled && html`<span className="sc-next">${item.next ? 'Next '+nextLabel(item.next) : 'No upcoming run'}</span>`}
+      </div>`}
+      <div className="sc-row sc-job-actions">
+        <span className=${outcome ? 'sc-status' : 'sc-muted'} data-state=${outcome}>${active ? outcome : last ? 'Last run '+last : 'No runs'}</span>
+        <${Button} variant="ghost" aria-label=${'History for '+id} onClick=${() => openHistory(id)}>History<//>
+        ${activeId ? button('Cancel run','cancel',{id:activeId},'Interrupt the active run of '+id+'?',data.state !== 'running') :
+          html`<${Button} variant="ghost" aria-label=${'Run now for '+id}
+            disabled=${blocked || !!error || active || data.state !== 'running' || pending?.machine === machine}
+            onClick=${() => submit('run',{id, revision, requestId:crypto.randomUUID()})}>Run now<//>`}
+        <${Button} variant="ghost" aria-label=${editLabel+' '+id} disabled=${blocked} onClick=${() => begin(item)}>${editLabel}<//>
+      </div>
+      ${expanded && html`<div className="sc-job-details">
+        ${definition && html`<h4>Action${definition.action.type !== 'harness' && (definition.action.mode === 'desktop' ? ' \u00b7 Desktop' : ' \u00b7 Background')}</h4>
+          <pre className="sc-command">${actionText(definition.action)}</pre>
+          <p className="sc-muted">${definition.cwd}</p>`}
+        <details><summary>Definition</summary><pre>${item.text}</pre></details>
+        <div className="sc-row">${button('Remove','remove',{id,revision},'Remove '+id+'? Active runs continue. History is retained.')}</div>
+      </div>`}
+    </section>`;
+  }
   const row = (title, sub, badge, click, key, pressed) => html`
     <${Button} key=${key} className="sc-job" variant="ghost" aria-pressed=${pressed} onClick=${click}>
       <span className="sc-row"><b>${title}</b><span className="sc-status" data-state=${badge}>${badge}</span></span>
@@ -307,9 +358,9 @@ function Panel({ ctx, dock }) {
         <//>
       </div>
       ${!fleet && !draft && data.state !== 'absent' && html`<div className="sc-row sc-nav">
-        <${Button} variant="ghost" aria-pressed=${!service && (!!selected || tab !== 'Runs')} onClick=${() => navigate('')}>Jobs<//>
-        <${Button} variant="ghost" aria-pressed=${historyView} onClick=${() => navigate('','Runs')}>History<//>
-        <${Button} variant="ghost" onClick=${() => navigate('', 'Overview', true)} aria-pressed=${service}>Service<//>
+        <${Button} variant="ghost" aria-pressed=${view === 'Jobs'} onClick=${() => navigate(selected)}>Jobs<//>
+        <${Button} variant="ghost" aria-pressed=${historyView} onClick=${() => openHistory('')}>History<//>
+        <${Button} variant="ghost" onClick=${() => navigate(selected, 'Service')} aria-pressed=${service}>Service<//>
         <${Button} variant="primary" disabled=${blocked || !installation} onClick=${() => begin()}>New job<//>
       </div>`}
     </header>
@@ -370,12 +421,10 @@ function Panel({ ctx, dock }) {
           <p>Uninstalling keeps job definitions and history.</p>
           ${button('Uninstall','uninstall',{},'Remove the worker and stop scheduling? Job definitions and history will stay on this machine.')}
         </div>`}
-      </section></div>` : !jobs.length && !parked.length && tab !== 'Runs' ? html`<div className="sc-empty">
+      </section></div>` : !jobs.length && !parked.length && !historyView ? html`<div className="sc-empty">
         <h3>${data.state ? 'Create a job' : 'Connecting…'}</h3>
         <p>Schedule a command, a script or an AI session.</p>
-      </div>` : html`
-    <div className="sc-body" data-detail=${String(detail)}>
-      <nav aria-label="Scheduled jobs">
+      </div>` : !historyView ? html`<nav aria-label="Scheduled jobs" ref=${listRef} onScroll=${e => { listScroll.current=e.currentTarget.scrollTop; }}>
         ${!!parked.length && html`<div className="sc-block">
           <h4>Drafts · this session only</h4>
           ${parked.map(d => html`<div key=${d.key} className="sc-draft">
@@ -387,56 +436,31 @@ function Panel({ ctx, dock }) {
             </div>
           </div>`)}
         </div>`}
-        <div className="sc-block">
+        <div className="sc-block sc-filters">
           <${Field} placeholder="Find jobs" aria-label="Find jobs" value=${filter} onChange=${e => search(e.target.value)} />
           <${Select} aria-label="Job state" value=${state} onChange=${e => status(e.target.value)}>
             <option value="">All states</option><option value="enabled">Enabled</option><option value="paused">Paused</option><option value="invalid">Invalid</option>
           <//>
         </div>
-        ${matching.map(j => row(j.id, scheduleText(j.job?.schedule) + (j.next ? ' · ' + nextLabel(j.next) : ''),
-          j.error ? 'invalid' : !j.job.enabled ? 'paused' : j.last || 'ready', () => navigate(j.id), j.id, j.id === selected))}
+        ${matching.map(jobRow)}
         ${!matching.length && html`<div className="sc-block sc-muted">${jobs.length ? 'No matching jobs' : 'Create a job or add a JSON file to the jobs directory.'}</div>`}
-      </nav>
-      <article>
+      </nav>` : html`<article>
         <div className="sc-block">
-          <div className="sc-row">
-            <${Button} className="sc-back" onClick=${() => navigate('')}>‹ Jobs<//>
-            <h3>${selected || (tab === 'Runs' ? 'Run history' : 'Select a job')}</h3>
-          </div>
-          ${historyView && html`<${Select} aria-label="Filter history by job" value=${historyJob}
+          <h3>Run history</h3>
+          <${Select} aria-label="Filter history by job" value=${historyJob}
             onChange=${e => { filterHistory(e.target.value); more(30); inspect(''); }}>
             <option value="">All jobs</option>
             ${historyJobs.map(name => html`<option key=${name} value=${name}>${name}<//>`)}
-          <//>`}
-          ${job && html`<${SegmentedControl} label="Job details" options=${labels} value=${tab} onChange=${setTab} />`}
+          <//>
         </div>
-        ${tab === 'Runs' ? html`
           ${page.map(r => html`<div key=${r.id}>
             ${row(r.job, date(r.start || r.due) + ' · ' + r.trigger, r.state, () => inspect(current === r.id ? '' : r.id), r.id, current === r.id)}
             ${!r.end && button('Cancel run','cancel',{ id:r.id },'Interrupt this run of ' + r.job + '?')}
             ${current === r.id && !stale && !hidden && html`<${Logs} ctx=${ctx} machine=${machine} installation=${installation} run=${r} name=${r.job} busy=${busy} place=${() => submit('place',{ id:r.id })} />`}
           </div>`)}
           ${!page.length && html`<div className="sc-block sc-muted">${loadingRuns ? 'Loading history...' : stale ? 'History unavailable.' : 'No runs recorded.'}</div>`}
-          ${data.runJob === runJob && runs.length > limit && html`<${Button} onClick=${() => more(limit+30)}>Load more<//>`}` :
-        job && html`<section className="sc-block">
-          ${job.error && html`<div role="alert">${job.error}</div>`}
-          ${tab === 'Definition' ? html`<pre>${job.text}</pre>` : html`
-            <h4>Schedule</h4><p>${scheduleText(job.job?.schedule)}</p>
-            <div className="sc-grid">
-              <div><h4>Next run</h4><p>${job.job?.enabled ? nextLabel(job.next) : 'Paused'}</p></div>
-              <div><h4>Last outcome</h4><span className="sc-status" data-state=${job.last}>${job.last || 'No runs'}</span></div>
-            </div>
-            <h4>Action${job.job?.action.type !== 'harness' && (job.job?.action.mode === 'desktop' ? ' · Desktop' : ' · Background')}</h4><pre className="sc-command">${actionText(job.job?.action)}</pre>
-            <p>${job.job?.cwd}</p>`}
-          <div className="sc-row">
-            <${Button} disabled=${blocked} onClick=${() => begin(job)}>${existing ? "Resume edit" : "Edit"}<//>
-            ${!job.error && button('Run now','run',{ ...actions, requestId:crypto.randomUUID() },null,data.state !== 'running' || pending?.machine === machine)}
-            ${!job.error && (job.job.enabled ? button('Pause','pause',actions) : button('Resume','resume',actions))}
-            ${button('Remove','remove',actions,'Remove ' + selected + '? Active runs continue. History is retained.')}
-          </div>
-        </section>`}
-      </article>
-    </div>`}
+          ${data.runJob === runJob && runs.length > limit && html`<${Button} onClick=${() => more(limit+30)}>Load more<//>`}
+      </article>`}
   </div>`;
   return child ? ctx.createPortal(panel,child.document.body) : panel;
 }

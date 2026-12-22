@@ -367,9 +367,14 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 				limit = 100
 			}
 			last := map[string]string{}
+			active := map[string]string{}
 			runs := []*Record{}
 			for i := len(st.Runs) - 1; i >= 0; i-- {
 				r := st.Runs[i]
+				// An active run may be older than the history page or a later skip.
+				if r.End == nil && active[r.Job] == "" {
+					active[r.Job] = r.ID
+				}
 				if last[r.Job] == "" {
 					last[r.Job] = r.State
 				}
@@ -390,6 +395,7 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			for i := range defs {
 				d := &defs[i]
 				d.Last = last[d.ID]
+				d.ActiveRun = active[d.ID]
 				if d.Job != nil && d.Job.Enabled {
 					c := st.Cursors[d.ID]
 					next := c.Next
