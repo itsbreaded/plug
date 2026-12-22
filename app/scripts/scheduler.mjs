@@ -42,6 +42,13 @@ try {
     fs.mkdirSync(join(root,'bin'), { recursive:true });
     const copy = join(root,'bin','scheduler.exe');
     fs.copyFileSync(binary,copy);
+    // The older job has no definition and no runs on the first unfiltered page.
+    const end = new Date().toISOString();
+    const Runs = Array.from({length:32}, (_,i) => ({
+      id:String(i+1).padStart(32,'0'), job:i ? 'Frequent job' : 'Archived job',
+      state:'succeeded', start:end, end, due:end, trigger:'scheduled',
+    }));
+    fs.writeFileSync(join(root,'state.json'),JSON.stringify({Runs}));
     peerWorker = spawn(copy,['serve'],{ env:{...peer.env,PLUG_SCHEDULER_HOME:root}, windowsHide:true,stdio:'inherit' });
     connectSessionPeer(run,peer);
   }
@@ -145,8 +152,8 @@ try {
     }`);
     if (peer) {
       await wait("panel().querySelector('option[value=peer]')");
-      for (const [view,content] of [['Service','Scheduler service'],['All runs','Run history'],['Jobs','Create a job']]) {
-        const width = view === 'All runs' ? 680 : 1280;
+      for (const [view,content] of [['Service','Scheduler service'],['History','Run history'],['Jobs','Create a job']]) {
+        const width = view === 'History' ? 680 : 1280;
         await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
         await click(view);
         for (const name of ['peer','']) {
@@ -154,6 +161,21 @@ try {
           await wait(`panel().querySelector('[aria-label=Machine]').value === '${name}' &&
             panel().querySelector('.sc-status')?.textContent === 'running' &&
             btn('${view}')?.ariaPressed === 'true' && panel().innerText.includes('${content}')`);
+          if (view==='History') {
+            await ev(`window.historyFilter=()=>panel().querySelector('select[aria-label="Filter history by job"]')`);
+            await wait("historyFilter()?.value===''");
+            if (name) {
+              await wait("btn('Load more') && panel().querySelectorAll('article .sc-job').length===30");
+              await ev(`window.pickJob=value=>{const el=historyFilter();el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}))}`);
+              await ev("pickJob('Frequent job')");
+              await click('Load more');
+              await wait("panel().querySelectorAll('article .sc-job').length===31 && !btn('Load more')");
+              await ev("pickJob('')");
+              await wait("panel().querySelectorAll('article .sc-job').length===30");
+              await ev("pickJob('Archived job')");
+              await wait("panel().querySelectorAll('article .sc-job').length===1 && panel().querySelector('article .sc-job b').textContent==='Archived job' && !btn('Load more')");
+            } else await wait("panel().innerText.includes('No runs recorded.')");
+          }
           if (view==='Service') {
             await wait("panel().querySelector('[aria-label=\"Output days\"]')?.value === '7'");
             if (name) {

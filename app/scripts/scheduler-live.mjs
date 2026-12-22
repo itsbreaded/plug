@@ -74,8 +74,8 @@ try {
     window.button=label=>[...panel().querySelectorAll('button')].find(b=>b.textContent.trim()===label);
     document.querySelector('.plug-search-bar button[aria-label="Scheduler"]').click();
   }`);
-  await wait("panel() && button('All runs')");
-  await cdp.evaluate("button('All runs').click()");
+  await wait("panel() && button('History')");
+  await cdp.evaluate("button('History').click()");
   await wait("panel().querySelectorAll('article .sc-job [data-state=succeeded]').length===2");
   await cdp.evaluate(`[...panel().querySelectorAll('article .sc-job')].find(b=>b.textContent.startsWith('interactive')).click()`);
   await wait("panel().innerText.includes('5891') && button('Open in terminal') && !button('Cancel run')");

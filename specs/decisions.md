@@ -361,3 +361,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-355 | 2026-12-22 | Keep Jobs, All runs or Service selected when switching Machines in [Scheduler](README.md#scheduler-plugin). | Owner |
 | D-356 | 2026-12-22 | Add log retention settings and cleanup controls to [Scheduler](README.md#runs-and-herdr). | Owner |
 | D-357 | 2026-12-22 | Allow confirmed deletion of finished [Scheduler history](README.md#runs-and-herdr) by job or Machine. Skip active jobs. | Owner |
+| D-358 | 2026-12-22 | Rename All runs to History and support filtering by job in [Scheduler](README.md#scheduler-plugin). | Owner |

@@ -162,9 +162,17 @@ function Panel({ ctx, dock }) {
   const [startup, setStartup] = React.useState('boot');
   const [service, manage] = React.useState(false);
   const [limit, more] = React.useState(30);
+  const [historyJob, filterHistory] = React.useState('');
+  const historyView = !service && !selected && tab === 'Runs';
+  const runJob = tab === 'Runs' ? selected || historyJob : '';
   const connected = !machine || world.machines.some(m => m.name === machine && m.connected);
   const data = snapshot[machine] || {};
   const { installation, jobs = [], runs = [] } = data;
+  const loadingRuns = data.runJob !== runJob && !data.error && connected;
+  const page = data.runJob === runJob ? runs.slice(0,limit) : [];
+  const historyJobs = historyView ? [...new Set([
+    ...jobs.map(j => j.id), ...Object.keys(data.retention?.usage || {}), ...runs.map(r => r.job), historyJob,
+  ].filter(Boolean))].sort((a,b) => a.localeCompare(b)) : [];
   const windowsInstall = !installation && data.platform?.split('/')[0] === 'windows';
   const signIn = startup === 'signin';
   const startupHint = signIn
@@ -185,6 +193,7 @@ function Panel({ ctx, dock }) {
     setDraft(value);
   };
   const navigate = (id, view='Overview', showService=false) => {
+    filterHistory(''); more(30);
     setDraft(null); setDiscard(null); choose(id); setTab(view); inspect(''); report(''); ask(null); manage(showService);
   };
   React.useEffect(() => {
@@ -200,14 +209,14 @@ function Panel({ ctx, dock }) {
         // Check on opening Service, explicit refresh and after service changes.
         // Ordinary status polls reuse the result for up to one minute.
         const checkBuild = service && Date.now()-checked >= 60000;
-        const result = await request(ctx, machine, 'status', { limit,checkBuild }, controller.signal);
+        const result = await request(ctx, machine, 'status', { id:runJob, limit:limit+1, checkBuild }, controller.signal);
         if (controller.signal.aborted) return;
         if (checkBuild) checked = Date.now();
         setSnapshot(all => {
           const previous = all[machine];
           const buildStatus = service && !checkBuild && previous?.installation === result.installation
             ? previous.buildStatus : result.buildStatus;
-          return { ...all,[machine]:{ ...result,buildStatus,time:Date.now() } };
+          return { ...all,[machine]:{ ...result,runJob,buildStatus,time:Date.now() } };
         });
       } catch (e) {
         if (!controller.signal.aborted) setSnapshot(all => ({ ...all, [machine]:{ ...all[machine], error:e.message } }));
@@ -216,7 +225,7 @@ function Panel({ ctx, dock }) {
     }
     load();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [machine, connected, hidden, busy, tick, limit, service]);
+  }, [machine, connected, hidden, busy, tick, limit, runJob, service]);
   React.useEffect(() => {
     if (pending && runs.some(r => r.requestId === pending.requestId)) setPending(null);
   }, [pending, runs]);
@@ -254,11 +263,9 @@ function Panel({ ctx, dock }) {
     } catch {}
     return value.id || 'Untitled job';
   }
-  const allRuns = !service && !selected && tab === 'Runs';
   const change = (name, id='') => {
     select(name);
-    navigate(id, !id && allRuns ? 'Runs' : 'Overview', !id && service);
-    more(30);
+    navigate(id, !id && historyView ? 'Runs' : 'Overview', !id && service);
   };
   const button = (label, command, params = {}, warning, disabled = false) => html`
     <${Button} disabled=${blocked || disabled} onClick=${() => warning ? ask({ machine,label, command, params:{ installation, ...params }, warning }) : submit(command,params)}>${label}<//>`;
@@ -301,7 +308,7 @@ function Panel({ ctx, dock }) {
       </div>
       ${!fleet && !draft && data.state !== 'absent' && html`<div className="sc-row sc-nav">
         <${Button} variant="ghost" aria-pressed=${!service && (!!selected || tab !== 'Runs')} onClick=${() => navigate('')}>Jobs<//>
-        <${Button} variant="ghost" aria-pressed=${allRuns} onClick=${() => navigate('','Runs')}>All runs<//>
+        <${Button} variant="ghost" aria-pressed=${historyView} onClick=${() => navigate('','Runs')}>History<//>
         <${Button} variant="ghost" onClick=${() => navigate('', 'Overview', true)} aria-pressed=${service}>Service<//>
         <${Button} variant="primary" disabled=${blocked || !installation} onClick=${() => begin()}>New job<//>
       </div>`}
@@ -396,16 +403,21 @@ function Panel({ ctx, dock }) {
             <${Button} className="sc-back" onClick=${() => navigate('')}>‹ Jobs<//>
             <h3>${selected || (tab === 'Runs' ? 'Run history' : 'Select a job')}</h3>
           </div>
+          ${historyView && html`<${Select} aria-label="Filter history by job" value=${historyJob}
+            onChange=${e => { filterHistory(e.target.value); more(30); inspect(''); }}>
+            <option value="">All jobs</option>
+            ${historyJobs.map(name => html`<option key=${name} value=${name}>${name}<//>`)}
+          <//>`}
           ${job && html`<${SegmentedControl} label="Job details" options=${labels} value=${tab} onChange=${setTab} />`}
         </div>
         ${tab === 'Runs' ? html`
-          ${runs.filter(r => !selected || r.job === selected).map(r => html`<div key=${r.id}>
+          ${page.map(r => html`<div key=${r.id}>
             ${row(r.job, date(r.start || r.due) + ' · ' + r.trigger, r.state, () => inspect(current === r.id ? '' : r.id), r.id, current === r.id)}
             ${!r.end && button('Cancel run','cancel',{ id:r.id },'Interrupt this run of ' + r.job + '?')}
             ${current === r.id && !stale && !hidden && html`<${Logs} ctx=${ctx} machine=${machine} installation=${installation} run=${r} name=${r.job} busy=${busy} place=${() => submit('place',{ id:r.id })} />`}
           </div>`)}
-          ${!runs.some(r => !selected || r.job === selected) && html`<div className="sc-block sc-muted">${runs.length >= limit ? 'No matching runs on this page.' : 'No runs recorded.'}</div>`}
-          ${runs.length >= limit && html`<${Button} onClick=${() => more(limit+30)}>Load more<//>`}` :
+          ${!page.length && html`<div className="sc-block sc-muted">${loadingRuns ? 'Loading history...' : stale ? 'History unavailable.' : 'No runs recorded.'}</div>`}
+          ${data.runJob === runJob && runs.length > limit && html`<${Button} onClick=${() => more(limit+30)}>Load more<//>`}` :
         job && html`<section className="sc-block">
           ${job.error && html`<div role="alert">${job.error}</div>`}
           ${tab === 'Definition' ? html`<pre>${job.text}</pre>` : html`
