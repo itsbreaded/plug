@@ -36,6 +36,11 @@ func TestChild(t *testing.T) {
 		return
 	}
 	switch os.Args[len(os.Args)-1] {
+	case "run-env":
+		err := os.WriteFile("context.txt", []byte(os.Getenv("PLUG_SCHEDULER_TRIGGER")+"|"+os.Getenv("PLUG_SCHEDULER_JOB_ID")+"|"+os.Getenv("PLUG_SCHEDULER_RUN_ID")), 0600)
+		if err != nil {
+			os.Exit(2)
+		}
 	case "wait":
 		time.Sleep(time.Minute)
 	case "fail":
@@ -48,6 +53,34 @@ func TestChild(t *testing.T) {
 	}
 	os.Exit(0)
 }
+func TestRunEnvironment(t *testing.T) {
+	t.Setenv("PLUG_SCHEDULER_TRIGGER", "inherited")
+	for _, trigger := range []string{"manual", "schedule", "catch-up"} {
+		s := Store{t.TempDir()}
+		check(t, s.init())
+		j := testJob(t, s.root)
+		j.ID = "Job with spaces"
+		j.Action.Args[2] = "run-env"
+		r := Record{ID: token(), Job: j.ID, Trigger: trigger}
+		got := s.execute(task{job: j, ctx: context.Background(), run: r})
+		if got.State != "succeeded" {
+			t.Fatal(got)
+		}
+		want := trigger + "|" + j.ID + "|" + r.ID
+		file := s.path("context.txt")
+		b, err := os.ReadFile(file)
+		check(t, err)
+		if string(b) != want {
+			t.Fatal(string(b))
+		}
+		check(t, os.Remove(file))
+		q := launchRequest{Program: j.Action.Program, Args: j.Action.Args, Cwd: s.root, Until: time.Now().Add(time.Minute), RunEnv: r.runEnv()}
+		check(t, atomic(s.path("pending"), []byte(asJSON(t, q))))
+		check(t, desktopLaunch(s.root))
+		waitFor(t, func() bool { b, _ := os.ReadFile(file); return string(b) == want })
+	}
+}
+
 func waitFor(t *testing.T, f func() bool) {
 	t.Helper()
 	until := time.Now().Add(10 * time.Second)

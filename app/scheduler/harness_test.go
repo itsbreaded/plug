@@ -66,14 +66,27 @@ func TestHarness(t *testing.T) {
 		check(t, os.WriteFile(file, data, 0700))
 		j := testJob(t, root)
 		j.Action = Action{Type: "harness", Program: name, PromptFile: "prompts/example.txt"}
-		r := s.execute(task{job: j, ctx: ctx, run: Record{ID: token()}})
-		if r.State != "succeeded" || r.PromptDigest != digest([]byte(prompt)) {
+		manual := Record{ID: token(), Trigger: "manual"}
+		want := manual.agentPrompt(prompt)
+		if !strings.HasSuffix(want, "\n\n"+prompt) || !strings.Contains(want, "Do not count") || !strings.Contains(want, "reschedule") {
+			t.Fatal("missing manual run guidance")
+		}
+		r := s.execute(task{job: j, ctx: ctx, run: manual})
+		if r.State != "succeeded" || r.PromptDigest != digest([]byte(want)) {
 			t.Fatalf("%+v", r)
 		}
 		page, e := s.readLog(&r, 0)
 		check(t, e)
-		if page["result"] != prompt {
+		if page["result"] != want {
 			t.Fatal("changed prompt")
+		}
+		for _, trigger := range []string{"schedule", "catch-up"} {
+			r = s.execute(task{job: j, ctx: ctx, run: Record{ID: token(), Trigger: trigger}})
+			page, e = s.readLog(&r, 0)
+			check(t, e)
+			if r.State != "succeeded" || page["result"] != "Plug Scheduler trigger: "+trigger+".\n\n"+prompt {
+				t.Fatalf("unexpected %s prompt: %v", trigger, page)
+			}
 		}
 		// Only the isolated app runner provides an endpoint and confirmed ID.
 		if id := os.Getenv("PLUG_SCHEDULER_TEST_CORE"); id != "" {
@@ -81,7 +94,7 @@ func TestHarness(t *testing.T) {
 				t.Fatal("unexpected endpoint")
 			}
 			j.Action.Mode = "interactive"
-			run := Record{ID: token(), Job: j.ID, State: "running"}
+			run := Record{ID: token(), Job: j.ID, State: "running", Trigger: "manual"}
 			check(t, s.transaction(func(st *State) (bool, error) { st.Installation = token(); st.Runs = []*Record{&run}; return true, nil }))
 			r = s.execute(task{job: j, ctx: ctx, run: run})
 			if r.State != "succeeded" || r.Terminal == "" || r.Core != id {
@@ -89,7 +102,7 @@ func TestHarness(t *testing.T) {
 			}
 			b, e := os.ReadFile(s.path("interactive.txt"))
 			check(t, e)
-			if string(b) != prompt {
+			if string(b) != want {
 				t.Fatalf("changed prompt %q", b)
 			}
 			check(t, os.Remove(s.path("interactive.txt")))

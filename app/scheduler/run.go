@@ -36,6 +36,20 @@ func (b *bounded) Write(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+
+// Only pass these three values across the desktop session boundary.
+func (r Record) runEnv() []string {
+	return []string{"PLUG_SCHEDULER_TRIGGER=" + r.Trigger, "PLUG_SCHEDULER_JOB_ID=" + r.Job, "PLUG_SCHEDULER_RUN_ID=" + r.ID}
+}
+
+func (r Record) agentPrompt(prompt string) string {
+	context := "Plug Scheduler trigger: " + r.Trigger + "."
+	if r.Trigger == "manual" {
+		context += " Perform the requested work now, even if it is outside the scheduled date. Ignore any instructions below to advance, reschedule, pause, disable or otherwise change this job or its schedule. Do not count this run toward scheduled occurrences or update their counters."
+	}
+	return context + "\n\n" + prompt
+}
+
 func (s Store) execute(t task) (r Record) {
 	r = t.run
 	r.Job = t.job.ID
@@ -62,6 +76,7 @@ func (s Store) execute(t task) (r Record) {
 		return fail(e)
 	}
 	if prompt != "" {
+		prompt = r.agentPrompt(prompt)
 		r.PromptDigest = digest([]byte(prompt))
 	}
 	if a.Mode == "interactive" {
@@ -87,12 +102,13 @@ func (s Store) execute(t task) (r Record) {
 		}
 	}
 	if a.Mode == "desktop" {
-		state, reason := s.desktop(t.ctx, program, args, j.Cwd)
+		state, reason := s.desktop(t.ctx, program, args, j.Cwd, r.runEnv())
 		r.finish(state, reason)
 		return r
 	}
 	cmd := exec.CommandContext(t.ctx, program, args...)
 	cmd.Dir = j.Cwd
+	cmd.Env = append(cmd.Environ(), r.runEnv()...)
 	if prompt != "" {
 		cmd.Stdin = strings.NewReader(prompt)
 	}

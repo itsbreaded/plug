@@ -26,7 +26,7 @@ func TestExecutionModes(t *testing.T) {
 	s := Store{j.Cwd}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if state, _ := s.desktop(ctx, "missing", nil, j.Cwd); state != "canceled" {
+	if state, _ := s.desktop(ctx, "missing", nil, j.Cwd, r.runEnv()); state != "canceled" {
 		t.Fatal(state)
 	}
 	files, e := os.ReadDir(j.Cwd)

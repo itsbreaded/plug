@@ -55,6 +55,17 @@ Choose exactly one schedule. Use five cron fields and an IANA time zone as above
   and definitions. The Windows boot task lacks network credentials. A sign-in task needs an interactive session.
   Linux boot scheduling needs a systemd user service with lingering.
 
+## Run context
+
+Commands and scripts receive `PLUG_SCHEDULER_TRIGGER` (`manual`, `schedule` or `catch-up`),
+`PLUG_SCHEDULER_JOB_ID` (job name) and `PLUG_SCHEDULER_RUN_ID` (history ID) in background and desktop mode.
+Only advance schedules and occurrence counters for `schedule` and `catch-up`. A manual run does the work
+without consuming a scheduled occurrence. Check the trigger explicitly before changing a schedule.
+
+Plug prepends the trigger to built-in batch and interactive agent prompts. Manual prompts tell the agent
+to leave the job, schedule and counters unchanged. These instructions do not restrict tool access.
+If a script launches its own agent, pass the context along and guard any changes in the script itself.
+
 ## Edit and inspect
 
 Use `scheduler apply review.json --revision HASH` for changes. For a rename, change the draft ID and add

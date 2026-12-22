@@ -17,7 +17,7 @@ import (
 // XML and systemd command parsing, and acknowledge Start, not task submission.
 type launchRequest struct {
 	Program, Cwd string
-	Args         []string
+	Args, RunEnv []string
 	Until        time.Time
 }
 
@@ -38,6 +38,7 @@ func desktopLaunch(dir string) error {
 	if time.Now().Before(q.Until) {
 		cmd := exec.Command(q.Program, q.Args...)
 		cmd.Dir = q.Cwd
+		cmd.Env = append(cmd.Environ(), q.RunEnv...)
 		if e = cmd.Start(); e != nil {
 			msg = e.Error()
 		} else {
@@ -48,7 +49,7 @@ func desktopLaunch(dir string) error {
 	return atomic(filepath.Join(dir, "result"), []byte(msg))
 }
 
-func (s Store) desktop(parent context.Context, program string, args []string, cwd string) (string, string) {
+func (s Store) desktop(parent context.Context, program string, args []string, cwd string, runEnv []string) (string, string) {
 	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()
 	dir, e := os.MkdirTemp(s.root, "desktop-")
@@ -57,7 +58,7 @@ func (s Store) desktop(parent context.Context, program string, args []string, cw
 	}
 	defer os.RemoveAll(dir)
 	until, _ := ctx.Deadline()
-	data, e := json.Marshal(launchRequest{program, cwd, args, until})
+	data, e := json.Marshal(launchRequest{Program: program, Cwd: cwd, Args: args, RunEnv: runEnv, Until: until})
 	if e != nil {
 		return "failed", e.Error()
 	}
