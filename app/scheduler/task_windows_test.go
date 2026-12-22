@@ -10,8 +10,67 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 )
+
+func TestWindowsBootInstallRetry(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PLUG_SCHEDULER_HOME", "")
+	s := Store{filepath.Join(home, ".plug-scheduler")}
+	check(t, s.init())
+	var calls []string
+	failure := errors.New("startup interrupted")
+	manager := supervisor{s, func(cmd string, args ...string) (string, error) {
+		calls = append(calls, args[0])
+		if args[0] == "/Run" {
+			// The first tick persisted an identity before readiness was confirmed.
+			check(t, s.transaction(func(st *State) (bool, error) {
+				st.Installation = token()
+				return true, nil
+			}))
+			return "", failure
+		}
+		return "", nil
+	}}
+	install := Request{Command: "install", StartupMode: "boot"}
+	for _, legacy := range []bool{false, true} {
+		if legacy {
+			id := token()
+			check(t, s.transaction(func(st *State) (bool, error) {
+				st.Installation = id
+				st.Runs = []*Record{{ID: id, State: "succeeded", End: new(time.Time)}}
+				return true, nil
+			}))
+			backup := s.installedBinary() + ".previous"
+			check(t, os.WriteFile(backup, []byte("previous"), 0600))
+			if out := request(t, s, Request{Command: "status"}); out["installation"] != id {
+				t.Fatal("ignored recovery binary", out)
+			}
+			check(t, os.Remove(backup))
+			if out := request(t, s, Request{Command: "status"}); out["state"] != "absent" || out["installation"] != nil {
+				t.Fatal(out)
+			}
+			if _, err := manager.service(Request{Command: "start", Installation: id}, true); err == nil {
+				t.Fatal("stale start accepted")
+			}
+		}
+		calls = nil
+		if _, err := manager.service(install, true); !errors.Is(err, failure) {
+			t.Fatal(err)
+		}
+		if strings.Join(calls, ",") != "/Create,/Run,/Delete" {
+			t.Fatal(calls)
+		}
+		check(t, s.transaction(func(st *State) (bool, error) {
+			if st.Installation != "" || st.Draining || (legacy && len(st.Runs) != 1) {
+				t.Fatalf("bad rollback: %+v", st)
+			}
+			return false, nil
+		}))
+	}
+}
 
 func TestWindowsBootTaskAccessDenied(t *testing.T) {
 	s := Store{t.TempDir()}

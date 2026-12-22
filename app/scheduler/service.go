@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf16"
 )
@@ -65,13 +66,41 @@ func setStartup(out M, mode string) {
 	}
 }
 
+func (s Store) taskName() string {
+	return "PlugScheduler-" + digest([]byte(s.root))[:16]
+}
+
+// Older boot installers could remove both task and executable after the
+// worker had persisted its ID. Never infer a lost registration from a stopped
+// worker, an inaccessible task or a replacement still in progress.
+func (s Store) rolledBackBoot(st *State) bool {
+	if runtime.GOOS != "windows" || st.Installation == "" || st.StartupMode == "signin" || st.Draining || os.Getenv("PLUG_SCHEDULER_HOME") != "" {
+		return false
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || !strings.EqualFold(s.root, filepath.Join(home, ".plug-scheduler")) {
+		return false
+	}
+	for _, path := range []string{s.installedBinary(), s.installedBinary() + ".previous"} {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			return false
+		}
+	}
+	if s.running() {
+		return false
+	}
+	out, err := tool("schtasks.exe", "/Query", "/TN", s.taskName())
+	// schtasks returns exit code 1 for both denied and missing tasks.
+	return err != nil && strings.Contains(out, syscall.ENOENT.Error())
+}
+
 func (s supervisor) manageTask(op, mode string) error {
 	account, e := user.Current()
 	if e != nil {
 		return e
 	}
 	if runtime.GOOS == "windows" {
-		name := "PlugScheduler-" + digest([]byte(s.root))[:16]
+		name := s.taskName()
 		args := map[string][]string{"start": {"/Run", "/TN", name}, "stop": {"/End", "/TN", name}, "remove": {"/Delete", "/TN", name, "/F"}}[op]
 		if op == "register" {
 			path := s.path("startup.xml")
@@ -153,7 +182,11 @@ func (s supervisor) manageTask(op, mode string) error {
 	}
 }
 func (s Store) wait(running bool) error {
-	until := time.Now().Add(8 * time.Second)
+	timeout := 8 * time.Second
+	if running && runtime.GOOS == "windows" {
+		timeout = 30 * time.Second
+	}
+	until := time.Now().Add(timeout)
 	for time.Now().Before(until) {
 		b, _ := os.ReadFile(s.path("ready"))
 		if (!running || string(b) == readyVersion || string(b) == desktopVersion || string(b) == version) && s.running() == running {
@@ -161,7 +194,10 @@ func (s Store) wait(running bool) error {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return errors.New("worker did not reach requested state. Inspect startup permissions and service logs")
+	if running {
+		return fmt.Errorf("worker did not report ready within %s. Inspect startup permissions and service logs", timeout)
+	}
+	return fmt.Errorf("worker did not stop within %s", timeout)
 }
 func (s supervisor) service(q Request, rpc bool) (M, error) {
 	if os.Getenv("PLUG_SCHEDULER_HOME") != "" {
@@ -182,6 +218,9 @@ func (s supervisor) service(q Request, rpc bool) (M, error) {
 	var prior, mode string
 	var pending []Record
 	e = s.transaction(func(st *State) (bool, error) {
+		if s.rolledBackBoot(st) {
+			st.Installation, st.StartupMode = "", ""
+		}
 		prior = st.Installation
 		mode = st.StartupMode
 		if prior == "" {
@@ -312,13 +351,26 @@ func (s supervisor) replace(binary string, existing, running bool, mode string) 
 			return
 		}
 		if s.running() {
-			s.manageTask("stop", mode)
-			s.wait(false)
+			stopErr := s.manageTask("stop", mode)
+			if waitErr := s.wait(false); waitErr != nil {
+				err = errors.Join(err, stopErr, waitErr)
+				return
+			}
 		}
 		if registered && !existing {
-			s.manageTask("remove", mode)
+			if removeErr := s.manageTask("remove", mode); removeErr != nil {
+				err = errors.Join(err, removeErr)
+				return
+			}
+			// The worker can write its ID before the ready handshake completes.
+			err = errors.Join(err, s.transaction(func(st *State) (bool, error) {
+				st.Installation, st.StartupMode = "", ""
+				return true, nil
+			}))
 		}
-		os.Remove(binary)
+		if removeErr := os.Remove(binary); removeErr != nil && !os.IsNotExist(removeErr) {
+			err = errors.Join(err, removeErr)
+		}
 		if existing {
 			if e := os.Rename(backup, binary); e != nil {
 				running = false // No verified worker to restart.

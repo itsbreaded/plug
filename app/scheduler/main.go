@@ -260,7 +260,7 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 		if q.Command != "status" && q.Command != "list" && rpc && (q.Installation == "" || q.Installation != st.Installation) {
 			return false, errors.New("installation changed. Refresh and verify the Machine")
 		}
-		if st.Installation == "" && (q.Command == "status" || q.Command == "list") {
+		if (q.Command == "status" || q.Command == "list") && (st.Installation == "" || s.rolledBackBoot(st)) {
 			return false, nil
 		}
 		out["installation"] = st.Installation
