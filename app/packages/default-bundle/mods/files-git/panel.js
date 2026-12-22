@@ -196,7 +196,10 @@ export function viewPanel(id, start, host) {
         },
       },
       issue && h('div', { role: 'alert', style: { color: 'var(--plug-danger)' } }, issue),
-      body,
+      !placement.spaceKey && !child && placement.dock?.header?.(null),
+      placement.spaceKey ? body : h('div', {
+        role: 'status', style: { padding: 16, color: 'var(--plug-dim)' },
+      }, 'Files & Git will resume when a Space is available.'),
       h('style', null, styles),
     );
     return child ? ctx.createPortal(panel, child.document.body) : panel;

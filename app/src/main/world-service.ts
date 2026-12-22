@@ -790,10 +790,18 @@ export class WorldService extends EventEmitter {
     // Resolve stale bindings before a Layout can mount or attach them.
     const folders = new Map(currentTerminals.filter(t => t.state !== 'finished').map(t => [t.address, t.cwd]));
     for (const doc of docs) {
-      doc.spaces = visibleSpaces(doc.spaces, id => {
+      const original = doc.spaces;
+      doc.spaces = visibleSpaces(original, id => {
         const address = qualifyAddress(doc.machine, id);
         return liveAddresses.has(address) || this.newRemoteTerminals.has(address);
       });
+      if (doc.machine && !doc.error) {
+        doc.polledAt = Date.now();
+        if (original.length !== doc.spaces.length) {
+          const visible = new Set(doc.spaces.map(space => space.id));
+          doc.omittedSpaces = original.filter(space => !visible.has(space.id)).map(space => space.id);
+        }
+      }
       for (const space of doc.spaces) {
         const first = space.tabs[0];
         const root = first && listPanes(first.root)[0]?.content.terminal;

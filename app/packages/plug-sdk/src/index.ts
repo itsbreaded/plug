@@ -95,6 +95,10 @@ export interface TerminalInfo {
 export interface MachineDoc {
   machine: MachineRef;
   spaces: SpaceDoc[];
+  /** Time of the last complete document poll, unchanged by terminal events. */
+  polledAt?: number;
+  /** Spaces in the document hidden because all their terminals were missing. */
+  omittedSpaces?: string[];
   error?: string | null;
 }
 

@@ -132,6 +132,9 @@ export default function create(plugBindings) {
         } catch {}
         return;
       }
+      // A restored picker already belongs to this pane. Keep its draft path
+      // when followPicker runs immediately after a reconnect.
+      this.pickerPaneKey = context.pane ?? null;
       this.directoryTarget = context;
       this.directoryAddMode = saved.add === true;
       this.directoryAnchor = this.directoryAddMode ? 'add' : 'chip';

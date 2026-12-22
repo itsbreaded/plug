@@ -117,10 +117,20 @@ try {
   await wait(contains('yconst'));
   await wait(selection + ' > ' + (localSelection * 3));
   await cdp.screenshot(join(run.screensDir, 'remote.png'));
-  await switchTo('Primary');
-  await wait(contains('xconst'));
+  const remoteSelection = await ev('k.getState().view.activeSpace');
   peer.disconnect();
   await wait('!' + connected);
+  await wait('!ctx().address');
+  assert.equal(await ev('k.getState().view.activeSpace'), remoteSelection);
+  await wait('document.body.innerText.includes("Files & Git will resume")');
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 820, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    await wait('[...document.querySelectorAll(".plug-machine-name")].some(n => n.textContent === "peer")');
+    await cdp.screenshot(join(run.screensDir, 'offline-' + width + '.png'));
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await switchTo('Primary');
   await wait(contains('xconst'));
   peer.reconnect();
   await wait(connected);
@@ -270,33 +280,45 @@ try {
     await wait(up + '?.textContent.includes("Drives")');
   }
   const directory = await ev(field + '.value');
-  const observed = await ev(`(() => {
+  const observed = await ev(`(async () => {
     const world = k.getState().world;
+    const id = ctx().spaceEntry.space.id;
     const missing = { ...world, terminals: world.terminals.filter(t => t.machine !== 'peer'),
       docs: world.docs.map(d => d.machine === 'peer' ? { ...d, spaces: [] } : d) };
     const key = k.getState().view.activeSpace;
     const poll = elapsed => {
-      k.handleWorldSnapshot({ ...missing, updatedAt: world.updatedAt + elapsed });
+      k.handleWorldSnapshot({ ...missing, updatedAt: world.updatedAt + elapsed,
+        docs: missing.docs.map(d => d.machine === 'peer' ? { ...d, omittedSpaces: [id],
+          polledAt: world.updatedAt + elapsed } : d) });
       return [ctx().address, k.getState().view.activeSpace === key];
     };
-    const results = [poll(0), poll(2900)];
+    const results = [poll(0), poll(5000), poll(29999)];
+    k.handleWorldSnapshot({ ...missing, machines: [], docs: world.docs.filter(d => !d.machine) });
+    await Promise.resolve();
+    results.push(!!document.querySelector('.plug-machine-head[title^="peer"][title$="unavailable"] button:disabled'));
+    results.push(poll(60000));
     k.handleWorldSnapshot(world);
     return results;
   })()`);
-  assert.deepEqual(observed, [[null, true], [null, true]]);
+  assert.deepEqual(observed, [[null, true], [null, true], [null, true], true, [null, true]]);
   assert.equal(await ev('ctx().address'), selected);
   await wait(field + ' === document.activeElement');
   assert.equal(await ev(field + '.value'), directory);
   const fallback = await ev(`(() => {
     const world = k.getState().world;
     const missing = { ...world, docs: world.docs.map(d => d.machine === 'peer' ? { ...d, spaces: [] } : d) };
-    k.handleWorldSnapshot(missing);
-    k.handleWorldSnapshot({ ...missing, updatedAt: world.updatedAt + 3100 });
+    const poll = (elapsed, timestamp) => k.handleWorldSnapshot({ ...missing, updatedAt: world.updatedAt + elapsed,
+      docs: missing.docs.map(d => d.machine === 'peer' ? { ...d, polledAt: world.updatedAt + timestamp } : d) });
+    poll(0, 0);
+    poll(5000, 0);
+    poll(5100, 5100);
+    const held = ctx().address === null;
+    poll(5200, 5200);
     const name = ctx().spaceEntry?.space.name;
     k.handleWorldSnapshot(world);
-    return [name, ctx().spaceEntry?.space.name];
+    return [held, name, ctx().spaceEntry?.space.name];
   })()`);
-  assert.deepEqual(fallback, ['Primary', 'Primary']);
+  assert.deepEqual(fallback, [true, 'Primary', 'Primary']);
   console.log('PASS incomplete peer polls preserve picker selection and sustained deletion allows fallback');
 } catch (e) {
   console.error(await host?.cdp.evaluate('document.body.innerText.trim().slice(-750)'));

@@ -394,7 +394,7 @@ function messageOf(e: unknown): string {
 
 export class Kernel {
   private selectionEpoch = 0;
-  private missingPeerSelection?: { key: string; tab?: string; pane?: string; since: number };
+  private missingPeerSelection?: { key: string; tab?: string; pane?: string; since: number; last: number; polls: number; filtered: boolean };
   getSelectionEpoch(): number { return this.selectionEpoch; }
   readonly bridge: typeof window.plug;
   readonly manager: TerminalManager;
@@ -760,10 +760,17 @@ export class Kernel {
       const pane = (tab && view.focused[tabKeyOf(selectedKey, tab)]) ?? pending?.pane ?? previous.pane?.id;
       const omitted = entry?.space.omitted?.some(([t, p]) => t === tab && p === pane);
       if (!entry || omitted) {
-        const reported = snapshot.connected && snapshot.docs.some(doc => doc.machine === selectedMachine && !doc.error);
-        const since = pending?.key === selectedKey && pending.since ? pending.since : snapshot.updatedAt;
-        if (!reported || snapshot.updatedAt - since < 3000) {
-          this.missingPeerSelection = { key: selectedKey, tab, pane, since: reported ? since : 0 };
+        const doc = snapshot.connected && snapshot.docs.find(d => d.machine === selectedMachine && !d.error);
+        const filtered = !!(omitted || (doc && doc.omittedSpaces?.includes(parseSpaceKey(selectedKey).spaceId)));
+        // Terminal events can republish an old document. Count distinct polls,
+        // restarting when the evidence changes or the peer stops responding.
+        const last = doc ? doc.polledAt ?? snapshot.updatedAt : 0;
+        const prior = pending?.key === selectedKey && pending.filtered === filtered &&
+          pending.polls && last >= pending.last ? pending : undefined;
+        const since = prior?.since ?? last;
+        const polls = !doc ? 0 : prior ? prior.polls + Number(last > prior.last) : 1;
+        if (polls < 3 || last - since < (filtered ? 30_000 : 3_000)) {
+          this.missingPeerSelection = { key: selectedKey, tab, pane, since, last, polls, filtered };
           if (!view.activeSpace) {
             view.activeSpace = selectedKey;
             viewChanged = true;

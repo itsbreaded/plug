@@ -2052,6 +2052,7 @@ export default function createLayout(api) {
     const showMenu = React.useContext(PluginMenu);
     const activity = React.useContext(AgentActivity);
     const spaces = H.listSpaces(world);
+    const selectedKey = api.useView().activeSpace;
     const view = React.useSyncExternalStore(subscribeView, () => agentView);
     const panelsRef = useRef(null);
     const windowPress = useRef(null);
@@ -2224,6 +2225,7 @@ export default function createLayout(api) {
       countsByMachine.set(row.machine ?? null, (countsByMachine.get(row.machine ?? null) || 0) + 1);
       if (row.state === 'working') workingBySpace.add(row.spaceKey);
     }
+    const selectedPeer = selectedKey?.includes('/') ? selectedKey.split('/')[0] : null;
     const machineList = [
       { name: null, label: 'This computer', icon: 'monitor', connected: true, state: 'connected' },
       ...world.machines.map((m) => ({
@@ -2234,6 +2236,9 @@ export default function createLayout(api) {
         state: m.error || m.state || (m.connected ? 'connected' : 'offline'),
       })),
     ];
+    if (selectedPeer && !machineList.some(m => m.name === selectedPeer)) {
+      machineList.push({ name: selectedPeer, label: selectedPeer, icon: 'server', connected: false, state: 'unavailable' });
+    }
     const toggleMachine = (name) => {
       const key = name ?? '__local__';
       const next = new Set(foldedMachines);
