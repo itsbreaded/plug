@@ -496,7 +496,15 @@ try {
     await wait("panel().querySelector('article select')?.value==='Daily review' && panel().innerText.includes('No runs recorded.')");
     await click('Jobs');
     assert.equal(cli('list').jobs[0].id,'Daily review');
-    await ev("btn('Run now').click()");
+    await ev("panel().querySelector('.sc-title').click()");
+    await wait("panel().querySelector('.sc-job-details')");
+    await click('Run now');
+    await wait("panel().querySelector('.sc-item [data-state=succeeded]') && panel().querySelector('.sc-job-details')");
+    assert.equal(await ev("btn('Jobs').ariaPressed"),'true');
+    await ev("panel().querySelector('.sc-title').click()");
+    await ev("panel().querySelector('.sc-job-actions button').click()");
+    await wait("panel().querySelector('article select')?.value==='Daily review' && panel().querySelector('.sc-run .sc-job')");
+    await ev("panel().querySelector('.sc-run .sc-job').click()");
     await wait("panel().querySelector('.sc-run [aria-expanded=true] [data-state=succeeded]') && panel().querySelector('.sc-run-details')?.innerText.includes('finished')");
     assert.equal(fs.readFileSync(join(run.workDir,'proof.txt'),'utf8'),'done');
     assert.equal(await ev("panel().querySelector('article select').value"),job.id);
@@ -521,8 +529,7 @@ try {
     await checkChildren('.sc-job-details','job');
     await ev("item('Archive rotation').querySelector('.sc-title').click()");
     await wait("!panel().querySelector('.sc-job-details')");
-    cli('run','Archive rotation','--request-id','row-cancel');
-    await ev("panel().querySelector('[data-panel-icon=refresh]').closest('button').click()");
+    await ev("item('Archive rotation').querySelector('[aria-label=\"Run now for Archive rotation\"]').click()");
     await wait("item('Archive rotation').innerText.includes('Cancel run')");
     await click('Cancel run');
     await wait("panel().querySelector('dialog').innerText.includes('Archive rotation')");

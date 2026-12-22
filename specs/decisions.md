@@ -366,3 +366,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-360 | 2026-12-22 | Ship an agent usage guide at ~/.plug-scheduler/AGENTS.md and include changes to that file in [Scheduler installation and update checks](README.md#service-and-remote-management). | Owner |
 | D-361 | 2026-12-22 | Make expanded content visibly subordinate to its parent throughout [Scheduler](README.md#scheduler-plugin), including History. | Owner |
 | D-362 | 2026-12-22 | Apply the [Scheduler](README.md#scheduler-plugin) expansion treatment to jobs under each Machine in All Machines. | Owner |
+| D-363 | 2026-12-22 | Keep [Scheduler](README.md#scheduler-plugin) on Jobs after Run now. Open History only when selected. | Owner |

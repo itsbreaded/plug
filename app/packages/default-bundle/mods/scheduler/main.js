@@ -242,7 +242,7 @@ function Panel({ ctx, dock }) {
       const result = await request(ctx, machine, command, { installation, ...params });
       if (command === 'apply') { saved.delete(draft.key); navigate(result.id); }
       if (command === 'remove' || command === 'uninstall') navigate('');
-      if (command === 'run') { setPending(null); openHistory(params.id,result.id); }
+      if (command === 'run') setPending(null);
       refresh();
     } catch (e) {
       report(e.message);
@@ -250,10 +250,9 @@ function Panel({ ctx, dock }) {
     }
     finally { working(false); }
   }
-  function openHistory(id, run='') {
+  function openHistory(id) {
     navigate(selected, 'History');
     filterHistory(id);
-    inspect(run);
   }
   function resume(value) {
     navigate(value.id || '');
