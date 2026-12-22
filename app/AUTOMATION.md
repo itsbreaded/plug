@@ -143,7 +143,7 @@ Open the clock beside Search, select a Machine and open **Service**. Review the 
 - **At boot** runs before sign-in. Registration requires administrator access and batch logon rights. Approve the local prompt with the same account that runs Plug. SSH cannot request approval. For manual registration run `mods/scheduler/generated/scheduler-windows.exe install --startup boot` from an elevated console as the intended account.
 - **At sign-in** runs only while this account is signed in to Windows. Use this option over SSH when administrator approval is unavailable and device policy allows user tasks. The CLI equivalent is `install --startup signin`. If Windows cannot start the task immediately, sign in and check **Service** or retry **Start**.
 
-Updates preserve the startup choice. To change it, uninstall and reinstall. Job definitions and history stay on the machine.
+Windows updates stop the worker, replace its executable and restart the existing task without registering it again. Use the same account with permission to write the worker folder and run and stop the task. New boot registrations grant the account read and execute access. If an older task denies these actions, have a local administrator add those permissions on that task. Updates preserve the startup choice. To change it, uninstall and reinstall. Job definitions and history stay on the machine.
 
 On Linux, enable lingering for the job account and check `systemctl --user` before installation. Use the same account and home for SSH and herdr-core. The worker runs without Plug. Stopping or replacing it requires active jobs to finish first.
 

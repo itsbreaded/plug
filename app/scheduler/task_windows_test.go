@@ -74,7 +74,7 @@ func TestWindowsSignInTask(t *testing.T) {
 	}
 	_, err = manager.service(Request{Command: "uninstall", Installation: id}, true)
 	check(t, err)
-	if strings.Join(calls, ",") != "/Create,/Run,/Create,/Run,/Delete" {
+	if strings.Join(calls, ",") != "/Create,/Run,/Run,/Delete" {
 		t.Fatal(calls)
 	}
 	out, err = s.dispatch(Request{Command: "status"}, true)
@@ -106,12 +106,18 @@ func TestWindowsBootTaskXML(t *testing.T) {
 			t.Fatal("encoding declaration does not match bytes")
 		}
 		var task struct {
-			Command string `xml:"Actions>Exec>Command"`
-			Args    string `xml:"Actions>Exec>Arguments"`
-			Boot    bool   `xml:"Triggers>BootTrigger>Enabled"`
-			Logon   string `xml:"Principals>Principal>LogonType"`
+			Command    string `xml:"Actions>Exec>Command"`
+			Args       string `xml:"Actions>Exec>Arguments"`
+			Boot       bool   `xml:"Triggers>BootTrigger>Enabled"`
+			Descriptor string `xml:"RegistrationInfo>SecurityDescriptor"`
+			Logon      string `xml:"Principals>Principal>LogonType"`
 		}
 		check(t, xml.Unmarshal([]byte(body), &task))
+		account, err := user.Current()
+		check(t, err)
+		if !strings.Contains(task.Descriptor, "(A;;FRFX;;;"+account.Uid+")") {
+			t.Fatal("missing read and execute permission")
+		}
 		if task.Command != s.path("bin", "scheduler.exe") || task.Args != "serve" || !task.Boot || task.Logon != "S4U" {
 			t.Fatalf("wrong boot task: %+v", task)
 		}

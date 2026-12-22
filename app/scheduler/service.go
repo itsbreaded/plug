@@ -76,14 +76,18 @@ func (s supervisor) manageTask(op, mode string) error {
 		if op == "register" {
 			path := s.path("startup.xml")
 			trigger, logon, argsXML := "<BootTrigger><Enabled>true</Enabled></BootTrigger>", "S4U", "serve"
+			// A task registered by an elevated administrator otherwise may give
+			// the same account only read permission in non-elevated SSH sessions.
+			registration := "<RegistrationInfo><SecurityDescriptor>D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;" + xmlText(account.Uid) + ")</SecurityDescriptor></RegistrationInfo>"
 			if mode == "signin" {
+				registration = ""
 				trigger = "<LogonTrigger><Enabled>true</Enabled><UserId>" + xmlText(account.Uid) + "</UserId></LogonTrigger>"
 				logon = "InteractiveToken"
 				argsXML = "serve --background"
 			}
 			data := `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-<Triggers>` + trigger + `</Triggers>
+` + registration + `<Triggers>` + trigger + `</Triggers>
 <Principals><Principal id="user"><UserId>` + xmlText(account.Uid) + `</UserId><LogonType>` + logon + `</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
 <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><RestartOnFailure><Interval>PT1M</Interval><Count>10</Count></RestartOnFailure></Settings>
 <Actions Context="user"><Exec><Command>` + xmlText(s.path("bin", "scheduler.exe")) + `</Command><Arguments>` + argsXML + `</Arguments></Exec></Actions>
@@ -98,6 +102,9 @@ func (s supervisor) manageTask(op, mode string) error {
 		if e != nil {
 			if mode == "signin" {
 				return fmt.Errorf("Windows sign-in task %s failed for %s: %w", op, account.Username, e)
+			}
+			if (op == "start" || op == "stop") && (errors.Is(e, os.ErrPermission) || strings.Contains(strings.ToLower(e.Error()), "access is denied")) {
+				return fmt.Errorf("Windows denied %s on %s. Ask a local administrator to grant %s read and execute permission on the existing task. %w", op, name, account.Username, e)
 			}
 			if op == "register" && (errors.Is(e, os.ErrPermission) || strings.Contains(strings.ToLower(e.Error()), "access is denied")) {
 				return fmt.Errorf("Windows requires administrator rights to register the boot task for %s. Remote installs cannot request approval. Choose At sign-in for a new install, or retry locally as the same account with administrator approval. %w", account.Username, e)
@@ -274,6 +281,16 @@ func (s Store) infoState(state, mode string) M {
 	return out
 }
 func (s supervisor) replace(binary string, existing, running bool, mode string) (err error) {
+	// Restore service even if the first file operation fails after stopping.
+	defer func() {
+		if err != nil && existing && running && !s.running() {
+			if e := s.manageTask("start", mode); e != nil {
+				err = errors.Join(err, e)
+			} else {
+				err = errors.Join(err, s.wait(true))
+			}
+		}
+	}()
 	self, e := os.Executable()
 	if e != nil {
 		return e
@@ -300,11 +317,8 @@ func (s supervisor) replace(binary string, existing, running bool, mode string) 
 		os.Remove(binary)
 		if existing {
 			if e := os.Rename(backup, binary); e != nil {
+				running = false // No verified worker to restart.
 				err = errors.Join(err, e)
-				return
-			}
-			if running {
-				err = errors.Join(err, s.manageTask("start", mode), s.wait(true))
 			}
 		}
 	}()
@@ -325,10 +339,12 @@ func (s supervisor) replace(binary string, existing, running bool, mode string) 
 	if e != nil || digest(check) != digest(data) {
 		return errors.New("installed artifact verification failed")
 	}
-	if e = s.manageTask("register", mode); e != nil {
-		return e
+	if !existing || runtime.GOOS != "windows" {
+		if e = s.manageTask("register", mode); e != nil {
+			return e
+		}
+		registered = true
 	}
-	registered = true
 	e = s.manageTask("start", mode)
 	if e == nil {
 		e = s.wait(true)

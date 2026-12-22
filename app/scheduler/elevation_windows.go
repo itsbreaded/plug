@@ -16,7 +16,7 @@ var identifier = regexp.MustCompile("^[a-f0-9]{32}$")
 // Only a local panel service operation may prompt. Never elevate job execution,
 // normal CLI calls, peer requests or a custom data root.
 func panelService(s Store, q Request) (M, error) {
-	if q.StartupMode == "signin" || windows.GetCurrentProcessToken().IsElevated() {
+	if (q.Command == "install" && q.Installation != "") || q.StartupMode == "signin" || windows.GetCurrentProcessToken().IsElevated() {
 		return s.dispatch(q, true)
 	}
 	if !serviceCommand(q.Command) || (q.Installation != "" && !identifier.MatchString(q.Installation)) {

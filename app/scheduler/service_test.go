@@ -24,7 +24,8 @@ func TestServiceReplacement(t *testing.T) {
 			<-done
 		}
 	}()
-	fail := false
+	fail, denyStop := false, false
+	registrations := 0
 	// Run a real worker under a controlled service manager. No system registration.
 	manager := supervisor{s, func(cmd string, args ...string) (string, error) {
 		if cmd == "loginctl" {
@@ -35,6 +36,11 @@ func TestServiceReplacement(t *testing.T) {
 			op = args[1]
 		}
 		switch op {
+		case "/Create":
+			registrations++
+			if registrations > 1 {
+				return "", errors.New("updates cannot register tasks")
+			}
 		case "start", "/Run":
 			if fail {
 				fail = false
@@ -45,6 +51,9 @@ func TestServiceReplacement(t *testing.T) {
 			done = make(chan error, 1)
 			go func() { done <- s.serve(ctx) }()
 		case "stop", "/End":
+			if denyStop {
+				return "", os.ErrPermission
+			}
 			stop()
 			check(t, <-done)
 			stop = nil
@@ -53,6 +62,23 @@ func TestServiceReplacement(t *testing.T) {
 	}}
 	service := func(command string) error { _, e := manager.service(Request{Command: command}, false); return e }
 	check(t, service("install"))
+	if runtime.GOOS == "windows" {
+		if registrations != 1 {
+			t.Fatal("initial task missing")
+		}
+		denyStop = true
+		if e := service("install"); !errors.Is(e, os.ErrPermission) || !s.running() {
+			t.Fatalf("denied stop: %v", e)
+		}
+		denyStop = false
+		// A blocked backup rename must not strand a stopped worker.
+		blocked := s.installedBinary() + ".previous"
+		check(t, os.Mkdir(blocked, 0700))
+		if e := service("install"); e == nil || !s.running() {
+			t.Fatalf("backup failure left worker stopped: %v", e)
+		}
+		check(t, os.Remove(blocked))
+	}
 	check(t, service("install"))
 	binary := s.path("bin", "scheduler")
 	if runtime.GOOS == "windows" {
@@ -72,6 +98,8 @@ func TestServiceReplacement(t *testing.T) {
 	request(t, s, Request{Command: "apply", Revision: "-", Text: asJSON(t, j)})
 	waitFor(t, func() bool { _, e := os.Stat(s.path("output")); return e == nil })
 	waitFor(t, func() bool { rs := history(t, s); return len(rs) == 1 && rs[0].State == "succeeded" })
+	check(t, service("stop"))
+	check(t, service("install"))
 	check(t, service("stop"))
 	check(t, service("start"))
 	check(t, service("uninstall"))
