@@ -1,6 +1,6 @@
 {
   "name": "plug-desktop",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "private": true,
   "homepage": "https://github.com/itsbreaded/plug",
   "description": "Plug desktop:Electron + Ghostty/libghostty terminal surface with a moddable shell over herdr-core.",
