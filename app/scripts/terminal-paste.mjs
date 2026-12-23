@@ -22,7 +22,7 @@ try {
   core = await startIsolatedCore(run);
   peerCore = await startIsolatedCore(peer);
   assert.notEqual(peerCore.manifest.coreId, core.manifest.coreId);
-  connectSessionPeer(run, peer);
+  connectSessionPeer(run, peer, { delayMs: process.argv.includes('--delayed') ? 100 : 0 });
   host = await launchApp(run, { testMode: true });
   const { cdp } = host;
   const ev = expr => cdp.evaluate(expr);

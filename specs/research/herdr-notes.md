@@ -1,5 +1,9 @@
 # Research notes — verified facts about the references
 
+## Remote terminal traffic
+
+2026-12-23. Installed `hc --version`, `hc --help` and `hc schema` (0.1.23) expose only `doc.get` and `doc.set` for documents. A read takes a name and optional target machine, with no conditional version parameter. At tag v0.1.23, `crates/herdr-core/src/wire.rs` starts each viewer with 256 KiB and adds credit received. `remote/viewers.rs` forwards credit over the remote line and can reattach the far side of an existing viewer. See the [Plug measurements](../README.md#terminal-output-credit).
+
 ## Scheduler integration
 
 2026-12-20. `hc schema` (0.1.23) separates `Terminal.state` (process lifecycle) from `Terminal.status.state` (the program’s OSC 7501 report). `turn` increments when leaving working, including transitions that cannot establish success. A live Codex 0.179.0 terminal reported `done` with the answer on screen. After `hc read --lines 100` the same terminal showed `idle` and turn 1. Capture the reported outcome before reading the transcript. See the [scheduled live check](../../app/scripts/scheduler-live.mjs).

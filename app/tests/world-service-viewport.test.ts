@@ -23,7 +23,6 @@ interface StreamState {
   rows: number;
   pendingBytes: number;
   maxPendingBytes: number;
-  startupCredit: number;
   preservedSize: boolean;
   traceUntil: number;
 }
@@ -167,7 +166,68 @@ describe('core reconnection', () => {
   });
 });
 
+describe('remote document polling', () => {
+  it('halves stable timer reads without counting cached data as recovery evidence', async () => {
+    const { service, client } = createService();
+    const peer = { name: 'm', id: 'one', state: 'connected' };
+    const terminals: { address: string; created_ms: number }[] = [];
+    let reads = 0;
+    let fail = false;
+    client.request.mockImplementation(async (method, params) => {
+      if (method === 'terminal.list') return structuredClone({ machines: [peer], terminals });
+      if (params.on === 'm') {
+        reads++;
+        if (fail) throw Error('offline');
+      }
+      return { value: { spaces: [] } };
+    });
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(10000);
+    try {
+      await service.refresh();
+      clock.mockReturnValue(10800);
+      await service.refresh(true);
+      expect(reads).toBe(1);
+      expect(service.getSnapshot().docs[1]?.polledAt).toBe(10000);
+      clock.mockReturnValue(11600);
+      await service.refresh(true);
+      expect(reads).toBe(2);
+      expect(service.getSnapshot().docs[1]?.polledAt).toBe(11600);
+      await Promise.all([service.refresh(true), service.refresh()]);
+      expect(reads).toBe(3);
+      terminals.push({ address: 'm/t1', created_ms: 1 });
+      await service.refresh(true);
+      terminals[0]!.created_ms++;
+      await service.refresh(true);
+      terminals.pop();
+      await service.refresh(true);
+      expect(reads).toBe(6);
+      peer.id = 'two';
+      fail = true;
+      await service.refresh(true);
+      expect(service.getSnapshot().docs[1]?.error).toBe('offline');
+      fail = false;
+      await service.refresh(true);
+      expect(reads).toBe(8);
+      peer.state = 'disconnected';
+      await service.refresh(true);
+      expect(service.getSnapshot().docs).toHaveLength(1);
+      peer.state = 'connected';
+      await service.refresh(true);
+      expect(reads).toBe(9);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});
+
 describe('remote attach preservation', () => {
+  it.each(['m/t1', 't1'])('grants extra credit only to a remote viewer even without history (%s)', async address => {
+    const { service, client } = createService();
+    client.request.mockImplementation(async () => ({ channel: 7 }));
+    await service.attachTerminal(address, { cols: 80, rows: 24, history: 0 });
+    expect(client.credit.mock.calls).toEqual(address === 't1' ? [] : [[7, 1792 * 1024]]);
+  });
+
   it.each(['active', 'pending', 'missing'])('retires the %s viewer when a peer alias changes or disappears', async phase => {
     const { service, client } = createService();
     const address = 'm/t1';
@@ -249,7 +309,7 @@ describe('remote attach preservation', () => {
     expect(a).toMatchObject({ channel: 11, cols: 80, rows: 30, preservedSize: true });
     const attachCall = client.request.mock.calls.find(([method]) => method === 'terminal.attach');
     expect(attachCall?.[1]).toMatchObject({ cols: 80, rows: 30, history: 1000 });
-    expect(client.credit).toHaveBeenCalledWith(11, 256 * 1024);
+    expect(client.credit.mock.calls).toEqual([[11, 1792 * 1024]]);
   });
 
   it('fits a detached remote terminal whose grid is the 200x120 headless default', async () => {
@@ -302,7 +362,7 @@ describe('remote attach preservation', () => {
 });
 
 describe('stream credit accounting', () => {
-  it('retires startup credit first, ignores stale channels, and bounds credit', () => {
+  it('maintains the window, ignores stale channels, and bounds credit', () => {
     const { service, internals, client } = createService();
     const stream: StreamState = {
       address: 'm/t5',
@@ -312,24 +372,21 @@ describe('stream credit accounting', () => {
       rows: 24,
       pendingBytes: 1000,
       maxPendingBytes: 1000,
-      startupCredit: 100,
       preservedSize: false,
       traceUntil: 0,
     };
     internals.streams.set('m/t5', stream);
     service.credit('m/t5', 21, 50);
-    expect(stream.startupCredit).toBe(50);
     expect(stream.pendingBytes).toBe(950);
-    expect(client.credit).not.toHaveBeenCalled();
+    expect(client.credit).toHaveBeenCalledWith(21, 50);
     service.credit('m/t5', 21, 200);
-    expect(stream.startupCredit).toBe(0);
     expect(stream.pendingBytes).toBe(750);
-    expect(client.credit).toHaveBeenCalledWith(21, 150);
+    expect(client.credit).toHaveBeenCalledWith(21, 200);
     service.credit('m/t5', 99, 50);
     client.isConnected = false;
     service.credit('m/t5', 21, 50);
     client.isConnected = true;
-    expect(client.credit).toHaveBeenCalledTimes(1);
+    expect(client.credit).toHaveBeenCalledTimes(2);
     expect(stream.pendingBytes).toBe(750);
     expect(() => service.credit('m/t5', 21, 1000)).toThrow('exceeds pending consumed backlog');
   });
@@ -344,7 +401,6 @@ describe('stream credit accounting', () => {
       rows: 24,
       pendingBytes: 0,
       maxPendingBytes: 0,
-      startupCredit: 0,
       preservedSize: false,
       traceUntil: 0,
     });

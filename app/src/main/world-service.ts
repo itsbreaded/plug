@@ -131,7 +131,6 @@ interface StreamRecord {
   rows: number;
   pendingBytes: number;
   maxPendingBytes: number;
-  startupCredit: number;
   preservedSize: boolean;
   traceUntil: number;
 }
@@ -253,6 +252,7 @@ export class WorldService extends EventEmitter {
   private factsDuringRefresh = new Map<string, TerminalFacts>();
   private pollTimer: NodeJS.Timeout | null = null;
   private refreshPromise: Promise<void> | null = null;
+  private periodicRefresh = false;
   private readonly docQueues = new Map<string, Promise<unknown>>();
   private readonly streams = new Map<string, StreamRecord>();
   private readonly channelToAddress = new Map<number, string>();
@@ -598,15 +598,20 @@ export class WorldService extends EventEmitter {
     if (this.pollTimer) clearInterval(this.pollTimer);
     this.pollTimer = setInterval(() => {
       if (!this.stopped && this.client?.isConnected && !this.refreshPromise) {
-        void this.refresh().catch((e) => this.log('poll-error', { error: errorMessage(e) }));
+        void this.refresh(true).catch((e) => this.log('poll-error', { error: errorMessage(e) }));
       }
     }, 800);
     if (typeof this.pollTimer.unref === 'function') this.pollTimer.unref();
   }
 
-  refresh(): Promise<void> {
+  refresh(periodic = false): Promise<void> {
+    // Explicit reads must not join a timer tick that can skip remote reads.
+    if (!periodic && this.refreshPromise && this.periodicRefresh) {
+      return this.refreshPromise.then(() => this.refresh());
+    }
     if (this.refreshPromise) return this.refreshPromise;
-    const promise = this.doRefresh()
+    this.periodicRefresh = periodic;
+    const promise = this.doRefresh(periodic)
       .catch((e) => {
         this.log('refresh-failed', { error: errorMessage(e) });
         throw e;
@@ -614,6 +619,7 @@ export class WorldService extends EventEmitter {
       .finally(() => {
         if (this.refreshPromise === promise) {
           this.replacedDuringRefresh.clear();
+          this.periodicRefresh = false;
           this.refreshPromise = null;
         }
       });
@@ -687,7 +693,7 @@ export class WorldService extends EventEmitter {
     });
   }
 
-  private async doRefresh(): Promise<void> {
+  private async doRefresh(periodic: boolean): Promise<void> {
     const client = this.client;
     if (!client?.isConnected) return;
     this.factsDuringRefresh.clear();
@@ -746,17 +752,23 @@ export class WorldService extends EventEmitter {
     // Address-only events on a fresh connection belong to that connection.
     // During a live poll, fence replacements at the list reply. Later reports
     // belong to the new terminal and must wait for its placement to publish.
+    const changedPeers = new Set<string | null>();
     if (this.snapshot.connected) {
       const prior = new Map(this.snapshot.terminals.map(t => [t.address, t]));
       for (const terminal of terminals) {
         const old = prior.get(terminal.address);
         prior.delete(terminal.address);
+        if (!old || old.created_ms !== terminal.created_ms || old.state !== terminal.state ||
+            old.cwd !== terminal.cwd) changedPeers.add(terminal.machine);
         if (!old || (old.created_ms === terminal.created_ms &&
             terminalPeerId(this.snapshot.machines, old.machine) === terminalPeerId(machines, terminal.machine))) continue;
         this.factsDuringRefresh.delete(terminal.address);
         this.replacedDuringRefresh.add(terminal.address);
       }
-      for (const address of prior.keys()) this.replacedDuringRefresh.add(address);
+      for (const [address, removed] of prior) {
+        changedPeers.add(removed.machine);
+        this.replacedDuringRefresh.add(address);
+      }
     }
     const liveAddresses = new Set(terminals.filter(t => t.state !== 'finished').map((terminal) => terminal.address));
     const now = Date.now();
@@ -768,17 +780,29 @@ export class WorldService extends EventEmitter {
       }
     }
 
+    // doc.get transfers the whole document over SSH. On an intermediate timer
+    // tick reuse a complete projection only while its inputs remain stable.
+    const remoteDoc = (name: string) => {
+      const peer = terminalPeerId(machines, name);
+      const previous = this.snapshot.docs.find(doc => doc.machine === name);
+      if (periodic && this.snapshot.connected && peer && peer === terminalPeerId(this.snapshot.machines, name) &&
+          !changedPeers.has(name) && previous?.polledAt && now >= previous.polledAt &&
+          now - previous.polledAt < 1200 && !previous.error && !previous.omittedSpaces?.length &&
+          !previous.spaces.some(space => space.omitted?.length)) return previous;
+      return this.fetchDoc(name);
+    };
     const docs: MachineDoc[] = [];
     const connectedMachines = machines.filter((m) => m.connected).map((m) => m.name);
     const [localDoc, ...remoteDocs] = await Promise.all([
       this.fetchDoc(null),
-      ...connectedMachines.map((name) => this.fetchDoc(name)),
+      ...connectedMachines.map(remoteDoc),
     ]);
     if (localDoc) docs.push(localDoc);
     for (const d of remoteDocs) docs.push(d);
 
     if (this.client !== client) return;
-    await Promise.all(docs.map(doc => this.adoptLabeled(client, doc, terminals, rawMachines)
+    const freshDocs = docs.filter(doc => doc.polledAt === undefined);
+    await Promise.all(freshDocs.map(doc => this.adoptLabeled(client, doc, terminals, rawMachines)
       .catch(error => this.log('terminal-adoption-failed', { machine: doc.machine, error: errorMessage(error) }))));
     if (this.client !== client) return;
     const currentTerminals = terminals.map(terminal => {
@@ -789,7 +813,7 @@ export class WorldService extends EventEmitter {
 
     // Resolve stale bindings before a Layout can mount or attach them.
     const folders = new Map(currentTerminals.filter(t => t.state !== 'finished').map(t => [t.address, t.cwd]));
-    for (const doc of docs) {
+    for (const doc of freshDocs) {
       const original = doc.spaces;
       doc.spaces = visibleSpaces(original, id => {
         const address = qualifyAddress(doc.machine, id);
@@ -2225,11 +2249,9 @@ export class WorldService extends EventEmitter {
     }
     this.newRemoteTerminals.delete(address);
     this.newRemoteTerminalSeen.delete(address);
-    // A remote cold replay can exceed the initial 256 KiB wire window. Let it
-    // arrive without waiting for a renderer acknowledgement to cross SSH.
-    // Reclaim the extra credit as the renderer consumes the initial output;
-    // any unused remainder stays as bounded headroom for this stream's life.
-    const startupCredit = history > 0 && remote ? 256 * 1024 : 0;
+    // hc starts with 256 KiB. Keep up to 2 MiB in flight per remote viewer
+    // so bursts and cold replay don't need an SSH round trip every 256 KiB.
+    const extraCredit = remote ? (2048 - 256) * 1024 : 0;
     const record: StreamRecord = {
       address,
       channel,
@@ -2239,13 +2261,12 @@ export class WorldService extends EventEmitter {
       rows: response.terminal?.rows ?? attachRows,
       pendingBytes: 0,
       maxPendingBytes: 0,
-      startupCredit,
       preservedSize: keepRemoteGrid,
-      traceUntil: startupCredit && process.env.ELECTRON_RENDERER_URL ? Date.now() + 3000 : 0,
+      traceUntil: remote && process.env.ELECTRON_RENDERER_URL ? Date.now() + 3000 : 0,
     };
     this.streams.set(address, record);
     this.channelToAddress.set(channel, address);
-    if (startupCredit) client.credit(channel, startupCredit);
+    if (extraCredit) client.credit(channel, extraCredit);
     this.log('attached', {
       address,
       channel,
@@ -2256,7 +2277,7 @@ export class WorldService extends EventEmitter {
       requestedRows: rows,
       preservedSize: record.preservedSize,
       history,
-      startupCredit,
+      extraCredit,
     });
     for (const chunk of buffered) this.onStreamData(channel, chunk);
     return {
@@ -2415,8 +2436,6 @@ export class WorldService extends EventEmitter {
       throw new Error(`credit ${n} exceeds pending consumed backlog ${stream.pendingBytes}`);
     }
     stream.pendingBytes -= n;
-    const reclaimed = Math.min(stream.startupCredit, n);
-    stream.startupCredit -= reclaimed;
-    if (n > reclaimed) client.credit(stream.channel, n - reclaimed);
+    client.credit(stream.channel, n);
   }
 }
