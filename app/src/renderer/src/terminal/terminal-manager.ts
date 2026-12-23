@@ -83,7 +83,7 @@ interface SurfaceRecord {
   leadsGrid?: boolean;
   pending: PendingChunk[];
   writeQueue: Promise<void>;
-  creditBatch?: { stream: StreamAttachResult; pending: number };
+  creditBatch?: { stream: StreamAttachResult; pending: number; sending: boolean };
   container: HTMLElement | null;
   resizeObserver: ResizeObserver | null;
   fitScheduled: boolean;
@@ -1339,16 +1339,18 @@ export class TerminalManager {
     }, 32);
   }
 
-  // Send the first credit immediately. While IPC is in flight, keep consuming
-  // the stream in order and combine the next credits without a timer.
+  // hc relays each credit over SSH. Keep small echoes off the input path by
+  // holding less than 32 KiB, well below even the 256 KiB initial window.
   private async returnCredit(record: SurfaceRecord, stream: StreamAttachResult, bytes: number): Promise<void> {
-    if (record.creditBatch?.stream === stream) {
-      record.creditBatch.pending += bytes;
-      return;
+    if (record.creditBatch?.stream !== stream) {
+      record.creditBatch = { stream, pending: 0, sending: false };
     }
-    const batch = { stream, pending: bytes };
-    record.creditBatch = batch;
-    while (batch.pending && !record.disposed && record.streamMeta === stream) {
+    const batch = record.creditBatch;
+    batch.pending += bytes;
+    const threshold = record.address.includes('/') ? 32 * 1024 : 1;
+    if (batch.sending || batch.pending < threshold) return;
+    batch.sending = true;
+    while (batch.pending >= threshold && !record.disposed && record.streamMeta === stream) {
       const consumed = batch.pending;
       batch.pending = 0;
       try {
@@ -1358,7 +1360,7 @@ export class TerminalManager {
         console.error('[plug] credit failed', e);
       }
     }
-    if (record.creditBatch === batch) record.creditBatch = undefined;
+    batch.sending = false;
   }
 
   private queueWrite(record: SurfaceRecord, data: Uint8Array, live = false, grid?: StreamGrid): void {
