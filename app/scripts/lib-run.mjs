@@ -562,10 +562,9 @@ export class Cdp {
 
   async key(key, code, keyCode, opts = {}) {
     const base = { key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode, ...opts };
-    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', ...base });
-    if (key.length === 1 && !opts.ctrlKey && !opts.altKey && !opts.metaKey) {
-      await this.send('Input.dispatchKeyEvent', { type: 'char', text: key, ...base });
-    }
+    // Let preventDefault on keydown suppress text insertion, as on a physical keyboard.
+    const printable = key.length === 1 && !opts.ctrlKey && !opts.altKey && !opts.metaKey && !(opts.modifiers & 7);
+    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', text: printable ? key : '', ...base });
     await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
   }
 
