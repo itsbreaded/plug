@@ -82,6 +82,7 @@ interface SurfaceRecord {
   leadsGrid?: boolean;
   pending: PendingChunk[];
   writeQueue: Promise<void>;
+  creditBatch?: { stream: StreamAttachResult; pending: number };
   container: HTMLElement | null;
   resizeObserver: ResizeObserver | null;
   fitScheduled: boolean;
@@ -1294,6 +1295,28 @@ export class TerminalManager {
     }, 32);
   }
 
+  // Send the first credit immediately. While IPC is in flight, keep consuming
+  // the stream in order and combine the next credits without a timer.
+  private async returnCredit(record: SurfaceRecord, stream: StreamAttachResult, bytes: number): Promise<void> {
+    if (record.creditBatch?.stream === stream) {
+      record.creditBatch.pending += bytes;
+      return;
+    }
+    const batch = { stream, pending: bytes };
+    record.creditBatch = batch;
+    while (batch.pending && !record.disposed && record.streamMeta === stream) {
+      const consumed = batch.pending;
+      batch.pending = 0;
+      try {
+        await window.plug.creditStream(record.address, stream.channel, consumed);
+      } catch (e) {
+        // Retrying an ambiguous IPC failure could grant the same bytes twice.
+        console.error('[plug] credit failed', e);
+      }
+    }
+    if (record.creditBatch === batch) record.creditBatch = undefined;
+  }
+
   private queueWrite(record: SurfaceRecord, data: Uint8Array, live = false, grid?: StreamGrid): void {
     const stream = record.streamMeta;
     if (!stream) return;
@@ -1347,11 +1370,7 @@ export class TerminalManager {
         }
         this.outputWritten(record);
         this.scheduleScrollRestore(record);
-        try {
-          await window.plug.creditStream(record.address, stream.channel, data.byteLength);
-        } catch (e) {
-          console.error('[plug] credit failed', e);
-        }
+        void this.returnCredit(record, stream, data.byteLength);
       })
       .catch((e) => {
         if (!record.disposed) {
