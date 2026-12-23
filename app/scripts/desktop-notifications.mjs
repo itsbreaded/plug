@@ -20,6 +20,8 @@ function observe(log) {
       main.on('minimize', () => record('minimize'));
       return;
     }
+    // Exercise the Windows fallback when the new popup lost its topmost flag.
+    if (process.platform === 'win32' && main.isMinimized()) win.setAlwaysOnTop(false);
     win.on('show', () => record('show', win.getBounds(), screen.getDisplayMatching(main.getNormalBounds()).workArea,
       win.isFocusable(), win.isAlwaysOnTop(), main.isMinimized()));
     win.on('closed', () => record('closed'));

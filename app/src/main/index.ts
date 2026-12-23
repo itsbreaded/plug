@@ -1,6 +1,6 @@
 import { installAuthoring, modGuide } from './authoring';
 import { borderOptions, initWindowBorder, setWindowBorder } from './window-border';
-import { desktopSuppressed } from './notification-state';
+import { desktopSuppressed, ensurePopupLevel } from './notification-state';
 import { allowsNotification, popupBounds } from '../shared/notification-preferences';
 import { unixCoreSocket } from './unix-core';
 import { bindNotification, notificationTarget } from '../shared/notification-target';
@@ -873,6 +873,7 @@ async function bootstrap(): Promise<void> {
         : screen.getAllDisplays().find(d => String(d.id) === prefs.display)
           ?? screen.getDisplayMatching(mainWindow.getNormalBounds());
       popup.setBounds(popupBounds(display.workArea, height, prefs));
+      ensurePopupLevel(popup);
       if (!popup.isVisible()) popup.showInactive();
     });
     ipcMain.handle('plug:note-activate', (event, note: ToastMessage) => {

@@ -1,5 +1,22 @@
 import koffi from 'koffi';
+import type { BrowserWindow } from 'electron';
 import type { NotificationPreferences } from '@plug/sdk';
+
+// Electron can report a non-topmost popup even with alwaysOnTop set at
+// creation. Repeating setAlwaysOnTop(true) leaves that native state unchanged.
+export function ensurePopupLevel(popup: BrowserWindow): void {
+  if (process.platform !== 'win32' || popup.isAlwaysOnTop()) return;
+  try {
+    const position = koffi.load('user32.dll').func(
+      'int __stdcall SetWindowPos(void *, intptr_t, int, int, int, int, uint32_t)');
+    const handle = koffi.decode(popup.getNativeWindowHandle(), 'void *');
+    const topmost = -1;
+    const flags = 0x0001 | 0x0002 | 0x0010; // NOSIZE | NOMOVE | NOACTIVATE
+    if (!position(handle, topmost, 0, 0, 0, 0, flags)) console.warn('Could not raise notification popup');
+  } catch (error) {
+    console.warn('Could not set notification popup level', error);
+  }
+}
 
 // The host is already in a COM apartment. Query the current user on demand so
 // changing Do Not Disturb never requires a restart or a polling process.
