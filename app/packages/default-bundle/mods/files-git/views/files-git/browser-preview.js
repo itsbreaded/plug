@@ -1,3 +1,4 @@
+import { imageTransfer } from './image-queue.js';
 const MAX_ASSETS = 32;
 const MAX_BYTES = 12 * 1024 * 1024;
 
@@ -34,8 +35,9 @@ export default function create(bindings) {
     page.documentElement.innerHTML = original;
     page.querySelectorAll('base,meta[http-equiv],iframe,object,embed').forEach(node => node.remove());
     const assets = new Map();
+    const pictures = [];
     let bytes = 0, missing = 0;
-    async function load(file, kind) {
+    async function load(file, kind, signal) {
       const full = root ? joinPath(root, file) : file;
       if (kind !== 'img') {
         let text;
@@ -59,8 +61,8 @@ export default function create(bindings) {
         return bytes < MAX_BYTES ? asData(new Blob([body], { type })) : null;
       };
       return revision
-        ? bindings.imagePreview.loadRevisionImage(full, revision, source, null, consume)
-        : bindings.imagePreview.loadWorkingImage(full, { root, on }, null, consume);
+        ? bindings.imagePreview.loadRevisionImage(full, revision, { ...source, signal }, null, consume)
+        : bindings.imagePreview.loadWorkingImage(full, { root, on, signal }, null, consume);
     }
     for (const element of page.querySelectorAll('[href],[src],[srcset]')) {
       signal.throwIfAborted();
@@ -78,7 +80,10 @@ export default function create(bindings) {
       const key = kind + ':' + file;
       if (file && (!css || /\.css$/i.test(file)) && (kind !== 'script' || /\.[cm]?js$/i.test(file))
           && !assets.has(key) && assets.size < MAX_ASSETS && bytes < MAX_BYTES) {
-        assets.set(key, await load(file, kind).catch(() => null));
+        if (on && kind === 'img') {
+          assets.set(key, pictures.length);
+          pictures.push(file);
+        } else assets.set(key, await load(file, kind, signal).catch(() => null));
       }
       const value = assets.get(key);
       if (value == null) {
@@ -90,9 +95,18 @@ export default function create(bindings) {
         element.replaceWith(style);
       } else if (kind === 'script') {
         element.textContent = value.replace(/<\/script/gi, '<\\/script');
+      } else if (on) {
+        element.dataset.plugImage = value;
+        if (!element.hasAttribute('alt')) element.alt = file;
       } else element.setAttribute('src', value);
     }
-    return { html: page.documentElement.outerHTML, missing };
+    if (pictures.length) {
+      const style = page.createElement('style');
+      style.textContent = 'img[data-plug-image]:not([src]){min-height:4em;min-width:6em;background:rgba(128,128,128,.12)}';
+      page.head.append(style);
+    }
+    return { html: page.documentElement.outerHTML, missing, pictures,
+      read: (file, signal) => imageTransfer(on, () => load(file, 'img', signal), { signal }) };
   }
 
   function status(text, role = 'status') {
@@ -101,6 +115,30 @@ export default function create(bindings) {
 
   function Preview({ original, source, documentId }) {
     const [content, setContent] = R.useState(null);
+    const [failed, setFailed] = R.useState([]);
+    const instance = R.useId();
+    const frameId = source.on ? JSON.stringify([documentId, instance]) : documentId;
+    R.useEffect(() => {
+      setFailed([]);
+      if (!content?.pictures?.length) return;
+      // Use the existing isolated preview channel. Only the host's parsed
+      // list can start reads. Never accept file requests from document code.
+      return ctx.views.html.observe(view => {
+        if (view.owner !== 'files-git' || view.documentId !== frameId) return;
+        async function display(file, index) {
+          const data = await content.read(file, view.signal).catch(() => null);
+          if (view.signal.aborted) return;
+          if (!data) {
+            setFailed(list => [...list, { file, retry: () => display(file, index) }]);
+            return;
+          }
+          view.attach(`for(const img of document.querySelectorAll('img[data-plug-image="${index}"]')) {
+            img.src = ${JSON.stringify(data)};
+          }`);
+        }
+        content.pictures.forEach(display);
+      });
+    }, [content, frameId]);
     R.useEffect(() => {
       const abort = new AbortController();
       const timer = setTimeout(() => {
@@ -115,7 +153,11 @@ export default function create(bindings) {
     if (!content) return status('Loading preview…');
     return h(R.Fragment, null,
       content.missing > 0 && status('Some HTML resources were unavailable or blocked.'),
-      h(ctx.views.html.Preview, { documentId, html: content.html }));
+      ...failed.map(item => h('button', { key: item.file, className: 'plug-btn small', onClick() {
+        setFailed(list => list.filter(other => other !== item));
+        item.retry();
+      } }, 'Retry image: ' + item.file)),
+      h(ctx.views.html.Preview, { documentId: frameId, html: content.html }));
   }
 
   function render(original, source) {

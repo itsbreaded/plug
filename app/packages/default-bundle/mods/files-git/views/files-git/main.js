@@ -443,12 +443,18 @@ export default function create(plugBindings) {
         this.panelState.rememberVisibleMode(view.scope, this.tab);
         this.editor.restoreCaret();
         this.retainViews(context, view);
+        // Remote directory reads don't depend on Git discovery or index scans.
+        if (context.on && !context.loaded && this.tab === 'Explorer') {
+          view.initialListing = true;
+          if (this.explorer.stale) this.explorer.ensure(cx);
+        }
         if (
           context.loaded &&
           (!cached ||
             view.snapshot !== context.snapshot ||
             view.files !== context.fileRevision ||
             view.source.state.selectionDirty ||
+            view.source.resumeDiff ||
             view.retryDiff)
         ) {
           cx.spawn((task) => {
@@ -484,8 +490,10 @@ export default function create(plugBindings) {
       view.files = context.fileRevision;
       const showExplorer = this.tab === 'Explorer';
       if (filesChanged && !showExplorer) explorer.stale = true;
+      const listed = view.initialListing && !explorer.stale;
+      if (context.loaded) view.initialListing = false;
       const [treeChanged] = await Promise.all([
-        showExplorer && filesChanged ? explorer.refresh(context) : false,
+        showExplorer && filesChanged && !listed ? explorer.refresh(context) : false,
         (showExplorer || source.editing) && filesChanged ? editor.refresh(context, cx) : null,
         this.updateSource(view, cx, filesChanged),
       ]);
@@ -548,6 +556,7 @@ export default function create(plugBindings) {
       this.setViewTab(tab);
       if (tab === 'Explorer' && this.workspace.current) {
         const context = this.workspace.current;
+        if (context.on && !context.loaded) this.view.initialListing = true;
         const selected = this.explorer.state.selected;
         if (selected) {
           // Keep the tree's scroll: only a stale tree needs a re-list/re-reveal.

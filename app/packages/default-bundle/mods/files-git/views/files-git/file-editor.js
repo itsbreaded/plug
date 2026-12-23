@@ -387,6 +387,8 @@ export default function create(plugBindings) {
         this.dirty(document)
           ? message('Preview shows the saved SVG · unsaved edits are in Source', palette)
           : null,
+        preview?.error ? button('file-image-retry', 'Retry image', palette,
+          (_e, cx) => cx.spawn(task => this.read(document, task, this.root))) : null,
         this.imageViewport.render('git-file-image', preview, palette),
       );
     }

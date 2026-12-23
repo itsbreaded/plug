@@ -115,6 +115,8 @@ export default function create(plugBindings) {
         state.filesChanged ||= filesChanged;
         return;
       }
+      if (this.resumeDiff && this.resumeDiff === this.diff.request) retryDiff = true;
+      this.resumeDiff = null;
       const previous = state.snapshot;
       const snapshotChanged = previous !== context.snapshot;
       state.filesChanged ||= snapshotChanged || filesChanged;
@@ -133,6 +135,7 @@ export default function create(plugBindings) {
           return;
         }
       }
+      if (this.savedSelection?.group === 'unpushed' && state.snapshot.trackingPending) return;
       if (this.savedSelection && this.state.mode === 'Working Tree') {
         const saved = this.savedSelection;
         this.savedSelection = null;
@@ -163,6 +166,13 @@ export default function create(plugBindings) {
         if (state.history.head !== context.snapshot.head) this.loadHistory(cx, true);
         if (retryDiff) this.refreshSelection(cx);
       } else if (state.filesChanged || retryDiff) {
+        // Completing upstream metadata doesn't invalidate a working diff
+        // opened from this same index and status result.
+        if (!retryDiff && previous?.trackingPending && previous.changes === context.snapshot.changes &&
+            state.selection?.group !== 'unpushed') {
+          state.filesChanged = false;
+          return;
+        }
         const group = state.selection?.group,
           snapshot = context.snapshot;
         this.refreshSelection(
@@ -1020,6 +1030,12 @@ export default function create(plugBindings) {
     // Discard re-reads the file list, but only this reviewed snapshot is safe.
     deactivate(cx) {
       this.diff.closeFind(cx, false);
+      if (this.diff.request?.context.on) {
+        this.diff.generation?.abort();
+        this.diff.imageGeneration?.abort();
+        this.diff.imageGeneration = null;
+        this.resumeDiff = this.diff.request;
+      }
       if (!this.discardConfirm) return;
       this.discardConfirm = null;
       if (this.isVisible()) cx.notify();
@@ -1249,7 +1265,9 @@ export default function create(plugBindings) {
           : null,
         !collapsed && this.discardConfirm ? this.discardConfirmation(palette) : null,
         !collapsed && (this.problem || this.operation?.label) ? this.problemMessage(palette) : null,
-        state.mode === 'Working Tree' && !WORKING_GROUPS.some(([group]) => this.files(group).length)
+        context.snapshot.trackingPending ? UI.h('div', { className: 'plug-hint', role: 'status',
+          style: { padding: '4px 8px' } }, 'Loading upstream changes…') : null,
+        !context.snapshot.trackingPending && state.mode === 'Working Tree' && !WORKING_GROUPS.some(([group]) => this.files(group).length)
           ? message('Working tree is clean', palette)
           : null,
         !!context.snapshot?.statusTruncated

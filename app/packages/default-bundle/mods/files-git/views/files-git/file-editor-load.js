@@ -1,3 +1,4 @@
+import { imageTransfer } from './image-queue.js';
 export default function create(plugBindings) {
   const UI = plugBindings.ui;
 
@@ -204,6 +205,7 @@ export default function create(plugBindings) {
       this.markdownSearch = null;
       this.caret = null;
       document.views.delete(this);
+      if (!document.views.size) document.imageRead?.abort();
       if (document.focusWhenReady?.view === this) document.focusWhenReady = null;
       this.releaseUnused(document);
     },
@@ -343,10 +345,16 @@ export default function create(plugBindings) {
 
     async readImage(document, root) {
       const previous = document.preview;
+      const controller = document.imageRead = new AbortController();
+      const { signal } = controller;
       try {
-        document.preview = await loadWorkingImage(document.path, { root, on: document.on }, previous);
+        const source = { root, on: document.on, signal };
+        document.preview = await imageTransfer(document.on, () => loadWorkingImage(document.path, source, previous), { signal });
       } catch (error) {
-        if (previous?.error !== error.message) document.preview = { error: error.message };
+        if (!signal.aborted && previous?.error !== error.message) document.preview = { error: error.message };
+      } finally {
+        document.imageRead = null;
+        if (signal.aborted && document.views.size) document.readAgain ??= { root, authorized: false };
       }
     },
 

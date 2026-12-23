@@ -71,29 +71,38 @@ class GitRepository {
     return { fingerprint, status };
   }
 
-  async snapshot() {
-    // The upstream diff can load while status scans a large working tree.
-    const [index, branch] = await Promise.all([this.indexStatus(), this.branchStatus()]);
-    return { ...parseStatus(index.status), ...branch, fingerprint: index.fingerprint,
-      statusTruncated: utf8Length(index.status) >= CAPTURE_LIMIT - 4096 };
-  }
-
-  async branchStatus() {
-    const [name, head, upstream, counts] = await Promise.all([
+  async snapshot(publish) {
+    const [index, name, head, upstream] = await Promise.all([
+      this.indexStatus(),
       this.result(["symbolic-ref", "--quiet", "--short", "HEAD"]),
       this.result(["rev-parse", "--verify", "HEAD"]),
       this.result(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]),
+    ]);
+    const snapshot = {
+      ...parseStatus(index.status), fingerprint: index.fingerprint,
+      statusTruncated: utf8Length(index.status) >= CAPTURE_LIMIT - 4096,
+      branch: name.stdout.trim(), head: head.code === 0 ? head.stdout.trim() : null,
+      upstream: upstream.code === 0 ? upstream.stdout.trim() : null,
+      upstreamOid: null, ahead: 0, behind: 0, unpushed: [],
+    };
+    if (!snapshot.upstream || !snapshot.head) return snapshot;
+    // The working tree is usable without walking upstream history. Mutation
+    // callers omit publish and always await the complete snapshot.
+    if (publish) await publish({ ...snapshot, trackingPending: true });
+    const [oid, counts] = await Promise.all([
+      this.resolve(snapshot.upstream).catch(() => null),
       this.result(["rev-list", "--left-right", "--count", "HEAD...@{upstream}"]),
     ]);
-    const upstreamName = upstream.code === 0 ? upstream.stdout.trim() : null;
-    // Resolve the upstream to a commit OID before using it in a diff argument;
-    // a repo-configured ref name must never land in an option position.
-    const upstreamOid = upstreamName ? await this.resolve(upstreamName).catch(() => null) : null;
-    const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-    const snapshot = { branch: name.stdout.trim(), head: head.code === 0 ? head.stdout.trim() : null,
-      upstream: upstreamName, upstreamOid, ahead: ahead || 0, behind: behind || 0, unpushed: [] };
-    if (upstreamOid && snapshot.head && snapshot.ahead > 0) {
-      snapshot.unpushed = parseChangedFiles(await this.read(["diff", ...DIFF, "--name-status", "-z", `${upstreamOid}..HEAD`, "--"]));
+    snapshot.upstreamOid = oid;
+    if (!snapshot.upstreamOid) return snapshot;
+    const range = snapshot.upstreamOid + '..' + snapshot.head;
+    if (counts.code === 0) {
+      const [ahead, behind] = counts.stdout.trim().split(/\s+/).map(Number);
+      snapshot.ahead = ahead || 0;
+      snapshot.behind = behind || 0;
+    }
+    if (snapshot.ahead) {
+      snapshot.unpushed = parseChangedFiles(await this.read(["diff", ...DIFF, "--name-status", "-z", range, "--"]));
     }
     return snapshot;
   }
@@ -307,7 +316,7 @@ class GitRepository {
     return null;
   }
 
-  async readImageBlob(id, windows) {
+  async readImageBlob(id, windows, signal) {
     if (!OBJECT_ID.test(id)) throw new Error("Invalid Git image object");
     // exec is a text channel. Bound the blob before converting it to base64.
     const result = windows
@@ -321,10 +330,10 @@ class GitRepository {
         `try { $reader = [IO.BinaryReader]::new($p.StandardOutput.BaseStream); $bytes = $reader.ReadBytes($size + 1); ` +
         `if ($bytes.Length -ne $size) { exit 1 }; $p.WaitForExit(); if ($p.ExitCode -ne 0) { exit 1 }; ` +
         `[Console]::WriteLine($size); [Console]::Write([Convert]::ToBase64String($bytes)) ` +
-        `} finally { if (!$p.HasExited) { $p.Kill() }; $p.Dispose() }`], { cwd: this.cwd, on: this.on })
+        `} finally { if (!$p.HasExited) { $p.Kill() }; $p.Dispose() }`], { cwd: this.cwd, on: this.on, signal })
       : await this.exec("sh", ["-c", 'export GIT_NO_LAZY_FETCH=1; size=$(git --no-replace-objects cat-file -s "$1") || exit 1; ' +
         '[ "$size" -le "$2" ] || exit 3; printf "%s\\n" "$size"; git --no-replace-objects cat-file blob "$1" | head -c "$((size + 1))" | base64',
-        "git-image-blob", id, String(IMAGE_BLOB_LIMIT)], { cwd: this.cwd, on: this.on });
+        "git-image-blob", id, String(IMAGE_BLOB_LIMIT)], { cwd: this.cwd, on: this.on, signal });
     if (result.code === 3) throw new Error("Git image is larger than 5 MiB");
     const end = result.stdout.indexOf("\n");
     const header = result.stdout.slice(0, end).trim();

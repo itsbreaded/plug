@@ -659,7 +659,7 @@ export async function mount(ctx, cx, root, placement, services) {
       }
       return null;
     },
-    exec: async (file, args, { cwd: dir, on, stdin, input, timeout } = {}) => {
+    exec: async (file, args, { cwd: dir, on, stdin, input, timeout, signal } = {}) => {
       cx.check();
       if (input != null || (stdin != null && typeof stdin !== 'string')) throw Error('Expected text input');
       const deadline = Math.min(600000, Math.max(1, Math.ceil(Number(timeout) || 30000)));
@@ -671,12 +671,24 @@ export async function mount(ctx, cx, root, placement, services) {
         argsForHost.push('--timeout', String(Math.ceil(deadline / 1000)));
         if (stdin != null) argsForHost.push('--stdin');
         argsForHost.push('--', file, ...args);
-        const result = stdin == null
-          ? await ctx.host.run('hc', argsForHost)
-          : await pipeText(await ctx.host.spawn('hc', argsForHost), stdin, () => {
+        signal?.throwIfAborted();
+        let result;
+        if (stdin == null && !signal) result = await ctx.host.run('hc', argsForHost);
+        else {
+          const child = await ctx.host.spawn('hc', argsForHost);
+          const cancel = () => child.cancel().catch(() => {});
+          signal?.addEventListener('abort', cancel, { once: true });
+          try {
+            result = await pipeText(child, stdin ?? '', () => {
+              signal?.throwIfAborted();
               cx.check();
               world.checkPeer(on);
             }, deadline);
+            signal?.throwIfAborted();
+          } finally {
+            signal?.removeEventListener('abort', cancel);
+          }
+        }
         world.checkPeer(on);
         // The guest probes for sh on unknown machines. A failed spawn is distinct from an exit code.
         if (result.code) {
@@ -789,6 +801,7 @@ export async function mount(ctx, cx, root, placement, services) {
   const ui = controls(ctx, cx, icon, libraries(ctx), () => placement.panelWindow?.child?.document ?? document);
 
   const View = await create({
+    peerId: world.peerId,
     imageUrl: path => cache.urls.get(cache.home + '/' + path) ?? placement.parentImages?.get(path),
     ctx,
     props,

@@ -224,5 +224,17 @@ function workingImageResolver({ path, root, on }) {
   };
 }
 
-return { imageTarget: imageTarget, revisionImagePath: revisionImagePath, workingImageResolver: workingImageResolver };
+// For ordinary relative links within the note directory, the remote reader
+// already checks every prefix and the file itself in the same remote process.
+function directImage(file, relative, wiki) {
+  if (!file.on || wiki || !file.root ||
+      relative.split('/').some(part => /[. ]$/.test(part))) return null;
+  const windows = windowsPath(file.path);
+  const dir = parent(windows ? slash(file.path) : file.path);
+  const path = join(dir, relative);
+  if (!path || !contains(dir, path, windows) || !contains(windows ? slash(file.root) : file.root, path, windows)) return null;
+  return { path, root: anchor(path) || "/" };
+}
+
+return { imageTarget, revisionImagePath, workingImageResolver, directImage };
 }

@@ -29,7 +29,7 @@ export default function create(plugBindings) {
     return ext;
   }
 
-  async function fileInfo(source, on, windows) {
+  async function fileInfo(source, windows) {
     const result = windows
       ? await exec(
           'powershell',
@@ -40,7 +40,6 @@ export default function create(plugBindings) {
               `if ($i -and ($i.Attributes -band [IO.FileAttributes]::ReparsePoint)) { 'link' } ` +
               `elseif ($i -is [IO.FileInfo]) { "$($i.Length)|$($i.LastWriteTimeUtc.Ticks)" } else { 'missing' }`,
           ],
-          { on },
         )
       : await exec(
           'sh',
@@ -51,7 +50,6 @@ export default function create(plugBindings) {
             'image-info',
             source,
           ],
-          { on },
         );
     if (result.code !== 0) throw new Error('Cannot read the image');
     const stamp = result.stdout.trim();
@@ -63,7 +61,7 @@ export default function create(plugBindings) {
     return { stamp, size };
   }
 
-  async function copyFile(source, dest, size, on, windows) {
+  async function copyFile(source, dest, size, windows) {
     // Read one extra byte for whole files to detect growth without an unbounded copy.
     const count = size + 1;
     const result = windows
@@ -75,30 +73,25 @@ export default function create(plugBindings) {
             `$ErrorActionPreference = 'Stop'; $reader = [IO.BinaryReader]::new([IO.File]::OpenRead(${psLiteral(source)})); ` +
               `try { $bytes = $reader.ReadBytes(${count}); ` +
               `if ($bytes.Length -ne ${size}) { exit 2 }; ` +
-              (on
-                ? `[Console]::Write([Convert]::ToBase64String($bytes))`
-                : `[IO.File]::WriteAllBytes(${psLiteral(dest)}, $bytes)`) +
+              `[IO.File]::WriteAllBytes(${psLiteral(dest)}, $bytes)` +
               ` } finally { $reader.Dispose() }`,
           ],
-          { on },
         )
       : await exec(
           'sh',
           [
             '-c',
-            on ? 'head -c "$2" < "$1" | base64' : 'head -c "$2" < "$1" > "$3"',
+            'head -c "$2" < "$1" > "$3"',
             'image-copy',
             source,
             String(count),
             dest,
           ],
-          { on },
         );
     if (result.code !== 0)
       throw new Error(
         result.code === 2 ? 'Image changed while it was being read' : 'Cannot read the image bytes',
       );
-    if (on) await decodeCapturedImage(dest, result.stdout);
   }
 
   async function decodeCapturedImage(dest, encoded) {
@@ -170,7 +163,7 @@ export default function create(plugBindings) {
     return on ? /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(path) : window()?.platform === 'windows';
   }
 
-  async function loadRemoteWindowsImage(source, root, on, previous, consume) {
+  async function loadRemoteImage(source, root, on, previous, consume, signal, windows) {
     const prefixes = root ? containmentPrefixes(source, root) : [];
     if (!prefixes) throw new Error('Refusing to read outside the preview folder');
     const home = appHome();
@@ -180,7 +173,16 @@ export default function create(plugBindings) {
     const stamp = known ? JSON.parse(known.token)[2] : '';
     const limit = 5 * MIB;
     // Containment, metadata, read and change detection run in one remote process.
-    const result = await exec(
+    const result = !windows ? await exec('sh', ['-c', [
+      'path=$1; known=$2; limit=$3; shift 3',
+      'safe() { for p in "$@"; do [ ! -L "$p" ] || exit 3; done; [ ! -L "$path" ] || exit 3; [ -f "$path" ] || exit 4; }',
+      'stamp() { stat -c "%s|%y|%i" "$path" 2>/dev/null || stat -f "%z|%m|%i" "$path"; }',
+      'safe "$@"; before=$(stamp) || exit 4; size=${before%%|*}',
+      '[ "$size" -le "$limit" ] || exit 5',
+      'if [ "$before" = "$known" ]; then printf "%s" "$before"; exit 0; fi',
+      'printf "%s\\n" "$before"; head -c "$((size+1))" < "$path" | base64 || exit 2',
+      'safe "$@"; [ "$before" = "$(stamp)" ] || exit 2',
+    ].join('\n'), 'preview-image', source, stamp, String(limit), ...prefixes], { on, signal, timeout: 120_000 }) : await exec(
       'powershell',
       [
         '-NoProfile',
@@ -198,8 +200,9 @@ export default function create(plugBindings) {
           `Safe-Prefixes; if ($bytes.Length -ne $size -or (Get-Stamp (Get-Image)) -ne $stamp) { exit 2 }; ` +
           `[Console]::WriteLine($stamp); [Console]::Write([Convert]::ToBase64String($bytes))`,
       ],
-      { on, timeout: 120_000 },
+      { on, timeout: 120_000, signal },
     );
+    signal?.throwIfAborted();
     if (result.code === 2) throw new Error('Image changed while it was being read. Try again.');
     if (result.code === 3) throw new Error('Refusing to preview an image through a symbolic link');
     if (result.code === 4) throw new Error('Image file is missing or unavailable');
@@ -209,7 +212,7 @@ export default function create(plugBindings) {
     const newline = result.stdout.indexOf('\n');
     const nextStamp = newline < 0 ? '' : result.stdout.slice(0, newline).trimEnd();
     const size = Number(nextStamp.split('|', 1)[0]);
-    if (!/^\d+\|\d+$/.test(nextStamp) || size > limit) throw new Error('Cannot read the image size');
+    if (!(windows ? /^\d+\|\d+$/ : /^\d+\|[^|]+\|\d+$/).test(nextStamp) || size > limit) throw new Error('Cannot read the image size');
     return cacheImage(
       source,
       JSON.stringify([on, source, nextStamp]),
@@ -222,25 +225,22 @@ export default function create(plugBindings) {
     );
   }
 
-  async function loadWorkingImage(source, { root, on }, previous, consume) {
+  async function loadWorkingImage(source, { root, on, signal }, previous, consume) {
     const windows = isWindowsPath(source, on);
-    if (on && windows) return loadRemoteWindowsImage(source, root, on, previous, consume);
+    if (on) return loadRemoteImage(source, root, on, previous, consume, signal, windows);
     const withinRoot = () => !root || pathIsContained(source, root, on);
     if (!(await withinRoot()))
       throw new Error('Refusing to read outside the preview folder or through a symbolic link');
-    const { stamp, size } = await fileInfo(source, on, windows);
-    // Remote exec returns text capped at 8 MiB; 5 MiB fits after base64 encoding.
-    const limit = on ? 5 : 16;
-    if (size > limit * MIB)
-      throw new Error(`Image is larger than ${limit} MiB${on ? ' (remote preview limit)' : ''}`);
+    const { stamp, size } = await fileInfo(source, windows);
+    if (size > 16 * MIB) throw new Error('Image is larger than 16 MiB');
     const token = JSON.stringify([on, source, stamp]);
     return cacheImage(
       source,
       token,
       previous,
       async (dest) => {
-        await copyFile(source, dest, size, on, windows);
-        if (!(await withinRoot()) || (await fileInfo(source, on, windows)).stamp !== stamp) {
+        await copyFile(source, dest, size, windows);
+        if (!(await withinRoot()) || (await fileInfo(source, windows)).stamp !== stamp) {
           throw new Error('Image changed while it was being read. Try again.');
         }
         return size;
@@ -249,12 +249,13 @@ export default function create(plugBindings) {
     );
   }
 
-  async function loadRevisionImage(path, revision, { root, on, repo }, previous, consume) {
+  async function loadRevisionImage(path, revision, { root, on, repo, signal }, previous, consume) {
     const id = await repo.imageBlobId(revision, path);
+    signal?.throwIfAborted();
     if (!id) throw Object.assign(new Error('Image is not present in this Git version'), { code: 'ENOENT' });
     const token = JSON.stringify([on, root, id, extension(path)]);
     return cacheImage(path, token, previous, async (dest) => {
-      const { size, encoded } = await repo.readImageBlob(id, isWindowsPath(root, on));
+      const { size, encoded } = await repo.readImageBlob(id, isWindowsPath(root, on), signal);
       await decodeCapturedImage(dest, encoded);
       return size;
     }, consume);

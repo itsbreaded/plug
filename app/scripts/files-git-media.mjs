@@ -177,7 +177,12 @@ try {
   await wait('document.body.textContent.includes("Invalid or unsupported PNG")');
   await wait('window.released.length > 0');
   await ev('URL.revokeObjectURL = window.realRevoke');
-  console.log('PASS images');
+  await wait(id('file-image-retry'));
+  sample('broken.png', PNG.sync.write(new PNG({ width: 93, height: 45 })));
+  await ev(id('file-image-retry') + '.click()');
+  await wait(image + '?.naturalWidth === 93');
+  await wait('!' + id('file-image-retry'));
+  console.log('PASS images and retry after invalid content');
   // Record the system launch request without opening a real browser on the desktop.
   await ev(`{
     const host = window.__plug.kernel.plugins.get('files-git').ctx.host;

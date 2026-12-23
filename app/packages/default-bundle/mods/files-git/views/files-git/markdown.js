@@ -1,3 +1,4 @@
+import { markdownImages } from './markdown-images.js';
 import { formCss } from '../../generated/bundled-ui.js';
 import { lightSurface } from '../../content-theme.js';
 import { styles } from './markdown-styles.js';
@@ -79,6 +80,7 @@ async function codeBlocks(article) {
 }
 
 export default function create(bindings) {
+  const mountImages = markdownImages(bindings);
   const { React } = bindings.ctx;
   const h = React.createElement;
   const { openOverlay, readTextFile, notify, settings } = bindings.actions;
@@ -87,7 +89,12 @@ export default function create(bindings) {
   const { imageTarget, revisionImagePath, workingImageResolver } = bindings.markdownAssets;
 
   async function prepareMarkdown(text, source, previous, publish, softBreaks = false) {
-    if (previous?.input === text && !previous.incomplete && previous.softBreaks === softBreaks) return previous;
+    if (previous?.input === text && !previous.incomplete && previous.softBreaks === softBreaks &&
+        previous.source.on === source.on && previous.source.path === source.path &&
+        previous.source.root === source.root && previous.source.revision === source.revision) {
+      for (const check of previous.checks) check();
+      return previous;
+    }
     const { compile, css } = await import('../../generated/notes.js');
     const images = new Map(),
       links = [],
@@ -102,6 +109,8 @@ export default function create(bindings) {
       source,
       softBreaks,
       images,
+      attachments: pending,
+      checks: new Set(),
       links,
       incomplete,
       entries: Array.from(article.children, (block, id) => ({
@@ -124,49 +133,28 @@ export default function create(bindings) {
         const relative = imageTarget(path, wiki);
         const label = node.textContent || path;
         if (attachment && relative) {
-          const key = JSON.stringify([file.path, file.revision, file.on, wiki, relative]);
+          const key = JSON.stringify([file.path, file.revision, file.on, wiki, relative, file.root]);
           if (!pending.has(key)) {
             if (pending.size >= MAX_IMAGES) {
               missing(node, 'Image limit reached');
               continue;
             }
-            const load = async () => {
-              const cached = previous?.images?.get(key);
-              if (cached) return cached;
+            const load = async (cached, signal) => {
               if (historical) {
                 const target = revisionImagePath(file.path, relative);
-                return target && loadRevisionImage(target, file.revision, file);
+                return target && loadRevisionImage(target, file.revision, { ...file, signal }, cached);
               }
-              const found = await resolve(relative, wiki);
-              return found && loadWorkingImage(found.path, { root: found.root, on: file.on });
+              const found = bindings.markdownAssets.directImage(file, relative, wiki) ?? await resolve(relative, wiki);
+              signal.throwIfAborted();
+              return found && loadWorkingImage(found.path, { root: found.root, on: file.on, signal }, cached);
             };
-            pending.set(key, () => {
-              const promise = load();
-              pending.set(key, () => promise);
-              return promise;
-            });
+            pending.set(key, { load, on: file.on });
           }
-          jobs.push(async () => {
-            try {
-              const asset = await pending.get(key)();
-              const url = asset && bindings.imageUrl(asset.path);
-              if (!url) throw Error('Missing image');
-              images.set(key, asset);
-              const picture = document.createElement('img');
-              picture.src = url;
-              picture.alt = label;
-              picture.dataset.asset = key;
-              picture.tabIndex = 0;
-              picture.setAttribute('role', 'button');
-              const size = /^(\d+)(?:x(\d+))?$/.exec(label);
-              if (size) picture.width = Number(size[1]);
-              if (size?.[2]) picture.height = Number(size[2]);
-              node.replaceWith(picture);
-            } catch {
-              incomplete = true;
-              missing(node, label + ' · attachment unavailable');
-            }
-          });
+          const slot = document.createElement('span');
+          slot.dataset.imageSlot = key;
+          slot.dataset.label = label;
+          slot.dataset.loading = 'Loading ' + label + '…';
+          node.replaceWith(slot);
           continue;
         }
         if (!wiki && !isMarkdown(path.split('#')[0])) {
@@ -298,7 +286,8 @@ export default function create(bindings) {
         const heading = [...article.querySelectorAll('h1,h2,h3,h4,h5,h6')].find((h) => h.textContent === target);
         (root.getElementById(target) ?? heading)?.scrollIntoView({ block: 'start' });
       };
-      if (page.section) jump(page.section);
+      if (page.section && page.top == null) jump(page.section);
+      const stopImages = mountImages(page, article, el);
       const click = async (event) => {
         const target = event.target.closest('a, img[data-asset]');
         if (!target) return;
@@ -326,9 +315,17 @@ export default function create(bindings) {
           const token = ++request.current;
           try {
             const { raw, next } = await link.read();
-            const nextPage = await prepareMarkdown(raw, next, null, null, page.softBreaks);
-            if (request.current === token)
-              setPages((stack) => [...stack, { ...nextPage, section: link.section }]);
+            if (request.current !== token) return;
+            const visit = {};
+            let opened = false;
+            await prepareMarkdown(raw, next, null, (model) => {
+              if (!opened && request.current !== token) return false;
+              const entry = { ...model, section: link.section, visit };
+              if (!opened) setPages(stack => [...stack, entry]);
+              else setPages(stack => stack.map(p => p.visit === visit ? { ...entry, top: p.top } : p));
+              opened = true;
+              return true;
+            }, page.softBreaks);
           } catch {
             if (request.current === token) notify({ title: 'Note unavailable', body: target.textContent });
           }
@@ -346,6 +343,7 @@ export default function create(bindings) {
         if (event.key === 'Enter' && event.target.matches('img[data-asset]')) click(event);
       });
       return () => {
+        stopImages();
         page.top = el.scrollTop;
         if (scroll?.element === article) scroll.element = null;
       };

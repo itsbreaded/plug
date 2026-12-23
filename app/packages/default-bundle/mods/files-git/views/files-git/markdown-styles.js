@@ -24,6 +24,10 @@ code:not(pre code) { padding:.14em .32em; border-radius:3px }
 .light .shiki, .light .shiki span { color:var(--shiki-light) }
 hr { border:0; border-top:1px solid var(--plug-border) }
 img { max-width:100%; max-height:620px; object-fit:contain; cursor:zoom-in; vertical-align:middle }
+[data-image-slot]:empty { display:inline-flex; align-items:center; justify-content:center; vertical-align:middle;
+  min-height:5em; width:min(100%, 20em); border-radius:5px; background:color-mix(in srgb,currentColor 6%,transparent) }
+[data-image-slot]:empty::before { content:attr(data-loading); padding:8px; color:var(--plug-dim); font-size:.9em }
+[data-retry]::before { content:attr(data-retry) }
 .katex-display, .diagram { overflow:auto; max-width:100%; margin-block:.7em }
 .diagram { background:var(--plug-surface); border-radius:5px; padding:8px }
 .diagram svg { background:transparent !important }

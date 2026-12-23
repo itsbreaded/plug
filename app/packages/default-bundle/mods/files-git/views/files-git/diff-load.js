@@ -1,3 +1,4 @@
+import { imageTransfer } from './image-queue.js';
 import { fromGit, fromText } from './review-data.js';
 export default function create(plugBindings) {
 const readTextFile = plugBindings.actions.readTextFile;
@@ -85,8 +86,10 @@ const diffLoadMethods = {
       && previous.comparison?.base === request.comparison?.base
       && previous.comparison?.target === request.comparison?.target;
     const preserve = refresh && sameDiff;
+    this.generation?.abort();
     this.request = request;
     this.resultInput = null;
+    this.imageGeneration?.abort();
     this.imageGeneration = null;
     if (!preserve) {
       this.closeFind(cx, false);
@@ -144,10 +147,20 @@ const diffLoadMethods = {
       blocks: [], markers, text: normalized, binary: false, truncated: false, readTruncated: truncated };
   },
 
-  loadImages(request, cx) {
+  loadImages(request, cx, only) {
     const { context } = request;
-    const generation = this.imageGeneration = {};
-    for (const index of [0, 1]) {
+    if (only == null) {
+      this.imageGeneration?.abort();
+      this.imageGeneration = new AbortController();
+    } else {
+      // Retrying one side must leave an in-flight sibling alone.
+      if (request !== this.request || !this.imageGeneration || !this.imagePreviews[only]?.error) return;
+      this.imagePreviews[only] = null;
+      cx.notify();
+    }
+    const generation = this.imageGeneration;
+    const { signal } = generation;
+    for (const index of only == null ? [0, 1] : [only]) {
       const version = previewSide(request, index === 0);
       const previous = this.imagePreviews[index];
       const publish = (preview, task) => {
@@ -166,9 +179,10 @@ const diffLoadMethods = {
       }
       cx.spawn(async task => {
         try {
-          const preview = version.revision === null
-            ? await loadWorkingImage(joinPath(context.root, version.path), context, previous)
-            : await loadRevisionImage(version.path, version.revision, context, previous);
+          const source = { ...context, signal };
+          const preview = await imageTransfer(context.on, () => version.revision === null
+            ? loadWorkingImage(joinPath(context.root, version.path), source, previous)
+            : loadRevisionImage(version.path, version.revision, source, previous), { signal });
           publish(preview, task);
         } catch (error) {
           publish({ error: error.message }, task);
@@ -180,7 +194,8 @@ const diffLoadMethods = {
   load(cx) {
     const request = this.request;
     if (!request) return;
-    const generation = this.generation = {};
+    this.generation?.abort();
+    const generation = this.generation = new AbortController();
     const { context, group, comparison, file } = request;
     const kind = diffImageKind(request);
     if (kind === "image" || (kind === "svg" && this.svgPreview)) {
@@ -191,10 +206,11 @@ const diffLoadMethods = {
     }
     const contextLines = FULL_CONTEXT;
     cx.spawn(async task => {
-      const current = () => this.request === request && this.generation === generation;
+      const current = () => this.request === request && !generation.signal.aborted;
       const unchanged = (...input) => !this.error && this.resultInput?.length === input.length
         && input.every((value, i) => value === this.resultInput[i]);
       try {
+        if (!current()) return;
         let result, input;
         if (file.untracked) {
           const path = joinPath(context.root, file.path);
@@ -204,15 +220,19 @@ const diffLoadMethods = {
         }
         if (file.untracked && (group !== 'changes' || comparison)) {
           const path = joinPath(context.root, file.path);
-          const text = await readTextFile(path, { on: context.on });
+          if (!current()) return;
+          const [text, revision] = await Promise.all([
+            readTextFile(path, { on: context.on }),
+            file.refExists ? context.repo.blob(comparison.base ?? comparison.target, file.path) : "",
+          ]);
           if (text === null) throw new Error("The working file is unavailable");
-          const revision = file.refExists ? await context.repo.blob(comparison.base ?? comparison.target, file.path) : "";
           if (!current() || unchanged(text, revision)) return;
           input = [text, revision];
           result = comparison?.base === null ? fromText(text, revision) : fromText(revision, text);
           if (utf8Length(text) >= READ_LIMIT - 4) result.truncated = true;
         } else if (group === "conflicts") {
           result = await this.loadConflict(context, file);
+          if (!current()) return;
           const versions = await Promise.all([1, 2, 3].map(stage =>
             context.repo.result(["cat-file", "blob", ":" + stage + ":" + file.path])));
           result.versions = Object.fromEntries(versions.map((version, i) =>
@@ -223,7 +243,7 @@ const diffLoadMethods = {
         } else {
           // A whole-file diff on a slow remote share needs longer than the
           // default Git call.
-          const options = { timeout: context.on ? 120000 : 60000 };
+          const options = { timeout: context.on ? 120000 : 60000, signal: context.on ? generation.signal : undefined };
           const raw = group === "unpushed"
             ? (context.snapshot?.upstreamOid ? await context.repo.unpushedPatch(file, context.snapshot.upstreamOid, contextLines, options)
               : (() => { throw new Error("This branch has no upstream to compare against"); })())
@@ -301,6 +321,7 @@ const diffLoadMethods = {
         if (revision === null && !await pathIsContained(path, context.root, context.on)) {
           throw new Error("Refusing to access a path outside the repository");
         }
+        if (this.previewGeneration !== generation || this.request !== request) return;
         const raw = revision === null ? await readTextFile(path, { on: context.on }) : await context.repo.blob(revision, path);
         if (raw === null) { publish(missing); return; }
         if (raw.includes("\0")) { publish({ error: "Binary content" }); return; }

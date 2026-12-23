@@ -218,7 +218,12 @@ class WorkspaceContext {
             } else if (root) {
               if (current.scan === scan) this.watch(current, root);
               repo = new GitRepository(exec, root, current.on);
-              snapshot = await repo.snapshot();
+              snapshot = await repo.snapshot(current.on && !current.snapshot ? async partial => {
+                if (current.scan !== scan) return;
+                Object.assign(current, { root, repo, snapshot: partial, error: null });
+                await this.onRefresh(current, task, false);
+                if (current.scan === scan) task.notify();
+              } : undefined);
             }
           }
         } catch (failure) {

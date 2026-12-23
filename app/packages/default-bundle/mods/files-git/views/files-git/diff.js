@@ -225,6 +225,9 @@ export default function create(plugBindings) {
                       )
                     : null,
                 ),
+                preview?.error && !preview.unavailable
+                  ? button('diff-image-retry-' + i, 'Retry image', palette, (_e, cx) => this.loadImages(request, cx, i))
+                  : null,
                 viewport.render(`git-diff-image-${i}`, preview, palette),
               );
             }),
@@ -241,7 +244,10 @@ export default function create(plugBindings) {
         (_e, cx) => {
           this.closeFind(cx, false);
           this.svgPreview = !this.svgPreview;
-          if (!this.svgPreview) this.imageGeneration = null;
+          if (!this.svgPreview) {
+            this.imageGeneration?.abort();
+            this.imageGeneration = null;
+          }
           this.load(cx);
           cx.notify();
         },
