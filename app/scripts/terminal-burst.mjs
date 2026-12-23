@@ -35,6 +35,22 @@ try {
       }
       samples.push({ drainMs, visibleMs: Math.round(performance.now() - start) });
     }
+    // A timer-free input task must run before a long chain of writes drains.
+    const count = 8192;
+    const chunk = encoder.encode('\\r' + 'background '.repeat(5));
+    let consumed = 0;
+    const write = pane.surface.write.bind(pane.surface);
+    probe.surface = Object.create(pane.surface);
+    probe.surface.write = (...args) => {
+      consumed++;
+      return write(...args);
+    };
+    for (let i = 0; i < count; i++) manager.queueWrite(probe, chunk, true);
+    const atInput = await scheduler.postTask(() => consumed, { priority: 'user-blocking' });
+    await probe.writeQueue;
+    if (!atInput || atInput === count || consumed !== count) {
+      throw Error('Input ran after ' + atInput + ' writes, drained ' + consumed);
+    }
     manager.focus(pane.address);
     return samples;
   })()`);

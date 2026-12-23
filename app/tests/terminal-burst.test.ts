@@ -1,12 +1,66 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { TerminalManager } from '../src/renderer/src/terminal/terminal-manager';
+import { OutputRedraw } from '../src/renderer/terminal/output-scheduling';
 
 vi.mock('../src/renderer/terminal/ghostty-surface', () => ({}));
 vi.mock('../src/renderer/terminal/graphics-cache', () => ({}));
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it('shares one output clock, promotes pending typing and cancels parked frames', () => {
+  vi.useFakeTimers();
+  const paint = vi.fn();
+  const other = vi.fn();
+  const active = new OutputRedraw(paint);
+  const background = new OutputRedraw(other);
+  active.request();
+  active.request();
+  background.request();
+  background.request();
+  expect(paint).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(1);
+  active.input();
+  expect(paint).toHaveBeenCalledTimes(2);
+  vi.advanceTimersByTime(32);
+  expect(other).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(other).toHaveBeenCalledOnce();
+  background.request();
+  background.cancel();
+  expect(vi.getTimerCount()).toBe(0);
+  vi.advanceTimersByTime(166);
+  active.request();
+  active.request();
+  expect(paint).toHaveBeenCalledTimes(4);
+  vi.advanceTimersByTime(1);
+  active.request();
+  active.request();
+  expect(paint).toHaveBeenCalledTimes(5);
+  vi.advanceTimersByTime(33);
+  expect(paint).toHaveBeenCalledTimes(6);
+  expect(other).toHaveBeenCalledOnce();
+});
+
+it('checks attachment identity again when yielding a long output queue', async () => {
+  let now = 1;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  let resume!: () => void;
+  const pause = new Promise<void>(resolve => { resume = resolve; });
+  const yieldTask = vi.fn(() => pause);
+  vi.stubGlobal('scheduler', { yield: yieldTask });
+  const { write, pane, release } = burst();
+  write.mockImplementationOnce(async () => { now += 6; });
+  await vi.waitFor(() => expect(yieldTask).toHaveBeenCalledOnce());
+  expect(write).toHaveBeenCalledOnce();
+  pane.streamMeta = { channel: 4 };
+  resume();
+  release();
+  await pane.writeQueue;
+  expect(write).toHaveBeenCalledOnce();
 });
 
 function burst(address = 't1') {

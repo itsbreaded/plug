@@ -11,6 +11,7 @@ import { PLACEHOLDER_DIACRITICS } from './placeholder-diacritics';
 import { terminalLinkAt, terminalViewportLink } from './terminal-link';
 import { WheelSteps, wheelUnits } from './wheel';
 import { Win32Input } from './win32-input';
+import { OutputRedraw } from './output-scheduling';
 
 const PLACEHOLDER = 0x10eeee;
 const PLACEHOLDER_CHAR = String.fromCodePoint(PLACEHOLDER);
@@ -460,6 +461,8 @@ export class GhosttySurface {
   private mayHavePlaceholders = false;
   private virtualRenderScheduled = false;
   private renderingPaused = false;
+  private writingOutput = false;
+  private outputRedraw?: OutputRedraw;
   private virtualStats: VirtualStats = {
     groups: 0,
     images: 0,
@@ -807,6 +810,16 @@ export class GhosttySurface {
         if (image || row.style.backgroundImage) row.style.backgroundImage = image;
       }
     };
+    // Only pace frames requested by VT output. Keep WTerm's own scheduling
+    // for selection, resizing, scrolling, synchronized output and first paint.
+    const schedule = internal._scheduleRender?.bind(internal);
+    if (schedule) {
+      const redraw = this.outputRedraw = new OutputRedraw(schedule);
+      internal._scheduleRender = () => {
+        if (this.writingOutput && !this.renderingPaused && this.coldState !== 'gated') redraw.request();
+        else schedule();
+      };
+    }
     const readRender = internal._readRender.bind(internal);
     internal._readRender = () => {
       const frame = readRender();
@@ -1539,6 +1552,7 @@ export class GhosttySurface {
       const anchor = this.readingAnchor;
       const detectReplay = anchor && this.core && !this.resizeRestore?.replay
         ? beforePossibleReplay(this.core, anchor, data) : undefined;
+      this.writingOutput = true;
       this.wt!.write(data);
       const replay = anchor === this.readingAnchor && detectReplay?.();
       if (replay && this.readingFromBottom !== null) {
@@ -1546,6 +1560,7 @@ export class GhosttySurface {
         this.resizeRestore.replay = replay;
       }
     } finally {
+      this.writingOutput = false;
       this.clipboardSink = undefined;
     }
     this.scheduleVirtualRender();
@@ -1672,6 +1687,7 @@ export class GhosttySurface {
   /** Keep parsing hidden output, including terminal replies and retained images. */
   setRenderingPaused(paused: boolean): void {
     this.renderingPaused = paused;
+    if (paused) this.outputRedraw?.cancel();
     this.wt?.setRenderingPaused(paused);
     if (!paused) {
       this.scheduleVirtualRender();
@@ -2037,6 +2053,7 @@ export class GhosttySurface {
       for (let i = 0; i < this.wheelCopies; i++) batch.set(bytes, i * bytes.length);
       bytes = batch;
     }
+    if (bytes.length && !meta?.preserveScroll) this.outputRedraw?.input();
     for (const cb of this.humanListeners) {
       try {
         cb(bytes, meta);
@@ -2227,6 +2244,7 @@ export class GhosttySurface {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.outputRedraw?.cancel();
     this.clearResizeAnchor();
     this.initialized = false;
     if (this.firstPaintCheckFrame !== null) cancelAnimationFrame(this.firstPaintCheckFrame);

@@ -1,4 +1,5 @@
 import { terminalPeerId } from '../../../shared/terminal-identity';
+import { OutputBudget } from '../../terminal/output-scheduling';
 import type { CopyRequest } from '../../../shared/automation';
 import type { TerminalOutputEvent, TerminalReadOptions, TerminalSelection, TerminalText, WorldSnapshot } from '@plug/sdk';
 import type { StreamAttachResult, StreamGrid } from '@shared/bridge';
@@ -132,6 +133,8 @@ function asUint8Array(data: Uint8Array | ArrayBuffer | number[] | ArrayLike<numb
   }
   return new Uint8Array(0);
 }
+
+const outputBudget = new OutputBudget();
 
 export class TerminalManager {
   private readonly records = new Map<string, SurfaceRecord>();
@@ -1383,8 +1386,11 @@ export class TerminalManager {
           void this.writeClipboard(text).catch(() => {});
         }
       : undefined;
+    outputBudget.enqueue();
     record.writeQueue = record.writeQueue
       .then(async () => {
+        const resume = outputBudget.beforeWrite();
+        if (resume) await resume;
         if (record.disposed || record.streamMeta !== stream) return;
         if (grid) {
           if (stream.sizeControl) {
@@ -1422,7 +1428,8 @@ export class TerminalManager {
         if (!record.disposed) {
           this.setError(record, `Terminal write failed: ${e instanceof Error ? e.message : String(e)}`);
         }
-      });
+      })
+      .finally(() => outputBudget.finish());
   }
 
   private handleStreamClosed(address: string, channel: number | undefined, reason: unknown): void {
