@@ -1,10 +1,11 @@
-// Windows, after build. Both ends use disposable cores. Pass one-way ms or --jitter.
+// Windows, after build. Pass one-way ms or --jitter. Append --typing for sustained input.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 import { connectSessionPeer } from './session-test-peer.mjs';
 
-const delayMs = process.argv[2] === '--jitter' ? [60, 145, 85, 60, 110] : Number(process.argv[2] ?? 100);
+const delay = process.argv.slice(2).find(arg => arg !== '--typing');
+const delayMs = delay === '--jitter' ? [60, 145, 85, 60, 110] : Number(delay ?? 100);
 const spacing = Array.isArray(delayMs) ? 100 : delayMs;
 assert.ok(Number.isInteger(spacing) && spacing > 0 && spacing <= 500);
 const run = prepareRun({ prefix: 'plug-echo' });
@@ -25,9 +26,20 @@ try {
   const fixture = `
     process.stdin.setRawMode(true);
     let sequence = 0;
+    let typed = 0, spin = 0, ticker;
+    const busy = () => Math.floor((typed - 1) / 40) % 2 === 1;
+    function redraw() {
+      const body = busy() ? ('hello world '.repeat(8) + '\\r\\n').repeat(20) : '';
+      process.stdout.write('\\x1b[?2026h\\x1b[H' + body + '\\x1b[22;1Hworking ' + (++spin) +
+        '\\x1b[24;1Htyped' + typed + 'end\\x1b[?2026l');
+    }
     process.stdin.on('data', bytes => {
       for (const key of bytes.toString()) {
-        if (key === 'x') process.stdout.write('\\rmarker' + (++sequence) + 'end\\r\\n');
+        if (key === 't') {
+          if (++typed === 1) ticker = setInterval(() => { if (busy()) redraw(); }, 110);
+          redraw();
+          if (typed === 160) clearInterval(ticker);
+        } else if (key === 'x') process.stdout.write('\\rmarker' + (++sequence) + 'end\\r\\n');
         else process.stdout.write(('0123456789'.repeat(7) + '\\r').repeat(${JSON.stringify(rows)}[Number(key)]));
       }
     });
@@ -99,10 +111,59 @@ try {
   assert.ok(await cdp.evaluate(`pane().surface === observed && pane().streamMeta.channel !== oldChannel &&
     oldGrid.isConnected && oldRow.isConnected && !oldGrid.closest('[inert]')`));
   await echo('reconnected');
+  if (process.argv.includes('--typing')) await measureTyping(cdp);
   console.log('Screenshots', run.screensDir);
   assert.doesNotMatch(host.getOutput().err, /terminal:credit|credit failed/);
 } finally {
   if (host) await host.close();
   if (core) stopIsolatedCore(run);
   if (other) stopIsolatedCore(peer);
+}
+
+// Several echoes can arrive together and share one DOM update. Account for
+// every key up to the displayed sequence instead of timing only the last one.
+async function measureTyping(cdp) {
+  await cdp.evaluate(`(() => {
+    const { surface, address } = pane();
+    const grid = surface.element.querySelector('.term-grid');
+    const samples = window.typing = [];
+    let keydown, received = 0, visible = 0, tail = '';
+    window.addEventListener('keydown', e => { if (e.key === 't') keydown = e.timeStamp; }, true);
+    surface.onHumanInput(bytes => {
+      if (bytes[0] === 116) samples.push({ keydown, sent: performance.now() });
+    });
+    const decoder = new TextDecoder();
+    window.plug.onStreamData(event => {
+      if (event.address !== address) return;
+      const now = performance.now();
+      const text = tail + decoder.decode(event.data);
+      for (const match of text.matchAll(/typed([0-9]+)end/g)) {
+        while (received < Number(match[1])) samples[received++].received = now;
+      }
+      tail = text.slice(-12);
+    });
+    new MutationObserver(() => {
+      const match = grid.textContent.match(/typed([0-9]+)end/);
+      const now = performance.now();
+      if (match) while (visible < Number(match[1])) samples[visible++].visible = now;
+    }).observe(grid, { childList: true, subtree: true, characterData: true });
+  })()`);
+  for (let i = 0; i < 160; i++) {
+    await cdp.key('t', 'KeyT', 84);
+    await sleep(55);
+  }
+  await cdp.waitFor('typing.length === 160 && typing.every(s => s.visible && s.received)');
+  const samples = await cdp.evaluate('typing');
+  for (const mode of ['quiet', 'redrawing']) {
+    const rows = samples.filter((_, i) => (Math.floor(i / 40) % 2 === 0) === (mode === 'quiet'));
+    const stats = (start, end) => {
+      const ms = rows.map(row => row[end] - row[start]).sort((a, b) => a - b);
+      assert.ok(ms.every(Number.isFinite));
+      return [0.5, 0.95, 1].map(p => Math.round(ms[Math.ceil(ms.length * p) - 1]));
+    };
+    console.log(mode, 'ms [median, p95, max]', {
+      input: stats('keydown', 'sent'), echo: stats('sent', 'received'),
+      render: stats('received', 'visible'), total: stats('keydown', 'visible'),
+    });
+  }
 }
