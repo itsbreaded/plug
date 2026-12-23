@@ -438,12 +438,16 @@ export class TerminalManager {
         }
         record.container = container;
         container.appendChild(record.surface.element);
+        record.surface.setRenderingPaused(false);
         record.surface.measureFont();
         const restore = record.scrollRestore;
         // Reparenting can reset scrollTop to zero. Restore a painted grid
         // before the first frame, then let normal resize anchoring own the fit.
         if (record.receivedPaint && !record.awaitingFirstPaint && restore && record.surface.element.clientHeight &&
             restore.inputSeq === record.surface.getScrollInputSeq()) {
+          // Consume WTerm's pending history eviction before resolving the tracked
+          // row. Otherwise its next paint subtracts those discarded rows again.
+          if ('anchor' in restore) record.surface.paintRemount();
           this.applyScrollRestore(record, restore);
           record.surface.paintRemount();
         }
@@ -481,6 +485,7 @@ export class TerminalManager {
     record.mountGeneration += 1;
     record.fittedMountGeneration = -1;
     record.container = null;
+    record.surface.setRenderingPaused(true);
     record.onError = null;
     record.resizeObserver?.disconnect();
     record.resizeObserver = null;
@@ -809,6 +814,7 @@ export class TerminalManager {
       const roughRows = Math.max(5, Math.min(120, Math.floor((rect.height || 520) / 17)));
       await surface.init({ cols: roughCols, rows: roughRows });
       if (record.disposed) return;
+      if (!record.container) surface.setRenderingPaused(true);
       if (!record.graphicsRestored && record.identity) {
         const stored = await loadTerminalGraphics(record.identity).catch(() => null);
         if (record.disposed) return;

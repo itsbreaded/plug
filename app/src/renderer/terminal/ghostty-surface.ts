@@ -459,6 +459,7 @@ export class GhosttySurface {
   // history and replay, even when placement metadata was omitted.
   private mayHavePlaceholders = false;
   private virtualRenderScheduled = false;
+  private renderingPaused = false;
   private virtualStats: VirtualStats = {
     groups: 0,
     images: 0,
@@ -573,7 +574,7 @@ export class GhosttySurface {
   }
 
   private checkColdFirstPaint(): void {
-    if (this.coldState !== 'gated' || this.disposed) return;
+    if (this.coldState !== 'gated' || this.disposed || this.renderingPaused) return;
     if (!this.wt || !this.core) {
       this.revealColdFirstPaint();
       return;
@@ -1203,10 +1204,11 @@ export class GhosttySurface {
   }
 
   private scheduleVirtualRender(): void {
-    if (!this.mayHavePlaceholders || this.virtualRenderScheduled) return;
+    if (!this.mayHavePlaceholders || this.virtualRenderScheduled || this.renderingPaused) return;
     this.virtualRenderScheduled = true;
     requestAnimationFrame(() => {
       this.virtualRenderScheduled = false;
+      if (this.renderingPaused) return;
       try {
         this.renderVirtualPlaceholders();
       } catch (e) {
@@ -1665,6 +1667,16 @@ export class GhosttySurface {
   /** Count of user viewport gestures; stale restores must not override a newer one. */
   getScrollInputSeq(): number {
     return this.scrollInputSeq;
+  }
+
+  /** Keep parsing hidden output, including terminal replies and retained images. */
+  setRenderingPaused(paused: boolean): void {
+    this.renderingPaused = paused;
+    this.wt?.setRenderingPaused(paused);
+    if (!paused) {
+      this.scheduleVirtualRender();
+      this.scheduleFirstPaintCheck();
+    }
   }
 
   /** Commit virtualized rows at the restored position before the pane appears. */

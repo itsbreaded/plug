@@ -839,11 +839,15 @@ async function checkViewportFocus(cdp) {
   const evictBefore = await snapshotOf(address);
   await action('tab.prev');
   await cdp.waitFor(`${ctx}.address !== ${addr}`, { label: 'fixture hidden before eviction' });
+  const hiddenGrid = `window.__plug.kernel.manager.records.get(${addr}).surface.element.querySelector('.term-grid')`;
+  const beforeHiddenOutput = await cdp.evaluate(`${hiddenGrid}.textContent`);
   await send(address, 'e');
   await cdp.waitFor(`(${surface}?.state?.joinedText || '').includes('EVICT_END')`, {
     timeoutMs: 20000,
     label: 'eviction output',
   });
+  await cdp.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+  check('hiddenGridSkipsRendering', beforeHiddenOutput === await cdp.evaluate(`${hiddenGrid}.textContent`));
   await action('tab.next');
   await active(address);
   await sleep(250);
@@ -857,6 +861,7 @@ async function checkViewportFocus(cdp) {
   await waitText('IN 6a');
   await sleep(120);
   const afterEvictionTyping = await snapshotOf(address);
+  await cdp.waitFor(`${hiddenGrid}.textContent.includes('IN 6a')`, { label: 'remounted grid paints typing' });
   check('followingTerminalShowsNewestAfterEviction', afterEvictionTyping.atBottom, afterEvictionTyping);
 
   // A full-screen TUI clears screen and scrollback on /new. After the pane reflowed,
