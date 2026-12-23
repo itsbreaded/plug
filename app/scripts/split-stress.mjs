@@ -221,10 +221,18 @@ try {
     if (!(report.cycles%10)) console.log('cycles',report.cycles);
   }
   await until('sp.active().fitSettleTimer===null && sp.active().scrollRestore===null','settled after cycles');
-  report.domAfter = await counts();
-  check(report.domAfter.documents===report.domBefore.documents &&
-    report.domAfter.jsEventListeners<=report.domBefore.jsEventListeners+4 &&
-    report.domAfter.nodes<report.domBefore.nodes*2, 'bounded DOM and listeners', report.domAfter);
+  const bounded = sample => sample.documents===report.domBefore.documents &&
+    sample.jsEventListeners<=report.domBefore.jsEventListeners+4 &&
+    sample.nodes<report.domBefore.nodes*2;
+  // Detached controls can outlive the final layout frame by several hundred ms.
+  // Keep the immediate sample for diagnostics and bound the cleanup wait.
+  report.domAtClose = report.domAfter = await counts();
+  const deadline = performance.now() + 1000;
+  while (!bounded(report.domAfter) && performance.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    report.domAfter = await counts();
+  }
+  check(bounded(report.domAfter), 'bounded DOM and listeners', report.domAfter);
   report.after = await resources();
   check(JSON.stringify(report.before)===JSON.stringify(report.after),'resource bounds',[report.before,report.after]);
   const focus = id => ev(`sp.k.focusPane(sp.ctx().spaceEntry.key,sp.ctx().tabEntry.tab.id,${JSON.stringify(id)})`);
