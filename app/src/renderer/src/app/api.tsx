@@ -95,7 +95,7 @@ export function createLayoutApi(kernel: Kernel): LayoutApi {
     previewNotificationSound(name) {
       if (name === 'Silent') return Promise.resolve();
       const tone = notificationTone(name);
-      return tone ? playTone(tone) : kernel.bridge.previewSystemSound();
+      return tone ? playTone(tone, 'preview') : kernel.bridge.previewSystemSound();
     },
     async assetUrl(url, signal) {
       const base = kernel.getState().mods.moduleBaseUrl;

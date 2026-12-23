@@ -642,7 +642,7 @@ export class Kernel {
         this.bridge.onAppUpdate((appUpdate) => this.patch({ appUpdate })),
         this.bridge.onNotificationSound((name) => {
           const tone = notificationTone(name);
-          if (tone) void playTone(tone).catch(error => console.warn('Notification audio failed', error));
+          if (tone) void playTone(tone, 'alert').catch(error => console.warn('Notification audio failed', error));
         }),
         this.bridge.onNote(({ note, desktop, viewing }) => {
           const prefs = this.state.settings.notifications;

@@ -39,7 +39,10 @@ function observe(log) {
 }
 writeFileSync(entry, '(' + observe + ')(' + JSON.stringify(log) +
   ');require(' + JSON.stringify(join(appDir, 'out/main/index.js')) + ');');
-writeFileSync(join(run.appHome, 'settings.json'), JSON.stringify({ sounds: { enabled: false } }));
+writeFileSync(join(run.appHome, 'settings.json'), JSON.stringify({
+  sounds: { enabled: true },
+  notifications: { respectDnd: false, suppressFullscreen: false },
+}));
 const plugin = join(run.appHome, 'mods', 'review');
 mkdirSync(plugin, { recursive: true });
 writeFileSync(join(plugin, 'mod.json'), JSON.stringify({ id: 'review' }));
@@ -68,6 +71,19 @@ try {
     ${stale ? ',terminalCreatedMs:0' : ''} })`);
   console.log(run.runDir);
   await wait('!!window.review');
+  // launchApp mutes the device. Observe actual Web Audio completion while
+  // minimized, including two alerts sent without waiting for the first tone.
+  await ev(`window.audio = { started: 0, ended: 0, open: 0 };
+    window.AudioContext = class extends AudioContext {
+      constructor() { super(); audio.open++; }
+      createOscillator() {
+        const note = super.createOscillator();
+        audio.started++;
+        note.addEventListener('ended', () => audio.ended++);
+        return note;
+      }
+      async close() { await super.close(); audio.open--; }
+    }; true`);
   await ev(`window.k=__plug.kernel; window.api=k.getApi(); window.active=()=>k.getActiveContext().address;
     api.spaceNew({name:'Destination'})`);
   await wait('!!active()');
@@ -80,6 +96,7 @@ try {
   await wait("!!document.querySelector('.plug-toast-close')");
   await ev("document.querySelector('.plug-toast-close').click()");
   assert(!events().some(e=>e[0]==='show'));
+  assert.equal(await ev('audio.started'), 0);
   await ev('plug.windowMinimize()');
   await waitEvent('minimize', 1);
   await send('Stale', true);
@@ -107,6 +124,8 @@ try {
   await send('Same pane');
   await ev("review.send({event:'done',title:'Still open'})");
   await wait("child.innerHeight >= 116");
+  await wait('audio.started===10 && audio.open===0');
+  assert.equal(await ev('audio.ended'), 10, 'each of five desktop chimes must finish both notes');
   await ev("card('.plug-toast-action').click()");
   await wait('active()===first && document.hasFocus()');
   await waitEvent('closed', 2);
@@ -150,6 +169,7 @@ try {
   await waitEvent('minimize', 2);
   await send('Suppressed');
   await sleep(250);
+  assert.equal(await ev('audio.started'), 10);
   assert.equal(events().filter(e=>e[0]==='show').length,3);
   await ev(`document.querySelector('[aria-label$="Ready on desktop"]').click()`);
   await wait("pref('events')['plugin:review:done']?.desktop===true");
@@ -160,6 +180,7 @@ try {
   assert.equal(custom.y,preview.y);
   await wait('!k.getState().toasts.length');
   await waitEvent('closed', 4);
+  assert.deepEqual(await ev('audio'), { started: 12, ended: 12, open: 0 });
   await sleep(400);
   assert.equal(events().filter(e=>e[0]==='show').length,4);
   assert(!events().some(e=>e[0]==='stole-focus'));

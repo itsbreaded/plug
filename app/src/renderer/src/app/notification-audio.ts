@@ -1,21 +1,29 @@
 import { tones, type Tone } from '../../../shared/notification-sounds';
 
-let active: AudioContext | undefined;
+interface Playback {
+  audio: AudioContext;
+  until: number;
+}
+type Source = 'alert' | 'preview';
+const active: Partial<Record<Source, Playback>> = {};
 
-// Use the same short envelope for previews and delivered alerts. Retire the
-// preceding context so repeated previews cannot stack up or leave audio open.
-export async function playTone(name: Tone): Promise<void> {
-  if (active) void active.close();
-  const audio = new AudioContext();
-  active = audio;
+// Schedule adjacent alerts on the audio clock. Renderer timers can be throttled
+// while minimized. Only a Settings preview can replace a previous preview.
+export async function playTone(name: Tone, source: Source): Promise<void> {
+  if (source === 'preview' && active.preview) {
+    void active.preview.audio.close();
+    delete active.preview;
+  }
+  const playback = active[source] ??= { audio: new AudioContext(), until: 0 };
+  const { audio } = playback;
   const finish = () => {
-    if (active !== audio) return;
-    active = undefined;
+    if (active[source] !== playback) return;
+    delete active[source];
     void audio.close();
   };
   try {
     const { notes, interval, decay } = tones[name];
-    const start = audio.currentTime + 0.01;
+    const start = Math.max(audio.currentTime, playback.until) + 0.01;
     notes.forEach((frequency, index) => {
       const at = start + index * interval;
       const end = at + decay;
@@ -26,7 +34,12 @@ export async function playTone(name: Tone): Promise<void> {
       gain.gain.linearRampToValueAtTime(name === 'Fade' ? 0.07 : 0.12, at + 0.008);
       gain.gain.exponentialRampToValueAtTime(0.0001, end);
       oscillator.connect(gain).connect(audio.destination);
-      if (index === notes.length - 1) oscillator.onended = finish;
+      if (index === notes.length - 1) {
+        playback.until = end;
+        oscillator.onended = () => {
+          if (playback.until === end) finish();
+        };
+      }
       oscillator.start(at);
       oscillator.stop(end);
     });
