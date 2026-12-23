@@ -853,7 +853,7 @@ export class Kernel {
         viewChanged = true;
       }
     }
-    this.manager.updateWorld(snapshot);
+    this.manager.updateWorld(snapshot, this.missingPeerSelection?.filtered ? selectedMachine : null);
     if (viewChanged) {
       this.state = { ...this.state, world: snapshot, view };
       this.emit();

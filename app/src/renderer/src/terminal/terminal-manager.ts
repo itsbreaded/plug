@@ -71,6 +71,7 @@ interface PendingChunk {
 
 interface SurfaceRecord {
   address: string;
+  suspended?: boolean;
   identity?: string;
   surface: GhosttySurface;
   initialized: boolean;
@@ -151,6 +152,7 @@ export class TerminalManager {
   private readonly liveAddresses = new Set<string>();
   private readonly allAddresses = new Set<string>();
   private readonly terminalIdentities = new Map<string, string>();
+  private peerKeys = new Map<string, string>();
   private readonly listeners = new Set<() => void>();
   private readonly pendingReplacement = new Map<
     string,
@@ -283,7 +285,11 @@ export class TerminalManager {
     }
   }
 
-  updateWorld(snapshot: WorldSnapshot): void {
+  isSuspended(address: string): boolean {
+    return this.records.get(address)?.suspended === true;
+  }
+
+  updateWorld(snapshot: WorldSnapshot, incompletePeer?: string | null): void {
     const wasConnected = this.connected;
     this.connected = snapshot.connected;
     this.liveAddresses.clear();
@@ -299,7 +305,37 @@ export class TerminalManager {
       }
       if (terminal.state !== 'finished') this.liveAddresses.add(terminal.address);
     }
+    // Only retain a display for a known peer still registered with the same core.
+    // A removed machine, changed identity or authoritative close retires it.
+    const peers = new Map<string, string>();
+    const unavailable = new Set<string>();
+    for (const machine of snapshot.machines) {
+      const raw = machine.raw;
+      if (!snapshot.coreId || !raw || typeof raw !== 'object' || !('id' in raw) ||
+          typeof raw.id !== 'string' || !raw.id) continue;
+      const key = JSON.stringify([snapshot.coreId, raw.id]);
+      const incomplete = machine.name === incompletePeer ||
+        snapshot.docs.some(doc => doc.machine === machine.name && doc.error);
+      if ((!machine.connected || incomplete) && this.peerKeys.get(machine.name) === key) {
+        unavailable.add(machine.name);
+      }
+      if (machine.connected || unavailable.has(machine.name)) peers.set(machine.name, key);
+    }
+    this.peerKeys = peers;
     for (const [address, record] of [...this.records]) {
+      const resumed = record.suspended;
+      const slash = address.indexOf('/');
+      record.suspended = !this.allAddresses.has(address) && slash > 0 && unavailable.has(address.slice(0, slash));
+      if (record.suspended) {
+        if (!resumed) {
+          this.blur(address);
+          if (record.retryTimer !== null) window.clearTimeout(record.retryTimer);
+          record.retryTimer = null;
+          record.retries = 0;
+          record.pending = [];
+        }
+        continue;
+      }
       const identity = this.terminalIdentities.get(address);
       const replaced = identity && record.identity && identity !== record.identity;
       if (replaced || (!this.allAddresses.has(address) && record.initialized)) {
@@ -324,7 +360,7 @@ export class TerminalManager {
         this.liveAddresses.has(address) &&
         (snapshot.connected || record.retries > 0)
       ) {
-        if (snapshot.connected && (!wasConnected || record.retries > 0)) {
+        if (snapshot.connected && (resumed || !wasConnected || record.retries > 0)) {
           this.attachStream(record);
         }
       }
@@ -509,6 +545,7 @@ export class TerminalManager {
     const { surface, address } = record;
     record.cleanup.push(
       surface.onHumanInput((bytes, meta) => {
+        if (record.suspended) return;
         if (!meta?.preserveScroll) {
           this.cancelAutoCopy(record);
           record.surface.clearSelection();
@@ -1077,7 +1114,7 @@ export class TerminalManager {
   }
 
   private async attachStream(record: SurfaceRecord): Promise<void> {
-    if (record.attachInFlight || record.attached || record.disposed || !record.initialized) return;
+    if (record.suspended || record.attachInFlight || record.attached || record.disposed || !record.initialized) return;
     const address = record.address;
     if (this.allAddresses.has(address) && !this.liveAddresses.has(address)) return;
     record.attachInFlight = true;
@@ -1097,6 +1134,7 @@ export class TerminalManager {
         history,
       });
       record.attachInFlight = false;
+      if (record.suspended) return;
       if (meta === null) {
         record.retries = 0;
         if (!record.disposed && record.error) this.setError(record, null);
@@ -1168,7 +1206,7 @@ export class TerminalManager {
       this.notify();
     } catch (e) {
       record.attachInFlight = false;
-      if (record.disposed) return;
+      if (record.disposed || record.suspended) return;
       const message = e instanceof Error ? e.message : String(e);
       if (record.retries < 3 && this.liveAddresses.has(address)) {
         record.retries += 1;
@@ -1411,7 +1449,7 @@ export class TerminalManager {
 
   focus(address: string): void {
     const record = this.records.get(address);
-    if (!record || record.disposed || this.hasActiveGesture()) return;
+    if (!record || record.disposed || record.suspended || this.hasActiveGesture()) return;
     this.focusOwner = address;
     this.releaseOtherStreamFocus(address);
     if (!record.container?.isConnected) return;

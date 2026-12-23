@@ -2,6 +2,10 @@
 
 ## Remote terminal traffic
 
+2026-12-23. Herdr TUI `fc0f99a5`, `src/client/shell_runtime.rs::handle_endpoint_disconnect` and `src/client/shell/endpoints.rs::mark_endpoint_disconnected` mark a machine as reconnecting and cancel pending requests and scroll work without clearing the displayed pane surfaces. The endpoint supervisor owns retries. This is TUI source evidence. The supplied desktop snapshot contains layouts and mods, without the native reconnect implementation.
+
+In Plug with two isolated hc 0.1.23 cores, cutting the relay left the machine listed as `unreachable` with its ID intact. Its terminals disappeared from the list and Plug stopped reading that peer's document. At `58df07a` the active surface was destroyed and the sidebar Space removed. [Remote session continuity](../README.md#remote-session-continuity) covers the replacement behavior.
+
 2026-12-23. Installed `hc --version`, `hc --help` and `hc schema` (0.1.23) expose only `doc.get` and `doc.set` for documents. A read takes a name and optional target machine, with no conditional version parameter. At tag v0.1.23, `crates/herdr-core/src/wire.rs` starts each viewer with 256 KiB and adds credit received. `remote/viewers.rs` forwards credit over the remote line and can reattach the far side of an existing viewer. See the [Plug measurements](../README.md#terminal-output-credit).
 
 ## Scheduler integration

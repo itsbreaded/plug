@@ -234,7 +234,14 @@ try {
       host = await launchApp(run, { entry, windowState });
       await initialize();
     }
-    await wait("ctx()?.address && active()?.element.textContent.includes('file:///tmp/test')", phase);
+    // Retained text can predate the new channel. Wait for replay to be
+    // consumed before testing links at the displayed cell coordinates.
+    await wait(`(() => {
+      const record = k.manager.records.get(ctx()?.address);
+      return record?.attached && record.paintedStream === record.streamMeta &&
+        active()?.element.textContent.includes('file:///tmp/test');
+    })()`, phase);
+    await ev('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
     const frame = readFileSync(wire).subarray(offset);
     assert.ok(frame.includes('Docs'), phase + ' replayed label');
     const hasTarget = frame.includes(label);

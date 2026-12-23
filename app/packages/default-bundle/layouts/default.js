@@ -56,6 +56,8 @@ ${sidebarCss}
 .plug-tab-add:hover { background:var(--plug-hover); color:var(--plug-foreground); }
 .plug-tab-strip, .plug-tools { display:flex; min-width:0; }
 .plug-tab-strip { overflow:hidden; }
+.plug-reconnecting { align-self:center; color:var(--plug-muted); font-size:12px; white-space:nowrap; }
+.plug-space[inert], .plug-tab-strip[inert] { opacity:.7; }
 .plug-tab-strip > .plug-tabs { flex:1 1 auto; }
 .plug-tab-strip .plug-tab-add { flex:none; width:30px; }
 .plug-tools { align-items:center; flex:none; gap:4px; }
@@ -2046,12 +2048,19 @@ export default function createLayout(api) {
     </button>`;
   }
 
-  function Sidebar({ searchButton, collapsed, active, appUpdate, onNewSpace, onRenameSpace, openHelper, shownHelper }) {
+  function Sidebar({ searchButton, collapsed, active, retained, appUpdate, onNewSpace, onRenameSpace, openHelper, shownHelper }) {
     const world = api.useWorld();
     const paletteOpen = api.useOverlay() === 'palette';
     const showMenu = React.useContext(PluginMenu);
     const activity = React.useContext(AgentActivity);
     const spaces = H.listSpaces(world);
+    const unavailableKeys = new Set();
+    for (const peer of retained.values()) {
+      for (const entry of peer.spaces) {
+        unavailableKeys.add(entry.key);
+        if (!spaces.some(space => space.key === entry.key)) spaces.push(entry);
+      }
+    }
     const selectedKey = api.useView().activeSpace;
     const view = React.useSyncExternalStore(subscribeView, () => agentView);
     const panelsRef = useRef(null);
@@ -2365,12 +2374,14 @@ export default function createLayout(api) {
                   event.stopPropagation();
                 }}
               >${machineSpaces.map((entry) => {
-                  const isActive = active.spaceEntry?.key === entry.key;
+                  const isActive = (active.spaceEntry?.key ?? selectedKey) === entry.key;
+                  const unavailable = unavailableKeys.has(entry.key);
                   const agentCountForSpace = countsBySpace.get(entry.key) || 0;
                   const working = workingBySpace.has(entry.key);
                   return html`<div
                     key=${entry.key}
                     className=${`plug-space ${isActive ? 'active' : ''}`}
+                    inert=${unavailable}
                     data-space-key=${entry.key}
                     data-space-id=${entry.space.id}
                     data-drop-position=${spaceDrop?.key === entry.key ? spaceDrop.position : undefined}
@@ -2396,7 +2407,7 @@ export default function createLayout(api) {
                     </span>
                     <span className="plug-space-inline" onPointerDown=${stopRowEvent}
                       onClick=${stopRowEvent} onDoubleClick=${stopRowEvent} onContextMenu=${stopRowEvent}>
-                      ${api.renderPluginPanels('space.inline', {
+                      ${!unavailable && api.renderPluginPanels('space.inline', {
                         placementId: entry.key, spaceKey: entry.key, machine: entry.machine,
                         space: entry.space, spaceLabel: spaceTitle(entry.space), active: isActive, badge: spaceBadge,
                         terminals: world.connected && machine.connected ? H.listTabs(entry)
@@ -2679,7 +2690,7 @@ export default function createLayout(api) {
     </aside>`;
   }
 
-  function TabBar({ active, onRenameTab, selectedPlugin, revealTab }) {
+  function TabBar({ active, onRenameTab, selectedPlugin, revealTab, reconnecting }) {
     const world = api.useWorld();
     const activity = React.useContext(AgentActivity);
     const { spaceEntry, tabEntry } = active;
@@ -2703,7 +2714,7 @@ export default function createLayout(api) {
       return () => observer.disconnect();
     }, [tabs.length, spaceEntry?.key, tabEntry?.tab.id, selectedPlugin?.contributionId]);
     const showMenu = React.useContext(PluginMenu);
-    return html`<div className="plug-tab-strip"><div className="plug-tabs" role="tablist" ref=${tabListRef} onWheel=${e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
+    return html`<div className="plug-tab-strip" inert=${reconnecting}><div className="plug-tabs" role="tablist" ref=${tabListRef} onWheel=${e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
       ${tabs.map((tab, idx) => {
         const isActive = !selectedPlugin && tab.tab.id === tabEntry?.tab.id;
         const panes = H.listPanes(tab.tab.root);
@@ -4322,6 +4333,38 @@ export default function createLayout(api) {
     </div>`;
   }
 
+  // Presentation only. Commands and plugins continue to use the live world.
+  // A successful document read, machine removal or peer replacement supersedes it.
+  function useRetainedPeers(world, active, selectedKey) {
+    const previous = useRef(new Map());
+    const next = new Map();
+    const retained = new Map();
+    for (const machine of world.machines) {
+      if (!world.coreId || !machine.raw?.id) continue;
+      const key = JSON.stringify([world.coreId, machine.name, machine.raw.id]);
+      const doc = world.docs.find(d => d.machine === machine.name);
+      const last = previous.current.get(key);
+      if (machine.connected && doc && !doc.error) {
+        const spaces = H.listSpaces({ docs: [doc] });
+        const prior = last?.active?.spaceEntry;
+        // Core can report the peer up one poll before its terminals arrive.
+        // Follow the kernel's selection grace only for a filtered binding.
+        if (!active.spaceEntry && prior && prior.key === selectedKey &&
+            (doc.omittedSpaces?.includes(prior.space.id) || spaces.some(s => s.key === selectedKey && s.space.omitted?.length))) {
+          retained.set(machine.name, { spaces: [prior], active: last.active });
+          next.set(key, { spaces: [prior, ...spaces.filter(s => s.key !== selectedKey)], active: last.active });
+        } else {
+          next.set(key, { spaces, active: active.machine === machine.name ? active : null });
+        }
+      } else if (last) {
+        next.set(key, last);
+        retained.set(machine.name, last);
+      }
+    }
+    React.useLayoutEffect(() => { previous.current = next; });
+    return retained;
+  }
+
   function DefaultLayout() {
     useEffect(() => () => agentView?.signal?.removeEventListener('abort', clearView), []);
     const world = api.useWorld();
@@ -4367,6 +4410,10 @@ export default function createLayout(api) {
       return playFocus(shell.current?.querySelector('.plug-workspace'), focusEffect(settings.paneFocusAnimation));
     }, [paneFocusRequest, settings.paneFocusAnimation, settings.animatePaneClicks, markAgentSeen]);
     const active = api.getActiveContext();
+    const retainedPeers = useRetainedPeers(world, active, view.activeSpace);
+    const last = retainedPeers.get(view.activeSpace?.split('/')[0])?.active;
+    const reconnecting = !active.spaceEntry && !!last?.tabEntry && last.spaceEntry.key === view.activeSpace;
+    const displayed = reconnecting ? last : active;
     const [renameTarget, setRenameTarget] = useState(null);
     const [selectedView, setSelectedView] = useSavedState('plug.workspace.pluginTab', null);
     const [menu, setMenu] = useState(null);
@@ -4670,7 +4717,6 @@ export default function createLayout(api) {
       void api.spaceNew({ machine, inherit: true }).catch((error) =>
         api.notify({ title: 'Could not create Space', body: String(error), tone: 'error' }));
     };
-    const activeTab = active.tabEntry;
     const activeSpace = active.spaceEntry;
     const unavailable = world.connected && view.activeSpace && !activeSpace;
     return html`<${HelperPlacement.Provider} value=${placementControls}><${AgentActivity.Provider} value=${activity}><${PluginMenu.Provider} value=${showMenu}><div className="plug-shell" ref=${shell}
@@ -4693,15 +4739,17 @@ export default function createLayout(api) {
           openHelper=${openHelper} shownHelper=${helper?.address}
           appUpdate=${appUpdate}
           collapsed=${showRail}
+          retained=${retainedPeers}
           active=${active}
           onNewSpace=${openNewSpace}
           onRenameSpace=${openRenameSpace}
         />`} />
       <div className="plug-work">
         <div className="plug-topbar">
-          <${TabBar} active=${active} onRenameTab=${openRenameTab}
+          <${TabBar} active=${displayed} reconnecting=${reconnecting} onRenameTab=${openRenameTab}
             selectedPlugin=${selectedPlugin}
             revealTab=${() => { setSelectedView(null); if (expanded || narrow) closeDock(); }} />
+          ${reconnecting && html`<span role="status" className="plug-reconnecting">Reconnecting to ${last.machine}…</span>`}
           <div className="plug-topbar-drag plug-window-drag" aria-hidden="true" />
           <${WorkspaceTools} detached=${detached} views=${[...tools.filter(view => !searchTools.includes(view)), ...pluginTabs]} selected=${dock || selectedPlugin}
             open=${openTool} />
@@ -4709,10 +4757,10 @@ export default function createLayout(api) {
         </div>
         <div className="plug-work-body">
           <div className="plug-work-row" ref=${workRow}><div className="plug-work-content" inert=${!!dock && (expanded || narrow)}>
-          <div className="plug-terminal-workspace" inert=${!!selectedPlugin}
+          <div className="plug-terminal-workspace" inert=${!!selectedPlugin || reconnecting}
             style=${selectedPlugin ? { visibility: 'hidden' } : undefined}>
-          ${activeTab
-            ? html`<${Workspace} active=${active} />`
+          ${displayed.tabEntry
+            ? html`<${Workspace} active=${displayed} />`
             : unavailable
             ? html`<div className="plug-empty-state">
                 <h2>Space unavailable</h2>

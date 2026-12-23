@@ -44,7 +44,8 @@ export function TerminalPane({ address, active = false, transient = false, autoF
   const terminal = state.world.terminals.find((t) => t.address === address);
   const background = useContext(SharedBackdrop) ? undefined : resolveBackground(state);
   const finished = terminal?.state === 'finished';
-  const missing = state.world.connected && !terminal;
+  const suspended = manager.isSuspended(address);
+  const missing = state.world.connected && !terminal && !suspended;
 
   return (
     <div
@@ -54,8 +55,8 @@ export function TerminalPane({ address, active = false, transient = false, autoF
       data-active={active ? 'true' : 'false'}
     >
       {background && <TerminalBackdrop value={background} />}
-      <div className="plug-terminal-host" ref={hostRef} />
-      {error ? renderStatus?.({ kind: 'error', message: error }) ?? (
+      <div className="plug-terminal-host" ref={hostRef} inert={suspended} />
+      {error && !suspended ? renderStatus?.({ kind: 'error', message: error }) ?? (
         <div className="plug-terminal-overlay plug-terminal-error" role="alert">
           <strong>Terminal error</strong>
           <span>{error}</span>

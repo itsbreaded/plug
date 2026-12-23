@@ -1,5 +1,6 @@
 // Windows, after build. Both ends use disposable cores. Pass one-way ms or --jitter.
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 import { connectSessionPeer } from './session-test-peer.mjs';
 
@@ -75,14 +76,30 @@ try {
     await echo(count * 71 + ' bytes');
     assert.ok(await cdp.evaluate('received') - before >= count * 71, 'missing burst output');
   }
+  await cdp.evaluate(`window.oldGrid = observed.element.querySelector('.term-grid');
+    window.oldRow = document.querySelector('[data-space-key="' + CSS.escape(k.getActiveContext().spaceEntry.key) + '"]');
+    window.oldChannel = pane().streamMeta.channel; true`);
   link.disconnect();
   await wait('!(' + connected + ')');
+  await wait("!!document.querySelector('.plug-reconnecting') && !!oldGrid.closest('[inert]')");
+  assert.equal(await cdp.evaluate('k.getActiveAddress()'), null);
+  await cdp.key('x', 'KeyX', 88);
+  for (const width of [1280, 680]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: false });
+    await sleep(350);
+    assert.ok(await cdp.evaluate(`oldGrid.isConnected && oldGrid.clientWidth > 0 &&
+      oldGrid.textContent.includes('marker${sequence}end') && oldRow.isConnected && !!oldRow.closest('[inert]') &&
+      !document.querySelector('.plug-terminal-overlay') && timings.length === ${sequence}`));
+    await cdp.screenshot(join(run.screensDir, 'reconnecting-' + width + '.png'));
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
   link.reconnect();
   await wait(connected);
   await wait(`pane()?.attached && pane().container?.isConnected && pane().surface.element.textContent.includes('marker${sequence}end')`);
-  console.log('replaced surface', await cdp.evaluate('pane().surface !== observed'));
-  await observe();
+  assert.ok(await cdp.evaluate(`pane().surface === observed && pane().streamMeta.channel !== oldChannel &&
+    oldGrid.isConnected && oldRow.isConnected && !oldGrid.closest('[inert]')`));
   await echo('reconnected');
+  console.log('Screenshots', run.screensDir);
   assert.doesNotMatch(host.getOutput().err, /terminal:credit|credit failed/);
 } finally {
   if (host) await host.close();
