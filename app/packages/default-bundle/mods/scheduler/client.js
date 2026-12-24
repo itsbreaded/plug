@@ -86,10 +86,15 @@ export function runReason(reason) {
   return reason;
 }
 
-export function actionText(a) {
+export const legacyHarnesses = {
+  codex:{label:'Codex', interactive:true},
+  claude:{label:'Claude Code', interactive:true, toolOptions:true},
+};
+
+export function actionText(a, programs = legacyHarnesses) {
   if (!a) return '';
   if (a.type !== 'harness') return [a.program || a.interpreter,a.file,...(a.args || [])].filter(Boolean).join(' ');
-  const program = a.program === 'codex' ? 'Codex' : 'Claude Code';
+  const program = programs[a.program]?.label || a.program;
   const mode = sessionLabel(a.mode);
   return program + ' · ' + mode + '\n' + (a.prompt || 'Prompt file · ' + a.promptFile);
 }

@@ -52,9 +52,10 @@ Choose exactly one schedule. Use five cron fields and an IANA time zone as above
   A program that hands work to an existing app can exit before that app finishes. Older workers report
   only `launched`. Check `trackedDesktop` in `scheduler status` before relying on completion.
 - For an AI job use `{"type":"harness","program":"codex","mode":"batch","promptFile":"prompts/review.md"}`.
-  Use `codex` or `claude` with exactly one of `prompt` and `promptFile`. Use `batch` (One-shot) for a fresh
+  Use `codex`, `claude`, `pi` or `omp` with exactly one of `prompt` and `promptFile`. Use `batch` (One-shot) for a fresh
   conversation per run or `continuing` to reuse one, including manual follow-ups. History can reopen
-  the captured session in its original directory. Use `interactive` for a persistent
+  the captured session in its original directory. Check `harnesses` and `harnessCapabilities` in status on the target.
+  Codex and Claude Code also support `interactive` for a persistent
   Herdr terminal with a reachable core. Check credentials and executable availability in the worker account.
 - Configure unattended AI directly. Set `desktop` to true for a signed-in session, `model` for a model
   override and `manualPromptFile` for separate Run now instructions. Claude Code accepts `maxTurns`
@@ -75,7 +76,7 @@ Commands and scripts receive `PLUG_SCHEDULER_TRIGGER` (`manual`, `schedule` or `
 Only advance schedules and occurrence counters for `schedule` and `catch-up`. A manual run does the work
 without consuming a scheduled occurrence. Check the trigger explicitly before changing a schedule.
 
-A wrapper can enable Resume conversation in History. After Claude Code or Codex succeeds in the job
+A wrapper can enable Resume conversation in History. After a supported assistant succeeds in the job
 directory, write UTF-8 JSON such as `{"harness":"claude","sessionId":"<UUID>"}` to the path in
 `PLUG_SCHEDULER_SESSION_FILE` before exiting. This optional file belongs to this run only. Use the
 actual conversation UUID. Keep output on stdout. Older workers omit this variable.

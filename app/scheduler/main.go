@@ -186,13 +186,13 @@ func (s Store) info() M {
 }
 
 func availableHarnesses() []string {
-	harnesses := []string{}
-	for _, name := range []string{"codex", "claude"} {
-		if _, err := executable(name); err == nil {
-			harnesses = append(harnesses, name)
+	available := []string{}
+	for _, h := range harnessCatalog {
+		if _, err := executable(h.name); err == nil {
+			available = append(available, h.name)
 		}
 	}
-	return harnesses
+	return available
 }
 func (s Schedule) upcoming(now time.Time) ([]time.Time, error) {
 	first, err := s.nextForSave(now)
@@ -265,6 +265,7 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 	out := s.info()
 	if q.Command == "status" {
 		out["harnesses"] = availableHarnesses()
+		out["harnessCapabilities"] = harnesses
 	}
 	if _, e := os.Stat(s.path("state.json")); os.IsNotExist(e) {
 		if q.Command == "status" || q.Command == "list" {

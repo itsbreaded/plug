@@ -7,9 +7,10 @@ import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { appDir, launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
+import { piProvider } from './pi-provider-fixture.mjs';
 
 const program = process.argv[2];
-assert(['codex','claude'].includes(program));
+assert(['codex','claude','pi','omp'].includes(program));
 const run = prepareRun({ prefix:'plug-scheduler-conversations-'+program,runsDir:join(homedir(),'.cache','plug-session-runs') });
 const {env,workDir} = run;
 console.log(run.runId,program);
@@ -37,8 +38,13 @@ if (program==='claude') {
   }));
 }
 execFileSync('git',['init','-q',workDir],{env,windowsHide:true});
-const core = await startIsolatedCore(run);
 let worker, host;
+const fixture = ['pi','omp'].includes(program) && await piProvider(run, program, messages => {
+  // Only the conversation supplied by the CLI can reveal the original marker.
+  const users = messages.filter(m => m.role === 'user');
+  return JSON.stringify(users).match(/(?:orchid|iris)-[0-9a-f]{8}/g)?.at(-1) || 'unknown';
+});
+const core = await startIsolatedCore(run);
 async function start() {
   worker = spawn(binary,['serve'],{env,windowsHide:true,stdio:'inherit'});
   for (let i=0;i<50 && cli('status').state!=='running';i++) await sleep(200);
@@ -48,7 +54,7 @@ let marker = 'orchid-'+randomUUID().slice(0,8);
 async function turn(mode, prompt, revision) {
   const job = {version:1,id:mode,enabled:!revision,cwd:workDir,timeoutSeconds:120,
     schedule:!revision ? {at:new Date(Date.now()+2500).toISOString()} : {cron:'0 8 * * *',zone:'UTC'},
-    action:{type:'harness',program,mode,prompt:'Use no tools. '+prompt}};
+    action:{type:'harness',program,mode,...(fixture && {model:'plug-fixture/fixture'}),prompt:'Use no tools. '+prompt}};
   const saved = call(binary,['apply','-',...(revision ? ['--revision',revision] : ['--if-absent'])],JSON.stringify(job));
   if (revision) cli('run',mode,'--request-id',randomUUID());
   for (let i=0;i<135;i++) {
@@ -103,7 +109,10 @@ try {
     await cdp.screenshot(join(run.screensDir,'conversation-'+width+'.png'));
   }
   await cdp.evaluate("button('Resume conversation').click()");
-  await wait("button('Open in terminal')");
+  await wait("button('Open in terminal')").catch(async error => {
+    console.log(await cdp.evaluate("panel().textContent.slice(-1100)"));
+    throw error;
+  });
   const runs=cli('history','batch').runs;
   assert.equal(runs.length,2);
   const restored=runs[1];
@@ -122,7 +131,7 @@ try {
   await cdp.screenshot(join(run.screensDir,'resumed.png'));
   const read=()=>cdp.evaluate('__plug.kernel.manager.records.get(__plug.kernel.getActiveAddress()).surface.element.textContent');
   let surface=await read();
-  if (/Trust this folder\?|Yes, I trust this folder/.test(surface)) {
+  if (/Trust project folder|Trust this folder\?|Yes, I trust this folder/.test(surface)) {
     assert.equal(coreId(),core.manifest.coreId);
     assert.equal(call('hc',['get','--json',restored.terminal]).labels['scheduler.run'],single.id);
     call('hc',['keys','--json',restored.terminal,'enter']);
@@ -133,6 +142,7 @@ try {
   assert(surface.includes(originalMarker),surface.replace(/\s+/g,' ').slice(-700));
   console.log('Verified original marker in resumed conversation');
 } finally {
+  if (fixture) fixture.server.close();
   await host?.close();
   worker?.kill();
   stopIsolatedCore(run);

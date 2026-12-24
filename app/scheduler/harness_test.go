@@ -16,7 +16,7 @@ import (
 // Only the disposable copies of this test executable act as harness fixtures.
 func TestMain(m *testing.M) {
 	name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
-	if name != "codex" && name != "claude" {
+	if _, ok := harnesses[name]; !ok {
 		os.Exit(m.Run())
 	}
 	if len(os.Args) == 3 && os.Args[1] == "--" {
@@ -39,7 +39,20 @@ func TestMain(m *testing.M) {
 		args = args[:3]
 	}
 	const id = "12345678-abcd-4321-abcd-123456789012"
-	if name == "codex" {
+	if name == "pi" || name == "omp" {
+		flag := map[string]string{"pi": "--session", "omp": "--resume"}[name]
+		if len(args) == 5 && args[3] == flag && args[4] == id {
+			prompt = append([]byte("continued:"), prompt...)
+			args = args[:3]
+		}
+		if strings.Join(args, " ") != "-p --mode json" {
+			os.Exit(7)
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.Encode(M{"type": "session", "id": id})
+		enc.Encode(M{"type": "message_end", "message": M{"role": "assistant", "content": []M{{"type": "text", "text": string(prompt)}}}})
+		enc.Encode(M{"type": "agent_end"})
+	} else if name == "codex" {
 		if len(args) == 7 && args[1] == "resume" && args[2] == id {
 			prompt = append([]byte("continued:"), prompt...)
 			args = append(args[:1], args[3:]...)
@@ -76,7 +89,8 @@ func TestHarness(t *testing.T) {
 	defer stop()
 	prompt := "first \"quoted\" $x & | %PATH%\nnext 'line' 😀"
 	check(t, os.WriteFile(s.path("prompts", "example.txt"), []byte(prompt), 0600))
-	for _, name := range []string{"codex", "claude"} {
+	for _, h := range harnessCatalog {
+		name := h.name
 		file := s.path(name)
 		if runtime.GOOS == "windows" {
 			file += ".exe"
@@ -132,7 +146,7 @@ func TestHarness(t *testing.T) {
 			}
 		}
 		// Only the isolated app runner provides an endpoint and confirmed ID.
-		if id := os.Getenv("PLUG_SCHEDULER_TEST_CORE"); id != "" {
+		if id := os.Getenv("PLUG_SCHEDULER_TEST_CORE"); id != "" && h.Interactive {
 			if !strings.HasPrefix(os.Getenv("HC_SESSION"), "plug-scheduler-") || coreID() != id {
 				t.Fatal("unexpected endpoint")
 			}
@@ -236,5 +250,56 @@ func TestContinuingJobIdentity(t *testing.T) {
 	check(t, err)
 	if len(st.Conversations) != 0 {
 		t.Fatal("kept session after changing assistant")
+	}
+}
+
+func TestStreamResult(t *testing.T) {
+	const id = "12345678-abcd-4321-abcd-123456789012"
+	const header = `{"type":"session","id":"` + id + `"}` + "\n"
+	const reply = `{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"hidden"},{"type":"text","text":"answer"}]}}` + "\n"
+	const end = `{"type":"agent_end"}`
+	var stream sessionStream
+	data := header + `{"type":"message_update","delta":"` + strings.Repeat("x", 5<<20) + `"}` + "\n" + reply + end
+	for len(data) > 0 {
+		n := min(1023, len(data))
+		_, err := stream.Write([]byte(data[:n]))
+		check(t, err)
+		data = data[n:]
+	}
+	got, answer, err := stream.result()
+	check(t, err)
+	if got != id || answer != "answer" {
+		t.Fatal(got, answer)
+	}
+	for _, invalid := range []string{
+		header + reply, header + end, header + header + reply + end,
+		strings.Replace(header, id, "--last", 1) + reply + end,
+		header + strings.Replace(reply, "assistant", "toolResult", 1) + end,
+		header + strings.Replace(reply, `"role"`, `"stopReason":"error","role"`, 1) + end,
+		header + reply + end + "\n" + `{"type":"agent_settled","aborted":true}`,
+	} {
+		var bad sessionStream
+		bad.Write([]byte(invalid))
+		if _, _, err := bad.result(); err == nil {
+			t.Fatal("accepted invalid reply", invalid)
+		}
+	}
+}
+
+func TestHarnessCapabilities(t *testing.T) {
+	j := testJob(t, t.TempDir())
+	for _, h := range harnessCatalog {
+		for _, mode := range []string{"batch", "continuing", "interactive"} {
+			j.Action = Action{Type: "harness", Program: h.name, Prompt: "hello", Mode: mode}
+			_, err := decode(asJSON(t, j))
+			if (err == nil) != (mode != "interactive" || h.Interactive) {
+				t.Fatal(h.name, mode, err)
+			}
+			j.Action.MaxTurns = 2
+			_, err = decode(asJSON(t, j))
+			if (err == nil) != (mode != "interactive" && h.ToolOptions) {
+				t.Fatal(h.name, mode, err)
+			}
+		}
 	}
 }

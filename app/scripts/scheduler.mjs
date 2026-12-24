@@ -397,6 +397,15 @@ try {
           const el=panel().querySelector('select[aria-label="'+name+'"]');
           el.value=value; el.dispatchEvent(new Event('change',{bubbles:true}));
         }`);
+        for (const program of ['pi','omp'].filter(p => installed.includes(p))) {
+          await ev("selectOption('Harness','"+program+"')");
+          await wait("!panel().querySelector('option[value=interactive]') && !panel().textContent.includes('Maximum turns')");
+          assert.deepEqual(await ev("Array.from(panel().querySelector('[aria-label=Session]').options,o=>o.value)"),['batch','continuing']);
+          await ev("selectOption('Session','continuing')");
+          await wait("panel().textContent.includes('Reuse the conversation')");
+          await cdp.screenshot(join(run.screensDir,program+'-'+width+'.png'));
+          await ev("selectOption('Session','batch')");
+        }
         if (installed.includes('claude')) {
           await ev("selectOption('Harness','claude')");
           await wait("panel().querySelector('.sc-session-options:not([open])')");

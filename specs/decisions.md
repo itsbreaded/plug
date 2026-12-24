@@ -384,3 +384,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-378 | 2026-12-24 | Prefer native [Scheduler AI sessions](README.md#runs-and-herdr) over job helpers. Keep uncommon controls out of the main flow and check usability at wide and narrow sizes. | Owner |
 | D-379 | 2026-12-24 | Automatically refresh changed [Scheduler definitions](README.md#scheduler-plugin). Run now must use the latest saved job without requiring a manual refresh. | Owner |
 | D-380 | 2026-12-24 | Keep scheduled [Windows jobs](README.md#runs-and-herdr) from flashing console windows or interrupting foreground work. | Owner |
+| D-381 | 2026-12-24 | Share [Scheduler session capabilities](README.md#runs-and-herdr) across detected harnesses. Include Pi and OMP alongside Codex and Claude Code. | Owner |

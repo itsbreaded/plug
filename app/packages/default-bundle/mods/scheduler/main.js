@@ -347,7 +347,7 @@ function Panel({ ctx, dock, activeMachine }) {
       </div>
       ${expanded && html`<div className="sc-child sc-job-details">
         ${definition && html`<h4>Action${definition.action.type !== 'harness' && (definition.action.mode === 'desktop' ? ' \u00b7 Desktop' : ' \u00b7 Background')}</h4>
-          <pre className="sc-command">${actionText(definition.action)}</pre>
+          <pre className="sc-command">${actionText(definition.action,data.harnessCapabilities)}</pre>
           <p className="sc-muted">${definition.cwd}</p>`}
         <details><summary>Definition</summary><pre>${item.text}</pre></details>
         <div className="sc-row">${button('Remove','remove',{id,revision},'Remove '+id+'? Active runs continue. History is retained.')}</div>
@@ -412,7 +412,7 @@ function Panel({ ctx, dock, activeMachine }) {
       draft ? html`
         ${changed && html`<div role="alert">The job or installation changed. Copy your JSON before discarding this draft and reopening the job.</div>`}
         <${Editor} key=${draft.key+draft.revision} ctx=${ctx} machine=${machine} draft=${draft} update=${edit} busy=${blocked || !!changed}
-          message=${message} jobs=${jobs} namedJobs=${data.namedJobs} desktop=${data.desktop} trackedDesktop=${data.trackedDesktop} conversations=${data.conversations} sessionOptions=${data.sessionOptions} hidden=${hidden} saving=${busy} harnesses=${data.harnesses}
+          message=${message} jobs=${jobs} namedJobs=${data.namedJobs} desktop=${data.desktop} trackedDesktop=${data.trackedDesktop} conversations=${data.conversations} sessionOptions=${data.sessionOptions} hidden=${hidden} saving=${busy} harnesses=${data.harnesses} programs=${data.harnessCapabilities}
           leave=${() => navigate(job?.id || '')} submit=${submit} close=${() => setDiscard(draft)} />` :
       service || data.state === 'absent' ? html`<div className="sc-scroll">
       <section className="sc-service sc-stack">

@@ -1,13 +1,12 @@
 import { forms } from './generated/bundled-ui.js';
-import { scheduleText, sessionLabel } from './client.js';
+import { legacyHarnesses, scheduleText, sessionLabel } from './client.js';
 import { PathPicker } from './dialog.js';
 import { Schedule, NextRuns, useOnceIssue } from './schedule.js';
 
 const choices = { command:'Command', script:'Script', harness:'AI session' };
-const programs = { codex:'Codex', claude:'Claude Code' };
 const modes = ['Form','JSON'].map(value => ({ value,label:value }));
 
-export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conversations, sessionOptions, ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
+export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conversations, sessionOptions, ctx, machine, draft, update, submit, busy, close, harnesses, programs = legacyHarnesses, hidden, saving, leave }) {
   const { React, html } = ctx;
   const { Button, Field, Select, SegmentedControl, SettingsRow } = forms(React);
   const { mode, cache } = draft;
@@ -116,9 +115,9 @@ export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conv
     </span>`,
   });
   function changeProgram(program) {
-    if (a.mode === 'interactive') return action({ program });
-    if (a.program === 'claude') cache.claudeOptions = { maxTurns:a.maxTurns, allowedTools:a.allowedTools };
-    action({ program, model:undefined, ...(program === 'claude' ? cache.claudeOptions : { maxTurns:undefined, allowedTools:undefined }) });
+    if (a.mode === 'interactive') return action({ program, mode:programs[program].interactive ? 'interactive' : 'batch' });
+    if (programs[a.program]?.toolOptions) cache.toolOptions = { maxTurns:a.maxTurns, allowedTools:a.allowedTools };
+    action({ program, model:undefined, ...(programs[program]?.toolOptions ? cache.toolOptions : { maxTurns:undefined, allowedTools:undefined }) });
   }
   function changeSession(mode) {
     if (mode === 'interactive') {
@@ -144,12 +143,12 @@ export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conv
           <label className="sc-field">Harness
             <${Select} aria-label="Harness" disabled=${!available.length} value=${a.program} onChange=${e => changeProgram(e.target.value)}>
               ${missing && html`<option disabled value=${a.program}>${a.program} (unavailable)</option>`}
-              ${available.map(p => html`<option key=${p} value=${p}>${programs[p]}</option>`)}
+              ${available.map(p => html`<option key=${p} value=${p}>${programs[p].label}</option>`)}
             <//>
           </label>
           <label className="sc-field">Session
             <${Select} aria-label="Session" value=${a.mode || "batch"} onChange=${e => changeSession(e.target.value)}>
-              ${['batch','continuing','interactive'].map(mode => html`<option key=${mode} value=${mode} disabled=${mode === 'continuing' && !conversations}>${sessionLabel(mode)}</option>`)}
+              ${['batch','continuing',...(programs[a.program]?.interactive ? ['interactive'] : [])].map(mode => html`<option key=${mode} value=${mode} disabled=${mode === 'continuing' && !conversations}>${sessionLabel(mode)}</option>`)}
             <//>
           </label>
         </div>
@@ -170,9 +169,9 @@ export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conv
             ${toggle('Run on the signed-in desktop',a.desktop,v => action({ desktop:v || undefined }))}
             <div className="sc-grid">
               ${edit('Model',a.model,v => action({ model:v || undefined }),null,'text','Assistant default')}
-              ${a.program === 'claude' && edit('Maximum turns',a.maxTurns,v => action({ maxTurns:v || undefined }),null,'number','Assistant default')}
+              ${programs[a.program]?.toolOptions && edit('Maximum turns',a.maxTurns,v => action({ maxTurns:v || undefined }),null,'number','Assistant default')}
             </div>
-            ${a.program === 'claude' && edit('Allowed tools',a.allowedTools?.join('\n'),v => action({ allowedTools:v ? v.split('\n') : undefined }),null,'long','One tool per line')}
+            ${programs[a.program]?.toolOptions && edit('Allowed tools',a.allowedTools?.join('\n'),v => action({ allowedTools:v ? v.split('\n') : undefined }),null,'long','One tool per line')}
             ${fileField('manual prompt','Run now prompt file',a.manualPromptFile,v => action({ manualPromptFile:v || undefined }))}
             <small className="sc-muted">Leave blank to use the scheduled prompt.${a.env && ' Environment variables are set in JSON.'}</small>
           </div>

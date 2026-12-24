@@ -113,36 +113,16 @@ func (s Store) executeLocal(t task) (r Record) {
 	case "script":
 		args = append([]string{resolve(s.root, a.File)}, args...)
 	case "harness":
-		if a.Program == "codex" {
-			// Codex requires an output path. Use one reusable scratch path per
-			// job outside logs and remove it as soon as the reply is captured.
-			final = s.path(".reply-" + j.ID)
-			if e = os.Remove(final); e != nil && !os.IsNotExist(e) {
-				return fail(e)
-			}
+		args, final, e = s.harnessArgs(j, r.SessionID)
+		if e != nil {
+			return fail(e)
+		}
+		if final != "" {
 			defer os.Remove(final)
-			args = []string{"exec"}
-			if r.SessionID != "" {
-				args = append(args, "resume", r.SessionID)
-			}
-			if a.Model != "" {
-				args = append(args, "--model", a.Model)
-			}
-			args = append(args, "--json", "--output-last-message", final, "-")
-		} else {
-			args = []string{"-p", "--output-format", "json"}
-			if a.Model != "" {
-				args = append(args, "--model", a.Model)
-			}
-			if a.MaxTurns > 0 {
-				args = append(args, "--max-turns", fmt.Sprint(a.MaxTurns))
-			}
-			if len(a.AllowedTools) > 0 {
-				args = append(args, "--allowedTools", strings.Join(a.AllowedTools, ","))
-			}
-			if r.SessionID != "" {
-				args = append(args, "--resume", r.SessionID)
-			}
+		}
+		program, args, e = harnessCommand(program, args)
+		if e != nil {
+			return fail(e)
 		}
 	}
 	cmd := exec.CommandContext(t.ctx, program, args...)
@@ -167,13 +147,9 @@ func (s Store) executeLocal(t task) (r Record) {
 	cmd.Stdout = output
 	cmd.Stderr = output
 	var reply bytes.Buffer
-	var events bytes.Buffer
-	capture := &bounded{f: &events}
+	var capture sessionCapture
 	if a.Type == "harness" {
-		cmd.Stdout = capture
-		if a.Program == "codex" {
-			cmd.Stdout = io.MultiWriter(capture, output)
-		}
+		cmd.Stdout = capture.writer(harnesses[a.Program], output)
 	}
 	e = runProcess(cmd, a.Mode == "desktop")
 	r.Truncated = output.truncated || capture.truncated
@@ -185,7 +161,7 @@ func (s Store) executeLocal(t task) (r Record) {
 		}
 	}
 	if a.Type == "harness" {
-		id, text, err := conversationResult(a.Program, events.Bytes())
+		id, text, err := capture.result(harnesses[a.Program])
 		if err == nil && r.SessionID != "" && id != r.SessionID {
 			r.SessionID = ""
 			err = fmt.Errorf("Harness returned a different conversation")
@@ -444,37 +420,11 @@ func readSessionReport(path, cwd string) (Conversation, error) {
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, 1025))
-	if err != nil || len(data) > 1024 || json.Unmarshal(data, &c) != nil || !sessionPattern.MatchString(c.SessionID) || (c.Harness != "codex" && c.Harness != "claude") {
+	if err != nil || len(data) > 1024 || json.Unmarshal(data, &c) != nil || !sessionPattern.MatchString(c.SessionID) || harnesses[c.Harness].name == "" {
 		return Conversation{}, fmt.Errorf("invalid session report")
 	}
 	c.Directory = cwd
 	return c, nil
-}
-
-func conversationResult(program string, data []byte) (string, string, error) {
-	var event struct {
-		Type    string
-		Thread  string `json:"thread_id"`
-		Session string `json:"session_id"`
-		Result  string
-		Failed  bool `json:"is_error"`
-	}
-	if program == "codex" {
-		// Only the initial event identifies the conversation. Ignore later tool output.
-		data, _, _ = bytes.Cut(data, []byte("\n"))
-	}
-	if json.Unmarshal(data, &event) == nil {
-		if program == "codex" && event.Type == "thread.started" && sessionPattern.MatchString(event.Thread) {
-			return event.Thread, "", nil
-		}
-		if program == "claude" && event.Type == "result" && sessionPattern.MatchString(event.Session) {
-			if event.Failed {
-				return "", event.Result, fmt.Errorf("Claude Code: %.512s", event.Result)
-			}
-			return event.Session, event.Result, nil
-		}
-	}
-	return "", "", fmt.Errorf("Missing or invalid %s session result", program)
 }
 
 func (r *Record) launchTerminal(installation string, command ...string) error {
@@ -502,15 +452,15 @@ func (r *Record) openConversation(installation, expectedCore string) error {
 		return nil
 	}
 	r.Core = expectedCore
-	args := []string{"--no-daemon", "resume", r.SessionID}
-	switch r.Harness {
-	case "claude":
-		args = []string{"--resume", r.SessionID}
-	case "codex":
-	default:
+	h, ok := harnesses[r.Harness]
+	if !ok {
 		return fmt.Errorf("Unknown assistant")
 	}
 	program, err := executable(r.Harness)
+	if err != nil {
+		return err
+	}
+	program, args, err := harnessCommand(program, h.resume(r.SessionID))
 	if err != nil {
 		return err
 	}

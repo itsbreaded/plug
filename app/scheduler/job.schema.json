@@ -1,5 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "assistant": {
+      "properties": {
+        "program": { "enum": ["codex", "claude", "pi", "omp"] }
+      },
+      "if": { "properties": { "program": { "enum": ["pi", "omp"] } } },
+      "then": { "properties": { "mode": { "enum": ["batch", "continuing"] } } }
+    }
+  },
   "title": "Plug Scheduler job",
   "type": "object",
   "additionalProperties": false,
@@ -175,17 +184,13 @@
         },
         {
           "type": "object",
+          "$ref": "#/$defs/assistant",
           "additionalProperties": false,
           "properties": {
             "type": {
               "const": "harness"
             },
-            "program": {
-              "enum": [
-                "codex",
-                "claude"
-              ]
-            },
+            "program": { "type": "string" },
             "mode": {
               "enum": [
                 "batch",
@@ -232,17 +237,13 @@
         },
         {
           "type": "object",
+          "$ref": "#/$defs/assistant",
           "additionalProperties": false,
           "properties": {
             "type": {
               "const": "harness"
             },
-            "program": {
-              "enum": [
-                "codex",
-                "claude"
-              ]
-            },
+            "program": { "type": "string" },
             "mode": {
               "enum": [
                 "batch",

@@ -24,6 +24,19 @@ func executable(p string) (string, error) {
 		return "", e
 	}
 	if strings.EqualFold(filepath.Ext(file), ".cmd") || strings.EqualFold(filepath.Ext(file), ".bat") {
+		if p == "pi" && strings.EqualFold(filepath.Base(file), "pi.cmd") {
+			for _, pkg := range []string{"@earendil-works", "@mariozechner"} {
+				for _, entry := range []string{"bundle/cli.js", "cli.js"} {
+					path := filepath.Join(filepath.Dir(file), "node_modules", pkg, "pi-coding-agent", "dist", entry)
+					if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+						if _, err := exec.LookPath("node"); err != nil {
+							return "", err
+						}
+						return path, nil
+					}
+				}
+			}
+		}
 		if p == "codex" {
 			vendor := filepath.Join(filepath.Dir(file), "node_modules", "@openai", "codex", "node_modules", "@openai", "codex-win32-x64", "vendor")
 			for _, folder := range []string{"bin", "codex"} {

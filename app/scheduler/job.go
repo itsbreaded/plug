@@ -115,7 +115,7 @@ func decode(text string) (Job, error) {
 	if a.hasOptions() && (a.Type != "harness" || a.Mode == "interactive") {
 		return j, errors.New("session options require One-shot or Continuing")
 	}
-	if a.MaxTurns < 0 || (a.Program != "claude" && (a.MaxTurns != 0 || a.AllowedTools != nil)) {
+	if a.MaxTurns < 0 || (!harnesses[a.Program].ToolOptions && (a.MaxTurns != 0 || a.AllowedTools != nil)) {
 		return j, errors.New("turn limits and allowed tools require Claude Code and a positive turn limit when supplied")
 	}
 	for _, tool := range a.AllowedTools {
@@ -141,8 +141,8 @@ func decode(text string) (Job, error) {
 			return j, errors.New("script needs interpreter and file")
 		}
 	case "harness":
-		if (a.Program != "codex" && a.Program != "claude") || (a.Mode != "" && a.Mode != "batch" && a.Mode != "continuing" && a.Mode != "interactive") || a.Args != nil || a.Interpreter != "" || a.File != "" {
-			return j, errors.New("harness must be codex or claude in batch, continuing or interactive mode")
+		if !harnesses[a.Program].supports(a.Mode) || a.Args != nil || a.Interpreter != "" || a.File != "" {
+			return j, errors.New("unsupported harness or session mode")
 		}
 		if (a.Prompt == "") == (a.PromptFile == "") {
 			return j, errors.New("choose exactly one of prompt or promptFile")
