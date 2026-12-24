@@ -147,7 +147,7 @@ function agentTargets() {
   ];
 }
 
-function targets(agents = installedAgents()) {
+function targets(agents = installedAgents(), deferHermes = false) {
   const docs = env.PLUG_RECOVERY_DOCUMENTS || execFileSync('powershell.exe',
     ['-NoProfile','-NonInteractive','-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Environment]::GetFolderPath("MyDocuments")'], options).trim();
   if (!path.isAbsolute(docs)) throw Error('Cannot locate Documents');
@@ -157,6 +157,7 @@ function targets(agents = installedAgents()) {
     ['shell:ps7','PowerShell 7',path.join(docs,'PowerShell','Microsoft.PowerShell_profile.ps1')],
   ];
   const offline = !agents.includes('hermes');
+  if (!offline && deferHermes) return units;
   try {
     const config = offline ? path.join(env.HERMES_HOME || path.join(env.USERPROFILE,'.hermes'), 'config.yaml') : hermes('', 'path');
     units.push(['hermes:default','Hermes',config,offline ? null : '']);
@@ -210,8 +211,8 @@ function inspect([id,label,target,profile]) {
   } catch { return { unit:{ ...unit, state:'unreadable' } }; }
 }
 
-function availableTargets(agents, id) {
-  const rows = targets(agents);
+function availableTargets(agents, id, deferHermes = false) {
+  const rows = targets(agents, deferHermes);
   return rows.filter(row => id === undefined || row[0] === id).map(row => {
     const target = inspect(row);
     const { unit } = target;

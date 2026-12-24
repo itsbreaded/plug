@@ -107,7 +107,10 @@ async function main([action = 'status', id, revision]) {
     } else if (action === 'resume') await resume();
     else if (action === 'status') {
       const agents = installedAgents();
-      console.log(JSON.stringify({ cli:process.execPath, agents, units:availableTargets(agents).map(target => target.unit) }));
+      // Opening Settings must not run a discovered agent's config command.
+      const deferHermes = id === '--passive' && agents.includes('hermes');
+      const units = availableTargets(agents, undefined, deferHermes).map(target => target.unit);
+      console.log(JSON.stringify({ cli:process.execPath, agents, units, ...(deferHermes && { deferHermes }) }));
     } else if (['install','repair','remove'].includes(action)) configure(action, id, revision);
     else throw Error('Usage: plug recovery agents | status | install|repair|remove <unit> <revision>');
   } catch (error) {

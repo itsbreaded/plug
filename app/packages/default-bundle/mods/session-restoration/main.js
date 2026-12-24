@@ -250,7 +250,28 @@ export function checkPane(ctx, pane, dismiss) {
   ctx.api.focusPane(space.key, pane.tabId, pane.paneId);
 }
 
-const styles = '@scope ([data-recovery-panel]) {' + formCss + '}';
+const styles = `@scope ([data-recovery-panel]) {
+  ${formCss}
+  .recovery-heading { margin:0; font-size:12px; font-weight:600; color:var(--plug-foreground); }
+  .recovery-header { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+  .recovery-header h3.recovery-heading { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; }
+  .recovery-header span { font-weight:400; text-transform:none; letter-spacing:normal; border:1px solid var(--plug-border); border-radius:4px; padding:0 5px; }
+  .recovery-header button { flex:none; }
+  [data-recovery-kit] { overflow-wrap:anywhere; border-bottom:1px solid var(--plug-border); container-type:inline-size; }
+  .recovery-units { font-size:12px; color:var(--plug-foreground); }
+  [data-recovery-unit] { padding:7px 0; }
+  [data-recovery-unit] + [data-recovery-unit] { border-top:1px solid var(--plug-border); }
+  .recovery-line { display:grid; grid-template-columns:minmax(0,1fr) 110px 120px; align-items:center; gap:6px; }
+  .recovery-line .plug-settings-actions { flex-wrap:nowrap; }
+  .recovery-state { font-size:11px; color:var(--plug-muted); }
+  .recovery-state[data-installed] { color:var(--plug-done); }
+  .recovery-review { display:grid; gap:6px; margin-top:8px; }
+  @container (max-width:380px) {
+    .recovery-line { grid-template-columns:minmax(0,1fr) auto; gap:3px 6px; }
+    .recovery-state { grid-column:1; }
+    .recovery-line .plug-settings-actions { grid-column:2; grid-row:1 / 3; }
+  }
+}`;
 
 function RecoveryPanel({ ctx, dismiss }) {
   const world = ctx.api.useWorld();
@@ -268,7 +289,9 @@ function RecoveryPanel({ ctx, dismiss }) {
 function RecoverySettings({ ctx }) {
   const { SettingsRow } = forms(ctx.React);
   const [installed, setInstalled] = ctx.React.useState(null);
+  const windows = navigator.platform.startsWith('Win');
   ctx.React.useEffect(() => {
+    if (windows) return;
     let active = true;
     discover(ctx).then(ids => { if (active) setInstalled(ids); }, () => { if (active) setInstalled(false); });
     return () => { active = false; };
@@ -278,6 +301,11 @@ function RecoverySettings({ ctx }) {
   ctx.React.useEffect(() => observations.get(ctx)?.refresh(), [ctx, settings]);
   return ctx.html`<div data-recovery-panel="">
     <style>${styles}</style>
+    ${windows && ctx.html`<${Integrations} ctx=${ctx} onAgents=${setInstalled} />`}
+    <div className="plug-settings-pad" style=${{gap:3,paddingBottom:5}}>
+      <h3 className="recovery-heading">Recovery hints</h3>
+      <span className="plug-hint">Turning off hints clears them for that agent. Installed hooks and native resume stay active.</span>
+    </div>
     ${installed === null && ctx.html`<div className="plug-settings-pad plug-hint">Checking local agents…</div>`}
     ${installed === false && ctx.html`<div role="status">Could not check local agents. Reopen settings to retry.</div>`}
     ${[...agents].filter(([key]) => key === 'other' || (installed && installed.includes(key))).map(([key, label]) =>
@@ -290,12 +318,7 @@ function RecoverySettings({ ctx }) {
         <input type="checkbox" checked=${ctx.getSetting(key, true)}
           onChange=${event => ctx.setSetting(key, event.currentTarget.checked)} />
       <//>`)}
-    <div className="plug-settings-pad plug-hint">
-      <strong style=${{color:'var(--plug-foreground)'}}>A restored terminal may open at a shell prompt.</strong>
-      <p>Only local commands found on PATH have individual switches. Plug cannot verify full conversation recovery on remote machines.</p>
-      <p>These switches control recovery hints. Turning one off clears its hints. Native recovery and installed hooks remain active.</p>
-      ${navigator.platform.startsWith('Win') && ctx.html`<${Integrations} ctx=${ctx} onAgents=${setInstalled} />`}
-    </div>
+    <div className="plug-settings-pad plug-hint">Only local agents on PATH are listed. Remote terminals may reopen at a shell prompt.</div>
   </div>`;
 }
 

@@ -40,6 +40,21 @@ export function Integrations({ ctx, onAgents }) {
   const [review, setReview] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState('');
+  React.useEffect(() => {
+    let active = true;
+    setBusy(true);
+    run(ctx, 'status', '--passive').then(JSON.parse).then(next => {
+      if (!active) return;
+      setStatus(next);
+      onAgents(next.agents);
+    }).catch(async error => {
+      if (!active) return;
+      setMessage(error.message);
+      const agents = await discover(ctx).catch(() => false);
+      if (active) onAgents(agents);
+    }).finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, []);
   async function perform(change) {
     if (busy) return;
     setBusy(true);
@@ -55,31 +70,45 @@ export function Integrations({ ctx, onAgents }) {
       setMessage(error.message);
     } finally { setBusy(false); }
   }
-  return html`<section data-recovery-kit="windows" style=${{marginTop:12, overflowWrap:'anywhere'}}>
-    <strong style=${{color:'var(--plug-foreground)'}}>Experimental automatic resume on Windows</strong>
-    <p>Install an agent hook and the profile for your PowerShell version, then open a new shell.
-      Review and trust both hooks in Codex. The profile adds <code>--no-daemon</code> to keep Codex panes separate unless you have a custom alias or function.</p>
-    <p>The bundled Plug CLI saves a conversation ID and working directory for each kept terminal.
-      Switching chats or exiting can leave a stale ID. Press Esc during the three-second countdown to cancel.</p>
-    <p>Hooks affect this Windows account and run independently of the desktop. Remove them here before uninstalling Plug.
-      Avoid running two recovery tools together.</p>
-    <${Button} variant="small" disabled=${busy} onClick=${() => perform(null)}>${status ? 'Refresh' : 'Check integrations'}<//>
-    ${(busy || message) && html`<p role="status">${busy ? 'Checking integrations…' : message}</p>`}
-    ${status?.units.length === 0 && html`<p>No supported agents or Plug hooks found.</p>`}
-    ${status?.units.map(unit => html`<div data-recovery-unit=${unit.id} key=${unit.id} style=${{marginTop:12}}>
-      <div className="plug-form-row"><strong>${unit.label}</strong> ${unit.removeOnly ? 'Leftover hook' : unit.state === 'missing' ? 'Integration not installed' : unit.state}
+  const labels = { installed:'Installed', missing:'Not installed', partial:'Needs repair', conflict:'Conflict', unreadable:'Unreadable' };
+  return html`<section data-recovery-kit="windows" className="plug-settings-pad" style=${{gap:6}}>
+    <div className="recovery-header">
+      <h3 className="recovery-heading">Automatic resume <span className="plug-hint">Experimental</span></h3>
+      <${Button} variant="small" disabled=${busy} onClick=${() => perform(null)}>Refresh<//>
+    </div>
+    ${status?.units.some(unit => unit.state === 'missing' && !unit.removeOnly) && html`<div className="plug-hint">Install an agent hook and the profile for your PowerShell version.</div>`}
+    ${(busy || message) && html`<div role="status" className="plug-hint">${busy ? 'Checking integrations…' : message}</div>`}
+    ${status?.deferHermes && html`<div className="plug-hint">Refresh to check Hermes profiles.</div>`}
+    ${status?.units.length === 0 && html`<div className="plug-hint">No supported agents or Plug hooks found.</div>`}
+    <div className="recovery-units">
+    ${status?.units.map(unit => html`<div data-recovery-unit=${unit.id} key=${unit.id}>
+      <div className="recovery-line">
+        <span>${unit.label}</span>
+        <span className="recovery-state" data-installed=${unit.state === 'installed' && !unit.removeOnly ? '' : undefined}>
+          ${unit.removeOnly ? 'Leftover hook' : labels[unit.state]}
+        </span>
+        <div className="plug-settings-actions">
         ${actions(unit, enabledFor(ctx, unit.id)).map(action => html`
-          <${Button} key=${action} variant="small" disabled=${busy}
+          <${Button} key=${action} variant=${action === 'Remove' ? 'small' : 'small primary'} disabled=${busy} aria-label=${action + ' ' + unit.label}
             onClick=${() => setReview({ unit, action })}>${action}<//>`)}
+        </div>
       </div>
+      ${!unit.removeOnly && unit.state === 'missing' && !enabledFor(ctx, unit.id) && html`<div className="plug-hint">Enable recovery hints below to install.</div>`}
       ${unit.state === 'conflict' && html`<p>Another recovery hook is present. Remove it with its installer first.</p>`}
       ${unit.state === 'unreadable' && html`<p>Check the file format and permissions for ${unit.target}.</p>`}
-      ${review?.unit === unit && html`<div>
-        <p>${review.action} Plug integration in ${unit.target}. Existing files are backed up alongside the original.</p>
-        <p>${review.action === 'Remove' ? 'Saved conversation IDs remain on disk.' : 'Runs ' + status.cli + ' recovery'}</p>
-        <${Button} variant="small" onClick=${() => perform(review)}>Confirm ${review.action.toLowerCase()}<//>
-        <${Button} variant="small" onClick=${() => setReview(null)}>Cancel<//>
+      ${review?.unit === unit && html`<div className="recovery-review plug-hint">
+        <div>${review.action} for this Windows account in ${unit.target}. Plug backs up existing files alongside the original.</div>
+        ${review.action === 'Remove' ? 'Saved conversation IDs remain on disk.' : html`
+          <div>Runs ${status.cli} recovery even when Plug is closed. Remove before uninstalling Plug.</div>
+          <div>Plug saves each kept terminal’s conversation ID and folder. Use only one recovery tool.</div>
+          ${unit.id === 'codex' && html`<div>Trust both hooks in Codex. Use <code>--no-daemon</code> if a custom alias or function overrides the profile.</div>`}`}
+        <div className="plug-settings-actions">
+          <${Button} variant="small" onClick=${() => setReview(null)}>Cancel<//>
+          <${Button} variant="small" onClick=${() => perform(review)}>Confirm ${review.action.toLowerCase()}<//>
+        </div>
       </div>`}
     </div>`)}
+    </div>
+    ${status?.units.some(unit => unit.state === 'installed') && html`<div className="plug-hint">Switching chats can leave an older session saved. Press Esc during the countdown to cancel.</div>`}
   </section>`;
 }

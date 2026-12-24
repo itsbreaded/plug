@@ -43,6 +43,13 @@ function codexHook(event, address, payload) {
 }
 const agents = JSON.parse(command(['agents']));
 assert.ok(agents.includes('codex') && agents.includes('claude'));
+const hermes = join(run.workDir,'hermes.cmd');
+fs.writeFileSync(hermes, '@echo hermes >> "'+log+'"\r\n');
+const preview = JSON.parse(command(['status','--passive']));
+assert.equal(preview.deferHermes, true);
+assert.ok(preview.units.some(unit => unit.id === 'codex' && unit.state === 'missing'));
+assert.ok(!preview.units.some(unit => unit.id.startsWith('hermes:')));
+fs.unlinkSync(hermes);
 assert.ok(!fs.existsSync(log), 'Agent discovery must leave fixture launchers untouched');
 function hc(...args) {
   const result = hcCommand(args,env);

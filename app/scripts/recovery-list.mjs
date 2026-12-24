@@ -173,7 +173,7 @@ try {
         await cdp.waitFor('!!' + btn);
         await ev(btn + '.click()');
       };
-      await click('Check integrations');
+      // The panel should show management controls without an extra click.
       await cdp.waitFor("!!$('[data-recovery-unit=codex]') || !!$('[data-recovery-kit] [role=status]')?.textContent.includes('failed')");
       assert.equal(await ev("!!$('[data-recovery-unit=codex]')"), true, await ev("$('[data-recovery-kit]').innerText"));
       assert.equal(await ev("!!$('[data-recovery-unit^=pi],[data-recovery-unit^=omp]')"), false);
@@ -181,6 +181,8 @@ try {
         await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:740,deviceScaleFactor:1,mobile:false});
         await ev("$('[data-recovery-kit]').scrollIntoView();true");
         await sleep(150);
+        assert.ok(await ev("[...document.querySelectorAll('[data-recovery-unit]')].every(row => row.scrollWidth <= row.clientWidth + 1)"));
+        assert.ok(await ev("$('[data-recovery-unit=codex] button').getBoundingClientRect().bottom < $('[data-setting-key=codex]').getBoundingClientRect().top"));
         await cdp.screenshot(join(run.screensDir,'hooks-'+width+'.png'));
       }
       const leftover = "$('[data-recovery-unit=\"hermes:work\"]')";
@@ -194,9 +196,19 @@ try {
       assert.match(cleaned, /model: sample/);
       assert.match(cleaned, /echo keep/);
       assert.doesNotMatch(cleaned, /plug\.exe/);
-      for (const id of ['codex','claude','shell:ps5','shell:ps7']) {
-        const row = `$('[data-recovery-unit="${id}"]')`;
-        for (const action of ['Install','Remove']) {
+      for (const action of ['Install','Remove']) {
+        if (action === 'Remove') {
+          await click('Refresh');
+          await cdp.waitFor("document.querySelectorAll('[data-recovery-unit] [data-installed]').length === 4 && !$('[data-recovery-kit] [role=status]')");
+          for (const width of [440,1280]) {
+            await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:740,deviceScaleFactor:1,mobile:false});
+            await sleep(150);
+            assert.ok(await ev("[...document.querySelectorAll('[data-recovery-unit]')].every(row => row.scrollWidth <= row.clientWidth + 1)"));
+            await cdp.screenshot(join(run.screensDir,'installed-'+width+'.png'));
+          }
+        }
+        for (const id of ['codex','claude','shell:ps5','shell:ps7']) {
+          const row = `$('[data-recovery-unit="${id}"]')`;
           if (id === 'claude' && action === 'Remove') {
             renameSync(command('claude'), command('claude')+'.disabled');
             await click('Refresh');
@@ -209,6 +221,11 @@ try {
           const review = await ev(row + '.innerText');
           assert.ok(review.includes(run.env.USERPROFILE), review);
           if (action === 'Install') assert.ok(review.includes('plug.exe recovery'), review);
+          if (id === 'codex' && action === 'Install') {
+            await click('Cancel');
+            await cdp.waitFor("!" + row + ".innerText.includes('Confirm')");
+            await ev(row + ".querySelector('button').click()");
+          }
           await click('Confirm ' + action.toLowerCase());
           await cdp.waitFor("$('[data-recovery-kit] [role=status]')?.innerText.startsWith('Verified')", {timeoutMs:30000});
           if (id === 'claude' && action === 'Remove') assert.equal(await ev('!!' + row), false);
