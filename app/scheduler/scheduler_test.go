@@ -36,6 +36,10 @@ func TestChild(t *testing.T) {
 		return
 	}
 	switch os.Args[len(os.Args)-1] {
+	case "report-session":
+		if err := os.WriteFile(os.Getenv("PLUG_SCHEDULER_SESSION_FILE"), []byte(os.Getenv("TEST_REPORT")), 0600); err != nil {
+			os.Exit(13)
+		}
 	case "run-env":
 		err := os.WriteFile("context.txt", []byte(os.Getenv("PLUG_SCHEDULER_TRIGGER")+"|"+os.Getenv("PLUG_SCHEDULER_JOB_ID")+"|"+os.Getenv("PLUG_SCHEDULER_RUN_ID")), 0600)
 		if err != nil {
@@ -382,5 +386,28 @@ func TestActiveRunBeyondHistoryPage(t *testing.T) {
 	d := status["jobs"].([]Definition)[0]
 	if d.Last != "skipped" || d.ActiveRun != active || len(status["runs"].([]*Record)) != 1 {
 		t.Fatal(d)
+	}
+}
+
+func TestWrapperSessionReport(t *testing.T) {
+	s := Store{t.TempDir()}
+	check(t, s.init())
+	j := testJob(t, s.root)
+	j.Action.Args[2] = "report-session"
+	const id = "12345678-abcd-4321-abcd-123456789012"
+	for _, tc := range []struct{ report, want string }{
+		{asJSON(t, M{"harness": "codex", "sessionId": id, "directory": "elsewhere"}), id},
+		{asJSON(t, M{"harness": "claude", "sessionId": "--last"}), ""},
+		{asJSON(t, M{"harness": "unknown", "sessionId": id}), ""},
+		{strings.Repeat("x", 1025), ""},
+	} {
+		t.Setenv("TEST_REPORT", tc.report)
+		r := s.execute(task{job: j, ctx: context.Background(), run: Record{ID: token()}})
+		if r.State != "succeeded" || r.SessionID != tc.want || (tc.want != "" && r.Directory != j.Cwd) || (tc.want == "" && r.Reason == "") {
+			t.Fatalf("%+v", r)
+		}
+		if _, err := os.Stat(s.path(".session-" + r.ID)); !os.IsNotExist(err) {
+			t.Fatal("session file retained")
+		}
 	}
 }

@@ -104,13 +104,13 @@ function Logs({ ctx, machine, installation, run, place, reopen, busy }) {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [machine, installation, run.id, run.end, run.logBytes, offset]);
   return html`<section className="sc-child sc-run-details" aria-label=${'Run for '+run.job}>
-    <div className="sc-muted">${run.trigger} · ${run.mode && (run.harness || run.mode === 'interactive' || run.mode === 'batch' ? sessionLabel(run.mode) : run.mode) + " · "}due ${date(run.due)}<br />${date(run.start)} → ${date(run.end)}
+    <div className="sc-muted">${run.trigger} · ${run.mode && (['interactive','batch','continuing'].includes(run.mode) ? sessionLabel(run.mode) : run.mode) + " · "}due ${date(run.due)}<br />${date(run.start)} → ${date(run.end)}
       ${run.end && run.start && ' · ' + duration(run)}
       ${run.code != null && ' · exit ' + run.code}</div>
     ${run.reason && html`<p>${runReason(run.reason)}</p>`}
     <details><summary>Run details</summary>
       <pre>${['Run  '+run.id,'Revision  '+run.revision,run.promptDigest && 'Prompt  '+run.promptDigest,
-        run.sessionId && 'Session  '+run.sessionId,run.directory && 'Folder  '+run.directory,
+        run.sessionId && 'Session  '+run.harness+' '+run.sessionId,run.directory && 'Folder  '+run.directory,
         run.terminal && 'Terminal  '+address,run.requestId && 'Request  '+run.requestId].filter(Boolean).join('\n')}</pre>
     </details>
     ${run.end && run.sessionId && !terminal && html`<${Button} disabled=${busy} onClick=${reopen}>Resume conversation<//>`}

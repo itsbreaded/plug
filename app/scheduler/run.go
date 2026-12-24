@@ -38,7 +38,7 @@ func (b *bounded) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// Only pass these three values across the desktop session boundary.
+// The desktop helper reconstructs run context in the signed-in session.
 func (r Record) runEnv() []string {
 	return []string{"PLUG_SCHEDULER_TRIGGER=" + r.Trigger, "PLUG_SCHEDULER_JOB_ID=" + r.Job, "PLUG_SCHEDULER_RUN_ID=" + r.ID}
 }
@@ -131,6 +131,12 @@ func (s Store) executeLocal(t task) (r Record) {
 	cmd := exec.CommandContext(t.ctx, program, args...)
 	cmd.Dir = j.Cwd
 	cmd.Env = append(cmd.Environ(), r.runEnv()...)
+	var report string
+	if a.Type == "script" || a.Type == "command" {
+		report = s.path(".session-" + r.ID)
+		defer os.Remove(report)
+		cmd.Env = append(cmd.Env, "PLUG_SCHEDULER_SESSION_FILE="+report)
+	}
 	if prompt != "" {
 		cmd.Stdin = strings.NewReader(prompt)
 	}
@@ -148,6 +154,13 @@ func (s Store) executeLocal(t task) (r Record) {
 	}
 	e = runProcess(cmd, a.Mode == "desktop")
 	r.Truncated = output.truncated || capture.truncated
+	if report != "" && e == nil && t.ctx.Err() == nil {
+		if c, err := readSessionReport(report, j.Cwd); err != nil {
+			r.Reason = "Conversation unavailable: " + err.Error()
+		} else {
+			r.Conversation = c
+		}
+	}
 	if a.Type == "harness" {
 		id, text, err := conversationResult(a.Program, events.Bytes())
 		if err == nil && r.SessionID != "" && id != r.SessionID {
@@ -194,7 +207,7 @@ func (s Store) executeLocal(t task) (r Record) {
 			r.finish("succeeded", "")
 		}
 	} else {
-		r.finish("succeeded", "")
+		r.finish("succeeded", r.Reason)
 	}
 	return r
 }
@@ -387,6 +400,33 @@ func (s Store) interactive(t task, r Record, program, prompt string, log io.Writ
 }
 
 var sessionPattern = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+// A trusted wrapper can explicitly identify a conversation without mixing
+// control data into stdout or letting the child override the job directory.
+func readSessionReport(path, cwd string) (Conversation, error) {
+	var c Conversation
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return c, nil
+	}
+	if err != nil {
+		return c, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > 1024 {
+		return c, fmt.Errorf("invalid session report")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return c, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 1025))
+	if err != nil || len(data) > 1024 || json.Unmarshal(data, &c) != nil || !sessionPattern.MatchString(c.SessionID) || (c.Harness != "codex" && c.Harness != "claude") {
+		return Conversation{}, fmt.Errorf("invalid session report")
+	}
+	c.Directory = cwd
+	return c, nil
+}
 
 func conversationResult(program string, data []byte) (string, string, error) {
 	var event struct {

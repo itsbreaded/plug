@@ -54,6 +54,9 @@ func (s Store) recoverLog(r *Record) {
 		}
 	}
 	os.Remove(s.path(".reply-" + r.Job))
+	if validID(r.ID) {
+		os.Remove(s.path(".session-" + r.ID))
+	}
 }
 
 func (s Store) openLog(job, run string) (*jobLog, error) {

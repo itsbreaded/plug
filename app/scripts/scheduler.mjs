@@ -719,6 +719,9 @@ try {
       fs.writeFileSync(script,`
         const fs=require('fs');
         console.log('desktop stdout');
+        fs.writeFileSync(process.env.PLUG_SCHEDULER_SESSION_FILE,JSON.stringify({
+          harness:'claude',sessionId:'12345678-abcd-4321-abcd-123456789012'
+        }));
         console.error('desktop stderr');
         fs.writeFileSync('desktop.json',JSON.stringify(process.argv.slice(2)));
         const timer=setInterval(()=>{if(fs.existsSync('finish-desktop')) clearInterval(timer)},100);
@@ -748,6 +751,9 @@ try {
       assert.equal(launch.state,'succeeded',launch.reason);
       assert.equal(launch.code,0);
       assert.equal(launch.mode,'desktop');
+      assert.equal(launch.harness,'claude');
+      assert.equal(launch.sessionId,'12345678-abcd-4321-abcd-123456789012');
+      assert.equal(launch.directory,run.workDir);
       assert.deepEqual(JSON.parse(fs.readFileSync(proof)),args);
       fs.unlinkSync(proof);
       fs.unlinkSync(join(run.workDir,'finish-desktop'));
@@ -761,8 +767,20 @@ try {
         await new Promise(resolve=>setTimeout(resolve,300));
         canceled=cli('history','desktop').runs[0];
       } while (!canceled.end && Date.now()<until);
+      assert.equal(canceled.sessionId,undefined);
       assert.equal(canceled.state,'canceled',canceled.reason);
-      assert(!fs.readdirSync(home).some(name=>name.startsWith('desktop-')));
+      assert(!fs.readdirSync(home).some(name=>name.startsWith('desktop-') || name.startsWith('.session-')));
+      await ev("btn('History').click()");
+      await wait("panel().querySelector('.sc-run [data-state=canceled]')");
+      await ev("panel().querySelector('.sc-run [data-state=canceled]').closest('button').click()");
+      await wait("panel().querySelector('.sc-run-details') && !btn('Resume conversation')");
+      await ev("[...panel().querySelectorAll('.sc-run .sc-job')].find(el=>el.textContent.startsWith('desktop') && el.querySelector('[data-state=succeeded]')).click()");
+      await wait("btn('Resume conversation') && panel().querySelector('.sc-run-details').textContent.includes('Session  claude 12345678-')");
+      for (const width of [680,1280]) {
+        await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});
+        await ev("btn('Resume conversation').scrollIntoView({block:'center'})");
+        await cdp.screenshot(join(run.screensDir,'wrapper-'+width+'.png'));
+      }
     }
     await ev("btn('Service').click()");
     await wait("btn('Save limits') && btn('Clear output') && !btn('Clear output').disabled");

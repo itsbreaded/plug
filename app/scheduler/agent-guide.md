@@ -67,6 +67,11 @@ Commands and scripts receive `PLUG_SCHEDULER_TRIGGER` (`manual`, `schedule` or `
 Only advance schedules and occurrence counters for `schedule` and `catch-up`. A manual run does the work
 without consuming a scheduled occurrence. Check the trigger explicitly before changing a schedule.
 
+A wrapper can enable Resume conversation in History. After Claude Code or Codex succeeds in the job
+directory, write UTF-8 JSON such as `{"harness":"claude","sessionId":"<UUID>"}` to the path in
+`PLUG_SCHEDULER_SESSION_FILE` before exiting. This optional file belongs to this run only. Use the
+actual conversation UUID. Keep output on stdout. Older workers omit this variable.
+
 Plug prepends the trigger to built-in batch, continuing and interactive agent prompts. Manual prompts tell the agent
 to leave the job, schedule and counters unchanged. These instructions do not restrict tool access.
 If a script launches its own agent, pass the context along and guard any changes in the script itself.
