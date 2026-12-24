@@ -15,7 +15,7 @@ jobs:
           - runner: ubuntu-24.04
             target: linux-x86_64
             digest: c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
-          - runner: macos-15
+          - runner: macos-26
             target: macos-aarch64
             digest: 42627cb9328d181b80aaa82f64e4f404fd7df12f9f8c723269d7208d5ea76d09
     runs-on: ${{ matrix.runner }}
