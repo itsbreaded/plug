@@ -159,7 +159,7 @@ for (const [label, aliases] of Object.entries(programNames)) {
 const windowsRecovery = {
   pi: { version: '1.10.0', outcome: 'conversation' },
   omp: { version: '19.7.0', outcome: 'conversation' },
-  codex: { version: '0.179.0', outcome: 'shell_only' },
+  codex: { version: '0.180.0', outcome: 'shell_only' },
   claude: { version: '2.1.353', versions: ['2.1.353', '2.1.352'], outcome: 'shell_only' },
 };
 

@@ -39,7 +39,8 @@ const run = prepareRun({ prefix: 'plug-codex-prompt',
   runsDir: lifecycle ? join(homedir(), '.cache', 'plug-session-runs') : undefined });
 const release = Promise.withResolvers();
 const profile = join(run.runDir, 'codex-profile');
-const cli = join(appDir, 'dist', 'Plug-win32-x64', 'bin', 'plug.exe');
+const dev = process.argv.includes('--dev');
+const cli = dev ? join(appDir, 'out', 'automation', 'bin', 'plug.exe') : join(appDir, 'dist', 'Plug-win32-x64', 'bin', 'plug.exe');
 const multiline = process.argv.includes('--multiline');
 const diagnostic = process.argv.includes('--diagnostic');
 assert.ok(!diagnostic || multiline, 'Use --diagnostic only with --multiline');
@@ -106,7 +107,7 @@ supports_websockets = false
   version = spawnSync(exe, ['--version'], { env: harnessEnv, cwd: run.workDir, windowsHide: true, encoding: 'utf8', timeout: 5000 }).stdout.trim();
   core = await startIsolatedCore(run);
   const open = () => launchApp(run, { mode: 'codex-prompt',
-    packaged: lifecycle || coreSend ? join(appDir, 'dist', 'Plug-win32-x64', 'Plug.exe') : undefined });
+    packaged: !dev && (lifecycle || coreSend) ? join(appDir, 'dist', 'Plug-win32-x64', 'Plug.exe') : undefined });
   host = await open();
   for (let i = 0; i < 50 && !fs.existsSync(join(run.appHome, 'automation-v1.json')); i++) await sleep(100);
   const verifyHook = (hooks || shared) && await reviewFixture(run, host.cdp, invoke, exe, profile, { turns, ends });

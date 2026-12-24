@@ -81,6 +81,13 @@ assert.equal(repair.state,'partial');
 command(['repair','codex',repair.revision]);
 assert.equal(status('codex').state,'installed');
 assert.deepEqual(JSON.parse(fs.readFileSync(stale.target,'utf8')).hooks.SessionStart[0], original.hooks.SessionStart[0]);
+// Keep already trusted Codex hooks usable after adopting its timeout cap.
+const trusted = JSON.parse(fs.readFileSync(stale.target, 'utf8'));
+const endHook = trusted.hooks.SessionEnd[0].hooks[0];
+assert.equal(endHook.timeout, 3);
+endHook.timeout = 10;
+fs.writeFileSync(stale.target, JSON.stringify(trusted));
+assert.equal(status('codex').state, 'installed');
 const loader = status('shell:ps5').target;
 // Core rebuilds the Windows user environment on restart. Redirect the
 // profile explicitly so both CLI invocations use the same disposable files.
@@ -101,8 +108,10 @@ try {
       const captured = codexHook('SessionStart', address, payload);
       assert.equal(captured.status, 0, captured.stderr);
       if (panes.length === 3) {
-        const ended = codexHook('SessionEnd', address, { ...payload, hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' });
+        const ended = codexHook('SessionEnd', address, { ...payload, hook_event_name: 'SessionEnd', reason: 'other' });
         assert.equal(ended.status, 0, ended.stderr);
+        // Codex can subsequently end another loaded chat from the same pane.
+        codexHook('SessionEnd', address, { ...payload, session_id:'another-chat', hook_event_name:'SessionEnd', reason:'other' });
       }
     } else {
       command(['capture',agent],address,payload);

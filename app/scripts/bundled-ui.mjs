@@ -355,7 +355,7 @@ try {
   assert.ok(await ev("[...document.querySelectorAll('[data-recovery-panel]')].every(p => p.querySelector('style')?.sheet.cssRules.length)"));
   assert.equal(await ev("getComputedStyle(q('[data-recovery-panel] .plug-settings-pad')).padding"), '13px');
   if (process.platform === 'win32') {
-    await ev("q('[data-recovery-kit]').open = true");
+    assert.ok(await ev("q('section[data-recovery-kit] button').getClientRects().length"));
     assert.equal(await ev("getComputedStyle(q('[data-recovery-kit] button')).padding"), '3px 8px');
   }
   await capture(cdp,'bare',1280);

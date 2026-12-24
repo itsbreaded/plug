@@ -47,6 +47,15 @@ function loader() {
   ].join('\r\n');
 }
 
+// Windows can return a different drive or directory case at each launch.
+// Compare the generated command exactly except for this executable's path.
+function matchesInstalled(actual, expected) {
+  if (actual === expected) return true;
+  if (process.platform !== 'win32' || typeof actual !== 'string') return false;
+  const exe = expected.includes(cli) ? cli : cli.replaceAll("'", "''");
+  return actual.replaceAll(new RegExp(RegExp.escape(exe), 'gi'), () => exe) === expected;
+}
+
 function shellEdit(text) {
   const start = text.indexOf(profileStart);
   const end = text.indexOf(profileEnd);
@@ -55,7 +64,7 @@ function shellEdit(text) {
   const block = start < 0 ? '' : text.slice(start, end + profileEnd.length);
   const base = block ? text.replace(block, '') : text;
   const add = block ? text.replace(block, () => loader()) : text + (text && !text.endsWith('\n') ? '\r\n' : '') + loader() + '\r\n';
-  return { state: !block ? 'missing' : block === loader() ? 'installed' : 'partial', add, remove:base };
+  return { state: !block ? 'missing' : matchesInstalled(block, loader()) ? 'installed' : 'partial', add, remove:base };
 }
 
 function isPlugHook(item, id) {
@@ -83,7 +92,8 @@ function agentEdit(id, data) {
   for (const event of events) {
     const groups = hooks[event] ?? [];
     if (!Array.isArray(groups)) throw Error('Invalid hook list');
-    const entry = hermes ? { command, timeout:10 } : { type:'command', command, timeout:10 };
+    const timeout = id === 'codex' && event === 'SessionEnd' ? 3 : 10;
+    const entry = hermes ? { command, timeout } : { type:'command', command, timeout };
     const retained = [];
     let count = 0;
     for (const group of groups) {
@@ -94,7 +104,10 @@ function agentEdit(id, data) {
         if (!isPlugHook(item, id)) return true;
         found = true;
         count++;
-        if (group.matcher || Object.keys(entry).some(key => item[key] !== entry[key])) complete = false;
+        // Codex clamps the former 10-second SessionEnd timeout to three.
+        const legacy = timeout === 3 && item.timeout === 10;
+        if (group.matcher || !matchesInstalled(item.command, command) ||
+            (!hermes && item.type !== entry.type) || (!legacy && item.timeout !== timeout)) complete = false;
         return false;
       });
       if (others.length || !items.length) retained.push(hermes ? group : { ...group, hooks:others });

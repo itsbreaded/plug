@@ -163,12 +163,11 @@ try {
     assert.equal(await ev("!!$('[data-setting-key=claude] input')?.checked"), enabled);
     assert.equal(await ev("!!$('[data-setting-key=hermes],[data-setting-key=omp]')"), false);
     assert.equal(await ev("$('[data-setting-key=pi] input').checked"), true);
-    if (process.platform === 'win32') assert.ok(await ev("!!$('[data-recovery-kit] summary')"), await ev("document.body.innerText.slice(-650)"));
+    if (process.platform === 'win32') assert.ok(await ev("!!$('section[data-recovery-kit] button')?.getClientRects().length"), await ev("document.body.innerText.slice(-650)"));
     for (const agent of enabled ? ['codex','claude'] : ['codex']) {
       assert.ok(await ev(`$('[data-setting-key="${agent}"]').innerText.includes('select the conversation manually')`));
     }
     if (windows && enabled) {
-      await ev("$('[data-recovery-kit] summary').click()");
       const click = async label => {
         const btn = `[...document.querySelectorAll('[data-recovery-kit] button')].find(b=>b.textContent===${JSON.stringify(label)})`;
         await cdp.waitFor('!!' + btn);

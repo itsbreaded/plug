@@ -32,7 +32,9 @@ function capture(id, payload, current) {
   if (!ending && event !== (hermes ? 'on_session_start' : 'SessionStart')) return;
   const old = JSON.parse(read(file) ?? 'null');
   if (ending && old && (old.session !== payload.session_id || old.id !== id)) return;
-  if (ending && ['clear','logout','prompt_input_exit','exit'].includes(payload.reason)) {
+  // Codex reports "other" on /quit and may end several loaded chats.
+  // Only the matching SessionEnd can retire a record. Never recreate it.
+  if (ending && (id === 'codex' || ['clear','logout','prompt_input_exit','exit'].includes(payload.reason))) {
     if (old) fs.unlinkSync(file);
     return;
   }

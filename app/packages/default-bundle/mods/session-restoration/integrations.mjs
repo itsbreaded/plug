@@ -55,10 +55,10 @@ export function Integrations({ ctx, onAgents }) {
       setMessage(error.message);
     } finally { setBusy(false); }
   }
-  return html`<details data-recovery-kit="windows" style=${{marginTop:12, overflowWrap:'anywhere'}}>
-    <summary style=${{cursor:'pointer', color:'var(--plug-accent)'}}>Experimental automatic resume · Windows</summary>
+  return html`<section data-recovery-kit="windows" style=${{marginTop:12, overflowWrap:'anywhere'}}>
+    <strong style=${{color:'var(--plug-foreground)'}}>Experimental automatic resume on Windows</strong>
     <p>Install an agent hook and the profile for your PowerShell version, then open a new shell.
-      Approve the hook in Codex. The profile adds <code>--no-daemon</code> to keep Codex panes separate unless you have a custom alias or function.</p>
+      Review and trust both hooks in Codex. The profile adds <code>--no-daemon</code> to keep Codex panes separate unless you have a custom alias or function.</p>
     <p>The bundled Plug CLI saves a conversation ID and working directory for each kept terminal.
       Switching chats or exiting can leave a stale ID. Press Esc during the three-second countdown to cancel.</p>
     <p>Hooks affect this Windows account and run independently of the desktop. Remove them here before uninstalling Plug.
@@ -81,5 +81,5 @@ export function Integrations({ ctx, onAgents }) {
         <${Button} variant="small" onClick=${() => setReview(null)}>Cancel<//>
       </div>`}
     </div>`)}
-  </details>`;
+  </section>`;
 }
