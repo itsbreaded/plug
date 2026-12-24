@@ -151,6 +151,12 @@ func (w *worker) tick(ctx context.Context, clock func() time.Time, result *Recor
 		if result != nil {
 			if r := st.find(result.ID); r != nil {
 				*r = *result
+				if r.Mode == "continuing" && r.State == "succeeded" && r.SessionID != "" && w.read(r.Job).Revision == r.Revision {
+					if st.Conversations == nil {
+						st.Conversations = map[string]Conversation{}
+					}
+					st.Conversations[r.Job] = r.Conversation
+				}
 				dirty = true
 			}
 			w.active[result.ID].cancel()
@@ -267,6 +273,13 @@ func (w *worker) tick(ctx context.Context, clock func() time.Time, result *Recor
 				delay = c.Next.Sub(now)
 			}
 		}
+		// Definitions can also be replaced or removed directly on disk.
+		for id, c := range st.Conversations {
+			if d, ok := index[id]; !ok || !c.matches(*d.Job) {
+				delete(st.Conversations, id)
+				dirty = true
+			}
+		}
 		for id := range st.Cursors {
 			if d, ok := index[id]; !ok || !d.Job.Enabled {
 				delete(st.Cursors, id)
@@ -282,6 +295,9 @@ func (w *worker) tick(ctx context.Context, clock func() time.Time, result *Recor
 			if !ok || d.Revision != r.Revision {
 				r.finish("skipped", "Definition changed before dispatch")
 				continue
+			}
+			if c, ok := st.Conversations[r.Job]; ok && c.matches(*d.Job) {
+				r.Conversation = c
 			}
 			r.State = "running"
 			r.Start = &now

@@ -23,7 +23,8 @@ var schema json.RawMessage
 const version = "1"
 const desktopVersion = version + "+desktop"
 const namedVersion = desktopVersion + "+names"
-const readyVersion = namedVersion + "+tracked"
+const trackedVersion = namedVersion + "+tracked"
+const readyVersion = trackedVersion + "+conversations"
 
 func main() {
 	result, err := handle(os.Args[1:])
@@ -271,9 +272,10 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			if st.Retention != nil {
 				out["retention"] = st.retentionInfo()
 			}
-			out["trackedDesktop"] = string(b) == readyVersion
-			out["desktop"] = string(b) == readyVersion || string(b) == namedVersion || string(b) == desktopVersion
-			out["namedJobs"] = string(b) == readyVersion || string(b) == namedVersion || (len(b) == 0 && st.NamedJobs)
+			out["conversations"] = string(b) == readyVersion
+			out["trackedDesktop"] = string(b) == readyVersion || string(b) == trackedVersion
+			out["desktop"] = string(b) == readyVersion || string(b) == trackedVersion || string(b) == namedVersion || string(b) == desktopVersion
+			out["namedJobs"] = string(b) == readyVersion || string(b) == trackedVersion || string(b) == namedVersion || (len(b) == 0 && st.NamedJobs)
 		}
 		running := s.running()
 		if running {
@@ -309,6 +311,16 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			}
 			st.Retention = &policy
 			out = M{"retention": policy, "revision": st.retentionRevision()}
+			return true, nil
+		case "open-conversation":
+			r := st.find(q.ID)
+			if !rpc || r == nil || r.End == nil || !sessionPattern.MatchString(r.SessionID) {
+				return false, errors.New("Select a completed session with a conversation ID")
+			}
+			if err := r.openConversation(st.Installation, q.CoreID); err != nil {
+				return false, err
+			}
+			out["terminal"] = r.Terminal
 			return true, nil
 		case "place":
 			placement = st.find(q.ID)

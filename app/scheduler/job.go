@@ -108,8 +108,8 @@ func decode(text string) (Job, error) {
 			return j, errors.New("script needs interpreter and file")
 		}
 	case "harness":
-		if (a.Program != "codex" && a.Program != "claude") || (a.Mode != "" && a.Mode != "batch" && a.Mode != "interactive") || a.Args != nil || a.Interpreter != "" || a.File != "" {
-			return j, errors.New("harness must be codex or claude in batch or interactive mode")
+		if (a.Program != "codex" && a.Program != "claude") || (a.Mode != "" && a.Mode != "batch" && a.Mode != "continuing" && a.Mode != "interactive") || a.Args != nil || a.Interpreter != "" || a.File != "" {
+			return j, errors.New("harness must be codex or claude in batch, continuing or interactive mode")
 		}
 		if (a.Prompt == "") == (a.PromptFile == "") {
 			return j, errors.New("choose exactly one of prompt or promptFile")

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -94,6 +95,10 @@ func (s Store) executeLocal(t task) (r Record) {
 		prompt = r.agentPrompt(prompt)
 		r.PromptDigest = digest([]byte(prompt))
 	}
+	if a.Type == "harness" {
+		r.Harness = a.Program
+		r.Directory = j.Cwd
+	}
 	if a.Mode == "interactive" {
 		return s.interactive(t, r, program, prompt, log)
 	}
@@ -111,9 +116,16 @@ func (s Store) executeLocal(t task) (r Record) {
 				return fail(e)
 			}
 			defer os.Remove(final)
-			args = []string{"exec", "--output-last-message", final, "-"}
+			args = []string{"exec"}
+			if r.SessionID != "" {
+				args = append(args, "resume", r.SessionID)
+			}
+			args = append(args, "--json", "--output-last-message", final, "-")
 		} else {
-			args = []string{"-p", "--output-format", "text"}
+			args = []string{"-p", "--output-format", "json"}
+			if r.SessionID != "" {
+				args = append(args, "--resume", r.SessionID)
+			}
 		}
 	}
 	cmd := exec.CommandContext(t.ctx, program, args...)
@@ -126,12 +138,29 @@ func (s Store) executeLocal(t task) (r Record) {
 	cmd.Stdout = output
 	cmd.Stderr = output
 	var reply bytes.Buffer
-	if a.Program == "claude" && a.Type == "harness" {
-		output.f = io.MultiWriter(log, &reply)
-		cmd.Stderr = &bounded{f: log}
+	var events bytes.Buffer
+	capture := &bounded{f: &events}
+	if a.Type == "harness" {
+		cmd.Stdout = capture
+		if a.Program == "codex" {
+			cmd.Stdout = io.MultiWriter(capture, output)
+		}
 	}
 	e = runProcess(cmd, a.Mode == "desktop")
-	r.Truncated = output.truncated
+	r.Truncated = output.truncated || capture.truncated
+	if a.Type == "harness" {
+		id, text, err := conversationResult(a.Program, events.Bytes())
+		if err == nil && r.SessionID != "" && id != r.SessionID {
+			r.SessionID = ""
+			err = fmt.Errorf("Harness returned a different conversation")
+		}
+		if err == nil {
+			r.SessionID = id
+			reply.WriteString(text)
+		} else if e == nil || text != "" {
+			e = err
+		}
+	}
 	if final != "" {
 		if f, err := os.Open(final); err == nil {
 			_, err = io.Copy(&reply, io.LimitReader(f, (4<<20)+1))
@@ -270,18 +299,10 @@ func (s Store) interactive(t task, r Record, program, prompt string, log io.Writ
 		r.finish("failed", "Cannot reach herdr-core under the worker account")
 		return r
 	}
-	var launch struct{ Address string }
-	args := []string{"run", "--json", "--bg", "--no-parent", "--no-notify", "--cwd", t.job.Cwd,
-		"--label", "scheduler.run=" + r.ID, "--label", "scheduler.installation=" + installation, "--label", "scheduler.job=" + r.Job}
-	for _, label := range workspaceLabels(r, installation) {
-		args = append(args, "--label", label)
-	}
-	e = hcJSON(&launch, append(args, "--", program, "--", prompt)...)
-	if e != nil || launch.Address == "" {
-		r.finish("unknown", "No launch confirmation. Inspect Herdr before retrying.")
+	if e = r.launchTerminal(installation, program, "--", prompt); e != nil {
+		r.finish("unknown", e.Error())
 		return r
 	}
-	r.Terminal = launch.Address
 	last := "unobserved"
 	stop := false
 	for {
@@ -363,4 +384,72 @@ func (s Store) interactive(t task, r Record, program, prompt string, log io.Writ
 		case <-time.After(2 * time.Second):
 		}
 	}
+}
+
+var sessionPattern = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+func conversationResult(program string, data []byte) (string, string, error) {
+	var event struct {
+		Type    string
+		Thread  string `json:"thread_id"`
+		Session string `json:"session_id"`
+		Result  string
+		Failed  bool `json:"is_error"`
+	}
+	if program == "codex" {
+		// Only the initial event identifies the conversation. Ignore later tool output.
+		data, _, _ = bytes.Cut(data, []byte("\n"))
+	}
+	if json.Unmarshal(data, &event) == nil {
+		if program == "codex" && event.Type == "thread.started" && sessionPattern.MatchString(event.Thread) {
+			return event.Thread, "", nil
+		}
+		if program == "claude" && event.Type == "result" && sessionPattern.MatchString(event.Session) {
+			if event.Failed {
+				return "", event.Result, fmt.Errorf("Claude Code: %.512s", event.Result)
+			}
+			return event.Session, event.Result, nil
+		}
+	}
+	return "", "", fmt.Errorf("Missing or invalid %s session result", program)
+}
+
+func (r *Record) launchTerminal(installation string, command ...string) error {
+	var launch struct{ Address string }
+	args := []string{"run", "--json", "--bg", "--no-parent", "--no-notify", "--cwd", r.Directory,
+		"--label", "scheduler.run=" + r.ID, "--label", "scheduler.installation=" + installation, "--label", "scheduler.job=" + r.Job}
+	for _, label := range workspaceLabels(*r, installation) {
+		args = append(args, "--label", label)
+	}
+	if err := hcJSON(&launch, append(append(args, "--"), command...)...); err != nil || launch.Address == "" {
+		return fmt.Errorf("No launch confirmation. Inspect Herdr before retrying.")
+	}
+	r.Terminal = launch.Address
+	return nil
+}
+
+func (r *Record) openConversation(installation, expectedCore string) error {
+	if expectedCore == "" || coreID() != expectedCore {
+		return fmt.Errorf("Core changed. Reconnect before resuming")
+	}
+	if info, err := os.Stat(r.Directory); err != nil || !info.IsDir() {
+		return fmt.Errorf("Original working directory unavailable: %s", r.Directory)
+	}
+	if term, ok := verifiedTerminal(*r, installation); ok && term.State == "live" {
+		return nil
+	}
+	r.Core = expectedCore
+	args := []string{"--no-daemon", "resume", r.SessionID}
+	switch r.Harness {
+	case "claude":
+		args = []string{"--resume", r.SessionID}
+	case "codex":
+	default:
+		return fmt.Errorf("Unknown assistant")
+	}
+	program, err := executable(r.Harness)
+	if err != nil {
+		return err
+	}
+	return r.launchTerminal(installation, append([]string{program}, args...)...)
 }

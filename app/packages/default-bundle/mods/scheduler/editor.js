@@ -1,5 +1,5 @@
 import { forms } from './generated/bundled-ui.js';
-import { scheduleText, persistentTerminal } from './client.js';
+import { scheduleText, sessionLabel } from './client.js';
 import { PathPicker } from './dialog.js';
 import { Schedule, NextRuns, useOnceIssue } from './schedule.js';
 
@@ -7,7 +7,7 @@ const choices = { command:'Command', script:'Script', harness:'AI session' };
 const programs = { codex:'Codex', claude:'Claude Code' };
 const modes = ['Form','JSON'].map(value => ({ value,label:value }));
 
-export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
+export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conversations, ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
   const { React, html } = ctx;
   const { Button, Field, Select, SegmentedControl, SettingsRow } = forms(React);
   const { mode, cache } = draft;
@@ -130,11 +130,14 @@ export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, ctx,
             <//>
           </label>
           <label className="sc-field">Session
-            <${Select} value=${a.mode} onChange=${e => action({ mode:e.target.value })}>
-              <option value="batch">Unattended · final reply</option><option value="interactive">${persistentTerminal}</option>
+            <${Select} value=${a.mode || "batch"} onChange=${e => action({ mode:e.target.value })}>
+              ${['batch','continuing','interactive'].map(mode => html`<option key=${mode} value=${mode} disabled=${mode === 'continuing' && !conversations}>${sessionLabel(mode)}</option>`)}
             <//>
           </label>
         </div>
+        ${a.mode !== 'interactive' && html`<small className="sc-muted">${!conversations ? 'Update the worker to save conversation IDs and enable Continuing.' :
+          a.mode === 'continuing' ? 'Reuse the conversation on each run. Follow-ups become part of future runs.' :
+          'Start a fresh conversation each run. Resume it later from History.'}<//>`}
         ${a.mode === 'interactive' && html`<small className="sc-muted">Each run opens a new tab in the Scheduler Space without switching your active pane.</small>`}
         ${a.promptFile != null ? fileField('prompt','Prompt file',a.promptFile,promptFile => action({ promptFile })) :
           edit('Prompt',a.prompt,prompt => action({ prompt }),null,'long','What should the assistant do?')}

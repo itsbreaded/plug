@@ -73,7 +73,9 @@ export function scheduleText(s) {
   return s?.at ? 'Once · ' + new Date(s.at).toLocaleString() : 'Invalid schedule';
 }
 
-export const persistentTerminal = 'Persistent terminal';
+export function sessionLabel(mode) {
+  return mode === 'interactive' ? 'Interactive' : mode === 'continuing' ? 'Continuing' : 'One-shot';
+}
 
 export function runReason(reason) {
   // Keep stored worker diagnostics intact, including those from older installations.
@@ -86,6 +88,6 @@ export function actionText(a) {
   if (!a) return '';
   if (a.type !== 'harness') return [a.program || a.interpreter,a.file,...(a.args || [])].filter(Boolean).join(' ');
   const program = a.program === 'codex' ? 'Codex' : 'Claude Code';
-  const mode = a.mode === 'interactive' ? persistentTerminal : 'Unattended';
+  const mode = sessionLabel(a.mode);
   return program + ' · ' + mode + '\n' + (a.prompt || 'Prompt file · ' + a.promptFile);
 }

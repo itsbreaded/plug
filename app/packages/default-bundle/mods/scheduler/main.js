@@ -2,7 +2,7 @@ import { forms, panelControls, createPanelWindow } from './generated/bundled-ui.
 import { Dialog } from './dialog.js';
 import { Editor } from './editor.js';
 import { Fleet } from './fleet.js';
-import { request, defaultJob, scheduleText, actionText, persistentTerminal, runReason } from './client.js';
+import { request, defaultJob, scheduleText, actionText, sessionLabel, runReason } from './client.js';
 import { nextLabel } from './schedule.js';
 import { style } from './style.js';
 
@@ -66,7 +66,7 @@ function LogRetention({ ctx, info, button, blocked }) {
   </section>`;
 }
 
-function Logs({ ctx, machine, installation, run, place, busy }) {
+function Logs({ ctx, machine, installation, run, place, reopen, busy }) {
   const { React, html } = ctx;
   const { Button, Field } = forms(React);
   const [page, setPage] = React.useState({});
@@ -104,14 +104,16 @@ function Logs({ ctx, machine, installation, run, place, busy }) {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [machine, installation, run.id, run.end, run.logBytes, offset]);
   return html`<section className="sc-child sc-run-details" aria-label=${'Run for '+run.job}>
-    <div className="sc-muted">${run.trigger} · ${run.mode && (run.mode === 'interactive' ? persistentTerminal : run.mode) + " · "}due ${date(run.due)}<br />${date(run.start)} → ${date(run.end)}
+    <div className="sc-muted">${run.trigger} · ${run.mode && (run.harness || run.mode === 'interactive' || run.mode === 'batch' ? sessionLabel(run.mode) : run.mode) + " · "}due ${date(run.due)}<br />${date(run.start)} → ${date(run.end)}
       ${run.end && run.start && ' · ' + duration(run)}
       ${run.code != null && ' · exit ' + run.code}</div>
     ${run.reason && html`<p>${runReason(run.reason)}</p>`}
     <details><summary>Run details</summary>
       <pre>${['Run  '+run.id,'Revision  '+run.revision,run.promptDigest && 'Prompt  '+run.promptDigest,
+        run.sessionId && 'Session  '+run.sessionId,run.directory && 'Folder  '+run.directory,
         run.terminal && 'Terminal  '+address,run.requestId && 'Request  '+run.requestId].filter(Boolean).join('\n')}</pre>
     </details>
+    ${run.end && run.sessionId && !terminal && html`<${Button} disabled=${busy} onClick=${reopen}>Resume conversation<//>`}
     ${terminal && html`<div className="sc-row">
       <${Button} onClick=${openTerminal}>Open in terminal<//>
       ${unplaced && html`<${Button} disabled=${busy} onClick=${place}>Add to Scheduler Space<//>`}
@@ -381,7 +383,7 @@ function Panel({ ctx, dock }) {
       draft ? html`
         ${changed && html`<div role="alert">The job or installation changed. Copy your JSON before discarding this draft and reopening the job.</div>`}
         <${Editor} ctx=${ctx} machine=${machine} draft=${draft} update=${edit} busy=${blocked || !!changed}
-          message=${message} jobs=${jobs} namedJobs=${data.namedJobs} desktop=${data.desktop} trackedDesktop=${data.trackedDesktop} hidden=${hidden} saving=${busy} harnesses=${data.harnesses}
+          message=${message} jobs=${jobs} namedJobs=${data.namedJobs} desktop=${data.desktop} trackedDesktop=${data.trackedDesktop} conversations=${data.conversations} hidden=${hidden} saving=${busy} harnesses=${data.harnesses}
           leave=${() => navigate(job?.id || '')} submit=${submit} close=${() => setDiscard(draft)} />` :
       service || data.state === 'absent' ? html`<div className="sc-scroll">
       <section className="sc-service sc-stack">
@@ -459,7 +461,7 @@ function Panel({ ctx, dock }) {
               <//>
               ${!r.end && button('Cancel run','cancel',{ id:r.id },'Interrupt this run of ' + r.job + '?')}
             </div>
-            ${current === r.id && !stale && !hidden && html`<${Logs} ctx=${ctx} machine=${machine} installation=${installation} run=${r} busy=${busy} place=${() => submit('place',{ id:r.id })} />`}
+            ${current === r.id && !stale && !hidden && html`<${Logs} ctx=${ctx} machine=${machine} installation=${installation} run=${r} busy=${busy} reopen=${() => submit("open-conversation",{id:r.id})} place=${() => submit('place',{ id:r.id })} />`}
           </div>`)}
           ${!page.length && html`<div className="sc-block sc-muted">${loadingRuns ? 'Loading history...' : stale ? 'History unavailable.' : 'No runs recorded.'}</div>`}
           ${data.runJob === runJob && runs.length > limit && html`<${Button} onClick=${() => more(limit+30)}>Load more<//>`}

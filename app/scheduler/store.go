@@ -34,7 +34,18 @@ type Request struct {
 	Limit        int    `json:"limit,omitempty"`
 	Offset       int64  `json:"offset,omitempty"`
 }
+type Conversation struct {
+	SessionID string `json:"sessionId,omitempty"`
+	Harness   string `json:"harness,omitempty"`
+	Directory string `json:"directory,omitempty"`
+}
+
+func (c Conversation) matches(j Job) bool {
+	return j.Action.Mode == "continuing" && c.Harness == j.Action.Program && c.Directory == j.Cwd
+}
+
 type Record struct {
+	Conversation
 	LogBytes     int64      `json:"logBytes,omitempty"`
 	ID           string     `json:"id"`
 	Job          string     `json:"job"`
@@ -70,16 +81,17 @@ type Cursor struct {
 	Next     time.Time
 }
 type State struct {
-	Retention    *Retention `json:"retention,omitempty"`
-	CleanupError string     `json:"cleanupError,omitempty"`
-	NamedJobs    bool       `json:"namedJobs,omitempty"`
-	LastRename   string     `json:"lastRename,omitempty"`
-	Installation string
-	StartupMode  string `json:"startupMode,omitempty"`
-	Version      string
-	Cursors      map[string]Cursor
-	Runs         []*Record
-	Draining     bool
+	Conversations map[string]Conversation `json:"conversations,omitempty"`
+	Retention     *Retention              `json:"retention,omitempty"`
+	CleanupError  string                  `json:"cleanupError,omitempty"`
+	NamedJobs     bool                    `json:"namedJobs,omitempty"`
+	LastRename    string                  `json:"lastRename,omitempty"`
+	Installation  string
+	StartupMode   string `json:"startupMode,omitempty"`
+	Version       string
+	Cursors       map[string]Cursor
+	Runs          []*Record
+	Draining      bool
 }
 
 func token() string { var b [16]byte; rand.Read(b[:]); return hex.EncodeToString(b[:]) }
@@ -262,6 +274,7 @@ func (s Store) apply(st *State, q Request) (M, error) {
 			return nil, e
 		}
 		delete(st.Cursors, q.ID)
+		delete(st.Conversations, q.ID)
 		return M{"id": q.ID}, nil
 	}
 	if q.Command != "apply" {
@@ -297,6 +310,12 @@ func (s Store) apply(st *State, q Request) (M, error) {
 	if e != nil {
 		return nil, e
 	}
+	if c, ok := st.Conversations[d.ID]; ok {
+		delete(st.Conversations, d.ID)
+		if q.Revision != "-" && c.matches(j) {
+			st.Conversations[j.ID] = c
+		}
+	}
 	rev := digest(b)
 	st.Cursors[q.ID] = Cursor{rev, next}
 	return M{"id": q.ID, "revision": rev, "next": next}, nil
@@ -321,6 +340,9 @@ func (st *State) add(d Definition, due time.Time, trigger, request string) *Reco
 	r := &Record{ID: token(), Job: d.ID, Revision: d.Revision, Due: due, Trigger: trigger, State: "queued", RequestID: request}
 	if d.Job != nil {
 		r.Mode = d.Job.Action.Mode
+		if r.Mode == "" && d.Job.Action.Type == "harness" {
+			r.Mode = "batch"
+		}
 		if r.Mode == "" && d.Job.Action.Type != "harness" {
 			r.Mode = "background"
 		}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -30,18 +31,29 @@ func TestMain(m *testing.M) {
 	if e != nil {
 		os.Exit(3)
 	}
+	args := os.Args[1:]
+	const id = "12345678-abcd-4321-abcd-123456789012"
 	if name == "codex" {
-		if len(os.Args) != 5 || os.Args[1] != "exec" || os.Args[2] != "--output-last-message" || os.Args[4] != "-" {
+		if len(args) == 7 && args[1] == "resume" && args[2] == id {
+			prompt = append([]byte("continued:"), prompt...)
+			args = append(args[:1], args[3:]...)
+		}
+		if len(args) != 5 || args[0] != "exec" || args[1] != "--json" || args[2] != "--output-last-message" || args[4] != "-" {
 			os.Exit(4)
 		}
-		if e = os.WriteFile(os.Args[3], prompt, 0600); e != nil {
+		json.NewEncoder(os.Stdout).Encode(M{"type": "thread.started", "thread_id": id})
+		if e = os.WriteFile(args[3], prompt, 0600); e != nil {
 			os.Exit(5)
 		}
 	} else {
-		if strings.Join(os.Args[1:], " ") != "-p --output-format text" {
+		if len(args) == 5 && args[3] == "--resume" && args[4] == id {
+			prompt = append([]byte("continued:"), prompt...)
+			args = args[:3]
+		}
+		if strings.Join(args, " ") != "-p --output-format json" {
 			os.Exit(6)
 		}
-		os.Stdout.Write(prompt)
+		json.NewEncoder(os.Stdout).Encode(M{"type": "result", "session_id": id, "result": string(prompt)})
 	}
 	os.Exit(0)
 }
@@ -72,7 +84,7 @@ func TestHarness(t *testing.T) {
 			t.Fatal("missing manual run guidance")
 		}
 		r := s.execute(task{job: j, ctx: ctx, run: manual})
-		if r.State != "succeeded" || r.PromptDigest != digest([]byte(want)) {
+		if r.SessionID == "" || r.Directory != root || r.Harness != name || r.State != "succeeded" || r.PromptDigest != digest([]byte(want)) {
 			t.Fatalf("%+v", r)
 		}
 		page, e := s.readLog(&r, 0)
@@ -87,6 +99,13 @@ func TestHarness(t *testing.T) {
 			if r.State != "succeeded" || page["result"] != "Plug Scheduler trigger: "+trigger+".\n\n"+prompt {
 				t.Fatalf("unexpected %s prompt: %v", trigger, page)
 			}
+		}
+		j.Action.Mode = "continuing"
+		continued := s.execute(task{job: j, ctx: ctx, run: Record{ID: token(), Trigger: "manual", Conversation: r.Conversation}})
+		page, e = s.readLog(&continued, 0)
+		check(t, e)
+		if continued.State != "succeeded" || continued.SessionID != r.SessionID || page["result"] != "continued:"+want {
+			t.Fatalf("failed continuation: %+v", continued)
 		}
 		// Only the isolated app runner provides an endpoint and confirmed ID.
 		if id := os.Getenv("PLUG_SCHEDULER_TEST_CORE"); id != "" {
@@ -153,5 +172,45 @@ func TestCompletedTurnRecovery(t *testing.T) {
 	check(t, err)
 	if saved.End == nil || saved.State != "succeeded" || page["text"] != "answer" {
 		t.Fatal("missing or duplicated outcome")
+	}
+}
+
+func TestRejectUnverifiedConversation(t *testing.T) {
+	for _, data := range []string{
+		`{"type":"thread.started","thread_id":"--last"}`,
+		`{"type":"item.completed","thread_id":"12345678-abcd-4321-abcd-123456789012"}`,
+		`{"type":"result","is_error":true,"session_id":"12345678-abcd-4321-abcd-123456789012","result":"failed"}`,
+	} {
+		for _, program := range []string{"codex", "claude"} {
+			if _, _, err := conversationResult(program, []byte(data)); err == nil {
+				t.Fatal("accepted invalid conversation", data)
+			}
+		}
+	}
+}
+
+func TestContinuingJobIdentity(t *testing.T) {
+	s := Store{t.TempDir()}
+	check(t, s.init())
+	j := testJob(t, s.root)
+	j.Action = Action{Type: "harness", Mode: "continuing", Program: "codex", Prompt: "hello"}
+	st := &State{Cursors: map[string]Cursor{}, Conversations: map[string]Conversation{}}
+	saved, err := s.apply(st, Request{Command: "apply", Revision: "-", Text: asJSON(t, j)})
+	check(t, err)
+	old := j.ID
+	c := Conversation{SessionID: "12345678-abcd-4321-abcd-123456789012", Harness: "codex", Directory: s.root}
+	st.Conversations[old] = c
+	j.ID = "new name"
+	j.Action.Prompt = "another prompt"
+	saved, err = s.apply(st, Request{Command: "apply", From: old, Revision: saved["revision"].(string), Text: asJSON(t, j)})
+	check(t, err)
+	if len(st.Conversations) != 1 || st.Conversations[j.ID] != c {
+		t.Fatal("lost conversation after rename")
+	}
+	j.Action.Program = "claude"
+	_, err = s.apply(st, Request{Command: "apply", Revision: saved["revision"].(string), Text: asJSON(t, j)})
+	check(t, err)
+	if len(st.Conversations) != 0 {
+		t.Fatal("kept session after changing assistant")
 	}
 }

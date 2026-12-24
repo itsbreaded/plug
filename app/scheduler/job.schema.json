@@ -166,6 +166,7 @@
             "mode": {
               "enum": [
                 "batch",
+                "continuing",
                 "interactive"
               ]
             },
@@ -196,6 +197,7 @@
             "mode": {
               "enum": [
                 "batch",
+                "continuing",
                 "interactive"
               ]
             },

@@ -52,7 +52,11 @@ func remote(q Request) (any, error) {
 	}
 	q.PeerID = ""
 	q.Machine = ""
-	q.CoreID = ""
+	if q.Command == "open-conversation" {
+		q.CoreID = id
+	} else {
+		q.CoreID = ""
+	}
 	return remoteRequest(q, name, os.Getenv("PLUG_SCHEDULER_REMOTE_HOME"), transfer)
 }
 

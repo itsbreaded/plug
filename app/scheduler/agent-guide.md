@@ -52,7 +52,9 @@ Choose exactly one schedule. Use five cron fields and an IANA time zone as above
   A program that hands work to an existing app can exit before that app finishes. Older workers report
   only `launched`. Check `trackedDesktop` in `scheduler status` before relying on completion.
 - For an AI job use `{"type":"harness","program":"codex","mode":"batch","promptFile":"prompts/review.md"}`.
-  Use `codex` or `claude` with exactly one of `prompt` and `promptFile`. Use `interactive` for a persistent
+  Use `codex` or `claude` with exactly one of `prompt` and `promptFile`. Use `batch` (One-shot) for a fresh
+  conversation per run or `continuing` to reuse one, including manual follow-ups. History can reopen
+  the captured session in its original directory. Use `interactive` for a persistent
   Herdr terminal with a reachable core. Check credentials and executable availability in the worker account.
 - Relative script and prompt files resolve from this Scheduler root. Keep secrets out of prompts, arguments
   and definitions. The Windows boot task lacks network credentials. A sign-in task needs an interactive session.
@@ -65,7 +67,7 @@ Commands and scripts receive `PLUG_SCHEDULER_TRIGGER` (`manual`, `schedule` or `
 Only advance schedules and occurrence counters for `schedule` and `catch-up`. A manual run does the work
 without consuming a scheduled occurrence. Check the trigger explicitly before changing a schedule.
 
-Plug prepends the trigger to built-in batch and interactive agent prompts. Manual prompts tell the agent
+Plug prepends the trigger to built-in batch, continuing and interactive agent prompts. Manual prompts tell the agent
 to leave the job, schedule and counters unchanged. These instructions do not restrict tool access.
 If a script launches its own agent, pass the context along and guard any changes in the script itself.
 
