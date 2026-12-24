@@ -1,12 +1,17 @@
-import { driveLetters } from '../../generated/bundled-ui.js';
+import { listPickerBase } from '../../generated/bundled-ui.js';
 import psQuote from './ps-quote.js';
 
 export function directoryListing({ exec, window }) {
   const { psLiteral } = psQuote();
   return async function listDirectory(path, on, options = {}) {
-    if (options.drives) {
-      const letters = await driveLetters((file, args) => exec(file, args, { on }));
-      return letters.map(name => ({ name, dir: true }));
+    if (options.base) {
+      return listPickerBase({
+        cwd: options.cwd,
+        run: (file, args) => exec(file, args, { on }),
+        listRoot: async directory => ({
+          directory, items: (await listDirectory(directory, on, { ...options, base:false })).map(entry => entry.name),
+        }),
+      });
     }
     const limit = options.limit ?? 500;
     const foldersOnly = options.foldersOnly === true;
@@ -35,7 +40,8 @@ export function directoryListing({ exec, window }) {
     const filter = foldersOnly ? '[ -d "$p" ] || continue;' : 'if [ -d "$p" ]; then kind=d; else kind=f; fi;';
     const print = foldersOnly ? 'printf "d\\0%s\\0" "$name"' : 'printf "%s\\0%s\\0" "$kind" "$name"';
     const script =
-      'n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=${p##*/}; [ "$name" = .git ] && continue; ' +
+      // A double leading slash can name a network path instead of the Unix root.
+      'dir=${1%/}; n=0; for p in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=${p##*/}; [ "$name" = .git ] && continue; ' +
       filter +
       ' ' +
       print +

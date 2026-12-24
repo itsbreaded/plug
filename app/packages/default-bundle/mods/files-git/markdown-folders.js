@@ -42,9 +42,10 @@ function RemoteFolder({ ctx, machine, folder, anchor, close }) {
         },
       });
       const state = {
-        ...folderBrowser({ ui, widgets: widgets({ ui, panelSettings: config }), paths: paths(),
+        ...folderBrowser({ ui, widgets: widgets({ ctx, ui, panelSettings: config }), paths: paths(),
           listDirectory, panelSettings: config.panelSettings }),
-        directoryTarget: { on: machine }, directoryUse: 'vault', closeDirectory: close,
+        directoryTarget: { on: machine, cwd: ctx.api.listSpaces().find(s => s.machine === machine)?.space.folder || folder },
+        directoryUse: 'vault', closeDirectory: close,
         async pinTyped(task) {
           const value = this.directory.value().trim();
           if (!isAbsoluteFolder(value)) {
@@ -58,8 +59,8 @@ function RemoteFolder({ ctx, machine, folder, anchor, close }) {
         },
       };
       state.initDirectory();
-      const start = folder || ctx.api.listSpaces().find(s => s.machine === machine)?.space.folder || '/';
-      state.setDirectoryValue(start.endsWith('/') ? start : start + '/');
+      const start = folder || state.directoryTarget.cwd;
+      state.setDirectoryValue(!start || start.endsWith('/') ? start : start + '/');
       state.loadDirectorySuggestions(cx);
       state.directory.focus();
       setBrowser(state);

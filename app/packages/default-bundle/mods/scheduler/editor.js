@@ -6,7 +6,7 @@ import { Schedule, NextRuns, useOnceIssue } from './schedule.js';
 const choices = { command:'Command', script:'Script', harness:'AI session' };
 const modes = ['Form','JSON'].map(value => ({ value,label:value }));
 
-export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conversations, sessionOptions, ctx, machine, draft, update, submit, busy, close, harnesses, programs = legacyHarnesses, hidden, saving, leave }) {
+export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conversations, sessionOptions, ctx, machine, home, draft, update, submit, busy, close, harnesses, programs = legacyHarnesses, hidden, saving, leave }) {
   const { React, html } = ctx;
   const { Button, Field, Select, SegmentedControl, SettingsRow } = forms(React);
   const { mode, cache } = draft;
@@ -219,7 +219,7 @@ export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conv
           ${toggle('Enable this job',job.enabled,enabled => change({ enabled }))}
         `}
       </fieldset>
-      ${picker && !hidden && !busy && html`<${PathPicker} ctx=${ctx} draft=${draft} kind=${picker} initial=${job.cwd}
+      ${picker && !hidden && !busy && html`<${PathPicker} ctx=${ctx} draft=${draft} kind=${picker} initial=${job.cwd} home=${home}
         file=${picker === 'manual prompt' ? a.manualPromptFile : picker === 'script' ? a.file : picker === 'prompt' ? a.promptFile ?? cache.file : undefined}
         cancel=${() => browse(false)} choose=${choosePath} />`}
     </div>

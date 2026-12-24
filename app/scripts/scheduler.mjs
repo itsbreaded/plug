@@ -157,8 +157,14 @@ try {
     const checkDrives = async (label, width) => {
       const drive = run.workDir.slice(0, 2);
       const field = 'panel().querySelector(\'[aria-label="Folder path"]\')';
-      await wait(field + '?.value');
+      await wait(field + '?.value && !' + field + '.disabled');
       const start = await ev(field + '.value');
+      await ev(field + ".focus(); fill('Folder path','')");
+      await wait('btn(' + JSON.stringify(drive) + ')');
+      assert(await ev(field + ' === document.activeElement'));
+      assert(await ev('btn(' + JSON.stringify(label) + ').disabled'));
+      await click('Home');
+      await wait(field + '?.value && !btn(' + JSON.stringify(drive) + ')');
       await ev(`fill('Folder path',${JSON.stringify(drive + '\\')})`);
       await click('Go');
       await click('Drives');
@@ -410,6 +416,15 @@ try {
           await ev("selectOption('Harness','claude')");
           await wait("panel().querySelector('.sc-session-options:not([open])')");
           await ev("panel().querySelector('.sc-session-options summary').click()");
+          if (process.platform === 'win32') {
+            await ev(`panel().querySelector('[aria-label="Browse manual prompt files"]').click()`);
+            await wait("btn('Review notes.md')");
+            await ev("fill('Folder path','')");
+            await wait('btn(' + JSON.stringify(run.workDir.slice(0,2)) + ')');
+            assert(await ev("btn('Use file').disabled"));
+            await click('Cancel');
+            await wait("!panel().querySelector('dialog:modal')");
+          }
           await ev("panel().querySelector('.sc-session-options input[type=checkbox]').click()");
           await ev("fill('Model','sonnet')");
           await ev("fill('Maximum turns','40')");
@@ -450,6 +465,11 @@ try {
         await wait(`panel().querySelector('[aria-label="Prompt file"]').value===${JSON.stringify(promptPath)}`);
         await ev(`panel().querySelector('[aria-label="Browse prompt files"]').click()`);
         await wait("btn('Review notes.md')");
+        if (process.platform === 'win32') {
+          await ev("fill('Folder path','')");
+          await wait('btn(' + JSON.stringify(run.workDir.slice(0,2)) + ')');
+          assert(await ev("btn('Use file').disabled && !panel().querySelector('[aria-label=\"File path\"]').value"));
+        }
         await click('Cancel');
       } else await ev(`fill('Program',${JSON.stringify(process.execPath)})`);
       await checkSchedule();

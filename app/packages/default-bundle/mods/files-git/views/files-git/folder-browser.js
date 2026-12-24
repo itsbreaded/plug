@@ -1,4 +1,4 @@
-import { windowsRoot } from '../../generated/bundled-ui.js';
+import { isPickerBase, windowsRoot } from '../../generated/bundled-ui.js';
 
 // Shared by the Files & Git dock, detached windows and Plug Settings.
 export function folderBrowser(plugBindings) {
@@ -39,6 +39,7 @@ export function folderBrowser(plugBindings) {
       this.directoryLoading = true;
       this.directoryLoadError = null;
       this.directoryLimited = false;
+      if (isPickerBase(this.directory.value())) return this.loadDirectorySuggestions(cx, generation);
       cx.timer.after(240, (task) => {
         if (this.directoryGeneration !== generation || !this.directoryTarget) return;
         this.loadDirectorySuggestions(task, generation);
@@ -46,16 +47,18 @@ export function folderBrowser(plugBindings) {
       cx.notify();
     },
 
-    loadDirectorySuggestions(cx, generation = (this.directoryGeneration = {}), drives = false) {
+    loadDirectorySuggestions(cx, generation = (this.directoryGeneration = {})) {
       const location = this.directoryTarget;
       if (!location) return;
       this.directoryIndex = -1;
       // Survive a mod reload/layout remount; only the debounced value is written.
-      this.directoryDrives = drives;
-      if (!drives) this.persistDirectory?.();
-      const { parent, leaf } = directoryParts(this.directory.value().trim());
+      const value = this.directory.value().trim();
+      const base = isPickerBase(value);
+      this.directoryDrives = false;
+      this.persistDirectory?.();
+      const { parent, leaf } = directoryParts(value);
       this.directoryLoadError = null;
-      if (!drives && (!parent || !isAbsoluteFolder(parent))) {
+      if (!base && (!parent || !isAbsoluteFolder(parent))) {
         this.directoryLoading = false;
         this.directorySuggestions = null;
         this.directoryFolders = [];
@@ -66,7 +69,7 @@ export function folderBrowser(plugBindings) {
         return;
       }
       const key = `${location.on ?? 'local'}|${parent}`;
-      const cached = this.directoryCache.get(key);
+      const cached = !base && this.directoryCache.get(key);
       if (cached) {
         // The picker clears this cache when it opens; within one open picker a
         // directory already listed is reused instead of hitting the machine.
@@ -86,15 +89,20 @@ export function folderBrowser(plugBindings) {
       cx.spawn(async (task) => {
         try {
           const limit = panelSettings().folderLimit;
-          const entries = await listDirectory(parent, location.on, { foldersOnly: true, limit, drives });
+          const result = await listDirectory(parent, location.on, { foldersOnly:true, limit, base, cwd:location.cwd });
           if (this.directoryGeneration !== generation || !this.directoryTarget || this.directoryParent !== parent) return;
+          if (base) {
+            this.directoryDrives = result.drives === true;
+            this.directoryParent = result.directory;
+          }
+          const entries = base ? result.items.map(name => ({ name, dir:true })) : result;
           const limited = entries.length > limit;
           const folders = entries
             .slice(0, limit)
             .filter(entry => entry.dir && entry.name !== '.git')
             .sort((a, b) => a.name.localeCompare(b.name));
           if (this.directoryCache.size > 30) this.directoryCache.clear();
-          this.directoryCache.set(key, { folders, limited });
+          if (!base) this.directoryCache.set(key, { folders, limited });
           this.directoryFolders = folders;
           this.directoryLimited = limited;
           this.directoryLoading = false;
@@ -135,7 +143,7 @@ export function folderBrowser(plugBindings) {
 
     submitDirectory(cx) {
       if (this.directoryIndex < 0 || !this.directorySuggestions) {
-        if (!this.directoryDrives) this.pinTyped(cx);
+        if (!isPickerBase(this.directory.value())) this.pinTyped(cx);
         return;
       }
       const up = windowsRoot(this.directory.value()) || !!parentDirectory(this.directory.value());
@@ -159,7 +167,7 @@ export function folderBrowser(plugBindings) {
         h('div', { style: { display: 'flex', alignItems: 'center', gap: 4 } },
           h('span', { title: machine, style: { flex: 1, minWidth: 0, paddingInline: 6, color: palette.muted,
             whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, this.directoryDrives ? machine + ' · Drives' : machine),
-          !this.directoryDrives && button('pin-directory', label, palette, (_e, task) => this.pinTyped(task), false,
+          !isPickerBase(this.directory.value()) && button('pin-directory', label, palette, (_e, task) => this.pinTyped(task), false,
             vault ? 'Use this folder for Markdown files' : this.directoryAddMode ? 'Add directory' : 'Pin this folder'),
           button('remote-directory-cancel', 'Cancel', palette, (_e, task) => this.closeDirectory(task))),
         h('div', { onKeyDown: UI.bind((event, task) => this.directoryKey(event, task)) },
@@ -211,7 +219,7 @@ export function folderBrowser(plugBindings) {
       if (up == null) return;
       this.setDirectoryValue(up);
       this.directoryParent = null;
-      this.loadDirectorySuggestions(cx, undefined, drives);
+      this.loadDirectorySuggestions(cx);
       cx.timer.after(0, () => {
         if (this.directoryTarget) this.directory.focus();
       });

@@ -252,6 +252,45 @@ try {
   // The machine may still report connected while its terminal list is incomplete.
   // Replay that poll against the live picker and then restore the real snapshot.
   const field = select('remote-directory') + "?.querySelector('input')";
+  if (process.platform === 'win32') {
+    const drive = select('remote-folder-' + run.workDir.slice(0, 2) + '/');
+    const picker = select('remote-directory-picker');
+    const clearPicker = async () => {
+      await wait(field + ' === document.activeElement');
+      await cdp.key('a','KeyA',65,{ modifiers:2,ctrlKey:true });
+      await cdp.key('Backspace','Backspace',8);
+      await wait(field + "?.value==='' && " + drive);
+      await cdp.key('Enter','Enter',13);
+      assert(!await ev('!!' + select('pin-directory')));
+      assert(await ev('!!' + drive));
+    };
+    for (const opener of ['repo-strip-add','workspace-directory','obsidian-folder']) {
+      if (opener === 'obsidian-folder') await ev(select('workspace-obsidian') + '.click()');
+      await wait(select(opener));
+      await ev(select(opener) + '.click()');
+      await clearPicker();
+      await cdp.screenshot(join(run.screensDir, opener + '-empty.png'));
+      await ev(select('remote-directory-cancel') + '.click()');
+      await wait('!' + picker);
+    }
+    await ev(panel + '.click()');
+    await ev("k.getApi().openOverlay('settings:plugins')");
+    const gear = "document.querySelector('[data-plugin-id=files-git] .plug-plugin-gear')";
+    await wait(gear);
+    await ev(gear + '.click()');
+    const vault = "document.querySelector('[data-setting-key=vaults]')";
+    await wait(vault + "?.querySelector('select')");
+    await ev(`{ const machine = ${vault}.querySelector('select'); machine.value='peer'; machine.dispatchEvent(new Event('change',{bubbles:true})); }`);
+    await wait(vault + ".querySelector('select').value==='peer'");
+    await ev(vault + ".scrollIntoView({block:'end'})");
+    await ev(vault + ".querySelector('button').click()");
+    await wait(picker);
+    await clearPicker();
+    await cdp.key('Escape','Escape',27);
+    await wait('!' + picker);
+    await ev("k.getApi().openOverlay(null)");
+    console.log('PASS cleared Add, path, Markdown and Settings pickers show peer drives');
+  }
   await ev(select('workspace-directory') + '.click()');
   await wait(field + ' === document.activeElement');
   const selected = await ev('ctx().address');

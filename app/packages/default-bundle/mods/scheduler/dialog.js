@@ -1,4 +1,4 @@
-import { driveLetters, forms, layers, windowsRoot } from './generated/bundled-ui.js';
+import { listPickerBase, isPickerBase, forms, layers, windowsRoot } from './generated/bundled-ui.js';
 import { request } from './client.js';
 
 export function Dialog({ ctx, title, cancel, children, action }) {
@@ -21,44 +21,47 @@ export function Dialog({ ctx, title, cancel, children, action }) {
   <//>`;
 }
 
-async function drives(ctx, machine) {
+async function basePage(ctx, machine, cwd, listRoot) {
   const peer = () => ctx.api.getState().world.machines.find(m => m.connected && m.name === machine)?.raw?.id;
   const id = machine && peer();
   if (machine && !id) throw Error('Machine unavailable');
-  const items = await driveLetters((file, args) => machine
+  const page = await listPickerBase({ cwd, listRoot, run: (file, args) => machine
     ? ctx.api.action('machine.exec', { machine, argv: [file, ...args] })
-    : ctx.host.run(file, args));
+    : ctx.host.run(file, args) });
   if (machine && peer() !== id) throw Error('Machine changed');
-  return { items, drives: true, directory: '', files: [] };
+  return page;
 }
 
-export function PathPicker({ ctx, draft, kind, initial, file, choose, cancel }) {
+export function PathPicker({ ctx, draft, kind, initial, file, home, choose, cancel }) {
   const { React, html } = ctx;
   const { Button, Field } = forms(React);
   const { machine, installation } = draft;
   const includeFiles = kind !== 'folder';
-  const [location, go] = React.useState({ directory:initial, initialFile:file });
+  const [location, go] = React.useState({ directory:initial, initialFile:file, base:!file && isPickerBase(initial) });
   const [folder, editFolder] = React.useState(initial);
   const [selected, select] = React.useState(file || '');
   const [filter, search] = React.useState('');
   const [page, set] = React.useState({});
   React.useEffect(() => {
     const controller = new AbortController();
-    const listing = location.drives ? drives(ctx, machine)
-      : request(ctx, machine, 'directories', { installation, includeFiles, ...location }, controller.signal);
+    const list = (directory, initialFile) => request(ctx, machine, 'directories',
+      { installation, includeFiles, directory, initialFile }, controller.signal);
+    const listing = location.base ? basePage(ctx, machine, home || initial, list)
+      : list(location.directory, location.initialFile);
     listing
       .then(data => {
         if (controller.signal.aborted) return;
         set(data);
-        editFolder(data.directory);
+        // A slow root lookup must not overwrite a replacement path being typed.
+        editFolder(text => location.base && !isPickerBase(text) ? text : data.directory);
       })
       .catch(e => { if (!controller.signal.aborted) set({ error:e.message }); });
     return () => controller.abort();
-  }, [machine, installation, location, includeFiles]);
-  const move = directory => {
+  }, [machine, installation, location, includeFiles, home, initial]);
+  const move = (directory, base = isPickerBase(directory)) => {
     set({});
     editFolder(directory ?? '');
-    go(directory == null ? { drives: true } : { directory });
+    go({ directory, base });
     search('');
     select('');
   };
@@ -75,14 +78,14 @@ export function PathPicker({ ctx, draft, kind, initial, file, choose, cancel }) 
   return html`<${Dialog} ctx=${ctx} title=${title} cancel=${cancel}
     action=${html`<${Button} variant="primary" disabled=${!value?.trim()} onClick=${() => choose(value)}>${includeFiles ? 'Use file' : 'Use folder'}<//>`}>
     <div className="sc-row">
-      <${Field} aria-label="Folder path" value=${folder || ''} placeholder=${page.drives ? 'Drives' : ''} disabled=${!directory && !error && !page.drives}
-        onChange=${e => editFolder(e.target.value)} onKeyDown=${e => {
+      <${Field} aria-label="Folder path" value=${folder || ''} placeholder=${page.drives ? 'Drives' : ''} disabled=${!directory && !error && !location.base}
+        onChange=${e => isPickerBase(e.target.value) ? move('') : editFolder(e.target.value)} onKeyDown=${e => {
           if (e.key === 'Enter') { e.preventDefault(); move(folder); }
         }} />
       <${Button} disabled=${!folder || folder === directory} onClick=${() => move(folder)}>Go<//>
     </div>
     <div className="sc-row">
-      <${Button} onClick=${() => move('')}>Home<//>
+      <${Button} onClick=${() => move('', false)}>Home<//>
       <${Button} disabled=${!atRoot && (!parent || parent === directory)} onClick=${() => move(atRoot ? null : parent)}>${atRoot ? 'Drives' : 'Up'}<//>
       <${Field} placeholder=${placeholder} aria-label=${placeholder} value=${filter} onChange=${e => search(e.target.value)} />
     </div>

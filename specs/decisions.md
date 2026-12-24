@@ -385,3 +385,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-379 | 2026-12-24 | Automatically refresh changed [Scheduler definitions](README.md#scheduler-plugin). Run now must use the latest saved job without requiring a manual refresh. | Owner |
 | D-380 | 2026-12-24 | Keep scheduled [Windows jobs](README.md#runs-and-herdr) from flashing console windows or interrupting foreground work. | Owner |
 | D-381 | 2026-12-24 | Share [Scheduler session capabilities](README.md#runs-and-herdr) across detected harnesses. Include Pi and OMP alongside Codex and Claude Code. | Owner |
+| D-382 | 2026-12-24 | Unify [empty directory navigation](README.md#drive-selection) across all custom pickers. Clearing the folder path shows the target machine's drives on Windows or its filesystem root on Unix. | Owner |

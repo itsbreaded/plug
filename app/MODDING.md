@@ -590,6 +590,8 @@ folder. Change the starter's `greeting.js` to check live updates before adding a
 
 ### Shared bundled UI
 
+For custom file and folder browsers, use `isPickerBase` and `listPickerBase` from [drives.js](bundled-ui/drives.js) through the generated bundle. Supply the target working directory, command runner and root listing callback.
+
 Plug ships the [bundled-ui](bundled-ui/) source beside this guide. Bundled Layouts and plugins use this library for new and changed controls. User mods can opt in. Look for an existing component or interaction in the library and the bundled consumers first. If a feature already does it better, extract the reusable part here and update the equivalent callers. Keep feature commands, data and specialized visuals with their owner.
 
 **Bundled mod design baseline.** Use Files & Git as the visual reference for equivalent panel controls. Reuse the complete shared component, including spacing, theme colors, hover, keyboard focus, selection, disabled states and tooltips. If a pattern only exists inside a plugin, extract it into the library and migrate both consumers. Check the rendered result beside Files & Git in a narrow dock and a detached window, with plain and image themes. Include a regression check for the visible behavior.

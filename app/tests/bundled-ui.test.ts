@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import * as React from 'react';
 import { fileIcon, fileIconName, programIcon } from '../bundled-ui/icons.js';
-import { driveLetters, windowsRoot } from '../bundled-ui/drives.js';
+import { driveLetters, listPickerBase, isPickerBase, windowsRoot } from '../bundled-ui/drives.js';
 import { forms } from '../bundled-ui/forms.js';
 import { layers, menuKey } from '../bundled-ui/layers.js';
 import { moveIndex, pickerInput, pickerStyle, searchPicker, treeFocus, treeKey } from '../bundled-ui/navigation.js';
@@ -138,6 +138,20 @@ it('delivers queued focus and scroll once, including after a viewport remount', 
   ref({ ...el, children: [row, next] });
   expect(next.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
   expect(state.pendingScroll).toBeNull();
+});
+
+it('resolves a cleared picker on the target and keeps real errors visible', async () => {
+  expect(['', '  ', null, undefined, 'C:/', '/'].map(isPickerBase)).toEqual([true,true,true,true,false,false]);
+  const listRoot = async (directory:string) => ({ directory, items:['home'] });
+  const run = async () => ({ code:0, stdout:'Z:/\nC:/' });
+  for (const cwd of ['C:/work', '//server/share', '']) {
+    expect(await listPickerBase({ cwd, run, listRoot })).toMatchObject({ directory:'', drives:true, items:['C:', 'Z:'] });
+  }
+  const missing = async () => { throw Error('cannot start powershell: program not found'); };
+  for (const cwd of ['/home/user', '/','']) {
+    expect(await listPickerBase({ cwd, run:missing, listRoot })).toEqual({ directory:'/', items:['home'] });
+  }
+  await expect(listPickerBase({ cwd:'', run:async () => { throw Error('Offline'); }, listRoot })).rejects.toThrow('Offline');
 });
 
 it('keeps drive selection above Windows roots and out of Unix paths', async () => {
