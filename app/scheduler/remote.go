@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf16"
 )
 
 func transfer(data []byte, args ...string) ([]byte, error) {
@@ -51,43 +53,54 @@ func remote(q Request) (any, error) {
 	q.PeerID = ""
 	q.Machine = ""
 	q.CoreID = ""
+	return remoteRequest(q, name, os.Getenv("PLUG_SCHEDULER_REMOTE_HOME"), transfer)
+}
+
+func remoteRequest(q Request, name, dir string, transfer func([]byte, ...string) ([]byte, error)) (any, error) {
 	// A custom peer home (e.g. an isolated core fixture) stays entirely
 	// separate from the user's registered service.
-	dir := os.Getenv("PLUG_SCHEDULER_REMOTE_HOME")
-	if dir != "" && !strings.HasPrefix(dir, "/") {
-		return nil, errors.New("expected absolute Unix peer home")
-	}
 	opts := []string{"--on", name}
-	if dir != "" {
-		opts = append(opts, "--cwd", dir)
-	}
 	call := func(input []byte, args ...string) ([]byte, error) {
 		head := append([]string{"exec"}, opts...)
 		return transfer(input, append(append(head, "--stdin", "--timeout", "75", "--"), args...)...)
 	}
-	// The remote core starts exec in the account's home. Never try a local binary on failure.
+	// A peer can start exec on the Desktop. rpc-peer deliberately uses its
+	// working directory as the state root's parent, even with an absolute exe.
 	platform := "linux"
-	binary := "./.plug-scheduler/bin/scheduler"
+	var binary string
 	if out, e := call(nil, "uname", "-sm"); e != nil || !strings.HasPrefix(string(out), "Linux ") {
 		if _, e = call(nil, "where.exe", "schtasks.exe"); e != nil {
 			return nil, errors.New("cannot reach a supported Windows or Linux peer")
 		}
 		platform = "windows"
-		wd, err := call(nil, "cmd.exe", "/d", "/c", "cd")
-		if err != nil {
-			return nil, err
+		if dir == "" {
+			raw, err := call(nil, "cmd.exe", "/d", "/u", "/c", "set", "USERPROFILE")
+			if err != nil {
+				return nil, err
+			}
+			dir = windowsProfile(raw)
 		}
-		binary = strings.TrimSpace(string(wd)) + `\.plug-scheduler\bin\scheduler.exe`
+		if strings.ContainsAny(dir, "\r\n\x00") || !((len(dir) >= 3 && dir[1:3] == `:\`) || strings.HasPrefix(dir, `\\`)) {
+			return nil, errors.New("expected an absolute remote USERPROFILE")
+		}
+		binary = strings.TrimRight(dir, `\`) + `\.plug-scheduler\bin\scheduler.exe`
 	} else if !strings.Contains(string(out), "x86_64") {
 		return nil, errors.New("Linux target requires x86-64")
 	}
 	if platform == "linux" {
-		wd, e := call(nil, "pwd")
-		if e != nil {
-			return nil, e
+		if dir == "" {
+			home, e := call(nil, "printenv", "HOME")
+			if e != nil {
+				return nil, e
+			}
+			dir = strings.TrimSuffix(string(home), "\n")
 		}
-		binary = strings.TrimSpace(string(wd)) + "/.plug-scheduler/bin/scheduler"
+		if !strings.HasPrefix(dir, "/") || strings.ContainsAny(dir, "\r\n\x00") {
+			return nil, errors.New("expected an absolute remote HOME")
+		}
+		binary = strings.TrimRight(dir, "/") + "/.plug-scheduler/bin/scheduler"
 	}
+	opts = append(opts, "--cwd", dir)
 	remoteHash := func() string {
 		var b []byte
 		var err error
@@ -183,4 +196,23 @@ func remote(q Request) (any, error) {
 		}
 	}
 	return json.RawMessage(out), nil
+}
+
+// cmd /u preserves Unicode paths. SET lists all matching prefixes, so
+// accept only the exact variable and never expand its value as a command.
+func windowsProfile(raw []byte) string {
+	if len(raw)%2 != 0 {
+		return ""
+	}
+	units := make([]uint16, len(raw)/2)
+	if _, err := binary.Decode(raw, binary.LittleEndian, units); err != nil {
+		return ""
+	}
+	for line := range strings.SplitSeq(string(utf16.Decode(units)), "\n") {
+		key, value, ok := strings.Cut(strings.TrimSuffix(line, "\r"), "=")
+		if ok && strings.EqualFold(key, "USERPROFILE") {
+			return value
+		}
+	}
+	return ""
 }

@@ -8,7 +8,10 @@ import { connectSessionPeer } from './session-test-peer.mjs';
 const run = prepareRun({prefix:'plug-sc'});
 const peer = prepareRun({prefix:'plug-sc-peer'});
 const binary = join(appDir,'packages/default-bundle/mods/scheduler/generated/scheduler-windows.exe');
-const root = join(peer.runDir,'home','.plug-scheduler');
+const home = join(peer.runDir,'home');
+const root = join(home,'.plug-scheduler');
+run.env.PLUG_SCHEDULER_REMOTE_HOME = home;
+peer.env.HOME = peer.workDir;
 const output = join(peer.workDir,'out.txt');
 let worker, core, target;
 const rpc = (command, args = {}) => {
@@ -25,7 +28,7 @@ try {
   await sleep(1000);
   assert.equal(rpc('status').state,'absent');
   const data = readFileSync(binary);
-  const stage = JSON.parse(execFileSync('hc',['file','write','--on','peer','.plug-scheduler/bin/scheduler.exe'],{input:data,env:run.env,windowsHide:true}));
+  const stage = JSON.parse(execFileSync('hc',['file','write','--on','peer','--cwd',home,'.plug-scheduler/bin/scheduler.exe'],{input:data,env:run.env,windowsHide:true}));
   assert.equal(join(stage.path),join(root,'bin','scheduler.exe'));
   assert.ok(data.equals(readFileSync(stage.path)));
   worker = spawn(stage.path,['serve'],{env:{ ...peer.env, PLUG_SCHEDULER_HOME:root },windowsHide:true,stdio:'inherit'});

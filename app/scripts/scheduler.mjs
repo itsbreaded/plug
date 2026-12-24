@@ -36,6 +36,8 @@ try {
   });
   if (!layoutOnly && process.platform === 'win32') {
     peer = prepareRun({ prefix:'plug-sc-view' });
+    // Windows core processes can inherit the desktop account's USERPROFILE.
+    run.env.PLUG_SCHEDULER_REMOTE_HOME = join(peer.runDir,'home');
     target = await startIsolatedCore(peer);
     assert.notEqual(core.manifest.coreId, target.manifest.coreId);
     const root = join(peer.runDir,'home','.plug-scheduler');
