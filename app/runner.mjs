@@ -195,6 +195,11 @@ async function commandContract() {
         assetStatuses: statuses,
       };
     })()`);
+    // The core can connect while the initial Layout is still loading.
+    await cdp.waitFor(`(() => {
+      const { layout } = window.__plug.getState();
+      return !!layout?.error || (!!layout?.Component && !document.querySelector('.plug-recovery'));
+    })()`, { label: 'initial Layout render or load error' });
     report.state = await cdp.evaluate(`(() => { const s = window.__plug.getState(); return { ready: s.ready, worldConnected: s.world.connected, layout: s.layout ? { id: s.layout.id, error: s.layout.error, hasComponent: !!s.layout.Component } : null, recovery: !!document.querySelector('.plug-recovery') }; })()`);
     report.checks = {
       connected: report.state.worldConnected === true,
