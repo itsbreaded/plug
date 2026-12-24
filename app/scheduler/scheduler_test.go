@@ -411,3 +411,39 @@ func TestWrapperSessionReport(t *testing.T) {
 		}
 	}
 }
+
+func TestRunNowRefreshesBeforeClaim(t *testing.T) {
+	s := Store{t.TempDir()}
+	stop := start(t, s)
+	defer stop()
+	j := testJob(t, s.root)
+	rev := request(t, s, Request{Command: "apply", Text: asJSON(t, j), Revision: "-"})["revision"].(string)
+	q := Request{Command: "run", ID: j.ID, Revision: rev, RequestID: token(), Installation: request(t, s, Request{Command: "status"})["installation"].(string)}
+	j.Timeout++
+	latest := request(t, s, Request{Command: "apply", Revision: rev, Text: asJSON(t, j)})["revision"].(string)
+	if _, err := s.dispatch(q, false); err == nil {
+		t.Fatal("ignored explicit CLI revision")
+	}
+	wrong := q
+	wrong.Installation = token()
+	if _, err := s.dispatch(wrong, true); err == nil {
+		t.Fatal("accepted changed installation")
+	}
+	first, err := s.dispatch(q, true)
+	check(t, err)
+	waitFor(t, func() bool { return history(t, s)[0].End != nil })
+	runs := history(t, s)
+	if len(runs) != 1 || runs[0].Revision != latest || runs[0].State != "succeeded" {
+		t.Fatal("did not launch latest definition once")
+	}
+	request(t, s, Request{Command: "remove", ID: j.ID, Revision: latest})
+	again, err := s.dispatch(q, true)
+	check(t, err)
+	if first["id"] != again["id"] {
+		t.Fatal("replayed a manual request")
+	}
+	q.RequestID = token()
+	if _, err := s.dispatch(q, true); err == nil {
+		t.Fatal("ran deleted job")
+	}
+}

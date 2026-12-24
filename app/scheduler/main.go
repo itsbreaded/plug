@@ -381,8 +381,12 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			if d.Error != "" {
 				return false, errors.New(d.Error)
 			}
-			if (rpc || q.Revision != "") && q.Revision != d.Revision {
-				return false, errors.New("definition changed. Refresh before running")
+			// Run now targets the current saved job. The panel revision is a
+			// snapshot, which may predate a save or a scheduled date advance.
+			// st.add pins this read under the lock. Dispatch still rejects
+			// replacements after the claim. CLI callers may pin a revision.
+			if !rpc && q.Revision != "" && q.Revision != d.Revision {
+				return false, errors.New("definition changed. Check the revision before running")
 			}
 			if st.active(q.ID) {
 				return false, errors.New("job already active")

@@ -300,6 +300,15 @@ function Panel({ ctx, dock, activeMachine }) {
       onClick=${() => warning ? ask({ machine,label, command, params:{ installation, ...params }, warning }) : submit(command,params)}>${label}<//>`;
   const matching = jobs.filter(j => (!state || state === (j.error ? 'invalid' : j.job?.enabled ? 'enabled' : 'paused')) &&
     j.id.toLowerCase().includes(filter.toLowerCase()));
+  // Follow saved changes while the form is untouched. Never replace edits.
+  React.useEffect(() => {
+    if (stale || busy || !draft?.id || draft.text !== draft.original ||
+        draft.installation !== installation || draft.machine !== machine ||
+        !job?.text || job.error || job.revision === draft.revision) return;
+    setDraft(previous => previous === draft ? {
+      ...draft, original:job.text, text:job.text, revision:job.revision, cache:{},
+    } : previous);
+  }, [draft,job,installation,machine,stale,busy]);
   const changed = draft && (installation !== draft.installation || (draft.id && job?.revision !== draft.revision));
   React.useEffect(() => { ask(null); }, [machine,installation,hidden,view,stale]);
   React.useEffect(() => {
@@ -402,7 +411,7 @@ function Panel({ ctx, dock, activeMachine }) {
     ${fleet ? (!hidden && html`<${Fleet} ctx=${ctx} machines=${world.machines} tick=${tick} open=${change} />`) :
       draft ? html`
         ${changed && html`<div role="alert">The job or installation changed. Copy your JSON before discarding this draft and reopening the job.</div>`}
-        <${Editor} ctx=${ctx} machine=${machine} draft=${draft} update=${edit} busy=${blocked || !!changed}
+        <${Editor} key=${draft.key+draft.revision} ctx=${ctx} machine=${machine} draft=${draft} update=${edit} busy=${blocked || !!changed}
           message=${message} jobs=${jobs} namedJobs=${data.namedJobs} desktop=${data.desktop} trackedDesktop=${data.trackedDesktop} conversations=${data.conversations} sessionOptions=${data.sessionOptions} hidden=${hidden} saving=${busy} harnesses=${data.harnesses}
           leave=${() => navigate(job?.id || '')} submit=${submit} close=${() => setDiscard(draft)} />` :
       service || data.state === 'absent' ? html`<div className="sc-scroll">

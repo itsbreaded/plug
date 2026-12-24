@@ -604,7 +604,11 @@ try {
     assert.equal(cli('list').jobs[0].id,'Daily review');
     await ev("panel().querySelector('.sc-title').click()");
     await wait("panel().querySelector('.sc-job-details')");
-    await click('Run now');
+    // Replace the file between render and click, before the status poll.
+    const revised = structuredClone(job);
+    revised.action.args[1] = revised.action.args[1].replace("'done'", "'fresh'");
+    fs.writeFileSync(join(home,'jobs','Daily review.json'),JSON.stringify(revised));
+    await ev("btn('Run now').click()");
     await wait("panel().querySelector('.sc-item [data-state=succeeded]') && panel().querySelector('.sc-job-details')");
     assert.equal(await ev("btn('Jobs').ariaPressed"),'true');
     await ev("panel().querySelector('.sc-title').click()");
@@ -612,7 +616,9 @@ try {
     await wait("panel().querySelector('article select')?.value==='Daily review' && panel().querySelector('.sc-run .sc-job')");
     await ev("panel().querySelector('.sc-run .sc-job').click()");
     await wait("panel().querySelector('.sc-run [aria-expanded=true] [data-state=succeeded]') && panel().querySelector('.sc-run-details')?.innerText.includes('finished')");
-    assert.equal(fs.readFileSync(join(run.workDir,'proof.txt'),'utf8'),'done');
+    assert.equal(fs.readFileSync(join(run.workDir,'proof.txt'),'utf8'),'fresh');
+    assert.equal(cli('history',job.id).runs.length,1);
+    assert.equal(cli('history',job.id).runs[0].revision,cli('list').jobs[0].revision);
     assert.equal(await ev("panel().querySelector('article select').value"),job.id);
     await click('Jobs');
     const sample = join(run.workDir,'sample-job.json');
@@ -752,9 +758,12 @@ try {
     }
     await ev("btn('Edit').click()");
     await wait("btn('Save changes')");
-    await ev("fill('Display name','My edit')");
     const file=join(home,'jobs','Daily review.json');
     const job=JSON.parse(fs.readFileSync(file));
+    job.schedule={cron:'0 9 * * *',zone:'America/Chicago'};
+    fs.writeFileSync(file,JSON.stringify(job));
+    await wait("panel().querySelector('[aria-label=Frequency]')?.value==='Daily' && btn('Save changes').disabled");
+    await ev("fill('Display name','My edit')");
     job.cwd=home;
     fs.writeFileSync(file,JSON.stringify(job));
     await ev("btn('Save changes').click()");
