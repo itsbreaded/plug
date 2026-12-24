@@ -177,7 +177,7 @@ function Panel({ ctx, dock }) {
   const signIn = startup === 'signin';
   const startupHint = signIn
     ? 'Runs only while this account is signed in to Windows. No administrator prompt. Device policy may restrict scheduled tasks.'
-    : 'Runs before sign-in without network credentials. Requires administrator rights.' + (machine ? ' Remote installs cannot request approval.' : '');
+    : 'Starts at boot without network credentials. Retries at your sign-in and every 3 minutes for up to 20 minutes. Requires administrator rights.' + (machine ? ' Remote installs cannot request approval.' : '');
   React.useEffect(() => setStartup('boot'), [machine, installation]);
   const enabledCount = jobs.filter(j => !j.error && j.job?.enabled).length;
   const job = jobs.find(j => j.id === selected);
@@ -388,7 +388,7 @@ function Panel({ ctx, dock }) {
         <div className="sc-row"><h3>Scheduler service</h3>
           ${!installation ? button('Install','install',windowsInstall ? { startupMode:startup } : {},
             windowsInstall ? 'Install at ' + data.root + ' for ' + data.account + '? ' +
-              (signIn ? 'Start at sign-in. If already signed in, start now.' : 'Start at boot and run now. Administrator rights required.') :
+              (signIn ? 'Start at sign-in. If already signed in, start now.' : 'Start now and at boot. Retry when this account signs in. Administrator rights required.') :
               'Install and start scheduling at ' + data.root + '?') :
             build === 'guide' ? button('Update','update-guide',{},'Refresh the managed section of AGENTS.md at ' + data.root + '? Notes outside that section stay in place. The worker will not restart.') :
             build === 'different' ? button('Update','install',{},'Replace the worker, refresh the managed section of AGENTS.md and restart scheduling at ' + data.root + '?') :

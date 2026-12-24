@@ -93,6 +93,7 @@ try {
     await wait("btn('Install')");
     if (process.platform === 'win32') {
       await wait("panel().querySelector('[aria-label=Startup]')?.value === 'boot' && panel().innerText.includes('administrator rights')");
+      await wait("panel().innerText.includes('every 3 minutes for up to 20 minutes')");
       await cdp.screenshot(join(run.screensDir,'startup-boot.png'));
       await ev(`{ const select=panel().querySelector('[aria-label=Startup]');
         select.value='signin'; select.dispatchEvent(new Event('change',{bubbles:true})); }`);
@@ -115,9 +116,15 @@ try {
     await child.connect();
     try {
       await child.send('Emulation.setDeviceMetricsOverride',{width:680,height:820,deviceScaleFactor:1,mobile:false});
+      if (process.platform === 'win32') {
+        await ev(`{ const select=panel().querySelector('[aria-label=Startup]');
+          select.value='boot'; select.dispatchEvent(new Event('change',{bubbles:true})); }`);
+        await wait("panel().innerText.includes('every 3 minutes for up to 20 minutes')");
+      }
       await child.screenshot(join(run.screensDir,'startup-narrow.png'));
       await ev("btn('Install').click()");
       await wait("centered() && btn('Confirm Install')");
+      if (process.platform === 'win32') await wait("panel().querySelector('dialog').innerText.includes('Retry when this account signs in')");
       await child.screenshot(join(run.screensDir,'install-detached.png'));
       await ev("btn('Cancel').click()");
     } finally { child.close(); }

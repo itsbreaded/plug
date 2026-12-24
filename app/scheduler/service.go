@@ -104,16 +104,20 @@ func (s supervisor) manageTask(op, mode string) error {
 		args := map[string][]string{"start": {"/Run", "/TN", name}, "stop": {"/End", "/TN", name}, "remove": {"/Delete", "/TN", name, "/F"}}[op]
 		if op == "register" {
 			path := s.path("startup.xml")
-			trigger, logon, argsXML := "<BootTrigger><Enabled>true</Enabled></BootTrigger>", "S4U", "serve"
+			// RestartOnFailure cannot recover a failed S4U logon before serve starts.
+			// Repeat at sign-in while the domain becomes reachable over VPN.
+			boot, logon, argsXML := "<BootTrigger><Enabled>true</Enabled></BootTrigger>", "S4U", "serve"
+			retry := "<Repetition><Interval>PT3M</Interval><Duration>PT20M</Duration><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>"
 			// A task registered by an elevated administrator otherwise may give
 			// the same account only read permission in non-elevated SSH sessions.
 			registration := "<RegistrationInfo><SecurityDescriptor>D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;" + xmlText(account.Uid) + ")</SecurityDescriptor></RegistrationInfo>"
 			if mode == "signin" {
 				registration = ""
-				trigger = "<LogonTrigger><Enabled>true</Enabled><UserId>" + xmlText(account.Uid) + "</UserId></LogonTrigger>"
+				boot, retry = "", ""
 				logon = "InteractiveToken"
 				argsXML = "serve --background"
 			}
+			trigger := boot + "<LogonTrigger>" + retry + "<Enabled>true</Enabled><UserId>" + xmlText(account.Uid) + "</UserId></LogonTrigger>"
 			data := `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 ` + registration + `<Triggers>` + trigger + `</Triggers>

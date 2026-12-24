@@ -105,7 +105,7 @@ func TestWindowsSignInTask(t *testing.T) {
 			}
 			body := strings.SplitN(string(utf16.Decode(units)), "?>", 2)[1]
 			check(t, xml.Unmarshal([]byte(body), &task))
-			if task.Trigger != account.Uid || task.Principal != account.Uid || task.Logon != "InteractiveToken" || task.Args != "serve --background" || strings.Contains(body, "BootTrigger") {
+			if task.Trigger != account.Uid || task.Principal != account.Uid || task.Logon != "InteractiveToken" || task.Args != "serve --background" || strings.Contains(body, "BootTrigger") || strings.Contains(body, "Repetition") {
 				t.Fatalf("wrong sign-in task: %+v", task)
 			}
 		case "/Run":
@@ -168,9 +168,17 @@ func TestWindowsBootTaskXML(t *testing.T) {
 			t.Fatal("encoding declaration does not match bytes")
 		}
 		var task struct {
-			Command    string `xml:"Actions>Exec>Command"`
-			Args       string `xml:"Actions>Exec>Arguments"`
-			Boot       bool   `xml:"Triggers>BootTrigger>Enabled"`
+			Command  string `xml:"Actions>Exec>Command"`
+			Args     string `xml:"Actions>Exec>Arguments"`
+			Boot     bool   `xml:"Triggers>BootTrigger>Enabled"`
+			Fallback []struct {
+				Enabled  bool
+				UserID   string `xml:"UserId"`
+				Interval string `xml:"Repetition>Interval"`
+				Duration string `xml:"Repetition>Duration"`
+				Stop     bool   `xml:"Repetition>StopAtDurationEnd"`
+			} `xml:"Triggers>LogonTrigger"`
+			Instances  string `xml:"Settings>MultipleInstancesPolicy"`
 			Descriptor string `xml:"RegistrationInfo>SecurityDescriptor"`
 			Logon      string `xml:"Principals>Principal>LogonType"`
 		}
@@ -179,6 +187,13 @@ func TestWindowsBootTaskXML(t *testing.T) {
 		check(t, err)
 		if !strings.Contains(task.Descriptor, "(A;;FRFX;;;"+account.Uid+")") {
 			t.Fatal("missing read and execute permission")
+		}
+		if len(task.Fallback) != 1 || task.Instances != "IgnoreNew" {
+			t.Fatalf("missing duplicate-safe sign-in fallback: %+v", task)
+		}
+		fallback := task.Fallback[0]
+		if !fallback.Enabled || fallback.UserID != account.Uid || fallback.Interval != "PT3M" || fallback.Duration != "PT20M" || fallback.Stop {
+			t.Fatalf("wrong sign-in retries: %+v", fallback)
 		}
 		if task.Command != s.path("bin", "scheduler.exe") || task.Args != "serve" || !task.Boot || task.Logon != "S4U" {
 			t.Fatalf("wrong boot task: %+v", task)

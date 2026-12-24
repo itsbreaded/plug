@@ -375,3 +375,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-369 | 2026-12-22 | Windows file and folder pickers must allow navigation up to drive selection on the target machine, including Files & Git. | Owner |
 | D-370 | 2026-12-23 | Keep [remote sessions visible](README.md#remote-session-continuity) through temporary SSH interruptions, including their place in the machine list (D-368). | Owner |
 | D-371 | 2026-12-23 | On slow SSH connections, [Files & Git](README.md#files--git-refresh) should show readable text first and replace image placeholders individually as images arrive. | Owner |
+| D-372 | 2026-12-24 | Windows [Scheduler](README.md#scheduler-plugin) boot tasks also start when the installing account signs in and retry every few minutes for up to 20 minutes after sign-in. Keep a single worker running. Preserve sign-in-only mode. | Owner |
