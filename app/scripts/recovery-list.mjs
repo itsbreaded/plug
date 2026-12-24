@@ -173,6 +173,23 @@ try {
         await cdp.waitFor('!!' + btn);
         await ev(btn + '.click()');
       };
+      async function checkRefresh() {
+        const geometry = `[...document.querySelectorAll('.recovery-header button, [data-recovery-unit], [data-setting-key=codex]')].map(el => {
+          const { x,y,width,height } = el.getBoundingClientRect();
+          return [x,y,width,height];
+        })`;
+        const before = await ev(geometry);
+        const pending = await ev(`(async () => {
+          const button = $('.recovery-header button');
+          button.click();
+          await new Promise(resolve => setTimeout(resolve, 0));
+          return { disabled:button.disabled, rows:${geometry} };
+        })()`);
+        assert.equal(pending.disabled, true);
+        assert.deepEqual(pending.rows, before, 'Refresh moved controls while checking');
+        await cdp.waitFor("!$('.recovery-header button').disabled");
+        assert.deepEqual(await ev(geometry), before, 'Refresh moved controls after checking');
+      }
       // The panel should show management controls without an extra click.
       await cdp.waitFor("!!$('[data-recovery-unit=codex]') || !!$('[data-recovery-kit] [role=status]')?.textContent.includes('failed')");
       assert.equal(await ev("!!$('[data-recovery-unit=codex]')"), true, await ev("$('[data-recovery-kit]').innerText"));
@@ -183,6 +200,7 @@ try {
         await sleep(150);
         assert.ok(await ev("[...document.querySelectorAll('[data-recovery-unit]')].every(row => row.scrollWidth <= row.clientWidth + 1)"));
         assert.ok(await ev("$('[data-recovery-unit=codex] button').getBoundingClientRect().bottom < $('[data-setting-key=codex]').getBoundingClientRect().top"));
+        await checkRefresh();
         await cdp.screenshot(join(run.screensDir,'hooks-'+width+'.png'));
       }
       const leftover = "$('[data-recovery-unit=\"hermes:work\"]')";
@@ -198,12 +216,12 @@ try {
       assert.doesNotMatch(cleaned, /plug\.exe/);
       for (const action of ['Install','Remove']) {
         if (action === 'Remove') {
-          await click('Refresh');
-          await cdp.waitFor("document.querySelectorAll('[data-recovery-unit] [data-installed]').length === 4 && !$('[data-recovery-kit] [role=status]')");
+          await cdp.waitFor("document.querySelectorAll('[data-recovery-unit] [data-installed]').length === 4");
           for (const width of [440,1280]) {
             await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:740,deviceScaleFactor:1,mobile:false});
             await sleep(150);
             assert.ok(await ev("[...document.querySelectorAll('[data-recovery-unit]')].every(row => row.scrollWidth <= row.clientWidth + 1)"));
+            await checkRefresh();
             await cdp.screenshot(join(run.screensDir,'installed-'+width+'.png'));
           }
         }
@@ -222,6 +240,7 @@ try {
           assert.ok(review.includes(run.env.USERPROFILE), review);
           if (action === 'Install') assert.ok(review.includes('plug.exe recovery'), review);
           if (id === 'codex' && action === 'Install') {
+            await checkRefresh();
             await click('Cancel');
             await cdp.waitFor("!" + row + ".innerText.includes('Confirm')");
             await ev(row + ".querySelector('button').click()");

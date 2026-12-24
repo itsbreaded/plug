@@ -257,6 +257,10 @@ const styles = `@scope ([data-recovery-panel]) {
   .recovery-header h3.recovery-heading { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; }
   .recovery-header span { font-weight:400; text-transform:none; letter-spacing:normal; border:1px solid var(--plug-border); border-radius:4px; padding:0 5px; }
   .recovery-header button { flex:none; }
+  .recovery-header button[aria-busy=true] { position:relative; color:transparent; }
+  .recovery-header button[aria-busy=true]::after {
+    content:'…'; position:absolute; inset:0; display:grid; place-items:center; color:var(--plug-foreground);
+  }
   [data-recovery-kit] { overflow-wrap:anywhere; border-bottom:1px solid var(--plug-border); container-type:inline-size; }
   .recovery-units { font-size:12px; color:var(--plug-foreground); }
   [data-recovery-unit] { padding:7px 0; }

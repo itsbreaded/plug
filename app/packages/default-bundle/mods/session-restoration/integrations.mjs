@@ -58,15 +58,25 @@ export function Integrations({ ctx, onAgents }) {
   async function perform(change) {
     if (busy) return;
     setBusy(true);
-    setMessage('');
-    setReview(null);
+    if (change) {
+      setMessage('');
+      setReview(null);
+    }
     try {
       const next = await update(ctx, change);
       setStatus(next);
       onAgents(next.agents);
       if (change) setMessage('Verified. Changes apply to new shells and sessions.');
+      else {
+        if (!status) setMessage('');
+        if (review) {
+          const unit = next.units.find(item => item.id === review.unit.id && item.revision === review.unit.revision);
+          setReview(unit && actions(unit, enabledFor(ctx, unit.id)).includes(review.action) ? { ...review, unit } : null);
+        }
+      }
     } catch (error) {
       setStatus(null);
+      setReview(null);
       setMessage(error.message);
     } finally { setBusy(false); }
   }
@@ -74,10 +84,10 @@ export function Integrations({ ctx, onAgents }) {
   return html`<section data-recovery-kit="windows" className="plug-settings-pad" style=${{gap:6}}>
     <div className="recovery-header">
       <h3 className="recovery-heading">Automatic resume <span className="plug-hint">Experimental</span></h3>
-      <${Button} variant="small" disabled=${busy} onClick=${() => perform(null)}>Refresh<//>
+      <${Button} variant="small" pending=${busy} aria-label=${busy ? 'Checking integrations' : 'Refresh'} onClick=${() => perform(null)}>Refresh<//>
     </div>
     ${status?.units.some(unit => unit.state === 'missing' && !unit.removeOnly) && html`<div className="plug-hint">Install an agent hook and the profile for your PowerShell version.</div>`}
-    ${(busy || message) && html`<div role="status" className="plug-hint">${busy ? 'Checking integrations…' : message}</div>`}
+    ${message && html`<div role="status" className="plug-hint">${message}</div>`}
     ${status?.deferHermes && html`<div className="plug-hint">Refresh to check Hermes profiles.</div>`}
     ${status?.units.length === 0 && html`<div className="plug-hint">No supported agents or Plug hooks found.</div>`}
     <div className="recovery-units">
@@ -103,8 +113,8 @@ export function Integrations({ ctx, onAgents }) {
           <div>Plug saves each kept terminal’s conversation ID and folder. Use only one recovery tool.</div>
           ${unit.id === 'codex' && html`<div>Trust both hooks in Codex. Use <code>--no-daemon</code> if a custom alias or function overrides the profile.</div>`}`}
         <div className="plug-settings-actions">
-          <${Button} variant="small" onClick=${() => setReview(null)}>Cancel<//>
-          <${Button} variant="small" onClick=${() => perform(review)}>Confirm ${review.action.toLowerCase()}<//>
+          <${Button} variant="small" disabled=${busy} onClick=${() => setReview(null)}>Cancel<//>
+          <${Button} variant="small" disabled=${busy} onClick=${() => perform(review)}>Confirm ${review.action.toLowerCase()}<//>
         </div>
       </div>`}
     </div>`)}
