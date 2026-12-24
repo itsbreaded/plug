@@ -35,6 +35,8 @@ Open **Files & Git** beside the terminal or detach it to another display. Step t
 
 **Explorer** follows the open file. Search the project, collapse folders, or preview Markdown alongside the file tree. The editor and diff views share your workspace background.
 
+When choosing a folder in Files & Git or Scheduler, clear the path to browse the selected machine’s Windows drives or start at `/` on Linux and macOS.
+
 ![Explorer showing the Atlas source tree and a rendered Markdown guide with commands, a table and a tip](docs/screenshots/files.png)
 
 ### Preview interactive HTML
@@ -47,9 +49,11 @@ Plugins can render their own pages with `ctx.views.html.Preview` by supplying a 
 
 ## Schedule work across machines
 
-Open **Scheduler** and choose a machine to schedule a command, script, or agent session. Use **All Machines** to see upcoming jobs together. From **Jobs**, pause a schedule or run it immediately. Open **History** to follow output or cancel an active run.
+Open **Scheduler** to schedule a command, script or agent session on the active Space’s machine. **Follow machine** starts on. Choosing another machine or **All Machines** turns it off. Plug remembers your preference.
 
-On Windows, choose **At boot** for work that needs to start before sign-in, or **At sign-in** for an account that stays logged in. Use **Desktop** for commands and scripts that need access to an open app. Update the worker from **Service** to enable completion tracking on older installations. See the [Scheduler guide](app/AUTOMATION.md#scheduler-cli) for setup and CLI examples.
+From **Jobs**, pause a schedule or run it immediately. Open **History** to follow output or cancel an active run. If a completed run saved a conversation ID, choose **Resume conversation** to continue in the original directory without sending the prompt again.
+
+On Windows, choose **At boot** for work that needs to start before sign-in, or **At sign-in** for an account that stays logged in. Use **Desktop** for commands, scripts or unattended agent sessions that need the signed-in desktop. Update the worker from **Service** to enable completion tracking on older installations. See the [Scheduler guide](app/AUTOMATION.md#scheduler-cli) for setup and CLI examples.
 
 ## Make the terminal your own
 
@@ -62,7 +66,7 @@ In **Settings → Appearance**, try **Image → After Hours** with **Span app**,
 <details>
 <summary><strong>Session recovery, updates and customization</strong></summary>
 
-**Session Restoration** can reopen a terminal without restoring the conversation. Check each pane under **Settings → Plugins → Session Restoration**. Pi and OMP can resume registered sessions. [Experimental automatic resume](app/AUTOMATION.md#experimental-session-recovery) for Codex, Claude Code and Hermes requires hooks in local Windows PowerShell. A stale ID can reopen the wrong chat. Press **Esc** during the countdown to skip it. SSH hosts need separate setup.
+**Session Restoration** can reopen a terminal without restoring the conversation. Manage recovery hints under **Settings → Plugins → Session Restoration**. Pi and OMP can resume registered sessions. [Experimental automatic resume](app/AUTOMATION.md#experimental-session-recovery) for Codex, Claude Code and Hermes on Windows uses an agent hook and a PowerShell profile. Install both under **Automatic resume**, open a new shell and trust both hooks in Codex if you use it. A stale ID can reopen the wrong chat. Press **Esc** during the countdown to skip it. SSH hosts need separate setup.
 
 **Updates** appear beside Search. Linux and Mac users on v0.1.7 need one manual upgrade. On Ubuntu, install `libatomic1` if an older CLI reports it missing.
 
