@@ -100,29 +100,32 @@ try {
   await wait(dock);
   const change = "document.querySelector('[data-files-id=\"source-changes-placement.txt\"]')";
   const back = "document.querySelector('[data-files-id=\"source-list-back\"]')";
+  // A cold restart can spend more than the CDP default five seconds on the
+  // repository snapshot. Require the changes list alone before and after quit.
+  const waitForList = () => host.cdp.waitFor('!!' + change + ' && !' + back, { timeoutMs:15000 });
   await wait(change);
   await evaluate(change + '.click()');
   await wait(back);
   await launch();
   await wait(back);
   await evaluate(back + '.click()');
-  await wait(change);
+  await waitForList();
   await evaluate('launcher().click()');
   await wait("launcher().ariaPressed === 'false'");
   await evaluate('launcher().click()');
-  await wait(change);
+  await waitForList();
   await launch();
   await wait(dock);
-  await wait(change + ' && !' + back);
+  await waitForList();
   console.log('PASS: restart restores an open diff and remembers Back to Changes with the file still modified');
   await evaluate(change + '.click()');
   await wait(back);
   await evaluate(back + '.focus()');
   await host.cdp.key('Escape', 'Escape', 27);
-  await wait(change);
+  await waitForList();
   await launch();
   await wait(dock);
-  await wait(change + ' && !' + back);
+  await waitForList();
   console.log('PASS: Escape returns to the changes list across restart');
   for (const width of [1280, 680]) {
     await host.cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 840, deviceScaleFactor: 1, mobile: false });
