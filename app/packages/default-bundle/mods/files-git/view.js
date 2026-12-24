@@ -121,7 +121,7 @@ export function session(redraw, report) {
       }
     },
     error(e) {
-      if (!stopped) report(e.message || String(e));
+      if (!stopped) report(e?.message || String(e), e);
     },
     spawn(fn) {
       let done = false;

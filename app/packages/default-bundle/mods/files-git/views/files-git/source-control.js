@@ -469,6 +469,7 @@ export default function create(plugBindings) {
           rows.push({ id: `${key}:limit`, label: `Display limit reached (${limit.toLocaleString()} files)` });
       };
       if (state.mode === 'Working Tree') {
+        if (!this.context.snapshot) return rows;
         for (const [key, label] of WORKING_GROUPS) {
           const files = this.files(key);
           if ((key === 'conflicts' || key === 'unpushed') && !files.length) continue;
@@ -824,7 +825,11 @@ export default function create(plugBindings) {
     }
 
     review(group) {
-      const { snapshot, comparison, history } = this.state;
+      // Use the same snapshot as files(). A cached list can receive focus
+      // before update() has recorded this view's first processed snapshot.
+      const { snapshot } = this.context;
+      const { comparison, history } = this.state;
+      if (!snapshot && group !== 'comparison' && group !== 'commit') return new Map();
       const key = JSON.stringify(group === 'comparison' ? [comparison?.base, comparison?.target]
         : group === 'commit' ? history.commit?.sha
         : group === 'unpushed' ? [snapshot.head, snapshot.upstreamOid]

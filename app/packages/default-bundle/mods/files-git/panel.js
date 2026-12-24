@@ -1,4 +1,4 @@
-import { formCss, layerCss, dividerCss, navigationCss } from './generated/bundled-ui.js';
+import { forms, formCss, layerCss, dividerCss, navigationCss } from './generated/bundled-ui.js';
 import { usePanelWindow } from './panel-window.js';
 import { panelPlacement } from './panel-placement.js';
 import { mount, session } from './view.js';
@@ -142,7 +142,7 @@ export function viewPanel(id, start, host) {
     const { React: R } = ctx,
       h = R.createElement;
     const [, refresh] = R.useReducer((n) => n + 1, 0);
-    const [error, report] = R.useState('');
+    const [startFailed, setStartFailed] = R.useState(false);
     const [view, setView] = R.useState(null);
     const target = usePlacement(R, name, placement, view, ctx.api);
     const child = usePanelWindow(ctx, host, target, view, placement.dock?.hidden);
@@ -162,25 +162,44 @@ export function viewPanel(id, start, host) {
     }, [replaced]);
     R.useEffect(() => {
       setView(null);
-      report('');
+      setStartFailed(false);
       if (!target.spaceKey) return;
-      const cx = session(refresh, report);
+      // A failing watcher can retry every tick. Report one notice per burst.
+      let lastFailure;
+      const cx = session(refresh, (message, error) => {
+        const now = Date.now();
+        const repeated = lastFailure?.message === message && now - lastFailure.time < 5000;
+        lastFailure = { message, time: now };
+        if (repeated) return;
+        ctx.log(error?.stack || message);
+        ctx.notify('Files & Git could not finish an action', 'Refresh to check what changed before trying again.', 'error');
+      });
       start(ctx, cx, id + '/' + name, target).then(
         (instance) => {
           if (!cx.stopped) setView(instance);
         },
         (e) => {
-          if (!cx.stopped) report(e.message);
+          if (cx.stopped) return;
+          ctx.log(e?.stack || String(e));
+          setStartFailed(true);
         },
       );
       return () => cx.dispose();
     }, [ctx, name, target, generation]);
-    let body,
-      issue = error;
+    let body, renderError;
     try {
       if (!replaced) body = view?.render();
     } catch (e) {
-      issue = e.message;
+      renderError = e?.stack || String(e);
+    }
+    R.useEffect(() => {
+      if (renderError) ctx.log(renderError);
+    }, [renderError]);
+    if (renderError || startFailed) {
+      const { Button } = forms(R);
+      body = h('div', { role: 'alert', style: { padding: 16 } },
+        h('p', null, startFailed ? 'Files & Git could not open.' : 'Files & Git could not display this view.'),
+        h(Button, { onClick: () => startFailed ? restart() : refresh() }, 'Try again'));
     }
     const panel = h(
       'section',
@@ -195,7 +214,6 @@ export function viewPanel(id, start, host) {
           minWidth: 0,
         },
       },
-      issue && h('div', { role: 'alert', style: { color: 'var(--plug-danger)' } }, issue),
       !placement.spaceKey && !child && placement.dock?.header?.(null),
       placement.spaceKey ? body : h('div', {
         role: 'status', style: { padding: 16, color: 'var(--plug-dim)' },

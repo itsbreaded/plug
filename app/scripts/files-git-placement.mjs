@@ -15,6 +15,11 @@ const entry = join(run.runDir, 'placement.cjs');
 const bounds = join(run.runDir, 'bounds.json');
 const quit = join(run.runDir, 'quit');
 fs.cpSync(join(appDir, 'packages', 'default-bundle'), join(run.runDir, 'bundled'), { recursive: true });
+// Expose only the disposable copy's view so the check can pause between
+// repository discovery and the first Source Control update.
+const viewFile = join(run.runDir, 'bundled/mods/files-git/view.js');
+fs.writeFileSync(viewFile, fs.readFileSync(viewFile, 'utf8').replace('view.init?.(props, cx);',
+  "view.init?.(props, cx); if (name === 'files-git') window.placementView = { view, cx };"));
 fs.writeFileSync(entry, `
   Object.defineProperty(process, 'resourcesPath', { value: ${JSON.stringify(run.runDir)} });
   const { app } = require('electron');
@@ -104,8 +109,53 @@ try {
   // repository snapshot. Require the changes list alone before and after quit.
   const waitForList = () => host.cdp.waitFor('!!' + change + ' && !' + back, { timeoutMs:15000 });
   await wait(change);
+  // The workspace may have a cached file list before this panel has
+  // processed its first update. Keyboard focus also asks for these rows.
+  assert.equal(await evaluate(`(() => {
+    const { view } = window.placementView;
+    const source = Object.create(view.source);
+    source.state = { ...source.state, snapshot:null, reviews:new Map() };
+    if (!source.rows().some(row => row.file?.path === 'placement.txt')) return false;
+    const marks = source.review('changes');
+    source.context = { ...source.context, snapshot:null };
+    if (source.rows().length) return false;
+    source.context = view.source.context;
+    if (source.review('changes') !== marks) return false;
+    source.context = { ...source.context, snapshot: { ...source.context.snapshot, head:'another commit' } };
+    return source.review('changes') !== marks;
+  })()`), true);
   await evaluate(change + '.click()');
   await wait(back);
+  await evaluate(`{
+    const { cx } = window.placementView;
+    cx.spawn(async () => {
+      cx.error(new TypeError('fixture task failed'));
+      throw new TypeError('fixture task failed');
+    });
+  }`);
+  await wait("__plug.getState().toasts.some(t => t.title === 'Files & Git could not finish an action')");
+  assert.equal(await evaluate("__plug.getState().toasts.filter(t => t.title === 'Files & Git could not finish an action').length"), 1);
+  assert.equal(await evaluate("document.querySelector('[data-files-git]').textContent.includes('fixture task failed')"), false);
+  await wait(back);
+  await evaluate(`{
+    const { view, cx } = window.placementView;
+    window.originalRender = view.render;
+    view.render = () => { throw new TypeError('fixture render failed'); };
+    cx.notify();
+  }`);
+  const retry = "document.querySelector('[data-files-git] [role=alert] button')";
+  await wait(retry + "?.textContent === 'Try again'");
+  assert.equal(await evaluate("document.querySelector('[data-files-git]').textContent.includes('fixture render failed')"), false);
+  for (const width of [1280, 680]) {
+    await host.cdp.send('Emulation.setDeviceMetricsOverride', { width, height:840, deviceScaleFactor:1, mobile:false });
+    await wait(retry);
+    await host.cdp.screenshot(join(run.screensDir, 'retry-' + width + '.png'));
+  }
+  await host.cdp.send('Emulation.setDeviceMetricsOverride', { width:1280, height:840, deviceScaleFactor:1, mobile:false });
+  await evaluate("placementView.view.render = originalRender; " + retry + ".click()");
+  await wait(back);
+  assert.equal(await evaluate("!!" + retry), false);
+  console.log('PASS: cached changes, task errors and render retry keep the open diff usable');
   await launch();
   await wait(back);
   await evaluate(back + '.click()');
