@@ -44,7 +44,7 @@ func desktopLaunch(dir string) error {
 	if err = json.Unmarshal(data, &q); err != nil {
 		return err
 	}
-	if q.Job.Action.Mode != "desktop" || q.Job.ID != q.Run.Job || q.Run.Mode != "desktop" || !time.Now().Before(q.Until) {
+	if !q.Job.Action.desktop() || q.Job.ID != q.Run.Job || (q.Run.Mode != "desktop" && !q.Run.Desktop) || !time.Now().Before(q.Until) {
 		return errors.New("invalid or expired desktop request")
 	}
 	ctx, cancel := context.WithDeadline(context.Background(), q.Deadline)

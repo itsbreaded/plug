@@ -56,6 +56,14 @@ Choose exactly one schedule. Use five cron fields and an IANA time zone as above
   conversation per run or `continuing` to reuse one, including manual follow-ups. History can reopen
   the captured session in its original directory. Use `interactive` for a persistent
   Herdr terminal with a reachable core. Check credentials and executable availability in the worker account.
+- Configure unattended AI directly. Set `desktop` to true for a signed-in session, `model` for a model
+  override and `manualPromptFile` for separate Run now instructions. Claude Code accepts `maxTurns`
+  and an `allowedTools` list of permission rules. Use `env` in JSON for non-secret environment values.
+  Update the worker first and check `sessionOptions` in status.
+- For a finite sequence set `schedule.dates` to an increasing array of RFC 3339 times. The worker runs
+  the first date only on its target-local day. Each scheduled success removes that date or pauses
+  the job after the last date. Run now leaves the dates intact. Review missed or failed dates before
+  proceeding. For an ordinary single run use `schedule.at`.
 - Relative script and prompt files resolve from this Scheduler root. Keep secrets out of prompts, arguments
   and definitions. The Windows boot task lacks network credentials. A sign-in task needs an interactive session.
   Linux boot scheduling needs a systemd user service with lingering.

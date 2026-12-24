@@ -32,6 +32,12 @@ func TestMain(m *testing.M) {
 		os.Exit(3)
 	}
 	args := os.Args[1:]
+	if os.Getenv("FIXTURE_AGENT") == "manual" {
+		if strings.Join(args, " ") != "-p --output-format json --model sonnet --max-turns 40 --allowedTools Bash,Read" || !strings.HasSuffix(string(prompt), "manual only") {
+			os.Exit(11)
+		}
+		args = args[:3]
+	}
 	const id = "12345678-abcd-4321-abcd-123456789012"
 	if name == "codex" {
 		if len(args) == 7 && args[1] == "resume" && args[2] == id {
@@ -106,6 +112,24 @@ func TestHarness(t *testing.T) {
 		check(t, e)
 		if continued.State != "succeeded" || continued.SessionID != r.SessionID || page["result"] != "continued:"+want {
 			t.Fatalf("failed continuation: %+v", continued)
+		}
+		if name == "claude" {
+			custom := j
+			custom.Action.Mode = "batch"
+			custom.Action.Desktop = true
+			custom.Action.Model = "sonnet"
+			custom.Action.MaxTurns = 40
+			custom.Action.AllowedTools = []string{"Bash", "Read"}
+			custom.Action.Env = map[string]string{"FIXTURE_AGENT": "manual"}
+			custom.Action.ManualPromptFile = "prompts/manual.md"
+			check(t, os.WriteFile(s.path("prompts", "manual.md"), []byte("manual only"), 0600))
+			rr := Record{Job: custom.ID, ID: token(), Trigger: "manual", Desktop: true, Mode: "batch"}
+			dir, owner := desktopFixture(t, s, custom, rr, time.Minute)
+			check(t, desktopLaunch(dir))
+			got := s.waitDesktop(task{ctx: ctx, run: rr}, dir, owner, time.Now())
+			if got.State != "succeeded" || got.SessionID == "" || got.Mode != "batch" || !got.Desktop {
+				t.Fatalf("desktop session: %+v", got)
+			}
 		}
 		// Only the isolated app runner provides an endpoint and confirmed ID.
 		if id := os.Getenv("PLUG_SCHEDULER_TEST_CORE"); id != "" {

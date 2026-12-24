@@ -45,6 +45,7 @@ func (c Conversation) matches(j Job) bool {
 }
 
 type Record struct {
+	Desktop bool `json:"desktop,omitempty"`
 	Conversation
 	LogBytes     int64      `json:"logBytes,omitempty"`
 	ID           string     `json:"id"`
@@ -339,6 +340,7 @@ func (st *State) active(job string) bool {
 func (st *State) add(d Definition, due time.Time, trigger, request string) *Record {
 	r := &Record{ID: token(), Job: d.ID, Revision: d.Revision, Due: due, Trigger: trigger, State: "queued", RequestID: request}
 	if d.Job != nil {
+		r.Desktop = d.Job.Action.Desktop
 		r.Mode = d.Job.Action.Mode
 		if r.Mode == "" && d.Job.Action.Type == "harness" {
 			r.Mode = "batch"

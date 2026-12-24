@@ -19,7 +19,7 @@ function onceValue(value) {
 }
 
 export function useOnceIssue(React, schedule) {
-  const at = schedule?.at;
+  const at = schedule?.dates?.[0] ?? schedule?.at;
   const instant = typeof at === 'string' ? Date.parse(at) : NaN;
   const [tick, refresh] = React.useReducer(n => n+1,0);
   React.useEffect(() => {
@@ -27,6 +27,11 @@ export function useOnceIssue(React, schedule) {
     const timer = setTimeout(refresh, Math.min(instant-Date.now()+1, 2147483647));
     return () => clearTimeout(timer);
   },[instant,tick]);
+  if (schedule?.dates) {
+    if (!schedule.dates.length || schedule.dates.some((v,i) => !Number.isFinite(Date.parse(v)) || !/(Z|[+-]\d\d:\d\d)$/.test(v) || (i && Date.parse(v)<=Date.parse(schedule.dates[i-1]))))
+      return 'Choose valid dates and times in increasing order.';
+    return instant <= Date.now() ? 'Choose a future first date.' : '';
+  }
   if (at === undefined) return '';
   if (!Number.isFinite(instant) || !/(Z|[+-]\d\d:\d\d)$/.test(at))
     return 'Choose a valid date and time for Once. Check for a daylight saving gap.';
@@ -57,7 +62,7 @@ export function NextRuns({ ctx, schedule, enabled }) {
   const now = Date.now();
   const once = schedule.at != null;
   const interval = !once && schedule.start != null;
-  const query = once || interval ? '' : JSON.stringify(schedule);
+  const query = once || interval || schedule.dates ? '' : JSON.stringify(schedule);
   const current = page.query === query && (!page.times?.length || page.times[0] > now);
   React.useEffect(() => {
     if (!query || current) return;
@@ -73,6 +78,7 @@ export function NextRuns({ ctx, schedule, enabled }) {
     return () => { clearTimeout(timer); controller.abort(); };
   },[query,current]);
   let times = current ? page.times : null;
+  if (schedule.dates) times = schedule.dates.slice(0,5).map(Date.parse);
   if (once) times = [Date.parse(schedule.at)];
   if (interval) {
     const start = Date.parse(schedule.start);
@@ -100,9 +106,9 @@ export function NextRuns({ ctx, schedule, enabled }) {
   </div>`;
 }
 
-export function Schedule({ ctx, job, change, edit, toggle }) {
+export function Schedule({ sessionOptions, ctx, job, change, edit, toggle }) {
   const { html, React } = ctx;
-  const { Field } = forms(React);
+  const { Button, Field } = forms(React);
   const s = job.schedule;
   const catchUp = (job.missed ?? 'latest') === 'latest';
   const parsed = preset(s);
@@ -114,20 +120,32 @@ export function Schedule({ ctx, job, change, edit, toggle }) {
   };
   function select(value) {
     choose(value);
-    const at = s.at || s.start || new Date(Math.ceil(Date.now()/60000)*60000 + 3600000).toISOString();
-    change({ schedule:value === 'Once' ? { at } : value === 'Interval' ? { start:at, intervalSeconds:3600 } :
+    const at = s.dates?.[0] || s.at || s.start || new Date(Math.ceil(Date.now()/60000)*60000 + 3600000).toISOString();
+    change({ schedule:value === 'Specific dates' ? { dates:[at] } : value === 'Once' ? { at } : value === 'Interval' ? { start:at, intervalSeconds:3600 } :
       { cron:value === 'Custom' && s.cron ? s.cron : cron(value === 'Custom' ? 'Weekdays' : value), zone:s.zone || local } });
   }
   const point = kind === 'Once' ? 'at' : 'start';
   return html`<div className="sc-stack">
     <div className="sc-grid">
-      ${edit('Frequency', kind, select, ['Weekdays','Daily','Weekly','Once','Interval','Custom'])}
+      ${edit('Frequency', kind, select, ['Weekdays','Daily','Weekly','Once',...(sessionOptions || s.dates ? ['Specific dates'] : []),'Interval','Custom'])}
       ${kind === 'Weekly' && edit('Day',days[parsed.day],v => patch({ cron:cron(kind,parsed.time,String(days.indexOf(v))) }),days)}
       ${kind === 'Custom' ? edit('Cron expression',s.cron,cron => patch({ cron })) :
         kind === 'Interval' ? edit('Repeat every (seconds)',s.intervalSeconds,intervalSeconds => patch({ intervalSeconds }),null,'number') :
-        kind !== 'Once' && edit('Time',parsed.time,v => patch({ cron:cron(kind,v) }),null,'time')}
+        !s.dates && kind !== 'Once' && edit('Time',parsed.time,v => patch({ cron:cron(kind,v) }),null,'time')}
     </div>
-    ${['Once','Interval'].includes(kind) ? html`<label className="sc-field">
+    ${s.dates ? html`<div className="sc-stack">
+      ${s.dates.map((date,i) => html`<div key=${i} className="sc-row">
+        <${Field} type="datetime-local" step="1" aria-label=${'Run date '+(i+1)} value=${localDate(date)}
+          onChange=${e => patch({ dates:s.dates.with(i,onceValue(e.target.value)) })} />
+        ${s.dates.length>1 && html`<${Button} variant="ghost" aria-label=${'Remove date '+(i+1)} onClick=${() => patch({dates:s.dates.filter((_,n)=>n!==i)})}>Remove<//>`}
+      </div>`)}
+      <${Button} variant="ghost" disabled=${!Number.isFinite(Date.parse(s.dates.at(-1)))} onClick=${() => {
+        const next=new Date(s.dates.at(-1));
+        next.setDate(next.getDate()+7);
+        patch({ dates:[...s.dates,next.toISOString()] });
+      }}>Add date<//>
+      <small className="sc-muted">Times in ${local}. Each scheduled success advances to the next date. The last pauses the job. Run now leaves dates unchanged.</small>
+    </div>` : ['Once','Interval'].includes(kind) ? html`<label className="sc-field">
       ${kind === 'Once' ? 'Run at' : 'Start'} · ${local}
       <${Field} type="datetime-local" aria-label=${kind === 'Once' ? 'Run at' : 'Start'} step="1" value=${localDate(s[point])}
         onChange=${e => patch({ [point]:kind === 'Once' ? onceValue(e.target.value) : e.target.value ? new Date(e.target.value).toISOString() : '' })} />

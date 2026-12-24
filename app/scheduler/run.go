@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -52,7 +53,7 @@ func (r Record) agentPrompt(prompt string) string {
 }
 
 func (s Store) execute(t task) Record {
-	if t.job.Action.Mode == "desktop" {
+	if t.job.Action.desktop() {
 		return s.desktop(t)
 	}
 	return s.executeLocal(t)
@@ -87,6 +88,10 @@ func (s Store) executeLocal(t task) (r Record) {
 			r.Reason += " Log write failed: " + err.Error()
 		}
 	}()
+	if r.Trigger == "manual" && a.ManualPromptFile != "" {
+		j.Action.Prompt = ""
+		j.Action.PromptFile = a.ManualPromptFile
+	}
 	program, prompt, e := j.prepare(s.root)
 	if e != nil {
 		return fail(e)
@@ -120,9 +125,21 @@ func (s Store) executeLocal(t task) (r Record) {
 			if r.SessionID != "" {
 				args = append(args, "resume", r.SessionID)
 			}
+			if a.Model != "" {
+				args = append(args, "--model", a.Model)
+			}
 			args = append(args, "--json", "--output-last-message", final, "-")
 		} else {
 			args = []string{"-p", "--output-format", "json"}
+			if a.Model != "" {
+				args = append(args, "--model", a.Model)
+			}
+			if a.MaxTurns > 0 {
+				args = append(args, "--max-turns", fmt.Sprint(a.MaxTurns))
+			}
+			if len(a.AllowedTools) > 0 {
+				args = append(args, "--allowedTools", strings.Join(a.AllowedTools, ","))
+			}
 			if r.SessionID != "" {
 				args = append(args, "--resume", r.SessionID)
 			}
@@ -131,6 +148,12 @@ func (s Store) executeLocal(t task) (r Record) {
 	cmd := exec.CommandContext(t.ctx, program, args...)
 	cmd.Dir = j.Cwd
 	cmd.Env = append(cmd.Environ(), r.runEnv()...)
+	if a.Desktop {
+		cmd.Env = append(cmd.Env, "PATH="+filepath.Dir(program)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
+	for k, v := range a.Env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
 	var report string
 	if a.Type == "script" || a.Type == "command" {
 		report = s.path(".session-" + r.ID)
@@ -152,7 +175,7 @@ func (s Store) executeLocal(t task) (r Record) {
 			cmd.Stdout = io.MultiWriter(capture, output)
 		}
 	}
-	e = runProcess(cmd, a.Mode == "desktop")
+	e = runProcess(cmd, a.desktop())
 	r.Truncated = output.truncated || capture.truncated
 	if report != "" && e == nil && t.ctx.Err() == nil {
 		if c, err := readSessionReport(report, j.Cwd); err != nil {

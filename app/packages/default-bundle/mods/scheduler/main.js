@@ -104,7 +104,7 @@ function Logs({ ctx, machine, installation, run, place, reopen, busy }) {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [machine, installation, run.id, run.end, run.logBytes, offset]);
   return html`<section className="sc-child sc-run-details" aria-label=${'Run for '+run.job}>
-    <div className="sc-muted">${run.trigger} · ${run.mode && (['interactive','batch','continuing'].includes(run.mode) ? sessionLabel(run.mode) : run.mode) + " · "}due ${date(run.due)}<br />${date(run.start)} → ${date(run.end)}
+    <div className="sc-muted">${run.trigger} · ${run.desktop && 'Desktop · '}${run.mode && (['interactive','batch','continuing'].includes(run.mode) ? sessionLabel(run.mode) : run.mode) + " · "}due ${date(run.due)}<br />${date(run.start)} → ${date(run.end)}
       ${run.end && run.start && ' · ' + duration(run)}
       ${run.code != null && ' · exit ' + run.code}</div>
     ${run.reason && html`<p>${runReason(run.reason)}</p>`}
@@ -403,7 +403,7 @@ function Panel({ ctx, dock, activeMachine }) {
       draft ? html`
         ${changed && html`<div role="alert">The job or installation changed. Copy your JSON before discarding this draft and reopening the job.</div>`}
         <${Editor} ctx=${ctx} machine=${machine} draft=${draft} update=${edit} busy=${blocked || !!changed}
-          message=${message} jobs=${jobs} namedJobs=${data.namedJobs} desktop=${data.desktop} trackedDesktop=${data.trackedDesktop} conversations=${data.conversations} hidden=${hidden} saving=${busy} harnesses=${data.harnesses}
+          message=${message} jobs=${jobs} namedJobs=${data.namedJobs} desktop=${data.desktop} trackedDesktop=${data.trackedDesktop} conversations=${data.conversations} sessionOptions=${data.sessionOptions} hidden=${hidden} saving=${busy} harnesses=${data.harnesses}
           leave=${() => navigate(job?.id || '')} submit=${submit} close=${() => setDiscard(draft)} />` :
       service || data.state === 'absent' ? html`<div className="sc-scroll">
       <section className="sc-service sc-stack">

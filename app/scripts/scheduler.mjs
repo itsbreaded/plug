@@ -393,6 +393,33 @@ try {
         await wait("panel().querySelector('option[value=interactive]')?.textContent === 'Interactive' && panel().querySelector('option[value=batch]').textContent === 'One-shot' && !panel().querySelector('option[value=continuing]').disabled");
         await wait("panel().querySelector('[aria-label=Harness]')");
         assert.deepEqual(await ev("Array.from(panel().querySelector('[aria-label=Harness]').options,o=>o.value)"),installed);
+        await ev(`window.selectOption=(name,value)=>{
+          const el=panel().querySelector('select[aria-label="'+name+'"]');
+          el.value=value; el.dispatchEvent(new Event('change',{bubbles:true}));
+        }`);
+        if (installed.includes('claude')) {
+          await ev("selectOption('Harness','claude')");
+          await wait("panel().querySelector('.sc-session-options:not([open])')");
+          await ev("panel().querySelector('.sc-session-options summary').click()");
+          await ev("panel().querySelector('.sc-session-options input[type=checkbox]').click()");
+          await ev("fill('Model','sonnet')");
+          await ev("fill('Maximum turns','40')");
+          await ev("panel().querySelector('.sc-session-options').scrollIntoView({block:'center'})");
+          await wait("panel().querySelector('.sc-session-options summary').textContent.includes('40 turns')");
+          await cdp.screenshot(join(run.screensDir,'options-'+width+'.png'));
+          await ev("selectOption('Session','interactive')");
+          await wait("!panel().querySelector('.sc-session-options')");
+          await ev("selectOption('Session','batch')");
+          await wait("panel().querySelector('.sc-session-options summary').textContent.includes('sonnet')");
+          await ev("selectOption('Frequency','Specific dates')");
+          await click('Add date');
+          await wait("panel().querySelectorAll('input[type=datetime-local]').length===2");
+          await ev("panel().querySelector('.sc-schedule').scrollIntoView({block:'center'})");
+          await cdp.screenshot(join(run.screensDir,'dates-'+width+'.png'));
+          await click('Remove');
+          await wait("panel().querySelectorAll('input[type=datetime-local]').length===1");
+          await ev("selectOption('Frequency','Weekdays')");
+        }
       } else assert(await ev("btn('AI session').disabled"));
       await cdp.screenshot(join(run.screensDir,'action-'+width+'.png'));
       await click('Create job');

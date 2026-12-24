@@ -39,8 +39,10 @@ func TestExecutionModes(t *testing.T) {
 
 func desktopFixture(t *testing.T, s Store, j Job, r Record, timeout time.Duration) (string, *flock.Flock) {
 	t.Helper()
-	j.Action.Mode = "desktop"
-	r.Mode = "desktop"
+	if !j.Action.Desktop {
+		j.Action.Mode = "desktop"
+		r.Mode = "desktop"
+	}
 	until := time.Now().Add(timeout)
 	dir := s.path("desktop-" + r.ID)
 	check(t, os.Mkdir(dir, 0700))

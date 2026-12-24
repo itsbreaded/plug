@@ -179,7 +179,9 @@ An agent can write a draft outside the watched directory. For example, save this
 
 Use `{"type":"harness","program":"codex","mode":"batch","promptFile":"prompts/review.md"}` as the action for unattended AI. Claude Code uses `"program":"claude"`. Ensure the service account can find and authenticate the requested program. One-shot (`batch`, the default) starts fresh. Continuing (`continuing`) reuses the last successful conversation for that job. Both send the prompt over stdin. Check `conversations` in `scheduler status` before using Continuing. History can reopen a captured `sessionId` in the original directory without resending the prompt. Interactive mode supplies the prompt as an argument in a persistent terminal, where process listings and terminal metadata may expose it. Keep secrets out of prompts and definitions. Programs can print sensitive output. Protect the data directory like executable code. Check the panel for output expiry and truncation.
 
-For a wrapper that needs Desktop access, custom CLI flags or post-run scheduling, keep the command or script and report its conversation ID through `PLUG_SCHEDULER_SESSION_FILE` as described in the installed Scheduler root’s `AGENTS.md`. The job directory must match the conversation directory.
+Check `sessionOptions` in Scheduler status. For One-shot or Continuing, set `desktop:true` for signed-in Desktop execution, `model` to override the assistant default, or `manualPromptFile` to change the prompt for Run now. Claude Code accepts `maxTurns` and `allowedTools`. Use `env` in JSON for non-secret values. For a finite schedule use `schedule.dates` with increasing RFC 3339 times. Each scheduled success advances one date or pauses the job after the last. Review the sequence after a failure or missed day.
+
+For custom behavior that still needs a wrapper, report its conversation ID through `PLUG_SCHEDULER_SESSION_FILE` as described in the installed Scheduler root’s `AGENTS.md`. The job directory must match the conversation directory.
 
 ## Harness coverage
 

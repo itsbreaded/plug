@@ -381,3 +381,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-375 | 2026-12-24 | Keep [Session Restoration](README.md#06-session-recovery) controls stationary during refresh. Show progress in the existing button. | Owner |
 | D-376 | 2026-12-24 | Offer One-shot, Continuing and Interactive [Scheduler AI sessions](README.md#runs-and-herdr). Resume a saved conversation from its run in History without replaying the job. | Owner |
 | D-377 | 2026-12-24 | Add [Follow machine](README.md#scheduler-plugin) next to the Scheduler machine picker. Default to following the active Space, remember the setting, and stop following when the user selects another option. | Owner |
+| D-378 | 2026-12-24 | Prefer native [Scheduler AI sessions](README.md#runs-and-herdr) over job helpers. Keep uncommon controls out of the main flow and check usability at wide and narrow sizes. | Owner |

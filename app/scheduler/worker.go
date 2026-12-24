@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"github.com/fsnotify/fsnotify"
 	"github.com/gofrs/flock"
@@ -151,12 +152,7 @@ func (w *worker) tick(ctx context.Context, clock func() time.Time, result *Recor
 		if result != nil {
 			if r := st.find(result.ID); r != nil {
 				*r = *result
-				if r.Mode == "continuing" && r.State == "succeeded" && r.SessionID != "" && w.read(r.Job).Revision == r.Revision {
-					if st.Conversations == nil {
-						st.Conversations = map[string]Conversation{}
-					}
-					st.Conversations[r.Job] = r.Conversation
-				}
+				w.completeRun(st, r)
 				dirty = true
 			}
 			w.active[result.ID].cancel()
@@ -171,12 +167,13 @@ func (w *worker) tick(ctx context.Context, clock func() time.Time, result *Recor
 					t.cancel()
 				}
 			} else if r.State != "queued" {
-				if r.Mode == "desktop" {
+				if r.Mode == "desktop" || r.Desktop {
 					if w.recoverDesktop(r) {
 						delay = 100 * time.Millisecond
 						continue
 					}
 					if r.End != nil {
+						w.completeRun(st, r)
 						dirty = true
 						continue
 					}
@@ -296,6 +293,10 @@ func (w *worker) tick(ctx context.Context, clock func() time.Time, result *Recor
 				r.finish("skipped", "Definition changed before dispatch")
 				continue
 			}
+			if len(d.Job.Schedule.Dates) > 0 && r.Trigger != "manual" && now.Local().Format(time.DateOnly) != r.Due.Local().Format(time.DateOnly) {
+				r.finish("skipped", "The scheduled date has passed. Review the remaining dates.")
+				continue
+			}
 			if c, ok := st.Conversations[r.Job]; ok && c.matches(*d.Job) {
 				r.Conversation = c
 			}
@@ -320,3 +321,39 @@ func (w *worker) tick(ctx context.Context, clock func() time.Time, result *Recor
 	return now.Add(delay), nil
 }
 func (s Store) notify() { _ = os.WriteFile(s.path("notify"), []byte(token()), 0600) }
+
+// Specific dates form a sequence of one-time runs. Dispatch only the next
+// eligible date, so a failed turn or manual test cannot consume a later one.
+func (s Store) completeRun(st *State, r *Record) {
+	if r.State != "succeeded" || (r.Trigger == "manual" && r.Mode != "continuing") {
+		return
+	}
+	d := s.read(r.Job)
+	if d.Job == nil || d.Revision != r.Revision {
+		return
+	}
+	if r.Mode == "continuing" && r.SessionID != "" {
+		if st.Conversations == nil {
+			st.Conversations = map[string]Conversation{}
+		}
+		st.Conversations[r.Job] = r.Conversation
+	}
+	j := d.Job
+	if r.Trigger == "manual" || len(j.Schedule.Dates) == 0 || !j.Enabled || !j.Schedule.anchor.Equal(r.Due) {
+		return
+	}
+	q := Request{Command: "pause", ID: r.Job, Revision: r.Revision}
+	if len(j.Schedule.Dates) > 1 {
+		j.Schedule.Dates = j.Schedule.Dates[1:]
+		b, err := json.MarshalIndent(j, "", "  ")
+		if err != nil {
+			r.Reason = err.Error()
+			return
+		}
+		q.Command = "apply"
+		q.Text = string(b)
+	}
+	if _, err := s.apply(st, q); err != nil {
+		r.Reason = "Run succeeded. Check remaining dates: " + err.Error()
+	}
+}

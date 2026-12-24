@@ -7,7 +7,7 @@ const choices = { command:'Command', script:'Script', harness:'AI session' };
 const programs = { codex:'Codex', claude:'Claude Code' };
 const modes = ['Form','JSON'].map(value => ({ value,label:value }));
 
-export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conversations, ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
+export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conversations, sessionOptions, ctx, machine, draft, update, submit, busy, close, harnesses, hidden, saving, leave }) {
   const { React, html } = ctx;
   const { Button, Field, Select, SegmentedControl, SettingsRow } = forms(React);
   const { mode, cache } = draft;
@@ -31,6 +31,7 @@ export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conv
     job = JSON.parse(text);
     if (!Object.hasOwn(choices,job?.action?.type) || typeof job?.schedule !== 'object' || !job.schedule || !Array.isArray(job.action.args ?? []))
       throw Error('Check the action, arguments and schedule in JSON.');
+    if (!Array.isArray(job.action.allowedTools ?? []) || !Array.isArray(job.schedule.dates ?? [])) throw Error('Use lists for tools and dates.');
     if (typeof job.id !== 'string') throw Error('Use the display name as the job id.');
     if (Object.hasOwn(job,'name')) throw Error('Use the display name as id and remove the separate name field.');
   } catch (e) { error = e.message; }
@@ -78,6 +79,10 @@ export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conv
     if (raw) return true;
     const required = [['Display name',job.id],['Working directory',job.cwd],
       ...(a.type === 'script' ? [['Interpreter',a.interpreter],['Script path',a.file]] : [['Program',a.program]])];
+    if (a.maxTurns != null && (!Number.isInteger(a.maxTurns) || a.maxTurns < 1)) {
+      warn('Maximum turns must be a positive whole number.');
+      return;
+    }
     if (a.type === 'harness') required.push(a.promptFile != null ? ['Prompt file',a.promptFile] : ['Prompt',a.prompt]);
     const invalid = required.find(([,value]) => typeof value !== 'string' || !value.trim());
     if (invalid) {
@@ -90,6 +95,7 @@ export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conv
   function choosePath(path) {
     browse(false);
     if (picker === 'folder') return change({ cwd:path });
+    if (picker === 'manual prompt') return action({ manualPromptFile:path });
     if (picker === 'script') return action({ file:path });
     if (a.prompt != null) cache.prompt = a.prompt;
     action({ prompt:undefined, promptFile:path });
@@ -109,6 +115,18 @@ export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conv
       </svg>${label}
     </span>`,
   });
+  function changeProgram(program) {
+    if (a.mode === 'interactive') return action({ program });
+    if (a.program === 'claude') cache.claudeOptions = { maxTurns:a.maxTurns, allowedTools:a.allowedTools };
+    action({ program, model:undefined, ...(program === 'claude' ? cache.claudeOptions : { maxTurns:undefined, allowedTools:undefined }) });
+  }
+  function changeSession(mode) {
+    if (mode === 'interactive') {
+      const { type, program, prompt, promptFile, mode:prior, ...options } = a;
+      cache.options = { program, options };
+      change({ action:{ type, program, prompt, promptFile, mode } });
+    } else action({ ...(a.mode === 'interactive' && cache.options?.program === a.program && cache.options.options), mode });
+  }
   const what = () => html`<div className="sc-stack">
     ${edit('Display name',job.id,id => change({ id }),null,'text','Morning review')}
     ${id && id !== job.id && html`<p className="sc-muted">Saving also renames the job file and CLI ID from “${id}”. Run history follows the new name.</p>`}
@@ -124,13 +142,13 @@ export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conv
         ${missing && html`<p role="alert">${a.program} is unavailable on this machine.</p>`}
         <div className="sc-grid">
           <label className="sc-field">Harness
-            <${Select} aria-label="Harness" disabled=${!available.length} value=${a.program} onChange=${e => action({ program:e.target.value })}>
+            <${Select} aria-label="Harness" disabled=${!available.length} value=${a.program} onChange=${e => changeProgram(e.target.value)}>
               ${missing && html`<option disabled value=${a.program}>${a.program} (unavailable)</option>`}
               ${available.map(p => html`<option key=${p} value=${p}>${programs[p]}</option>`)}
             <//>
           </label>
           <label className="sc-field">Session
-            <${Select} value=${a.mode || "batch"} onChange=${e => action({ mode:e.target.value })}>
+            <${Select} aria-label="Session" value=${a.mode || "batch"} onChange=${e => changeSession(e.target.value)}>
               ${['batch','continuing','interactive'].map(mode => html`<option key=${mode} value=${mode} disabled=${mode === 'continuing' && !conversations}>${sessionLabel(mode)}</option>`)}
             <//>
           </label>
@@ -145,7 +163,20 @@ export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conv
           if (a.promptFile == null) return browse('prompt');
           cache.file = a.promptFile;
           action({ promptFile:undefined,prompt:cache.prompt || '' });
-        }}>${a.promptFile != null ? 'Write prompt here' : 'Use a prompt file'}<//>` : html`
+        }}>${a.promptFile != null ? 'Write prompt here' : 'Use a prompt file'}<//>
+        ${sessionOptions && a.mode !== 'interactive' && html`<details className="sc-session-options">
+          <summary>Session options<span className="sc-summary">${[a.desktop && 'Desktop',a.model,a.maxTurns && a.maxTurns+' turns',a.allowedTools?.length && a.allowedTools.length+' tools'].filter(Boolean).join(' · ')}</span></summary>
+          <div className="sc-stack">
+            ${toggle('Run on the signed-in desktop',a.desktop,v => action({ desktop:v || undefined }))}
+            <div className="sc-grid">
+              ${edit('Model',a.model,v => action({ model:v || undefined }),null,'text','Assistant default')}
+              ${a.program === 'claude' && edit('Maximum turns',a.maxTurns,v => action({ maxTurns:v || undefined }),null,'number','Assistant default')}
+            </div>
+            ${a.program === 'claude' && edit('Allowed tools',a.allowedTools?.join('\n'),v => action({ allowedTools:v ? v.split('\n') : undefined }),null,'long','One tool per line')}
+            ${fileField('manual prompt','Run now prompt file',a.manualPromptFile,v => action({ manualPromptFile:v || undefined }))}
+            <small className="sc-muted">Leave blank to use the scheduled prompt.${a.env && ' Environment variables are set in JSON.'}</small>
+          </div>
+        </details>`}` : html`
         ${a.type === 'script' ? html`<div className="sc-stack">
           ${edit('Interpreter',a.interpreter,interpreter => action({ interpreter }),null,'text','python')}
           ${fileField('script','Script path',a.file,file => action({ file }))}</div>` :
@@ -184,13 +215,13 @@ export function Editor({ message, jobs, namedJobs, desktop, trackedDesktop, conv
           ${what()}
           <section className="sc-schedule sc-stack" aria-label="Schedule">
             <div className="sc-row"><h4>Schedule</h4><span className="sc-muted">${scheduleText(job.schedule)}</span></div>
-            <${Schedule} ctx=${ctx} job=${job} change=${change} edit=${edit} toggle=${toggle} />
+            <${Schedule} sessionOptions=${sessionOptions} ctx=${ctx} job=${job} change=${change} edit=${edit} toggle=${toggle} />
           </section>
           ${toggle('Enable this job',job.enabled,enabled => change({ enabled }))}
         `}
       </fieldset>
       ${picker && !hidden && !busy && html`<${PathPicker} ctx=${ctx} draft=${draft} kind=${picker} initial=${job.cwd}
-        file=${picker === 'script' ? a.file : picker === 'prompt' ? a.promptFile ?? cache.file : undefined}
+        file=${picker === 'manual prompt' ? a.manualPromptFile : picker === 'script' ? a.file : picker === 'prompt' ? a.promptFile ?? cache.file : undefined}
         cancel=${() => browse(false)} choose=${choosePath} />`}
     </div>
     ${!hidden && !error && !onceIssue && html`<${NextRuns} ctx=${ctx} schedule=${job.schedule} enabled=${job.enabled} />`}

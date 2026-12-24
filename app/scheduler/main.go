@@ -24,7 +24,8 @@ const version = "1"
 const desktopVersion = version + "+desktop"
 const namedVersion = desktopVersion + "+names"
 const trackedVersion = namedVersion + "+tracked"
-const readyVersion = trackedVersion + "+conversations"
+const conversationsVersion = trackedVersion + "+conversations"
+const readyVersion = conversationsVersion + "+options"
 
 func main() {
 	result, err := handle(os.Args[1:])
@@ -198,6 +199,14 @@ func (s Schedule) upcoming(now time.Time) ([]time.Time, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(s.Dates) > 0 {
+		times := []time.Time{}
+		for _, date := range s.Dates[:min(5, len(s.Dates))] {
+			at, _ := time.Parse(time.RFC3339, date)
+			times = append(times, at)
+		}
+		return times, nil
+	}
 	next := []time.Time{}
 	for t := first; len(next) < 5 && !t.IsZero(); t = s.next(t) {
 		next = append(next, t)
@@ -237,6 +246,13 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 		if e != nil {
 			return nil, e
 		}
+		if j.Action.ManualPromptFile != "" {
+			manual := j
+			manual.Action.PromptFile = j.Action.ManualPromptFile
+			if _, _, e = manual.prepare(s.root); e != nil {
+				return nil, fmt.Errorf("manual prompt: %w", e)
+			}
+		}
 		next, err := j.Schedule.upcoming(time.Now())
 		if err != nil {
 			return nil, err
@@ -272,10 +288,15 @@ func (s Store) dispatch(q Request, rpc bool) (M, error) {
 			if st.Retention != nil {
 				out["retention"] = st.retentionInfo()
 			}
-			out["conversations"] = string(b) == readyVersion
-			out["trackedDesktop"] = string(b) == readyVersion || string(b) == trackedVersion
-			out["desktop"] = string(b) == readyVersion || string(b) == trackedVersion || string(b) == namedVersion || string(b) == desktopVersion
-			out["namedJobs"] = string(b) == readyVersion || string(b) == trackedVersion || string(b) == namedVersion || (len(b) == 0 && st.NamedJobs)
+			options := string(b) == readyVersion
+			conversations := options || string(b) == conversationsVersion
+			tracked := conversations || string(b) == trackedVersion
+			named := tracked || string(b) == namedVersion
+			out["sessionOptions"] = options
+			out["conversations"] = conversations
+			out["trackedDesktop"] = tracked
+			out["desktop"] = named || string(b) == desktopVersion
+			out["namedJobs"] = named || (len(b) == 0 && st.NamedJobs)
 		}
 		running := s.running()
 		if running {

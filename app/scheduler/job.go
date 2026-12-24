@@ -27,24 +27,31 @@ type Job struct {
 	Timeout  int      `json:"timeoutSeconds,omitempty"`
 }
 type Schedule struct {
-	Cron     string `json:"cron,omitempty"`
-	Zone     string `json:"zone,omitempty"`
-	At       string `json:"at,omitempty"`
-	Start    string `json:"start,omitempty"`
-	Interval int    `json:"intervalSeconds,omitempty"`
+	Cron     string   `json:"cron,omitempty"`
+	Zone     string   `json:"zone,omitempty"`
+	Dates    []string `json:"dates,omitempty"`
+	At       string   `json:"at,omitempty"`
+	Start    string   `json:"start,omitempty"`
+	Interval int      `json:"intervalSeconds,omitempty"`
 	parsed   cron.Schedule
 	location *time.Location
 	anchor   time.Time
 }
 type Action struct {
-	Type        string   `json:"type"`
-	Program     string   `json:"program,omitempty"`
-	Args        []string `json:"args,omitempty"`
-	Interpreter string   `json:"interpreter,omitempty"`
-	File        string   `json:"file,omitempty"`
-	Mode        string   `json:"mode,omitempty"`
-	Prompt      string   `json:"prompt,omitempty"`
-	PromptFile  string   `json:"promptFile,omitempty"`
+	Type             string            `json:"type"`
+	Program          string            `json:"program,omitempty"`
+	Args             []string          `json:"args,omitempty"`
+	Interpreter      string            `json:"interpreter,omitempty"`
+	File             string            `json:"file,omitempty"`
+	Desktop          bool              `json:"desktop,omitempty"`
+	Model            string            `json:"model,omitempty"`
+	MaxTurns         int               `json:"maxTurns,omitempty"`
+	AllowedTools     []string          `json:"allowedTools,omitempty"`
+	ManualPromptFile string            `json:"manualPromptFile,omitempty"`
+	Env              map[string]string `json:"env,omitempty"`
+	Mode             string            `json:"mode,omitempty"`
+	Prompt           string            `json:"prompt,omitempty"`
+	PromptFile       string            `json:"promptFile,omitempty"`
 }
 
 // The display name is also a file stem and a positional CLI argument.
@@ -60,6 +67,13 @@ func validID(id string) bool {
 }
 
 func digest(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
+
+func (a Action) desktop() bool { return a.Mode == "desktop" || a.Desktop }
+func (a Action) hasOptions() bool {
+	return a.Desktop || a.Model != "" || a.MaxTurns != 0 || a.AllowedTools != nil || a.ManualPromptFile != "" || a.Env != nil
+}
+
+var variableName = regexp.MustCompile("^[A-Za-z_][A-Za-z_0-9]*$")
 
 func decode(text string) (Job, error) {
 	var j Job
@@ -98,6 +112,25 @@ func decode(text string) (Job, error) {
 		return j, errors.New("timeoutSeconds out of range")
 	}
 	a := j.Action
+	if a.hasOptions() && (a.Type != "harness" || a.Mode == "interactive") {
+		return j, errors.New("session options require One-shot or Continuing")
+	}
+	if a.MaxTurns < 0 || (a.Program != "claude" && (a.MaxTurns != 0 || a.AllowedTools != nil)) {
+		return j, errors.New("turn limits and allowed tools require Claude Code and a positive turn limit when supplied")
+	}
+	for _, tool := range a.AllowedTools {
+		if strings.TrimSpace(tool) == "" || strings.HasPrefix(strings.TrimSpace(tool), "-") || strings.ContainsAny(tool, "\r\n\x00") {
+			return j, errors.New("enter one Claude tool per line")
+		}
+	}
+	if a.Model != strings.TrimSpace(a.Model) || strings.HasPrefix(a.Model, "-") || strings.ContainsAny(a.Model, "\x00\r\n") {
+		return j, errors.New("invalid model")
+	}
+	for k, v := range a.Env {
+		if !variableName.MatchString(k) || strings.HasPrefix(strings.ToUpper(k), "PLUG_SCHEDULER_") || strings.ContainsRune(v, 0) {
+			return j, errors.New("invalid or reserved environment variable")
+		}
+	}
 	switch a.Type {
 	case "command":
 		if a.Program == "" || a.File != "" || a.Interpreter != "" {
@@ -126,6 +159,21 @@ func decode(text string) (Job, error) {
 func (s *Schedule) parse() error {
 	var err error
 	switch {
+	case s.Dates != nil:
+		if len(s.Dates) == 0 || s.Cron != "" || s.Zone != "" || s.At != "" || s.Start != "" || s.Interval != 0 {
+			return errors.New("specific dates require a list of run times only")
+		}
+		var prior time.Time
+		for i, value := range s.Dates {
+			at, e := time.Parse(time.RFC3339, value)
+			if e != nil || !at.After(prior) {
+				return errors.New("use valid dates in increasing order")
+			}
+			if i == 0 {
+				s.anchor = at
+			}
+			prior = at
+		}
 	case s.Cron != "" && s.At == "" && s.Start == "" && s.Interval == 0:
 		if len(strings.Fields(s.Cron)) != 5 || s.Zone == "" || s.Zone == "Local" {
 			return errors.New("schedule requires five cron fields and an IANA zone")
@@ -148,6 +196,9 @@ func (s *Schedule) parse() error {
 // remain available for history, catch-up, manual runs and rescheduling.
 func (s Schedule) nextForSave(now time.Time) (time.Time, error) {
 	next := s.next(now)
+	if len(s.Dates) > 0 && next.IsZero() {
+		return next, errors.New("choose a future first date")
+	}
 	if s.At != "" && next.IsZero() {
 		return next, errors.New("Once requires a future run time on the target machine. Choose a later date and time.")
 	}
@@ -199,6 +250,11 @@ func (j Job) prepare(root string) (string, string, error) {
 		p = resolve(j.Cwd, p)
 	}
 	program, err := executable(p)
+	if err != nil && a.Type == "harness" && a.Desktop {
+		if home, e := os.UserHomeDir(); e == nil {
+			program, err = executable(filepath.Join(home, ".local", "bin", p))
+		}
+	}
 	if err != nil {
 		return "", "", err
 	}

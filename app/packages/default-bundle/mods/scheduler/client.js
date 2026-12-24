@@ -58,6 +58,7 @@ export function defaultJob(home) {
 
 export const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 export function preset(s) {
+  if (s?.dates) return { kind:'Specific dates' };
   if (s?.cron == null) return { kind:s?.at != null ? 'Once' : 'Interval' };
   const match = /^([0-9]|[1-5]\d) ([0-9]|1\d|2[0-3]) \* \* (\*|1-5|[0-6])$/.exec(s.cron);
   if (!match) return { kind:'Custom' };
@@ -68,6 +69,7 @@ export function preset(s) {
 export function scheduleText(s) {
   const { kind,time,day } = preset(s);
   if (time) return (kind === 'Weekly' ? days[day] : kind) + ' at ' + time + ' · ' + s.zone;
+  if (s?.dates) return s.dates.length + ' remaining';
   if (s?.cron) return s.cron + ' · ' + s.zone;
   if (s?.intervalSeconds) return 'Every ' + s.intervalSeconds + 's';
   return s?.at ? 'Once · ' + new Date(s.at).toLocaleString() : 'Invalid schedule';
