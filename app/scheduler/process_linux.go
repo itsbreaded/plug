@@ -9,7 +9,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func detachConsole() {}
+func hideConsole(*exec.Cmd) {}
+func detachConsole()        {}
 
 func executable(p string) (string, error) { return exec.LookPath(p) }
 func runProcess(cmd *exec.Cmd, _ bool) error {

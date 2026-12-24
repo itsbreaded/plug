@@ -383,3 +383,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-377 | 2026-12-24 | Add [Follow machine](README.md#scheduler-plugin) next to the Scheduler machine picker. Default to following the active Space, remember the setting, and stop following when the user selects another option. | Owner |
 | D-378 | 2026-12-24 | Prefer native [Scheduler AI sessions](README.md#runs-and-herdr) over job helpers. Keep uncommon controls out of the main flow and check usability at wide and narrow sizes. | Owner |
 | D-379 | 2026-12-24 | Automatically refresh changed [Scheduler definitions](README.md#scheduler-plugin). Run now must use the latest saved job without requiring a manual refresh. | Owner |
+| D-380 | 2026-12-24 | Keep scheduled [Windows jobs](README.md#runs-and-herdr) from flashing console windows or interrupting foreground work. | Owner |

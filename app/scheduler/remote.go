@@ -18,7 +18,7 @@ import (
 func transfer(data []byte, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "hc", args...)
+	cmd := internalCommand(ctx, "hc", args...)
 	cmd.Stdin = bytes.NewReader(data)
 	out, err := cmd.Output()
 	if e, ok := err.(*exec.ExitError); ok {

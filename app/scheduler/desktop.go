@@ -136,13 +136,17 @@ func (s Store) desktop(t task) Record {
 		return fail(e)
 	}
 	if runtime.GOOS == "windows" {
+		command, args, e := desktopTaskAction(self, "desktop-launch", dir)
+		if e != nil {
+			return fail(e)
+		}
 		name := "PlugScheduler-Desktop-" + r.ID
 		path := filepath.Join(dir, "task.xml")
 		xml := `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <Principals><Principal id="user"><UserId>` + xmlText(account.Uid) + `</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
 <Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings>
-<Actions Context="user"><Exec><Command>` + xmlText(self) + `</Command><Arguments>desktop-launch &quot;` + xmlText(dir) + `&quot;</Arguments></Exec></Actions>
+<Actions Context="user"><Exec><Command>` + xmlText(command) + `</Command><Arguments>` + xmlText(args) + `</Arguments></Exec></Actions>
 </Task>`
 		if e = atomic(path, taskXML(xml)); e != nil {
 			return fail(e)

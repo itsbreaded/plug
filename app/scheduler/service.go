@@ -32,10 +32,33 @@ type supervisor struct {
 	tool func(string, ...string) (string, error)
 }
 
+func internalCommand(ctx context.Context, name string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, name, args...)
+	hideConsole(cmd)
+	return cmd
+}
+
+// Windows creates a console before a console application's main runs.
+// Use the system's headless console host for tasks on the signed-in desktop.
+func desktopTaskAction(exe string, args ...string) (string, string, error) {
+	host := filepath.Join(os.Getenv("SystemRoot"), "System32", "conhost.exe")
+	if !filepath.IsAbs(host) {
+		return "", "", errors.New("Windows system directory unavailable")
+	}
+	if _, err := os.Stat(host); err != nil {
+		return "", "", err
+	}
+	parts := []string{"--headless", `"` + exe + `"`}
+	for _, arg := range args {
+		parts = append(parts, `"`+arg+`"`)
+	}
+	return host, strings.Join(parts, " "), nil
+}
+
 func tool(name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	b, e := exec.CommandContext(ctx, name, args...).CombinedOutput()
+	b, e := internalCommand(ctx, name, args...).CombinedOutput()
 	out := strings.TrimSpace(string(b))
 	if e != nil {
 		return out, fmt.Errorf("%s: %w. %s", name, e, out)
@@ -111,11 +134,16 @@ func (s supervisor) manageTask(op, mode string) error {
 			// A task registered by an elevated administrator otherwise may give
 			// the same account only read permission in non-elevated SSH sessions.
 			registration := "<RegistrationInfo><SecurityDescriptor>D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;" + xmlText(account.Uid) + ")</SecurityDescriptor></RegistrationInfo>"
+			command := s.installedBinary()
 			if mode == "signin" {
 				registration = ""
 				boot, retry = "", ""
 				logon = "InteractiveToken"
-				argsXML = "serve --background"
+				var err error
+				command, argsXML, err = desktopTaskAction(command, "serve")
+				if err != nil {
+					return err
+				}
 			}
 			trigger := boot + "<LogonTrigger>" + retry + "<Enabled>true</Enabled><UserId>" + xmlText(account.Uid) + "</UserId></LogonTrigger>"
 			data := `<?xml version="1.0" encoding="UTF-16"?>
@@ -123,7 +151,7 @@ func (s supervisor) manageTask(op, mode string) error {
 ` + registration + `<Triggers>` + trigger + `</Triggers>
 <Principals><Principal id="user"><UserId>` + xmlText(account.Uid) + `</UserId><LogonType>` + logon + `</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
 <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><RestartOnFailure><Interval>PT1M</Interval><Count>10</Count></RestartOnFailure></Settings>
-<Actions Context="user"><Exec><Command>` + xmlText(s.path("bin", "scheduler.exe")) + `</Command><Arguments>` + argsXML + `</Arguments></Exec></Actions>
+<Actions Context="user"><Exec><Command>` + xmlText(command) + `</Command><Arguments>` + xmlText(argsXML) + `</Arguments></Exec></Actions>
 </Task>`
 			if e := atomic(path, taskXML(data)); e != nil {
 				return e
@@ -399,7 +427,7 @@ func (s supervisor) replace(binary string, existing, running bool, mode string) 
 	if e != nil || digest(check) != digest(data) {
 		return errors.New("installed artifact verification failed")
 	}
-	if !existing || runtime.GOOS != "windows" {
+	if !existing || runtime.GOOS != "windows" || mode == "signin" {
 		if e = s.manageTask("register", mode); e != nil {
 			return e
 		}

@@ -98,6 +98,7 @@ func TestWindowsSignInTask(t *testing.T) {
 			units := make([]uint16, len(data)/2-1)
 			check(t, binary.Read(bytes.NewReader(data[2:]), binary.LittleEndian, units))
 			var task struct {
+				Command   string `xml:"Actions>Exec>Command"`
 				Trigger   string `xml:"Triggers>LogonTrigger>UserId"`
 				Principal string `xml:"Principals>Principal>UserId"`
 				Logon     string `xml:"Principals>Principal>LogonType"`
@@ -105,7 +106,7 @@ func TestWindowsSignInTask(t *testing.T) {
 			}
 			body := strings.SplitN(string(utf16.Decode(units)), "?>", 2)[1]
 			check(t, xml.Unmarshal([]byte(body), &task))
-			if task.Trigger != account.Uid || task.Principal != account.Uid || task.Logon != "InteractiveToken" || task.Args != "serve --background" || strings.Contains(body, "BootTrigger") || strings.Contains(body, "Repetition") {
+			if task.Trigger != account.Uid || task.Principal != account.Uid || task.Logon != "InteractiveToken" || filepath.Base(task.Command) != "conhost.exe" || task.Args != `--headless "`+s.installedBinary()+`" "serve"` || strings.Contains(body, "BootTrigger") || strings.Contains(body, "Repetition") {
 				t.Fatalf("wrong sign-in task: %+v", task)
 			}
 		case "/Run":
@@ -136,7 +137,7 @@ func TestWindowsSignInTask(t *testing.T) {
 	}
 	_, err = manager.service(Request{Command: "uninstall", Installation: id}, true)
 	check(t, err)
-	if strings.Join(calls, ",") != "/Create,/Run,/Run,/Delete" {
+	if strings.Join(calls, ",") != "/Create,/Run,/Create,/Run,/Delete" {
 		t.Fatal(calls)
 	}
 	out, err = s.dispatch(Request{Command: "status"}, true)

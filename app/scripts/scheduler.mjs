@@ -30,7 +30,7 @@ try {
   core = await startIsolatedCore(run);
   const layoutOnly = process.argv.includes('--layout');
   const fast = process.argv.includes('--panel');
-  if (!layoutOnly && !fast) execFileSync('go',['-C','scheduler','test','-count=1','-run','^TestHarness$','.'], {
+  if (!layoutOnly && !fast) execFileSync('go',['-C','scheduler','test','-count=1','-run','^(TestHarness|TestQuietDesktopTask)$','.'], {
     cwd:appDir, env:{ ...process.env, HC_SESSION:run.session, HC_SOCKET:run.socketPath, PLUG_SCHEDULER_TEST_CORE:core.manifest.coreId },
     windowsHide:true,stdio:'inherit',
   });

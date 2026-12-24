@@ -12,6 +12,10 @@ import (
 	"unsafe"
 )
 
+func hideConsole(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+}
+
 func detachConsole() { windows.NewLazySystemDLL("kernel32.dll").NewProc("FreeConsole").Call() }
 
 func executable(p string) (string, error) {
@@ -33,7 +37,7 @@ func executable(p string) (string, error) {
 	}
 	return file, nil
 }
-func runProcess(cmd *exec.Cmd, desktop bool) error {
+func runProcess(cmd *exec.Cmd, allowGUI bool) error {
 	job, e := windows.CreateJobObject(nil, nil)
 	if e != nil {
 		return e
@@ -44,11 +48,12 @@ func runProcess(cmd *exec.Cmd, desktop bool) error {
 	if _, e = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); e != nil {
 		return e
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED}
-	if !desktop {
-		cmd.SysProcAttr.HideWindow = true
-		cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
-	}
+	// CREATE_NO_WINDOW affects console programs only. Preserve visible
+	// GUI launches for explicit Desktop commands and scripts. AI sessions
+	// only need desktop credentials, so request a hidden window there too.
+	hideConsole(cmd)
+	cmd.SysProcAttr.HideWindow = !allowGUI
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED
 	cmd.WaitDelay = 2 * time.Second
 	cmd.Cancel = func() error { return windows.TerminateJobObject(job, 1) }
 	if e = cmd.Start(); e != nil {

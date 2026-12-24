@@ -175,7 +175,7 @@ func (s Store) executeLocal(t task) (r Record) {
 			cmd.Stdout = io.MultiWriter(capture, output)
 		}
 	}
-	e = runProcess(cmd, a.desktop())
+	e = runProcess(cmd, a.Mode == "desktop")
 	r.Truncated = output.truncated || capture.truncated
 	if report != "" && e == nil && t.ctx.Err() == nil {
 		if c, err := readSessionReport(report, j.Cwd); err != nil {
@@ -238,7 +238,7 @@ func (s Store) executeLocal(t task) (r Record) {
 func hcJSON(v any, args ...string) error {
 	ctx, done := context.WithTimeout(context.Background(), 10*time.Second)
 	defer done()
-	cmd := exec.CommandContext(ctx, "hc", args...)
+	cmd := internalCommand(ctx, "hc", args...)
 	out, e := cmd.Output()
 	if e != nil {
 		return fmt.Errorf("hc %s: %w", args[0], e)
@@ -289,7 +289,7 @@ func terminalOutput(r Record, installation string) []byte {
 	}
 	ctx, done := context.WithTimeout(context.Background(), 5*time.Second)
 	defer done()
-	out, err := exec.CommandContext(ctx, "hc", "read", "--lines", "100", r.Terminal).Output()
+	out, err := internalCommand(ctx, "hc", "read", "--lines", "100", r.Terminal).Output()
 	if err != nil {
 		return nil
 	}
