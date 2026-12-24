@@ -89,6 +89,9 @@ try {
   await ev("icon('Scheduler').focus()");
   await cdp.key('Enter','Enter',13,{ text:'\r' });
   await wait("panel() && icon('Scheduler').ariaPressed === 'true'");
+  await ev(`window.followMachine=()=>panel().querySelector('[aria-label="Follow machine"]');
+    window.machinePicker=()=>panel().querySelector('select[aria-label=Machine]');`);
+  assert.equal(await ev("followMachine()?.checked"),true);
   const installedPath = join(home,'bin', process.platform==='win32' ? 'scheduler.exe' : 'scheduler');
   if (!layoutOnly) {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:840,deviceScaleFactor:1,mobile:false});
@@ -197,6 +200,47 @@ try {
     }`);
     if (peer) {
       await wait("panel().querySelector('option[value=peer]')");
+      await ev("window.localSpace=__plug.kernel.getActiveContext().spaceEntry.key");
+      const remote = await ev(`plug.action('space.new',{machine:'peer',name:'Scheduler peer',folder:${JSON.stringify(peer.workDir)}})`);
+      await ev(`window.peerSpace='peer/'+${JSON.stringify(remote.spaceId)};
+        window.focusSpace=key=>__plug.kernel.selectSpace(key); focusSpace(peerSpace)`);
+      await wait("machinePicker().value==='peer' && followMachine().checked && panel().querySelector('.sc-status')?.textContent==='running'");
+      await ev("changeMachine('')");
+      await wait("!followMachine().checked && machinePicker().value===''");
+      await ev("focusSpace(localSpace)");
+      await wait("!__plug.kernel.getActiveContext().machine");
+      await ev("focusSpace(peerSpace)");
+      await wait("__plug.kernel.getActiveContext().machine==='peer'");
+      assert.equal(await ev("machinePicker().value"),'');
+      await ev("followMachine().click()");
+      await wait("followMachine().checked && machinePicker().value==='peer'");
+      await ev("focusSpace(localSpace)");
+      await wait("machinePicker().value===''");
+      await ev("followMachine().click()");
+      await wait("!followMachine().checked");
+      await ev("focusSpace(peerSpace)");
+      await wait("__plug.kernel.getActiveContext().machine==='peer'");
+      assert.equal(await ev("machinePicker().value"),'');
+      await ev("followMachine().click()");
+      await wait("machinePicker().value==='peer'");
+      await ev("focusSpace(localSpace)");
+      await wait("machinePicker().value==='' && followMachine().checked");
+      await click('New job');
+      await wait("btn('Create job')");
+      await ev("fill('Display name','Local follow draft')");
+      await click('Detach');
+      await wait("btn('Dock') && followMachine().checked");
+      await ev("focusSpace(peerSpace)");
+      await wait("machinePicker().value==='peer' && !btn('Create job') && !btn('Resume draft')");
+      await ev("focusSpace(localSpace)");
+      await wait("machinePicker().value==='' && btn('Resume draft')");
+      await click('Dock');
+      await wait("btn('Detach')");
+      await click('Resume draft');
+      await wait("panel().querySelector('[aria-label=\"Display name\"]')?.value==='Local follow draft'");
+      await click('Discard');
+      await click('Discard draft');
+      console.log('PASS Scheduler follows Spaces, manual choices pin and re-enabling catches up');
       for (const [view,content] of [['Service','Scheduler service'],['History','Run history'],['Jobs','Create a job']]) {
         const width = view === 'History' ? 680 : 1280;
         await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:false});

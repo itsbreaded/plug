@@ -134,12 +134,16 @@ function Logs({ ctx, machine, installation, run, place, reopen, busy }) {
 }
 
 const panelWindow = createPanelWindow({ title:'Scheduler', width:680, height:820 });
-function Panel({ ctx, dock }) {
+function Panel({ ctx, dock, activeMachine }) {
   const { React, html } = ctx;
   const { PanelButton, PanelToolbar } = panelControls(React);
   const { Button, Field, Select, SettingsRow } = forms(React);
   const world = ctx.api.useWorld();
-  const [machine, select] = React.useState('');
+  // A null pin follows the active Space. The empty string pins this computer.
+  const pin = ctx.getSetting('pinnedMachine', null);
+  const following = typeof pin !== 'string';
+  const target = following ? activeMachine : pin;
+  const [machine, select] = React.useState(target ?? '');
   const fleet = machine === "@all";
   const [snapshot, setSnapshot] = React.useState({});
   const [tick, refresh] = React.useReducer(n => n+1, 0);
@@ -275,11 +279,22 @@ function Panel({ ctx, dock }) {
     } catch {}
     return value.id || 'Untitled job';
   }
-  const change = (name, id='') => {
+  const switchMachine = (name, id='') => {
     select(name);
     navigate(id, id ? 'Jobs' : view);
     listScroll.current = 0;
   };
+  // Let a mutation finish on its original worker before following the latest Space.
+  // A temporarily missing Space during reconnect does not mean local.
+  React.useLayoutEffect(() => {
+    if (!busy && target != null && target !== machine) switchMachine(target);
+  }, [target, machine, busy]);
+  async function change(name, id='') {
+    try {
+      await ctx.setSetting('pinnedMachine', name);
+      if (id) switchMachine(name, id);
+    } catch { /* The host reports failed settings writes and keeps the prior target. */ }
+  }
   const button = (label, command, params = {}, warning, disabled = false) => html`
     <${Button} disabled=${blocked || disabled} variant=${historyView && command === 'cancel' ? 'small danger' : undefined}
       onClick=${() => warning ? ask({ machine,label, command, params:{ installation, ...params }, warning }) : submit(command,params)}>${label}<//>`;
@@ -349,8 +364,13 @@ function Panel({ ctx, dock }) {
         <${Select} aria-label="Machine" disabled=${busy} value=${machine} onChange=${e => change(e.target.value)}>
           <option value="">This computer</option>
           <option value="@all">All Machines</option>
-          ${[...new Set([...world.machines.map(m => m.name),...Object.keys(snapshot).filter(Boolean)])].map(name =>
+          ${[...new Set([...world.machines.map(m => m.name),...Object.keys(snapshot),machine].filter(name => name && name !== '@all'))].map(name =>
             html`<option key=${name} value=${name}>${name}</option>`)}
+        <//>
+        <${SettingsRow} className="sc-toggle" title="Follow the active Space’s machine. Choosing a machine turns this off.">
+          Follow machine
+          <input type="checkbox" role="switch" aria-label="Follow machine" checked=${following} disabled=${busy}
+            onChange=${e => change(e.currentTarget.checked ? null : machine)} />
         <//>
       </div>
       ${!fleet && !draft && data.state !== 'absent' && html`<div className="sc-row sc-nav">
@@ -476,7 +496,10 @@ export default {
     scheduler: {
       slot:'workspace.right', title:'Scheduler', searchIcon:'clock', keepMounted:true, unframed:true,
       restoreOnStartup: panelWindow.restoreOnStartup,
-      render(ctx, placement) { return ctx.React.createElement(Panel, { ctx, dock:placement.dock }); },
+      render(ctx, placement) {
+        const activeMachine = placement.spaceKey ? placement.machine ?? '' : undefined;
+        return ctx.React.createElement(Panel, { ctx, dock:placement.dock, activeMachine });
+      },
     },
   },
 };

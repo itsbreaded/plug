@@ -208,6 +208,11 @@ try {
   await wait(attached);
   await evaluate(attached+'.click()');
   await wait(floating);
+  const follow = "popup.document.querySelector('[data-scheduler] [aria-label=\"Follow machine\"]')";
+  const picker = "popup.document.querySelector('[data-scheduler] select[aria-label=Machine]')";
+  assert.equal(await evaluate(follow+'.checked'),true);
+  await evaluate(`{const el=${picker}; el.value='@all'; el.dispatchEvent(new popup.Event('change',{bubbles:true}));}`);
+  await wait(`!${follow}.checked && ${picker}.value==='@all'`);
   assert.notDeepEqual(size(),[812,584]);
   await evaluate("console.log('move scheduler')");
   const moved = async (x,y) => {
@@ -227,6 +232,10 @@ try {
   (await connectPopup()).close();
   await wait(floating);
   await moved(124,96);
+  assert.equal(await evaluate(follow+'.checked'),false);
+  assert.equal(await evaluate(picker+'.value'),'@all');
+  await evaluate(follow+'.click()');
+  await wait(`${follow}.checked && ${picker}.value===''`);
   await evaluate(scheduler+'.click()');
   await wait(scheduler+".ariaPressed === 'false'");
   await launch({enabled:false});
@@ -239,6 +248,7 @@ try {
   await wait(attached);
   await launch({enabled:false});
   await wait(attached);
+  assert.equal(await evaluate("docked().querySelector('[aria-label=\"Follow machine\"]').checked"),true);
   console.log('PASS: open dock and window restore automatically, hidden and closed stay closed, sizes and preferred mode persist');
 } finally {
   await host?.close();
