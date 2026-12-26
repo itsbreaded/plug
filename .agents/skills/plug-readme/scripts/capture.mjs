@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { seedUsage } from '../../../../app/scripts/usage-fixture.mjs';
 import { appDir, hcCommand, prepareRun, startIsolatedCore, stopIsolatedCore, launchApp, sleep } from '../../../../app/scripts/lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-showcase', keepScreens: true });
 run.env.PLUG_BACKGROUND_TEST = '1';
 run.env.GIT_CEILING_DIRECTORIES = run.runDir;
+seedUsage(run);
 const program = fileURLToPath(new URL('./terminal.cjs', import.meta.url));
 writeFileSync(join(run.appHome, 'settings.json'), JSON.stringify({
   theme: 'dark', sidebarWidth: 288, terminalFontSize: 15, sounds: { enabled: false },
@@ -144,7 +146,7 @@ async function connect(name, primary) {
 let host;
 console.log(run.screensDir);
 const { manifest } = await startIsolatedCore(run);
-try {
+capture: try {
   await connect('build-box', manifest);
   await connect('staging', manifest);
   // The portable build includes the actual Windows CLI.
@@ -222,7 +224,9 @@ try {
   })()`);
   await wait("document.querySelectorAll('.plug-space-badge').length===3 && document.querySelectorAll('.plug-machine-head').length===3");
   await wait("api.getState().followingBackground && api.getState().themeAdjustments.backgroundBrightness === -28 && q('.plug-shell > .plug-terminal-backdrop')?.style.backgroundImage.includes('blob:')");
+  await wait("document.querySelectorAll('.agents .plug-panel-head [role=meter]').length === 3");
   await shot('workspace');
+  if (process.argv.includes('--workspace-only')) break capture;
   await ev("[...document.querySelectorAll('.plug-agent-row')].find(el=>el.textContent.includes('Trace slow requests')).click()");
   await wait("api.getActiveContext().address?.startsWith('staging/') && q('.plug-pane-context')?.textContent.includes('tracing')");
   await wait("q('.wterm')?.textContent.includes('Route lookup')");

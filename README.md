@@ -11,7 +11,7 @@ Run coding agents, shells and SSH sessions side by side. Jump to the agent that 
 Plug comes with a workspace for terminals, coding agents, and Git review. Start with the bundled setup and change what gets in your way as your workflow evolves. herdr-core owns the terminal sessions, and Plug's terminal subsystem stays available even if a customization fails.
 
 - **Layouts** decide how panes, sidebars, and controls are arranged. Use the bundled Default or Terminals layout, or derive your own from either one.
-- **Plugins** add tools to the workspace. Files & Git ships as a plugin, and you can add a panel for your own tools or turn off features you rarely use.
+- **Plugins** add tools to the workspace. Agent Usage shows Claude Code and Codex limits beside **Agents**. Hover over a meter for reset times and when the reading was recorded. You can add your own tools or disable bundled plugins.
 - **Themes** control the workspace's colors and appearance. Adjust a theme in Settings or add your own theme file.
 
 Bundled and user mods use the same format. Edit the files yourself or ask a coding agent running in a Plug terminal to edit them, then see the changes load live as you work. The [modding guide](app/MODDING.md) shows where to start.
@@ -71,4 +71,4 @@ In **Settings → Appearance**, try **Image → After Hours** with **Span app**,
 
 **Mods** run as trusted code. Review them before enabling them. Start with the [plugin template](app/packages/mod-template/) or run `plug mod guide --json` to locate the authoring kit. The [automation CLI](app/AUTOMATION.md) can create Spaces, tabs and panes.
 
-*Captured in Plug with fictional projects, terminal output, agent activity and Jira responses. The two remote machines are isolated local herdr-core peers.*
+*Captured in Plug with fictional projects, terminal output, agent activity, usage readings and Jira responses. The two remote machines are isolated local herdr-core peers.*

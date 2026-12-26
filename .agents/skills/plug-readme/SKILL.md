@@ -25,6 +25,8 @@ node .agents/skills/plug-readme/scripts/capture.mjs
 
 ## Update the page
 
+For a workspace-only change, run the capture command with `--workspace-only` to skip the panel and GIF captures. Inspect the new workspace PNG, copy just that file to `docs/screenshots/workspace.png`, then run the gallery check without a run ID. Keep the fictional usage readings in the demo disclosure.
+
 Assume GitHub readers will only scroll. Keep every section visible on initial load and use Markdown headings to make the page easy to scan. Never use collapsible sections, including `<details open>` and `<summary>`, or require interaction to reveal README content.
 
 Use the portable build to verify the shipped plugins. If a fresh install lacks Electron's runtime, run `node app/node_modules/electron/install.js` and repeat the portable build. The demo connects two disposable peers on the same computer through `hc connect` and supplies fictional Jira replies. Never substitute a saved SSH machine or Jira account. Show features in use. Check the default and Terminals layouts, remote Spaces and machine names in Agents, the selected remote pane, Jira badges, the Files & Git diff and the rendered Markdown guide. Reserve settings screenshots for distinctive interactions such as the live theme sliders. Disclose the simulated data and local transport in the README.
