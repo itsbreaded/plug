@@ -452,6 +452,7 @@ export default {
   A timeout rejects with a timed-out error. Other requests continue. Plugin retirement cancels them all.
   Cancellation cannot undo writes already accepted by a server.
 - `await ctx.host.run('git', ['diff'], folder)` returns `{code, stdout, stderr}` at exit. Use `@plug/cli` as the executable name to run the CLI bundled with this desktop.
+- For local JavaScript helpers, use `ctx.host.run('@plug/node', ['-e', script], undefined, 5000)` or `ctx.host.spawn('@plug/node', ['-e', script])` for streams. Both use the desktop's embedded Node.js runtime. A literal `node` still selects the system executable. Remote commands use the remote machine's tools.
   An optional fourth argument is a positive integer timeout in milliseconds. Expiry
   terminates the direct child and rejects the call. Omit it for no deadline.
   Arguments are literal. No shell or interactive stdin. Launch errors reject. File reads,

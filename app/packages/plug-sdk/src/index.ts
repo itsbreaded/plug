@@ -325,7 +325,9 @@ export interface PluginHost {
   request(
     options: PluginHttpRequest,
   ): Promise<{ status: number; headers: Record<string, string>; body: string }>;
+  /** Use @plug/node for the desktop's embedded Node.js runtime or @plug/cli for its CLI. */
   run(file: string, args?: string[], cwd?: string, timeoutMs?: number): Promise<{ stdout: string; stderr: string; code: number }>;
+  /** Use @plug/node for a streaming helper in the desktop's embedded Node.js runtime. */
   spawn(file: string, args?: string[], options?: { cwd?: string }): Promise<PluginProcess>;
 }
 

@@ -54,6 +54,14 @@ try {
   const ev = expr => host.cdp.evaluate(expr);
   const wait = expr => host.cdp.waitFor(expr, { label: expr, timeoutMs: 12000 });
   await wait('!!window.observer && !!document.querySelector(".plug-shell")');
+  assert.deepEqual(await ev(`(async () => {
+    const child = await observer.host.spawn('@plug/node', ['-e', 'process.stdin.pipe(process.stdout)']);
+    await child.write(new TextEncoder().encode('embedded'));
+    await child.end();
+    let text = '';
+    for await (const chunk of child.output) text += new TextDecoder().decode(chunk.bytes);
+    return [text, (await child.completed).code];
+  })()`), ['embedded', 0]);
   await ev(`window.request = (path, opts) => observer.host.request({
     url:'http://127.0.0.1:${server.address().port}' + path, ...opts
   }).then(r => r.body, e => e.name + ' ' + e.message);

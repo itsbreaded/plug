@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
+import { helperEnvironment } from './helper-environment';
 import { open, realpath, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute } from 'node:path';
@@ -8,6 +9,11 @@ import type { HostOperation, ProcessRequest } from '../shared/bridge';
 
 const maxBytes = 8 * 1024 * 1024;
 const outputWatermark = 256 * 1024;
+
+function localCommand(file: string) {
+  return file === '@plug/node' ? { executable: process.execPath, env: helperEnvironment() }
+    : { executable: file, env: undefined };
+}
 
 export class PluginProcessCancelled extends Error {}
 
@@ -29,7 +35,8 @@ export class PluginProcessHost {
     if (typeof file !== 'string' || !file || !Array.isArray(args) ||
       !args.every((arg) => typeof arg === 'string') || (cwd !== undefined && typeof cwd !== 'string'))
       throw new TypeError('Invalid process arguments');
-    const child = this.child = spawn(file, args, { cwd, windowsHide: true, shell: false });
+    const { executable, env } = localCommand(file);
+    const child = this.child = spawn(executable, args, { cwd, env, windowsHide: true, shell: false });
     const receive = (stream: PluginProcessChunk['stream'], bytes: Buffer) => {
       if (this.cancelled) return;
       this.queue.push({ stream, bytes: new Uint8Array(bytes) });
@@ -247,10 +254,11 @@ export async function invokeHost(
       )
         throw new TypeError('Invalid process arguments');
       return new Promise<{ stdout: string; stderr: string; code: number }>((resolve, reject) => {
+        const { executable, env } = localCommand(op.file);
         const child = execFile(
-          op.file,
+          executable,
           op.args,
-          { cwd: op.cwd, signal, timeout: op.timeoutMs, windowsHide: true, maxBuffer: maxBytes },
+          { cwd: op.cwd, env, signal, timeout: op.timeoutMs, windowsHide: true, maxBuffer: maxBytes },
           (error, stdout, stderr) => {
             if (error && typeof error.code !== 'number')
               reject(new Error('Process failed: ' + (error.code ?? error.signal ?? error.name)));

@@ -1,4 +1,5 @@
 import { capabilityGap } from './automation-parity';
+import { helperEnvironment } from './helper-environment';
 import { randomUUID } from 'node:crypto';
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
@@ -17,15 +18,6 @@ interface RequestContext {
 
 export type AutomationDispatch = (method: Method, params: Params, context: RequestContext) => Promise<unknown>;
 type Peer = { data: (bytes: Buffer) => void; close: () => void };
-
-function helperEnvironment(): NodeJS.ProcessEnv {
-  const env = { ...process.env };
-  for (const key of Object.keys(env)) {
-    if (['NODE_OPTIONS', 'NODE_PATH', 'ELECTRON_RUN_AS_NODE'].includes(key.toUpperCase())) delete env[key];
-  }
-  env.ELECTRON_RUN_AS_NODE = '1';
-  return env;
-}
 
 export class AutomationServer {
   readonly instance = randomUUID();

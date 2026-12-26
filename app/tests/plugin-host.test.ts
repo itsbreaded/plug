@@ -159,6 +159,18 @@ test('unloading aborts an outstanding subprocess', async () => {
   await expect(job).rejects.toThrow(/ABORT/);
 });
 
+test('embedded helpers ignore Node startup overrides without changing the parent environment', async ({ onTestFinished }) => {
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  vi.stubEnv('NODE_OPTIONS', '--invalid-option');
+  vi.stubEnv('NODE_PATH', 'external');
+  const result = await invokeHost({
+    kind: 'run', file: '@plug/node',
+    args: ['-e', 'process.stdout.write(JSON.stringify([process.env.ELECTRON_RUN_AS_NODE, process.env.NODE_OPTIONS, process.env.NODE_PATH]))'],
+  }, new AbortController().signal);
+  expect(result).toEqual({ code: 0, stdout: '["1",null,null]', stderr: '' });
+  expect(process.env.NODE_OPTIONS).toBe('--invalid-option');
+});
+
 test('host rejects non-HTTP requests and unknown operations', async () => {
   const signal = new AbortController().signal;
   await expect(invokeHost({ kind: 'request', options: { url: 'file:///plan' } }, signal)).rejects.toThrow(

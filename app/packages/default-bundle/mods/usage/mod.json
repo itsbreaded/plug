@@ -1,5 +1,5 @@
 {
   "id": "usage",
   "title": "Agent Usage",
-  "description": "Show Claude Code and Codex usage in the Agents heading. Reads Claude Code’s local usage cache and recent Codex session logs once a minute while visible. Requires Node.js. Hover for reset times and the last reading."
+  "description": "Show Claude Code and Codex usage in the Agents heading. Reads Claude Code’s local usage cache and recent Codex session logs once a minute while visible. Hover for reset times and the last reading."
 }

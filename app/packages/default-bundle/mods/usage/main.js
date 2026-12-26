@@ -48,9 +48,9 @@ function render(ctx) {
       pending = true;
       let next;
       try {
-        const result = await ctx.host.run('node', ['-e', probe], undefined, 5000);
+        const result = await ctx.host.run('@plug/node', ['-e', probe], undefined, 5000);
         if (result.code === 0) next = JSON.parse(result.stdout);
-      } catch { /* Missing Node or a timed out read. */ }
+      } catch { /* The reader failed or timed out. */ }
       pending = false;
       if (disposed || ctx.signal.aborted) return;
       setData(next ?? null);
@@ -74,7 +74,7 @@ function render(ctx) {
           (reset ? ' · Resets ' + time.format(reset) : '')),
         'Recorded ' + time.format(sample.at),
       ].join('\n') : data === undefined ? 'Reading local usage…' : data === null
-        ? 'Could not read usage. Check that Node.js is available.'
+        ? 'Could not read local usage. Plug will retry automatically.'
         : id === 'claude' ? 'No current usage. Run /usage in Claude Code.' : 'No current usage in recent local Codex sessions.';
       const label = name + ' · Local usage\n' + detail;
       return html`<div key=${id} className="plug-usage-item" data-usage=${id} title=${label}
