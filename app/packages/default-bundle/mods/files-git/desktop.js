@@ -100,7 +100,7 @@ export function desktop(ctx, cx, placement, props, verifyCore) {
       if (!/^mods\/[\w-]+\/sounds\/[\w.-]+\.mp3$/.test(path)) throw Error('Invalid sound path');
       const res = placement.asset
         ? await placement.asset(path, true)
-        : await ctx.host.run('node', [
+        : await ctx.host.run('@plug/node', [
             '-e',
             "process.stdout.write(require('fs').readFileSync(process.argv[1]).toString('base64'))",
             placement.directory + '/' + path.slice(5),

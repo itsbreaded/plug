@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import net from 'node:net';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dirname, join, resolve, sep } from 'node:path';
+import { delimiter, dirname, join, resolve, sep } from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { ownRun, retryInterruptedRuns, trackRunProcess } from './run-cleanup.mjs';
@@ -340,6 +340,14 @@ export async function launchApp(run, options = {}) {
   const cdpPort = await freePort();
   const args = [...(options.packaged ? [] : [options.entry ?? '.']), `--remote-debugging-port=${cdpPort}`, '--mute-audio'];
   const env = { ...run.env, ELECTRON_ENABLE_LOGGING: '1' };
+  // Keep the runner and isolated core unchanged when checking desktop dependencies.
+  if (options.withoutSystemNode) {
+    for (const key of Object.keys(env)) {
+      if (key.toUpperCase() !== 'PATH') continue;
+      env[key] = env[key].split(delimiter).filter(dir =>
+        dir && !fs.existsSync(join(dir, process.platform === 'win32' ? 'node.exe' : 'node'))).join(delimiter);
+    }
+  }
   if (options.mockKeychain) {
     if (process.platform !== 'darwin' || options.sharedDev || options.discoverUnix || !options.packaged) {
       throw Error('Mock Keychain requires a packaged, isolated Mac test');

@@ -700,9 +700,10 @@ export async function mount(ctx, cx, root, placement, services) {
         }
         return result;
       }
+      const executable = file === 'node' ? '@plug/node' : file;
       if (stdin != null)
-        return pipeText(await ctx.host.spawn(file, args, { cwd: dir }), stdin, cx.check, deadline);
-      return ctx.host.run(file, args, dir, deadline);
+        return pipeText(await ctx.host.spawn(executable, args, { cwd: dir }), stdin, cx.check, deadline);
+      return ctx.host.run(executable, args, dir, deadline);
     },
     readTextFile: async (path, options) => {
       cx.check();

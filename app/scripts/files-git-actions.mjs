@@ -20,7 +20,7 @@ console.log(run.screensDir);
 let core, host;
 try {
   core = await startIsolatedCore(run);
-  host = await launchApp(run, { packaged: process.argv[2] });
+  host = await launchApp(run, { packaged: process.argv[2], withoutSystemNode: true });
   const { cdp } = host;
   const wait = expression => cdp.waitFor('!!(' + expression + ')', { label: expression, timeoutMs: 9000 });
   const select = id => 'document.querySelector(\'[data-files-id="' + id + '"]\')';

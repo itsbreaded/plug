@@ -1,21 +1,13 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { launchApp, prepareRun, sleep, startIsolatedCore, stopIsolatedCore } from './lib-run.mjs';
 
 const run = prepareRun({ prefix: 'plug-usage' });
-const options = { packaged: process.argv[2] };
+const options = { packaged: process.argv[2], withoutSystemNode: true };
 run.env.PLUG_BACKGROUND_TEST = '1';
 run.env.CODEX_HOME = join(run.runDir, 'codex');
 run.env.CLAUDE_CONFIG_DIR = join(run.runDir, 'claude');
-// Preserve the runner's PATH for starting and stopping hc. Only the desktop
-// and its plugins need to demonstrate that they work without system Node.
-const desktop = { ...run, env: { ...run.env } };
-for (const key of Object.keys(desktop.env)) {
-  if (key.toUpperCase() !== 'PATH') continue;
-  desktop.env[key] = desktop.env[key].split(delimiter).filter(dir =>
-    dir && !existsSync(join(dir, process.platform === 'win32' ? 'node.exe' : 'node'))).join(delimiter);
-}
 const now = new Date();
 const reset = now.getTime() + 3600000;
 const folder = join(run.env.CODEX_HOME, 'sessions', String(now.getFullYear()),
@@ -36,7 +28,7 @@ let host, core;
 const ready = "document.querySelectorAll('.agents .plug-panel-head [role=meter]').length === 3";
 try {
   core = await startIsolatedCore(run);
-  host = await launchApp(desktop, options);
+  host = await launchApp(run, options);
   const { cdp } = host;
   await cdp.waitFor(ready);
   const argv = [process.execPath, '-e', String.raw`
@@ -79,7 +71,7 @@ try {
   await cdp.evaluate("__plug.setSettings({disabledMods:['plugin:usage']})");
   await cdp.waitFor("!document.querySelector('.plug-usage')");
   await host.close();
-  host = await launchApp(desktop, options);
+  host = await launchApp(run, options);
   await host.cdp.waitFor("!!document.querySelector('.plug-agent-sort')");
   assert.equal(await host.cdp.evaluate("!!document.querySelector('.plug-usage')"), false);
   await host.cdp.evaluate("__plug.setSettings({disabledMods:[]})");

@@ -145,7 +145,7 @@ async function publish(host, path, text, expected, check, on) {
   check();
   const child = on
     ? await host.spawn('hc', ['exec', '--on', on, '--stdin', '--timeout', '120', '--', 'node', ...args])
-    : await host.spawn('node', args);
+    : await host.spawn('@plug/node', args);
   const result = await pipeText(child, text, check, on ? 120000 : 30000);
   if (result.code !== 0) {
     if (on && result.stderr.includes('spawn_failed'))
@@ -227,12 +227,7 @@ const folderWatcher = String.raw`
 
 // The guest owns cache naming and pruning. Keep its files outside herdr-app.
 export async function imageCache(ctx, cx) {
-  let result;
-  try {
-    result = await ctx.host.run('node', ['-e', 'process.stdout.write(require("node:os").tmpdir())']);
-  } catch (error) {
-    throw Error('This view requires Node.js on PATH. ' + error.message);
-  }
+  const result = await ctx.host.run('@plug/node', ['-e', 'process.stdout.write(require("node:os").tmpdir())']);
   cx.check();
   if (result.code || !result.stdout) throw Error('Cannot locate the local temporary directory');
   const home = result.stdout.replaceAll('\\', '/') + '/plug-files-git-' + crypto.randomUUID();
@@ -249,7 +244,7 @@ export async function imageCache(ctx, cx) {
     watchers.add(cancel);
     const pending = (async () => {
       try {
-        child = await ctx.host.spawn('node', ['-e', folderWatcher, folder, onChange ? 'workspace' : 'once']);
+        child = await ctx.host.spawn('@plug/node', ['-e', folderWatcher, folder, onChange ? 'workspace' : 'once']);
         if (cancelled) cancel();
         for await (const { stream, bytes } of child.output) {
           if (!cancelled && onChange && stream === 'stdout') onChange(bytes.includes('F'.charCodeAt(0)));
@@ -268,7 +263,7 @@ export async function imageCache(ctx, cx) {
     cx.check();
     if (!path.startsWith(home + '/') || path.includes('..') || path.includes('\\'))
       throw Error('Unexpected cache path');
-    const res = await ctx.host.run('node', [
+    const res = await ctx.host.run('@plug/node', [
       '-e',
       'const fs=require("node:fs"),path=process.argv[1];' + code,
       path,
@@ -284,7 +279,7 @@ export async function imageCache(ctx, cx) {
     for (const cancel of watchers) cancel();
     for (const path of urls.keys()) release(path);
     ctx.host
-      .run('node', [
+      .run('@plug/node', [
         '-e',
         `
       const path=require('node:path'),dir=path.resolve(process.argv[1]);
