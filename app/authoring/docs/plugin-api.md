@@ -6,6 +6,8 @@ Look up `PluginModule`, `PluginContext`, `PluginPlacement` and `PluginHost` in `
 
 ## Before shipping a new plugin
 
+User plugins target the installed SDK. Maintainers developing bundled plugins follow “Bundled plugin development” in `.plug/MODDING.md`, including the review for useful public API extensions.
+
 - Use the same controls as Files & Git. Mount scoped `formCss` inside each document, including detached portals. Keep the title in one place. Omit actions the current Layout cannot support. Check compact and wide widths, keyboard focus, hover, tooltips and both plain and image themes.
 - Keep draft state above the portal. Preserve selection direction, scroll and editing focus when replacing a text control. Avoid grabbing focus on a background restore. Keep a working dock if loading placement or opening a window fails.
 - Center confirmations within the invoking panel, including when detached. Keep the controls underneath still. Start destructive confirmations on Cancel, dismiss only the top layer with Escape and return focus to the trigger. Use its `ownerDocument` for listeners and positioning.

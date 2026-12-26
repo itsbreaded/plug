@@ -48,6 +48,10 @@ The Electron implementation lives in `app/`. See the [product spec](specs/README
 - One source of truth per rule: put it in one spec and link to it. Do not duplicate.
 - The owner's words in conversation are decisions, not suggestions. Capture them in decisions/specs; the owner should never have to repeat themselves.
 
+### Bundled plugin development
+
+Only maintainers create bundled plugins. When building or changing one, review the public plugin API for missing capabilities. If a reusable addition would materially expand what plugins can do, extend the API and the kernel as needed in the same change, then use it in the bundled plugin (D-386). Follow the [bundled plugin development guide](app/MODDING.md#bundled-plugin-development) for boundaries, documentation and verification. User plugin authors work against the installed API.
+
 ### Accepted boundary principles
 
 These come from decisions the owner has made (see `decisions.md`). They are binding. D-218 and D-219 settle the v1 kernel and plugin boundaries.

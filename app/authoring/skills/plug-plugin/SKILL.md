@@ -5,6 +5,8 @@ description: Create, debug or extend Plug Plugins, including services, settings,
 
 # Plug plugin authoring
 
+For a user plugin, target the installed API. For a bundled plugin in the Plug source repository, follow AGENTS.md and “Bundled plugin development” in app/MODDING.md. Maintainers must extend the public API when a missing capability would materially benefit plugins, including kernel changes where needed.
+
 Follow the panel background instructions in .plug/docs/plugin-api.md. New hosted panels must support the shared Span app image with data-plug-backdrop and --plug-panel-chrome. Check both plain and image themes.
 
 Offer **Detach** and **Dock** for every side dock plugin when supported. Offer **Expand** and **Restore** only when extra workspace helps the task, such as comparing files side by side. Skip them for compact forms and lists. Use `PanelToolbar` and `PanelButton` from `panelControls(React)` for the complete Files & Git treatment. Keep the shared spacing, transparent backgrounds and interaction states. See .plug/bundled-ui/panel-icons.js and .plug/examples/restorable-panel/main.js. Preserve drafts and selection when moving the panel.

@@ -590,6 +590,16 @@ For example, with esbuild available in the authoring project, run
 Copy `mod.json` and unbundled static assets into `dist/`, then install the contents as one mod
 folder. Change the starter's `greeting.js` to check live updates before adding a bundler.
 
+### Bundled plugin development
+
+Bundled plugins are maintained in the Plug source repository. Maintainers can change the kernel, SDK and Layouts alongside the plugin. User plugins target the API their installed version of Plug provides. Both kinds of plugin use the same public runtime contracts.
+
+1. Identify the capability the feature needs. Check the SDK, host services, shared UI library and Layout slots for an existing fit.
+2. When a missing capability would give plugins a useful, reusable operation, add it to the public API in the same change and use it in the bundled plugin. Keep shared mechanisms in the host or Layout and feature policy in the plugin. Avoid private imports and plugin ID checks.
+3. Update the SDK or Layout contract, authoring guide and relevant tests. Verify the bundled workflow and exercise the new capability from a user plugin. Check failure and cleanup. For runtime dependencies, test the packaged app on a machine or PATH without development tools.
+
+For example, [Agent Usage](#hosted-views) uses the [embedded runtime](#plugin-services) for local reads. Any plugin can run a JavaScript helper. Only Agent Usage knows how to interpret provider limits.
+
 ### Shared bundled UI
 
 For custom file and folder browsers, use `isPickerBase` and `listPickerBase` from [drives.js](bundled-ui/drives.js) through the generated bundle. Supply the target working directory, command runner and root listing callback.
