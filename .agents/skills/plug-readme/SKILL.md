@@ -25,6 +25,8 @@ node .agents/skills/plug-readme/scripts/capture.mjs
 
 ## Update the page
 
+Assume GitHub readers will only scroll. Keep every section visible on initial load and use Markdown headings to make the page easy to scan. Never use collapsible sections, including `<details open>` and `<summary>`, or require interaction to reveal README content.
+
 Use the portable build to verify the shipped plugins. If a fresh install lacks Electron's runtime, run `node app/node_modules/electron/install.js` and repeat the portable build. The demo connects two disposable peers on the same computer through `hc connect` and supplies fictional Jira replies. Never substitute a saved SSH machine or Jira account. Show features in use. Check the default and Terminals layouts, remote Spaces and machine names in Agents, the selected remote pane, Jira badges, the Files & Git diff and the rendered Markdown guide. Reserve settings screenshots for distinctive interactions such as the live theme sliders. Disclose the simulated data and local transport in the README.
 
 Rewrite the root README around the captured workflow. Lead with who Plug helps and a stable download link. Keep installation, dependencies, shortcuts, trust boundaries, examples and the demo disclosure accurate. Use descriptive alt text and relative links. Keep machine-specific paths, private references, identities, personal hosts and credentials out of prose and images. When adding a scene, update the capture script, gallery allowlist and README together.

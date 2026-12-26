@@ -63,15 +63,12 @@ In **Settings → Appearance**, try **Image → After Hours** with **Span app**,
   <img src="docs/screenshots/adjustments.gif" width="548" alt="Plug’s After Hours wallpaper gallery and live hue, saturation and brightness adjustments for background and accent">
 </p>
 
-<details>
-<summary><strong>Session recovery, updates and customization</strong></summary>
+## Session recovery, updates, and customization
 
 **Session Restoration** can reopen a terminal without restoring the conversation. Manage recovery hints under **Settings → Plugins → Session Restoration**. Pi and OMP can resume registered sessions. [Experimental automatic resume](app/AUTOMATION.md#experimental-session-recovery) for Codex, Claude Code and Hermes on Windows uses an agent hook and a PowerShell profile. Install both under **Automatic resume**, open a new shell and trust both hooks in Codex if you use it. A stale ID can reopen the wrong chat. Press **Esc** during the countdown to skip it. SSH hosts need separate setup.
 
 **Updates** appear beside Search. Linux and Mac users on v0.1.7 need one manual upgrade. On Ubuntu, install `libatomic1` if an older CLI reports it missing.
 
 **Mods** run as trusted code. Review them before enabling them. Start with the [plugin template](app/packages/mod-template/) or run `plug mod guide --json` to locate the authoring kit. The [automation CLI](app/AUTOMATION.md) can create Spaces, tabs and panes.
-
-</details>
 
 *Captured in Plug with fictional projects, terminal output, agent activity and Jira responses. The two remote machines are isolated local herdr-core peers.*

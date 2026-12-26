@@ -390,3 +390,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-384 | 2026-12-26 | Bundle [Agent Usage](README.md#agent-usage) with extensible Claude Code and Codex meters in the Agents heading. | Owner |
 | D-385 | 2026-12-26 | [Agent Usage](README.md#agent-usage) must work out of the box as a bundled plugin without requiring users to install Node.js. | Owner |
 | D-386 | 2026-12-26 | [Bundled plugin development](../AGENTS.md#bundled-plugin-development) is maintainer work. Extend the public plugin API and kernel as needed when a bundled feature reveals a valuable reusable capability. User plugins target the installed API. | Owner |
+| D-387 | 2026-12-26 | Keep every section of the [GitHub README](../README.md) visible while scrolling. Readers must be able to read the entire page without expanding sections or interacting with controls. | Owner |

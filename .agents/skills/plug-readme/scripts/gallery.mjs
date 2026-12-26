@@ -10,6 +10,7 @@ const run = process.argv[2];
 if (run) assert.match(run, /^plug-showcase-[a-z0-9]+-[a-z0-9]+$/);
 const source = run ? join((await import('../../../../app/scripts/lib-run.mjs')).runsDir, run, 'screens') : gallery;
 const readme = readFileSync(join(root, 'README.md'), 'utf8');
+assert.doesNotMatch(readme, /<\/?(?:details|summary)\b/i, 'Keep README sections visible while scrolling. Use Markdown headings.');
 assert.doesNotMatch(readme, /(?:[A-Z]:[\\/](?!\/)|file:\/\/|~[\\/]|\/(?:home|users)\/|\.runs[\\/]|--git-dir|\\\\\.\\pipe)/i);
 const scenes = ['workspace', 'git', 'files', 'html'];
 const files = scenes.map(scene => {
