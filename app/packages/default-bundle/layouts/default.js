@@ -5,7 +5,7 @@ export const title = 'Default';
 export const description = 'Baseline Plug shell: Spaces sidebar, tabs, split panes, palette, settings, machines and recovery-friendly terminal panes.';
 export const pluginSlots = [
   'pane.header', 'space.inline', 'sidebar.extra', 'status.right', 'workspace.bottom', 'workspace.tab', 'workspace.right',
-  'workspace.overlay', 'settings.plugin', 'plugin.info', 'terminal.decoration', 'agent.activity', 'menu.pane', 'menu.tab', 'menu.space',
+  'workspace.overlay', 'settings.plugin', 'plugin.info', 'terminal.decoration', 'agent.activity', 'agents.header', 'menu.pane', 'menu.tab', 'menu.space',
 ];
 
 export const css = `
@@ -2426,6 +2426,7 @@ export default function createLayout(api) {
       <div className="plug-sidebar-panel agents">
         <div className="plug-panel-head">
           <span>Agents</span>
+          ${api.renderPluginPanels('agents.header')}
           ${view ? html`<button type="button" className="plug-view-clear" onClick=${clearView}
             aria-label=${'Clear agent view: ' + (view.label || view.source)} title=${'Clear agent view: ' + (view.label || view.source)}>
             <span>${view.label || view.source}</span><${Icon} name="x" size=${12} /></button>`

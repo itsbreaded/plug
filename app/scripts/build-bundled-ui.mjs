@@ -12,6 +12,7 @@ const entries = {
   'layouts/minimal': { forms: '*', layers: 'layerCss', palette: '*' },
   'mods/session-restoration': { forms: '*' },
   'mods/jira': { forms: '*' },
+  'mods/usage': { icons: 'programIcon' },
   'mods/scheduler': { 'panel-window': '*', forms: '*', 'panel-icons': '*', layers: '*', drives: '*' },
   'mods/files-git': { icons: 'fileIcon', forms: '*', 'panel-icons': '*', layers: '*', navigation: '*', viewport: '*', drives: '*' },
 };

@@ -1,5 +1,6 @@
 node_modules/
 /packages/default-bundle/mods/jira/generated/
+/packages/default-bundle/mods/usage/generated/
 /packages/default-bundle/mods/scheduler/generated/
 /packages/default-bundle/mods/session-restoration/generated/
 /packages/default-bundle/layouts/default/generated/

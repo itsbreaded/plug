@@ -238,6 +238,7 @@ turns off and retire the whole suite on unload. See [Jira](packages/default-bund
 |---|---|
 | `space.inline` | Beside each Space name, with a badge helper and custom rendering |
 | `sidebar.extra` / `status.right` | Sidebar and status row |
+| `agents.header` | Compact, shrinkable indicators between the Agents label and its sort or filter control in Default. The collapsed sidebar unmounts them. |
 | `workspace.bottom` | Collapsible region below the workspace |
 | `workspace.right` | Top-right button opening a resizable dock beside the active terminal |
 | `workspace.tab` | Top-right button opening a full-workspace local view |

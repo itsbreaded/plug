@@ -14,6 +14,7 @@ Advertise supported names in the exported `pluginSlots` array and host them. `ap
 | --- | --- |
 | `space.inline`, `pane.header` | Per Space badge or per-pane header with placement identity |
 | `sidebar.extra`, `status.right`, `workspace.bottom` | Shared sidebar, status row and collapsible bottom contributions |
+| `agents.header` | Compact indicators in the expanded Agents heading |
 | `workspace.right` | Dock tools from `getPluginViews` with item IDs, hidden, expand, close and optional detach controls |
 | `workspace.tab`, `workspace.overlay` | Full local view or dialog. Supply focus targets and handle dismissal |
 | `settings.plugin`, `plugin.info` | Per-owner preferences or details. `dismiss` is optional |

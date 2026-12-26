@@ -387,3 +387,4 @@ Accepted decisions are binding. IDs are permanent: never renumber or reuse. To c
 | D-381 | 2026-12-24 | Share [Scheduler session capabilities](README.md#runs-and-herdr) across detected harnesses. Include Pi and OMP alongside Codex and Claude Code. | Owner |
 | D-382 | 2026-12-24 | Unify [empty directory navigation](README.md#drive-selection) across all custom pickers. Clearing the folder path shows the target machine's drives on Windows or its filesystem root on Unix. | Owner |
 | D-383 | 2026-12-24 | [Files & Git](README.md#files--git-refresh) must handle failures in plain language without leaving a technical error above a working panel. | Owner |
+| D-384 | 2026-12-26 | Bundle [Agent Usage](README.md#agent-usage) with extensible Claude Code and Codex meters in the Agents heading. | Owner |
